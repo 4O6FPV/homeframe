@@ -18,8 +18,6 @@ init: false
 # add-on has had real installs (docs/HARDWARE.md, docs/FEATURES.md "What beta
 # means"). Drop to `stable` once it has.
 stage: experimental
-startup: application
-boot: auto
 # Screens, tablets and TVs are on your home network, and so must this be: it
 # finds new Raspberry Pis by name, sees each device's real address, and
 # announces itself so screens find it again after an address change.
@@ -53,4 +51,5 @@ ingress_port: 0
 ingress_entry: admin
 panel_icon: mdi:monitor-dashboard
 panel_title: Homeframe
-watchdog: "http://[HOST]:[PORT:8080]/healthz"
+# Health: the image's own Docker HEALTHCHECK (deploy/Dockerfile); the add-on
+# linter wants that rather than the old `watchdog` key.

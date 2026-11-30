@@ -124,7 +124,8 @@ def test_the_addon_does_not_claim_port_8080() -> None:
         (Path(__file__).resolve().parents[3] / "addon" / "config.yaml").read_text())
     assert config["hassio_api"] is True
     assert config["ports"]["8080/tcp"] != 8080
-    assert "[PORT:8080]" in config["watchdog"]
+    # Health comes from the image's HEALTHCHECK, not the obsolete watchdog key.
+    assert "watchdog" not in config and "boot" not in config and "startup" not in config
     # The admin opens inside Home Assistant (ingress), on a port of its own.
     assert config["ingress"] is True and config["ingress_port"] == 0
 
