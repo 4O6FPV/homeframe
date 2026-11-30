@@ -1,0 +1,149 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "mono",
+  "name": "Mono",
+  "description": "Minimal monochrome, made to survive e-ink: greys only, weight does the work.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "geist",
+      "display": "geist-mono",
+      "display_weight": 500,
+      "display_tracking": -0.04
+    },
+    "density": "compact",
+    "radius": {
+      "tile": 6
+    },
+    "motion": "minimal",
+    "switches": {
+      "tile_tint": 0,
+      "border_width": 1.5,
+      "type_scale": 1,
+      "value_text": "hue",
+      "icon_disc": false
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(93% 0 0)",
+        "card": "oklch(97% 0 0)",
+        "ink": "oklch(16% 0 0)",
+        "dim": "oklch(42% 0 0)",
+        "accent": "oklch(16% 0 0)",
+        "on_accent": "oklch(97% 0 0)",
+        "accent_text": "oklch(16% 0 0)",
+        "alert": "oklch(16% 0 0)",
+        "ok": "oklch(16% 0 0)",
+        "rule": "oklch(16% 0 0)",
+        "hues": {
+          "light": "oklch(30% 0 0)",
+          "cover": "oklch(30% 0 0)",
+          "presence": "oklch(30% 0 0)",
+          "camera": "oklch(30% 0 0)",
+          "climate": "oklch(30% 0 0)",
+          "media": "oklch(30% 0 0)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(89% 0.004 80)",
+        "card": "oklch(94% 0.003 80)",
+        "ink": "oklch(16% 0.003 80)",
+        "dim": "oklch(40% 0.004 80)",
+        "accent": "oklch(16% 0.003 80)",
+        "on_accent": "oklch(94% 0.003 80)",
+        "accent_text": "oklch(16% 0.003 80)",
+        "alert": "oklch(16% 0 0)",
+        "ok": "oklch(16% 0 0)",
+        "rule": "oklch(16% 0.003 80)",
+        "hues": {
+          "light": "oklch(30% 0.003 80)",
+          "cover": "oklch(30% 0.003 80)",
+          "presence": "oklch(30% 0.003 80)",
+          "camera": "oklch(30% 0.003 80)",
+          "climate": "oklch(30% 0.003 80)",
+          "media": "oklch(30% 0.003 80)"
+        }
+      },
+      "night": {
+        "paper": "oklch(6% 0 0)",
+        "card": "oklch(9% 0 0)",
+        "ink": "oklch(66% 0 0)",
+        "dim": "oklch(57% 0 0)",
+        "accent": "oklch(66% 0 0)",
+        "on_accent": "oklch(6% 0 0)",
+        "accent_text": "oklch(66% 0 0)",
+        "alert": "oklch(66% 0 0)",
+        "ok": "oklch(66% 0 0)",
+        "rule": "oklch(66% 0 0)",
+        "hues": {
+          "light": "oklch(60% 0 0)",
+          "cover": "oklch(60% 0 0)",
+          "presence": "oklch(60% 0 0)",
+          "camera": "oklch(60% 0 0)",
+          "climate": "oklch(60% 0 0)",
+          "media": "oklch(60% 0 0)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(93% 0 0)",
+        "card": "oklch(97% 0 0)",
+        "ink": "oklch(16% 0 0)",
+        "dim": "oklch(42% 0 0)",
+        "accent": "oklch(16% 0 0)",
+        "on_accent": "oklch(97% 0 0)",
+        "accent_text": "oklch(16% 0 0)",
+        "alert": "oklch(16% 0 0)",
+        "ok": "oklch(16% 0 0)",
+        "rule": "oklch(16% 0 0)",
+        "hues": {
+          "light": "oklch(30% 0 0)",
+          "cover": "oklch(30% 0 0)",
+          "presence": "oklch(30% 0 0)",
+          "camera": "oklch(30% 0 0)",
+          "climate": "oklch(30% 0 0)",
+          "media": "oklch(30% 0 0)"
+        }
+      }
+    }
+  },
+  "variants": {
+    "chrome": "outlined",
+    "surface": "solid",
+    "art": "none",
+    "icons": "line",
+    "icon_weight": "regular",
+    "clock": "minimal",
+    "viz": "bars",
+    "sparklines": false,
+    "status": "field",
+    "night_face": "clock",
+    "night_framed": false,
+    "rest_face": "clock",
+    "layout": "dense",
+    "window": "theme"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.3,
+      "density": "spacious",
+      "layout": "grid"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Minimal monochrome, made to survive e-ink: greys only, weight does the work.",
+    "signature": "No hue anywhere: an active or urgent thing inverts (ink field, paper type) and goes bold; the same board maps one-to-one onto four e-ink greys.",
+    "tv": "Dense becomes the regular grid; numerals in Geist Mono at 1.3×.",
+    "phone": "Two columns, hairline tiles, inverted state tiles first.",
+    "low": "Nothing to change. E-ink: greys map to 4 levels, no wash."
+  }
+}

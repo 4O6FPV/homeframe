@@ -1,0 +1,123 @@
+/**
+ * Share… (ADMIN-UX-PLAN §8.5): a template or a room's board as a `.homeframe`
+ * file, with the privacy preview first. The server builds the file from tile
+ * kinds, roles, scene words and the board's settings only, so the preview is
+ * what the file holds, said in full: what is in it, what never is, and what
+ * of this board stayed home. The sharer names it; the name, description and
+ * author are the only words in it they typed.
+ */
+
+import { useEffect, useState } from 'react';
+
+import { api, ApiError, type ExportResult } from '../../api';
+import { Button, Field, Input, Status, Textarea } from '../ui/ad';
+import { downloadPackage } from './words';
+
+type Kind = 'template' | 'board';
+
+export function ShareTemplate({ kind, id, go }: { kind: Kind; id: string; go: (path: string) => void }) {
+  const [result, setResult] = useState<ExportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [author, setAuthor] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    api.exportPackage({ [kind]: id })
+      .then((out) => {
+        if (!live) return;
+        setResult(out);
+        setName(out.document.name);
+        setDescription(out.document.description);
+        setAuthor(out.document.author);
+      })
+      .catch((cause: ApiError) => live && setError(cause.message));
+    return () => { live = false; };
+  }, [kind, id]);
+
+  /** The file as it will be with what is typed now; the preview follows it. */
+  const build = async (): Promise<ExportResult | null> => {
+    setBusy(true);
+    try {
+      const out = await api.exportPackage({ [kind]: id, name, description, author });
+      setResult(out);
+      setError(null);
+      return out;
+    } catch (cause) {
+      setError((cause as ApiError).message);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const download = async () => {
+    const out = await build();
+    if (out) downloadPackage(out.file_name, out.document);
+  };
+
+  const back = <Button variant="quiet" size="sm" onClick={() => go('templates')}>Back to templates</Button>;
+
+  if (!result) {
+    return (
+      <div className="grid gap-sm">
+        <div>{back}</div>
+        <Status status={error ? { tone: 'error', message: error } : { tone: 'busy', message: 'Getting it ready…' }} />
+      </div>
+    );
+  }
+
+  const { privacy } = result;
+  return (
+    <div className="grid min-w-0 gap-lg">
+      <div>{back}</div>
+      <div className="grid gap-2xs">
+        <h2 className="m-0 text-lg font-[650]">Share “<bdi>{result.document.name}</bdi>”</h2>
+        <p className="m-0 max-w-[65ch] text-sm text-ink-2">
+          This makes a .homeframe file you can send to anyone. Whoever imports it picks their own room and
+          their own devices for each tile.
+        </p>
+      </div>
+
+      <div className="grid max-w-[40rem] gap-sm">
+        <Field label="Name">
+          <Input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} onBlur={() => void build()} />
+        </Field>
+        <Field label="Description" hint="Optional. What the board is good for.">
+          <Textarea value={description} maxLength={300} rows={2} onChange={(event) => setDescription(event.target.value)} onBlur={() => void build()} />
+        </Field>
+        <Field label="Your name, as the author" hint="Optional. Leave it empty to share without a name.">
+          <Input value={author} maxLength={60} onChange={(event) => setAuthor(event.target.value)} onBlur={() => void build()} />
+        </Field>
+      </div>
+
+      <section className="grid min-w-0 max-w-[48rem] gap-sm" aria-labelledby="share-privacy">
+        <h3 id="share-privacy" className="m-0 text-md font-[650]">What’s in the file</h3>
+        <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm">
+          {privacy.included.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+        <h3 className="m-0 mt-xs text-md font-[650]">Never in it</h3>
+        <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm text-ink-2">
+          {privacy.never.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+        {privacy.left_out.length > 0 && (
+          <>
+            <h3 className="m-0 mt-xs text-md font-[650]">Left out of this board</h3>
+            <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm text-ink-2">
+              {privacy.left_out.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+          </>
+        )}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-sm">
+        <Button variant="primary" state={busy ? 'loading' : 'idle'} findable disabled={busy || !name.trim()} onClick={() => void download()}>
+          Download <bdi>{result.file_name}</bdi>
+        </Button>
+      </div>
+      {error && <Status status={{ tone: 'error', message: error }} />}
+    </div>
+  );
+}

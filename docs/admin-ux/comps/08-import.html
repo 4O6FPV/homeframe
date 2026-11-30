@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import a board template · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .imp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem); gap: var(--space-2xl); align-items: start; }
+  .imp__pv { position: sticky; top: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); }
+  .imp__pv .dev { --dw: 100%; width: 100%; }
+  .file { display: flex; gap: var(--space-md); align-items: flex-start; }
+  .file__ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--color-ok-wash); color: var(--color-ok); flex: none; }
+  .file h2 { font-size: var(--text-md); font-weight: 680; }
+  .checks { margin: var(--space-sm) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: var(--text-sm); }
+  .checks li { display: flex; gap: 8px; align-items: center; }
+  .checks svg { color: var(--color-ok); }
+  .roles .select { min-width: 12rem; }
+  .changes { display: flex; flex-direction: column; gap: var(--space-xs); }
+  .acts { display: flex; gap: var(--space-sm); justify-content: flex-end; margin-top: var(--space-xl); flex-wrap: wrap; }
+  @media (max-width: 1099px) { .imp { grid-template-columns: 1fr; } .imp__pv { position: static; order: -1; } }
+  @media (max-width: 767px) { .roles .select { width: 100%; } .acts .btn { flex: 1; } }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="design">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+
+  <a class="back" href="#"><i data-i="arrow-left" class="i--sm"></i>Templates</a>
+  <header class="head"><div class="head__text"><h1>Import a board template</h1></div></header>
+  <ol class="steps steps--row" aria-label="Steps" style="margin-bottom:var(--space-xl)">
+    <li class="done">Choose a file</li><li class="done">Check it</li><li aria-current="step">Match it to your house</li><li>Add it</li>
+  </ol>
+  <div class="imp">
+    <div>
+      <div class="panel file">
+        <span class="file__ic"><i data-i="file-check-2"></i></span>
+        <div><h2>Kitchen, mornings first</h2>
+          <p class="dim" style="font-size:var(--text-sm)">kitchen-mornings.homeframe, 14 KB. Board template for wall screens and tablets.</p>
+          <ul class="checks">
+            <li><i data-i="check" class="i--sm"></i>A valid Homeframe board, made for this version</li>
+            <li><i data-i="check" class="i--sm"></i>No scripts, styles or web addresses</li>
+            <li><i data-i="check" class="i--sm"></i>Shared under CC BY 4.0</li>
+          </ul></div>
+      </div>
+
+      <section class="section roles">
+        <div class="section__head"><h2>Match it to your house</h2><span class="dim">For Kitchen</span></div>
+        <p class="dim" style="margin:-4px 0 var(--space-sm);font-size:var(--text-sm)">The template asks for these. Homeframe picked the likeliest from Kitchen; change any that are wrong.</p>
+        <ul class="list">
+          <li><div class="row"><div class="row__main"><div class="row__title">The room’s main lights</div></div>
+      <div class="row__end row__end--wrap"><button class="select" type="button">Kitchen lights<i data-i="chevron-down" class="i--sm"></i></button><span class="tag tag--ok">Suggested</span></div></div></li><li><div class="row"><div class="row__main"><div class="row__title">A kitchen timer <span class="dim" style="font-weight:500">(optional)</span></div></div>
+      <div class="row__end row__end--wrap"><button class="select" type="button">Kitchen timer<i data-i="chevron-down" class="i--sm"></i></button><span class="tag tag--ok">Suggested</span></div></div></li><li><div class="row"><div class="row__main"><div class="row__title">This room’s speaker <span class="dim" style="font-weight:500">(optional)</span></div></div>
+      <div class="row__end row__end--wrap"><button class="select" type="button">Kitchen speaker<i data-i="chevron-down" class="i--sm"></i></button><span class="tag tag--ok">Suggested</span></div></div></li><li><div class="row"><div class="row__main"><div class="row__title">A camera at the front door <span class="dim" style="font-weight:500">(optional)</span></div></div>
+      <div class="row__end row__end--wrap"><button class="select" type="button">Front door<i data-i="chevron-down" class="i--sm"></i></button><span class="tag tag--ok">Suggested</span></div></div></li><li><div class="row"><div class="row__main"><div class="row__title">A shopping or to-do list <span class="dim" style="font-weight:500">(optional)</span></div></div>
+      <div class="row__end row__end--wrap"><button class="select" type="button">Choose a list<i data-i="chevron-down" class="i--sm"></i></button><span class="tag" style="visibility:hidden">Suggested</span></div></div></li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <div class="section__head"><h2>What this changes</h2></div>
+        <div class="changes">
+          <div class="note"><i data-i="plus" class="i--sm"></i><span>Adds the board <b>Kitchen, mornings first</b>. No screen changes until you choose it for one.</span></div>
+          <div class="note"><i data-i="shield" class="i--sm"></i><span>The file holds a layout and the names of the roles above. It has no names, rooms, addresses or photos from anyone’s house.</span></div>
+        </div>
+      </section>
+      <div class="acts"><a class="btn" href="07-themes.html">Cancel</a><button class="btn btn--primary" type="button">Add board</button></div>
+    </div>
+    <aside class="imp__pv" aria-label="Preview">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--space-sm);flex-wrap:wrap"><b style="font-size:var(--text-sm)">Preview in</b><button class="select" type="button" style="min-width:11rem">Kitchen <i data-i="chevron-down" class="i--sm"></i></button></div>
+      <figure class="dev dev--wall" id="pv" data-board="kitchen" data-label="The imported template on Kitchen screen"></figure>
+      <div class="stages" data-for="#pv" data-on="day"></div>
+      <p class="dim" style="font-size:var(--text-sm)">Live, with Kitchen’s lights, speaker and camera.</p>
+    </aside>
+  </div>
+
+</div>
+</main>
+</div>
+</body>
+</html>

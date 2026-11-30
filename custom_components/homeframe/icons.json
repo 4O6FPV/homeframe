@@ -1,0 +1,24 @@
+{
+  "entity": {
+    "sensor": {
+      "activity": {
+        "default": "mdi:television",
+        "state": {
+          "playing": "mdi:television-play",
+          "paused": "mdi:television-pause",
+          "screensaver": "mdi:image-multiple",
+          "idle": "mdi:television-off"
+        }
+      }
+    }
+  },
+  "services": {
+    "alert": {"service": "mdi:alert-circle-outline"},
+    "clear_alert": {"service": "mdi:alert-remove-outline"},
+    "show_camera": {"service": "mdi:cctv"},
+    "display": {"service": "mdi:monitor-share"},
+    "announce": {"service": "mdi:bullhorn-outline"},
+    "note": {"service": "mdi:note-text-outline"},
+    "tv_command": {"service": "mdi:television-play"}
+  }
+}

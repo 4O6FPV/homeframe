@@ -1,0 +1,125 @@
+package app.homeframe.tv
+
+import android.view.KeyEvent
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** One pop-up chip: laundry done, a timer, a reminder, someone at the door, the front door unlocked, ... */
+data class AlertAction(val label: String, val service: String, val data: Map<String, Any?>,
+                       /** A remedy (Lock, Close): the chip stays up, saying [working], until the hub
+                        *  clears it, which it does when the door has actually locked. */
+                       val resolves: Boolean = false, val working: String = "")
+data class Alert(val key: String, val kind: String, val title: String, val message: String, val camera: String,
+                 val until: Long, val actions: List<AlertAction>, val shownAt: Long = System.currentTimeMillis(),
+                 /** A Plex item to play on OK ("Continue X?"). */
+                 val plex: Map<String, Any?>? = null,
+                 /** Re-sent on reconnect: shown on the home screen, not popped over what's playing. */
+                 val resend: Boolean = false)
+
+/** A chip's button, left to right; the first one is under OK when the chip pops up. */
+data class ChipButton(val label: String, val does: Does, val index: Int = -1) {
+    enum class Does { ACTION, CAMERA, PLEX, DISMISS }
+}
+
+/** A remedy on its way (the hub ran it; the alert hasn't cleared yet), or one that didn't work. */
+data class Working(val label: String, val since: Long, val error: String = "")
+
+/**
+ * What a chip does with the remote, without Android in the way (unit-tested): its buttons,
+ * which keys mean what, when a chip may take the remote, and what it tells the hub.
+ */
+object ChipLogic {
+    /** How long a remedy may take before the chip says it didn't work (a lock can take 10 s). */
+    const val WORKING_MS = 45_000L
+    /** The remote counts as in use for this long after a press (in any app). */
+    const val REMOTE_IDLE_MS = 1_500L
+
+    @Suppress("UNCHECKED_CAST")
+    fun parse(d: Map<String, Any?>, now: Long = System.currentTimeMillis()): Alert {
+        val secs = (d["seconds"] as? Number)?.toLong() ?: (d["seconds"] as? String)?.toLongOrNull() ?: 60L
+        val acts = (d["actions"] as? List<*>).orEmpty().mapNotNull { a ->
+            val m = a as? Map<String, Any?> ?: return@mapNotNull null
+            AlertAction(m["label"] as? String ?: return@mapNotNull null, m["service"] as? String ?: return@mapNotNull null,
+                (m["data"] as? Map<String, Any?>).orEmpty(), m["resolves"] == true || m["resolves"] == "true",
+                m["working"] as? String ?: "")
+        }
+        val title = d["title"] as? String ?: ""
+        val kind = d["kind"] as? String ?: "info"
+        val resend = d["resend"] == true || d["resend"] == "true"
+        return Alert((d["key"] as? String)?.takeIf { it.isNotEmpty() } ?: "$kind-$title", kind, title,
+            d["message"] as? String ?: "", d["camera"] as? String ?: "",
+            if (secs <= 0) Long.MAX_VALUE else now + secs * 1000, acts, shownAt = if (resend) 0L else now,
+            resend = resend)
+    }
+
+    /**
+     * The list after [a] arrives. A chip already up keeps its place and age (a re-send after a
+     * reconnect doesn't pop it over the film again); a re-send of one put away here stays away.
+     */
+    fun merge(list: List<Alert>, a: Alert, putAway: Set<String>): List<Alert> {
+        val old = list.firstOrNull { it.key == a.key }
+        if (a.resend && (old != null || a.key in putAway)) return list
+        return list.filter { it.key != a.key } + a
+    }
+
+    fun buttons(a: Alert): List<ChipButton> = when {
+        a.plex != null -> listOf(ChipButton("Continue", ChipButton.Does.PLEX))
+        a.camera.isNotEmpty() -> listOf(ChipButton("Watch live", ChipButton.Does.CAMERA)) +
+            a.actions.mapIndexed { i, act -> ChipButton(act.label, ChipButton.Does.ACTION, i) }
+        a.actions.isNotEmpty() -> a.actions.mapIndexed { i, act -> ChipButton(act.label, ChipButton.Does.ACTION, i) }
+        else -> listOf(ChipButton("OK", ChipButton.Does.DISMISS))
+    }
+
+    /** The line under the message. */
+    fun hint(a: Alert, w: Working?): String = when {
+        w != null && w.error.isNotEmpty() -> w.error
+        w != null -> w.label
+        else -> {
+            val b = buttons(a)
+            if (b.size == 1 && b[0].does == ChipButton.Does.DISMISS) "OK or Back  dismiss"
+            else "OK  ${b[0].label}  ·  Back  dismiss"
+        }
+    }
+
+    /** What a button is called while it works: the hub's word for it, else a generic one. */
+    fun workingLabel(act: AlertAction) = act.working.ifEmpty { "${act.label}…" }
+
+    /** A remedy that didn't land in time, or that HA refused. */
+    fun failed(act: AlertAction?, error: String) =
+        "${act?.label ?: "That"} didn't work${if (error.isNotEmpty()) " ($error)" else ""}  ·  OK to try again"
+
+    enum class Route { DISMISS, NAVIGATE, PRESS, RELEASE }
+
+    /**
+     * A key while a chip has the remote. Back dismisses; the D-pad moves between buttons and
+     * chips; OK presses. Anything else (play/pause, channel, numbers, Menu) is meant for what's
+     * playing underneath: the chip hands the remote back so the next press reaches it.
+     */
+    fun route(keyCode: Int): Route = when (keyCode) {
+        KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> Route.DISMISS
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_DPAD_RIGHT -> Route.NAVIGATE
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+        KeyEvent.KEYCODE_BUTTON_A -> Route.PRESS
+        else -> Route.RELEASE
+    }
+
+    /**
+     * May a new chip over another app take the remote now? Not a volume chip, ever; and not
+     * while somebody is pressing buttons (seeking, scrolling a menu): their next press is for
+     * the app they're using. It takes it once the remote has been still for a moment.
+     */
+    fun mayTakeRemote(kind: String, now: Long, lastKeyAt: Long): Boolean =
+        kind != "music" && now - lastKeyAt >= REMOTE_IDLE_MS
+
+    fun actionMessage(key: String, index: Int, service: String): JsonObject = buildJsonObject {
+        put("type", "alert_action"); put("key", key); put("index", index); put("service", service)
+    }
+
+    fun dismissMessage(key: String): JsonObject = buildJsonObject { put("type", "alert_dismiss"); put("key", key) }
+
+    /** A chip button's data for a direct call (no hub): room "tv" is this TV's room. */
+    fun callData(act: AlertAction, room: String): Map<String, Any?> =
+        act.data.mapValues { (k, v) -> if (k == "room" && v == "tv") room else v }
+}

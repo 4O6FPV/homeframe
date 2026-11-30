@@ -1,0 +1,16 @@
+The faces below are licensed under the SIL Open Font License,
+Version 1.1 (https://openfontlicense.org), and are bundled in
+app/src/main/res/font as latin subsets, instanced to static TTFs at the
+weights the TV uses (300 to 700), from frontend/runtime/fonts:
+
+  Plus Jakarta Sans          Copyright 2020 The Plus Jakarta Sans Project Authors
+  Geist, Geist Mono          Copyright 2024 The Geist Project Authors
+  Newsreader                 Copyright 2020 The Newsreader Project Authors
+                             (instanced at the optical size 36: display use)
+  Atkinson Hyperlegible Next Copyright 2024 Braille Institute of America, Inc.
+  Fredoka                    Copyright 2016 The Fredoka Project Authors
+  Cormorant Garamond         Copyright 2015 The Cormorant Project Authors
+
+The full licence text is in backend/homeframe/eink/fonts/OFL.txt.
+Reserved Font Names: none of these faces are renamed or modified beyond
+subsetting and axis instancing, which the licence permits.

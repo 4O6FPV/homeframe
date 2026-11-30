@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { callLine, clearIntercomCall, getIntercom, setIntercomCall, setIntercomOverview } from '../core/intercom.js';
+import { roomHint } from '../pages/window-intercom.js';
+import { createIntercom } from './intercom.js';
+import { fromPcm16, toPcm16, wavBytes } from './intercom-audio.js';
+
+const call = (over = {}) => ({
+  id: 'c1', role: 'callee', state: 'ringing', mode: 'live', urgent: false, auto: false,
+  peer: { id: 'panel:bedside', kind: 'screen', name: 'Bedside', room: 'bedroom' },
+  started_ms: 1_000_000, answered_ms: null, reason: null, reply: null, ...over,
+});
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe('the intercom', () => {
+  let ui;
+  afterEach(() => { ui?.destroy(); ui = null; clearIntercomCall(); vi.useRealTimers(); });
+
+  it('says what is happening from this end', () => {
+    expect(callLine(call())).toBe('Bedside is calling');
+    expect(callLine(call({ urgent: true }))).toBe('Bedside is calling (urgent)');
+    expect(callLine(call({ role: 'caller' }))).toBe('Calling Bedside…');
+    expect(callLine(call({ state: 'live', answered_ms: 1_000_000 }), 1_062_000)).toBe('On a call with Bedside · 1:02');
+    expect(callLine(call({ state: 'live', auto: true, answered_ms: 1_000_000 }), 1_005_000))
+      .toBe('Intercom: Bedside is listening · 0:05');
+    expect(callLine(call({ state: 'ended', reason: 'no_answer' }))).toBe("Bedside didn't answer");
+    expect(callLine(call({ state: 'ended', reason: 'replied', reply: 'Coming!' }))).toBe('Bedside: Coming!');
+    expect(roomHint({ how: 'walkie', asleep: true })).toBe('Message to the speaker · asleep');
+    expect(roomHint({ how: 'live', busy: true })).toBe('Busy');
+    expect(roomHint({ target: 'everyone', how: 'walkie' })).toBe('Message to every room');
+  });
+
+  it('rings with Answer and Decline, and Answer goes to the server', async () => {
+    const api = {
+      intercom: vi.fn().mockResolvedValue({ can_call: true, audio: 'native', rooms: [], calls: [] }),
+      intercomAction: vi.fn().mockResolvedValue(call({ state: 'live', answered_ms: Date.now() })),
+    };
+    ui = createIntercom({ api, win: window });
+    await flush();
+    expect(getIntercom().canCall).toBe(true);
+    expect(ui.root.hidden).toBe(true);
+    setIntercomCall(call());
+    expect(ui.root.hidden).toBe(false);
+    expect(ui.root.classList.contains('is-card')).toBe(true);
+    const buttons = [...ui.root.querySelectorAll('button')].map((b) => b.textContent);
+    expect(buttons).toEqual(['Answer', 'Decline']);
+    ui.root.querySelector('button').click();
+    await flush();
+    expect(api.intercomAction).toHaveBeenCalledWith('c1', 'answer');
+    // Live: the red bar with Hang up, no Answer.
+    expect(ui.root.classList.contains('is-card')).toBe(false);
+    expect([...ui.root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Hang up']);
+  });
+
+  it('an ended call says why for a moment, then goes', async () => {
+    vi.useFakeTimers();
+    ui = createIntercom({ api: { intercom: () => Promise.resolve({}) } });
+    setIntercomCall(call({ role: 'caller', state: 'ended', reason: 'declined' }));
+    expect(ui.root.textContent).toContain('Bedside said not now');
+    vi.advanceTimersByTime(7000);
+    expect(ui.root.hidden).toBe(true);
+    // A refresh repaints the same ended call: its note does not come back.
+    setIntercomOverview({ can_call: true, calls: [] });
+    expect(ui.root.hidden).toBe(true);
+  });
+
+  it('a message to a speaker has Send and Cancel on a tablet, and Send asks the app', async () => {
+    const api = { intercom: () => Promise.resolve({ can_call: true }), intercomAction: vi.fn().mockResolvedValue(
+      call({ role: 'caller', mode: 'walkie', state: 'sending' })) };
+    ui = createIntercom({ api });
+    setIntercomOverview({ can_call: true, audio: 'native', calls: [] });
+    setIntercomCall(call({ role: 'caller', mode: 'walkie', state: 'recording' }));
+    expect([...ui.root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Send', 'Cancel']);
+    ui.root.querySelector('button').click();
+    await flush();
+    expect(api.intercomAction).toHaveBeenCalledWith('c1', 'send');
+  });
+
+  it('turns samples into PCM16 and back, and makes a WAV', async () => {
+    const pcm = toPcm16(new Float32Array([0, 1, -1, 0.5]));
+    expect([...pcm]).toEqual([0, 32767, -32768, 16383]);
+    const back = fromPcm16(pcm.buffer);
+    expect(back[1]).toBeCloseTo(1, 3);
+    const wav = wavBytes([pcm]);
+    const bytes = new Uint8Array(wav);
+    expect(String.fromCharCode(...bytes.slice(0, 4))).toBe('RIFF');
+    expect(String.fromCharCode(...bytes.slice(8, 12))).toBe('WAVE');
+    expect(bytes.length).toBe(44 + 8);
+  });
+});

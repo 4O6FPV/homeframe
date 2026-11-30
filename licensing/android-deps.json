@@ -1,0 +1,1451 @@
+[
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.activity:activity",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.9.3",
+  "version": "1.9.3",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.activity:activity-compose",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.9.3",
+  "version": "1.9.3",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.activity:activity-ktx",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/activity#1.9.3",
+  "version": "1.9.3",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.annotation:annotation",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/annotation#1.8.1",
+  "version": "1.8.1",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.annotation:annotation-experimental",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/annotation#1.4.1",
+  "version": "1.4.1",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.annotation:annotation-jvm",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/annotation#1.8.1",
+  "version": "1.8.1",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.appcompat:appcompat-resources",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/appcompat#1.6.1",
+  "version": "1.6.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.arch.core:core-common",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/arch-core#2.2.0",
+  "version": "2.2.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.arch.core:core-runtime",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/arch-core#2.2.0",
+  "version": "2.2.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.autofill:autofill",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.collection:collection",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/collection#1.4.2",
+  "version": "1.4.2",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.collection:collection",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/collection#1.4.4",
+  "version": "1.4.4",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.collection:collection-jvm",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/collection#1.4.2",
+  "version": "1.4.2",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.collection:collection-jvm",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/collection#1.4.4",
+  "version": "1.4.4",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.collection:collection-ktx",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/collection#1.4.4",
+  "version": "1.4.4",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose:compose-bom",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack",
+  "version": "2024.10.01",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.animation:animation",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.animation:animation-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.animation:animation-core",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.animation:animation-core-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.foundation:foundation",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.foundation:foundation-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.foundation:foundation-layout",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.foundation:foundation-layout-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.material:material-icons-core",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-material#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.material:material-icons-core-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-material#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.runtime:runtime",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.runtime:runtime-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.runtime:runtime-saveable",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.runtime:runtime-saveable-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-geometry",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-geometry-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-graphics",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-graphics-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-text",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-text-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-unit",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-unit-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-util",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.compose.ui:ui-util-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.7.5",
+  "version": "1.7.5",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.concurrent:concurrent-futures",
+  "shipped": true,
+  "url": "https://developer.android.com/topic/libraries/architecture/index.html",
+  "version": "1.1.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.core:core",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/core#1.15.0",
+  "version": "1.15.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.core:core-ktx",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/core#1.15.0",
+  "version": "1.15.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.cursoradapter:cursoradapter",
+  "shipped": true,
+  "url": "http://developer.android.com/tools/extras/support-library.html",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.customview:customview",
+  "shipped": true,
+  "url": "http://developer.android.com/tools/extras/support-library.html",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.customview:customview-poolingcontainer",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/customview#1.0.0",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.drawerlayout:drawerlayout",
+  "shipped": true,
+  "url": "http://developer.android.com/tools/extras/support-library.html",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.emoji2:emoji2",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/emoji2#1.3.0",
+  "version": "1.3.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.emoji2:emoji2-views-helper",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/emoji2#1.3.0",
+  "version": "1.3.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.exifinterface:exifinterface",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/exifinterface#1.3.6",
+  "version": "1.3.6",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.exifinterface:exifinterface",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/exifinterface#1.3.7",
+  "version": "1.3.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.fragment:fragment",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/fragment#1.3.6",
+  "version": "1.3.6",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.graphics:graphics-path",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/graphics#1.0.1",
+  "version": "1.0.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.interpolator:interpolator",
+  "shipped": true,
+  "url": "http://developer.android.com/tools/extras/support-library.html",
+  "version": "1.0.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-common",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-common-jvm",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-livedata",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-livedata-core",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-livedata-core-ktx",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-process",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-runtime",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-runtime-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-runtime-compose",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-runtime-compose-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-runtime-ktx",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-runtime-ktx-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-service",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-viewmodel",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-viewmodel-android",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-viewmodel-ktx",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.8.7",
+  "version": "2.8.7",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.loader:loader",
+  "shipped": true,
+  "url": "http://developer.android.com/tools/extras/support-library.html",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media:media",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/media#1.7.0",
+  "version": "1.7.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-common",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-common",
+  "shipped": true,
+  "url": "",
+  "version": "1.5.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-container",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-container",
+  "shipped": true,
+  "url": "",
+  "version": "1.5.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-database",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-database",
+  "shipped": true,
+  "url": "",
+  "version": "1.5.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-datasource",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-datasource",
+  "shipped": true,
+  "url": "",
+  "version": "1.5.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-decoder",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-decoder",
+  "shipped": true,
+  "url": "",
+  "version": "1.5.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-exoplayer",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-exoplayer",
+  "shipped": true,
+  "url": "",
+  "version": "1.5.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-exoplayer-rtsp",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-extractor",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-extractor",
+  "shipped": true,
+  "url": "",
+  "version": "1.5.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.media3:media3-ui",
+  "shipped": true,
+  "url": "",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.profileinstaller:profileinstaller",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/profileinstaller#1.3.1",
+  "version": "1.3.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.profileinstaller:profileinstaller",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/profileinstaller#1.4.1",
+  "version": "1.4.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.recyclerview:recyclerview",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/recyclerview#1.3.0",
+  "version": "1.3.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.resourceinspection:resourceinspection-annotation",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/resourceinspection#1.0.1",
+  "version": "1.0.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.savedstate:savedstate",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.2.1",
+  "version": "1.2.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.savedstate:savedstate-ktx",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.2.1",
+  "version": "1.2.1",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.security:security-crypto",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/security#1.1.0-alpha06",
+  "version": "1.1.0-alpha06",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.startup:startup-runtime",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/startup#1.1.1",
+  "version": "1.1.1",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.tracing:tracing",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/tracing#1.2.0",
+  "version": "1.2.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.tv:tv-material",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/tv#1.0.0",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.vectordrawable:vectordrawable",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx",
+  "version": "1.1.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.vectordrawable:vectordrawable-animated",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx",
+  "version": "1.1.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.versionedparcelable:versionedparcelable",
+  "shipped": true,
+  "url": "http://developer.android.com/tools/extras/support-library.html",
+  "version": "1.1.1",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.viewpager:viewpager",
+  "shipped": true,
+  "url": "http://developer.android.com/tools/extras/support-library.html",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "androidx.webkit:webkit",
+  "shipped": true,
+  "url": "https://developer.android.com/jetpack/androidx/releases/webkit#1.12.1",
+  "version": "1.12.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.airbnb.android:lottie",
+  "shipped": true,
+  "url": "https://github.com/airbnb/lottie-android",
+  "version": "6.5.2",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.airbnb.android:lottie-compose",
+  "shipped": true,
+  "url": "https://github.com/airbnb/lottie-android",
+  "version": "6.5.2",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.accompanist:accompanist-drawablepainter",
+  "shipped": true,
+  "url": "https://github.com/google/accompanist/",
+  "version": "0.32.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.ai.edge.litert:litert",
+  "shipped": true,
+  "url": "https://tensorflow.org/lite/",
+  "version": "1.4.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.ai.edge.litert:litert-api",
+  "shipped": true,
+  "url": "https://tensorflow.org/lite/",
+  "version": "1.4.1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.android.datatransport:transport-api",
+  "shipped": true,
+  "url": "",
+  "version": "3.0.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.android.datatransport:transport-backend-cct",
+  "shipped": true,
+  "url": "",
+  "version": "3.1.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.android.datatransport:transport-runtime",
+  "shipped": true,
+  "url": "",
+  "version": "3.1.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.code.findbugs:jsr305",
+  "shipped": true,
+  "url": "http://findbugs.sourceforge.net/",
+  "version": "3.0.2",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.code.gson:gson",
+  "shipped": true,
+  "url": "",
+  "version": "2.8.9",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.crypto.tink:tink-android",
+  "shipped": true,
+  "url": "http://github.com/tink-crypto/tink-java",
+  "version": "1.8.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.errorprone:error_prone_annotations",
+  "shipped": true,
+  "url": "",
+  "version": "2.28.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.firebase:firebase-encoders",
+  "shipped": true,
+  "url": "",
+  "version": "17.0.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.firebase:firebase-encoders-json",
+  "shipped": true,
+  "url": "",
+  "version": "18.0.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.firebase:firebase-encoders-proto",
+  "shipped": true,
+  "url": "",
+  "version": "16.0.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.flogger:flogger",
+  "shipped": true,
+  "url": "https://github.com/google/flogger",
+  "version": "0.6",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.flogger:flogger-system-backend",
+  "shipped": true,
+  "url": "https://github.com/google/flogger",
+  "version": "0.6",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.guava:failureaccess",
+  "shipped": true,
+  "url": "https://github.com/google/guava",
+  "version": "1.0.2",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.guava:guava",
+  "shipped": true,
+  "url": "https://github.com/google/guava",
+  "version": "33.0.0-android",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.guava:guava",
+  "shipped": true,
+  "url": "https://github.com/google/guava",
+  "version": "33.3.1-android",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.guava:listenablefuture",
+  "shipped": true,
+  "url": "https://github.com/google/guava",
+  "version": "9999.0-empty-to-avoid-conflict-with-guava",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.j2objc:j2objc-annotations",
+  "shipped": true,
+  "url": "https://github.com/google/j2objc/",
+  "version": "3.0.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.mediapipe:tasks-core",
+  "shipped": true,
+  "url": "https://mediapipe.dev/",
+  "version": "0.10.35",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.mediapipe:tasks-vision",
+  "shipped": true,
+  "url": "https://mediapipe.dev/",
+  "version": "0.10.35",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "BSD-3-Clause",
+  "name": "com.google.protobuf:protobuf-javalite",
+  "shipped": true,
+  "url": "https://developers.google.com/protocol-buffers/",
+  "version": "4.28.3",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "BSD-3-Clause",
+  "name": "com.google.protobuf:protobuf-kotlin-lite",
+  "shipped": true,
+  "url": "https://developers.google.com/protocol-buffers/",
+  "version": "4.28.3",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.squareup.okhttp3:okhttp",
+  "shipped": true,
+  "url": "https://square.github.io/okhttp/",
+  "version": "4.12.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.squareup.okio:okio",
+  "shipped": true,
+  "url": "https://github.com/square/okio/",
+  "version": "3.6.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.squareup.okio:okio",
+  "shipped": true,
+  "url": "https://github.com/square/okio/",
+  "version": "3.9.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.squareup.okio:okio-jvm",
+  "shipped": true,
+  "url": "https://github.com/square/okio/",
+  "version": "3.6.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.squareup.okio:okio-jvm",
+  "shipped": true,
+  "url": "https://github.com/square/okio/",
+  "version": "3.9.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "io.coil-kt:coil",
+  "shipped": true,
+  "url": "https://github.com/coil-kt/coil",
+  "version": "2.7.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "io.coil-kt:coil-base",
+  "shipped": true,
+  "url": "https://github.com/coil-kt/coil",
+  "version": "2.7.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "io.coil-kt:coil-compose",
+  "shipped": true,
+  "url": "https://github.com/coil-kt/coil",
+  "version": "2.7.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "io.coil-kt:coil-compose-base",
+  "shipped": true,
+  "url": "https://github.com/coil-kt/coil",
+  "version": "2.7.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "javax.inject:javax.inject",
+  "shipped": true,
+  "url": "http://code.google.com/p/atinject/",
+  "version": "1",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "GPL-2.0-with-classpath-exception OR MIT",
+  "name": "org.checkerframework:checker-compat-qual",
+  "shipped": true,
+  "url": "https://checkerframework.org",
+  "version": "2.5.3",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "MIT",
+  "name": "org.checkerframework:checker-qual",
+  "shipped": true,
+  "url": "https://checkerframework.org/",
+  "version": "3.43.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains:annotations",
+  "shipped": true,
+  "url": "https://github.com/JetBrains/java-annotations",
+  "version": "23.0.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlin:kotlin-bom",
+  "shipped": true,
+  "url": "https://kotlinlang.org/",
+  "version": "1.8.0",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlin:kotlin-stdlib",
+  "shipped": true,
+  "url": "https://kotlinlang.org/",
+  "version": "2.0.21",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlin:kotlin-stdlib-common",
+  "shipped": true,
+  "url": "https://kotlinlang.org/",
+  "version": "2.0.21",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+  "shipped": true,
+  "url": "https://kotlinlang.org/",
+  "version": "1.9.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+  "shipped": true,
+  "url": "https://kotlinlang.org/",
+  "version": "1.9.10",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
+  "shipped": true,
+  "url": "https://kotlinlang.org/",
+  "version": "1.9.0",
+  "where": "TV app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
+  "shipped": true,
+  "url": "https://kotlinlang.org/",
+  "version": "1.9.10",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.coroutines",
+  "version": "1.9.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-coroutines-bom",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.coroutines",
+  "version": "1.9.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.coroutines",
+  "version": "1.9.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.coroutines",
+  "version": "1.9.0",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-serialization-bom",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.serialization",
+  "version": "1.7.3",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-serialization-core",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.serialization",
+  "version": "1.7.3",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.serialization",
+  "version": "1.7.3",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-serialization-json",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.serialization",
+  "version": "1.7.3",
+  "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm",
+  "shipped": true,
+  "url": "https://github.com/Kotlin/kotlinx.serialization",
+  "version": "1.7.3",
+  "where": "TV app (APK), tablet app (APK)"
+ }
+]

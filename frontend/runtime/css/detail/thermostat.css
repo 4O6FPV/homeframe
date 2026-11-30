@@ -1,0 +1,363 @@
+/* --- thermostat detail ---------------------------------------------------- */
+
+.hd-thermostat-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) / 2);
+  flex: 1;
+  min-height: 0;
+}
+.hd-thermostat-body > .hd-thermostat { flex: 1; min-height: 0; }
+
+/* A mode label that does not fit ellipsizes instead of slicing mid-glyph.
+ * "Heat Cool" became "Heat C" cut at the card edge on the bedroom's wide
+ * aside — a hard clip reads as broken where an ellipsis reads as truncated
+ * on purpose. min-width:0 is what actually permits a flex child to shrink. */
+.hd-thermostat__modes .hd-btn {
+  min-width: 0;
+}
+.hd-thermostat__modes .hd-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Detail and modes as one block, so a wide tile can move both at once. */
+.hd-thermostat__aside {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) / 2);
+  flex: none;
+  min-width: 0;
+}
+
+/* A climate tile drawn wide — nine columns on the kitchen panel — sized its
+ * gauge from the row height and then left the remaining 400px blank, with the
+ * − and + pushed to opposite edges. Past a 3:2 box there is room to stand the
+ * controls beside the dial instead, which fills the tile with the two things
+ * you would have tapped anyway rather than with nothing.
+ *
+ * `container-type: size` is safe on this tile specifically: unlike the camera
+ * it never goes fullscreen, so the layout containment it implies has nothing
+ * to trap. */
+.hd-tile--thermostat { container: hd-tile hd-thermostat / size; }
+/* The fan instrument: the figure and the primaries share the card's foot —
+   the number reads from across the room, the −/+ and ⏻ are at thumb height. */
+.hd-tile--fan {
+  /* One declaration (a second `container` rule elsewhere would be a
+     source-order fight). `hd-inst-tile` is gone with the figure's px gate:
+     the display-size step is a rung now (widgets/group.css), and a container
+     name that guards nothing is a name the next reader has to disprove. */
+  container-name: hd-tile hd-tile-v1;
+  container-type: size;
+}
+.hd-fan {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.hd-fan__foot {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--hd-gap);
+  min-width: 0;
+}
+.hd-fan__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-figure-gap);
+  min-width: 0;
+  flex: 1;
+}
+/* Declared uncapped, and this is not a shortcut.
+ *
+ * .hd-fan__figure lives in .hd-fan__foot, a ROW with `align-items: flex-end`
+ * above, so its block size comes from its content. `container-type: size`
+ * removes the content contribution, and it was rendered: the box collapses
+ * to height 0 and the number renders at the 11px floor with 36px of content
+ * outside a zero-height box — a total, silent failure that V14 passes,
+ * because 11px IS the floor. So the fan gets no container and no cq term. */
+.hd-tile--fan { --hd-figure-fit: var(--hd-figure); }
+.hd-fan__foot .hd-inst__pris { flex: none; }
+/* The same call on the fan as on the group: at `strip` the figure yields by
+   declaration. The primaries never yield — a fan card that cannot step is a
+   thermometer with a blade — so nothing else here is declared and the base
+   ladder keeps the rest. `b_fan` on phone-home/bedroom is 125x94px at
+   `strip`: a 52px header leaves 42px against 64px of primaries, so the
+   ladder must still reach `minimal` there, and it does, equally in both dock
+   states. No row header is declared for the fan for that reason. */
+.hd-tile--fan[data-rung='strip'] .hd-fan__figure { display: none; }
+
+/* The timer's running face: countdown large, its manual under it, and the
+   two primaries — +5 and pause/resume — at the foot. The presets take this
+   space back when the timer is idle. */
+/* The transport and the chips share the tile's foot slot, which is a row of
+   its own: the slot anchors, so the transport only has to sit at its end. */
+/* And the slot is as tall as what the timer puts in it.
+ *
+ * `--hd-tile-foot`'s ladder (`tile/base.css`) is the parts' CONTROL ladder,
+ * whose resting rung `--hd-control-md` is `max(--hd-touch-min, 46px * s)` —
+ * 52px on a wall. The instrument primaries this foot holds are
+ * `max(--hd-touch-min, 64px * s)` (`widgets/group.css`), 64px on the same
+ * wall. Shipped that way, a RUNNING timer put a 64px transport in a 52px
+ * slot: the foot overflowed by 6px on every pass, `onMinimal` hides the BODY
+ * and never the foot so the pass could not converge, and the kitchen's card
+ * stood at `data-shed='minimal'` with its countdown measuring 0x0 — the one
+ * number the tile exists for, gone the moment somebody started a timer. The
+ * whole matrix is idle timers, so no dump could see it.
+ *
+ * Written as the primaries' own expression rather than as a token, so the
+ * two cannot drift: `clamp(A, B, C)` IS `max(A, min(B, C))` and `64px * s`
+ * never exceeds `78px * s`, so this is the same number the button computes on
+ * every profile. `[data-rung]` matches whatever the tile was stamped, at the
+ * same (0,2,0) as the ladder's own rungs and later in the cascade.
+ * `design-rules.test.js` holds the two expressions equal. */
+.hd-tile--timer,
+.hd-tile--timer[data-rung] {
+  --hd-tile-foot: max(var(--hd-touch-min), calc(64px * var(--hd-scale)));
+}
+.hd-tile--timer .hd-tile__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--hd-tile-gap);
+}
+.hd-timer__pris { margin-inline-start: auto; }
+.hd-timer__pritext {
+  font-size: calc(22px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 600;
+  line-height: 1;
+}
+.hd-timer__priicon { display: grid; place-items: center; }
+
+/* A unit's ⏻: quiet while off (starting it is the invitation),
+   accent-filled while running (stopping it is the obvious next act). */
+.hd-fan__power.is-running,
+.hd-thermostat__power.is-running {
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+  border-color: var(--hd-accent);
+}
+
+/* Not translated to the partition, and the reason is measured.
+ *
+ * `data-shape` is w/h >= 2 (core/rung.js:34) — a different predicate from an
+ * aspect ratio of 3/2 — and it is not dock-invariant either: dh_stat goes
+ * 2.027 -> 1.544 across the band. `[data-width='wide']` (>= 20em) is the
+ * other candidate and it cuts in the wrong place: it would take this layout
+ * OFF t_stat (livingroom/home, 424px = 17.67em, `narrow`) and hand it to
+ * p_stat (203px = 21.94em, `wide`) on a phone card. So the px query stays,
+ * and the fact that t_stat satisfies it at 424x275 and not at 424x319 — a
+ * live face flip across the dock edge that V19 cannot see, because this rule
+ * changes `flex-direction` and not `[hidden]` — is filed for the thermostat
+ * pass that can render a phone and measure it. */
+@container hd-thermostat (min-width: 420px) and (min-aspect-ratio: 3 / 2) {
+  .hd-thermostat-body { flex-direction: row; align-items: stretch; gap: var(--hd-gap); }
+  .hd-thermostat-body > .hd-thermostat { flex: none; }
+  .hd-thermostat__aside {
+    /* `1 1 0`, not `1 1 auto`: with an automatic basis the aside sized itself
+       to its buttons' text and then the grid inside it had only one column to
+       work with, so four modes stacked into four rows and two of them fell off
+       the bottom of the tile. Taking the free width is what lets the grid
+       decide the column count. */
+    flex: 1 1 0;
+    min-width: 0;
+    /* Bounded so a very wide tile grows margins rather than growing a mode
+       button to the width of a dinner plate. */
+    max-width: calc(340px * var(--hd-scale));
+    justify-content: center;
+  }
+  /* A wrapping grid rather than a single column.
+   *
+   * A column is right for the two modes an AC has and wrong for the five a
+   * heat pump has: four 44px rows plus gaps overflowed a five-row tile and the
+   * last mode was sliced in half. `auto-fit` lets two modes sit side by side
+   * and five fold into two columns, so the block fits the height it is given
+   * instead of assuming one.
+   *
+   * Two classes deep because the base `display: flex` is declared later in the
+   * file, and a container query carries no specificity of its own. */
+  .hd-thermostat__aside .hd-thermostat__modes {
+    display: grid;
+    /* The touch minimum, not a chosen width, because the column count is what
+     * decides the row count and the rows have a hard floor of their own.
+     *
+     * A heat pump advertising all seven hvac modes got two columns in a 184px
+     * aside, so four rows at 44px each — a 176px block in a 132px box, which
+     * overflowed the card in both directions. Asking for as many columns as
+     * will fit at touch size gives four across and two down, which fits. Any
+     * chosen number here is a guess that some tile width will falsify; "as
+     * narrow as a finger and no narrower" is the actual constraint.
+     *
+     * `auto-fit` collapses the empty tracks, so the two modes an AC has still
+     * stretch across the whole aside rather than huddling at 44px. */
+    grid-template-columns: repeat(auto-fit, minmax(var(--hd-touch-min), 1fr));
+    /* Filled, not floating.
+     *
+     * Centring two 44px chips in a 200px column left the right-hand half of
+     * every AC tile empty with a pair of buttons hovering in the middle of it —
+     * the single most "unfinished" thing on the dashboard. Letting the rows take
+     * the height turns them into a segmented control that belongs to the tile.
+     * Capped, so a five-row heat-pump tile does not grow chips the size of a
+     * dinner plate; `justify-content: center` on the aside re-centres the block
+     * once the cap bites. */
+    align-content: stretch;
+    grid-auto-rows: minmax(var(--hd-touch-min), 1fr);
+    max-height: calc(210px * var(--hd-scale));
+    align-self: center;
+    width: 100%;
+    min-height: 0;
+  }
+  .hd-thermostat__detail { text-align: left; padding-left: calc(4px * var(--hd-scale)); }
+
+  /* The artifact's primary-control spec (`.pri`, 78px): the +/- pair is the
+   * most-pressed control a thermostat has, and a wide tile has the glass to
+   * give it. Scale-aware px so the 78 stays physical across panels; the touch
+   * minimum is the floor it can never fall through, and the cqw cap keeps a
+   * pathological container from growing a button past its own dial. Round,
+   * like the artifact's — a circle is what reads as "press me" here. */
+  /* Capped by height as well as width. The dial is sized by the row's height
+   * and the buttons were capped by the tile's width alone, so on a wide,
+   * short card — the desk House page at 523x274 with the dock up — the pair
+   * grew to 107px beside an 87px ring: the control outgrew the thing it
+   * controls. 34cqh keeps a button no taller than about the readout (82px
+   * there, against a 103px readout); the touch minimum stays the floor. */
+  .hd-thermostat > .hd-iconbtn {
+    width: clamp(var(--hd-touch-min), calc(78px * var(--hd-scale)), min(22cqw, 34cqh));
+    height: clamp(var(--hd-touch-min), calc(78px * var(--hd-scale)), min(22cqw, 34cqh));
+    border-radius: 50%;
+  }
+  .hd-thermostat > .hd-iconbtn svg { width: 38%; height: 38%; }
+
+  /* Whether a mode chip can afford its name is a question about the *aside*,
+   * not about the tile: a 470px tile leaves ~170px for two columns of chips,
+   * and "Heat cool" does not fit in 85px however wide the tile around it is.
+   * So the aside is its own container and the label appears when the column
+   * can hold it.
+   *
+   * Nested inside the tile query on purpose. The names belong to the stacked
+   * layout only — in the horizontal segmented strip the stacked layout falls
+   * back to, four labelled chips share the tile width and "Heat cool" wraps
+   * onto two lines inside a 44px button.
+   *
+   * Not translated to the partition either, and for a different reason from
+   * the tile query above: this asks about a SUB-BOX. `rungOf` answers about
+   * the tile root or about nothing (widgets/base.js:285-292), so giving the
+   * partition a word for the aside would make the stamp mean something other
+   * than the tile. */
+  @container hd-thermostat-aside (min-width: 240px) {
+    .hd-thermostat__modes .hd-thermostat__mode-label { display: block; }
+    .hd-thermostat__aside .hd-thermostat__mode {
+      grid-auto-flow: column;
+      justify-content: start;
+      gap: calc(12px * var(--hd-scale));
+      padding: 0 calc(14px * var(--hd-scale));
+    }
+  }
+}
+
+.hd-thermostat__aside { container: hd-thermostat-aside / inline-size; }
+
+/* What the unit is *doing*, under the setpoint. "Heat" is the intent;
+   "heating" is the fact, and on a thermostat that has reached its target the
+   difference is the whole answer. */
+.hd-thermostat__action {
+  font-size: var(--hd-font-sm);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+  min-height: 1em;
+}
+/* Ink mixes, not the raw action hues: 12px uppercase text in #ff7a45 sat at
+   ~2.6:1 on the light card. Same 45%-toward-text recipe as --tile-hue-ink,
+   so the action still reads warm/cool at a glance and stays AA. */
+.hd-thermostat__action[data-action='heating'] { color: color-mix(in srgb, var(--hue-climate) 45%, var(--hd-text)); }
+.hd-thermostat__action[data-action='cooling'] { color: color-mix(in srgb, var(--hue-media) 45%, var(--hd-text)); }
+.hd-thermostat__action[data-action='drying'] { color: color-mix(in srgb, var(--hue-climate) 45%, var(--hd-text)); }
+.hd-thermostat__action[data-action='fan'] { color: color-mix(in srgb, var(--hue-presence) 45%, var(--hd-text)); }
+.hd-thermostat__action[data-action='idle'] { color: var(--hd-text-dim); }
+
+.hd-thermostat__detail {
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.hd-thermostat__detail:empty { display: none; }
+
+/* Modes from the entity's own hvac_modes. Icon-only when the tile is a narrow
+   segmented row — words at that size are unreadable across a room, and the
+   icons are universal — with the name carried in the DOM either way so the
+   accessible name never depends on the layout. */
+.hd-thermostat__mode-label {
+  display: none;
+  white-space: nowrap;
+  /* No ellipsis, ever: "Heat" and "Heat cool" both truncating to "H…" is a
+     state word you can no longer tell apart, which is worse than no word.
+     The label fits whole or the chip drops to its designed icon-only form
+     (`is-icon-only`, set by fitModeLabels from the chip's own measured room).
+     overflow:hidden stays as the emergency behaviour only — the fit pass
+     runs before paint, so a clipped glyph should never actually show. */
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--hd-font-sm);
+  font-weight: 600;
+  text-transform: capitalize;
+  letter-spacing: 0.01em;
+}
+/* The designed fallback: the icon is the mode, the word was confirmation.
+   Wins over the aside query's `display: block` on specificity, so a chip the
+   measure pass marked stays icon-only in any layout. */
+.hd-thermostat__mode.is-icon-only .hd-thermostat__mode-label { display: none; }
+.hd-thermostat__modes {
+  display: flex;
+  gap: 1px;
+  flex: none;
+  border-radius: var(--hd-radius-row);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--hd-text) 10%, transparent);
+}
+.hd-thermostat__modes:empty { display: none; }
+.hd-thermostat__mode {
+  flex: 1;
+  /* Shrinkable: without min-width:0 a four-mode strip overflows its box and
+     the strip's overflow:hidden amputates the last label mid-glyph
+     ("Heat Cool" read "Heat C" on the bedroom panel). */
+  min-width: 0;
+  min-height: var(--hd-touch-min);
+  display: grid;
+  place-items: center;
+  border: none;
+  background: color-mix(in srgb, var(--hd-surface) 90%, transparent);
+  color: var(--hd-text-dim);
+  cursor: pointer;
+}
+.hd-thermostat__mode.is-current {
+  background: color-mix(in srgb, var(--tile-hue) 30%, var(--hd-surface));
+  /* The ink variant: 90% hue on the tinted chip measured 2.33:1 in light
+     theme ("Heat" on its own orange wash). */
+  color: var(--tile-hue-ink);
+}
+
+/* The instrument is its own size container so the figure can step up with the
+ * card's real height (see the `hd-group-tile` queries). */
+.hd-tile--group {
+  /* Its own name for the group-specific queries. `hd-inst-tile` is gone: the
+     instrument figure's display-size step and the track's stand-down are
+     both keyed on the rung now (widgets/group.css). */
+  container-name: hd-tile hd-group-tile;
+  container-type: size;
+  /* 54px — the artifact's group tile wears a larger circle than a plain one,
+     and this is the tile where the circle is also the toggle. */
+  --hd-tile-icon: calc(54px * var(--hd-scale));
+  /* The display figure's container term: 100cqh of the slot .hd-group__figure
+     gives the number, less what that slot spends on the gap and the caption
+     (--hd-figure-lost). Declared here, on the consumer's own selector and
+     beside its container, rather than as a second `.hd-tile--group` rule in
+     widgets/group.css: two rules with the same selector make
+     `block('.hd-tile--group {')` a coin toss for every text reader of the
+     sheet. The ceiling is in widgets/group.css with the rung step. */
+  --hd-figure-fit: calc(100cqh - var(--hd-figure-lost));
+}

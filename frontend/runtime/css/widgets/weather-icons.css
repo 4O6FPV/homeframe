@@ -1,0 +1,105 @@
+/* --- weather icons --------------------------------------------------------
+ *
+ * Built from parts so they can move. A weather tile that never changes is a
+ * tile that stops being looked at; a cloud that drifts and rain that falls is
+ * the cheapest possible signal that the panel is live and the number on it is
+ * current.
+ *
+ * It is not free, and the note that used to sit here — "composites without a
+ * repaint, measured cost indistinguishable from zero" — was wrong. These are
+ * transforms on SVG children under `vector-effect: non-scaling-stroke`, which
+ * Blink cannot composite: every frame is a main-thread animation tick, a
+ * style recalc and a commit. MEASURED on the kitchen (2026-09-15): four 18px
+ * forecast glyphs held BeginMainFrame/Commit at ~180/s and the renderer at
+ * 20-28% of a core, awake or under the saver. So the forecast row's glyphs
+ * are still (below) — and it is the icon's only caller today — every glyph
+ * pauses under a saver (the rest gate above), and the motion stays here for a
+ * hero glyph large enough to be worth it. The `low` tier turns the lot off
+ * with one rule and the same markup renders as a still icon, which is why
+ * the shapes are drawn rather than animated into existence.
+ */
+
+/* The colours below are deliberately untokenised. They are not UI chrome, they
+ * are an illustration: a sun is yellow, a raincloud is grey, lightning is
+ * white-hot. Running them through the theme's ink and surface tokens would give
+ * a monochrome weather glyph in which "cloudy" and "sunny" look the same at a
+ * glance — which is the entire job the icon does from across a room. They are
+ * identical in both themes on purpose; the surface behind them changes, and
+ * every one of them clears AA on both grounds. */
+.hd-wx { display: block; overflow: visible; }
+.hd-wx line, .hd-wx path, .hd-wx circle { vector-effect: non-scaling-stroke; }
+
+.hd-wx__disc { fill: var(--hd-wx-sun, #f5b942); }
+.hd-wx__rays { stroke: var(--hd-wx-sun, #f5b942); stroke-width: 2.4; stroke-linecap: round; }
+.hd-wx__moon { fill: var(--hd-wx-moon, #cdd7e6); }
+.hd-wx__cloud path { fill: var(--hd-wx-cloud, #b7c3d4); }
+.hd-wx__cloud--back path { fill: var(--hd-wx-cloud-back, #8d9bb0); }
+.hd-wx__drop { stroke: var(--hd-wx-rain, #6ba7ff); stroke-width: 2.2; stroke-linecap: round; fill: var(--hd-wx-rain, #6ba7ff); }
+.hd-wx__bolt { fill: var(--hd-wx-bolt, #f5c542); }
+.hd-wx__fog-line, .hd-wx__wind-line {
+  stroke: var(--hd-wx-mist, #9aa8bd);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  fill: none;
+}
+
+/* The sun turns rather than pulses: a pulse reads as an alert, and nothing
+   about a sunny afternoon is an alert. One turn a minute is below the rate
+   anyone consciously notices and above the rate at which a screen feels dead. */
+.hd-wx__rays { transform-origin: 24px 24px; animation: hd-wx-turn 60s linear infinite; }
+@keyframes hd-wx-turn { to { transform: rotate(360deg); } }
+
+/* Clouds drift a few pixels and come back. The distance is deliberately small:
+   a cloud crossing the icon would draw the eye every time it passed, which is
+   the opposite of ambient. */
+.hd-wx__cloud { animation: hd-wx-drift 9s ease-in-out infinite; }
+.hd-wx__cloud--back { animation-duration: 13s; animation-direction: reverse; }
+@keyframes hd-wx-drift {
+  0%, 100% { transform: translateX(-1.5px); }
+  50% { transform: translateX(1.5px); }
+}
+
+/* Rain and snow fall on staggered phases, so it reads as weather rather than
+   as three synchronised dashes. */
+.hd-wx__drop {
+  animation: hd-wx-fall 1.1s linear infinite;
+  animation-delay: calc(var(--drop, 0) * 0.28s);
+}
+.hd-wx__drops--pouring .hd-wx__drop { animation-duration: 0.72s; }
+.hd-wx__drops--snowy .hd-wx__drop { animation-duration: 2.6s; }
+@keyframes hd-wx-fall {
+  0% { transform: translateY(-4px); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(7px); opacity: 0; }
+}
+
+.hd-wx__bolt { animation: hd-wx-flash 4.5s ease-in-out infinite; }
+@keyframes hd-wx-flash {
+  0%, 88%, 100% { opacity: 1; }
+  90% { opacity: 0.25; }
+  93% { opacity: 1; }
+  95% { opacity: 0.35; }
+}
+
+.hd-wx__fog-line, .hd-wx__wind-line {
+  animation: hd-wx-sweep 4s ease-in-out infinite;
+  animation-delay: calc(var(--line, 0) * 0.5s);
+}
+@keyframes hd-wx-sweep {
+  0%, 100% { transform: translateX(-2px); opacity: 0.55; }
+  50% { transform: translateX(2px); opacity: 1; }
+}
+
+/* A Pi Zero on a 5" panel has better things to do with its compositor, and a
+   still weather icon is not a worse icon — it is the same drawing. */
+[data-tier='low'] .hd-wx * { animation: none !important; }
+/* The forecast row: four glyphs at 18px, and the only place the icon is drawn
+   today. Still. A sixty-second sun turn is invisible at that size and cost the
+   kitchen a fifth of a core, awake or asleep. */
+.hd-weather__period-icon .hd-wx * { animation: none; }
+/* And nobody who has asked the OS to stop things moving wants a wall panel to
+   be the exception. */
+@media (prefers-reduced-motion: reduce) {
+  .hd-wx * { animation: none !important; }
+}
+

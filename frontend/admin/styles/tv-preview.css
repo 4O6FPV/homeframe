@@ -1,0 +1,40 @@
+/*
+ * The TV home-screen preview (TvPreview.tsx): a picture of the TV app, so it
+ * wears the TV's colours and type rather than the admin's tokens — the one
+ * place in the admin with literal colours, as runtime.css is for the wall.
+ */
+
+.hda-tvs-preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-chip);
+  color: white;
+  background: linear-gradient(135deg, rgb(43 58 74), rgb(107 127 143) 55%, rgb(201 183 156)) center / cover;
+  font-family: Inter, system-ui, sans-serif;
+}
+.hda-tvs-preview > div { position: absolute; }
+.hda-tvs-preview > .hda-tvs-preview__scrim {
+  inset: 0;
+  background: linear-gradient(to top, var(--scrim) 0%, transparent 55%), linear-gradient(to right, var(--scrim) 0%, transparent 50%);
+}
+
+.hda-tvs-preview small { display: block; font-size: 11px; opacity: .75; margin-top: 4px; font-weight: 400; }
+.hda-tvs-preview__time { left: 4%; top: 6%; font-size: 30px; font-weight: 300; line-height: 1; }
+.hda-tvs-preview__weather { right: 4%; top: 6%; font-size: 16px; text-align: right; }
+.hda-tvs-preview__events { left: 4%; top: 32%; font-size: 10px; display: flex; flex-direction: column; gap: 3px; opacity: .9; }
+.hda-tvs-preview__panel { left: 4%; top: 30%; font-size: 10px; display: flex; flex-direction: column; gap: 4px; }
+.hda-tvs-preview__ctrl { display: inline-block; width: fit-content; padding: 2px 6px; border-radius: 6px; background: rgb(255 255 255 / .14); }
+.hda-tvs-preview__big { left: 0; right: 0; top: 30%; text-align: center; font-size: 46px; font-weight: 200; }
+.hda-tvs-preview__apps { left: 4%; right: 4%; bottom: 6%; display: flex; gap: 6px; font-size: 9px; }
+.hda-tvs-preview__apps span {
+  flex: 0 0 13%;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(255 255 255 / .12);
+  opacity: .85;
+}
+.hda-tvs-preview__apps span.is-focused { outline: 1px solid var(--acc); transform: scale(1.08); opacity: 1; background: rgb(255 255 255 / .2); }

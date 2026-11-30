@@ -1,0 +1,327 @@
+# Releasing
+
+## The first public push
+
+Homeframe was developed in one home before it was published, and its commit
+history is full of that home: names, addresses, devices, dated incidents. The
+tree has been cleaned of them; the history has not, and rewriting thousands of
+commits to match is not worth the risk of missing one. So the first public push
+is a **fresh history**: one commit holding the current tree. The private
+development history stays in the maintainer's local clone and is never pushed.
+
+`scripts/make-public-history.sh` makes that commit in a new directory, from
+any ref, and checks it on the way:
+
+```bash
+# 1. Everything green, and nothing private left in the tree.
+scripts/gate.sh
+scripts/check-private.sh            # must say "clean", not "skipped"
+
+# 2. The tree of <ref>, with the owner filled in, as one commit in a new repo.
+scripts/make-public-history.sh --owner <owner> --repo <repo> \
+  --author "Name <email>" <ref> ../homeframe-public
+cd ../homeframe-public
+
+# 3. A secret scan of that one commit.
+docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.21.2 \
+  detect -s /repo -c /repo/.gitleaks.toml --redact
+
+# 4. Publish it.
+git remote add origin git@github.com:<owner>/<repo>.git
+git push origin main
+```
+
+The script refuses, and commits nothing, when the new directory already has
+something in it, or when `scripts/check-private.sh` finds a private word in
+the exported tree — or cannot run because there is no deny-list (a "skipped"
+check proves nothing). It never adds a remote. The new repository has no link
+to this one: no other branch, tag or commit can follow the push.
+
+Before step 4, set the `HOMEFRAME_PRIVATE_WORDS` repository secret (one term
+per line, the same list as `~/.config/homeframe-private-words`) so CI's
+private-words job checks every later change.
+
+## Publish-time placeholders
+
+The owner and the repository's name are decided when it is published, so the
+files that must name them carry placeholders, and `scripts/set-owner.sh
+<owner> <repo>` is the one place that fills them (`make-public-history.sh
+--owner --repo` runs it):
+
+| Placeholder | Means | Where |
+| --- | --- | --- |
+| `REPLACE_OWNER` | GitHub owner, as written | `repository.yaml` (url), `addon/config.yaml` (url), `custom_components/homeframe/manifest.json` (`codeowners`, `documentation`, `issue_tracker`), `README.md` (clone command), `agent/systemd/hadash-agent.service` (`Documentation=`), `.github/ISSUE_TEMPLATE/config.yml` (security and Discussions links), `mkdocs.yml` (`repo_url`), `frontend/admin/components/screen/DeviceImage.tsx` (the image downloads) |
+| `replace_owner` | the same, lower-case (container images must be) | `addon/config.yaml` (`image: ghcr.io/replace_owner/homeframe-addon`), `docs/INSTALL.md` (`ghcr.io/replace_owner/homeframe:latest`), `README.md` and `docs/DEMO.md` (`ghcr.io/replace_owner/homeframe-demo`), `README.md` (the docs site address), `mkdocs.yml` (`site_url: https://replace_owner.github.io/…`) |
+| `REPLACE_REPO` | the repository's name | the same URLs as `REPLACE_OWNER` |
+
+The image names themselves are fixed — `ghcr.io/<owner>/homeframe` and
+`ghcr.io/<owner>/homeframe-addon` — and the release workflow takes the owner
+from the repository it runs in, so the workflows have no placeholder.
+`scripts/set-owner.sh --check` lists any placeholder left anywhere in the
+tree; the release workflow runs it and refuses to publish while one is.
+
+## After the first push
+
+Either develop in the public repository from then on, or keep working in the
+private clone and bring changes across as patches, never as history:
+
+```bash
+# in the private clone: the changes since the last published commit
+git diff <last-published> <branch> --binary > ../changes.patch
+# in the public repository
+git apply ../changes.patch && scripts/check-private.sh && git add -A && git commit -m "…"
+```
+
+Never fetch, merge or push between the two repositories: one shared commit
+would bring the private history with it.
+
+## Releases after the first push
+
+1. Set the version, without the `v`, in all four places — the release refuses
+   a tag they do not all match:
+   - `backend/homeframe/__init__.py` (`__version__`) and `backend/pyproject.toml`
+   - `custom_components/homeframe/manifest.json` (`version`: HACS offers the
+     GitHub release by its tag, and Home Assistant reads the manifest)
+   - `addon/config.yaml` (`version`: the Supervisor pulls `<image>:<version>`)
+2. Add a `## [X.Y.Z]` section to `CHANGELOG.md`. It becomes the release's
+   notes, and the release refuses a tag without one.
+3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+`.github/workflows/release.yml` then:
+
+- **preflight**: the versions, the changelog section, no placeholder left, and
+  the add-on's `image:` naming the image this repository publishes;
+- **tv-app**: the TV app and the tablet app, unit-tested and built signed with
+  the release key;
+- **image**: the server image for x86-64 and ARM (`linux/amd64`,
+  `linux/arm64`) with both APKs inside, pushed as
+  `ghcr.io/<owner>/homeframe:<version>`, `:vX.Y.Z` and `:latest`; and the
+  add-on's image (the Dockerfile's `addon` stage) for the same two, as
+  `ghcr.io/<owner>/homeframe-addon:<version>`. Both are single multi-arch
+  images: Docker, and the Supervisor through it, picks the architecture;
+  Every image carries build provenance and an SBOM, and is signed by digest
+  with Sigstore (cosign, keyless: the signature names this repository's
+  release workflow; there is no signing key to keep);
+- **publish**: the GitHub release, with the changelog section as its notes,
+  the two APKs, the integration as a zip (for a manual install),
+  `THIRD_PARTY_NOTICES.md`, the images' digests, and `SHA256SUMS.txt` with its
+  Sigstore bundle.
+
+### Verifying a release
+
+```bash
+# the downloads
+cosign verify-blob SHA256SUMS.txt --bundle SHA256SUMS.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/<owner>/<repo>/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum -c SHA256SUMS.txt --ignore-missing
+# an image
+cosign verify ghcr.io/<owner>/homeframe:<version> \
+  --certificate-identity-regexp '^https://github.com/<owner>/<repo>/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The docs site (`mkdocs.yml`, docs/ and docs/help) is published to GitHub
+Pages by `.github/workflows/docs.yml` on every push to main that touches the
+docs; once, set Settings → Pages → Source to **GitHub Actions**. Build it
+locally with `pip install -r docs/requirements.txt && mkdocs build --strict`.
+
+After the first release, make the two GHCR packages public (GitHub →
+Packages → each package → Package settings → Change visibility): a new package
+is private, and Home Assistant and `docker compose pull` cannot read it.
+
+### Signing keys: who holds what
+
+Four things are signed. Only two of them need a key a maintainer keeps:
+
+| What is signed | Key | Held by | Where it lives |
+| --- | --- | --- | --- |
+| Container images, `SHA256SUMS.txt` | none: Sigstore keyless | GitHub's OIDC identity for `release.yml` | nowhere (there is no key) |
+| Pi and mini-PC install images (`.sig` beside each) | **image-signing key**, ed25519 | the maintainers | the secret `HOMEFRAME_IMAGE_SIGNING_KEY`, plus an offline backup |
+| TV and tablet apps (APKs) | **app release key**, a Java keystore | the maintainers | four `TV_*` secrets (below), plus an offline backup |
+| Screen software updates (the agent bundle a screen installs over the air) | **update key**, ed25519 | each Homeframe server, for its own screens | that server's encrypted secret store (`provision.update_key`) |
+
+**The update key is not a release key.** Every Homeframe server makes its own
+the first time it is needed (`backend/homeframe/provision/updatekey.py`) and
+signs the screen software it serves with it; a screen pins that key when it is
+set up and installs only what that key signed, from that server. The project
+never holds one, nothing in a release is signed with one, and there is nothing
+to create or store for it here. A server proves the same key when a screen
+looks for it at a new address (`/agent/identity-proof`), which is how screens
+follow a server whose IP address changed.
+
+#### Creating the image-signing key (once)
+
+On a trusted machine, not a CI runner, and never inside the repository:
+
+```bash
+umask 077
+openssl genpkey -algorithm ed25519 -out homeframe-images.key.pem
+openssl pkey -in homeframe-images.key.pem -pubout -out homeframe-images.pub.pem
+# its fingerprint, to publish (below)
+openssl pkey -pubin -in homeframe-images.pub.pem -outform DER | sha256sum
+# into the repository's Actions secrets (needs the gh CLI and admin on the repo)
+gh secret set HOMEFRAME_IMAGE_SIGNING_KEY < homeframe-images.key.pem
+```
+
+Then:
+
+1. Keep the private key **offline in two places** (for example, an encrypted
+   USB stick and a password manager's file vault), each readable by at least
+   two maintainers. A GitHub secret cannot be read back: without a backup, a
+   lost repository or a mistaken delete means a new key.
+2. Delete every other copy: `shred -u homeframe-images.key.pem` on the
+   machine that made it.
+3. Publish the **fingerprint** outside the release it protects: in
+   `docs/help/images.md` and the README. A user compares
+   the `homeframe-images.pub.pem` attached to a release with it; a key that
+   only travels with the release would prove nothing about the release.
+4. A tagged release fails if the secret is missing or is not an ed25519 key
+   (`image/sign.sh`), so nothing unsigned is published.
+
+#### Rotating the image-signing key
+
+- **Planned** (every two years, or when a maintainer with access leaves):
+  make the new key as above. Sign a short statement naming the new key's
+  fingerprint with the *old* key:
+
+  ```bash
+  printf 'Homeframe image-signing key from vX.Y.Z: sha256 %s\n' "<new fingerprint>" > key-rotation.txt
+  openssl pkeyutl -sign -inkey homeframe-images.key.pem -rawin \
+    -in key-rotation.txt -out key-rotation.txt.sig     # the OLD key
+  ```
+
+  Attach both files to the first release signed with the new key, replace the
+  secret (`gh secret set` again), update the published fingerprint and say so
+  in the release notes. Keep the old key's backup until that release is out,
+  then destroy it.
+- **Compromised or lost**: delete the secret at once, make a new key, publish
+  the new fingerprint with a security advisory (GitHub → Security →
+  Advisories) that names the last release signed with the old key, and rebuild
+  the images of the current release so they carry the new signature. There is
+  no statement signed by the old key in this case: users re-check the
+  fingerprint from the docs.
+
+Screens already set up are not affected either way: the image key is only for
+checking a download before it is written to a card. Once adopted, a screen
+trusts its own server's update key, never the image key.
+
+#### The update key, when a server loses it or should change it
+
+A screen refuses an update signed by any other key, and an update can never
+change the pinned key: that is what stops anybody else updating it. So a
+server whose data directory is lost (or restored from a backup without its
+secret store) makes a new key, and its screens say "the download was not
+signed by your Homeframe server". The fix is the same as for a planned
+change: reinstall each screen from the admin (Screens, the screen, Device,
+Reinstall), which pins the new key. Restoring a backup that includes the
+secret store keeps the old key and needs nothing.
+
+#### What users verify
+
+- **An install image**, before writing it: `sha256sum -c` with the `.sha256`,
+  then the signature with `homeframe-images.pub.pem`, after comparing that
+  key's fingerprint with the published one (docs/help/images.md).
+- **A release's downloads and container images**: `cosign verify-blob` and
+  `cosign verify` (above). No key to compare: the certificate names this
+  repository's release workflow.
+- **The apps**: Android checks the APK signature on every update against the
+  one installed; a user compares the signing certificate only on a first
+  install from outside the server (`apksigner verify --print-certs`).
+- **Screen software updates**: nothing by hand. The screen checks every update
+  against its server's key, and its server's identity against the same key
+  (`agent/systemd/hadash-helper`); Activity says when one was refused.
+
+### The app release key
+
+The TV and tablet apps are signed with one release key, which never goes in
+the repository (`*.jks`, `*.keystore` and `tv-app/keystore.properties` are
+git-ignored). The workflow takes it from four repository secrets (Settings →
+Secrets and variables → Actions):
+
+| Secret | Value |
+| --- | --- |
+| `TV_KEYSTORE_BASE64` | the keystore file, base64-encoded: `base64 -w0 release.jks` |
+| `TV_KEYSTORE_PASSWORD` | the keystore's password |
+| `TV_KEY_ALIAS` | the key's alias in it |
+| `TV_KEY_PASSWORD` | the key's password |
+
+It writes them to a temporary `keystore.properties` and keystore for the build
+and deletes both afterwards. Without them the release stops before publishing
+anything. Use the same key every installed app was signed with — Android
+refuses to update an app to one signed by a different key, so a new key means
+reinstalling the app on every TV and tablet. Keep a backup of the keystore
+outside GitHub: a secret cannot be read back.
+
+### Other secrets
+
+| Secret | Used by | Without it |
+| --- | --- | --- |
+| `HOMEFRAME_PRIVATE_WORDS` | CI's private-words job | the job says it skipped |
+| `GITLEAKS_LICENSE` | CI's secret scan, only on an organisation-owned repository | the scan fails there |
+
+`GITHUB_TOKEN` (automatic) pushes the images and makes the release.
+
+## The Home Assistant add-on and integration
+
+`repository.yaml` and `addon/` make this repository a Home Assistant add-on
+repository, and `custom_components/homeframe/` with `hacs.json` a HACS custom
+repository for the integration (docs/HOME-ASSISTANT.md). Both follow the
+release's version (above). CI checks them as Home Assistant does: `hassfest`,
+HACS's validation action and the add-on linter, plus the integration's own
+tests (`scripts/test-ha-integration.sh`).
+
+Getting into HACS's default list needs a GitHub release, a repository
+description and topics, and a brand entry in home-assistant/brands; none of
+that is done by a commit.
+
+## Release checklist
+
+Copy this into the release's tracking issue and tick it off. A release is cut
+from `main` when CI on that commit is green.
+
+**Before the tag**
+
+- [ ] `main` is green in CI, including the private-words and secret-scan jobs.
+- [ ] Everything under **Unreleased** in `CHANGELOG.md` is moved to a new
+      `## [X.Y.Z]` section. Breaking changes come first, under **Breaking**,
+      each with what to do ([VERSIONING.md](VERSIONING.md)).
+- [ ] The version is set in all four places (above).
+- [ ] Docs match the release: new settings and features have a help article,
+      changed admin wording is changed in `docs/` too, screenshots still match.
+- [ ] Anything still beta is labelled beta, in the admin and in
+      [HARDWARE.md](HARDWARE.md).
+- [ ] Upgrade tested from the previous release with real data: the data
+      directory migrates, screens reconnect, a Pi takes the signed update and
+      a TV and a tablet take the new app.
+- [ ] Fresh install tested from the published docs: the demo image, Docker
+      Compose, and the add-on on a clean Home Assistant OS.
+
+- [ ] The signing secrets are present (`gh secret list`: `HOMEFRAME_IMAGE_SIGNING_KEY`
+      and the four `TV_*`), and the published image-key fingerprint matches the
+      key that will sign (a rotation follows "Rotating the image-signing key").
+
+**Tag and watch**
+
+- [ ] `git tag vX.Y.Z && git push origin vX.Y.Z`.
+- [ ] The release workflow is green: preflight, signed apps, images, release.
+- [ ] The GitHub release has the notes, both APKs and `SHA256SUMS.txt`.
+
+**After the workflow**
+
+- [ ] `docker pull ghcr.io/<owner>/homeframe:X.Y.Z` and `…-addon:X.Y.Z` work
+      while signed out of GitHub (the packages are public), on amd64 and arm64.
+- [ ] Home Assistant offers the add-on update (Settings → Apps → Homeframe;
+      **Check for updates** in the app store's ⋮ menu).
+- [ ] HACS offers the integration update.
+- [ ] The docs site redeployed and shows the new version.
+- [ ] Announce: GitHub Discussions (Announcements), and the community threads
+      for a minor or major release.
+
+**If it goes wrong**
+
+- A broken release is fixed forward with a PATCH release; a tag is never
+  moved or reused. If the images are broken, re-point `:latest` at the last
+  good version
+  (`docker buildx imagetools create -t ghcr.io/<owner>/homeframe:latest ghcr.io/<owner>/homeframe:<good>`)
+  until the fix is out, and say so in the release notes.

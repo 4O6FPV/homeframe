@@ -1,0 +1,692 @@
+{
+  "ambient": {
+    "alert_rules": [],
+    "alerts": true,
+    "calendars": [],
+    "inside": null,
+    "night_buttons": [],
+    "people": [],
+    "weather": null
+  },
+  "ambient_light_entity": null,
+  "background": {
+    "blur": 0,
+    "dim": 0,
+    "kind": "solid",
+    "night_variant": null,
+    "value": ""
+  },
+  "chrome": {
+    "enabled": true,
+    "scenes": [],
+    "weather_entity": null
+  },
+  "dock_enabled": true,
+  "dock_while_paused": true,
+  "id": "livingroom",
+  "media_players": [
+    "media_player.living_room",
+    "media_player.kitchen"
+  ],
+  "name": "Living Room",
+  "night_mode": "auto",
+  "pages": [
+    {
+      "grid_columns": 8,
+      "grid_rows": 8,
+      "icon": null,
+      "id": "music",
+      "layout": "grid",
+      "name": "Music",
+      "phase_grid": null,
+      "widgets": [
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "status",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "status",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "tabs",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "tabs",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 8,
+          "id": "music",
+          "min_h": 4,
+          "min_w": 2,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 1,
+          "type": "music",
+          "visibility": [],
+          "w": 8,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      ]
+    },
+    {
+      "grid_columns": 8,
+      "grid_rows": 8,
+      "icon": null,
+      "id": "media",
+      "layout": "grid",
+      "name": "Media",
+      "phase_grid": null,
+      "widgets": [
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "status",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "status",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "tabs",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "tabs",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "name": "Watch something"
+          },
+          "h": 6,
+          "id": "t_center",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "media-center",
+          "visibility": [],
+          "w": 8,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_id": "media_player.lg_living_room_oled_tv",
+            "name": "Living Room TV"
+          },
+          "h": 2,
+          "id": "t_tv_media",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "media",
+          "visibility": [],
+          "w": 8,
+          "x": 0,
+          "y": 6,
+          "z": 0
+        }
+      ]
+    },
+    {
+      "grid_columns": 8,
+      "grid_rows": 8,
+      "icon": null,
+      "id": "home",
+      "layout": "grid",
+      "name": "Home",
+      "phase_grid": null,
+      "widgets": [
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "status",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "status",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "tabs",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "tabs",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_ids": [
+              "light.living_room",
+              "light.living_room_2"
+            ],
+            "name": "Living Room Lights",
+            "show_individual": true
+          },
+          "h": 3,
+          "id": "t_lights",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "entity-group",
+          "visibility": [],
+          "w": 3,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_id": "media_player.living_room",
+            "name": "Living Room Speakers"
+          },
+          "h": 3,
+          "id": "t_media",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "media",
+          "visibility": [],
+          "w": 3,
+          "x": 3,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_id": "weather.forecast_home",
+            "inside_entity": "sensor.living_room_sensor_temperature",
+            "name": "Living Room"
+          },
+          "h": 3,
+          "id": "t_weather",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "weather",
+          "visibility": [],
+          "w": 2,
+          "x": 6,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_ids": [
+              "cover.big_main_window",
+              "cover.front_left_window",
+              "cover.front_left_2_window",
+              "cover.front_right_window",
+              "cover.side_left_window",
+              "cover.side_right_window"
+            ],
+            "name": "Blinds",
+            "show_individual": true,
+            "show_position": true
+          },
+          "h": 3,
+          "id": "t_blinds",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "entity-group",
+          "visibility": [],
+          "w": 3,
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "living_room",
+            "name": "Living Room"
+          },
+          "h": 3,
+          "id": "t_camera",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 3,
+          "x": 3,
+          "y": 3,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_id": "climate.main_floor"
+          },
+          "h": 3,
+          "id": "t_stat",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "thermostat",
+          "visibility": [],
+          "w": 2,
+          "x": 6,
+          "y": 3,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_ids": [
+              "lock.front_door_lock",
+              "lock.garage_door_lock",
+              "cover.garage_door"
+            ],
+            "name": "Locks"
+          },
+          "h": 1,
+          "id": "t_locks",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "glance",
+          "visibility": [],
+          "w": 4,
+          "x": 0,
+          "y": 6,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_ids": [
+              "binary_sensor.front_door_sensor_door",
+              "binary_sensor.front_gate_sensor_door",
+              "binary_sensor.back_gate_sensor_door"
+            ],
+            "name": "Doors"
+          },
+          "h": 1,
+          "id": "t_doors",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "glance",
+          "visibility": [],
+          "w": 4,
+          "x": 4,
+          "y": 6,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_ids": [
+              "sensor.living_room_sensor_temperature",
+              "binary_sensor.living_room_presence_occupancy",
+              "sensor.living_room_sensor_illuminance"
+            ],
+            "name": "This room"
+          },
+          "h": 1,
+          "id": "t_room",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "glance",
+          "visibility": [],
+          "w": 4,
+          "x": 0,
+          "y": 7,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_id": "media_player.lg_living_room_oled_tv",
+            "name": "Living Room TV"
+          },
+          "h": 1,
+          "id": "t_tv",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "media",
+          "visibility": [],
+          "w": 4,
+          "x": 4,
+          "y": 7,
+          "z": 0
+        }
+      ]
+    },
+    {
+      "grid_columns": 8,
+      "grid_rows": 8,
+      "icon": null,
+      "id": "cameras",
+      "layout": "grid",
+      "name": "Cameras",
+      "phase_grid": null,
+      "widgets": [
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "status",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "status",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "tabs",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "tabs",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "living_room",
+            "name": "Living Room",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "tc_living_room",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 4,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "living_room_2",
+            "name": "Living Room 2",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "tc_living_room_2",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 4,
+          "x": 4,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "frontdoor",
+            "name": "Front Door",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "tc_frontdoor",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 4,
+          "x": 0,
+          "y": 4,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "driveway",
+            "name": "Driveway",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "tc_driveway",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 4,
+          "x": 4,
+          "y": 4,
+          "z": 0
+        }
+      ]
+    }
+  ],
+  "phases": [
+    "day",
+    "evening"
+  ],
+  "presence_rules": [],
+  "profile_id": "tablet-10in-1920",
+  "revision": 13,
+  "schema_version": 1,
+  "theme": null,
+  "type": "standard",
+  "updated_at": "2026-08-03T16:44:35.998580+00:00",
+  "version": 1
+}

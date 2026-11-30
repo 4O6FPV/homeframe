@@ -1,0 +1,26 @@
+/* --- adjusting ------------------------------------------------------------
+ *
+ * A 10px meter is right for reading a card across a room and wrong for setting
+ * one at arm's length: at that size a fingertip covers the thing it is aiming
+ * at. So while a drag is in progress the card grows its meter and brings the
+ * value up large, and both return on release.
+ *
+ * It also makes the gesture discoverable, which was the standing complaint
+ * about drag-to-dim — nothing on a card ever said you could.
+ */
+.hd-tile.is-adjusting {
+  border-color: color-mix(in srgb, var(--tile-hue) 45%, transparent);
+}
+.hd-tile.is-adjusting .hd-group__track {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tile-hue) 45%, transparent);
+}
+
+/* The value, large, while the finger is down. */
+.hd-tile.is-adjusting .hd-tile__value {
+  font-size: calc(34px * var(--hd-scale));
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  color: color-mix(in srgb, var(--tile-hue) 85%, var(--hd-text));
+}
+.hd-tile__value { transition: font-size var(--hd-motion-fast) var(--hd-ease); }
+

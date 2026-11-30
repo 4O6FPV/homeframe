@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme catalog · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="fonts/fonts-new.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  /* A review page, not an admin screen: no rail. Admin tokens for the page,
+     the screens' own tokens inside every device. */
+  .cat { max-width: 1240px; margin: 0 auto; padding: var(--space-xl) var(--space-lg) var(--space-2xl); }
+  .cat__head { display: grid; gap: var(--space-sm); margin-bottom: var(--space-lg); }
+  .cat__head h1 { font-size: var(--text-display); font-weight: 720; }
+  .cat__head p { color: var(--color-ink-2); max-width: 46rem; }
+  .cat__back { font-size: var(--text-sm); font-weight: 600; }
+  .jump { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--space-md) 0 var(--space-xl); padding: 0; list-style: none; }
+  .jump a { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 6px; border-radius: 999px; border: 1px solid var(--color-rule); background: var(--color-paper-2); color: var(--color-ink); text-decoration: none; font-weight: 600; font-size: var(--text-sm); }
+  .jump a:hover { background: var(--color-paper-3); }
+  .jump i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+
+  .axes { width: 100%; border-collapse: collapse; font-size: var(--text-sm); margin-top: var(--space-sm); }
+  .axes th, .axes td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-top: 1px solid var(--color-rule); }
+  .axes th { font-weight: 650; white-space: nowrap; width: 12rem; }
+  .axes td { color: var(--color-ink-2); }
+  .axes em { font-style: normal; color: var(--color-ink); font-weight: 600; }
+  .note { font-size: var(--text-sm); color: var(--color-ink-2); max-width: 48rem; margin-top: var(--space-sm); }
+
+  .world { margin-top: var(--space-2xl); padding-top: var(--space-xl); border-top: 1px solid var(--color-rule); scroll-margin-top: 16px; }
+  .world__head { display: grid; gap: 6px; margin-bottom: var(--space-lg); max-width: 52rem; }
+  .world__head h2 { font-size: 2rem; font-weight: 720; }
+  .world__head p { color: var(--color-ink-2); }
+  .world__sig { color: var(--color-ink) !important; font-weight: 550; }
+  .world__sig b { font-weight: 720; }
+
+  .stage-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+  .stage-row__side { display: grid; gap: var(--space-md); }
+  .stage-row + .stage-row { margin-top: var(--space-lg); }
+  .stage-row--b { grid-template-columns: minmax(0, 1.55fr) minmax(0, .55fr) minmax(0, 1fr); }
+  .shot { display: grid; gap: 8px; margin: 0; min-width: 0; }
+  .shot .dev { width: 100%; }
+  .shot figcaption { font-size: var(--text-sm); color: var(--color-ink-2); }
+  .shot figcaption b { color: var(--color-ink); font-weight: 650; }
+  .shot--phone .dev { max-width: 210px; }
+
+  .spec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); margin-top: var(--space-xl); padding: var(--space-lg); background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius); }
+  .spec h3 { font-size: var(--text-base); font-weight: 680; margin-bottom: var(--space-xs); }
+  .spec__wide { grid-column: 1 / -1; }
+  .kv { margin: 0; display: grid; grid-template-columns: 7.5rem 1fr; gap: 5px 12px; font-size: var(--text-sm); }
+  .kv dt { color: var(--color-ink-2); }
+  .kv dd { margin: 0; font-weight: 550; }
+  .kv dd small { display: block; color: var(--color-ink-2); font-weight: 450; font-size: var(--text-xs); }
+  .flag { color: var(--color-warn); font-weight: 650; }
+  .pal { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
+  .pal th, .pal td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--color-rule); vertical-align: middle; }
+  .pal th { font-weight: 650; font-size: var(--text-sm); }
+  .pal thead th { border-top: 0; color: var(--color-ink-2); font-weight: 600; font-size: var(--text-xs); }
+  .sw { display: flex; align-items: center; gap: 7px; }
+  .sw i { width: 22px; height: 22px; border-radius: 6px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); }
+  .sw code { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: var(--color-ink-2); white-space: nowrap; }
+  .ct td { font-variant-numeric: tabular-nums; }
+  .ct td.ok { color: var(--color-ok); font-weight: 650; }
+  .ct td.no { color: var(--color-alert); font-weight: 650; }
+  .scroll { overflow-x: auto; }
+
+  @media (max-width: 1000px) {
+    .stage-row, .stage-row--b { grid-template-columns: minmax(0, 1fr); }
+    .spec { grid-template-columns: minmax(0, 1fr); padding: var(--space-md); }
+  }
+  @media (max-width: 600px) { .cat { padding: var(--space-lg) 16px; } .kv { grid-template-columns: 6rem 1fr; } }
+
+  /* solo: one device at full size, for the screenshots */
+  body.solo { background: #fff; }
+  body.solo .cat { display: none; }
+  #solo { display: none; padding: 0; }
+  body.solo #solo { display: block; }
+</style>
+<script src="icons.js"></script>
+<script src="worlds.js"></script>
+<script src="kit.js"></script>
+</head>
+<body>
+<div class="cat">
+  <header class="cat__head">
+    <a class="cat__back" href="07-themes.html">Back to Themes</a>
+    <h1>Theme catalog</h1>
+    <p>The eleven launch themes, for approval before any is built. Each is made only of token values and one choice on each closed axis (ADMIN-UX-PLAN §16.4), so a theme needs no code. Every device shows the same house: the kitchen board on a 1280 × 800 wall panel, the living room TV and Sam’s phone, all demo data.</p>
+    <p>Contrast is measured from the OKLCH values, not estimated: ink on paper at least 7:1 by day and 4.5:1 at night, secondary text and accent-as-text at least 4.5:1, night ink no brighter than 70% lightness.</p>
+  </header>
+  <nav aria-label="Themes"><ul class="jump" id="jump"></ul></nav>
+
+  <section aria-labelledby="axes-h">
+    <h2 id="axes-h" style="font-size:var(--text-md);font-weight:680">The closed axes</h2>
+    <table class="axes">
+      <tr><th scope="row">Tile and card chrome</th><td><em>flat</em> filled, no edge · <em>outlined</em> filled with a rule (today’s look) · <em>raised</em> soft offset shadow · <em>glass</em> translucent over a picture · <em>paper</em> a card resting on the ground · <em>borderless</em> no box, a rule above each head</td></tr>
+      <tr><th scope="row">Surface and background</th><td><em>solid</em> · <em>gradient field</em> one slow field behind everything · <em>texture</em> a fine weave · <em>photo-led</em> a photo or cover art under a scrim · <em>ambient art</em> drawn shapes in theme colours</td></tr>
+      <tr><th scope="row">Iconography</th><td><em>line</em>, <em>filled</em> (glyph on a solid disc) or <em>duotone</em>; light, regular or bold stroke; on a disc or bare</td></tr>
+      <tr><th scope="row">Clock and header face</th><td><em>numeric</em> today’s strip · <em>editorial</em> a headline with the day’s one line · <em>analog</em> a readable dial with the next thing in words · <em>instrument</em> a dial with a minute track · <em>minimal</em> time and date, no box</td></tr>
+      <tr><th scope="row">Data-viz style</th><td><em>bars</em> · <em>rings</em> · <em>numeric-first</em> · sparklines on or off · <em>dials</em> (proposed addition, Instrument)</td></tr>
+      <tr><th scope="row">Status and accent</th><td><em>pill</em> · <em>dot</em> · <em>underline</em> · <em>colour-field</em> (the tile that needs you fills with the accent)</td></tr>
+      <tr><th scope="row">Motion personality</th><td><em>calm</em> 240 ms ease-out · <em>snappy</em> 140 ms with a small overshoot on press · <em>minimal</em> fades only. All inside the Pi budgets; not visible in a still comp.</td></tr>
+      <tr><th scope="row">Night and resting faces</th><td><em>dimmed board</em> · <em>clock-only</em> (optionally framed) · <em>photo</em> · <em>ambient art</em></td></tr>
+      <tr><th scope="row">Layout preset</th><td><em>grid</em> six-column rhythm · <em>hero</em> the face takes a column · <em>dense</em> eight columns, twelve tiles · <em>shelf</em> picture first, one row of tiles · <em>roomy</em> six larger tiles</td></tr>
+      <tr><th scope="row">Device class</th><td>TV 10-foot, phone and e-ink adapt each theme within its own values (type scale, density, touch floor). E-ink always maps to its grey levels.</td></tr>
+    </table>
+    <p class="note">Low tier (Raspberry Pi 3B) swaps are automatic and shown for each theme: glass becomes a solid card, texture becomes solid, photo-led becomes solid with the photo only on the resting face, and motion becomes minimal.</p>
+  </section>
+
+  <div id="worlds"></div>
+
+  <section class="world" aria-labelledby="nudge-h">
+    <h2 id="nudge-h" style="font-size:var(--text-md);font-weight:680">Fix contrast, applied</h2>
+    <p class="note">The build script moves any hue, secondary-text or accent-text token that misses its target by 1% lightness at a time, the way the editor’s “Fix contrast” would. These values moved:</p>
+    <div class="scroll"><table class="pal" id="nudges"><thead><tr><th>Token</th><th>Authored</th><th>After the fix</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</div>
+<div id="solo"></div>
+
+<script>
+(function () {
+  'use strict';
+  var W = window.HF_WORLDS, ORDER = ['artifact', 'bloom', 'paper', 'cinema', 'clear', 'mono', 'linen', 'playroom', 'seasons', 'instrument', 'night-hotel'];
+  var STAGES = ['day', 'evening', 'night', 'resting'];
+  var AXN = [['chrome', 'Chrome'], ['surface', 'Surface'], ['icons', 'Icons'], ['face', 'Clock face'], ['viz', 'Data-viz'], ['status', 'Status'], ['motion', 'Motion'], ['night', 'Night face'], ['rest', 'Resting face'], ['layout', 'Layout']];
+  var NAMES = { field: 'colour-field', numeric: 'numeric-first', clock: 'clock-only', dimmed: 'dimmed board', ambient: 'ambient art', photo: 'photo', gradient: 'gradient field' };
+  function nm(axis, v) {
+    if (axis === 'viz') return v === 'numeric' ? 'numeric-first' : v === 'dials' ? 'dials (proposed)' : v;
+    if (axis === 'face') return v;
+    if (axis === 'surface') return v === 'photo' ? 'photo-led' : NAMES[v] || v;
+    return NAMES[v] || v;
+  }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function fig(w, cls, opts) {
+    return '<figure class="dev ' + cls + '" data-world="' + w.id + '" data-w="' + (opts.w || 320) + '" data-stage="' + (opts.stage || 'day') + '"' +
+      (opts.tier ? ' data-tier="' + opts.tier + '"' : '') + ' data-board="kitchen" role="img" aria-label="' + esc(opts.label) + '"></figure>';
+  }
+
+  var q = new URLSearchParams(location.search);
+  if (q.get('solo')) {
+    var w = W[q.get('solo')], dev = q.get('dev') || 'wall', st = q.get('stage') || 'day';
+    document.body.classList.add('solo');
+    var cls = dev === 'tv' ? 'dev--tv' : dev === 'phone' ? 'dev--phone' : 'dev--wall dev--1610';
+    var width = dev === 'phone' ? 430 : 1360;
+    document.getElementById('solo').innerHTML = '<div style="padding:24px;display:inline-block" id="frame">' + fig(w, cls, { w: width, stage: st, tier: q.get('tier'), label: w.name + ' ' + dev + ' ' + st }) + '</div>';
+    return;
+  }
+
+  document.getElementById('jump').innerHTML = ORDER.map(function (id) {
+    var s = W[id].hex.day;
+    return '<li><a href="#' + id + '"><i style="background:linear-gradient(90deg,' + s.p + ' 0 50%,' + s.a + ' 50%)"></i>' + W[id].name + '</a></li>';
+  }).join('');
+
+  document.getElementById('worlds').innerHTML = ORDER.map(function (id) {
+    var w = W[id], v = w.v, t = w.type;
+    var h = '<section class="world" id="' + id + '" aria-labelledby="' + id + '-h">';
+    h += '<header class="world__head"><h2 id="' + id + '-h">' + w.name + '</h2><p>' + esc(w.line) + '</p><p class="world__sig"><b>Signature move.</b> ' + esc(w.signature) + '</p></header>';
+    h += '<div class="stage-row"><figure class="shot">' + fig(w, 'dev--wall dev--1610', { w: 800, label: w.name + ' on the kitchen wall panel, day' }) + '<figcaption><b>Wall, day.</b> Kitchen board, 7:42 in the morning.</figcaption></figure>';
+    h += '<div class="stage-row__side"><figure class="shot">' + fig(w, 'dev--wall dev--1610', { w: 390, stage: 'night', label: w.name + ' on the wall panel at night' }) + '<figcaption><b>Wall, night.</b> ' + nm('night', v.night) + (v.frame ? ', framed' : '') + '.</figcaption></figure>';
+    h += '<figure class="shot">' + fig(w, 'dev--wall dev--1610', { w: 390, stage: 'evening', label: w.name + ' on the wall panel in the evening' }) + '<figcaption><b>Wall, evening.</b> The evening palette.</figcaption></figure></div></div>';
+    h += '<div class="stage-row stage-row--b"><figure class="shot">' + fig(w, 'dev--tv', { w: 640, label: w.name + ' on the living room TV' }) + '<figcaption><b>TV, 10-foot.</b> ' + esc(w.tv) + '</figcaption></figure>';
+    h += '<figure class="shot shot--phone">' + fig(w, 'dev--phone', { w: 210, label: w.name + ' on a phone' }) + '<figcaption><b>Phone.</b> ' + esc(w.phone) + '</figcaption></figure>';
+    h += '<div class="stage-row__side"><figure class="shot">' + fig(w, 'dev--wall dev--1610', { w: 390, stage: 'resting', label: w.name + ' resting face' }) + '<figcaption><b>Resting.</b> ' + nm('rest', v.rest) + '.</figcaption></figure>';
+    h += '<figure class="shot">' + fig(w, 'dev--wall dev--1610', { w: 390, tier: 'low', label: w.name + ' on a Raspberry Pi 3B' }) + '<figcaption><b>Pi 3B.</b> ' + esc(w.low) + '</figcaption></figure></div></div>';
+
+    // spec block
+    h += '<div class="spec"><div><h3>Type</h3><dl class="kv"><dt>Body</dt><dd>' + t.body + '</dd><dt>Display</dt><dd>' + t.display + ' ' + t.dw + '<small>tracking ' + t.dt + ' em' + (t.scale ? ', scale ×' + t.scale : '') + '</small></dd><dt>Fonts</dt><dd>' +
+      (t.bundled ? 'Bundled already' : '<span class="flag">New bundled font needed:</span> ' + esc(t['new'].join('; '))) + '</dd><dt>Radius</dt><dd>' + w.radius + ' px tiles</dd><dt>Density</dt><dd>' + w.density + '</dd>' +
+      (w.tint ? '<dt>Tile tint</dt><dd>' + w.tint + '% of the tile’s hue</dd>' : '') + '</dl></div>';
+    h += '<div><h3>Axes</h3><dl class="kv">' + AXN.map(function (a) {
+      var val = nm(a[0], v[a[0]]);
+      if (a[0] === 'icons') val = v.icons + ', ' + v.iconw + (v.chip ? ', on a disc' : ', bare');
+      if (a[0] === 'viz' && v.spark) val += ', sparklines on';
+      if (a[0] === 'night' && v.frame) val += ', framed';
+      if (a[0] === 'surface' && v.art) val += ' (' + v.art + ')';
+      return '<dt>' + a[1] + '</dt><dd>' + val + '</dd>';
+    }).join('') + '</dl></div>';
+    h += '<div><h3>Devices and low tier</h3><dl class="kv"><dt>TV</dt><dd>' + esc(w.tv) + '</dd><dt>Phone</dt><dd>' + esc(w.phone) + '</dd><dt>E-ink</dt><dd>Paper’s grey levels; the theme’s type and face.</dd><dt>Pi 3B</dt><dd>' + esc(w.low) + '</dd>' +
+      (w.seasons_note ? '<dt>The year</dt><dd>' + esc(w.seasons_note) + '</dd>' : '') + '</dl></div>';
+    // palette
+    var keys = [['p', 'Paper'], ['c', 'Card'], ['i', 'Ink'], ['d', 'Dim ink'], ['a', 'Accent'], ['at', 'Accent as text']];
+    h += '<div class="spec__wide"><h3>Palette per stage (OKLCH)</h3><div class="scroll"><table class="pal"><thead><tr><th>Stage</th>' + keys.map(function (k) { return '<th>' + k[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      STAGES.map(function (s) {
+        var st = w.stages[s];
+        return '<tr><th scope="row">' + s[0].toUpperCase() + s.slice(1) + '</th>' + keys.map(function (k) { return '<td><span class="sw"><i style="background:' + w.hex[s][k[0]] + '"></i><code>' + st[k[0]].replace('oklch(', '').replace(')', '') + '</code></span></td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div></div>';
+    // contrast
+    var cols = [['ink_paper', 'Ink / paper'], ['ink_card', 'Ink / card'], ['dim_card', 'Dim / card'], ['accent_text', 'Accent text'], ['on_accent', 'On accent'], ['hue_text_min', 'Hue text, lowest'], ['alert_text', 'Alert text'], ['ink_L', 'Ink L']];
+    var extra = { ink_on_tint_min: 'Ink on tinted tile, lowest', dim_on_tint_min: 'Dim on tinted tile, lowest', band_ink: 'Ink on the oak band', ink_glass_worst: 'Ink on glass, worst case over the photo', alert_field: 'Text on the alert field' };
+    h += '<div class="spec__wide"><h3>Measured contrast (WCAG 2)</h3><div class="scroll"><table class="pal ct"><thead><tr><th>Stage</th>' + cols.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') + '<th>Also</th><th>Result</th></tr></thead><tbody>' +
+      STAGES.map(function (s) {
+        var m = w.measured[s];
+        var cell = function (k) {
+          if (m[k] == null) return '<td>–</td>';
+          var need = k === 'ink_paper' || k === 'ink_card' ? m.need_ink : k === 'ink_L' ? null : 4.5;
+          if (k === 'hue_text_min' && w.valtext === 'dim') return '<td>not text</td>';
+          var okk = k === 'ink_L' ? (s !== 'night' || m[k] <= 70) : m[k] >= need;
+          return '<td class="' + (okk ? '' : 'no') + '">' + (k === 'ink_L' ? m[k] + '%' : m[k].toFixed(2)) + '</td>';
+        };
+        var also = Object.keys(extra).filter(function (k) { return m[k] != null; }).map(function (k) { return extra[k] + ' ' + m[k].toFixed(2); }).join('; ');
+        return '<tr><th scope="row">' + s[0].toUpperCase() + s.slice(1) + '</th>' + cols.map(function (c) { return cell(c[0]); }).join('') + '<td>' + (also || '–') + '</td><td class="' + (m.pass ? 'ok' : 'no') + '">' + (m.pass ? 'Passes' : 'Fails') + '</td></tr>';
+      }).join('') + '</tbody></table></div></div></div>';
+    return h + '</section>';
+  }).join('');
+
+  document.querySelector('#nudges tbody').innerHTML = (window.HF_WORLD_NUDGES || []).map(function (n) {
+    return '<tr><td>' + esc(n[0]) + '</td><td><code>' + n[1] + '</code></td><td><code>' + n[2] + '</code></td></tr>';
+  }).join('');
+})();
+</script>
+</body>
+</html>

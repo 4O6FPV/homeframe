@@ -1,0 +1,7 @@
+[Unit]
+Description=Reconnect the wall's Wi-Fi when NetworkManager has given up
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hadash-wifi-keeper

@@ -1,0 +1,95 @@
+/* --- the ring ------------------------------------------------------------- */
+
+.hd-ring {
+  --ring-fraction: 0;
+  /* The band is the artifact's `.track` made round: its hole is 78% of the
+     dial, so the rim is 11% of the diameter — ~57px on the 520px wall dial,
+     the 60px scrubber — rather than the 34px hairline it was. The rim is the
+     target (detail/ring.js grabs from 0.4 to 1.15 of the radius); what
+     changed is that it now looks like one. */
+  --ring-thickness: 11%;
+  position: relative;
+  /* Grows into a tall panel rather than sitting at 380px in the middle of it.
+     A 15-inch wall panel had a dial the size of a coaster with 300px of empty
+     space above and below it — and the dial is the whole reason this screen
+     takes the display instead of being a sheet. Bounded at 520 so it stays a
+     dial rather than becoming a target you have to walk to. */
+  width: min(calc(520px * var(--hd-scale)), 46vh);
+  height: min(calc(520px * var(--hd-scale)), 46vh);
+  /* The floor is viewport-bounded too. A scaled floor alone defeats the 46vh
+     cap above it: at desk scale 2.2 the 300px floor resolved to 660px on a
+     1080-high panel — the dial the cap existed to prevent (USER-REPORTED as
+     the light detail rendering mis-scaled). The floor keeps small panels from
+     a coaster-sized dial; the vh bound keeps the floor honest at any scale. */
+  min-width: min(calc(300px * var(--hd-scale)), 46vh);
+  min-height: min(calc(300px * var(--hd-scale)), 46vh);
+  display: grid;
+  place-items: center;
+  /* Not `none`. A full-width dial that owns every touch is exactly the trap
+     the office complaint named — "the big % wheel takes up all the space and
+     you cant scroll past it" (RUNTIME-FIX #1). `pan-y` leaves the browser free
+     to scroll a vertical swipe; the dial defers preventDefault/capture until an
+     8px horizontal-ish move proves it is a dial gesture (detail/ring.js), so a
+     rotational drag on the band still dims and a swipe up the middle scrolls.
+     This is input behaviour, not paint: the overlay is byte-identical on a wall,
+     whose detail body rarely scrolls anyway. */
+  touch-action: pan-y;
+  cursor: pointer;
+}
+/* A 270-degree sweep with the gap at the bottom, so a finger crossing the
+   boundary cannot wrap the value from full to off. `from 135deg` puts the
+   start at the lower-left and the gap centred at six o'clock. */
+.hd-ring__track {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 225deg,
+    var(--ring-hue) 0 calc(var(--ring-fraction) * 270deg),
+    color-mix(in srgb, var(--hd-text) 12%, transparent)
+      calc(var(--ring-fraction) * 270deg) 270deg,
+    transparent 270deg
+  );
+  transition: none;
+}
+.hd-ring__hole {
+  position: absolute;
+  inset: var(--ring-thickness);
+  border-radius: 50%;
+  background: var(--hd-bg);
+  pointer-events: none;
+}
+.hd-ring__centre {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  text-align: center;
+  pointer-events: none;
+}
+.hd-ring__value {
+  font-size: calc(74px * var(--hd-scale));
+  font-weight: 250;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.hd-ring__caption { font-size: var(--hd-font); color: var(--hd-text-dim); }
+.hd-ring:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 6px; border-radius: 50%; }
+/* A group with no level — switches, locks — still gets the dial as a readout,
+   but it must not look draggable. */
+.hd-ring.is-static { cursor: default; }
+
+/* Tapping the middle toggles. Sized to the hole so it can never swallow a
+   drag meant for the rim, which is the fault that makes a dial feel dead. */
+.hd-detail__ringtap {
+  position: absolute;
+  width: calc(150px * var(--hd-scale));
+  height: calc(150px * var(--hd-scale));
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.hd-detail__ringtap:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 4px; }
+

@@ -1,0 +1,79 @@
+/* --- map (presence list) --------------------------------------------------- */
+
+/* "Who is home" is the people card's question asked of trackers, so its rows
+   wear the people card's grammar — the same 46px pill, the same 36px face
+   with the presence ring, the name over the place — declared once, in the
+   people block below, on both class families. What is the map's own: a row
+   is a button (tap opens the person), the list sheds whole rows to the fit
+   ladder instead of scrolling (a scroller on a wall is a promise nobody can
+   see — see `.hd-cal__agenda`), and the rows it shed are counted at the
+   foot. The ring's halo is the tile surface, which is the pill's ground. */
+.hd-map {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  /* Room for the presence ring inside the clip, exactly as the people list
+     does: padding on the clipper, the margin pulling it back into the tile's
+     own padding. On the clipper, not the list — a list pulled 6px past its
+     clipper is a list the board-fit probe reads as cut. */
+  padding: calc(6px * var(--hd-scale));
+  margin: calc(-6px * var(--hd-scale));
+}
+.hd-map__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(5px * var(--hd-scale));
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.hd-map__person,
+.hd-people__person {
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: background var(--hd-motion-fast) var(--hd-ease),
+              border-color var(--hd-motion-fast) var(--hd-ease);
+}
+/* The map's rows fill their list; a people pill hugs its person. The map's
+   `flex` is owned here and nowhere else — the shared pill block declares
+   none, because the people row grows to fill its card and this one does
+   not: the map still sheds whole rows to the ladder and counts them at the
+   foot. */
+.hd-map__person { width: 100%; flex: none; }
+@media (hover: hover) {
+  .hd-map__person:hover { background: color-mix(in srgb, var(--hd-text) 5%, transparent); }
+  .hd-people__person:hover { background: color-mix(in srgb, var(--hd-text) 5%, transparent); }
+}
+.hd-map__person:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-people__person:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-map__person:active { background: color-mix(in srgb, var(--hd-text) 9%, transparent); }
+.hd-people__person:active { background: color-mix(in srgb, var(--hd-text) 9%, transparent); }
+.hd-map__avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  color: var(--hd-text-dim);
+}
+.hd-map__person.is-home .hd-map__avatar { color: var(--hue-presence); }
+/* A wide, short card stands its trackers side by side, like the people card. */
+.hd-tile--map { container: hd-tile hd-map-tile / size; }
+@container hd-map-tile (min-aspect-ratio: 2/1) and (max-height: 20em) {
+  .hd-map__list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    gap: calc(8px * var(--hd-scale));
+  }
+  .hd-map__person { flex: 0 1 auto; width: auto; }
+  .hd-map__more { margin-top: 0; align-self: center; }
+}
+

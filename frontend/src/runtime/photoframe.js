@@ -1,0 +1,300 @@
+/**
+ * Photos mode — the idle panel as a picture frame.
+ *
+ * A peer of the other idle faces (`ambient`, `clock`, `night`), not a widget:
+ * the screensaver host mounts it when the panel's policy says `photos`, and
+ * the first touch wakes the panel exactly as it does from the others. What
+ * this layer owns is the rotation.
+ *
+ * Three rules shape it, all learned elsewhere in this codebase:
+ *
+ * - **The next photo is decoded off-screen before the swap.** The camera
+ *   widget's double-buffered still exists because a wall that blinks between
+ *   frames reads as broken; the same is true tenfold for a photo frame, whose
+ *   entire job is the transition. Two stacked <img>s, and the hidden one gets
+ *   the next picture, `decode()`s, and only then trades places.
+ *
+ * - **Visibility is a class, never `[hidden]`.** The global
+ *   `[hidden] { display: none !important }` beats any opacity rule, so an
+ *   attribute-hidden buffer would yank out of layout and the cross-fade the
+ *   stylesheet promises would never run — the exact bug the camera's
+ *   JPEG-to-stream handover had.
+ *
+ * - **Drift is transform-only and tier-gated.** The slow Ken Burns push is
+ *   applied through `motionProfile()`: a tier with no transforms to spend
+ *   (a Pi Zero, or anyone asking for reduced motion) shows still photos with
+ *   plain cross-fades, which is a photo frame, not a degraded one.
+ *
+ * The manifest is polled gently. The server's ETag makes an unchanged album
+ * cost a revalidation round trip, and the browser's HTTP cache handles the
+ * If-None-Match dance on its own — the code here just asks again every so
+ * often and applies whatever comes back.
+ */
+
+import { everyMinute } from '../core/minute.js';
+import { onAlerts, sinceText, visibleAlerts } from '../core/alerts.js';
+import { el, setText } from '../core/dom.js';
+import { decodeWithin } from '../core/picture-bg.js';
+import { formatTime } from '../core/format.js';
+import { motionProfile, settleRepaint } from '../core/motion.js';
+
+/** How long each photo holds the wall. Slow on purpose: this is furniture. */
+export const DWELL_MS = 45_000;
+/** How often to ask whether the album changed. The ETag makes this cheap. */
+const MANIFEST_MS = 15 * 60 * 1000;
+/** How often the clock overlay moves, for burn-in. The photos themselves are
+ *  full-refresh, so the clock is the only thing that could etch. */
+const DRIFT_MS = 5 * 60 * 1000;
+
+/**
+ * Resting places for the clock, same trick as ambient's ANCHORS: percentages
+ * plus a matching translate keep it wholly on screen without measuring.
+ * Corners and edge midpoints, walked in an order that never lands in the
+ * same region twice running.
+ */
+const ANCHORS = [
+  { x: 6, y: 90 }, { x: 94, y: 8 }, { x: 6, y: 8 },
+  { x: 94, y: 90 }, { x: 50, y: 92 }, { x: 6, y: 50 },
+];
+
+export class PhotoFrame {
+  /**
+   * @param {object} options
+   * @param {{ getPhotoManifest: () => Promise<Array|null> }} options.api
+   */
+  constructor({ api = null, doc = globalThis.document } = {}) {
+    this._api = api;
+    this._doc = doc;
+    this._photos = [];
+    this._index = -1;
+    this._anchor = 0;
+    /** Which buffer currently shows. The other is the preload target. */
+    this._front = 0;
+    this._root = null;
+    this._refs = null;
+    this._timers = [];
+    this._destroyed = false;
+    /** Alternates so consecutive photos drift opposite ways. */
+    this._kenburns = 0;
+    /** Guards overlapping advances: a slow decode must not race the timer. */
+    this._advancing = false;
+  }
+
+  /** Build the layer. The caller mounts and owns it. */
+  render() {
+    const buffers = [
+      el('img', { class: 'hd-photoframe__img', attrs: { alt: '', decoding: 'async' } }),
+      el('img', { class: 'hd-photoframe__img', attrs: { alt: '', decoding: 'async' } }),
+    ];
+    const time = el('div', { class: 'hd-photoframe__time' });
+    const date = el('div', { class: 'hd-photoframe__date' });
+    const clock = el('div', { class: 'hd-photoframe__clock', children: [time, date] });
+    /* A gradient under the corner furniture, not over the whole photograph.
+     *
+     * The clock carries a text shadow, which is enough over a busy image and
+     * not enough over a bright evenly-lit one — a white sky takes the shadow and
+     * gives back a grey smudge. The artifact's answer is a scrim, and it is why
+     * its clock is readable over every photograph rather than most of them. */
+    const scrim = el('div', { class: 'hd-photoframe__scrim' });
+    // "Idle faces report too": the same exceptions the ambient face carries, in
+    // the same chip shape, opposite the clock.
+    const alerts = el('div', { class: 'hd-photoframe__alerts' });
+
+    this._root = el('div', {
+      class: 'hd-photoframe',
+      children: [...buffers, scrim, clock, alerts],
+    });
+    this._refs = { buffers, time, date, clock, scrim, alerts };
+
+    this._paintClock();
+    this._paintAlerts();
+    // Repainted when the server's alert set changes rather than on the tick: a
+    // door unlocking at 3am belongs on the glass now, not in fifty seconds.
+    this._offAlerts = onAlerts(() => this._paintAlerts());
+    this._place();
+    // On the minute boundary (core/minute.js), as every other clock on the wall:
+    // a 20 s interval from mount turned the minute up to 20 s late.
+    const stopMinute = everyMinute(() => this._paintClock());
+    this._timers.push({ stop: stopMinute });
+    this._every(DRIFT_MS, () => {
+      this._anchor = (this._anchor + 1) % ANCHORS.length;
+      this._place();
+    });
+
+    // The album, then the rotation. Nothing waits on the fetch: the clock is
+    // already painting, which is also the whole face when the album is empty.
+    this._loadManifest().then(() => this._advance());
+    this._every(MANIFEST_MS, () => this._loadManifest());
+    this._dwell(DWELL_MS);
+
+    return this._root;
+  }
+
+  destroy() {
+    this._destroyed = true;
+    // A subscription that outlives its face repaints a detached node forever.
+    this._offAlerts?.();
+    this._offAlerts = null;
+    for (const timer of this._timers) {
+      if (typeof timer?.stop === 'function') timer.stop();
+      else clearInterval(timer);
+    }
+    this._timers = [];
+    this._root?.remove();
+    this._root = null;
+    this._refs = null;
+  }
+
+  // --- internals --------------------------------------------------------
+
+  _every(ms, fn) {
+    const timer = setInterval(fn, ms);
+    timer?.unref?.();
+    this._timers.push(timer);
+  }
+
+  /** (Re)start the rotation at `ms` a photo: the screensaver profile's pace. */
+  _dwell(ms) {
+    if (ms === this._dwellMs) return;
+    this._dwellMs = ms;
+    if (this._dwellTimer) {
+      clearInterval(this._dwellTimer);
+      this._timers = this._timers.filter((t) => t !== this._dwellTimer);
+    }
+    this._every(ms, () => this._advance());
+    this._dwellTimer = this._timers.at(-1);
+  }
+
+  async _loadManifest() {
+    const body = await this._api?.getPhotoManifest?.();
+    if (this._destroyed) return;
+    // The manifest carries the wall's screensaver profile's pace beside the
+    // photos (api/photos.py); a bare list is the older answer.
+    const photos = Array.isArray(body) ? body : body?.photos;
+    const seconds = Array.isArray(body) ? 0 : Number(body?.interval_seconds);
+    if (seconds > 0) this._dwell(seconds * 1000);
+    // `null` is "could not reach the server", which is not "the album is
+    // empty" — keep rotating what we have rather than blanking the wall
+    // because the backend restarted.
+    if (Array.isArray(photos)) {
+      this._photos = photos.filter((photo) => photo?.url);
+      this._root?.classList.toggle('hd-photoframe--empty', this._photos.length === 0);
+    }
+  }
+
+  /**
+   * Show the next photo: decode it into the hidden buffer, then cross-fade.
+   */
+  async _advance() {
+    if (this._destroyed || this._advancing || !this._refs) return;
+    const count = this._photos.length;
+    if (count === 0) return;
+    // One photo: it is already up, and re-fading a picture into itself reads
+    // as a glitch. (The first show still runs, when nothing is up yet.)
+    if (count === 1 && this._index === 0) return;
+
+    this._advancing = true;
+    try {
+      // Walk the manifest's order — the server already shuffled it, stably —
+      // trying successive entries so one broken file skips rather than stalls.
+      for (let attempt = 0; attempt < count; attempt += 1) {
+        const nextIndex = (this._index + 1 + attempt) % count;
+        const url = this._photos[nextIndex]?.url;
+        if (!url) continue;
+        if (await this._show(url)) {
+          this._index = nextIndex;
+          return;
+        }
+      }
+      // Every photo failed to decode. Keep whatever is on screen; the next
+      // tick tries again, and the manifest poll may bring a healthier album.
+    } finally {
+      this._advancing = false;
+    }
+  }
+
+  /** Load `url` into the back buffer and swap. True when it made it up. */
+  async _show(url) {
+    const back = this._refs.buffers[1 - this._front];
+    back.src = url;
+    try {
+      // Decoded before it is shown — the swap must be paint-ready, never a
+      // white flash while the Pi inflates a JPEG in the compositor's lap.
+      // jsdom has no decode(); treat its absence as already-decoded. Raced
+      // against a timeout: a decode that never settles held `_advancing` for
+      // good, and the frame never turned again.
+      await decodeWithin(back);
+    } catch {
+      // Keep the frame already on screen rather than replacing a photo with
+      // no photo.
+      return false;
+    }
+    if (this._destroyed) return false;
+
+    const front = this._refs.buffers[this._front];
+    // The drift costs a compositor transform for the whole dwell, so it is
+    // asked for per swap, not assumed: the tier can change under a running
+    // frame (the controller demotes a stuttering panel), and reduced motion
+    // always wins.
+    back.classList.remove('is-kb-a', 'is-kb-b');
+    if (motionProfile(this._doc).transforms) {
+      // The buffers alternate strictly, so a buffer tends to get the same
+      // drift class it had last time — and a class removed and re-added in
+      // the same frame never restarts its animation. The reflow read between
+      // the two is what makes the browser commit the removal; without it
+      // every photo after the first two would sit frozen at the drift's end.
+      void back.offsetWidth;
+      back.classList.add(this._kenburns % 2 ? 'is-kb-b' : 'is-kb-a');
+      this._kenburns += 1;
+    }
+    back.classList.add('is-shown');
+    front.classList.remove('is-shown');
+    this._front = 1 - this._front;
+    return true;
+  }
+
+  /** What is wrong, opposite the clock. Nothing at all when nothing is. */
+  _paintAlerts() {
+    if (!this._refs?.alerts) return;
+    this._refs.alerts.replaceChildren(
+      ...visibleAlerts().slice(0, 2).map((alert) => {
+        const since = sinceText(alert.seconds);
+        return el('span', {
+          class: ['hd-photoframe__alert', `is-${alert.severity ?? 'warning'}`],
+          text: since ? `${alert.text} · ${since}` : alert.text,
+        });
+      }),
+    );
+  }
+
+  _paintClock() {
+    if (!this._refs) return;
+    const now = new Date();
+    // The meridiem set small beside the digits — ambient's treatment, for the
+    // same reason: as one string the P of PM leans into the date below.
+    const clock = formatTime(now);
+    const meridiem = clock.match(/^(.*?)\s*(AM|PM)$/i);
+    if (meridiem) {
+      this._refs.time.replaceChildren(
+        meridiem[1],
+        el('span', { class: 'hd-photoframe__ampm', text: meridiem[2].toLowerCase() }),
+      );
+    } else {
+      setText(this._refs.time, clock);
+    }
+    setText(
+      this._refs.date,
+      now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+    );
+    // Over a turning photo the swapchain never rests: the minute into every buffer.
+    settleRepaint(this._refs.clock);
+  }
+
+  _place() {
+    if (!this._refs) return;
+    const anchor = ANCHORS[this._anchor] ?? ANCHORS[0];
+    this._refs.clock.style.left = `${anchor.x}%`;
+    this._refs.clock.style.top = `${anchor.y}%`;
+    this._refs.clock.style.transform = `translate(-${anchor.x}%, -${anchor.y}%)`;
+  }
+}

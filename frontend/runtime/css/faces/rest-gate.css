@@ -1,0 +1,89 @@
+/* --- the rest gate ----------------------------------------------------------
+ *
+ * MEASURED on the kitchen at rest (2026-09-15): four weather-glyph animations
+ * ticking on SVG transforms under the opaque ambient face — main-thread
+ * animations, so ~180 BeginMainFrame/Commit a second, the renderer at 20-28%
+ * of a core and the GPU at 13% for seven hours, for a picture nobody could
+ * see. And every one of those frames kept the swapchain rotating, which is
+ * what let the resting clock's stale minute keep coming back.
+ *
+ * `data-saver` is stamped on the mount for every face (screensaver.js) and
+ * deleted on exit, so this covers black, clock, night, photos and ambient
+ * alike. `hd-has-idle` is ambient-only and must stay so: the dock rides the
+ * clock and photo savers. Every face paints an opaque ground, so hiding what
+ * is under it changes nothing on the glass. `visibility`, not `display`: the
+ * board keeps its boxes, so wake is one style recalc and one paint rather than
+ * a re-layout and a fit pass — the same trade `.hd-has-detail` makes below.
+ *
+ * Deliberately NOT `animation-play-state: paused` on `.hd-canvas *`: a card's
+ * entrance (`hd-card-in`) has to finish, invisibly, so the renderer can stamp
+ * it settled on `animationend`; paused, every card remounted under the saver
+ * would sit at its first keyframe and play its whole entrance at wake. Only
+ * the sheet's `infinite` animations are paused, by census, and
+ * design-rules.test.js fails on any future `infinite` outside a saver face
+ * that this block does not name.
+ *
+ * `.hd-status` is the connection pill and `.hd-toasts` the toasts — siblings
+ * with no animations of their own; the summary strip is a page widget inside
+ * the canvas and is covered. */
+/* Except the window face (pages/window.css): its saver is a clear pane over
+   the window, which IS the resting screen, so the board stays on the glass —
+   hidden, the window panels rested on a bare dark ground (recorded, staging,
+   2026-10-28). */
+.hd-root[data-saver]:not([data-rest='window']) .hd-canvas,
+.hd-root[data-saver]:not([data-rest='window']) .hd-backdrop { visibility: hidden; }
+.hd-root[data-saver] .hd-wx *,
+.hd-root[data-saver] .hd-tile--camera.is-waiting .hd-camera__frame::before,
+.hd-root[data-saver] .hd-mc__step[data-state='doing'] .hd-mc__step-mk::after {
+  animation-play-state: paused;
+}
+/* A state batch landing under the saver moves values, rings and sliders; the
+   glide each would have drawn is a compositor commit per frame for nobody.
+   `!important` because the tile rules it silences carry more specificity than
+   these three classes, and a glide that escapes is exactly the frame source
+   this gate exists to stop. Wake removes the attribute, and the next change
+   glides as before. */
+.hd-root[data-saver] .hd-canvas * { transition: none !important; }
+/* And the canvas ITSELF, which that gate never reached: `.hd-canvas *` is
+   descendants only, and the canvas carries the keyboard lift's transition. */
+.hd-root[data-saver] .hd-canvas { transition: none !important; }
+/* The chrome that lives OUTSIDE the canvas and so outside the gate above,
+   each named rather than swept up by a blanket: a `<root> *` rule would
+   silence things nobody censused and hide the next escapee. This list is
+   the D6 transition census's own output (design-rules.test.js) — a new
+   transitioning chrome rule fails that test until it is added here.
+
+   The gate is `body:has(.hd-root[data-saver])`, NOT `.hd-root[data-saver]`:
+   the saver writes its attribute on the mount point (screensaver.js:480,
+   mounted at `<main class="hd-root">`), and the two hosts most of this list
+   belongs to are appended to `document.body` as SIBLINGS of that main —
+   the detail screen at detail/screen.js:255 (`__back`, `.hd-member*`,
+   `.hd-transport__btn`) and the keyboard at core/keyboard.js:201. A
+   descendant selector rooted at `.hd-root` cannot reach a sibling, so the
+   first spelling of this rule stilled exactly one of the things it named
+   and the census called it covered because it only compared selector TEXT.
+   The reachability half of that census now builds each host at its real
+   mount point and fails a gate that matches nothing.
+
+   `.hd-btn`, `.hd-iconbtn`, `.hd-input`, `.hd-select` and `.hd-tabs__tab`
+   are the generic controls: a widget builds them inside the canvas (where
+   `.hd-canvas *` already stills them) AND the detail screen builds them
+   outside it (detail/controls.js:124, detail/light.js:264, nowplaying's
+   dock buttons). Their leftmost compound says nothing about where they
+   live, so they are named here rather than classified. */
+body:has(.hd-root[data-saver]) .hd-btn,
+body:has(.hd-root[data-saver]) .hd-detail__back,
+body:has(.hd-root[data-saver]) .hd-dock__play,
+body:has(.hd-root[data-saver]) .hd-iconbtn,
+body:has(.hd-root[data-saver]) .hd-input,
+body:has(.hd-root[data-saver]) .hd-kbd,
+body:has(.hd-root[data-saver]) .hd-kbd__key,
+body:has(.hd-root[data-saver]) .hd-member,
+body:has(.hd-root[data-saver]) .hd-member__dot,
+body:has(.hd-root[data-saver]) .hd-member__name,
+body:has(.hd-root[data-saver]) .hd-select,
+body:has(.hd-root[data-saver]) .hd-tabs__tab,
+body:has(.hd-root[data-saver]) .hd-transport__btn { transition: none; }
+/* The dock's own progress line rests too: nowplaying.js pauses its
+   animation while the panel rests. */
+

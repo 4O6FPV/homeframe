@@ -1,0 +1,367 @@
+"""The Homeframe services: what replaces `script.house_alert` and `script.display`.
+
+And what the TVs used to be sent through `script.homeframe_command`: `tv_command`.
+An alert's phone notifications (`notify`) are remembered by key, so that when
+the alert is dismissed on a screen (Homeframe fires `homeframe_alert_dismissed`)
+they are taken off the phones too.
+
+Rooms are Home Assistant's areas (Homeframe's rooms are HA's areas, by the
+same id), screens are the devices this integration makes, and a camera is a
+camera entity (its object id is the camera's name in Homeframe, as Frigate's
+integration names them) or the camera's name as text.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import (
+    Event,
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import config_validation as cv, device_registry as dr
+
+from .api import HomeframeError
+from .const import (
+    ATTR_ACTIONS,
+    ATTR_CAMERA,
+    ATTR_CHIME,
+    ATTR_COMMAND,
+    ATTR_CONFIG_ENTRY_ID,
+    ATTR_DATA,
+    ATTR_HOURS,
+    ATTR_KEY,
+    ATTR_KIND,
+    ATTR_MESSAGE,
+    ATTR_NOTIFY,
+    ATTR_PAGE,
+    ATTR_ROOMS,
+    ATTR_SCREENS,
+    ATTR_SECONDS,
+    ATTR_SEVERITY,
+    ATTR_TEXT,
+    ATTR_TITLE,
+    ATTR_WHAT,
+    DISPLAY_KINDS,
+    DOMAIN,
+    EVENT_ALERT_DISMISSED,
+    SERVICE_ALERT,
+    SERVICE_ANNOUNCE,
+    SERVICE_CLEAR_ALERT,
+    SERVICE_DISPLAY,
+    SERVICE_NOTE,
+    SERVICE_SHOW_CAMERA,
+    SERVICE_TV_COMMAND,
+    SEVERITIES,
+    TV_COMMANDS,
+)
+from .entity import screen_id_from_identifier
+
+_ENTRY = vol.Optional(ATTR_CONFIG_ENTRY_ID)
+_ROOMS = vol.Optional(ATTR_ROOMS)
+_SCREENS = vol.Optional(ATTR_SCREENS)
+
+_ACTION = vol.Schema(
+    {
+        vol.Required("label"): cv.string,
+        vol.Required("service"): cv.service,
+        vol.Optional("data", default={}): dict,
+    }
+)
+
+ALERT_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required(ATTR_KEY): vol.All(cv.string, vol.Length(min=1, max=120)),
+        vol.Optional(ATTR_TITLE, default=""): cv.string,
+        vol.Optional(ATTR_MESSAGE, default=""): cv.string,
+        vol.Optional(ATTR_SEVERITY, default="info"): vol.In(SEVERITIES),
+        vol.Optional(ATTR_KIND, default="info"): cv.string,
+        _ROOMS: vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional(ATTR_CAMERA): cv.string,
+        vol.Optional(ATTR_SECONDS, default=0): vol.All(vol.Coerce(int), vol.Range(min=0)),
+        vol.Optional(ATTR_ACTIONS, default=[]): vol.All(cv.ensure_list, [_ACTION]),
+        vol.Optional(ATTR_NOTIFY, default=[]): vol.All(cv.ensure_list, [cv.service]),
+    }
+)
+
+CLEAR_ALERT_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required(ATTR_KEY): vol.All(cv.string, vol.Length(min=1, max=120)),
+        vol.Optional(ATTR_NOTIFY, default=[]): vol.All(cv.ensure_list, [cv.service]),
+    }
+)
+
+SHOW_CAMERA_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required(ATTR_CAMERA): cv.string,
+        vol.Optional(ATTR_TITLE, default=""): cv.string,
+        vol.Optional(ATTR_SECONDS, default=60): vol.All(vol.Coerce(int), vol.Range(min=5, max=3600)),
+        _ROOMS: vol.All(cv.ensure_list, [cv.string]),
+        _SCREENS: vol.All(cv.ensure_list, [cv.string]),
+    }
+)
+
+DISPLAY_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required(ATTR_WHAT): vol.In(DISPLAY_KINDS),
+        vol.Optional(ATTR_CAMERA): cv.string,
+        vol.Optional(ATTR_TITLE, default=""): cv.string,
+        vol.Optional(ATTR_MESSAGE, default=""): cv.string,
+        vol.Optional(ATTR_PAGE, default=""): cv.string,
+        vol.Optional(ATTR_SECONDS, default=60): vol.All(vol.Coerce(int), vol.Range(min=5, max=3600)),
+        _ROOMS: vol.All(cv.ensure_list, [cv.string]),
+        _SCREENS: vol.All(cv.ensure_list, [cv.string]),
+    }
+)
+
+ANNOUNCE_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required(ATTR_MESSAGE): vol.All(cv.string, vol.Length(min=1, max=300)),
+        vol.Optional(ATTR_TITLE, default=""): cv.string,
+        vol.Optional(ATTR_SECONDS, default=60): vol.All(vol.Coerce(int), vol.Range(min=10, max=600)),
+        vol.Optional(ATTR_CHIME, default=True): cv.boolean,
+        _ROOMS: vol.All(cv.ensure_list, [cv.string]),
+    }
+)
+
+NOTE_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required(ATTR_TEXT): vol.All(cv.string, vol.Length(min=1, max=300)),
+        vol.Optional(ATTR_HOURS, default=24): vol.All(vol.Coerce(float), vol.Range(min=0, max=720)),
+        _ROOMS: vol.All(cv.ensure_list, [cv.string]),
+    }
+)
+
+
+TV_COMMAND_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required(ATTR_COMMAND): vol.In(TV_COMMANDS),
+        vol.Optional(ATTR_DATA, default={}): dict,
+        _ROOMS: vol.All(cv.ensure_list, [cv.string]),
+        _SCREENS: vol.All(cv.ensure_list, [cv.string]),
+    }
+)
+
+# hass.data key: alert key -> the notify services its phone notification went to.
+NOTIFIED = f"{DOMAIN}_notified"
+# Kept per key until cleared or dismissed; a bound, not a log.
+MAX_NOTIFIED = 200
+
+
+def _entry(hass: HomeAssistant, call: ServiceCall) -> Any:
+    """The Homeframe server a call is for: the one named, or the only one."""
+    wanted = call.data.get(ATTR_CONFIG_ENTRY_ID)
+    entries = [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.state is ConfigEntryState.LOADED and (not wanted or entry.entry_id == wanted)
+    ]
+    if not entries:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="not_loaded"
+        )
+    if len(entries) > 1:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="which_server"
+        )
+    return entries[0]
+
+
+def camera_name(value: str | None) -> str:
+    """`camera.front_door` → `front_door`; a bare name stays as it is."""
+    if not value:
+        return ""
+    value = value.strip()
+    return value.split(".", 1)[1] if value.startswith("camera.") else value
+
+
+def _screens(hass: HomeAssistant, entry: Any, call: ServiceCall) -> list[str]:
+    """Device ids from the screen picker → Homeframe screen ids (or ids as text)."""
+    server_id = str(entry.runtime_data.info["unique_id"])
+    registry = dr.async_get(hass)
+    out: list[str] = []
+    for value in call.data.get(ATTR_SCREENS) or []:
+        device = registry.async_get(value)
+        if device is None:
+            # Not a device id: a screen id typed in YAML.
+            out.append(value)
+            continue
+        ids = [
+            screen_id_from_identifier(server_id, identifier)
+            for domain, identifier in device.identifiers
+            if domain == DOMAIN
+        ]
+        screen = next((s for s in ids if s), None)
+        if screen is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="not_a_screen",
+                translation_placeholders={"device": device.name or value},
+            )
+        out.append(screen)
+    return out
+
+
+async def _send(entry: Any, method: str, payload: dict[str, Any]) -> dict[str, Any]:
+    client = entry.runtime_data.client
+    try:
+        return await getattr(client, method)(payload)
+    except HomeframeError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="request_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
+
+
+async def _notify(hass: HomeAssistant, services: list[str], data: dict[str, Any]) -> None:
+    """Phones, as the old notify wrapper did: tagged by the alert's key, so a
+    clear takes the notification away again."""
+    for service in services:
+        domain, name = service.split(".", 1)
+        await hass.services.async_call(domain, name, data, blocking=True)
+
+
+def _remember(hass: HomeAssistant, key: str, services: list[str]) -> None:
+    notified: dict[str, list[str]] = hass.data.setdefault(NOTIFIED, {})
+    notified.pop(key, None)
+    notified[key] = list(services)
+    while len(notified) > MAX_NOTIFIED:
+        notified.pop(next(iter(notified)))
+
+
+async def _clear_phones(hass: HomeAssistant, key: str, services: list[str]) -> None:
+    await _notify(hass, services, {"message": "clear_notification", "data": {"tag": key}})
+
+
+@callback
+def async_setup_services(hass: HomeAssistant) -> None:
+    async def dismissed(event: Event) -> None:
+        """Dismissed on a screen: the phones it was sent to lose it too."""
+        key = str(event.data.get("key") or "")
+        services = hass.data.get(NOTIFIED, {}).pop(key, None)
+        if services:
+            await _clear_phones(hass, key, services)
+
+    hass.bus.async_listen(EVENT_ALERT_DISMISSED, dismissed)
+
+    async def alert(call: ServiceCall) -> ServiceResponse:
+        entry = _entry(hass, call)
+        payload: dict[str, Any] = {
+            "key": call.data[ATTR_KEY],
+            "title": call.data[ATTR_TITLE],
+            "message": call.data[ATTR_MESSAGE],
+            "severity": call.data[ATTR_SEVERITY],
+            "kind": call.data[ATTR_KIND],
+            "rooms": call.data.get(ATTR_ROOMS) or [],
+            "camera": camera_name(call.data.get(ATTR_CAMERA)),
+            "seconds": call.data[ATTR_SECONDS],
+            "actions": call.data[ATTR_ACTIONS],
+        }
+        result = await _send(entry, "alert", payload)
+        if call.data[ATTR_NOTIFY]:
+            _remember(hass, call.data[ATTR_KEY], call.data[ATTR_NOTIFY])
+            await _notify(hass, call.data[ATTR_NOTIFY], {
+                "title": call.data[ATTR_TITLE] or call.data[ATTR_KEY],
+                "message": call.data[ATTR_MESSAGE] or call.data[ATTR_TITLE] or call.data[ATTR_KEY],
+                "data": {"tag": call.data[ATTR_KEY]},
+            })
+        return result if call.return_response else None
+
+    async def clear_alert(call: ServiceCall) -> ServiceResponse:
+        entry = _entry(hass, call)
+        result = await _send(entry, "alert", {"key": call.data[ATTR_KEY], "clear": True})
+        remembered = hass.data.get(NOTIFIED, {}).pop(call.data[ATTR_KEY], [])
+        phones = list(dict.fromkeys([*call.data[ATTR_NOTIFY], *remembered]))
+        if phones:
+            await _clear_phones(hass, call.data[ATTR_KEY], phones)
+        return result if call.return_response else None
+
+    async def show_camera(call: ServiceCall) -> ServiceResponse:
+        entry = _entry(hass, call)
+        result = await _send(entry, "display", {
+            "what": "camera",
+            "camera": camera_name(call.data[ATTR_CAMERA]),
+            "title": call.data[ATTR_TITLE],
+            "seconds": call.data[ATTR_SECONDS],
+            "rooms": call.data.get(ATTR_ROOMS) or [],
+            "screens": _screens(hass, entry, call),
+        })
+        return result if call.return_response else None
+
+    async def display(call: ServiceCall) -> ServiceResponse:
+        entry = _entry(hass, call)
+        what = call.data[ATTR_WHAT]
+        if what == "camera" and not call.data.get(ATTR_CAMERA):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="need_camera")
+        if what == "page" and not call.data[ATTR_PAGE]:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="need_page")
+        result = await _send(entry, "display", {
+            "what": what,
+            "camera": camera_name(call.data.get(ATTR_CAMERA)),
+            "title": call.data[ATTR_TITLE],
+            "message": call.data[ATTR_MESSAGE],
+            "page": call.data[ATTR_PAGE],
+            "seconds": call.data[ATTR_SECONDS],
+            "rooms": call.data.get(ATTR_ROOMS) or [],
+            "screens": _screens(hass, entry, call),
+        })
+        return result if call.return_response else None
+
+    async def announce(call: ServiceCall) -> ServiceResponse:
+        entry = _entry(hass, call)
+        result = await _send(entry, "announce", {
+            "message": call.data[ATTR_MESSAGE],
+            "title": call.data[ATTR_TITLE],
+            "seconds": call.data[ATTR_SECONDS],
+            "chime": call.data[ATTR_CHIME],
+            "rooms": call.data.get(ATTR_ROOMS) or [],
+        })
+        return result if call.return_response else None
+
+    async def note(call: ServiceCall) -> ServiceResponse:
+        entry = _entry(hass, call)
+        result = await _send(entry, "note", {
+            "text": call.data[ATTR_TEXT],
+            "hours": call.data[ATTR_HOURS],
+            "rooms": call.data.get(ATTR_ROOMS) or [],
+        })
+        return result if call.return_response else None
+
+    async def tv_command(call: ServiceCall) -> ServiceResponse:
+        entry = _entry(hass, call)
+        result = await _send(entry, "tv_command", {
+            "command": call.data[ATTR_COMMAND],
+            "data": call.data[ATTR_DATA],
+            "rooms": call.data.get(ATTR_ROOMS) or [],
+            "screens": _screens(hass, entry, call),
+        })
+        return result if call.return_response else None
+
+    for name, handler, schema in (
+        (SERVICE_ALERT, alert, ALERT_SCHEMA),
+        (SERVICE_CLEAR_ALERT, clear_alert, CLEAR_ALERT_SCHEMA),
+        (SERVICE_SHOW_CAMERA, show_camera, SHOW_CAMERA_SCHEMA),
+        (SERVICE_DISPLAY, display, DISPLAY_SCHEMA),
+        (SERVICE_ANNOUNCE, announce, ANNOUNCE_SCHEMA),
+        (SERVICE_NOTE, note, NOTE_SCHEMA),
+        (SERVICE_TV_COMMAND, tv_command, TV_COMMAND_SCHEMA),
+    ):
+        hass.services.async_register(
+            DOMAIN, name, handler, schema=schema, supports_response=SupportsResponse.OPTIONAL
+        )

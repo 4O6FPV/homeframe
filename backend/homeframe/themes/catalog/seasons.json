@@ -1,0 +1,252 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "seasons",
+  "name": "Seasons",
+  "description": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "plus-jakarta-sans",
+      "display": "plus-jakarta-sans",
+      "display_weight": 500,
+      "display_tracking": -0.035
+    },
+    "density": "comfortable",
+    "radius": {
+      "tile": 18
+    },
+    "motion": "calm",
+    "switches": {
+      "tile_tint": 0,
+      "border_width": 1,
+      "type_scale": 1,
+      "value_text": "hue",
+      "icon_disc": true
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(93% 0.012 115)",
+        "card": "oklch(98% 0.006 115)",
+        "ink": "oklch(24% 0.02 150)",
+        "dim": "oklch(45% 0.02 150)",
+        "accent": "oklch(52% 0.12 50)",
+        "on_accent": "oklch(98% 0.006 115)",
+        "accent_text": "oklch(52% 0.12 50)",
+        "alert": "oklch(48% 0.15 28)",
+        "ok": "oklch(46% 0.09 155)",
+        "art_1": "oklch(84% 0.03 125)",
+        "art_2": "oklch(74% 0.05 140)",
+        "art_3": "oklch(62% 0.08 55)",
+        "hues": {
+          "light": "oklch(55% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(52% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(55% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(86% 0.025 60)",
+        "card": "oklch(94% 0.015 65)",
+        "ink": "oklch(22% 0.02 60)",
+        "dim": "oklch(42% 0.02 60)",
+        "accent": "oklch(50% 0.12 48)",
+        "on_accent": "oklch(97% 0.01 65)",
+        "accent_text": "oklch(47% 0.12 48)",
+        "alert": "oklch(46% 0.15 28)",
+        "ok": "oklch(44% 0.09 155)",
+        "art_1": "oklch(76% 0.045 55)",
+        "art_2": "oklch(64% 0.06 45)",
+        "art_3": "oklch(48% 0.07 30)",
+        "hues": {
+          "light": "oklch(53% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(51% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(53% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        }
+      },
+      "night": {
+        "paper": "oklch(12% 0.015 240)",
+        "card": "oklch(16% 0.018 240)",
+        "ink": "oklch(68% 0.02 120)",
+        "dim": "oklch(58% 0.02 120)",
+        "accent": "oklch(58% 0.09 55)",
+        "on_accent": "oklch(12% 0.015 240)",
+        "accent_text": "oklch(62% 0.08 55)",
+        "alert": "oklch(64% 0.1 28)",
+        "ok": "oklch(62% 0.07 155)",
+        "art_1": "oklch(18% 0.02 240)",
+        "art_2": "oklch(22% 0.025 200)",
+        "art_3": "oklch(26% 0.03 160)",
+        "hues": {
+          "light": "oklch(64% 0.08 75)",
+          "cover": "oklch(62% 0.06 290)",
+          "presence": "oklch(62% 0.06 170)",
+          "camera": "oklch(62% 0.08 30)",
+          "climate": "oklch(63% 0.07 50)",
+          "media": "oklch(62% 0.06 255)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(93% 0.012 115)",
+        "card": "oklch(98% 0.006 115)",
+        "ink": "oklch(24% 0.02 150)",
+        "dim": "oklch(45% 0.02 150)",
+        "accent": "oklch(52% 0.12 50)",
+        "on_accent": "oklch(98% 0.006 115)",
+        "accent_text": "oklch(52% 0.12 50)",
+        "alert": "oklch(48% 0.15 28)",
+        "ok": "oklch(46% 0.09 155)",
+        "art_1": "oklch(84% 0.03 125)",
+        "art_2": "oklch(74% 0.05 140)",
+        "art_3": "oklch(62% 0.08 55)",
+        "hues": {
+          "light": "oklch(55% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(52% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(55% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        }
+      }
+    },
+    "seasons": {
+      "winter": {
+        "name": "Winter, frost and slate",
+        "stages": {
+          "day": {
+            "accent": "oklch(50% 0.08 240)",
+            "accent_text": "oklch(50% 0.08 240)",
+            "art_1": "oklch(90% 0.015 230)",
+            "art_2": "oklch(80% 0.03 235)",
+            "art_3": "oklch(66% 0.05 245)"
+          },
+          "resting": {
+            "accent": "oklch(50% 0.08 240)",
+            "accent_text": "oklch(50% 0.08 240)",
+            "art_1": "oklch(90% 0.015 230)",
+            "art_2": "oklch(80% 0.03 235)",
+            "art_3": "oklch(66% 0.05 245)"
+          },
+          "evening": {
+            "accent": "oklch(48% 0.08 240)",
+            "accent_text": "oklch(46% 0.08 240)",
+            "art_1": "oklch(80% 0.02 240)",
+            "art_2": "oklch(68% 0.035 245)",
+            "art_3": "oklch(52% 0.05 250)"
+          },
+          "night": {
+            "accent": "oklch(58% 0.06 240)",
+            "accent_text": "oklch(62% 0.0528 240)"
+          }
+        }
+      },
+      "spring": {
+        "name": "Spring, new leaf",
+        "stages": {
+          "day": {
+            "accent": "oklch(52% 0.12 145)",
+            "accent_text": "oklch(50% 0.12 145)",
+            "art_1": "oklch(88% 0.04 130)",
+            "art_2": "oklch(78% 0.08 140)",
+            "art_3": "oklch(64% 0.11 145)"
+          },
+          "resting": {
+            "accent": "oklch(52% 0.12 145)",
+            "accent_text": "oklch(50% 0.12 145)",
+            "art_1": "oklch(88% 0.04 130)",
+            "art_2": "oklch(78% 0.08 140)",
+            "art_3": "oklch(64% 0.11 145)"
+          },
+          "evening": {
+            "accent": "oklch(50% 0.12 145)",
+            "accent_text": "oklch(45% 0.12 145)",
+            "art_1": "oklch(78% 0.04 110)",
+            "art_2": "oklch(66% 0.07 125)",
+            "art_3": "oklch(50% 0.08 140)"
+          },
+          "night": {
+            "accent": "oklch(58% 0.09 145)",
+            "accent_text": "oklch(62% 0.0792 145)"
+          }
+        }
+      },
+      "summer": {
+        "name": "Summer, hay",
+        "stages": {
+          "day": {
+            "accent": "oklch(55% 0.12 85)",
+            "accent_text": "oklch(52% 0.12 85)",
+            "art_1": "oklch(88% 0.05 95)",
+            "art_2": "oklch(80% 0.08 90)",
+            "art_3": "oklch(68% 0.11 80)"
+          },
+          "resting": {
+            "accent": "oklch(55% 0.12 85)",
+            "accent_text": "oklch(52% 0.12 85)",
+            "art_1": "oklch(88% 0.05 95)",
+            "art_2": "oklch(80% 0.08 90)",
+            "art_3": "oklch(68% 0.11 80)"
+          },
+          "evening": {
+            "accent": "oklch(53% 0.12 85)",
+            "accent_text": "oklch(46% 0.12 85)",
+            "art_1": "oklch(78% 0.06 75)",
+            "art_2": "oklch(66% 0.08 65)",
+            "art_3": "oklch(50% 0.08 50)"
+          },
+          "night": {
+            "accent": "oklch(58% 0.09 85)",
+            "accent_text": "oklch(62% 0.0792 85)"
+          }
+        }
+      },
+      "autumn": {
+        "name": "Autumn, bracken",
+        "stages": {}
+      }
+    }
+  },
+  "variants": {
+    "chrome": "raised",
+    "surface": "ambient",
+    "art": "horizon",
+    "icons": "line",
+    "icon_weight": "regular",
+    "clock": "numeric",
+    "viz": "bars",
+    "sparklines": true,
+    "status": "dot",
+    "night_face": "ambient",
+    "night_framed": false,
+    "rest_face": "ambient",
+    "layout": "grid",
+    "window": "theme"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
+    "signature": "The horizon: low hills drawn along the bottom of the board in this season’s colours (November: lichen, moss and bracken); the palette moves four times a year.",
+    "tv": "The horizon is taller (22% of height) and the clock sits on it.",
+    "phone": "The horizon sits behind the greeting header.",
+    "low": "The art is one static paint and stays; calm motion becomes minimal."
+  }
+}

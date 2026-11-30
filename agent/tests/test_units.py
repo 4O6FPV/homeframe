@@ -1,0 +1,431 @@
+"""The systemd wiring, asserted at the rung level.
+
+Same lesson as the StateDirectory test in test_policy.py: line-anchored, never
+a substring, because a substring check passes happily against a comment about
+the directive it was supposed to prove. And the same lesson as the fleet's
+hand-edits: a unit that exists only on the Pis is a unit the next install.sh
+run silently deletes — the kitchen's nightly *reboot* lived that way for a
+week, and this file is what keeps the repo the canonical copy.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from hadash_agent.kiosk import KioskController
+
+AGENT_DIR = Path(__file__).resolve().parents[1]
+SYSTEMD = AGENT_DIR / "systemd"
+
+
+def directives(name: str) -> set[str]:
+    return {
+        line.strip()
+        for line in (SYSTEMD / name).read_text().splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+
+
+# --- the agent unit: a wedged agent must not stay "active (running)" ---------
+
+
+def test_the_agent_unit_arms_the_service_watchdog() -> None:
+    """The kitchen agent sat wedged-but-running for three days while systemd
+    showed active (running): Restart= only covers a process that exits. The
+    notify watchdog covers one that does not."""
+    unit = directives("hadash-agent.service")
+    assert "Type=notify" in unit
+    assert "WatchdogSec=120" in unit
+    assert "Restart=always" in unit, "the crash half must survive the notify half"
+
+
+def test_the_agent_unit_bounds_its_stop_job() -> None:
+    # A stop job with no bound hangs the whole shutdown transaction — the
+    # kitchen's Aug 12 nightly reboot stalled mid-shutdown for 3.4 days.
+    assert "TimeoutStopSec=15" in directives("hadash-agent.service")
+
+
+def test_the_runtime_directory_actually_survives_agent_stops() -> None:
+    """The misspelt RuntimeDirectoryPreserveMode= shipped for months; systemd
+    ignores unknown keys with one boot-time journal line, so /run/hadash was
+    swept on every stop and the restart-request watcher lost its file."""
+    unit = directives("hadash-agent.service")
+    assert "RuntimeDirectoryPreserve=yes" in unit
+    assert not any(d.startswith("RuntimeDirectoryPreserveMode") for d in unit)
+
+
+# --- the recovery ladder: the fleet's hand-edits, now canonical ---------------
+
+
+def test_the_restart_request_service_reboots_rather_than_restarting_the_kiosk() -> None:
+    """2026-08-09: the first 04:30 kiosk *restart* walked into the documented
+    EGL crash-loop (bedroom dark 12 hours). The cure for every GPU wedge on
+    this fleet is a full reboot — and install.sh used to revert the hand-edit
+    that said so, re-arming the crash-loop on every re-run."""
+    unit = directives("hadash-kiosk-restart.service")
+    assert "ExecStart=/usr/bin/systemctl reboot" in unit
+    assert not any("restart hadash-kiosk" in d for d in unit)
+
+
+def test_the_reboot_refuses_to_fire_in_the_first_ten_minutes() -> None:
+    """Two failures, one guard: NTP's first sync on an RTC-less Pi can jump
+    the clock across 04:30 and fire the timer seconds after power-on (the
+    kitchen rebooted 45s into its own recovery), and the agent's escalation
+    channel must not reboot-loop the wall. The floor here and the agent's
+    REBOOT_MIN_UPTIME_SECONDS are the same number on purpose."""
+    unit = directives("hadash-kiosk-restart.service")
+    conditions = [d for d in unit if d.startswith("ExecCondition=")]
+    assert len(conditions) == 1
+    condition = conditions[0]
+    assert "/proc/uptime" in condition, "an uptime floor, not a wall-clock check"
+    assert str(int(KioskController.REBOOT_MIN_UPTIME_SECONDS)) in condition
+
+
+def test_there_is_no_nightly_reboot_any_more() -> None:
+    # Retired 2026-10-27: it hid real faults (the desk's Wi-Fi wedge) and
+    # caused others (the bedroom's post-reboot mid-boot resets). Recovery is
+    # on evidence through the path unit; install.sh removes old timers.
+    assert not (SYSTEMD / "hadash-kiosk-restart.timer").exists()
+    script = (AGENT_DIR / "install.sh").read_text()
+    assert "systemctl disable --now hadash-kiosk-restart.timer" in script
+    assert "systemctl enable hadash-kiosk-restart.timer" not in script
+
+
+def test_the_path_unit_still_watches_the_request_file() -> None:
+    path_unit = directives("hadash-kiosk-restart.path")
+    assert f"PathModified={KioskController.RESTART_REQUEST}" in path_unit
+    assert "Unit=hadash-kiosk-restart.service" in path_unit
+
+
+# --- the hardware watchdog drop-in --------------------------------------------
+
+
+def test_the_watchdog_dropin_sorts_after_the_vendor_fragment() -> None:
+    """system.conf.d fragments across /etc, /run and /usr/lib apply in
+    lexicographic filename order, and Raspberry Pi OS ships
+    40-rpi-enable-watchdog.conf — a lower-sorting name would lose to it and
+    the drop-in would silently do nothing on exactly the boards that have
+    one."""
+    ours = "90-hadash-watchdog.conf"
+    assert (SYSTEMD / ours).exists()
+    assert ours > "40-rpi-enable-watchdog.conf"
+
+
+def test_the_dropin_arms_the_runtime_watchdog_within_the_hardware_maximum() -> None:
+    # bcm2835-wdt tops out at ~15.9s; a wedged PID 1 reboots in seconds
+    # instead of waiting days for a power cut (the kitchen's Aug 12 hang).
+    conf = directives("90-hadash-watchdog.conf")
+    assert "[Manager]" in conf
+    assert "RuntimeWatchdogSec=15" in conf
+    # Not across reboots: clamped to ~15.9s it reset boards mid-boot.
+    assert "RebootWatchdogSec=off" in conf
+
+
+def test_the_dropin_bounds_every_stop_job() -> None:
+    # The Aug 12 wedge was one stop job with no bound; the units the agent
+    # ships bound their own (TimeoutStopSec above), this bounds the rest.
+    assert "DefaultTimeoutStopSec=30s" in directives("90-hadash-watchdog.conf")
+
+
+def test_reboot_target_is_bounded() -> None:
+    """agent-5: neither watchdog covers a shutdown hung on a stop job, and
+    stock reboot.target waits thirty minutes before forcing it. Three."""
+    conf = directives("hadash-reboot-timeout.conf")
+    assert "[Unit]" in conf
+    assert "JobTimeoutSec=3min" in conf
+    assert "JobTimeoutAction=reboot-force" in conf
+
+
+# --- the journal: persistent, capped, rate-limited ----------------------------
+
+
+def test_the_journal_is_persistent_and_capped() -> None:
+    """ops-9/agent-9: volatile journals lost the bedroom's freeze; unbounded
+    ones let the kitchen's voice satellite (6k lines/hour) eat the card."""
+    conf = directives("90-hadash-journald.conf")
+    assert "[Journal]" in conf
+    assert "Storage=persistent" in conf
+    assert "SystemMaxUse=256M" in conf
+    assert "SystemMaxFileSize=32M" in conf
+    assert "MaxRetentionSec=14day" in conf
+    assert "Compress=yes" in conf
+    # Same ordering rule as the watchdog drop-in: a vendor 40-* must lose.
+    ours = "90-hadash-journald.conf"
+    assert (SYSTEMD / ours).exists()
+    assert ours > "40-rpi-anything.conf"
+
+
+def test_the_kiosk_unit_rate_limits_its_journal() -> None:
+    unit = directives("hadash-kiosk.service")
+    assert "LogRateLimitIntervalSec=30s" in unit
+    assert "LogRateLimitBurst=500" in unit
+
+
+def test_the_voice_satellite_dropin_only_rate_limits() -> None:
+    # A drop-in on somebody else's unit must change nothing but its logging.
+    conf = directives("hadash-wyoming-ratelimit.conf")
+    assert conf == {
+        "[Service]",
+        "LogRateLimitIntervalSec=30s",
+        "LogRateLimitBurst=200",
+    }
+
+
+# --- the kiosk command line, pinned ------------------------------------------
+
+
+def exec_start(name: str) -> list[str]:
+    """The unit's ExecStart as argv, continuation lines joined."""
+    text = (SYSTEMD / name).read_text().replace("\\\n", " ")
+    line = next(
+        raw.strip() for raw in text.splitlines() if raw.strip().startswith("ExecStart=")
+    )
+    return line[len("ExecStart="):].split()
+
+
+#: The literal flags the fleet runs, frozen. Anything else the kiosk should
+#: run is *served* through $HADASH_KIOSK_FLAGS (models/tiers.py), not typed
+#: here, so a flag change is one table on the server and not a re-install.
+KIOSK_FLAGS = frozenset({
+    "--kiosk",
+    "--noerrdialogs",
+    "--disable-infobars",
+    "--disable-session-crashed-bubble",
+    "--disable-features=TranslateUI",
+    "--check-for-update-interval=31536000",
+    "--autoplay-policy=no-user-gesture-required",
+    "--enable-features=VaapiVideoDecoder",
+    "--ozone-platform=wayland",
+    "--remote-debugging-port=9222",
+    "--remote-allow-origins=http://127.0.0.1:9222",
+    "--user-data-dir=/var/lib/hadash-kiosk",
+})
+
+
+def test_the_kiosk_unit_launches_cage_with_exactly_the_agreed_flags() -> None:
+    """2026-09-15: `cage -d` is "don't draw client-side decorations" (cage
+    -h on the kitchen), not cursor hiding — the memory note that said it
+    was removed fleet-wide was wrong, the kitchen runs it with no arrow, and
+    the template is correct. /usr/bin/chromium is the Pi OS wrapper: its
+    distro GPU flags are the working baseline and are adopted, not fought.
+    Pinned so a re-render cannot quietly change the command line."""
+    argv = exec_start("hadash-kiosk.service")
+    assert argv[:4] == ["/usr/bin/cage", "-d", "--", "/usr/bin/chromium"]
+    literal = [arg for arg in argv[4:] if not arg.startswith("$")]
+    assert set(literal) == KIOSK_FLAGS
+    assert len(literal) == len(KIOSK_FLAGS), "no flag twice"
+    # The served flags come before the URL, unquoted so they word-split.
+    assert argv[-2:] == ["$HADASH_KIOSK_FLAGS", "${HADASH_PANEL_URL}"]
+    assert "--kiosk" in literal
+    assert "--remote-debugging-port=9222" in literal
+    assert not any("vulkan" in arg or "use-angle" in arg for arg in literal), (
+        "the GPU backend is never chosen here: Vulkan wedges the Pi 5s"
+    )
+
+
+# --- install.sh must ship all of it -------------------------------------------
+
+
+def test_install_installs_and_enables_the_whole_ladder() -> None:
+    script = (AGENT_DIR / "install.sh").read_text()
+    assert "systemd/90-hadash-watchdog.conf" in script
+    # daemon-reload does not reapply [Manager] watchdog settings; only a
+    # reexec arms the hardware watchdog on a running system.
+    assert "systemctl daemon-reexec" in script
+
+
+def test_install_ships_the_drop_ins_and_keeps_what_it_replaces() -> None:
+    """The fleet's nightly reboot lived a week as hand-edits a re-run
+    silently reverted. Every unit and drop-in now goes through one helper
+    that diffs and backs up what it replaces, and the new drop-ins ride it."""
+    script = (AGENT_DIR / "install.sh").read_text()
+    assert "render_unit()" in script
+    assert "/var/backups/hadash" in script
+    assert "diff -u" in script
+    for shipped in (
+        "systemd/hadash-reboot-timeout.conf",
+        "systemd/90-hadash-journald.conf",
+        "systemd/hadash-wyoming-ratelimit.conf",
+    ):
+        assert shipped in script, shipped
+    assert "reboot.target.d" in script
+    assert "poweroff.target.d" in script
+    assert "journald.conf.d" in script
+    assert "-g systemd-journal /var/log/journal" in script
+    # Only where the unit exists: the drop-in must not create a service.
+    assert "systemctl cat wyoming-satellite.service" in script
+
+
+def test_install_writes_the_secret_and_strips_a_cache_dir_the_sandbox_cannot_write() -> None:
+    script = (AGENT_DIR / "install.sh").read_text()
+    assert "HADASH_DISCOVERY_SECRET" in script
+    assert "discovery_secret" in script
+    assert "cache_dir" in script
+    # The dead `id = ` rewrite: the example toml has had no id line for a
+    # long time, and a sed that matches nothing looks exactly like one that
+    # worked.
+    assert "^id = " not in script
+
+
+def test_install_parses() -> None:
+    import subprocess
+
+    result = subprocess.run(
+        ["bash", "-n", str(AGENT_DIR / "install.sh")],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+# --- the labwc kiosk (Pi 5s) ---------------------------------------------------
+
+
+def _browser_argv() -> list[str]:
+    import shlex
+
+    text = (AGENT_DIR / "kiosk" / "hadash-browser").read_text()
+    command = text.split("exec ", 1)[1]
+    return shlex.split(command.replace("\\\n", " "), comments=False)
+
+
+def test_the_labwc_browser_runs_exactly_the_cage_units_flags() -> None:
+    """Two places launch chromium now; a flag added to one and not the other
+    is a panel that behaves differently depending on its compositor."""
+    argv = _browser_argv()
+    assert argv[0] == "/usr/bin/chromium"
+    literal = [arg for arg in argv[1:] if not arg.startswith("$")]
+    assert set(literal) == KIOSK_FLAGS
+    assert len(literal) == len(KIOSK_FLAGS), "no flag twice"
+    assert argv[-2:] == ["$HADASH_KIOSK_FLAGS", "${HADASH_PANEL_URL:-about:blank}"]
+
+
+def test_the_labwc_drop_in_replaces_exec_start_and_exits_with_the_browser() -> None:
+    text = (AGENT_DIR / "systemd" / "20-hadash-kiosk-labwc.conf").read_text()
+    lines = [line for line in text.splitlines() if line.startswith("ExecStart=")]
+    # An empty ExecStart= first: a drop-in otherwise *adds* a second command.
+    assert lines[0] == "ExecStart="
+    assert lines[1].split() == [
+        "ExecStart=/usr/bin/labwc", "-C", "/etc/hadash-kiosk/labwc",
+        "-S", "/usr/lib/hadash-kiosk/hadash-browser",
+    ]
+
+
+def test_the_labwc_config_suppresses_the_default_keybinds() -> None:
+    import xml.etree.ElementTree as ET
+
+    root = ET.parse(AGENT_DIR / "kiosk" / "labwc" / "rc.xml").getroot()
+    assert root.findall("./keyboard/keybind"), (
+        "with no <keybind> labwc loads its defaults: Alt-Tab and launchers on a wall"
+    )
+
+
+def test_install_ships_the_labwc_kiosk_where_labwc_exists() -> None:
+    script = (AGENT_DIR / "install.sh").read_text()
+    assert "kiosk/hadash-browser" in script
+    assert "kiosk/labwc/rc.xml" in script
+    assert "systemd/20-hadash-kiosk-labwc.conf" in script
+    assert "command -v labwc" in script
+
+
+def test_the_kiosk_has_no_pointer() -> None:
+    """The page hides its cursor; the compositor's arrow needs an invisible theme."""
+    root = Path(__file__).resolve().parent.parent
+    dropin = (root / "systemd" / "30-hide-cursor.conf").read_text()
+    assert "XCURSOR_THEME=hadash-none" in dropin
+    blank = (root / "kiosk" / "cursor" / "blank.xcur").read_bytes()
+    assert blank[:4] == b"Xcur" and blank[-4:] == b"\x00\x00\x00\x00", "one transparent pixel"
+    installer = (root / "install.sh").read_text()
+    assert "30-hide-cursor.conf" in installer and "hadash-none/cursors" in installer
+    # cage ignores XCURSOR_THEME and loads "default" (Adwaita on Debian): the kiosk
+    # user's own default theme must inherit the blank one (the desk, 2026-10-28).
+    assert ".icons/default/index.theme" in installer and "Inherits=hadash-none" in installer
+    park = (root / "systemd" / "31-park-cursor.conf").read_text()
+    assert "wlrctl pointer move" in park and "31-park-cursor.conf" in installer
+
+
+# --- what the admin's guide used to leave to a person ------------------------
+
+
+def test_a_sideways_screen_is_turned_by_kanshi_and_kept_turned() -> None:
+    """--rotate writes kanshi's profile and a kiosk drop-in that runs it beside
+    the browser, so an output that returns after a monitor power-cycle is
+    turned again; 0 removes both, and no flag leaves them alone."""
+    dropin = directives("32-rotate-screen.conf")
+    assert any(line.startswith("ExecStartPost=-") and "kanshi -c /etc/hadash-kiosk/kanshi/config" in line
+               for line in dropin)
+    script = (AGENT_DIR / "install.sh").read_text()
+    assert "--rotate) ROTATE=" in script
+    assert "output * transform" in script
+    assert 'rm -f "$ROTATE_DROPIN" "$KANSHI"' in script
+    assert '^(0|90|180|270)$' in script
+
+
+def test_wifi_power_saving_is_off() -> None:
+    assert "wifi.powersave = 2" in directives("90-hadash-wifi-powersave.conf")
+    script = (AGENT_DIR / "install.sh").read_text()
+    assert "/etc/NetworkManager/conf.d/90-hadash-wifi-powersave.conf" in script
+    assert "set power_save off" in script
+
+
+def test_a_new_pi_gets_labwc_and_a_wall_keeps_its_compositor() -> None:
+    script = (AGENT_DIR / "install.sh").read_text()
+    # Read before anything is written, so a re-run can never count as new.
+    assert script.index("FRESH=1") < script.index('echo "==> packages"')
+    assert '"$FRESH" -eq 1' in script and "install -y --no-install-recommends labwc wlopm" in script
+
+
+def test_the_progress_markers_never_carry_the_kiosk_url() -> None:
+    """The guide logs and shows every `==>` line; the URL holds the token."""
+    script = (AGENT_DIR / "install.sh").read_text()
+    for line in script.splitlines():
+        if 'echo "==> ' in line:
+            assert "$PANEL_URL" not in line and "TOKEN" not in line
+
+
+def test_install_brings_a_pi_5_to_a_mesa_that_flushes_its_frames() -> None:
+    """Mesa 23.2.1 left the last two frames of every change off the Pi 5's glass
+    (docs/UI-QUALITY.md, "Frames that never reached the glass"): install.sh
+    upgrades only the Mesa packages, only on a Pi 5, to 24.2 or newer."""
+    install = (AGENT_DIR / "install.sh").read_text()
+    script = (AGENT_DIR / "lib" / "mesa.sh").read_text()
+    # One copy of the rule, shared with the OS updates.
+    assert '. "$SOURCE_DIR/lib/mesa.sh"' in install and "hadash_ensure_mesa" in install
+    assert 'grep -q "Raspberry Pi 5" /proc/device-tree/model' in script
+    assert "local min=24.2" in script
+    assert "--only-upgrade" in script and "libgl1-mesa-dri" in script
+    # apt hung on IPv6 to the Raspberry Pi archive on the kitchen.
+    assert "Acquire::ForceIPv4=true install -y --no-install-recommends --only-upgrade" in script
+    assert "APT=(apt-get -o Acquire::ForceIPv4=true)" in install and "\"${APT[@]}\" update" in install
+    # Never a blanket upgrade of a wall by the installer (OS updates are the
+    # admin's opt-in schedule, hadash-helper os-update).
+    for text in (install, script):
+        assert "apt-get upgrade" not in text and "dist-upgrade" not in text
+    helper = (AGENT_DIR / "systemd" / "hadash-helper").read_text()
+    assert "Acquire::ForceIPv4=true" in helper and "dist-upgrade" not in helper
+
+
+def test_a_rerun_restarts_a_running_agent_onto_the_new_code() -> None:
+    """The one line on an already-installed Pi left the old agent running."""
+    install = (AGENT_DIR / "install.sh").read_text()
+    restart = install.index("systemctl restart hadash-agent.service")
+    guard = install.rindex("systemctl is-active --quiet hadash-agent.service", 0, restart)
+    # After the code and the units are in place, and before the --pair exit.
+    assert install.index('"$PREFIX/venv/bin/pip" install --quiet "$SOURCE_DIR"') < guard
+    assert install.index("render_unit \"$RENDERED\" /etc/systemd/system/hadash-agent.service") < guard
+    assert restart < install.index('if [[ "$PAIR" -eq 1 ]]; then\n  systemctl daemon-reload')
+
+
+def test_a_rerun_never_upgrades_what_the_pi_already_has() -> None:
+    """The desk holds Chromium 151; `install chromium` asked apt to upgrade it
+    and failed the reinstall (2026-11-30)."""
+    install = (AGENT_DIR / "install.sh").read_text()
+    # Every install goes through APT, which carries the IPv4 option.
+    assert "APT=(apt-get -o Acquire::ForceIPv4=true)" in install
+    lines = [ln for ln in install.splitlines()
+             if ("apt-get" in ln or '"${APT[@]}"' in ln) and " install" in ln]
+    assert lines and all('"${APT[@]}"' in ln or "Acquire::ForceIPv4=true" in ln for ln in lines)
+    base = install[install.index('echo "==> packages"'):install.index('echo "==> user"')]
+    for call in ("python3 python3-venv python3-pip chromium cage seatd",):
+        before = base[: base.index(call)]
+        assert before.rstrip().splitlines()[-1].count("--no-upgrade") == 1
+    assert base.count("--no-upgrade") >= 2

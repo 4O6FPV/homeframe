@@ -1,0 +1,344 @@
+"""One verdict per screen, judged by what kind of device it is (ADMIN-UX-PLAN P0-1).
+
+The admin used to judge every screen as if it were a Raspberry Pi with an agent,
+in the browser, three times over (the band, the Screens list, Home), each poll a
+little apart. So a browser paired by code, drawing its board and checking in
+seconds ago, sat under "Problem: Never seen. Check that the agent is installed",
+and the band and Home disagreed about how many screens were working.
+
+Now the server says it once. Every screen gets one of five states, in the
+house's words, with one sentence about what to do:
+
+    working    Working           it is showing its board
+    asleep     Asleep            screen off on its own schedule; not a fault
+    offline    Offline           not heard from; `seen` says since when
+    attention  Needs attention   on, but something is wrong that somebody can fix
+    setup      Setting up        not finished yet; a to-do, never a fault
+
+Rules carried over from the old ladder (frontend PanelHealth): a reading the
+device did not send is unknown, never a fault; the worst true thing wins; each
+device is asked only the questions it can answer. The raw readings (agent,
+browser, CDP, power, painting) stay in the screen's Diagnostics.
+
+Inputs are the shapes the admin listings already serve, so this module is pure
+and the fixtures in tests/unit/test_screen_status.py are the contract.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+State = Literal["working", "asleep", "offline", "attention", "setup"]
+Tone = Literal["ok", "idle", "warn", "alert"]
+DeviceKind = Literal["wall", "tablet", "browser", "tv", "eink"]
+
+WORDS: dict[str, str] = {
+    "working": "Working",
+    "asleep": "Asleep",
+    "offline": "Offline",
+    "attention": "Needs attention",
+    "setup": "Setting up",
+}
+
+# Three missed 30-second reports: one dropped packet is not a fault, a locked-up
+# Pi is not "fine" for ten minutes.
+SILENT_AFTER_S = 90
+# Below this a tablet off its charger is running down. Only ever a warning.
+LOW_BATTERY = 15
+# An e-ink display sleeps between refreshes; it is offline after missing three
+# of its longest ones.
+EINK_MISSED_REFRESHES = 3
+
+
+@dataclass(frozen=True)
+class ScreenStatus:
+    state: State
+    word: str
+    tone: Tone
+    detail: str
+    # When it was last heard from (ISO 8601), for "Last seen at 9:40".
+    seen: str | None = None
+
+    def public(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _status(state: State, tone: Tone, detail: str, seen: str | None = None) -> ScreenStatus:
+    return ScreenStatus(state=state, word=WORDS[state], tone=tone, detail=detail, seen=seen)
+
+
+def _parse(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        at = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
+def _age(value: str | None, now: datetime) -> float | None:
+    at = _parse(value)
+    return None if at is None else max(0.0, (now - at).total_seconds())
+
+
+def _fresh(value: str | None, now: datetime) -> bool:
+    age = _age(value, now)
+    return age is not None and age <= SILENT_AFTER_S
+
+
+def _get(record: Any, key: str) -> Any:
+    if record is None:
+        return None
+    if isinstance(record, dict):
+        return record.get(key)
+    return getattr(record, key, None)
+
+
+# --- panels: wall screens, tablets and browsers ---------------------------------
+
+
+def device_kind(panel: dict[str, Any]) -> DeviceKind:
+    """What the panel record is, from what it has said about itself.
+
+    A Fully tablet says so in `kind`. The tablet app speaks the agent protocol
+    and adds `android.platform`. A Pi's agent writes `agent_last_seen`. A screen
+    paired by code in any browser has none of those, and is judged only by its
+    page checking in.
+    """
+    if panel.get("kind") == "fully":
+        return "tablet"
+    if _get(panel.get("android"), "platform") == "android":
+        return "tablet"
+    # A Pi's agent has spoken: its own stamp, its version, or a merged
+    # `last_seen` from before the stamps split with no browser stamp beside it.
+    # A browser holding the token must never make a dead Pi read "Working".
+    health = panel.get("health") or {}
+    if panel.get("agent_last_seen") or _get(health, "agent_version"):
+        return "wall"
+    if panel.get("last_seen") and not panel.get("browser_last_seen"):
+        return "wall"
+    return "browser"
+
+
+def panel_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
+    if not panel.get("has_token"):
+        return _status("setup", "idle", "It has not been paired yet. Add it from Add a screen.")
+    board = panel.get("board")
+    if not (_get(board, "board_id") if board else panel.get("dashboard_id")):
+        return _status(
+            "attention", "warn", "It has no board to show. Choose one for it or for its room."
+        )
+    if panel.get("kind") == "fully":
+        return _fully_status(panel, now)
+    kind = device_kind(panel)
+    if kind == "browser":
+        return _browser_status(panel, now)
+    return _agent_status(panel, now, tablet=kind == "tablet")
+
+
+def _asleep(panel: dict[str, Any]) -> bool:
+    return panel.get("screen_state") == "off"
+
+
+def _browser_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
+    seen = panel.get("browser_last_seen") or panel.get("last_seen")
+    if panel.get("screen_connected") is True or _fresh(seen, now):
+        if _asleep(panel):
+            return _status("asleep", "idle", "Its screen is off on its own schedule.", seen)
+        return _status("working", "ok", "Its page is open and checking in.", seen)
+    if not seen:
+        return _status("setup", "idle", "Waiting for it to open its board for the first time.")
+    return _status("offline", "alert", "Its page is closed, or the device is off or asleep.", seen)
+
+
+def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> ScreenStatus:
+    agent_seen = panel.get("agent_last_seen") or panel.get("last_seen")
+    browser_seen = panel.get("browser_last_seen")
+    connected = panel.get("screen_connected")
+    health = panel.get("health") or {}
+    device = "tablet" if tablet else "Pi"
+
+    if not _fresh(agent_seen, now):
+        if connected is True or _fresh(browser_seen, now):
+            return _status(
+                "attention",
+                "warn",
+                f"The board is showing, but the Homeframe service on the {device} has stopped. "
+                "Restart the device.",
+                agent_seen,
+            )
+        where = (
+            "It may be switched off or off the network."
+            if not tablet
+            else "It may be off or off the network."
+        )
+        return _status(
+            "offline", "alert", f"Homeframe can’t reach this {device}. {where}", agent_seen
+        )
+
+    if connected is False:
+        return _status(
+            "attention",
+            "alert",
+            f"The {device} is on, but the screen isn’t showing its board. "
+            "Restart the screen from its page.",
+            agent_seen,
+        )
+    if _get(health, "page_painting") is False:
+        return _status(
+            "attention",
+            "alert",
+            "The screen has frozen on its last picture. Restart the screen from its page.",
+            agent_seen,
+        )
+    if not tablet and _get(health, "cdp_ok") is False:
+        return _status(
+            "attention", "warn", "Homeframe can’t reload this screen until it restarts.", agent_seen
+        )
+    if _get(health, "power_ok") is False:
+        detail = (
+            "Its screen only goes black at night instead of off. "
+            "Set the tablet’s screen timeout to a few minutes."
+            if tablet
+            else "Homeframe can’t switch this screen off at night, so it only goes black."
+        )
+        return _status("attention", "warn", detail, agent_seen)
+    android = panel.get("android")
+    battery = _get(android, "battery")
+    if (
+        tablet
+        and isinstance(battery, int)
+        and battery < LOW_BATTERY
+        and _get(android, "plugged") is False
+    ):
+        return _status(
+            "attention",
+            "warn",
+            f"Battery {battery}% and not charging. Plug the tablet in.",
+            agent_seen,
+        )
+    if _asleep(panel):
+        return _status("asleep", "idle", "Its screen is off on its own schedule.", agent_seen)
+    return _status("working", "ok", "Showing its board.", agent_seen)
+
+
+def _fully_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
+    device = panel.get("fully_health") or {}
+    seen = panel.get("agent_last_seen") or panel.get("last_seen")
+    unreachable = _get(device, "unreachable")
+    if not seen:
+        reason = (
+            f" It said: {unreachable}"
+            if unreachable
+            else " Check its address and that Fully’s remote admin is on."
+        )
+        return _status("offline", "alert", "Homeframe hasn’t reached this tablet yet." + reason)
+    if not _fresh(seen, now) or unreachable:
+        reason = f" It said: {unreachable}" if unreachable else " It may be off or off the network."
+        return _status("offline", "alert", "The tablet has stopped answering." + reason, seen)
+    if _get(device, "page_ok") is False:
+        return _status(
+            "attention",
+            "alert",
+            "Something else is covering the board. Homeframe brings it back on the next check.",
+            seen,
+        )
+    battery = _get(device, "battery_level")
+    if (
+        isinstance(battery, int)
+        and battery < LOW_BATTERY
+        and _get(device, "plugged_in") is not True
+    ):
+        return _status(
+            "attention", "warn", f"Battery {battery}% and not charging. Plug the tablet in.", seen
+        )
+    if _get(device, "screen_on") is False or _asleep(panel):
+        return _status("asleep", "idle", "Its screen is off on its own schedule.", seen)
+    return _status("working", "ok", "Showing its board.", seen)
+
+
+# --- TVs ---------------------------------------------------------------------------
+
+
+def tv_status(tv: dict[str, Any], now: datetime) -> ScreenStatus:
+    last = tv.get("last_seen")
+    seen = datetime.fromtimestamp(last, UTC).isoformat() if last else None
+    if not tv.get("app_version"):
+        return _status("setup", "idle", "Install the Homeframe app on it from its page.")
+    if tv.get("connected"):
+        if (tv.get("state") or {}).get("awake") is False:
+            return _status("asleep", "idle", "Its screen is off.", seen)
+        return _status("working", "ok", _tv_doing(tv.get("state") or {}), seen)
+    return _status(
+        "offline", "alert", "It may be switched off at the wall, or off the network.", seen
+    )
+
+
+def _tv_doing(state: dict[str, Any]) -> str:
+    """What a working TV is doing, from its last heartbeat."""
+    if state.get("screensaver_active"):
+        return "Showing its screensaver."
+    if state.get("home_visible"):
+        return "On its home screen."
+    if state.get("foreground"):
+        return f"Watching {state['foreground']}."
+    return "Showing its board."
+
+
+# --- e-ink -------------------------------------------------------------------------
+
+
+def eink_status(display: dict[str, Any], now: datetime) -> ScreenStatus:
+    seen = display.get("last_seen")
+    if display.get("status") == "pending" or not seen:
+        return _status("setup", "idle", "Waiting for the display to check in for the first time.")
+    refresh = display.get("refresh") or {}
+    longest = (
+        max(int(refresh.get(k) or 0) for k in ("day_seconds", "active_seconds", "away_seconds"))
+        or 3600
+    )
+    # The sleep it was last told to take counts too: a display asleep through
+    # its night window (up to 8 h) is doing what it was told, not offline.
+    expected = max(longest, int(display.get("last_refresh_seconds") or 0))
+    age = _age(seen, now)
+    if age is None or age > EINK_MISSED_REFRESHES * expected:
+        return _status(
+            "offline",
+            "alert",
+            "It has missed its last few refreshes. Its battery may be flat.",
+            seen,
+        )
+    battery = display.get("battery_percent")
+    low = int(refresh.get("low_battery") or LOW_BATTERY)
+    if isinstance(battery, int) and battery <= low and display.get("charging") is not True:
+        return _status(
+            "attention",
+            "warn",
+            f"Battery {battery}%. Charge it soon; "
+            "it keeps showing its last picture when it runs out.",
+            seen,
+        )
+    return _status("working", "ok", "Refreshing on schedule.", seen)
+
+
+# --- the house's totals -----------------------------------------------------------------
+
+
+def counts(states: Iterable[str]) -> dict[str, int]:
+    """Totals every reader shows the same way: screens still being set up are
+    to-dos, not screens that work or fail, so they stay out of the total."""
+    tally = {"total": 0, "working": 0, "attention": 0, "setup": 0}
+    for state in states:
+        if state == "setup":
+            tally["setup"] += 1
+            continue
+        tally["total"] += 1
+        if state in ("working", "asleep"):
+            tally["working"] += 1
+        else:
+            tally["attention"] += 1
+    return tally

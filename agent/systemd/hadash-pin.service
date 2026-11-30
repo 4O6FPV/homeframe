@@ -1,0 +1,21 @@
+[Unit]
+Description=Pin the adopting Homeframe server's address and update key (once)
+
+[Service]
+Type=oneshot
+# Root, so the agent's request is checked before it is read (hadash-helper
+# `pin`): only a screen installed without a server (the images) is pinned, and
+# only once. It writes only /etc/hadash-agent.
+ExecStart=/usr/lib/hadash-agent/hadash-helper pin
+UMask=0022
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/hadash-agent -/run/hadash
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+PrivateNetwork=yes

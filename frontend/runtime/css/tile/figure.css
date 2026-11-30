@@ -1,0 +1,30 @@
+/* --- the display figure ---------------------------------------------------
+ *
+ * One rule, and every number in it is a token.
+ *
+ * `cq` units survive here and nowhere else. The cap is `100cqh` of the box
+ * the number is actually given, MINUS what that box spends on things that
+ * are not the number. A percentage alone cannot say "what is left after a
+ * fixed subtraction", which is why a tile-relative cap that fits the
+ * tablet's card puts the bedroom wall's figure at 26.7px. The subtraction is
+ * known exactly, so it is written down (see --hd-figure-lost).
+ *
+ * `max(...)` and not a bare `min()`: the precedent broke the text floor
+ * three times over — .hd-thermostat__target renders 10.40px and __current
+ * 4.16px on phone-home/living. The floor here IS V14's own number, as a
+ * token, and a test compares the two so they cannot drift.
+ *
+ * A consumer with no size-container ancestor must NOT fall back to a cq
+ * term — it would resolve against whatever ancestor happens to be a
+ * container, which is the right value asked of the wrong box. Such a
+ * consumer declares `--hd-figure-fit: var(--hd-figure)` and says so.
+ *
+ * Early in the cascade on purpose: `.hd-figure` and `.hd-inst__big` have
+ * equal specificity, so a widget sheet that has not adopted yet still wins
+ * on source order, and each adoption is a visible deletion. */
+.hd-figure {
+  font-size: max(
+    var(--hd-figure-floor),
+    min(var(--hd-figure), var(--hd-figure-fit, var(--hd-figure)))
+  );
+}

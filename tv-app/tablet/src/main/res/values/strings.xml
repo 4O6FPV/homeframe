@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="not_provisioned">Waiting for the Homeframe server to set this tablet up.\nAdd it from the admin: Screens, Add a screen, Android tablet.</string>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="exit_title">Admin PIN</string>
+    <string name="exit_wrong">Wrong PIN</string>
+    <string name="exit_disabled">No exit PIN is set for this panel</string>
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_close">Close</string>
+    <string name="alarm_title">Alarm</string>
+    <string name="alarm_snooze">Snooze %1$d min</string>
+    <string name="alarm_snooze_short">Snooze</string>
+    <string name="alarm_dismiss">Dismiss</string>
+</resources>

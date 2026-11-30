@@ -1,0 +1,303 @@
+/* --- cover / thermostat / media ------------------------------------------ */
+
+/* `min-height: 0` so the column can actually shrink. Without it a flex child
+   refuses to go below its content height, the tile overflows, and `overflow:
+   hidden` on the tile crops the position slider off the bottom edge — the
+   control was there, drawn, and half invisible. */
+/* --- domain tiles (lock, fan, vacuum) -------------------------------------
+ *
+ * These three share `domainWidget`, and their body markup had no styling at
+ * all: an unstyled div, so the buttons stacked at their natural size directly
+ * under the header and left the rest of the tile blank. On the house page that
+ * was two locks each showing a pair of chips floating in 200px of nothing —
+ * the tiles looked broken rather than sparse.
+ *
+ * Same language as the cover and the thermostat: one segmented control pinned
+ * to the bottom edge, full width, so every actionable tile on a page presents
+ * its actions in the same place.
+ */
+
+/* Scene buttons in the group screen are BUTTONS, not rows: full touch height,
+ * readable label, two to a line. They rendered as thin name-rows and read as
+ * list items — "far too small" from the person whose finger they are for. */
+.hd-detail .hd-members--scenes {
+  display: grid;
+  /* Two fixed columns, not auto-fit: with a minimum sized off --hd-scale the
+     auto-fit maths collapsed to one column on the wall panels, and four scenes
+     became a full-width tower that shoved the member list off the glass. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(10px * var(--hd-scale));
+}
+/* Outranks `.hd-member`'s grid, declared later in the file: a scene is one
+   label centred in a button, not a four-column row. */
+.hd-detail .hd-member--scene {
+  /* A <button>: the UA's own ink and face unless told otherwise, which on
+     the plum paper painted "Kitchen relax" in near-black on near-black. */
+  display: flex;
+  min-height: var(--hd-touch-min);
+  justify-content: center;
+  font: inherit;
+  /* Body size, not display: two scene names share one row, and at the
+     display scale "Office concentrate" was "Office conce…" on the desk. */
+  font-size: var(--hd-font);
+  font-weight: 600;
+  color: var(--hd-text);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface-2);
+  cursor: pointer;
+}
+.hd-member--scene:active { background: var(--hd-accent-soft); }
+.hd-member--scene .hd-scenepick__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+.hd-sensor__secondary {
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- tile sparkline --------------------------------------------------------
+ *
+ * The design language's brief, verbatim: the same care as type — area fill,
+ * faint grid, emphasized endpoint. Quiet by construction: the value above it
+ * is the tile's answer, the sparkline is its recent past.
+ */
+.hd-sensor__spark {
+  width: 100%;
+  height: calc(28px * var(--hd-scale));
+  flex: none;
+  align-self: stretch;
+}
+/* Qualified on something showing: at equal specificity this `display: flex`
+   sat after the body's stand-down rule in the file and won it back for a
+   sparkline card whose history never came — an empty box with `flex: 1`
+   hollowing the card. */
+.hd-tile--sensor.has-spark .hd-sensor:has(> :not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  /* Stretched, not centred: the figure keeps the foot-left stat position and
+     the sparkline under it runs the tile's full width. */
+  align-items: stretch;
+  gap: calc(2px * var(--hd-scale));
+}
+.hd-spark { width: 100%; height: 100%; display: block; overflow: visible; }
+.hd-spark__line {
+  stroke: var(--tile-hue, var(--hd-accent));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.hd-spark__area { fill: var(--tile-hue, var(--hd-accent)); opacity: 0.12; stroke: none; }
+.hd-spark__grid {
+  stroke: currentColor;
+  opacity: 0.08;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+/* The now: a round non-scaling stroke cap, so it stays a dot however the
+   tile stretches the viewBox. */
+.hd-spark__dot {
+  stroke: var(--tile-hue, var(--hd-accent));
+  stroke-width: 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.hd-selectchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hd-tile-gap);
+  /* The chips are the control, and a control sits at the foot of its card —
+     header top, control foot, one baseline with the press cards beside it —
+     never floating mid-card under the name. The row takes its natural height
+     and its wrapper's auto margin (`.hd-selectwrap`) puts it on the foot. */
+  align-content: flex-start;
+  flex: none;
+}
+.hd-selectchips .hd-btn {
+  flex: 1;
+  min-width: var(--hd-touch-min);
+  justify-content: center;
+  text-transform: capitalize;
+}
+
+.hd-domain__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--hd-scale));
+}
+.hd-domain__presets .hd-btn {
+  flex: 1;
+  min-width: var(--hd-touch-min);
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Setting a timer: the transport for one that is already running, then the
+ * durations. "can we set timer pause / start / stop / set the timer etc from
+ * the UI?" and "can you set an exact number or only the predefined?" — so the
+ * presets are a grid you can hit without looking and the exact field sits
+ * under them rather than replacing them. */
+.hd-timerset { display: flex; flex-direction: column; gap: calc(16px * var(--hd-scale)); }
+.hd-timerset__transport { display: flex; gap: calc(10px * var(--hd-scale)); }
+.hd-timerset__transport .hd-btn { flex: 1; justify-content: center; }
+.hd-timerset__label {
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.hd-timerset__presets {
+  display: grid;
+  /* Three across on a phone, more on a wall, and every one a real target. */
+  grid-template-columns: repeat(auto-fit, minmax(calc(96px * var(--hd-scale)), 1fr));
+  gap: calc(8px * var(--hd-scale));
+}
+.hd-timerset__presets .hd-btn {
+  min-height: var(--hd-touch-min);
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.hd-timerset__exact { display: flex; gap: calc(8px * var(--hd-scale)); }
+.hd-timerset__field {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(14px * var(--hd-scale));
+  border-radius: var(--hd-radius-row);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: var(--hd-font);
+  font-variant-numeric: tabular-nums;
+}
+.hd-timerset__field:focus { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+
+.hd-domain {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: calc(var(--hd-gap) / 2);
+  flex: 1;
+  min-height: 0;
+}
+/* A press card has no control row — the lock, since the icon-first pass —
+   but its body wrapper was still rendered, and `flex: 1` on an empty box took
+   exactly half of every lock card on the kitchen's House tab: the header sat
+   in the top half with the name at 35%, and the bottom half was a hollow. With
+   nothing to lay out, the body stands down and the header takes the tall
+   composition every other press card gets (icon top, labels at the foot). */
+.hd-domain:empty { display: none; }
+
+.hd-domain__buttons {
+  display: flex;
+  gap: 1px;
+  /* Never compressed: these are the tile's touch targets (NFR-9). */
+  flex: none;
+  border-radius: var(--hd-radius-row);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--hd-text) 10%, transparent);
+}
+/* Equal widths by construction: `flex: 1 1 0` with `min-width: 0`, so a
+   longer word ("Pause" beside "Dock") cannot widen its button and a strip of
+   three stays three equal targets at the touch floor. */
+.hd-domain__buttons > * { flex: 1 1 0; min-width: 0; }
+.hd-domain__buttons .hd-btn {
+  border: none;
+  border-radius: 0;
+  padding: 0 calc(8px * var(--hd-scale));
+  background: color-mix(in srgb, var(--hd-surface) 90%, transparent);
+  color: var(--hd-text-dim);
+  /* A label never wraps — a verb broken over two lines inside a 44px button
+     is a button you cannot read. It ellipsises, and on a narrow card the
+     word stands down for the glyph below. */
+  white-space: nowrap;
+}
+.hd-domain__buttons .hd-btn > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-domain__buttons .hd-btn > svg { flex: none; }
+/* Narrow: icon-first (the recorded decision — "icons are easier to read than
+   text"); the name stays on the button for assistive tech via `aria-label`. */
+@container hd-tile-v1 (max-width: 20em) {
+  .hd-domain__buttons .hd-btn > span { display: none; }
+}
+/* `primary` marks the action you would most likely take *next* — Unlock on a
+   locked door — not the state the entity is in. A solid accent fill said the
+   second thing, so a locked door showed a filled "Unlock" and read, at a
+   glance from the hallway, as though it were open. A tint and a weight is
+   enough to lead the finger without making a claim. */
+.hd-domain__buttons .hd-btn--primary {
+  background: color-mix(in srgb, var(--tile-hue) 18%, var(--hd-surface));
+  border-color: transparent;
+  color: var(--hd-text);
+  font-weight: 650;
+}
+.hd-domain__buttons .hd-btn:active {
+  background: color-mix(in srgb, var(--tile-hue) 30%, var(--hd-surface));
+}
+
+/* A lock or a vacuum drawn tall is all header and one button row, so it gets
+   the same self-promotion as the plain entity tile. The fan is deliberately
+   left out: its body carries a speed slider, and growing the header would
+   squeeze the one control that needs the room. The cover joins for the same
+   reason the compact query below exists: its segmented control was painting
+   over "Closed" on a short card, and only a container can know it is short. */
+.hd-tile--lock,
+.hd-tile--cover,
+.hd-tile--vacuum { container: hd-tile hd-tile-v1 / size; }
+
+/* Short cards: the header gives up size instead of being painted over.
+ *
+ * A bottom-anchored control row overflows *upwards* when its body is squeezed
+ * (`justify-content: flex-end` + `min-height: 0`), and on an h5 card the
+ * 119px icon plus a two-line name left the buttons nowhere to be except on
+ * top of the text — Lock/Unlock stamped across "Locked" on the desk House
+ * tab. Text and controls scale within the widget; they never overlay. */
+/* Group tiles are their own (size) container, so the hd-tile short-card rule
+   below can never reach them — a 132px Doors & locks strip was wearing the
+   full 96px fluid circle and clipping its own name. Same compact voice,
+   queried on the container that actually wraps them. */
+@container hd-group-tile (max-height: 10em) {
+  .hd-tile__icon {
+    width: calc(44px * var(--hd-scale));
+    height: calc(44px * var(--hd-scale));
+  }
+  .hd-tile__icon svg {
+    width: calc(24px * var(--hd-scale));
+    height: calc(24px * var(--hd-scale));
+  }
+  .hd-tile__name { font-size: var(--hd-font-name); }
+  .hd-tile__value { font-size: var(--hd-font-sm); }
+}
+
+@container hd-tile-v1 (max-height: 9em) {
+  .hd-tile .hd-tile__icon {
+    width: calc(34px * var(--hd-scale));
+    height: calc(34px * var(--hd-scale));
+  }
+  .hd-tile .hd-tile__icon svg {
+    width: calc(20px * var(--hd-scale));
+    height: calc(20px * var(--hd-scale));
+  }
+  /* The two-line grant stands on short cards too — "the name is what you aim
+     by", and the desk safety row was rendering "Gara…" twice over ~120px of
+     empty card. Only a card whose *body* shows a real control row still gives
+     up the second line, because that is the card that crowded (Lock/Unlock
+     stamped across "Locked"). A press card (garage, gate) hides its strip
+     and keeps both lines; an icon-toggle in the header crowds nothing. */
+  .hd-tile--body-controls:not(.is-pressable) .hd-tile__name {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}
+

@@ -1,0 +1,719 @@
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench / Long Document · theme: House (custom, studied from the approved artifact) · nav: N13 inline ⌘K pill over section tabs · footer: Ft2 inline single line · design-system: design.md · designed-as-app */
+
+/*
+ * Primitives — the admin's own vocabulary, in the `ad-*` namespace.
+ *
+ * Every interactive control here ships all eight states: default · hover ·
+ * :focus-visible · :active · disabled · loading · error · success. The
+ * loading state is the control's own label changing (`data-state="loading"`
+ * dims and disables), not a spinner beside it; success is silence and a
+ * status line. Nothing here animates anything but transform and opacity, at
+ * the artifact's easing, and a focus ring appears instantly — it is the one
+ * cue a keyboard has and it must not fade in.
+ *
+ * Nothing here is `!important`, because nothing here shares a class name with
+ * the runtime. `ad-` is a namespace the wall never uses.
+ */
+
+/* --- page structure ------------------------------------------------------------ */
+.hda-page {
+  display: grid;
+  /* One column that never grows past the page: without it a single row that
+     cannot wrap (a button row, a long entity id) widened every section, and
+     html's overflow clip silently cut the right edge off on a phone. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xl);
+  max-width: var(--content-max);
+  min-width: 0;
+}
+.hda-pagehead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.hda-pagehead > div { min-width: 0; }
+.hda-pagehead__hint {
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--text-base);
+  color: var(--color-ink-2);
+  max-width: var(--measure);
+}
+.hda-pagehead__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+}
+
+/* A section is a heading, a one-line hint, and its controls. Not a card. */
+.hda-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  min-width: 0;
+  padding-top: var(--space-xl);
+  border-top: 1px solid var(--color-rule);
+}
+.hda-section:first-child,
+.hda-pagehead + .hda-section { border-top: 0; padding-top: 0; }
+.hda-section__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+}
+.hda-section__head > div { min-width: 0; max-width: var(--measure); }
+.hda-section__hint {
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.hda-section__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); flex: 0 1 auto; align-items: center; min-width: 0; }
+.hda-section__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); min-width: 0; }
+
+/* --- the one box the admin owns: a surface for things that are a thing ------- */
+.hda-surface {
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+  padding: var(--space-lg);
+  min-width: 0;
+}
+.hda-surface--tight { padding: var(--space-md); border-radius: var(--radius-sm); }
+.hda-surface--inset { background: var(--color-paper-3); border-color: transparent; }
+
+/* --- button: 40px, chip radius, eight states --------------------------------- */
+.hda-btn {
+  --_bg: var(--color-paper-2);
+  --_fg: var(--color-ink);
+  --_bd: var(--color-rule);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-height: var(--control-h);
+  padding: 0 var(--control-pad-x);
+  border: 1px solid var(--_bd);
+  border-radius: var(--radius-chip);
+  background: var(--_bg);
+  color: var(--_fg);
+  font: 600 var(--text-base) / 1.2 var(--font-body);
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  text-decoration: none;
+  transition: transform var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
+}
+.hda-btn:hover, .hda-btn.is-hover { --_bg: var(--color-paper-3); }
+.hda-btn:focus-visible, .hda-btn.is-focus { outline: none; box-shadow: var(--ring-offset); }
+.hda-btn:active, .hda-btn.is-active { transform: scale(0.98); }
+.hda-btn:disabled, .hda-btn[aria-disabled='true'], .hda-btn.is-disabled {
+  --_bg: var(--color-paper-3);
+  --_fg: var(--color-ink-2);
+  --_bd: transparent;
+  cursor: default;
+  transform: none;
+}
+.hda-btn[data-state='loading'] { cursor: progress; opacity: 0.72; pointer-events: none; }
+.hda-btn[data-state='error'] { --_bd: var(--color-alert); --_fg: var(--color-alert); }
+.hda-btn[data-state='success'] { --_bd: var(--color-ok); --_fg: color-mix(in srgb, var(--color-ok) 70%, var(--color-ink)); }
+
+.hda-btn--primary {
+  --_bg: var(--color-accent);
+  --_fg: var(--color-accent-ink);
+  --_bd: var(--color-accent);
+}
+.hda-btn--primary:hover, .hda-btn--primary.is-hover {
+  --_bg: color-mix(in srgb, var(--color-accent) 88%, var(--color-ink));
+  --_bd: var(--_bg);
+}
+/* A disabled primary drops its fill rather than fading it: amber at 45% reads
+   as broken, a quiet outline reads as "nothing to save yet", and the jump to
+   full amber when the form goes dirty is the save contract made visible. */
+.hda-btn--primary:disabled, .hda-btn--primary[aria-disabled='true'], .hda-btn--primary.is-disabled {
+  --_bg: var(--color-paper-3);
+  --_fg: var(--color-ink-2);
+  --_bd: var(--color-rule);
+}
+.hda-btn--quiet { --_bg: transparent; --_bd: transparent; --_fg: var(--color-ink-2); }
+.hda-btn--quiet:hover, .hda-btn--quiet.is-hover { --_bg: var(--color-paper-3); --_fg: var(--color-ink); }
+.hda-btn--danger { --_fg: var(--color-alert); }
+.hda-btn--danger:hover, .hda-btn--danger.is-hover { --_bd: var(--color-alert); --_bg: var(--color-alert-wash); }
+.hda-btn--danger.is-confirming { --_bg: var(--color-alert); --_fg: var(--color-alert-ink); --_bd: var(--color-alert); }
+.hda-btn--sm { min-height: 34px; padding: 0 var(--space-sm); font-size: var(--text-sm); }
+.hda-btn--tiny { min-height: var(--control-h-sm); padding: 0 var(--space-xs); font-size: var(--text-xs); border-radius: 8px; }
+.hda-btn--icon { padding: 0; width: var(--control-h); }
+.hda-btn--icon.hda-btn--tiny { width: var(--control-h-sm); }
+.hda-btn > svg { width: 1.1em; height: 1.1em; flex: none; }
+
+
+/* --- field: label above, input on the inset ground --------------------------- */
+/* Every single-column grid in the kit says so (minmax(0, 1fr)): an implicit
+   column grows to its widest unbreakable child, which pushed a phone's
+   content past the edge where nothing could scroll to it. */
+.hda-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+.hda-field__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink-2);
+}
+.hda-field__hint {
+  font-size: var(--text-xs);
+  color: var(--color-ink-2);
+  margin: 0;
+}
+.hda-field__error {
+  font-size: var(--text-xs);
+  color: var(--color-alert);
+  margin: 0;
+}
+.hda-field--inline {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+}
+.hda-field--inline .hda-field__label { font-weight: 500; color: var(--color-ink); }
+.hda-fields {
+  display: grid;
+  gap: var(--space-md);
+  grid-template-columns: minmax(0, 1fr);
+  /* Top-aligned, so a hint-less input beside a hinted one does not stretch
+     to match it. */
+  align-items: start;
+}
+.hda-fields > .hda-field { align-content: start; }
+.hda-fields--pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hda-fields--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 720px) {
+  .hda-fields--pair, .hda-fields--three { grid-template-columns: minmax(0, 1fr); }
+}
+
+.hda-input, .hda-select, .hda-textarea {
+  --_bd: var(--color-rule);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--_bd);
+  border-radius: var(--radius-chip);
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+  font: 400 var(--text-base) / 1.3 var(--font-body);
+  transition: none;
+}
+.hda-textarea { padding: var(--space-xs) var(--space-sm); min-height: 6.5rem; resize: vertical; line-height: var(--leading-body); }
+.hda-input::placeholder, .hda-textarea::placeholder { color: color-mix(in srgb, var(--color-ink-2) 80%, transparent); }
+.hda-input:hover, .hda-select:hover, .hda-textarea:hover { --_bd: color-mix(in srgb, var(--color-ink) 22%, transparent); }
+.hda-input:focus-visible, .hda-select:focus-visible, .hda-textarea:focus-visible {
+  outline: none;
+  --_bd: var(--color-focus);
+  box-shadow: var(--ring);
+  background: var(--color-paper-2);
+}
+.hda-input:disabled, .hda-select:disabled, .hda-textarea:disabled {
+  color: var(--color-ink-2);
+  background: color-mix(in srgb, var(--color-paper-3) 60%, transparent);
+  cursor: default;
+}
+.hda-input[aria-invalid='true'], .hda-select[aria-invalid='true'], .hda-textarea[aria-invalid='true'],
+.hda-field.is-error .hda-input, .hda-field.is-error .hda-select, .hda-field.is-error .hda-textarea {
+  --_bd: var(--color-alert);
+}
+.hda-input[data-state='success'], .hda-field.is-success .hda-input { --_bd: var(--color-ok); }
+.hda-input--mono, .hda-textarea--mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+.hda-input--title { font-weight: 650; font-size: var(--text-md); }
+.hda-input--sm { min-height: 34px; font-size: var(--text-sm); }
+.hda-input--color { padding: 3px; width: 56px; cursor: pointer; }
+.hda-select {
+  appearance: none;
+  padding-right: 2.2rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.hda-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--control-h-sm);
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+.hda-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+.hda-check input:focus-visible { outline: none; box-shadow: var(--ring-offset); border-radius: 4px; }
+
+/* A segmented control: one choice from a few, laid flat. */
+.hda-segmented {
+  display: inline-flex;
+  /* As wide as its choices, not as wide as the column it sits in. */
+  justify-self: start;
+  /* And never wider than the column: on a phone it scrolls inside itself. */
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-chip);
+  background: var(--color-paper-3);
+}
+.hda-segmented > button, .hda-segmented > label {
+  flex: none;
+  white-space: nowrap;
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-2);
+  font: 600 var(--text-sm) / 1 var(--font-body);
+  cursor: pointer;
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+.hda-segmented > button:hover { color: var(--color-ink); }
+.hda-segmented > button[aria-pressed='true'], .hda-segmented > button[aria-checked='true'], .hda-segmented > button.is-on {
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-rule);
+}
+.hda-segmented > button:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-segmented > button:active { transform: scale(0.98); }
+
+/* A named group of fields: a fieldset with the cap label as its legend. */
+.hda-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+}
+.hda-fieldset__legend {
+  /* A legend floats out of the grid in every browser; float pulls it back into
+     flow, above its hint. */
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: var(--space-2xs);
+  font-size: var(--text-cap);
+  font-weight: 750;
+  letter-spacing: var(--tracking-cap-wide);
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+}
+.hda-fieldset__hint { margin: 0; font-size: var(--text-xs); color: var(--color-ink-2); max-width: var(--measure); }
+.hda-fieldset__body { display: grid;
+  grid-template-columns: minmax(0, 1fr); gap: var(--space-md); min-width: 0; }
+
+/* --- chip: a pill with a state dot; the member-row grammar from the wall ----- */
+.hda-chip {
+  --_dot: var(--color-ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0 var(--space-sm) 0 10px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  font: 600 var(--text-xs) / 1 var(--font-body);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.hda-chip::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--_dot);
+  flex: none;
+}
+.hda-chip--plain::before { display: none; }
+.hda-chip--plain { padding-left: var(--space-sm); }
+.hda-chip--ok { --_dot: var(--color-ok); }
+/* Tinted chips take the wall's own ink recipe: the hue mixed 70% toward the
+   theme's text colour. The raw status colours measure 4.06:1 (ok) and 4.49:1
+   (alert) on the 14% wash of themselves over the card — and lower over the
+   band's paper — so 12px chip text failed AA in the one place it is read at a
+   glance. The mix clears 6:1 in both themes (DESIGN-LANGUAGE.md, "pale hues
+   are never small-text ink"); the dot, the border and the wash keep the hue. */
+.hda-chip--warn { --_dot: var(--color-warn); color: color-mix(in srgb, var(--color-warn) 70%, var(--color-ink)); border-color: color-mix(in srgb, var(--color-warn) 40%, transparent); background: var(--color-warn-wash); }
+/* A square for the bad state: hue alone is not a status. */
+.hda-chip--alert { --_dot: var(--color-alert); color: color-mix(in srgb, var(--color-alert) 70%, var(--color-ink)); border-color: color-mix(in srgb, var(--color-alert) 45%, transparent); background: var(--color-alert-wash); }
+.hda-chip--alert::before { border-radius: 2px; }
+.hda-chip--live { --_dot: var(--color-ok); color: color-mix(in srgb, var(--color-ok) 70%, var(--color-ink)); border-color: color-mix(in srgb, var(--color-ok) 45%, transparent); background: var(--color-ok-wash); }
+.hda-chip--accent { --_dot: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-text); }
+.hda-chip--mono { font-family: var(--font-mono); font-weight: 500; }
+button.hda-chip, a.hda-chip { cursor: pointer; }
+button.hda-chip:hover, a.hda-chip:hover { background: var(--color-paper-3); }
+button.hda-chip:focus-visible, a.hda-chip:focus-visible { outline: none; box-shadow: var(--ring-offset); }
+button.hda-chip:active { transform: scale(0.98); }
+button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: var(--color-accent-ink); border-color: var(--color-accent); --_dot: var(--color-accent-ink); }
+.hda-chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+
+/* --- table: cap heads, 48px rows, hairlines, numbers that line up ------------ */
+/* position: relative makes the wrap the containing block of what is absolutely
+   placed inside it: the screen-reader-only labels in the header cells were
+   placed against the page instead, outside the scroll box, and widened Panels,
+   Alerts and People & rooms to 620-830 px on a 390 px phone (2026-10-29). */
+/* Sideways only: overflow-x alone computes overflow-y to auto, and a box a
+   pixel taller than its table was a scroller a keyboard could not reach. */
+.hda-table-wrap { overflow-x: auto; overflow-y: hidden; min-width: 0; position: relative; }
+.hda-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.hda-table th {
+  padding: 0 var(--space-sm) var(--space-xs);
+  text-align: left;
+  font-size: var(--text-cap);
+  font-weight: 750;
+  letter-spacing: var(--tracking-cap);
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-rule);
+}
+.hda-table td {
+  padding: var(--space-sm);
+  min-height: 48px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--color-rule);
+  color: var(--color-ink);
+}
+.hda-table td:first-child, .hda-table th:first-child { padding-left: 0; }
+.hda-table td:last-child, .hda-table th:last-child { padding-right: 0; }
+.hda-table tbody tr:hover td { background: color-mix(in srgb, var(--color-paper-3) 60%, transparent); }
+.hda-table tbody tr:last-child td { border-bottom-color: transparent; }
+.hda-table .hda-num, .hda-table th.hda-num { text-align: right; }
+.hda-table__actions { display: flex; gap: var(--space-2xs); justify-content: flex-end; }
+.hda-table__name { font-weight: 600; color: var(--color-ink); }
+.hda-table__meta { display: block; font-size: var(--text-xs); color: var(--color-ink-2); margin-top: 2px; }
+/* An id in the meta line is the meta line's size. */
+.hda-table__meta .hda-id { font-size: inherit; }
+.hda-table--clickable tbody tr { cursor: pointer; }
+/* A row for something switched off: dimmed, not hidden — it may be switched
+   back on. The first cell (its toggle) and the last (its actions) stay crisp. */
+.hda-table tr.is-off > td:not(:first-child):not(:last-child) { opacity: 0.55; }
+/* A row whose form is open below it loses its rule: the drawer under it is
+   the row continued, not a new row. */
+.hda-table tr.is-open > td { border-bottom-color: transparent; }
+.hda-table tr.hda-table__drawer > td { padding: var(--space-xs) 0 var(--space-md); }
+.hda-table tr.hda-table__drawer:hover > td { background: transparent; }
+/* When the table scrolls inside its wrap, the drawer's form sticks to the
+   wrap's left edge and is never wider than the column, so it stays in view
+   while the cells behind it slide. 1.5rem is the scrollbar gutter `100vw`
+   counts and the column does not. */
+.hda-table tr.hda-table__drawer > td > .hda-surface {
+  position: sticky;
+  left: 0;
+  max-width: min(100%, calc(100vw - 2 * var(--space-xl) - 1.5rem));
+}
+/* Columns that hug their content while it is a table (not as cards): the
+   leading toggle, or a when / who / what beside a wide detail. */
+.hda-table:not([data-cards]) .hda-table__hug { width: 1%; white-space: nowrap; }
+.hda-table:not([data-cards]) td.hda-table__toggle { width: 1%; padding-right: var(--space-2xs); }
+.hda-table td.hda-table__toggle .hda-check { min-height: 0; }
+/* Cards (set by <Table> when its columns do not fit): each row a card — the
+   first cell across the top, then each cell under its column's name, as many
+   to a line as fit, the actions last. */
+.hda-table[data-cards], .hda-table[data-cards] > tbody { display: block; width: 100%; }
+.hda-table[data-cards] > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hda-table[data-cards] > tbody > tr {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-sm) var(--space-md);
+  padding-block: var(--space-md);
+  border-bottom: 1px solid var(--color-rule);
+}
+.hda-table[data-cards] > tbody > tr:last-child { border-bottom-color: transparent; }
+.hda-table[data-cards] > tbody > tr > td { display: block; width: auto; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.hda-table[data-cards] > tbody > tr > td .hda-id { white-space: normal; overflow-wrap: anywhere; }
+.hda-table[data-cards] > tbody > tr:hover > td { background: transparent; }
+.hda-table[data-cards] > tbody > tr > td:first-child,
+.hda-table[data-cards] > tbody > tr > td:last-child,
+.hda-table[data-cards] > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+/* A leading on/off switch shares the first line with the row's name. */
+.hda-table[data-cards] > tbody > tr > td.hda-table__toggle { grid-column: auto; align-self: end; }
+/* Numbers line up down a column; in a card there is no column to line up. */
+.hda-table[data-cards] > tbody > tr > td.hda-num { text-align: left; }
+/* Cards do not scroll sideways, so the drawer has nothing to stay in view of. */
+.hda-table[data-cards] tr.hda-table__drawer > td > .hda-surface { position: static; max-width: none; }
+.hda-table[data-cards] > tbody > tr.hda-table__drawer { display: block; padding-block: 0; }
+.hda-table[data-cards] > tbody > tr > td[data-label]:not([data-label=''])::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: var(--space-2xs);
+  font-size: var(--text-cap);
+  font-weight: 650;
+  letter-spacing: var(--tracking-cap-wide);
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+}
+.hda-table[data-cards] .hda-table__actions { justify-content: flex-start; flex-wrap: wrap; }
+
+/* Empty is one dim sentence. */
+.hda-empty {
+  margin: 0;
+  padding: var(--space-lg) 0;
+  color: var(--color-ink-2);
+  font-size: var(--text-base);
+}
+
+/* --- an empty list that acts: what goes here, why, the one thing to do ----- */
+.hda-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2xs);
+  padding: var(--space-lg);
+  border: 1px dashed color-mix(in srgb, var(--color-ink) 22%, transparent);
+  border-radius: var(--radius-sm);
+}
+.hda-empty-state__title { margin: 0; font-weight: 650; color: var(--color-ink); }
+.hda-empty-state__why { margin: 0; color: var(--color-ink-2); max-width: var(--measure); }
+.hda-empty-state__action { margin-top: var(--space-sm); display: flex; gap: var(--space-xs); flex-wrap: wrap; }
+
+/* --- a status as a word with a dot -------------------------------------------- */
+.hda-status-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  color: var(--color-ink);
+}
+.hda-status-word::before { content: ''; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--color-ink-2); }
+.hda-status-word--ok::before { background: var(--color-ok); }
+.hda-status-word--idle { color: var(--color-ink-2); }
+.hda-status-word--warn { color: var(--color-warn); }
+.hda-status-word--warn::before { background: var(--color-warn); }
+.hda-status-word--alert { color: var(--color-alert); }
+/* Failed is square as well as red: hue alone is not a status. */
+.hda-status-word--alert::before { background: var(--color-alert); border-radius: 2px; }
+
+/* --- list rows: a list of things, each a row with a lead, a body, actions ---- */
+.hda-rows { display: grid;
+  grid-template-columns: minmax(0, 1fr); gap: 0; min-width: 0; }
+.hda-rowitem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 56px;
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.hda-rowitem:last-child { border-bottom: 0; }
+.hda-rowitem__lead { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
+.hda-rowitem__lead > * { min-width: 0; }
+/* Title over its detail, each on its own line, and a long id breaks rather
+   than running under the row's buttons. */
+.hda-rowitem__title { display: block; font-weight: 600; color: var(--color-ink); overflow-wrap: anywhere; }
+.hda-rowitem__meta { display: block; font-size: var(--text-xs); color: var(--color-ink-2); margin-top: 2px; overflow-wrap: anywhere; }
+.hda-rowitem__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2xs); align-items: center; }
+
+/* --- status line: the one place feedback lands ------------------------------- */
+.hda-status {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.hda-status.is-error { color: var(--color-alert); }
+.hda-status.is-ok { color: color-mix(in srgb, var(--color-ok) 70%, var(--color-ink)); }
+.hda-status button, .hda-status a { font: inherit; color: var(--color-accent-text); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 0.14em; }
+
+/* A one-line notice inside a section: what is wrong, what to do. Not a banner.
+   A full border and a tint, never a stripe down one side (craft floor). */
+.hda-note {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper-3);
+  border-radius: var(--radius-chip);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  max-width: var(--measure);
+}
+.hda-note--alert { border-color: color-mix(in srgb, var(--color-alert) 40%, transparent); background: var(--color-alert-wash); }
+.hda-note--ok { border-color: color-mix(in srgb, var(--color-ok) 40%, transparent); background: var(--color-ok-wash); }
+.hda-note--accent { border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); background: color-mix(in srgb, var(--color-accent) 10%, var(--color-paper-3)); }
+.hda-note p { margin: 0; }
+
+/* --- a big number that means something (a count, a reading) ------------------ */
+.hda-stat { display: grid; gap: 2px; min-width: 0; }
+.hda-stat__value {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+}
+.hda-stat__label { font-size: var(--text-xs); color: var(--color-ink-2); }
+
+/* --- dialog: card surface, no shadow, the destructive button on the left ----- */
+.hda-dialog__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--color-scrim);
+  display: grid;
+  place-items: center;
+  padding: var(--space-lg);
+}
+.hda-dialog {
+  width: min(100%, 30rem);
+  padding: var(--space-lg);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  transform-origin: center;
+  animation: hda-dialog-in var(--dur-short) var(--ease-out);
+}
+
+.hda-dialog__title { margin: 0; font-size: var(--text-md); font-weight: 650; letter-spacing: var(--tracking-display); }
+.hda-dialog__body { margin: 0; color: var(--color-ink-2); font-size: var(--text-base); max-width: var(--measure); }
+.hda-dialog__actions { display: flex; justify-content: space-between; gap: var(--space-xs); margin-top: var(--space-xs); }
+.hda-dialog__actions > :last-child { margin-left: auto; }
+@keyframes hda-dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* --- a keyboard key, for the jump hint ----------------------------------------- */
+.hda-kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 5px;
+  border: 1px solid var(--color-rule);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  font: 600 var(--text-cap) / 1.5 var(--font-body);
+  color: var(--color-ink-2);
+  background: var(--color-paper-2);
+  text-align: center;
+}
+
+/* --- pane density: a sheet beside or under something larger ------------------- */
+/* A Section at a pane's density: the heading steps down to the body size, the
+   gaps tighten, the hairline stays. And a pane's controls are 34px, not the
+   page's 40: a column of 40px inputs reads as a form, and a pane is a bench. */
+.hda-section--pane.hda-section {
+  gap: var(--space-sm);
+  padding-top: var(--space-md);
+  padding-bottom: var(--space-md);
+  border-top: 1px solid var(--color-rule);
+}
+.hda-section--pane .hda-h2 { font-size: var(--text-base); }
+.hda-section--pane .hda-section__hint { font-size: var(--text-xs); }
+.hda-section--pane .hda-section__body { gap: var(--space-sm); }
+.hda-pane .hda-input, .hda-pane .hda-select { min-height: 34px; font-size: var(--text-sm); }
+.hda-pane .hda-field__label { font-size: var(--text-xs); }
+.hda-pane .hda-check { font-size: var(--text-sm); align-items: flex-start; }
+.hda-pane .hda-check input { margin-top: 2px; }
+
+/* --- Home's status line: the one sentence and its facts ------------------------ */
+.hda-home-status { margin-bottom: var(--space-lg); }
+.hda-home-status__head { margin: 0; font-size: var(--text-xl); font-weight: 700; letter-spacing: var(--tracking-display); line-height: var(--leading-tight); }
+.hda-home-status__facts { margin: var(--space-xs) 0 0; display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-lg); }
+
+/* A chip that can be removed: the remove button keeps a 24 px target inside the 28 px pill. */
+.hda-chip__remove {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin: 0 -8px 0 2px;
+  border: 0; border-radius: 50%; background: transparent; color: var(--color-ink-2); cursor: pointer;
+}
+.hda-chip__remove:hover { background: var(--color-paper-3); color: var(--color-ink); }
+
+/* --- Advanced ▸: folded, closed, one style everywhere -------------------------- */
+.hda-advanced > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.hda-advanced > summary:hover { color: var(--color-ink); }
+.hda-advanced > summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-advanced__body { display: grid; gap: var(--space-xs); padding-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }
+@media (pointer: coarse), (max-width: 767px) { .hda-advanced > summary { min-height: 44px; } }
+
+/* The save model's quiet success: a tick beside a field that saved itself. */
+.hda-saved { display: inline-flex; align-items: center; gap: 4px; min-width: 4.5em; font-size: var(--text-sm); font-weight: 600; color: color-mix(in srgb, var(--color-ok) 70%, var(--color-ink)); }
+.hda-saved:not(:empty)::before { content: ''; width: 10px; height: 6px; margin-top: -3px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.hda-saved:not(:empty) { animation: hda-saved-in var(--dur-short) var(--ease-out); }
+@keyframes hda-saved-in { from { opacity: 0; } }
+
+/* Last in the file, so it wins over each control's own min-height above. */
+/* Under a finger every control is a finger's target (ADMIN-UX-PLAN §10.3,
+   WCAG 2.5.8): the compact sizes keep their look at a desk and grow to 44px
+   on a phone-width window or a touch screen. The admin crawl measures it. */
+@media (pointer: coarse), (max-width: 767px) {
+  .hda-btn, .hda-btn--sm, .hda-btn--tiny, button.hda-chip, a.hda-chip,
+  .hda-input, .hda-input--sm, .hda-select, .hda-check,
+  .hda-segmented > button, .hda-segmented > label { min-height: 44px; }
+  .hda-btn--icon, .hda-btn--icon.hda-btn--tiny { width: 44px; }
+}
+/* The undo toast (components/ui/UndoToast.tsx): rises at the foot, 10 s. */
+.hda-toast { position: fixed; inset-inline: 0; bottom: var(--space-lg); display: flex; justify-content: center; pointer-events: none; z-index: 60; padding-inline: var(--space-md); }
+.hda-toast__body {
+  pointer-events: auto; margin: 0; display: flex; align-items: center; gap: var(--space-md); max-width: 36rem;
+  padding: var(--space-sm) var(--space-md); border-radius: var(--radius-lg); background: var(--color-ink); color: var(--color-paper);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); font-size: var(--text-sm);
+  animation: hda-toast-rise 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.hda-toast__body[data-tone='error'] { background: var(--color-alert); color: var(--color-alert-ink); }
+.hda-toast__undo {
+  min-height: 44px; min-width: 44px; padding-inline: var(--space-sm); border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.hda-toast__undo:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@keyframes hda-toast-rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hda-toast__body { animation: none; } }
+
+/* Settings → Activity (components/Activity.tsx). */
+.hda-activity { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--color-rule); }
+.hda-activity__item {
+  display: grid; grid-template-columns: 11rem minmax(0, 1fr) auto; gap: var(--space-md); align-items: center;
+  padding-block: var(--space-xs); border-bottom: 1px solid var(--color-rule); min-height: 44px; font-size: var(--text-sm);
+}
+.hda-activity__item time { color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
+@media (max-width: 599px) {
+  .hda-activity__item { grid-template-columns: minmax(0, 1fr) auto; }
+  .hda-activity__item time { grid-column: 1 / -1; }
+}

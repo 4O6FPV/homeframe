@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_service_desc">Lets the remote volume buttons control the room music speaker while music is playing.</string>
+    <!-- Home (HomeUi.kt): docs/TRANSLATING.md -->
+    <string name="home_up_next">Up next</string>
+    <string name="home_at_home">At home</string>
+    <string name="home_weather_loading">Weather loading</string>
+    <string name="home_ha_offline">Home Assistant offline</string>
+</resources>

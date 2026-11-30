@@ -1,0 +1,8 @@
+# Let the agent's user write the backlight without root.
+#
+# The kernel resets these permissions on every boot, so a one-off chmod works
+# until the first reboot and then silently stops — which looks exactly like the
+# agent breaking by itself.
+SUBSYSTEM=="backlight", ACTION=="add", \
+  RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness /sys/class/backlight/%k/bl_power", \
+  RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness /sys/class/backlight/%k/bl_power"

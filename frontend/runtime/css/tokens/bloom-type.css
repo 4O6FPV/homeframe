@@ -1,0 +1,20 @@
+/* --- Bloom face · type (see the face block near the top) ------------------------ */
+/* And every theme whose figures say something of their own (core/world.js
+   `data-th-figures`): its display face, weight and tracking, from the theme's
+   tokens; Bloom's own values are the fallbacks, so the face from before
+   themes draws exactly as it did. */
+/* Display figures go light: Geist carries 100–900, and Bloom's big numbers are
+   drawn with a thin stroke so the rose signal stays the loudest thing. */
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-summary__clock,
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-clock__time,
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-weather__big,
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-sensor__value,
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-thermostat__target {
+  font-family: var(--hd-font-display);
+  font-weight: var(--hd-display-weight, 300);
+  letter-spacing: var(--hd-display-tracking, -0.035em);
+}
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-tile__name,
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-glance__n,
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-tabs__tab { font-weight: var(--hd-name-weight, 500); }
+

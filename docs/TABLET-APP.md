@@ -1,0 +1,629 @@
+# The Homeframe tablet app
+
+An Android app that turns a tablet into a Homeframe wall screen, so a home
+needs neither Fully Kiosk Browser nor its licence. The server installs and
+updates it (no app store), and drives it exactly as it drives a Raspberry Pi
+wall screen: the tablet speaks the Pi agent's protocol.
+
+This is the design. ROADMAP.md section 4 tracks what has landed.
+
+## What it replaces
+
+Everything Homeframe uses Fully for today (`backend/homeframe/fully/`,
+`frontend/src/core/fully-wake.js`):
+
+| Fully feature | In the tablet app |
+|---|---|
+| Kiosk browser on a start URL | Full-screen WebView on the server's `/panel`, with the panel's device token |
+| Kiosk mode (no status bar, no leaving) | Lockdown (below) |
+| Start on boot, come back to the front | Home app + boot receiver + watchdog |
+| Screen on/off, brightness | `screen_power` / `brightness` directives |
+| Screensaver start/stop | `screensaver` directive (the page rests itself; the app only wakes it) |
+| Load URL, restart app | `navigate` / `reload` directives; the watchdog restarts a dead WebView |
+| Screenshot | `screenshot` directive → `POST /api/agent/screenshot` |
+| Device info: battery, plugged, version, foreground | The agent report |
+| Motion (faces only) / movement / proximity wake | On-device sensing, sent to the page as a wake event |
+| Brightness from the light sensor, screensaver pixel movement | Display care: auto brightness under the server's level, a burn-in pixel shift |
+| Remote admin password on :2323 | Nothing listens on the tablet: it dials out, like a Pi |
+
+## How it talks to the server
+
+The Pi agent's protocol, unchanged, with the panel's device token in the
+`X-Panel-Token` header, exactly as the Pi agent sends it (not a bearer token):
+
+- `GET /api/agent/config`: panel, kiosk path, screen policy, tuning, heartbeat,
+  and, when the server sets one, the hidden exit's PIN (`exit_pin`, or
+  `tablet.exit_pin`). An android panel also gets `camera`, the security-camera
+  stream (below), the only place its URL leaves the server, `display`,
+  its display care (below), and `volume`, its sound levels (below). The app reads the
+  config at start, every five minutes, and when the server sends
+  `agent_config`.
+- `POST /api/agent/report`: every `heartbeat_seconds`. The Pi fields it can
+  fill (`screen_state`, `brightness`, `agent_version`, `memory_mb`, `touched`,
+  `page_painting`, `power_ok`), plus Android fields: `platform: "android"`,
+  `battery` (percent), `plugged`, `charging` (charging or full),
+  `battery_temp_c`, `battery_health`,
+  `lockdown` (`device_owner` | `home_app` | `none`) and `app_foreground`;
+  with a camera configured, `camera_streaming` and `camera_error` (a short
+  reason, never the URL); and display care's `face_wake` (its state, below),
+  `light_lux` and `glass_brightness` (while the kiosk is in front); and the
+  motion sensor's `motion` and `motion_source` (below); and `media_volume` and
+  `call_volume`, its media and call streams (0..100); and presence's
+  `presence` or `presence_paused` (below). The reply carries
+  `camera_presence` to a camera in `away`.
+- `POST /api/agent/motion`: the motion sensor changed, sent at once.
+  `screen_state` is the Pi's `on` / `off` / `screensaver`; `page_painting`
+  asks the page for one animation frame (no running counter, which would keep
+  a resting page drawing); `power_ok` is true only as device owner.
+- `WS /api/agent/ws`: the directives `screen_power`, `screensaver`,
+  `brightness`, `volume` (sound levels, below), `navigate`, `reload`, `screenshot`, `remote_tap`,
+  `agent_config` (fetch the config again; to the agent only), and
+  `camera_presence` (whether the house is empty, for a camera in `away`); the app
+  ignores Pi-only ones (`kiosk_type`, `screen_cycle`, `leave_safe_mode`).
+  The screenshot is a JPEG (the server takes nothing else); a remote tap is
+  in CSS pixels of the page, scaled by the WebView's scale. Liveness is the
+  Pi's: answer the server's `ping`, send our own every 20 s, reconnect after
+  a minute without an application frame, back off 2 s to 60 s.
+- The page: the WebView loads `<server><kiosk_path>?token=<token>`, the URL a
+  Pi's agent homes its kiosk to. Neither the token nor that URL is logged.
+- Server discovery: `_homeframe._tcp`, then the legacy `_hadash._tcp`, over
+  NSD, with the identity proof (`GET /api/agent/identity`) signed over the
+  Host header the tablet sent, the same as the Pi agent. Only after five
+  failed requests in a row; an adopted address that rejects the token sends
+  the tablet back to the provisioned one.
+
+The tablet is a panel with `kind: "agent"` whose report says
+`platform: "android"`. The admin hides Pi-only controls (SSH install, the USB
+screen port) for it, and shows battery and lockdown instead.
+
+## Lockdown
+
+Two levels; the setup guide says which one a tablet has and why.
+
+1. **Device owner** (strongest; needs a tablet with no accounts on it, or a
+   reset one). Set once over ADB with
+   `dpm set-device-owner app.homeframe.tablet/.AdminReceiver`. The app then
+   uses lock task mode: no status bar, no recents, no home, no keyguard, and
+   it is pinned as the home app. Screen-off is a real `lockNow`. Silent
+   self-updates through `PackageInstaller` are not built yet (a seam,
+   `Lockdown.selfUpdate`); until then updates go over ADB like a TV's.
+2. **Home app** (works on any tablet). The app is the default home screen,
+   immersive full-screen, and brings itself back if anything else comes to
+   the front. The status bar can still be pulled down. Screen-off dims to
+   zero behind a black window, and the screen times out as normal. Bringing
+   itself back from the background needs "display over other apps"
+   (`appops set app.homeframe.tablet SYSTEM_ALERT_WINDOW allow`).
+
+With neither (the app is not the home app), the watchdog never brings it
+back: the tablet belongs to whoever is using it.
+
+A hidden exit (five taps in the top-left corner within 3 seconds, then the
+PIN) leaves lockdown for maintenance: lock task and the watchdog stand down
+for 15 minutes and the system Settings open. The PIN is the served
+`exit_pin`, else one given at provisioning; with neither the exit is
+disabled. Over ADB, `am start -n app.homeframe.tablet/.ProvisionActivity
+--ez maintenance true` opens the same window.
+
+## Install and update
+
+From the admin, like a TV: **Screens → Add a screen → Android tablet**.
+
+1. Turn on Wireless debugging on the tablet; pair with the code it shows.
+2. The server installs the app over ADB, makes it the home app, and grants
+   its permissions (camera, battery-optimisation exemption, write settings).
+3. Optional: make it the device owner (the guide checks for accounts first).
+4. The server hands the app its server address and the panel's token over
+   ADB (never typed):
+
+   ```
+   am start -n app.homeframe.tablet/.ProvisionActivity --es server_url http://<server>:8080 \
+     --es panel_token <token> --es discovery_secret <secret> --es panel_id <id> [--es exit_pin <pin>]
+   ```
+
+   The activity requires `android.permission.DUMP`, which the ADB shell holds
+   and no ordinary app can, so another app on the tablet cannot repoint the
+   panel (and its token) at a server of its choosing. After that the app
+   follows the server by discovery if its address changes.
+
+Updates use the TV update path with their own state: the tablet's APKs are a
+store of their own (`<data>/tablet/apk`, newest by upload time, never mixed
+with the TV's), and **update when idle** installs the newest when nobody has
+touched the tablet for five minutes and its screen is resting. A device-owner
+tablet will later be able to update itself.
+`tv-app/scripts/build-tablet.sh` builds a signed release into that store.
+
+As built on the server (`backend/homeframe/panels/android.py`, routes under
+`/api/panels/{id}/android/…`):
+
+- The server address handed to the app is the one the admin was opened on,
+  as the Pi installer does — not the TVs' address, which is the TV listener
+  and does not serve `/api/agent`. The provision call takes an explicit
+  `server_url` to override it.
+- The token is minted on provision and stored only once `am start` took it,
+  so a failed hand-over leaves the old one working. It and the discovery
+  secret never appear in a response or a log line.
+- Wireless debugging moves to a new port whenever the tablet restarts, and
+  some tablets switch it off then. The app switches it back on (it is granted
+  `WRITE_SECURE_SETTINGS` at install), and when the remembered address no
+  longer answers the server tries the tablet's open high ports with `adb
+  connect`: only the debugging port of a tablet that trusts this server's key
+  connects, and that address is remembered. An address typed in the guide is
+  used as given.
+- Reached over Wireless debugging, the server switches the tablet's adbd to
+  classic network ADB on 5555 (`adb tcpip 5555`) and remembers that address:
+  it keeps listening through a Wi-Fi reconnect, where Wireless debugging
+  turns itself off (the living room tablet, 2026-11-28), until the tablet
+  restarts. The order it tries is the remembered address, 5555, then the
+  port scan (the kernel's whole ephemeral range, 30000-61000). A reporting
+  tablet's link is looked at in the background half-hourly, five-minutely
+  while lost; the finding is the panel's `android.adb_reachable` in the
+  admin (with `adb_checked_at`).
+- The first report with `platform: "android"` on a Fully panel turns it into
+  an agent and the Fully bridge lets go of it. **Switch back to Fully** puts
+  `kind` back, rotates the token (re-pointing Fully, cutting the app off) and
+  watches it again.
+
+## Senses (wake and who is looking)
+
+- **Dock:** the page hears the charger straight from the app: `window.__hfPlugged`
+  (true/false) when a page loads, and a `homeframe-power` event (`detail.plugged`)
+  on every plug change. A window board's handheld tiles follow it at once; the
+  board's `handheld.entity` is only the fallback for a tablet that cannot say.
+- **Wake:** proximity, movement (accelerometer) and the front camera at a low
+  frame rate while resting: a face makes a wake event. Detection runs on the
+  tablet; no frame leaves it or is stored. Each wake reaches the page as
+  `window.dispatchEvent(new CustomEvent('homeframe-sensed', {detail: {kind}}))`
+  with `kind` one of `proximity`, `movement`, `touch` (the tap that woke a
+  black screen, which the app keeps from reaching the page) and `motion` (a
+  face). All run while the panel is in front; the page wakes from its rest on
+  any of them (`core/fully-wake.js`) and tells the server it is in use. A
+  device-owner tablet that is really off is woken by the server, not by these.
+  Face wake is below, under display care.
+- **Who is looking** (built, `backend/homeframe/rules/looking.py`; any screen,
+  not only a tablet): the server listens to Frigate's face recognition on its
+  MQTT connection (`frigate/tracked_object_update`, type `face`, and
+  `frigate/events` with a `[name, score]` sub label; the shapes and their
+  source are in `frigate/faces.py`). A screen's `looking.face_camera` names
+  the Frigate camera whose faces count as at the screen: the tablet's own
+  stream once it is a Frigate camera, or a room camera that sees the screen's
+  viewer. A household person (by `Person.frigate_face`, default the entity's
+  own name) at or above the screen's `min_score` (0.85) is greeted at most once
+  per `cooldown_minutes` (10): the screen wakes as a touch wakes it and gets a
+  `greet` directive, `{person_id, entity_id, name, photo_url?, lines, seconds}`,
+  which the window shows as a gentle card for eight seconds (or until a tap),
+  behind any open sheet. The lines are chosen on the server: the person's next
+  event today or tomorrow (their own calendar, else the board's), notes that
+  start with their name, else the weather. For ten minutes the person is the
+  screen's viewer: board presence rules with `when.viewer` apply (a greeting
+  whose board changes waits for the new page), Home Assistant reads
+  `sensor.<panel>_viewer` (name or `none`; `person_id`, `score`, `at`), and the
+  panel's history has a `viewer` line. At night (the screen scheduler's
+  `is_night`) nothing wakes, no card is shown and no board is pushed; the
+  viewer is only recorded. Unknown names, low scores and people outside the
+  household are ignored.
+
+## Security camera
+
+Separate from the wake senses above, and off until the admin turns it on: the
+tablet's front camera as one more Frigate camera. The app pushes it to a
+go2rtc server; Frigate takes the stream from go2rtc for detection, recording
+and face recognition. Nothing is recorded or stored on the tablet, and the
+Homeframe server never touches the video.
+
+As built:
+
+- **The setting** (per panel, `camera_stream`): `mode` (`off`, the default;
+  `always`; or `away`, only when nobody is home, below), `url`,
+  `only_when_plugged` (default on), `resolution` (default 1280x720), `fps`
+  (default 5), `bitrate_kbps` (default 1200) and `motion_sensor` (default off,
+  under Motion sensor). Edited on the screen's console under **Security
+  camera** (`PUT /api/panels/{id}/android/camera`; absent fields are kept,
+  `url: null` clears it, and any mode but `off` needs a URL). `enabled` is
+  kept beside `mode` for clients from before it: it reads "on in some mode",
+  and setting it maps to `off`, or from `off` to `always` (a record saved
+  before `mode` existed reads as `always` when it was on). Only a panel whose
+  app reports `platform: "android"` has one.
+- **Only when nobody is home** (`mode: "away"`). The server, not the tablet,
+  decides whether the house is empty: every household person (the people kept
+  under Household, by their `person.*` entity) known to be away, read exactly
+  as the camera rule's "nobody is home" gate reads them (`rules/camera.py`
+  `house_empty`; `panels/tablet_presence.py`). It is three-valued and privacy
+  first: one person home is "not empty", and no people kept, or one person
+  `unknown`/`unavailable` with nobody known home, is "unknown", which keeps the
+  camera off. The answer reaches the tablet as a `camera_presence` directive
+  (`{"house_empty": true|false|null}`) on its agent socket the moment it
+  changes (debounced 0.3 s), as `house_empty` in its agent config `camera`,
+  and as `camera_presence` in every heartbeat reply, so a socket that was
+  down catches up within one heartbeat. The app forgets an answer it has not
+  heard again for three minutes (`HousePresence`): cut off from the server, it
+  cannot know somebody came home, so it stops. The server holds the
+  household's person entities only while some tablet is in `away`, and looks
+  again every minute and on every Home Assistant reconnect. The plugged-in,
+  temperature and permission guards below apply on top. While it waits, the
+  report's `camera_error` says `waiting: someone is home` or `waiting:
+  presence unknown`, and the console shows the server's answer and its reason
+  ("everyone is away", "someone is home", "a household member's presence is
+  unknown", "no household people are set up") under the mode. An app from
+  before modes reads only `enabled`, which the server sends as true in `away`
+  only while the house is empty right now; such an app takes changes at its
+  five-minutely config read, never streaming on a guess.
+- **The URL** is an RTSP publish URL, `rtsp://<go2rtc host>:8554/<stream
+  name>`, for example `rtsp://192.0.2.10:8554/hall_tablet`, and may carry a
+  user and password. The whole URL is a secret: it lives in the encrypted
+  secret store (`tablet.<id>.camera_url`, like the exit PIN), never in the
+  panel record, a log line or the audit detail, and the admin only ever gets
+  it masked (`rtsp://***@192.0.2.10:8554/hall_tablet`). A URL that fails the
+  check (`rtsp://`, a host, a port in range, a stream name, no query) is
+  refused with a reason that does not repeat it. It reaches the tablet in its
+  own agent config as `camera`, and nowhere else; deleting the panel deletes
+  it.
+- **On the tablet** (`CameraStreamer.kt`, `Rtsp.kt`, `CameraPolicy.kt`): the
+  agent service checks every ten seconds (and on a config change) whether to
+  stream. It does when the setting is on with a URL, the tablet is plugged in
+  (unless `only_when_plugged` is off) and the battery is under 42 °C; at 42 °C
+  it stops and reports `too hot`, and starts again below 39 °C. The screen
+  does not matter: it streams with the screen off, resting or locked. Camera2
+  opens the front camera at the offered size nearest the setting (never
+  bigger when a smaller one exists) and an exposure frame-rate range around
+  `fps`, into the hardware H.264 encoder (MediaCodec, surface input, a key
+  frame every 2 s, frames above `fps` dropped). The app's own minimal RTSP
+  publisher (no library: RootEncoder, the obvious candidate, is published only
+  on JitPack and needs a newer toolchain) sends OPTIONS, ANNOUNCE (an SDP with
+  the stream's SPS/PPS), SETUP (`RTP/AVP/TCP;interleaved=0-1;mode=record`) and
+  RECORD, Basic or Digest sign-in when the server asks, then RTP (RFC 6184:
+  single NAL units and FU-A, parameter sets before each key frame)
+  interleaved on the same TCP connection. A lost connection, a stalled camera
+  or a refusal tears everything down and tries again after 2 s, doubling to a
+  minute (reset after a session that ran 30 s). The report's `camera_error`
+  says why it is not streaming: `unplugged`, `too hot (43.1 °C)`, `no camera
+  permission`, `server unreachable`, `server refused the user and password`,
+  `camera taken by another app`, `camera not allowed in the background`, and
+  so on.
+- **Android's rules:** the camera runs in the agent's foreground service,
+  which takes the `camera` foreground-service type while streaming
+  (`FOREGROUND_SERVICE_CAMERA` on Android 14+). Android grants that type only
+  while the app may use the camera, normally while the kiosk is (or has just
+  been) in front, which a home-app or device-owner tablet nearly always is;
+  when Android refuses, the report says `camera not allowed in the
+  background` and the service tries again. The `CAMERA` permission is
+  granted over ADB at install (`pm grant`, the `camera` grant), as nobody is
+  there to tap Allow.
+- **The server** keeps `camera_streaming` and `camera_error` in the tablet's
+  record (any URL-shaped text in an error is cut out), shows them in the
+  console's facts, and records a `camera` panel event when streaming starts or
+  stops or its reason changes. Recognising *who* a face is stays Frigate's
+  business, on the server side; that *a* face is at the glass, for waking,
+  the tablet sees itself, from the same camera session (face wake, below).
+
+## Motion sensor
+
+`binary_sensor.<tablet>_motion` in Home Assistant: movement in front of the
+tablet, read off the front camera's frames on the tablet (`Motion.kt`). No
+frame leaves the tablet and none is kept; what is kept between frames is a
+grid of averages, a few hundred numbers.
+
+- **Whose frames.** Only frames the camera is already taking: the security
+  camera's stream (its small face output) or face wake's own low-rate camera
+  while the screen rests. The camera is never opened for motion alone unless
+  the per-tablet **Motion sensor** setting is on (`camera_stream.motion_sensor`,
+  default off); then, when neither the stream nor face wake has it, the app
+  opens it the way face wake does (about 640×480, the lowest frame rate
+  offered), under the stream's own guards: not at 42 °C and up (until under
+  39 °C), not unplugged when the camera is set to run only plugged in, and with
+  the `camera` foreground-service type so it keeps running with the screen
+  off. The report's `motion_source` says which: `stream`, `face_wake` or
+  `motion_sensor`; `motion` is absent while no frames are read.
+- **How.** Two frames a second at most. The Y plane is averaged into a 16×12
+  grid (every 4th pixel each way), the picture's overall mean is taken out (so
+  auto exposure, or a lamp switched on, is not motion), and a frame moves when
+  at least 3 cells changed by 14 levels or more against the last frame looked
+  at. A frame more than 3 s after the last is a new baseline. Debounced: on
+  after two moving frames in a row, off after 30 s with nothing moving, frames
+  or not (the camera may have closed).
+- **To Home Assistant.** Each change goes to the server at once
+  (`POST /api/agent/motion`, `{"motion": bool, "source": ...}`, the panel
+  token), which publishes it retained on `hadash/<panel>/motion/state`; the
+  report carries the same value every heartbeat (`motion`, `motion_source`),
+  which also corrects a lost post and is what the console's facts show. The
+  entity is announced (MQTT discovery, on the panel's device, with its
+  availability) only for a tablet whose camera ever looks: face wake on, the
+  security camera in any mode, or the motion sensor setting on. Turn all
+  three off and the entity is removed rather than left reading stale.
+- **Where it does not see.** With the screen in use (face wake does not look)
+  and no stream and the setting off, there are no frames, and the sensor goes
+  off after its 30 s. That gap is the point of the setting.
+
+### Battery and heat
+
+The camera is the costliest thing the app runs. Measured costs vary by tablet;
+these are the shapes to expect:
+
+- **The motion signal itself is close to free.** Two looks a second at a few
+  hundred grid cells, on frames already in memory: a fraction of a percent of
+  one core. It never opens the camera by itself.
+- **The security camera** is the camera sensor, the ISP and the hardware H.264
+  encoder running all day: on a typical 10" tablet roughly 1–2 W, which on
+  battery is a few hours, and several degrees of warmth on the back. That is
+  why it runs only plugged in by default, and stops at 42 °C (battery
+  temperature) until it is back under 39 °C. In `away` it runs only while the
+  house is empty, which for most households is a third of the day or less.
+- **The motion sensor setting** keeps the camera open at its lowest rate with
+  no encoder: well under the stream's cost, still the camera's (roughly half a
+  watt to a watt), and on a charger all day it adds warmth to a battery that
+  already lives at its charge limit. It follows the stream's guards (no camera
+  at 42 °C, none unplugged when the camera is plugged-in only). Leave it off
+  unless the motion entity is needed while the screen is in use.
+- **Face wake** opens the camera only while the screen rests and the kiosk is
+  in front (see Display care); motion reads those frames at no extra cost.
+
+## Presence (people and dogs)
+
+Off until the admin turns it on (`presence: {enabled, fps}` in the agent config
+and heartbeat reply; `fps` default 1, 0.1–5). While it is on and the kiosk is in
+front (screen in use, resting or black, night included), the front camera's
+frames are counted on the tablet: MediaPipe Tasks' object detector with
+EfficientDet-Lite0 (int8, COCO, Apache-2.0; the 4.6 MB model is in the app's
+assets, nothing is downloaded). COCO `person` and `dog` at a score of 0.5 or
+more count. No frame, crop or embedding leaves the tablet or is stored: a frame
+is shrunk to a 320-pixel picture in memory, looked at, and dropped.
+
+- **One camera.** Presence reads the frames of face wake's own low-rate camera
+  (`FaceSense`), which opens for it as it opens for the motion sensor: one
+  camera session feeds face wake, motion and presence. The detector runs on its
+  own thread, so face wake is never held up; a frame that arrives while the
+  last is still being looked at is skipped.
+- **Never while the security stream holds the camera.** The stream's frames
+  are the stream's: presence does not look, and the report has no `presence`.
+  Face wake keeps working from the stream as before.
+- **Stops** when the kiosk goes behind (or the display really goes off), when
+  the camera permission is missing, when the setting is off, and while the
+  camera is too hot (the security camera's 42 °C / 39 °C). Stopping forgets the
+  counts.
+- **Rests in the dark** (app 0.12.0). It counts only while the room is lit or
+  the screen is awake. With the screen asleep (a resting face, black or off)
+  and the light sensor at 5 lux or less for a minute, presence pauses and lets
+  the camera go (unless face wake or the motion sensor still need it; the
+  security stream is separate and unaffected). At 15 lux or more, or when the
+  screen wakes, it counts again at once; between the two it stays as it was. A
+  tablet without a light sensor never pauses. In a dark bedroom the detector
+  saw only noise (counts flapping 0 to 1) and cost about 15% of a core all night.
+- **Paused is unknown, never 0.** While paused the report has
+  `presence_paused: "dark"` instead of `presence`. The server drops the
+  tablet's counts at once (the `_people` and `_dogs` sensors read `unknown`,
+  as for a stale report) and bedroom presence forgets the tablet: it neither
+  occupies nor clears the room. `GET /api/panels/{id}/android/presence` shows
+  `paused: "dark"`.
+- **The report** (`POST /api/agent/report`): `presence: {people, dogs, light,
+  at, fps}`, the most people and dogs any frame in the last 10 s saw, the last
+  frame's mean luma (0..1, a darkness hint), its time (epoch ms) and the frames
+  actually looked at a second. Absent while presence is not looking (paused in
+  the dark: `presence_paused` instead), or when no frame has been looked at for
+  10 s. A change in the counts sends the next
+  report at once rather than at the heartbeat, at most every 5 s.
+- **Cost.** One small inference a second on the CPU, on top of the low-rate
+  camera face wake already runs; Android's camera-in-use indicator stays lit
+  while presence is on. The native library adds about 18 MB to the APK (ARM
+  only: the app is built for `arm64-v8a` and `armeabi-v7a`).
+
+## Display care
+
+What the app does for its own glass, on the tablet. Per tablet, all on by
+default, edited on the screen's console under **Display care**
+(`PUT /api/panels/{id}/android/display`; absent fields are kept) and served
+in the agent config as `display`: `face_wake`, `auto_brightness`,
+`burn_in_shift`, `burn_in_minutes` (1–60, default 3) and `burn_in_px` (1–12,
+default 4). A change sends `agent_config`, so the tablet takes it at once.
+The kiosk runs all three on a half-second tick while it is in front
+(`KioskActivity.care`; the pure rules are in `Care.kt`).
+
+- **Wake on a face.** While the screen rests on a face the page wears, or is
+  black with the display still awake (the black window before the tablet's
+  own timeout), the front camera looks for a face; a face makes the
+  `homeframe-sensed` wake with `kind: "motion"`, which the page treats like a
+  proximity wake. It does not look while the screen is in use (nothing to
+  wake), with the display really off, with another app in front, or on the
+  night face (somebody passing a bedroom tablet at 2 a.m. must not light it;
+  the proximity sensor still does). Detection is Android's own
+  `android.media.FaceDetector` on a small grey copy of the frame (long side
+  480 px, turned upright from the sensor's and the display's rotation): it is
+  in every Android, needs no Play Services or downloaded model, and nothing
+  in it phones home. ML Kit's bundled face detector was the other candidate;
+  it adds several MB of native code and Google's usage logging, for a job
+  where "is there a frontal face at arm's length" is enough. At most two
+  frames a second are looked at, a face must be in two looked-at frames in a
+  row (one odd frame is not a person), and after a wake it rests ten seconds.
+  No frame is stored or sent: each is copied into memory, looked at, and
+  dropped.
+- **One camera, two users.** The security camera (above) holds the front
+  camera whenever it is wanted, and Android hands a camera to its newest
+  opener, so a second open would cut the stream. So face wake never opens it
+  while the stream is wanted: the stream's capture session carries a second,
+  small YUV output (about 640 px on the long side, the stream's shape) beside
+  the encoder's, and face wake reads from that. Camera2 guarantees an
+  encoder-sized private stream (up to 1080p) with a preview-sized YUV one on every hardware
+  level, LEGACY included; a camera that refuses the pair anyway streams
+  without it (and face wake reports `no frames from the camera stream`). The
+  frames are drained always and looked at only while resting. The other
+  route, leaving wake to Frigate's recognition (`rules/looking.py` greet), was
+  not enough on its own: it wakes only for a recognised household member
+  whose screen has a face camera, not at night, and a round trip through
+  go2rtc, Frigate and MQTT later. With the stream off, face wake opens the
+  front camera itself (the smallest YUV size near 640×480, the lowest frame
+  rate offered) only while it is looking, and closes it the moment the
+  screen is in use; the stream, when it starts, waits for it to close first.
+  The report's `face_wake` says which: `off`, `idle` (not looking now),
+  `watching` (its own camera), `watching_stream`, or why it cannot look
+  (`no camera permission`, `camera taken by another app`, ...); the console
+  shows it among the tablet's facts.
+- **Brightness from the light sensor.** The server's `brightness` (the day
+  level, or the night dim it sends) is the ceiling: a dark room takes the
+  screen to a quarter of it, a lit room (about 300 lux and up) to all of it,
+  on a log curve. The night face stays at the bottom of that range whatever
+  the room. No flicker: the reading is smoothed over about four seconds, a
+  new level is taken only when it is 8% of the range away from the one in
+  use, and the glass walks to it three points per tick; a new ceiling from
+  the server applies at once. Without a light sensor it is the server's level,
+  as before. The report's `brightness` stays the server's level;
+  `glass_brightness` is what is on the glass, and `light_lux` the room.
+- **Burn-in care.** Every `burn_in_minutes` the WebView moves one pixel, as a
+  transform (`translationX/Y`, no reflow), along a snake through every point
+  of the square `burn_in_px` around where it belongs and back, so no edge
+  sits still and no step is a jump. It moves only while lit and nobody has
+  touched it for a minute (a page moving under a finger is a missed tap). A
+  wall board and its resting faces show the same tiles, clock and labels for
+  hours, so anything lit and untouched counts as static. The black margin it
+  leaves is at most a few pixels on one edge.
+
+## Voice satellite
+
+The tablet as a Home Assistant voice satellite, in place of a Voice PE: the wake
+word is heard on the tablet, the speech after it goes to Home Assistant's Assist
+pipeline, and the reply is spoken on the tablet. Off until the admin turns it on.
+Built from Ava (github.com/brownard/Ava, Apache-2.0; `tv-app/third_party/ava`).
+
+- **The setting** (per tablet, `tablet_voice`): `enabled` (default off),
+  `wake_word` (default `okay_nabu`), `second_wake_word` (default `hey_jarvis`,
+  null for none) and `name`, the ESPHome device name (default
+  `homeframe-<panel id>`). Edited on the screen's console under **Voice
+  satellite** (`PUT /api/panels/{id}/android/voice`; absent fields are kept,
+  `second_wake_word: null` clears it, `name: ""` goes back to the default) and
+  served in the agent config as `voice`, with the name resolved as
+  `device_name`. A change sends `agent_config`.
+- **On the tablet** (`voice/`): an ESPHome native API device on TCP 6053, the
+  protocol a Voice PE speaks, advertised over mDNS as `<device_name>._esphomelib._tcp`
+  with ESPHome's TXT records (`mac`, `version`, `friendly_name`, `platform`,
+  `board`, `network`). Plaintext only: no `api_encryption` record, so Home
+  Assistant asks for no key (Noise encryption is not built). Its MAC is made up
+  once and kept, and is Home Assistant's id for it. What it offers:
+  - the voice assistant (wake word, Assist with streamed audio, replies, timers,
+    announcements, follow-up questions);
+  - wake word choice from Home Assistant: the device page's wake word select is the
+    API's voice assistant configuration (`VoiceAssistantConfigurationRequest`,
+    `...Response`, `...SetConfiguration`); at most two at once. The bundled models
+    are Okay Nabu (the Voice PE's multilingual one), Hey Jarvis, Hey Mycroft and
+    Alexa, plus the Voice PE's "stop" word, which stops a reply or a ringing
+    timer. A choice made in Home Assistant holds until the server's own choice
+    changes;
+  - `media_player.<name>_media_player`: plays a URL or an announcement; its volume
+    and mute are the tablet's media stream (`STREAM_MUSIC`), so what Home Assistant
+    sets is what the volume keys show, and they move together;
+  - `switch.<name>_mute_microphone` (the microphone is closed, nothing is heard,
+    not even the wake word) and `switch.<name>_enable_wake_sound`.
+- **Listening.** 16 kHz mono from `AudioRecord` (voice-recognition source) through
+  microWakeWord (TensorFlow Lite Micro's front end in C, the models on LiteRT), on
+  the tablet. Nothing leaves it until a wake word: then the chime, and the speech
+  streams to Home Assistant until its pipeline says the speaker stopped. A timer
+  rings with the Voice PE's sound until the wake word or "stop", at most fifteen
+  minutes.
+- **The screen and the page.** The wake word wakes the screen as a touch does and
+  sends the page the usual wake (`homeframe-sensed`, `kind: "voice"`). The page
+  hears the satellite as
+  `window.dispatchEvent(new CustomEvent('homeframe-voice', {detail: {state, text?}}))`
+  with `state` one of `listening`, `thinking`, `replying`, `error` and `idle`, and
+  `text` the words heard (`thinking`) then the reply (`replying`); the last one is
+  also in `window.__hfVoice`, and a page that loads mid-run is sent it again.
+  Timers come as `homeframe-voice-timers`, `{timers: [{id, name, state
+  (running | paused | ringing), seconds_left, total_seconds}]}`, soonest first,
+  whenever they change. No overlay draws these yet.
+- **Other sounds.** Replies play on the assistant usage (the media stream's
+  volume), announcements too, media on the media usage, each at its own sound
+  level (below). No audio focus is taken:
+  an alarm (the alarm stream, the native ring or the page's) is never paused or
+  ducked by a reply; the reply plays over it. The sleep sound is ducked to 15% of
+  its level while the satellite listens, thinks or speaks, and comes back after.
+- **Android's rules.** `RECORD_AUDIO` is granted over ADB at install (the
+  `microphone` grant). The microphone runs in the agent's foreground service, which
+  takes the `microphone` foreground-service type beside `camera` when the stream
+  wants it (Android 14+ grants it only while the app may use the microphone,
+  normally with the kiosk in front, as for the camera); refused, the service tries
+  again every ten seconds and the microphone stays shut meanwhile. While the
+  satellite is on it holds a partial wake lock and a Wi-Fi lock, so it hears the
+  wake word and Home Assistant can reach it with the screen off.
+- **On trial before the server knows voice.** A server from before this setting
+  serves no `voice`; then, and only then, an ADB switch turns the satellite on:
+  `am start -n app.homeframe.tablet/.ProvisionActivity --es voice_trial on` (or
+  `off`). Once the server serves `voice` it decides and the switch is not heard.
+- **The report** carries `voice: {state, connected, muted, media_volume, error?}`
+  while the satellite is on (the server keeps nothing of it yet: a later step can
+  show it and read the media volume).
+- **Pairing with Home Assistant.** Turn it on, then in Home Assistant: Settings →
+  Devices & services → the discovered ESPHome device `<device_name>` → Configure
+  (or Add integration → ESPHome → host `<tablet ip>`, port 6053, no encryption
+  key) → finish the voice assistant wizard (pick the pipeline, the wake word).
+
+## Sound levels
+
+Each tablet has a level, 0..100, for each kind of sound, saved on its panel
+(`tablet_volume`, models/panel.py `TabletVolume`; null is not set yet):
+
+| Level | What | How the app sets it |
+| --- | --- | --- |
+| `replies` | Assist's spoken replies, the wake, timer and error sounds | gain on the satellite's `tts` player |
+| `announcements` | Home Assistant announcements and its media player (intercom clips), the spoken reply after an intercom message | gain on the `tts` player for an announcement, on the `media` player, and on the reply's text-to-speech |
+| `calls` | a live intercom call | `STREAM_VOICE_CALL`, in steps of its max (never under its minimum), as the call starts |
+| `alarms` | an alarm here with no volume of its own | below |
+
+- **The media stream** (`STREAM_MUSIC`) goes to the louder of `replies` and
+  `announcements` (the *master*); the quieter is turned down on its player by the
+  difference of the two on Android's default speaker curve, so each sounds as the
+  stream itself would at that level. Sleep sounds (their own level, in Sleep
+  sounds) and the page's sounds play under the master. A ringing alarm still takes
+  the whole stream and gives back the master after. The volume keys and Home
+  Assistant's media player still move the stream; the next change of a level puts
+  it back.
+- **Set** from the screen's Volume sheet (four sliders, each sent when the finger
+  lifts) or the console's Sound levels: `PUT /api/panels/{id}/android/volume` with
+  some of `{replies, announcements, calls, alarms}` (a screen its own, a signed-in
+  person any tablet's). The answer and the `volume` directive carry `percent` (the
+  master) and `levels`; the app follows the directive at once and gets the same
+  levels as `volume` in its config after a restart. The first change saves the
+  others as they sounded (the tablet's reported streams), all but `alarms`.
+- **Read**: `GET …/android/volume` is `{percent, levels}`: `percent` the media
+  stream as last reported, `levels` what is saved, else the tablet's reported
+  stream (`media_volume`, `call_volume`), else for `alarms` the house's default
+  alarm volume.
+- **Back-compat.** The single level of an older sheet, `{"percent": n}`, is
+  `replies` and `announcements` together, so the master is `n` as before. An app
+  from before levels follows the directive's `percent` alone (and ignores one
+  without it, sent when neither level is known).
+- **Alarms.** A new alarm set without a volume (a screen's alarm sheet sends none)
+  takes the loudest `alarms` level of its screens (at least 10), over the house's
+  default from Alarms > Defaults; an alarm's own volume always wins. On the tablet,
+  a ring served without a volume ends at this level too (the native ring).
+
+## Battery care
+
+The report carries charge, whether it is plugged in and charging,
+temperature and health. Each tablet has a **Battery care** setting
+(`battery_care`, on the screen's console):
+
+- **Built-in limit** (`builtin`, the default; recommended): the server turns
+  on the tablet's own charge limit over ADB (`panels/charge_limit.py`), so it
+  stops charging at about 80% with no plug to buy. It is applied at install
+  and every update, at provisioning, and checked again about hourly from the
+  tablet's report (in the background; turned back on if something turned it
+  off). The brand comes from `ro.product.manufacturer`; the known limits are
+  a small table: Samsung's "Protect battery"
+  (`settings put global protect_battery 1`) for now. Any other brand is
+  reported as not supported, and the console suggests a smart plug. What was
+  found (`on`, `off`, `unsupported`, `error`) is on the tablet's record and
+  shown as a sentence: "Holding at 80%", "Charging to 80%", and so on.
+- **Smart plug** (`smart_plug`): with the charger on a Home Assistant switch,
+  the server keeps the charge between about 40 and 80%: plug off at 80, on
+  at 40 (the band is per panel, at least 10 points wide; a command is not
+  repeated or reversed within five minutes). A panel that had a plug before
+  the setting existed is in this mode.
+- **Off**: nothing is switched, and the tablet's own setting is left as it is.
+
+It raises the **Tablet battery** alert on heat (45 °C), on poor health — any
+Android battery health but `good`, except `unknown`, which is a tablet that
+cannot say — and on not charging for ten minutes: on a smart plug, the plug
+on and the tablet unplugged; with the built-in limit, plugged in, not
+charging and more than 10 points under the limit (near the limit it is
+holding, which is the point). Off alerts on heat and health only.
+
+## Trial
+
+Install alongside Fully on one tablet. Fully stays installed but stops being
+the home app; going back is **Switch back to Fully** on the screen's console
+and choosing Fully as the home app again (docs/ADD-A-SCREEN.md).

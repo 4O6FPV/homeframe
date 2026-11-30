@@ -1,0 +1,117 @@
+package app.homeframe.tv
+
+import android.view.KeyEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** A TV alert popup from the remote: OK does the obvious thing, Back dismisses, the D-pad reaches the rest. */
+class ChipLogicTest {
+    private val lock = mapOf(
+        "key" to "screens-doors_unlocked-lock.front_door", "kind" to "lock", "title" to "Front door",
+        "message" to "Front door is unlocked", "seconds" to 0L,
+        "actions" to listOf(mapOf("label" to "Lock", "service" to "lock.lock",
+            "data" to mapOf("entity_id" to "lock.front_door"), "resolves" to true, "working" to "Locking…")))
+
+    @Test fun parsesTheHubsRemedyChip() {
+        val a = ChipLogic.parse(lock, now = 1000L)
+        assertEquals("lock", a.kind)
+        assertEquals(Long.MAX_VALUE, a.until)
+        assertEquals(1000L, a.shownAt)
+        val act = a.actions.single()
+        assertEquals("lock.lock", act.service)
+        assertTrue(act.resolves)
+        assertEquals("Locking…", ChipLogic.workingLabel(act))
+    }
+
+    @Test fun aChipWithoutKeyOrSecondsGetsTheOldDefaults() {
+        val a = ChipLogic.parse(mapOf("kind" to "timer", "title" to "Tea"), now = 0L)
+        assertEquals("timer-Tea", a.key)
+        assertEquals(60_000L, a.until)
+        assertFalse(a.resend)
+        // a house_alert button from HA: runs and is done, it doesn't wait for anything
+        val done = ChipLogic.parse(mapOf("key" to "washer", "actions" to listOf(
+            mapOf("label" to "Got it", "service" to "script.reminder_act_ack", "data" to mapOf("room" to "tv")),
+            mapOf("label" to "no service"))))
+        assertEquals(1, done.actions.size)
+        assertFalse(done.actions[0].resolves)
+        assertEquals("Got it", ChipLogic.workingLabel(done.actions[0]).removeSuffix("…"))
+    }
+
+    @Test fun okIsTheFirstButtonAndEveryOtherIsOnTheDpad() {
+        val remedy = ChipLogic.buttons(ChipLogic.parse(lock))
+        assertEquals(listOf(ChipButton("Lock", ChipButton.Does.ACTION, 0)), remedy)
+
+        val reminder = ChipLogic.parse(mapOf("key" to "r", "actions" to listOf(
+            mapOf("label" to "Done", "service" to "script.reminder_act_done"),
+            mapOf("label" to "Snooze 15 min", "service" to "script.reminder_act_snooze"))))
+        assertEquals(listOf("Done", "Snooze 15 min"), ChipLogic.buttons(reminder).map { it.label })
+        assertEquals(listOf(0, 1), ChipLogic.buttons(reminder).map { it.index })
+
+        val info = ChipLogic.parse(mapOf("key" to "i", "title" to "Rain at 5"))
+        assertEquals(listOf(ChipButton("OK", ChipButton.Does.DISMISS)), ChipLogic.buttons(info))
+        assertEquals("OK or Back  dismiss", ChipLogic.hint(info, null))
+
+        val camera = ChipLogic.parse(mapOf("key" to "c", "camera" to "porch"))
+        assertEquals(ChipButton.Does.CAMERA, ChipLogic.buttons(camera)[0].does)
+
+        val resume = Alert("resume", "resume", "Continue?", "", "", 0L, emptyList(), plex = mapOf("rating_key" to "1"))
+        assertEquals(ChipButton.Does.PLEX, ChipLogic.buttons(resume)[0].does)
+    }
+
+    @Test fun theHintSaysWhatOkDoesThenWhatIsHappening() {
+        val a = ChipLogic.parse(lock)
+        assertEquals("OK  Lock  ·  Back  dismiss", ChipLogic.hint(a, null))
+        assertEquals("Locking…", ChipLogic.hint(a, Working("Locking…", 0L)))
+        val failed = ChipLogic.failed(a.actions[0], "Lock jammed")
+        assertEquals("Lock didn't work (Lock jammed)  ·  OK to try again", ChipLogic.hint(a, Working("", 0L, failed)))
+    }
+
+    @Test fun keysRoute() {
+        assertEquals(ChipLogic.Route.DISMISS, ChipLogic.route(KeyEvent.KEYCODE_BACK))
+        assertEquals(ChipLogic.Route.DISMISS, ChipLogic.route(KeyEvent.KEYCODE_ESCAPE))
+        assertEquals(ChipLogic.Route.PRESS, ChipLogic.route(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(ChipLogic.Route.PRESS, ChipLogic.route(KeyEvent.KEYCODE_ENTER))
+        for (k in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT))
+            assertEquals(ChipLogic.Route.NAVIGATE, ChipLogic.route(k))
+        // meant for the film underneath: the chip hands the remote back
+        for (k in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_CHANNEL_UP,
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_5))
+            assertEquals(ChipLogic.Route.RELEASE, ChipLogic.route(k))
+    }
+
+    @Test fun aChipWaitsForAStillRemoteAndAVolumeChipNeverTakesIt() {
+        assertFalse(ChipLogic.mayTakeRemote("lock", now = 10_000L, lastKeyAt = 9_500L))
+        assertTrue(ChipLogic.mayTakeRemote("lock", now = 10_000L, lastKeyAt = 8_000L))
+        assertTrue(ChipLogic.mayTakeRemote("lock", now = 10_000L, lastKeyAt = 0L))
+        assertFalse(ChipLogic.mayTakeRemote("music", now = 10_000L, lastKeyAt = 0L))
+    }
+
+    @Test fun aResendKeepsTheChipUpAsItWasAndOnePutAwayStaysAway() {
+        val first = ChipLogic.parse(lock, now = 1000L)
+        val list = listOf(first)
+        val again = ChipLogic.parse(lock + ("resend" to true), now = 9000L)
+        assertTrue(again.resend)
+        assertEquals(0L, again.shownAt)   // not popped over what's playing
+        assertSame(list, ChipLogic.merge(list, again, emptySet()))
+        assertTrue(ChipLogic.merge(emptyList(), again, setOf(again.key)).isEmpty())
+        // missed while away and not put away: back on the home screen
+        assertEquals(listOf(again), ChipLogic.merge(emptyList(), again, emptySet()))
+        // a fresh one (it went away and came back) always shows, and replaces the old
+        val fresh = ChipLogic.parse(lock, now = 20_000L)
+        assertEquals(listOf(fresh), ChipLogic.merge(list, fresh, setOf(fresh.key)))
+    }
+
+    @Test fun whatTheTvTellsTheHub() {
+        assertEquals("""{"type":"alert_action","key":"k","index":1,"service":"lock.lock"}""",
+            ChipLogic.actionMessage("k", 1, "lock.lock").toString())
+        assertEquals("""{"type":"alert_dismiss","key":"k"}""", ChipLogic.dismissMessage("k").toString())
+    }
+
+    @Test fun aDirectCallMeansThisTvsRoom() {
+        val act = AlertAction("Done", "script.reminder_act_done", mapOf("room" to "tv", "id" to "r1"))
+        assertEquals(mapOf("room" to "living_room", "id" to "r1"), ChipLogic.callData(act, "living_room"))
+    }
+}

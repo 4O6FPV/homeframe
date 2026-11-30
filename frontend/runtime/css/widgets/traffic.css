@@ -1,0 +1,34 @@
+/* --- traffic --------------------------------------------------------------- */
+
+.hd-traffic {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+}
+/* The stat grammar: the duration, its delta and the route stack at the
+   foot-left under the header, never centred mid-card (an auto margin, not
+   flex-end — see `.hd-sensor`). */
+.hd-traffic__duration { margin-top: auto; }
+.hd-traffic__duration {
+  /* A stat, not a poster — the artifact's 26px / 300 value scale. */
+  font-size: calc(26px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+/* Colour carries the answer: you look at a commute tile to find out whether
+   to leave now, and "12 min slower than usual" in red says that before the
+   number is read. `is-delayed` is set on the tile by the widget when the
+   journey is more than two minutes over its baseline. */
+.hd-traffic__delta { font-size: var(--hd-font-sm); font-weight: 600; color: var(--hd-text-dim); }
+.hd-tile--traffic.is-delayed .hd-traffic__delta { color: var(--hd-alert); }
+.hd-tile--traffic.is-delayed .hd-traffic__duration {
+  color: color-mix(in srgb, var(--hd-alert) 70%, var(--hd-text));
+}
+.hd-traffic__delta:empty { display: none; }
+.hd-traffic__route { font-size: var(--hd-font-sm); color: var(--hd-text-dim); }
+.hd-traffic__route:empty { display: none; }
+

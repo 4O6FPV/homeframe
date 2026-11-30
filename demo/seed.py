@@ -1,0 +1,222 @@
+"""Set up the demo house through the server's own API, the way a person would.
+
+The demo's admin account, its Home Assistant (the mock in demo/house.py), a room
+and a board for each of Home Assistant's areas, every feature switched on, a
+few screens, a morning brief, chores and a note. Then `beat` keeps the screens
+checking in, so the admin shows them working.
+
+Every step after the account and Home Assistant is best effort: a demo with one
+missing extra is still a demo, so a failed step is logged and skipped.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+
+from demo.house import AREAS, DEMO_HA_TOKEN
+
+log = logging.getLogger("homeframe.demo")
+
+#: The demo's sign-in, shown on the sign-in page's hint and in docs/DEMO.md.
+DEMO_USER = "demo"
+DEMO_PASSWORD = "homeframe-demo"  # noqa: S105 - a public demo account, documented
+
+#: (panel id, name, room): the screens the admin lists. `kind` says how each
+#: checks in: "pi" reports as a Raspberry Pi agent, "browser" as a plain
+#: browser, None never checks in (a screen added and not yet opened).
+SCREENS = [
+    ("kitchen", "Kitchen wall", "kitchen", "pi"),
+    ("hall", "Hall tablet", "hall", "browser"),
+    ("living-room", "Living room wall", "living_room", "pi"),
+    ("office", "Office desk", "office", "browser"),
+    ("bedroom", "Bedside", "bedroom", None),
+]
+
+PI_REPORT = {"agent_version": "", "ota": True, "os_updates": 0, "fps": 59, "hardware": {
+    "model": "Raspberry Pi 5 Model B Rev 1.0", "memory_mb": 4048, "os_codename": "bookworm",
+    "arch": "aarch64"}}
+
+
+def demo_headers() -> dict[str, str]:
+    """The seeder's pass through a read-only demo (core/demo.py), when there is one."""
+    key = os.environ.get("HOMEFRAME_DEMO_SEED_KEY", "")
+    return {"X-Homeframe-Demo-Key": key} if key else {}
+
+
+def client(base: str) -> httpx.Client:
+    """A client for `base`, once the server answers."""
+    c = httpx.Client(base_url=base, timeout=30, headers=demo_headers())
+    for _ in range(240):
+        try:
+            if c.get("/healthz").status_code == 200:
+                return c
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.5)
+    raise RuntimeError(f"the server at {base} did not start")
+
+
+def sign_in(c: httpx.Client) -> None:
+    r = c.post("/api/setup/admin", json={"username": DEMO_USER, "display_name": "Demo",
+                                         "password": DEMO_PASSWORD})
+    if r.status_code != 200:
+        r = c.post("/api/auth/login", json={"username": DEMO_USER, "password": DEMO_PASSWORD})
+    r.raise_for_status()
+    c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
+
+
+def step(name: str, fn: Callable[[], object]) -> bool:
+    try:
+        fn()
+        return True
+    except (httpx.HTTPError, KeyError, ValueError) as error:
+        log.warning("demo: %s skipped: %s", name, error)
+        return False
+
+
+def seed(base: str, tokens_file: Path, ha_url: str = "http://127.0.0.1:8123") -> dict[str, str]:
+    """Seed the house; returns the screens' tokens (also written to `tokens_file`)."""
+    c = client(base)
+    sign_in(c)
+    c.post("/api/setup/ha", json={"base_url": ha_url, "token": DEMO_HA_TOKEN}).raise_for_status()
+    step("rooms", lambda: _rooms(c))
+    step("boards", lambda: c.post("/api/setup/starter-boards").raise_for_status())
+    step("features", lambda: _features(c))
+    step("people", lambda: _people(c))
+    tokens: dict[str, str] = {}
+    step("screens", lambda: tokens.update(_screens(c)))
+    tokens_file.write_text(json.dumps(tokens))
+    step("phone account", lambda: _phone(c))
+    step("chores", lambda: _chores(c))
+    step("morning brief", lambda: _brief(c))
+    step("note", lambda: _note(c))
+    step("setup finished", lambda: c.put("/api/setup/progress", json={
+        "current_step": "done", "finished": True}).raise_for_status())
+    beat(base, tokens)
+    return tokens
+
+
+def _rooms(c: httpx.Client) -> None:
+    for _ in range(120):
+        if c.get("/api/setup/rooms").json().get("registry_synced"):
+            break
+        time.sleep(0.5)
+    c.put("/api/setup/rooms", json={"areas": [area for area, _, _ in AREAS]}).raise_for_status()
+
+
+def _features(c: httpx.Client) -> None:
+    for feature in c.get("/api/features").json()["features"]:
+        if not feature["enabled"]:
+            # A feature whose dependency the demo house lacks (Frigate, Plex…)
+            # may refuse; the rest still turn on.
+            c.put(f"/api/features/{feature['id']}", json={"enabled": True})
+
+
+def _people(c: httpx.Client) -> None:
+    for person in c.get("/api/people").json()["people"]:
+        if person.get("entity_id") == "person.jamie":
+            c.patch(f"/api/people/{person['id']}",
+                    json={"kid": True, "entity_id": "person.jamie"}).raise_for_status()
+
+
+def _screens(c: httpx.Client) -> dict[str, str]:
+    tokens = {}
+    for panel_id, name, room, _kind in SCREENS:
+        made = c.post("/api/panels", json={"id": panel_id, "name": name, "room_id": room})
+        made.raise_for_status()
+        tokens[panel_id] = made.json()["token"]
+    return tokens
+
+
+#: A family member's phone account: signed in on a phone, /panel shows their board.
+PHONE_USER = "sam"
+
+
+def _phone(c: httpx.Client) -> None:
+    c.post("/api/users", json={"id": PHONE_USER, "name": "Sam", "password": DEMO_PASSWORD,
+                               "person_entity_id": "person.sam",
+                               "dashboard_id": "livingroom-window"}).raise_for_status()
+
+
+def _chores(c: httpx.Client) -> None:
+    people = {p.get("name"): p["id"] for p in c.get("/api/people").json()["people"]}
+    kid = people.get("Jamie")
+    if not kid:
+        raise KeyError("Jamie")
+    for chore in (
+        {"id": "feed-the-cat", "name": "Feed the cat", "assignee": kid, "points": 2,
+         "window": {"start": "07:00", "end": "08:00"}},
+        {"id": "homework", "name": "Homework", "assignee": kid, "points": 3,
+         "window": {"start": "16:00", "end": "18:00"}},
+        {"id": "tidy-room", "name": "Tidy your room", "assignee": kid, "points": 2,
+         "schedule": {"kind": "weekly", "days": [5]}},
+    ):
+        c.put(f"/api/chores/setup/chores/{chore['id']}", json=chore).raise_for_status()
+    c.put("/api/chores/setup/routines/bedtime", json={
+        "id": "bedtime", "name": "Bedtime", "person": kid, "points": 1,
+        "steps": ["Brush teeth", "Pyjamas on", "Pick a book"],
+        "window": {"start": "19:00", "end": "20:00"}}).raise_for_status()
+    c.put("/api/chores/setup/rewards/movie-pick", json={
+        "id": "movie-pick", "name": "Pick Friday's movie", "cost": 10}).raise_for_status()
+
+
+def _brief(c: httpx.Client) -> None:
+    if c.get("/api/briefs/alex-s-mornings").status_code != 404:
+        return
+    made = c.post("/api/briefs", json={"name": "Alex's mornings", "people": ["person.alex"]})
+    made.raise_for_status()
+    brief = made.json()["brief"]
+    brief["when"]["triggers"] = [{"kind": "first_motion", "entity": "binary_sensor.kitchen_motion",
+                                  "to_states": ["on"]}]
+    c.put(f"/api/briefs/{brief['id']}", json=brief).raise_for_status()
+
+
+def _note(c: httpx.Client) -> None:
+    made = c.post("/api/integration/tokens", json={"name": "Demo notes"})
+    made.raise_for_status()
+    token = made.json()["token"]
+    with httpx.Client(base_url=str(c.base_url), timeout=20, headers=demo_headers()) as ha:
+        ha.post("/api/integration/v1/note", headers={"Authorization": f"Bearer {token}"},
+                json={"text": "Swimming bag is by the door", "hours": 24 * 30}).raise_for_status()
+
+
+def _agent_version() -> str:
+    """The agent this server ships, so the demo's Pis read as up to date."""
+    try:
+        from homeframe.api.agent import shipped_agent_version
+    except ImportError:
+        return "0.0.0"
+    return shipped_agent_version() or "0.0.0"
+
+
+def pi_boards(base: str) -> dict[str, str]:
+    """The board each demo Pi shows, for the stand-in kiosk browser (demo/run.py)."""
+    c = client(base)
+    sign_in(c)
+    out = c.get("/api/panels").json()
+    panels = out.get("panels", out) if isinstance(out, dict) else out
+    pis = {panel_id for panel_id, _n, _r, kind in SCREENS if kind == "pi"}
+    return {p["id"]: (p.get("board") or {}).get("board_id") for p in panels
+            if p["id"] in pis and (p.get("board") or {}).get("board_id")}
+
+
+def beat(base: str, tokens: dict[str, str]) -> None:
+    """One check-in from every live demo screen."""
+    report = {**PI_REPORT, "agent_version": _agent_version()}
+    with httpx.Client(base_url=base, timeout=20, headers=demo_headers()) as dev:
+        for panel_id, _name, _room, kind in SCREENS:
+            token = tokens.get(panel_id)
+            if not token or kind is None:
+                continue
+            headers = {"X-Panel-Token": token, **demo_headers()}
+            if kind == "pi":
+                dev.post("/api/agent/report", json=report, headers=headers)
+            dev.post(f"/api/panels/{panel_id}/heartbeat", json={"screen_state": "on"},
+                     headers=headers)

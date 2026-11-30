@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Homeframe
+Description=The Homeframe wordmark while a screen starts
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/homeframe
+ScriptFile=/usr/share/plymouth/themes/homeframe/homeframe.script

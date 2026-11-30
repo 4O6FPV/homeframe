@@ -1,0 +1,152 @@
+((push) => {
+  // What the eye sees between settles, frame by frame: the glitches a settled
+  // glass never shows (docs/UI-QUALITY.md, "Glitches"). Installed once by
+  // engine.py WATCH; each finding is pushed as [code, detail] and read by
+  // invariants.js with the rest of the watch.
+  //
+  //   SHEET-GREW        a sheet drawn as a sheet, then grown into a page
+  //                     (window-nav.js promote): a visible jump in size
+  //   PLACEHOLDER-DRAWN an empty placeholder drawn where a page will be
+  //                     built, then swapped for it (window-open.js)
+  //   IMG-POP           a picture drawn while it was still loading, then
+  //                     popped in (UI-STANDARDS MOT-9)
+  //   THEME-MIDMOVE     the day/night palette switched while a layer was
+  //                     moving (window.js applyNight)
+  //   SCROLL-JUMP       a page's scroll moved while nobody scrolled it
+  //                     (a Back restoring a stale offset: window-nav.js)
+  //
+  // Sampled after each frame is produced (rAF, then a task): what that frame
+  // showed, not what a script is about to change before it.
+  const html = document.documentElement;
+  const cls = (e) => (e?.className && typeof e.className === 'string' ? e.className.split(' ').slice(0, 3).join('.') : String(e?.tagName));
+  // Once per thing (an element, or a string naming the case) and code.
+  const seen = new Set();
+  const seenOn = new WeakMap();
+  const once = (code, key, detail) => {
+    if (key && typeof key === 'object') {
+      const codes = seenOn.get(key) ?? new Set();
+      if (codes.has(code)) return;
+      seenOn.set(key, codes.add(code));
+    } else {
+      if (seen.has(`${code}|${key}`)) return;
+      seen.add(`${code}|${key}`);
+    }
+    push([code, String(detail).slice(0, 200)]);
+  };
+  const drawn = (e) => {
+    let o = 1;
+    for (let p = e; p && p.nodeType === 1; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return 0;
+      o *= +cs.opacity;
+    }
+    return o;
+  };
+  const onGlass = (e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  };
+  const inView = (e) => {
+    const r = e.getBoundingClientRect();
+    return r.bottom >= 0 && r.right >= 0 && r.top <= innerHeight && r.left <= innerWidth && (r.width > 0 || r.height > 0 || e.isConnected);
+  };
+  const live = () => [...document.querySelectorAll('.hd-win__overlay')]
+    .filter((o) => o.isConnected && !o.matches('.is-parked, .is-covered'));
+
+  // --- per frame -------------------------------------------------------
+  const plain = new WeakSet(); // overlays drawn without is-grown
+  const loading = new Map(); // img -> where it was first drawn unloaded
+  const scrolls = new WeakMap(); // scroller -> last offset seen
+  const heights = new WeakMap(); // scroller -> last scrollHeight seen
+  let userScrolled = 0;
+  // A finger or a wheel that moves scrolls; a tap does not (a Back is a tap).
+  for (const t of ['touchmove', 'wheel']) addEventListener(t, () => { userScrolled = performance.now(); }, { capture: true, passive: true });
+
+  function sample() {
+    for (const o of live()) {
+      // A frame laid out as a sheet counts even at opacity 0: the fade starts
+      // there, and on a Pi the grow two frames later lands well into it.
+      if (o.classList.contains('is-grown')) {
+        if (plain.has(o)) once('SHEET-GREW', o, `${cls(o.querySelector(':scope > .hd-win__sheet'))}: drawn as a sheet, then grown into a page`);
+      } else if (!o.classList.contains('is-page') && getComputedStyle(o).display !== 'none') plain.add(o);
+      const op = drawn(o);
+      if (op <= 0.01) continue;
+      for (const slot of o.querySelectorAll('.is-pending:empty')) {
+        if (drawn(slot) > 0.01 && onGlass(slot)) once('PLACEHOLDER-DRAWN', slot, `${cls(slot)} drawn empty in ${cls(o.querySelector(':scope > .hd-win__sheet'))}`);
+      }
+    }
+    // Pictures drawn before they loaded: candidates now, a pop once they load.
+    for (const img of document.images) {
+      if (!img.getAttribute('src')) continue;
+      if (!img.complete) {
+        // Zero-sized counts: a picture with no reserved box (no width/height,
+        // no aspect-ratio) is 0 px until it loads, then pops in AND shifts.
+        if (!loading.has(img) && inView(img) && drawn(img) > 0.02) loading.set(img, cls(img.parentElement) + ' > ' + cls(img));
+      } else if (loading.has(img)) {
+        const where = loading.get(img);
+        loading.delete(img);
+        if (img.naturalWidth > 0 && img.isConnected && drawn(img) > 0.02) once('IMG-POP', img, `${where} (${img.getAttribute('src').slice(-40)}) drawn before it loaded`);
+      }
+    }
+    // A scroller of the top page moved with no finger, wheel or scroll of its own asking.
+    const top = live().filter((o) => !o.matches('.is-under, .is-leaving, .is-closing')).at(-1);
+    if (top) {
+      for (const s of [top.querySelector(':scope > .hd-win__sheet'), ...top.querySelectorAll('[data-scroller], .hd-recipes__grid, .hd-results')]) {
+        if (!s) continue;
+        // Only what is drawn: a list hidden (display: none) reads 0 and is no jump.
+        if (drawn(s) <= 0.01) { scrolls.delete(s); continue; }
+        const was = scrolls.get(s);
+        const now = Math.round(s.scrollTop);
+        scrolls.set(s, now);
+        // What it scrolls changed under it (a recipe in place of the book): a
+        // new page of content starts where it starts, that is no jump.
+        const tall = heights.get(s);
+        heights.set(s, s.scrollHeight);
+        if (tall !== undefined && Math.abs(tall - s.scrollHeight) > 2) continue;
+        if (was === undefined || was === now) continue;
+        // A finger, a wheel, or the crawl itself scrolling (engine.py marks __hfScrollBy).
+        const by = Math.max(userScrolled, window.__hfScrollBy ?? -1e9);
+        if (performance.now() - by < 600) continue;
+        if (Math.abs(was - now) > 2) once('SCROLL-JUMP', `${cls(s)}|${was}|${now}`, `${cls(s)} jumped ${was} -> ${now} with nobody scrolling`);
+      }
+    }
+  }
+  const tick = () => {
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        try {
+          sample();
+        } catch (error) {
+          push(['WATCH-THREW', String(error)]);
+        }
+        tick();
+      }, 0);
+    });
+  };
+  tick();
+
+  // --- the palette: never switched under a moving layer -----------------
+  const moving = () => (document.getAnimations ? document.getAnimations() : []).filter((a) => {
+    if (a.playState !== 'running') return false;
+    const t = a.effect?.getComputedTiming?.();
+    if (!t || !Number.isFinite(Number(t.endTime))) return false;
+    const target = a.effect?.target;
+    // The layer moving (its slide or fade), not a control's own press colour
+    // inside it: a chip's 150 ms background transition under a palette change
+    // is a colour easing to the new palette, which is what it should do (the
+    // soak flagged five of those in 300 bursts; core/layer.js whenLayersStill
+    // waits for the layers, as designed).
+    return target?.matches?.('.hd-win__overlay, .hd-win__sheet, .hd-win__greet, .hd-win__note, .hd-win__track, .hd-detail, .hd-detail > *');
+  });
+  new MutationObserver((records) => {
+    for (const r of records) {
+      const e = r.target;
+      if (!(e instanceof Element) || !e.classList.contains('hd-win')) continue;
+      const was = /\bis-night\b/.test(r.oldValue || '');
+      if (was === e.classList.contains('is-night')) continue;
+      const m = moving();
+      if (m.length) once('THEME-MIDMOVE', performance.now(), `${was ? 'day' : 'night'} came while ${m.length} layer animation(s) ran: ${m.slice(0, 3).map((a) => `${a.transitionProperty || a.animationName} on ${cls(a.effect.target)}`).join(', ')}`);
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+  void html;
+})

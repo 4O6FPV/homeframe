@@ -1,0 +1,14 @@
+# Nightly, at a quiet hour before the panels' 04:30 reboot so the archive is
+# taken while nothing is being edited. Persistent, so a host that was off at
+# 03:15 runs it at the next boot rather than skipping the day.
+
+[Unit]
+Description=Nightly Homeframe data volume backup
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

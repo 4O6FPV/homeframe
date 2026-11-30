@@ -1,0 +1,184 @@
+/**
+ * Chores & rewards — the admin's job chart. A made-up family: Alex (a grown-up
+ * in Home Assistant) and Robin (a kid profile). Lists are tables; an item's
+ * form opens under its table and saves on purpose.
+ */
+
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  choreSetup: vi.fn(),
+  ledger: vi.fn(),
+  saveChore: vi.fn(async (item: unknown) => item),
+  saveRoutine: vi.fn(async (item: unknown) => item),
+  saveReward: vi.fn(async (item: unknown) => item),
+  deleteChoreItem: vi.fn(async () => ({ deleted: 'x' })),
+  newChoreId: vi.fn(async () => ({ id: 'feed-the-cat' })),
+  adjustPoints: vi.fn(async () => ({})),
+  addKidProfile: vi.fn(async () => ({ id: 'local_sky', name: 'Sky', kid: true })),
+  confirmDialog: vi.fn(async () => true),
+}));
+
+vi.mock('../api/chores', () => ({ choresApi: mocks }));
+vi.mock('./ui/confirm', () => ({ confirmDialog: mocks.confirmDialog }));
+vi.mock('../api', () => ({ ApiError: class extends Error {} }));
+
+import { Chores } from './Chores';
+import { scheduleWords } from './chores/ChoreForms';
+import { choose } from './menu.testutil';
+
+const daily = { kind: 'daily', days: [], date: null };
+
+function setup() {
+  return {
+    people: [
+      { id: 'person_alex', name: 'Alex', kid: false, local: false, photo_url: null, points: 0, sensor: 'sensor.homeframe_alex_points' },
+      { id: 'local_robin', name: 'Robin', kid: true, local: true, photo_url: null, points: 12, sensor: 'sensor.homeframe_robin_points' },
+    ],
+    chores: [{ id: 'dishes', name: 'Dishes', assignee: 'local_robin', schedule: daily, window: { start: null, end: '18:00' }, points: 3, active: true }],
+    routines: [{ id: 'bedtime', name: 'Bedtime', person: 'local_robin', steps: ['Teeth', 'Story'], schedule: daily, window: { start: null, end: null }, points: 1, active: true }],
+    rewards: [{ id: 'film', name: 'Pick the film', cost: 10, people: [], active: true }],
+  };
+}
+
+beforeEach(() => {
+  mocks.choreSetup.mockResolvedValue(setup());
+  mocks.ledger.mockResolvedValue({ entries: [
+    { id: 'e1', at: '2026-11-04T16:00:00', day: '2026-11-04', person: 'local_robin', points: -10, kind: 'reward', ref: 'film', label: 'Pick the film', by: 'panel:kitchen', approved_by: 'admin' },
+  ] });
+});
+afterEach(() => {
+  for (const mock of Object.values(mocks)) mock.mockClear();
+});
+
+describe('schedule words', () => {
+  it('reads a schedule the way a person says it', () => {
+    expect(scheduleWords({ kind: 'daily', days: [], date: null })).toBe('Every day');
+    expect(scheduleWords({ kind: 'weekdays', days: [], date: null })).toBe('Weekdays');
+    expect(scheduleWords({ kind: 'weekly', days: [5, 6], date: null })).toBe('Sat, Sun');
+    expect(scheduleWords({ kind: 'once', days: [], date: '2026-11-07' })).toMatch(/^On .*7/);
+  });
+});
+
+/** A person's row in the points table, by the name in its first cell. */
+async function personRow(name: string): Promise<HTMLElement> {
+  await screen.findAllByText(name);
+  const cell = [...document.querySelectorAll('td .hda-table__name')].find((el) => el.textContent === name);
+  if (!cell) throw new Error(`no row for ${name}`);
+  return cell.closest('tr') as HTMLElement;
+}
+
+describe('Chores & rewards', () => {
+  it('lists the family, their points and sensors, and every list', async () => {
+    render(<Chores />);
+    const robin = await personRow('Robin');
+    // The points sensor is Home Assistant's business, not the household's.
+    expect(screen.queryByText('sensor.homeframe_robin_points')).toBeNull();
+    expect(within(robin).getByText('kid')).toBeTruthy();
+    expect(within(robin).getByText('12')).toBeTruthy();
+    const dishes = screen.getByText('Dishes').closest('tr')!;
+    expect(dishes.textContent).toContain('Every day, by 18:00');
+    expect(screen.getByText('Teeth → Story')).toBeTruthy();
+    expect(screen.getByText('Anybody')).toBeTruthy();
+    const spent = screen.getByText('-10').closest('tr')!;
+    expect(within(spent).getByText('admin')).toBeTruthy();
+  });
+
+  it('adds a chore only once its schedule can happen, under a fresh id', async () => {
+    render(<Chores />);
+    await screen.findByText('Dishes');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a chore' }));
+    fireEvent.change(screen.getByLabelText('Chore'), { target: { value: 'Feed the cat' } });
+    fireEvent.change(screen.getByLabelText('Points'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Some days' }));
+    const add = screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    expect(screen.getByText('Pick at least one day')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Sat'));
+    fireEvent.change(screen.getByLabelText(/^Done by/), { target: { value: '17:30' } });
+    expect(add.disabled).toBe(false);
+    fireEvent.click(add);
+    await waitFor(() => expect(mocks.saveChore).toHaveBeenCalled());
+    expect(mocks.newChoreId).toHaveBeenCalledWith('Feed the cat');
+    expect(mocks.saveChore).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'feed-the-cat', name: 'Feed the cat', assignee: 'local_robin', points: 2,
+      schedule: { kind: 'weekly', days: [5], date: null }, window: { start: null, end: '17:30' },
+    }));
+  });
+
+  it('refuses a window that ends before it starts', async () => {
+    render(<Chores />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Edit' }))[0]!);
+    fireEvent.change(screen.getByLabelText(/^From/), { target: { value: '19:00' } });
+    expect(screen.getByText('Done by has to be after From')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('edits a routine’s steps one a line', async () => {
+    render(<Chores />);
+    await screen.findByText('Bedtime');
+    fireEvent.click(within(screen.getByText('Bedtime').closest('tr')!).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText(/^Steps/), { target: { value: 'Pyjamas\n\nTeeth\n Story ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveRoutine).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'bedtime', steps: ['Pyjamas', 'Teeth', 'Story'],
+    })));
+    expect(mocks.newChoreId).not.toHaveBeenCalled();
+  });
+
+  it('limits a reward to the people ticked', async () => {
+    render(<Chores />);
+    await screen.findByText('Teeth → Story');
+    // The reward's row, not the ledger's line about spending on it.
+    fireEvent.click(within(screen.getAllByText('Pick the film')[0]!.closest('tr')!).getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByLabelText('Robin'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveReward).toHaveBeenCalledWith(expect.objectContaining({ people: ['local_robin'] })));
+  });
+
+  it('pauses and deletes from the row’s menu, deleting only once confirmed', async () => {
+    render(<Chores />);
+    const row = (await screen.findByText('Dishes')).closest('tr')!;
+    choose(row, 'Pause');
+    await waitFor(() => expect(mocks.saveChore).toHaveBeenCalledWith(expect.objectContaining({ id: 'dishes', active: false })));
+    mocks.confirmDialog.mockResolvedValueOnce(false);
+    choose(screen.getByText('Dishes').closest('tr')!, 'Delete');
+    await waitFor(() => expect(mocks.confirmDialog).toHaveBeenCalled());
+    expect(mocks.deleteChoreItem).not.toHaveBeenCalled();
+    choose(screen.getByText('Dishes').closest('tr')!, 'Delete');
+    await waitFor(() => expect(mocks.deleteChoreItem).toHaveBeenCalledWith('chores', 'dishes'));
+  });
+
+  it('isolates a right-to-left name in its cell and in the delete confirm', async () => {
+    const rtl = setup();
+    rtl.people[1]!.name = 'שירה (אורחת)';
+    rtl.chores[0]!.name = 'غسل الصحون 2';
+    mocks.choreSetup.mockResolvedValueOnce(rtl);
+    render(<Chores />);
+    const name = await screen.findByText('غسل الصحون 2');
+    expect(name.getAttribute('dir')).toBe('auto');
+    const row = name.closest('tr')!;
+    expect(within(row).getByText('שירה (אורחת)').getAttribute('dir')).toBe('auto');
+    mocks.confirmDialog.mockResolvedValueOnce(false);
+    choose(row, 'Delete');
+    await waitFor(() => expect(mocks.confirmDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Delete chore “\u2068غسل الصحون 2\u2069”?' })));
+  });
+
+  it('adds a kid profile and adjusts a balance', async () => {
+    render(<Chores />);
+    await screen.findByText('Dishes');
+    fireEvent.change(screen.getByLabelText(/Add a kid profile/), { target: { value: 'Sky' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add profile' }));
+    await waitFor(() => expect(mocks.addKidProfile).toHaveBeenCalledWith('Sky'));
+    const robin = await personRow('Robin');
+    fireEvent.click(within(robin).getByRole('button', { name: 'Adjust points' }));
+    const adjust = screen.getByRole('button', { name: 'Adjust' }) as HTMLButtonElement;
+    expect(adjust.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Points for Robin/), { target: { value: '-2' } });
+    fireEvent.change(screen.getByLabelText('Why'), { target: { value: 'Correction' } });
+    fireEvent.click(adjust);
+    await waitFor(() => expect(mocks.adjustPoints).toHaveBeenCalledWith('local_robin', -2, 'Correction'));
+  });
+});

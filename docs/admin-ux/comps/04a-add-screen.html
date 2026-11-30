@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a screen · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .code-row { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; }
+  .add-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
+  .codebox { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-lg); align-items: center; }
+  @media (max-width: 767px) { .codebox { grid-template-columns: 1fr; } .input--code { width: 100%; } }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="screens">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+
+  <a class="back" href="02-screens.html"><i data-i="arrow-left" class="i--sm"></i>Screens</a>
+  <header class="head"><div class="head__text"><h1>Add a screen</h1>
+    <p>Any tablet, TV, phone or spare monitor can be one. Pick what it is and Homeframe walks you through it.</p></div></header>
+
+  <section class="section">
+    <div class="section__head"><h2>Found on your network</h2></div>
+    <ul class="list">
+      <li><div class="row">
+        <figure class="dev dev--tv" data-w="76" data-state="waiting" aria-hidden="true"></figure>
+        <div class="row__main"><div class="row__title">Bedroom TV</div><div class="row__meta">Android TV, needs the Homeframe app</div></div>
+        <div class="row__end"><a class="btn btn--sm btn--primary" href="04b-add-tv.html">Add TV</a></div>
+      </div></li>
+      <li><div class="row">
+        <figure class="dev dev--wall" data-w="76" data-state="waiting" aria-hidden="true"></figure>
+        <div class="row__main"><div class="row__title">Raspberry Pi “homeframe-3”</div><div class="row__meta">Ready to drive a wall screen</div></div>
+        <div class="row__end"><button class="btn btn--sm" type="button">Add this Pi</button></div>
+      </div></li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <div class="section__head"><h2>Or choose what it is</h2></div>
+    <div class="kinds">
+      <a class="kind-card" href="#"><div class="kind-card__art"><figure class="dev dev--wall" data-w="128" data-board="kitchen" aria-hidden="true"></figure></div><b>Wall screen</b><span>A monitor run by a Raspberry Pi</span></a>
+      <a class="kind-card" href="#"><div class="kind-card__art"><figure class="dev dev--tablet" data-w="110" data-board="office" aria-hidden="true"></figure></div><b>Tablet</b><span>Android, with the Homeframe app</span></a>
+      <a class="kind-card" href="04b-add-tv.html"><div class="kind-card__art"><figure class="dev dev--tv" data-w="136" aria-hidden="true"></figure></div><b>TV</b><span>Android TV or Google TV</span></a>
+      <a class="kind-card" href="#"><div class="kind-card__art"><figure class="dev dev--phone" data-w="40" aria-hidden="true"></figure></div><b>Phone</b><span>Follows its person, home and away</span></a>
+      <a class="kind-card" href="#"><div class="kind-card__art"><figure class="dev dev--eink" data-w="104" aria-hidden="true"></figure></div><b>E-ink display</b><span>TRMNL or an ESPHome display</span></a>
+      <a class="kind-card" href="#"><div class="kind-card__art"><span style="display:flex;gap:10px;align-items:flex-end"><figure class="dev dev--tablet" data-w="84" data-board="hall" aria-hidden="true"></figure><i data-i="globe" class="i--lg"></i></span></div><b>Any browser</b><span>An old iPad, a laptop, a Fully Kiosk tablet</span></a>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section__head"><h2>Or type the code shown on the screen</h2></div>
+    <div class="panel codebox">
+      <div><p>Open <b>homeframe.local/pair</b> on the screen you want to add. It shows a six-letter code.</p></div>
+      <div class="code-row"><label class="sr" for="code">Code</label><input class="input input--code" id="code" value="K7P 4QX"><button class="btn btn--primary" type="button">Find screen</button></div>
+    </div>
+  </section>
+
+</div>
+</main>
+</div>
+</body>
+</html>

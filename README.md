@@ -1,0 +1,266 @@
+# Homeframe
+
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+
+**Every screen in your home, one calm system.**
+
+Walls, tablets, phones, TVs and e-ink, run by your own Home Assistant. No
+subscription, no YAML.
+
+![A Homeframe wall screen in the kitchen, from the demo house](docs/images/hero-wall.png)
+
+Homeframe turns Raspberry Pi touchscreens, old tablets, phones,
+Android TVs and e-ink displays into screens for your house: the lights, blinds,
+music and cameras of the room the screen is in, the family calendar, chores and
+meals, photos when nobody is using it, and a really dark screen at night. One
+small server drives all of them, and you set everything up from a web page.
+
+Home Assistant stays in charge of your house. Homeframe shows it, lets the
+family use it, and looks after the screens.
+
+**Try it in one minute, without Home Assistant:**
+
+```bash
+docker run --rm -p 8080:8080 ghcr.io/homeframe/homeframe-demo
+```
+
+Then open <http://localhost:8080/admin> and sign in as `demo` / `homeframe-demo`.
+It is the real server with a made-up family in a five-room house, played by a
+mock Home Assistant; nothing leaves your machine. Cameras, your photos, music
+and the TV app need the real thing ([docs/DEMO.md](docs/DEMO.md)).
+
+## Why Homeframe
+
+- **One system for every screen.** Walls, tablets, phones, TVs and e-ink share
+  the same rooms, people, themes and alerts. Add a screen by typing the code it
+  shows; never edit a file on it.
+- **Your TV joins the house.** Android TV and Google TV get a home screen with
+  the room's lights, cameras that pop up when someone is at the door, and
+  whole-home music on the remote. The server installs and updates the app for
+  you.
+- **A family hub with no subscription.** Calendar, chores and rewards, meals,
+  photos, notes and a morning brief: the things wall calendars charge monthly
+  for, on hardware you already own, next to your smart home.
+- **It knows who is where.** Camera alerts, the morning brief and music reach
+  the room people are in, checked first and quiet at night.
+- **Screens that behave like appliances.** Dark at night and awake when you walk
+  up. They heal themselves, update when nobody is looking, and roll back by
+  themselves if an update goes wrong.
+
+Everything beyond Home Assistant and one screen is **optional**: each feature
+says what it needs, and the admin tells you what is missing and links to help
+([docs/FEATURES.md](docs/FEATURES.md)).
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![The admin's home page](docs/images/admin-home.png) | ![Every screen in the house, and how each is doing](docs/images/admin-screens.png) |
+| **The admin** — what needs attention, at a glance | **Screens** — walls, tablets, TVs and phones in one list |
+| ![Features, each with what it needs](docs/images/admin-features.png) | ![Homeframe on a phone](docs/images/phone.png) |
+| **Features** — opt in to what your house has | **On a phone** — the same rooms in your pocket |
+
+All screenshots are from the demo house.
+
+## Quick start
+
+You need **Home Assistant** (2024.4 or later) and **one screen**. Pick one way
+to run the server.
+
+### As a Home Assistant add-on (Home Assistant OS)
+
+[![Add the Homeframe add-on repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fhomeframe%2Fhomeframe)
+
+1. Click the button above, or in Home Assistant go to **Settings → Apps →
+   Install app → ⋮ → Repositories → Add** and add
+   `https://github.com/homeframe/homeframe`. (Home Assistant before
+   2026 calls apps *add-ons*: **Settings → Add-ons → Add-on store**.)
+2. Search the store for **Homeframe**, open it, **Install**, then **Start**.
+3. **Open Web UI**. The admin opens inside Home Assistant, already signed in and
+   connected to it, and the guided setup does the rest. (**Show in sidebar**
+   puts Homeframe in Home Assistant's sidebar.)
+
+### With Docker, on any always-on machine
+
+```bash
+git clone https://github.com/homeframe/homeframe.git homeframe
+cd homeframe
+docker compose up -d
+```
+
+Open **http://&lt;your-server&gt;:8080/admin**, create the admin account, and
+connect Home Assistant (its address and a long-lived token) in the guided
+setup. The first start builds from source; to use the published image instead,
+see [docs/INSTALL.md](docs/INSTALL.md).
+
+### Then add a screen
+
+**Screens → Add a screen**, and pick what you have:
+
+- a **browser** on any tablet, phone or computer: open the address it shows and
+  type the code into the admin;
+- a **Raspberry Pi** wall screen;
+- an **Android tablet** (the Homeframe tablet app);
+- an **Android TV / Google TV**;
+- an **e-ink display** (TRMNL, ESPHome).
+
+Each one has a guide in the admin and in [the docs](docs/ADD-A-SCREEN.md).
+
+### Connect Home Assistant automations (optional)
+
+The **Homeframe integration** lets automations put alerts, cameras, notes,
+announcements and TV commands on screens, and shows every screen as a device in
+Home Assistant. In Home Assistant go to **Settings → Marketplace → Add from
+link**, paste `https://github.com/homeframe/homeframe` (it asks you to
+connect GitHub the first time), download **Homeframe** and restart Home
+Assistant. With an older Home Assistant, use HACS: **HACS → ⋮ → Custom
+repositories**, type **Integration**. Then **Settings → Devices & services**
+shows Homeframe as discovered: press **Add**. With the add-on that is all;
+with Docker, paste a token from Homeframe's admin
+([docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md)).
+
+## What it does
+
+| Area | Highlights |
+| --- | --- |
+| **Rooms and boards** | Each screen shows its room's lights, blinds, climate, music and cameras; templates to start from; themes for the whole house, a room or one screen |
+| **Family** | Shared calendar (add events on the wall), chores and rewards, kids' profiles, meal plan and recipes, notes, photos sent from a phone, trip countdowns |
+| **Morning brief** | Per person: weather, calendar, commute and leave-by time, on the screen in the room they are in |
+| **Cameras and alerts** | Frigate cameras on any screen; doorbell and visitor popups in the occupied rooms, checked by AI first if you like; locks, garage, leaks and smoke alerts |
+| **Music** | Music Assistant on every screen; whole-home music mode; "move it here" from the TV |
+| **TVs** | A full home screen: house controls, camera popups, Plex rows, seasonal rows, requests and "coming soon" |
+| **Night and screen care** | Truly dark screens at night, wake on approach or touch, burn-in care, tablet battery care |
+| **Presence** | Where is everyone: room presence from Bermuda, mmWave sensors, cameras and phones |
+| **Running it** | Pairing by code, network discovery, signed over-the-air updates with automatic rollback, backups, an activity log, every screen's health on one page |
+
+The full list, with what each feature needs: [docs/FEATURES.md](docs/FEATURES.md).
+Install recipes by goal ("cameras on my TV", "a proper wall screen"):
+[docs/INSTALL-PATHS.md](docs/INSTALL-PATHS.md).
+
+## Supported devices
+
+| Screen | How | Status |
+| --- | --- | --- |
+| Raspberry Pi 5 / 4 / 3 with an HDMI, USB or DSI touchscreen | Homeframe screen agent (installed from the admin) | Pi 5 and Pi 3 tested daily; Pi 4 should work |
+| x86 mini PC (Debian / Ubuntu) | Homeframe screen agent | Coming soon (an installer image is in progress) |
+| Android tablets, Android 11+ | Homeframe tablet app (installed from the admin), or Fully Kiosk Browser | Samsung Galaxy Tab tested daily |
+| iPad, phones, any computer | A browser | Phones tested daily; iPad works without screen-off control |
+| Android TV / Google TV, Android 11+ | Homeframe TV app (installed from the admin) | Google TV Streamer and NVIDIA SHIELD tested daily |
+| E-ink: TRMNL, TRMNL X, ESPHome displays (reTerminal E1001, Waveshare 7.5") | Server-drawn images | Beta |
+| Amazon Fire TV, Apple TV | — | Not supported: they do not allow a third-party home screen |
+
+The server runs on x86-64 or ARM64 with Docker, or as a Home Assistant add-on.
+What to buy, and what is tested: [docs/help/hardware-guide.md](docs/help/hardware-guide.md)
+and [docs/HARDWARE.md](docs/HARDWARE.md).
+
+## How it fits together
+
+```
+  Home Assistant ◄──── one connection ────┐
+  Frigate, Music Assistant, Immich, … ◄───┤  (all optional)
+                                          │
+                                   Homeframe server  (Docker or HA add-on)
+                                          │
+     ┌────────────┬──────────────┬────────┴─────┬────────────┬─────────┐
+  Raspberry Pi  tablet app    phone / any     Android TV    e-ink    /admin
+                              browser         (TV app)
+```
+
+- Only the server talks to Home Assistant. Its token is stored encrypted on the
+  server and never reaches a screen or a browser.
+- Each screen has its own key, which you can revoke from the admin.
+- Screen software is signed by your server and checked before it installs.
+
+More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [SECURITY.md](SECURITY.md).
+
+## FAQ
+
+**Home Assistant's own dashboards are free and getting better. Why this?**
+They are, and Homeframe uses Home Assistant for everything. But Home Assistant
+has no Android kiosk, no TV home screen and no e-ink, no family features, and no
+way to look after the screens themselves (backlight, wake, updates, health).
+Homeframe is the screens layer on top of Home Assistant, not a replacement.
+
+**Another server to run?**
+One Docker container or one add-on, a few hundred MB of memory. It replaces
+kiosk-browser licences, Browser Mod, notification overlays on the TV, a TRMNL
+server, and the YAML that ties them together.
+
+**My partner won't use a wall tablet.**
+That is exactly the problem with entity grids. Homeframe shows the room's few
+controls, the calendar and photos, and goes dark at night. Cameras and alerts
+come to you, so nobody has to go looking.
+
+**Is sideloading onto my TV risky?**
+The guide checks every step, your usual Google TV home screen stays installed,
+and **Restore Google home** undoes it in one click. The app comes from your own
+server, signed with the project's release key, not from an unknown store.
+
+**Privacy?**
+Everything runs in your home. The server talks only to the services you
+configure; there is no cloud, no account with us, and no telemetry. Face
+detection on tablets runs on the device and stores nothing; the tablet camera is
+off by default.
+
+**One developer: what if it stops?**
+It is open source and everything is local. Home Assistant stays the source of
+truth, so your house keeps working without Homeframe, and a backup exports all
+of its settings. Contributions are very welcome ([CONTRIBUTING.md](CONTRIBUTING.md)).
+
+**Is it in my language?**
+English only for now. The groundwork for translations is in progress, and
+translations are one of the best ways to contribute.
+
+## How it compares
+
+| If you use… | Homeframe adds |
+| --- | --- |
+| Home Assistant dashboards + Fully Kiosk + Browser Mod | One place to set up every screen; screens that manage themselves; family features; TVs and e-ink |
+| A tablet kiosk app | Walls, TVs, phones and e-ink from the same rooms, people and themes; an open-source licence |
+| A TV notification overlay | A full TV home screen: house controls, camera popups, music, Plex rows |
+| A subscription wall calendar | The same family features on hardware you own, plus your smart home, with no subscription |
+| Echo Show / Nest Hub | Local, no ads, your own photos and cameras, no voice cloud required |
+
+Homeframe is the better fit for a Home Assistant household with several
+screens. If you want the deepest single-tablet setup, or you have no Home
+Assistant, something else may suit you better.
+
+## Documentation
+
+The documentation site is at **https://homeframe.github.io/homeframe/**,
+built from [docs/](docs/):
+
+| I want to… | Read |
+| --- | --- |
+| Try it without installing | [docs/DEMO.md](docs/DEMO.md) |
+| Install the server | [docs/INSTALL.md](docs/INSTALL.md) |
+| Choose what to set up | [docs/INSTALL-PATHS.md](docs/INSTALL-PATHS.md) |
+| Add a wall screen, tablet or browser | [docs/ADD-A-SCREEN.md](docs/ADD-A-SCREEN.md) |
+| Add an Android TV | [docs/ADD-A-TV.md](docs/ADD-A-TV.md) |
+| Add an e-ink display | [docs/E-INK.md](docs/E-INK.md) |
+| Use it with Home Assistant (add-on, integration) | [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) |
+| Back up, or move to a new server | [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md) |
+| Upgrade, or go back a version | [docs/UPGRADE.md](docs/UPGRADE.md) |
+| Get help with a dependency (Frigate, MQTT, Music Assistant…) | [docs/help/](docs/help/index.md) |
+
+## Status
+
+Homeframe runs every day on the walls, tablets, phones and TVs of the household
+it was built in, and is now open for everyone. It is at **0.x**: expect rough
+edges outside that setup, and please report them. Features still marked
+**beta** in the admin have not yet run for weeks on real devices. Versions
+follow [semantic versioning](docs/VERSIONING.md); what changed is in
+[CHANGELOG.md](CHANGELOG.md).
+
+## Contributing
+
+Bug reports, device reports, fixes, themes and translations are all welcome:
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run it locally and which
+checks to run. Please read the [code of conduct](CODE_OF_CONDUCT.md), and report
+security problems privately ([SECURITY.md](SECURITY.md)).
+
+## Licence
+
+Open source under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).
+For the projects Homeframe builds on and their licences, see
+[docs/LICENSING.md](docs/LICENSING.md).

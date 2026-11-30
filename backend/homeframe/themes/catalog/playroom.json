@@ -1,0 +1,145 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "playroom",
+  "name": "Playroom",
+  "description": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "fredoka",
+      "display": "fredoka",
+      "display_weight": 600,
+      "display_tracking": -0.01
+    },
+    "density": "spacious",
+    "radius": {
+      "tile": 26
+    },
+    "motion": "snappy",
+    "switches": {
+      "tile_tint": 30,
+      "border_width": 1,
+      "type_scale": 1,
+      "value_text": "dim",
+      "icon_disc": true
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(94.5% 0.025 235)",
+        "card": "oklch(99.5% 0.005 235)",
+        "ink": "oklch(25% 0.06 275)",
+        "dim": "oklch(44% 0.05 275)",
+        "accent": "oklch(70% 0.16 50)",
+        "on_accent": "oklch(25% 0.06 275)",
+        "accent_text": "oklch(50% 0.15 40)",
+        "alert": "oklch(50% 0.18 25)",
+        "ok": "oklch(48% 0.1 160)",
+        "hues": {
+          "light": "oklch(80% 0.15 90)",
+          "cover": "oklch(68% 0.15 300)",
+          "presence": "oklch(76% 0.14 160)",
+          "camera": "oklch(68% 0.17 25)",
+          "climate": "oklch(74% 0.15 55)",
+          "media": "oklch(66% 0.14 250)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(90% 0.03 60)",
+        "card": "oklch(97% 0.012 70)",
+        "ink": "oklch(24% 0.06 275)",
+        "dim": "oklch(42% 0.05 275)",
+        "accent": "oklch(68% 0.16 50)",
+        "on_accent": "oklch(24% 0.06 275)",
+        "accent_text": "oklch(48% 0.15 40)",
+        "alert": "oklch(48% 0.18 25)",
+        "ok": "oklch(46% 0.1 160)",
+        "hues": {
+          "light": "oklch(78% 0.15 85)",
+          "cover": "oklch(66% 0.15 300)",
+          "presence": "oklch(74% 0.14 160)",
+          "camera": "oklch(66% 0.17 25)",
+          "climate": "oklch(72% 0.15 55)",
+          "media": "oklch(64% 0.14 250)"
+        }
+      },
+      "night": {
+        "paper": "oklch(15% 0.04 275)",
+        "card": "oklch(20% 0.045 275)",
+        "ink": "oklch(70% 0.04 275)",
+        "dim": "oklch(60% 0.04 275)",
+        "accent": "oklch(60% 0.09 60)",
+        "on_accent": "oklch(15% 0.04 275)",
+        "accent_text": "oklch(66% 0.08 60)",
+        "alert": "oklch(64% 0.1 25)",
+        "ok": "oklch(64% 0.07 160)",
+        "hues": {
+          "light": "oklch(64% 0.08 75)",
+          "cover": "oklch(62% 0.06 290)",
+          "presence": "oklch(62% 0.06 170)",
+          "camera": "oklch(62% 0.08 30)",
+          "climate": "oklch(63% 0.07 50)",
+          "media": "oklch(62% 0.06 255)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(94.5% 0.025 235)",
+        "card": "oklch(99.5% 0.005 235)",
+        "ink": "oklch(25% 0.06 275)",
+        "dim": "oklch(44% 0.05 275)",
+        "accent": "oklch(70% 0.16 50)",
+        "on_accent": "oklch(25% 0.06 275)",
+        "accent_text": "oklch(50% 0.15 40)",
+        "alert": "oklch(50% 0.18 25)",
+        "ok": "oklch(48% 0.1 160)",
+        "hues": {
+          "light": "oklch(55% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(52% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(55% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        }
+      }
+    }
+  },
+  "variants": {
+    "chrome": "flat",
+    "surface": "solid",
+    "art": "none",
+    "icons": "filled",
+    "icon_weight": "bold",
+    "clock": "analog",
+    "viz": "rings",
+    "sparklines": false,
+    "status": "field",
+    "night_face": "clock",
+    "night_framed": false,
+    "rest_face": "clock",
+    "layout": "hero",
+    "window": "theme"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious",
+      "layout": "hero"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
+    "signature": "A big friendly clock face that a child can read, with the next thing written in words under it (“School run in 33 minutes”); every tile wears its own colour.",
+    "tv": "Clock face on the left at 380 px, four tiles on the right.",
+    "phone": "Clock on top at 180 px with the next thing, tiles below.",
+    "low": "Snappy motion becomes minimal; nothing else changes."
+  }
+}

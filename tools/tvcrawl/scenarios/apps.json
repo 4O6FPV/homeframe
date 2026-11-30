@@ -1,0 +1,122 @@
+{
+ "name": "apps",
+ "description": "Leaving for an app and coming back: OK on the YouTube and Plex tiles opens the app (nothing is started inside it), then Back (as many as the app takes) or Home brings Homeframe back cleanly: the highlight on the tile it left from (Back) or the first app (Home), the screen at rest and looking as it did, no second Home, nothing half drawn. OK only on YouTube and Plex; the apps open on their own home screens, which play nothing. (No look comparison across an app: the office's photo wallpaper moves on while you're away.)",
+ "start": [
+  {
+   "key": "HOME",
+   "wait_ms": 2500
+  }
+ ],
+ "finish": [
+  {
+   "key": "HOME",
+   "wait_ms": 2500
+  }
+ ],
+ "walk": [
+  {
+   "label": "Home at rest",
+   "key": "HOME",
+   "after_ms": 2500,
+   "expect": {
+    "label": "YouTube",
+    "settled": true
+   },
+   "save_as": "yt"
+  },
+  {
+   "label": "OK opens YouTube",
+   "ok": "YouTube",
+   "after_ms": 8000,
+   "expect": {
+    "focus": false,
+    "activity": "youtube"
+   }
+  },
+  {
+   "label": "Back out of YouTube to Home",
+   "gap_ms": 1500,
+   "after_ms": 3000,
+   "expect": {
+    "same_as": "yt",
+    "activity": "HomeActivity",
+    "settled": true
+   },
+   "back_out": 8,
+   "ok_exit": [
+    "Yes, Exit"
+   ]
+  },
+  {
+   "label": "Right to Plex",
+   "key": "RIGHT",
+   "after_ms": 1500,
+   "expect": {
+    "label": "Plex",
+    "settled": true
+   },
+   "save_as": "plex"
+  },
+  {
+   "label": "OK opens Plex",
+   "ok": "Plex",
+   "after_ms": 9000,
+   "expect": {
+    "focus": false,
+    "activity": "plex"
+   }
+  },
+  {
+   "label": "Home from Plex: the first app",
+   "key": "HOME",
+   "after_ms": 3000,
+   "expect": {
+    "same_as": "yt",
+    "activity": "HomeActivity",
+    "settled": true
+   }
+  },
+  {
+   "label": "Right to Plex again",
+   "key": "RIGHT",
+   "after_ms": 1500,
+   "expect": {
+    "same_as": "plex"
+   }
+  },
+  {
+   "label": "OK opens Plex again (warm)",
+   "ok": "Plex",
+   "after_ms": 6000,
+   "expect": {
+    "focus": false,
+    "activity": "plex"
+   }
+  },
+  {
+   "label": "Back out of Plex to Home",
+   "gap_ms": 1500,
+   "after_ms": 3000,
+   "expect": {
+    "same_as": "plex",
+    "activity": "HomeActivity",
+    "settled": true
+   },
+   "back_out": 8,
+   "ok_exit": [
+    "Yes, Exit"
+   ]
+  },
+  {
+   "label": "Back spam stays Home",
+   "key": "BACK",
+   "repeat": 4,
+   "gap_ms": 150,
+   "after_ms": 1500,
+   "expect": {
+    "same_as": "plex",
+    "activity": "HomeActivity"
+   }
+  }
+ ]
+}

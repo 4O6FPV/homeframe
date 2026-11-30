@@ -1,0 +1,13 @@
+[Unit]
+Description=Check for OS updates, and install them from the time the admin chose
+
+[Timer]
+OnBootSec=15min
+# Every 15 minutes, so the chosen minute counts (hadash-helper os-update opens a
+# two-hour window from it); the delay keeps many screens off the mirror at once.
+OnCalendar=*:0/15
+RandomizedDelaySec=3min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

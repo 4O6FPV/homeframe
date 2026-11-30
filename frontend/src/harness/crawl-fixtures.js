@@ -1,0 +1,270 @@
+/**
+ * The fixture house the UI crawl gate runs every board on (tools/uiqa/crawl).
+ *
+ * A made-up home — no real names, entities or pictures — shaped like the boards
+ * the product serves: a kitchen wall, a bedroom wall, a low-tier desk, a bedside
+ * tablet, a living-room tablet and a phone at home and away. Every list is long
+ * enough to scroll and every name long enough to wrap, so fit is tested, and the
+ * pictures are drawn here (no network): the gate must not depend on a house.
+ */
+
+const CAMERAS = [
+  { camera: 'front', label: 'Front door' },
+  { camera: 'yard', label: 'Back yard' },
+  { camera: 'garden', label: 'Garden' },
+  { camera: 'hall', label: 'Hallway' },
+];
+
+const ROOMS = [
+  {
+    label: 'Living room', lights: ['light.living_main', 'light.living_lamp'], covers: ['cover.living_left', 'cover.living_right', 'cover.living_big'],
+    media: [{ entity: 'media_player.living_tv', label: 'TV', tv_room: 'living_room' }, { entity: 'media_player.living', label: 'Speaker' }],
+    scenes: [{ entity: 'scene.living_relax', label: 'Relax' }, { entity: 'scene.living_bright', label: 'Bright' }],
+    sensors: ['sensor.living_temperature'],
+  },
+  {
+    label: 'Kitchen', lights: ['light.kitchen_main', 'light.kitchen_counter', 'light.kitchen_cabinets_with_a_long_name'],
+    media: [{ entity: 'media_player.kitchen', label: 'Speaker' }],
+    scenes: [{ entity: 'scene.kitchen_cook', label: 'Cooking' }, { entity: 'scene.kitchen_dim', label: 'Dimmed' }],
+  },
+  {
+    label: 'Bedroom', lights: ['light.bed_left', 'light.bed_right', 'light.bed_fan_light'], fans: ['fan.bedroom'],
+    media: [{ entity: 'media_player.bedroom', label: 'Speaker' }],
+    scenes: [{ entity: 'scene.bed_read', label: 'Read' }, { entity: 'scene.bed_night', label: 'Nightlight' }],
+  },
+  {
+    label: 'Office', lights: ['light.office_desk', 'light.office_ceiling'],
+    media: [{ entity: 'media_player.office', label: 'Speaker' }],
+  },
+];
+
+const SPEAKERS = { entities: ['media_player.kitchen', 'media_player.living', 'media_player.bedroom', 'media_player.office'] };
+
+const COMMON = {
+  calendars: ['calendar.family'],
+  cameras: CAMERAS,
+  climate: { entities: ['climate.main', 'climate.window_ac'] },
+  locks: { entities: ['lock.front_door', 'binary_sensor.back_gate'] },
+  people: { entities: ['person.alex', 'person.sam'] },
+  rooms: ROOMS,
+  speakers: SPEAKERS,
+  weather: { entity: 'weather.home' },
+  todo: { entity: 'todo.shopping' },
+  // Night by the house's sleep state only (the night variant sets it), never by
+  // the clock: from = until is no hours at all. By the clock (23:00-06:00 UTC
+  // when unsaid) the "day" crawl ran at night for a third of every day.
+  night: { entity: 'input_select.sleep_state', states: ['asleep'], from: '00:00', until: '00:00' },
+};
+
+const WALL_TILES = [
+  { kind: 'light', label: 'Kitchen lights', entity: 'light.kitchen_main', entities: ['light.kitchen_main', 'light.kitchen_counter'] },
+  { kind: 'cover', label: 'Blinds', entity: 'cover.living_left', entities: ['cover.living_left', 'cover.living_right'] },
+  { kind: 'camera', label: 'Front door', camera: 'front' },
+  { kind: 'timer', label: 'Timer', entity: 'timer.kitchen' },
+  { kind: 'media', label: 'Kitchen speaker', entity: 'media_player.kitchen' },
+];
+
+/** Boards by name: the config, the device it is served to, its tier. */
+export const BOARDS = {
+  kitchen: { config: { ...COMMON, glance: 'full', tiles: WALL_TILES }, tier: 'high' },
+  bedroom: {
+    config: {
+      ...COMMON, glance: 'full', menu_hide: ['recipes', 'meals'],
+      tiles: [
+        { kind: 'light', label: 'Bedroom lights', entity: 'light.bed_left', entities: ['light.bed_left', 'light.bed_right'] },
+        { kind: 'climate', label: 'Heat', entity: 'climate.main', entities: ['climate.main', 'sensor.living_temperature'] },
+        { kind: 'fan', label: 'Ceiling fan', entity: 'fan.bedroom' },
+        { kind: 'media', label: 'Bedroom speaker', entity: 'media_player.bedroom' },
+      ],
+    },
+    tier: 'high',
+  },
+  desk: { config: { ...COMMON, job: 'office', menu_hide: ['recipes', 'meals', 'shopping', 'chores'], tiles: WALL_TILES.slice(0, 4) }, tier: 'low' },
+  bedside: {
+    config: { ...COMMON, face: 'bedside', job: 'bedside', glance: 'full', rest: 'photo', menu_hide: ['recipes', 'meals', 'shopping', 'chores'], tiles: WALL_TILES.slice(0, 4) },
+    tier: 'standard',
+  },
+  livingtab: { config: { ...COMMON, glance: 'full', tiles: WALL_TILES }, tier: 'standard' },
+  phone: { config: { ...COMMON, phone: { context: 'home', cameras: ['front', 'yard'] } }, tier: 'standard', held: 'phone' },
+  'phone-away': { config: { ...COMMON, menu_hide: ['recipes', 'meals', 'chores'], phone: { context: 'away', cameras: ['front'] } }, tier: 'standard', held: 'phone' },
+};
+
+const on = (attributes = {}) => ({ state: 'on', attributes });
+const off = (attributes = {}) => ({ state: 'off', attributes });
+
+/** The house's states: something on, something off, something unavailable. */
+export function houseStates() {
+  const states = {
+    'light.living_main': on({ friendly_name: 'Living room main', brightness: 160, supported_color_modes: ['brightness'] }),
+    'light.living_lamp': off({ friendly_name: 'Living room lamp', supported_color_modes: ['brightness'] }),
+    'light.kitchen_main': on({ friendly_name: 'Kitchen main', brightness: 200, supported_color_modes: ['brightness'] }),
+    'light.kitchen_counter': off({ friendly_name: 'Kitchen counter', supported_color_modes: ['brightness'] }),
+    'light.kitchen_cabinets_with_a_long_name': off({ friendly_name: 'Kitchen cabinets above the window on the left', supported_color_modes: ['brightness'] }),
+    'light.bed_left': off({ friendly_name: 'Bedside left', supported_color_modes: ['brightness'] }),
+    'light.bed_right': on({ friendly_name: 'Bedside right', brightness: 40, supported_color_modes: ['brightness'] }),
+    'light.bed_fan_light': { state: 'unavailable', attributes: { friendly_name: 'Fan light' } },
+    'light.office_desk': off({ friendly_name: 'Desk', supported_color_modes: ['brightness'] }),
+    'light.office_ceiling': off({ friendly_name: 'Ceiling', supported_color_modes: ['onoff'] }),
+    'cover.living_left': { state: 'open', attributes: { friendly_name: 'Left window', current_position: 100 } },
+    'cover.living_right': { state: 'closed', attributes: { friendly_name: 'Right window', current_position: 0 } },
+    'cover.living_big': { state: 'open', attributes: { friendly_name: 'Big window', current_position: 40 } },
+    'fan.bedroom': off({ friendly_name: 'Ceiling fan', percentage: 0, percentage_step: 16.666 }),
+    'media_player.living_tv': { state: 'off', attributes: { friendly_name: 'Living room TV' } },
+    'media_player.living': { state: 'idle', attributes: { friendly_name: 'Living room', volume_level: 0.3 } },
+    'media_player.kitchen': { state: 'idle', attributes: { friendly_name: 'Kitchen', volume_level: 0.2 } },
+    'media_player.bedroom': { state: 'idle', attributes: { friendly_name: 'Bedroom', volume_level: 0.2 } },
+    'media_player.office': { state: 'idle', attributes: { friendly_name: 'Office', volume_level: 0.2 } },
+    'climate.main': { state: 'heat', attributes: { friendly_name: 'Main floor', temperature: 68, current_temperature: 69, hvac_modes: ['off', 'heat', 'cool'] } },
+    'climate.window_ac': { state: 'off', attributes: { friendly_name: 'Window AC', current_temperature: 64, hvac_modes: ['off', 'cool'] } },
+    'sensor.living_temperature': { state: '69', attributes: { friendly_name: 'Living temperature', unit_of_measurement: '°F' } },
+    'lock.front_door': { state: 'locked', attributes: { friendly_name: 'Front door' } },
+    'binary_sensor.back_gate': off({ friendly_name: 'Back gate', device_class: 'door' }),
+    'person.alex': { state: 'home', attributes: { friendly_name: 'Alex' } },
+    'person.sam': { state: 'not_home', attributes: { friendly_name: 'Sam' } },
+    'timer.kitchen': { state: 'idle', attributes: { friendly_name: 'Kitchen timer', duration: '0:05:00' } },
+    'weather.home': { state: 'partlycloudy', attributes: { friendly_name: 'Home', temperature: 54 } },
+    'calendar.family': off({ friendly_name: 'Family' }),
+    'todo.shopping': { state: '3', attributes: { friendly_name: 'Shopping list' } },
+    'input_select.sleep_state': { state: 'awake', attributes: { options: ['awake', 'asleep'] } },
+  };
+  for (const [id, st] of Object.entries(states)) st.entity_id = id;
+  return states;
+}
+
+/** A drawn picture over a slow link (tools/uiqa/crawl/gate.py serve): late, so
+ *  one put on the glass before it loaded pops in where the crawl sees it. */
+export const slowPicture = (name, ms = 300) => `/__slow/${ms}/__still/${name}.svg`;
+
+const RECIPES = Array.from({ length: 14 }, (_, i) => ({
+  slug: `r${i}`, name: ['Roast vegetables', 'Lentil soup with a very long name that wraps', 'Tomato pasta', 'Fish tacos'][i % 4], servings: 4,
+  // Every other one has its photograph (Mealie's own, in the house).
+  ...(i % 2 ? {} : { image: slowPicture(['front', 'yard', 'garden', 'hall'][i % 4]) }),
+}));
+
+/** The server's answers, by API method; anything else answers empty. */
+export function apiFor(extra = {}) {
+  const answers = {
+    musicStatus: async () => ({ available: true }),
+    // Named as Home Assistant names them, so the face pairs each with its entity.
+    musicPlayers: async () => ({ players: [['kitchen', 'Kitchen'], ['living', 'Living room'], ['bedroom', 'Bedroom'], ['office', 'Office']]
+      .map(([id, name]) => ({ id: `ma-${id}`, name, available: true, playing: false })) }),
+    musicLibrary: async () => ({ shelves: {
+      recent: Array.from({ length: 8 }, (_, i) => ({ uri: `t://${i}`, name: `Track ${i + 1}`, kind: 'tracks', artist: 'An artist' })),
+      playlists: Array.from({ length: 10 }, (_, i) => ({ uri: `p://${i}`, name: `Playlist ${i + 1}`, kind: 'playlists' })),
+    } }),
+    musicSearch: async () => ({ results: {} }),
+    recipeSearch: async () => ({ items: RECIPES }),
+    recipe: async (slug) => ({ ...RECIPES.find((r) => r.slug === slug), ingredients: ['2 onions', '1 tin tomatoes', 'salt'],
+    // As the server sends them (mealie/client.py): strings drew empty steps.
+    steps: [{ title: '', text: 'Chop.' }, { title: 'Cook', text: 'Cook for 20 minutes.' }, { title: '', text: 'Serve.' }] }),
+    mealWeek: async () => ({ start: '2026-01-12', end: '2026-01-18', days: [] }),
+    getTodoItems: async () => [{ summary: 'Milk', status: 'needs_action', uid: '1' }, { summary: 'Eggs', status: 'needs_action', uid: '2' }],
+    getCalendarEvents: async () => [],
+    // The api's own shape (runtime/api.js getForecast): the list, not the reply.
+    getForecast: async () => [],
+    mediaStatus: async () => ({ available: false }),
+    // Music mode's endpoints, when the harness runs a stand-in session (?mm=).
+    ...extra,
+  };
+  return new Proxy(answers, {
+    get(target, name) {
+      if (name in target) return target[name];
+      if (name === 'then') return undefined;
+      return async () => ({});
+    },
+  });
+}
+
+/** Frigate's half: a snapshot URL per camera. The gate serves a drawn still
+ *  for each at /__still/<camera>.svg (tools/uiqa/crawl/gate.py). */
+export function frigateFor() {
+  return {
+    cameras: CAMERAS.map((c) => c.camera),
+    snapshotUrl: (camera) => `/__still/${camera}.svg`,
+  };
+}
+
+export const CAMERA_NAMES = CAMERAS.map((c) => c.camera);
+
+/* --- the edge house (?data=edge): the data a real home throws at a board ----
+ * Long and unbroken names, emoji, CJK and right-to-left text, states Home
+ * Assistant reports when a device is gone (unknown, unavailable, None), a room
+ * of thirty lights, seven people, a scene with no label, pictures that do not
+ * load, forty things on the list, a full calendar, a song title in three
+ * scripts. Every check the gate makes (FIT, TCH, TXT raw words) holds on it. */
+const LONG = 'Kitchen cabinets above the window on the left side by the pantry door';
+const UNBROKEN = 'Supercalifragilisticexpialidociouslightstrip';
+// Right-to-left names carry the digits and brackets that reorder when a name
+// is not isolated from the sentence around it (audit.js bidi): "שירה (אורחת)",
+// "غرفة المعيشة 2".
+const EDGE_NAMES = ['🐶 Rex', '王小明', 'سارة', 'Zoë-Åsa Ñúñez-Øberg the Third', '👩‍👩‍👧 Family', UNBROKEN, 'שירה (אורחת)'];
+
+export function edgeBoard(board) {
+  const rooms = board.config.rooms.map((room, i) => (i === 1
+    ? { ...room, label: `${room.label} and the long breakfast nook 🍳`, lights: [...room.lights, ...EDGE_LIGHTS],
+      scenes: [...(room.scenes ?? []), { entity: 'scene.edge_unlabelled' }, { entity: 'scene.edge_long', label: `Dinner party ${UNBROKEN}` }] }
+    : room));
+  rooms.push({ label: 'Empty room', lights: [] });
+  rooms.push({ label: '書斎 · مكتب', lights: ['light.edge_rtl'] });
+  rooms.push({ label: 'غرفة المعيشة 2', lights: ['light.edge_he', 'light.edge_rtl'] });
+  return {
+    ...board,
+    config: {
+      ...board.config,
+      rooms,
+      people: { entities: [...board.config.people.entities, ...EDGE_PEOPLE] },
+      tiles: board.config.tiles?.map((t, i) => (i === 0 ? { ...t, label: `${t.label} ${UNBROKEN}` } : t)),
+      lines: [{ entity: 'sensor.edge_none', label: 'Dryer' }, { entity: 'sensor.edge_iso', label: 'Next pickup' }],
+    },
+  };
+}
+
+const EDGE_LIGHTS = Array.from({ length: 30 }, (_, i) => `light.edge_${i}`);
+const EDGE_PEOPLE = EDGE_NAMES.map((_, i) => `person.edge_${i}`);
+
+export function edgeStates(states) {
+  const out = { ...states };
+  const put = (id, st) => { out[id] = { entity_id: id, ...st }; };
+  EDGE_LIGHTS.forEach((id, i) => put(id, i % 7 === 3 ? { state: 'unknown', attributes: { friendly_name: `${EDGE_NAMES[i % EDGE_NAMES.length]} lamp ${i}` } }
+    : i % 7 === 5 ? { state: 'unavailable', attributes: {} }
+      : { state: i % 2 ? 'on' : 'off', attributes: { friendly_name: i === 0 ? LONG : `${EDGE_NAMES[i % EDGE_NAMES.length]} ${i}`, brightness: 120, supported_color_modes: ['brightness'] } }));
+  put('light.edge_rtl', { state: 'on', attributes: { friendly_name: 'مصباح القراءة الطويل جداً بجانب النافذة', brightness: 200, supported_color_modes: ['brightness'] } });
+  put('light.edge_he', { state: 'on', attributes: { friendly_name: 'מנורת קריאה 3 (ליד החלון)', brightness: 90, supported_color_modes: ['brightness'] } });
+  // A song in two right-to-left scripts, playing in the office.
+  put('media_player.office', { state: 'playing', attributes: { friendly_name: 'מטבח 2', volume_level: 0.3,
+    media_title: 'شمس 2 (نسخة حية)', media_artist: 'להקת הים', media_album_name: 'ألبوم 1999', media_duration: 240, media_position: 30,
+    media_position_updated_at: new Date().toISOString() } });
+  EDGE_PEOPLE.forEach((id, i) => put(id, { state: ['home', 'not_home', 'Work', 'unknown', 'home', 'not_home', 'home'][i],
+    attributes: { friendly_name: EDGE_NAMES[i], ...(i === 1 ? { entity_picture: '/__broken/avatar.jpg' } : {}) } }));
+  put('scene.edge_unlabelled', { state: '2026-11-28T10:00:00+00:00', attributes: { friendly_name: 'Movie night' } });
+  put('scene.edge_long', { state: 'scening', attributes: { friendly_name: `Dinner party ${UNBROKEN}` } });
+  put('sensor.edge_none', { state: 'None', attributes: { friendly_name: 'Dryer status' } });
+  put('sensor.edge_iso', { state: '2026-11-29T06:00:00+00:00', attributes: { friendly_name: 'Trash pickup', device_class: 'timestamp' } });
+  out['climate.window_ac'] = { entity_id: 'climate.window_ac', state: 'unavailable', attributes: { friendly_name: 'Window AC' } };
+  out['lock.front_door'] = { entity_id: 'lock.front_door', state: 'unknown', attributes: { friendly_name: 'Front door' } };
+  out['sensor.living_temperature'] = { entity_id: 'sensor.living_temperature', state: '-0.0', attributes: { friendly_name: 'Living temperature', unit_of_measurement: '°F' } };
+  out['todo.shopping'] = { entity_id: 'todo.shopping', state: '40', attributes: { friendly_name: 'Shopping list' } };
+  return out;
+}
+
+export function edgeApi(api) {
+  const events = Array.from({ length: 30 }, (_, i) => {
+    const start = new Date(Date.now() + (i + 1) * 3 * 3600_000);
+    const summary = i === 1 ? 'יום הולדת לשירה (18:00)' : i === 2 ? 'عشاء مع سارة 7' : i % 3 ? `${EDGE_NAMES[i % EDGE_NAMES.length]}: ${LONG}` : UNBROKEN;
+    return { summary, start: start.toISOString(),
+      end: new Date(start.getTime() + 3600_000).toISOString(), entity_id: 'calendar.family' };
+  });
+  return new Proxy({
+    getTodoItems: async () => Array.from({ length: 40 }, (_, i) => ({ summary: i % 5 ? `${EDGE_NAMES[i % EDGE_NAMES.length]} ${i}` : `${LONG} ${i}`, status: 'needs_action', uid: `e${i}` })),
+    getCalendarEvents: async () => events,
+    // Recipes with right-to-left names, a number and brackets beside them.
+    recipeSearch: async () => ({ items: [{ slug: 'rtl1', name: 'شوربة عدس 2 (حارة)', servings: 4 }, { slug: 'rtl2', name: 'שקשוקה (מהירה) 15', servings: 2 },
+      ...Array.from({ length: 6 }, (_, i) => ({ slug: `e${i}`, name: `${EDGE_NAMES[i % EDGE_NAMES.length]} stew ${i}`, servings: 4 }))] }),
+    recipe: async (slug) => ({ slug, name: slug === 'rtl2' ? 'שקשוקה (מהירה) 15' : 'شوربة عدس 2 (حارة)', servings: 4,
+      ingredients: ['2 בצלים', '1 علبة طماطم', 'salt'], steps: [{ title: 'לבשל', text: 'לבשל 20 דקות.' }, { title: '', text: 'Serve.' }] }),
+    musicLibrary: async () => ({ shelves: {
+      recent: Array.from({ length: 8 }, (_, i) => ({ uri: `t://${i}`, name: i % 2 ? `${UNBROKEN} (Remastered 2026) 🎵` : '夜に駆ける — Yoru ni Kakeru', kind: 'tracks', artist: i % 2 ? 'محمد عبده' : EDGE_NAMES[i % EDGE_NAMES.length], image: '/__broken/art.jpg' })),
+      playlists: Array.from({ length: 10 }, (_, i) => ({ uri: `p://${i}`, name: `${EDGE_NAMES[i % EDGE_NAMES.length]} mix ${i}`, kind: 'playlists' })),
+    } }),
+  }, { get: (target, name) => (name in target ? target[name] : api[name]) });
+}

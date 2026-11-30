@@ -1,0 +1,106 @@
+/* The entity picker (EntityPicker.tsx): a kit control — a field whose control
+   opens a searchable list. Used across the admin; tokens only. */
+
+.hda-picker { position: relative; min-width: 0; }
+.hda-picker__trigger {
+  --_bd: var(--color-rule);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  min-height: var(--control-h);
+  padding: var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--_bd);
+  border-radius: var(--radius-chip);
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+  font: 400 var(--text-sm) / 1.25 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.hda-pane .hda-picker__trigger { min-height: 34px; }
+.hda-picker__trigger:hover { --_bd: color-mix(in srgb, var(--color-ink) 22%, transparent); }
+.hda-picker__trigger:focus-visible, .hda-picker__trigger.is-open { outline: none; --_bd: var(--color-focus); box-shadow: var(--ring); background: var(--color-paper-2); }
+.hda-picker__trigger.is-missing { --_bd: var(--color-alert); }
+.hda-picker__selected { display: grid; min-width: 0; flex: 1 1 auto; }
+.hda-picker__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hda-picker__id { font-family: var(--font-mono); font-size: var(--text-cap); color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hda-picker__selected--missing .hda-picker__name { color: var(--color-alert); }
+/* The second ink whole: at 80 % it was under 4.5:1 on the field (WCAG 1.4.3). */
+.hda-picker__placeholder { flex: 1 1 auto; color: var(--color-ink-2); }
+.hda-picker__caret { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--color-ink-2); }
+.hda-picker__panel {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  top: calc(100% + var(--space-2xs));
+  left: 0;
+  right: 0;
+  min-width: min(22rem, 80vw);
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background: var(--color-paper-2);
+  animation: hda-dialog-in var(--dur-short) var(--ease-out);
+}
+.hda-picker__filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9rem); gap: var(--space-2xs); }
+.hda-picker .hda-picker__filters .hda-select { min-height: 34px; font-size: var(--text-sm); }
+.hda-picker__meta { margin: 0; padding: 0 var(--space-2xs); font-size: var(--text-cap); color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
+.hda-picker__list { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow: auto; display: grid; gap: 1px; }
+.hda-picker__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  min-height: 38px;
+  padding: var(--space-2xs) var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--color-ink);
+  font: 400 var(--text-sm) / 1.25 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.hda-picker__option:hover { background: var(--color-paper-3); }
+.hda-picker__option:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-picker__option.is-selected { background: var(--color-accent-soft); }
+.hda-picker__option.is-selected .hda-picker__name { color: var(--color-accent-text); }
+.hda-picker__option--clear { color: var(--color-ink-2); }
+.hda-picker__who { display: grid; min-width: 0; flex: 1 1 auto; }
+.hda-picker__domain.hda-chip { min-height: 20px; font-size: var(--text-cap); font-family: var(--font-mono); font-weight: 500; padding: 0 var(--space-xs); }
+.hda-picker__where { flex: none; font-size: var(--text-cap); color: var(--color-ink-2); max-width: 8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A group's members, under it and indented a step per level; the count beside
+   the row opens them. */
+.hda-picker__row { display: flex; align-items: stretch; gap: 1px; }
+.hda-picker__row > .hda-picker__option { flex: 1 1 auto; min-width: 0; }
+.hda-picker__option:disabled { cursor: default; opacity: 0.6; }
+.hda-picker__option:disabled:hover { background: transparent; }
+.hda-picker__expand {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3xs, 2px);
+  padding: 0 var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--color-ink-2);
+  font: 500 var(--text-cap) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.hda-picker__expand:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.hda-picker__expand:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-picker__expand svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-short) var(--ease-out); }
+.hda-picker__expand[aria-expanded="true"] svg { transform: rotate(90deg); }
+.hda-picker__members { list-style: none; margin: 0; padding: 0 0 0 var(--space-sm); border-left: 1px solid var(--color-rule); margin-left: var(--space-xs); display: grid; gap: 1px; }
+.hda-picker__empty { padding: var(--space-sm) var(--space-xs); color: var(--color-ink-2); font-size: var(--text-sm); }
+
+
+/* A finger's target on a phone-width window or a touch screen (primitives.css). */
+@media (pointer: coarse), (max-width: 767px) {
+  .hda-picker__trigger, .hda-pane .hda-picker__trigger, .hda-picker__option,
+  .hda-picker .hda-picker__filters .hda-select { min-height: 44px; }
+}

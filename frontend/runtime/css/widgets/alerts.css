@@ -1,0 +1,122 @@
+/* --- the alerts card ------------------------------------------------------
+ *
+ * The board's copy of what the resting screen shows three of. Styled as a card
+ * rather than as a strip because it is somewhere you stand and read, and unlike
+ * the ambient block it keeps its outline when it is empty — a cell somebody
+ * deliberately placed that vanished would read as broken, not as good news.
+ */
+.hd-alerts {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) / 2);
+  padding: var(--hd-tile-pad);
+  background: var(--hd-surface);
+  border: 1px solid color-mix(in srgb, var(--hd-text) 8%, transparent);
+  border-radius: var(--hd-radius);
+  overflow: hidden;
+}
+.hd-alerts__title {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--hd-text-dim);
+}
+.hd-alerts__title[hidden] { display: none; }
+.hd-alerts__list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--hd-scale));
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.hd-alerts__item {
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(12px * var(--hd-scale));
+  border-radius: var(--hd-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--hd-alert) 32%, transparent);
+  background: color-mix(in srgb, var(--hd-alert) 12%, transparent);
+  color: color-mix(in srgb, var(--hd-alert) 72%, var(--hd-text));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  flex: none;
+}
+/* A row that only states a fact: the fleet's own health (D12). Every other
+   row is a button into the entity behind it, and there is nothing behind a
+   dark panel to open — see `alertRow`. Not greyed and not `disabled`: it is
+   the most urgent line on the card, and it keeps every one of the block's
+   colours. Only the pointer goes. */
+.hd-alerts__item--report { cursor: default; }
+.hd-alerts__icon { display: grid; place-items: center; flex: none; }
+/* The alert's own words are the point; the age qualifies them. So the text is
+   what gets truncated last and the age never wraps onto a line of its own. */
+.hd-alerts__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.hd-alerts__age {
+  margin-left: auto;
+  font-size: 0.82em;
+  opacity: 0.75;
+  white-space: nowrap;
+  flex: none;
+}
+/* Severity is a weight, not a badge: every alert speaks the alert token, and
+   critical says it with a full border rather than a second colour family. */
+.hd-alerts__item.is-critical {
+  border-color: var(--hd-alert);
+  background: color-mix(in srgb, var(--hd-alert) 16%, transparent);
+  color: color-mix(in srgb, var(--hd-alert) 72%, var(--hd-text));
+}
+.hd-alerts__item.is-info {
+  border-color: var(--hd-border);
+  background: transparent;
+  color: var(--hd-text-dim);
+}
+.hd-alerts__item:active { background: color-mix(in srgb, var(--hd-alert) 22%, transparent); }
+@media (hover: hover) {
+  .hd-alerts__item:hover { background: color-mix(in srgb, var(--hd-alert) 18%, transparent); }
+  .hd-alerts__item.is-info:hover { background: color-mix(in srgb, var(--hd-text) 5%, transparent); }
+}
+.hd-alerts__item:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-alerts__item:disabled,
+.hd-alerts__item[aria-busy='true'] { opacity: 0.6; cursor: progress; }
+/* Said only once the server has spoken, and at the foot of the card — where a
+   press card's state line sits — rather than centred in the void: "All clear"
+   is the card's value, not a watermark (the Hallmark pass's empty rule). */
+.hd-alerts__quiet {
+  margin: auto 0 0;
+  color: var(--hd-text-dim);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.hd-alerts__quiet[hidden] { display: none; }
+
+.hd-ambient__face {
+  position: relative;
+  width: max(calc(34px * var(--hd-scale)), 2.4vw);
+  height: max(calc(34px * var(--hd-scale)), 2.4vw);
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--scr-face);
+}
+.hd-ambient__face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hd-ambient__face i {
+  font-style: normal;
+  font-size: calc(15px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0.9;
+}
+

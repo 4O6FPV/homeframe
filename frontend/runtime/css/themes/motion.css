@@ -1,0 +1,42 @@
+/* --- motion personality (ADMIN-UX-PLAN §16.4, lead decision 8) -------------
+ *
+ * The durations and curves are tokens (core/world.js writes them: calm 220 ms,
+ * snappy 140 ms, minimal 180 ms fades). This file is only what a token cannot
+ * say: snappy presses with a slight overshoot on release, minimal never moves
+ * anything, it only fades. Reduced motion (root.css) and the low tier
+ * (tokens/tiers.css) still win: both remove motion whatever the theme.
+ * Written once; a theme picks one by `data-th-motion`. */
+
+/* snappy: the release springs back past rest and settles (--th-ease-press). */
+:root[data-th-motion='snappy'] .hd-tile,
+:root[data-th-motion='snappy'] .hd-win__tile,
+:root[data-th-motion='snappy'] .hd-tabs__tab {
+  transition-timing-function: var(--th-ease-press, var(--hd-ease));
+}
+:root[data-th-motion='snappy'] .hd-tile:active,
+:root[data-th-motion='snappy'] .hd-tile.is-pressed,
+:root[data-th-motion='snappy'] .hd-win__tile:active { transform: scale(0.96); }
+
+/* minimal: fades only. No press sinks, no slides; colours and opacity still
+   change, over the minimal durations. */
+:root[data-th-motion='minimal'] .hd-tile,
+:root[data-th-motion='minimal'] .hd-win__tile,
+:root[data-th-motion='minimal'] .hd-tabs__tab {
+  transition-property: background-color, border-color, color, opacity;
+}
+:root[data-th-motion='minimal'] .hd-tile:active,
+:root[data-th-motion='minimal'] .hd-tile.is-pressed,
+:root[data-th-motion='minimal'] .hd-tabs__tab:active,
+:root[data-th-motion='minimal'] .hd-btn:active,
+:root[data-th-motion='minimal'] .hd-iconbtn:active,
+:root[data-th-motion='minimal'] .hd-transport__btn:active,
+:root[data-th-motion='minimal'] .hd-dock__play:active,
+:root[data-th-motion='minimal'] .hd-detail__back:active,
+:root[data-th-motion='minimal'] .hd-member__name:active,
+:root[data-th-motion='minimal'] .hd-win__tile:active { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-th-motion='snappy'] .hd-tile:active,
+  :root[data-th-motion='snappy'] .hd-tile.is-pressed,
+  :root[data-th-motion='snappy'] .hd-win__tile:active { transform: none; }
+}

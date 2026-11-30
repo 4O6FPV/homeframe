@@ -1,0 +1,36 @@
+/* --- the parts: tokens ---------------------------------------------------
+
+   The only rule in this group that is not scoped to a [data-part] attribute,
+   and it declares custom properties and nothing else — so it cannot move a
+   pixel of anything that exists today. src/parts/parts.css.test.js holds that
+   door.
+
+   Declared on `.hd-root, .hd-canvas` rather than `:root`. Two reasons, both
+   load-bearing: a scale-derived token on `:root` alone cannot be re-scoped
+   per surface, and `.hd-canvas` is the same element the admin's builder
+   canvas carries (`className={'hd-canvas hda-canvas…'}`, Canvas.tsx:844), so
+   the builder preview gets these through the sheet it already loads and D7
+   is satisfied with no admin edit at all. `.hda-canvas` must NOT appear here:
+   it is admin markup, it is not in SHARED_ON_PURPOSE, and naming it in the
+   runtime sheet fails admin/styles.collision.test.js. */
+
+.hd-root,
+.hd-canvas {
+  /* `max()`, never `clamp()`. The server writes --hd-touch-min in absolute
+     pixels on documentElement (52 on the walls, 74 on the desk; index.js:117)
+     and a clamp's LOWER bound loses to its upper one — which is exactly how
+     half the controls in the house ended up under the panel's own minimum.
+     A floor is a floor. */
+  --hd-control-sm: max(var(--hd-touch-min), calc(40px * var(--hd-scale)));
+  --hd-control-md: max(var(--hd-touch-min), calc(46px * var(--hd-scale)));  /* the media play/pause box */
+  --hd-control-lg: max(var(--hd-touch-min), calc(78px * var(--hd-scale)));  /* the thermostat's wide box */
+  --hd-control: var(--hd-control-md);
+
+  /* The median of the three transport families at scale 1 (54.5 / 52 / 59),
+     so no surface moves more than 7% when it adopts the part. The wide box
+     takes 0.38 below — the thermostat's proven rule, preserved exactly. */
+  --hd-glyph-ratio: 0.52;
+
+  --hd-dial-rim: 6;
+  --hd-dial-sweep: 270;
+}

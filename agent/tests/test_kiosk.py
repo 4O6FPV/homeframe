@@ -1,0 +1,1009 @@
+"""FR-P-5: the watchdog.
+
+The distinction under test is the one that makes watchdogs either useful or a
+boot-loop generator: a *crashed* browser belongs to systemd, a *hung* one
+belongs here.
+"""
+
+from __future__ import annotations
+
+import json
+import types
+
+import pytest
+
+from hadash_agent.kiosk import KioskController
+from tests.conftest import FakeRunner
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def controller(*, targets=None, fail=False, runner=None, clock=None, **kwargs):
+    clock = clock or Clock()
+    runner = runner or FakeRunner()
+
+    def opener(_url, _timeout, method='GET'):
+        if fail:
+            raise OSError("connection refused")
+        return json.dumps(targets if targets is not None else []).encode()
+
+    return (
+        KioskController(runner=runner, opener=opener, clock=clock, **kwargs),
+        runner,
+        clock,
+    )
+
+
+PAGE = {"type": "page", "id": "1", "url": "https://panel.lan/dashboards/kitchen"}
+# What a real /json/list target carries; without the debugger URL the paint
+# probe honestly reports "cannot probe" rather than a verdict.
+PROBE_PAGE = {
+    **PAGE,
+    "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/1",
+}
+
+
+def test_the_kiosk_is_restarted_as_a_user_unit() -> None:
+    """Their kiosk runs as a --user unit under the desktop session, which is
+    where a browser belongs — it needs the session's display and dbus. A system
+    unit would have no session to restart it into."""
+    kiosk, runner, clock = controller(fail=True)
+    kiosk.check()
+    clock.now = 200.0
+    kiosk.check()
+    assert runner.calls == [["systemctl", "--user", "restart", "kiosk.service"]]
+
+
+def test_a_system_unit_is_restarted_without_the_user_flag() -> None:
+    from hadash_agent.kiosk import KioskController
+
+    runner = FakeRunner()
+    kiosk = KioskController(
+        runner=runner, opener=lambda *_a, **_k: (_ for _ in ()).throw(OSError("down")),
+        clock=Clock(), service="hadash-kiosk.service", user_service=False,
+    )
+    kiosk.check()
+    kiosk._clock.now = 200.0
+    kiosk.check()
+    assert runner.calls == [["systemctl", "restart", "hadash-kiosk.service"]]
+
+
+def test_a_responsive_browser_is_alive() -> None:
+    kiosk, runner, _clock = controller(targets=[PAGE])
+    assert kiosk.check() == "alive"
+    assert runner.calls == []
+
+
+def test_one_missed_probe_is_not_a_hang() -> None:
+    """A page load can block DevTools briefly; restarting on that would make
+    the panel restart every time it navigates."""
+    kiosk, runner, _clock = controller(fail=True)
+    assert kiosk.check() == "waiting"
+    assert runner.calls == []
+
+
+def test_a_sustained_hang_restarts_the_unit() -> None:
+    kiosk, runner, clock = controller(fail=True)
+    kiosk.check()
+    clock.now = 200.0
+    assert kiosk.check() == "restarted"
+    assert runner.calls == [["systemctl", "--user", "restart", "kiosk.service"]]
+
+
+def test_a_heartbeat_from_the_panel_counts_as_liveness() -> None:
+    """The page reporting in proves it is running even if DevTools is slow."""
+    kiosk, runner, clock = controller(fail=True)
+    kiosk.check()
+    clock.now = 200.0
+    kiosk.note_alive()
+    assert kiosk.check() == "waiting"
+    assert runner.calls == []
+
+
+def test_current_url_reports_the_page() -> None:
+    kiosk, _runner, _clock = controller(targets=[{"type": "other"}, PAGE])
+    assert kiosk.current_url() == PAGE["url"]
+
+
+@pytest.mark.adversarial
+def test_navigate_refuses_a_non_http_url() -> None:
+    """An MQTT foothold must not become code running in the panel's session."""
+    kiosk, _runner, _clock = controller(targets=[PAGE])
+    assert kiosk.navigate("javascript:alert(1)") is False
+    assert kiosk.navigate("file:///etc/shadow") is False
+    assert kiosk.navigate("https://panel.lan/x") is True
+
+
+@pytest.mark.adversarial
+def test_garbage_from_devtools_is_not_treated_as_alive() -> None:
+    def opener(_url, _timeout, method='GET'):
+        return b"<html>not json</html>"
+
+    kiosk = KioskController(runner=FakeRunner(), opener=opener, clock=Clock())
+    assert kiosk.is_alive() is False
+
+
+@pytest.mark.adversarial
+def test_a_failed_restart_is_reported_rather_than_swallowed() -> None:
+    runner = FakeRunner(returncode=1)
+    kiosk, _runner, clock = controller(fail=True, runner=runner)
+    kiosk.check()
+    clock.now = 200.0
+    assert kiosk.check() == "restart-failed"
+
+
+@pytest.mark.adversarial
+def test_missing_systemctl_does_not_crash_the_watchdog() -> None:
+    runner = FakeRunner(raises=FileNotFoundError("systemctl"))
+    kiosk, _runner, clock = controller(fail=True, runner=runner)
+    kiosk.check()
+    clock.now = 200.0
+    assert kiosk.check() == "restart-failed"
+
+
+def test_reload_falls_back_to_a_restart_when_there_is_no_page() -> None:
+    kiosk, runner, _clock = controller(targets=[])
+    assert kiosk.reload() is True
+    assert runner.calls == [["systemctl", "--user", "restart", "kiosk.service"]]
+
+
+# --- the paint probe: CDP answering is not the page painting ------------------
+#
+# The desk showed the near-black night face all day and the bedroom froze for
+# five days, both with /json/list answering the whole time — the DevTools HTTP
+# endpoint lives in the browser process, which outlives a frozen page by days.
+# The probe asks the page itself over Runtime.evaluate. The evaluate ANSWERING
+# is the verdict: it runs on the page's main thread, and a wedged renderer
+# hangs it (the bedroom's freeze hung every evaluate for days). The rAF frame
+# delta must not decide — an intentionally static resting face produces no
+# frames, and judging by delta rebooted the kitchen from a healthy black face
+# twice on the probe's first live day.
+
+
+def test_an_answering_devtools_port_is_no_longer_proof_of_life() -> None:
+    """The pinned bug: `is_alive()` refreshed the staleness clock, so a frozen
+    page behind a live DevTools port was undetectable by construction — the
+    module's own design note promised the opposite."""
+    kiosk, runner, clock = controller(
+        targets=[PROBE_PAGE],
+        # A frozen renderer cannot answer a one-line evaluate; that IS the answer.
+        evaluator=lambda _ws, _expr: None,
+    )
+    assert kiosk.check() == "waiting"
+    clock.now = 200.0
+    assert kiosk.check() == "restarted"
+    assert runner.calls == [["systemctl", "--user", "restart", "kiosk.service"]]
+
+
+def test_an_answering_evaluate_is_what_alive_means() -> None:
+    """A static face is not a hang.
+
+    The kitchen rebooted twice from a healthy black resting face the day the
+    frame-delta verdict went live: a face that deliberately paints nothing
+    starves rAF, so its counter never moves. Runtime.evaluate runs on the
+    main thread — answering it well-formed IS the proof of life, stalled
+    counter or not; a genuinely wedged renderer hangs the evaluate and lands
+    in the timeout branch instead."""
+    def evaluator(_ws, _expr):
+        return json.dumps({"ok": True, "screensaver": None, "animating": 0})
+
+    kiosk, runner, clock = controller(targets=[PROBE_PAGE], evaluator=evaluator)
+    assert kiosk.check() == "alive"
+    assert kiosk.check() == "alive"
+    clock.now = 200.0
+    assert kiosk.check() == "alive", (
+        "a static face answers the probe with a stalled counter; that is "
+        "rest, not a hang"
+    )
+    assert runner.calls == []
+
+
+def test_the_probe_reports_the_face_the_runtime_says_it_is_showing() -> None:
+    kiosk, _runner, _clock = controller(
+        targets=[PROBE_PAGE],
+        evaluator=lambda _ws, _expr: json.dumps(
+            {"ok": True, "screensaver": "night"}
+        ),
+    )
+    probe = kiosk.probe_page()
+    assert probe["screensaver"] == "night"
+    assert kiosk.last_probe is probe, "the report reads the cached verdict"
+
+
+def test_no_resting_face_reads_as_awake() -> None:
+    # screensaver.js deletes data-saver when the dashboard is up; the absence
+    # is itself the runtime's declaration.
+    kiosk, _runner, _clock = controller(
+        targets=[PROBE_PAGE],
+        evaluator=lambda _ws, _expr: json.dumps(
+            {"ok": True, "screensaver": None}
+        ),
+    )
+    assert kiosk.probe_page()["screensaver"] == "awake"
+
+
+def test_a_page_that_cannot_be_probed_keeps_the_old_meaning() -> None:
+    """No webSocketDebuggerUrl (or no websocket-client): "cannot probe" must
+    degrade to CDP-answers-means-alive, never to restart-looping a panel the
+    agent cannot see into."""
+    kiosk, runner, clock = controller(targets=[PAGE])
+    assert kiosk.check() == "alive"
+    clock.now = 200.0
+    assert kiosk.check() == "alive"
+    assert runner.calls == []
+    assert kiosk.last_probe["available"] is False
+    assert kiosk.last_probe["painting"] is None
+
+
+def test_a_dead_browser_clears_the_stale_probe_verdict() -> None:
+    # Otherwise the next report ships "painting" about a page that no longer
+    # exists, beside a cdp_ok=False that says the opposite.
+    state = {"fail": False}
+
+    def opener(_url, _timeout, method='GET'):
+        if state["fail"]:
+            raise OSError("down")
+        return json.dumps([PROBE_PAGE]).encode()
+
+    def evaluator(_ws, _expr):
+        return json.dumps({"ok": True, "screensaver": None})
+
+    kiosk = KioskController(
+        runner=FakeRunner(), opener=opener, clock=Clock(), evaluator=evaluator,
+    )
+    kiosk.probe_page()
+    kiosk.check()  # second sample: painting True
+    assert kiosk.last_probe["painting"] is True
+
+    state["fail"] = True
+    kiosk.check()
+    assert kiosk.last_probe == {
+        "available": False, "painting": None, "screensaver": None,
+    }
+
+
+@pytest.mark.adversarial
+def test_garbage_from_the_page_reads_as_not_painting() -> None:
+    # An evaluate that answers with something unparseable is a page that could
+    # not run the probe — the frozen-renderer signature, not a probe outage.
+    kiosk, _runner, _clock = controller(
+        targets=[PROBE_PAGE], evaluator=lambda _ws, _expr: "<html>not json</html>"
+    )
+    probe = kiosk.probe_page()
+    assert probe["available"] is True
+    assert probe["painting"] is False
+
+
+@pytest.mark.adversarial
+def test_an_answer_without_ok_reads_as_not_painting() -> None:
+    # Well-formed JSON that is not the probe's answer — the old rAF shape, or
+    # a page that ran something else — is not proof the probe ran.
+    kiosk, _runner, _clock = controller(
+        targets=[PROBE_PAGE],
+        evaluator=lambda _ws, _expr: json.dumps({"frames": 5, "screensaver": None}),
+    )
+    probe = kiosk.probe_page()
+    assert probe["available"] is True
+    assert probe["painting"] is False
+
+
+def test_the_probe_installs_no_animation_frame_loop() -> None:
+    """agent-8: the old probe installed a perpetual requestAnimationFrame
+    counter whose delta no longer decided anything, so every probed panel's
+    main thread woke at 60 Hz forever for a number nothing read. The probe
+    is now a pure read — and it reads the rest sentinel."""
+    from hadash_agent.kiosk import _PROBE_EXPRESSION
+
+    assert "requestAnimationFrame" not in _PROBE_EXPRESSION
+    assert "__hadashPaintProbe" not in _PROBE_EXPRESSION
+    assert "getAnimations" in _PROBE_EXPRESSION
+    assert ".hd-screensaver" in _PROBE_EXPRESSION
+
+
+def test_the_probe_counts_animations_running_outside_the_saver() -> None:
+    """The kitchen's weather SVG kept the swapchain at 60 fps under an opaque
+    ambient face; only the page can see that, and the agent is the one party
+    that asks the page. A count it could not take is None, never zero."""
+    kiosk, _runner, _clock = controller(
+        targets=[PROBE_PAGE],
+        evaluator=lambda _ws, _expr: json.dumps(
+            {"ok": True, "screensaver": "ambient", "animating": 4}
+        ),
+    )
+    assert kiosk.probe_page()["animating"] == 4
+
+    kiosk, _runner, _clock = controller(
+        targets=[PROBE_PAGE],
+        evaluator=lambda _ws, _expr: json.dumps(
+            {"ok": True, "screensaver": "ambient", "animating": None}
+        ),
+    )
+    assert kiosk.probe_page()["animating"] is None
+
+
+# --- the recovery ladder: kiosk restart, then the host's reboot ---------------
+#
+# The fleet's cure for every GPU wedge has always been a full reboot — the
+# hand-edited hadash-kiosk-restart.service says so — and the request file is
+# how a sandboxed agent reaches it. The ladder caps it: two kiosk restarts
+# first, and no reboot request at all inside the first ten minutes of uptime,
+# so a structurally broken kiosk cannot reboot-loop the wall.
+
+
+def test_restarts_that_change_nothing_escalate_to_the_reboot_ladder(
+    tmp_path, caplog
+) -> None:
+    kiosk, runner, clock = controller(fail=True, uptime=lambda: 3600.0)
+    kiosk.RESTART_REQUEST = str(tmp_path / "hadash" / "kiosk-restart")
+    (tmp_path / "hadash").mkdir()
+
+    kiosk.check()
+    clock.now = 200.0
+    assert kiosk.check() == "restarted"
+    clock.now = 400.0
+    assert kiosk.check() == "restarted"
+    clock.now = 600.0
+    with caplog.at_level("WARNING"):
+        assert kiosk.check() == "restarted"
+
+    assert len(runner.calls) == 2, "the third rung is not another kiosk restart"
+    assert (tmp_path / "hadash" / "kiosk-restart").exists()
+    assert "kiosk_reboot_requested" in caplog.text
+
+
+def test_a_page_that_comes_back_resets_the_ladder() -> None:
+    state = {"fail": True}
+
+    def opener(_url, _timeout, method='GET'):
+        if state["fail"]:
+            raise OSError("down")
+        return json.dumps([PAGE]).encode()
+
+    clock = Clock()
+    kiosk = KioskController(runner=FakeRunner(), opener=opener, clock=clock)
+    kiosk.check()
+    clock.now = 200.0
+    assert kiosk.check() == "restarted"
+
+    state["fail"] = False
+    assert kiosk.check() == "alive"
+    assert kiosk._failed_recoveries == 0, (
+        "a recovered page must buy the next incident a fresh ladder"
+    )
+
+
+def test_the_served_reboot_strategy_skips_the_futile_rung(tmp_path, caplog) -> None:
+    """#130: for boards whose GPU wedges on a bare kiosk restart the server
+    serves restart="reboot", and the agent goes straight to the ladder."""
+    kiosk, runner, _clock = controller(
+        fail=True, restart_strategy="reboot", uptime=lambda: 3600.0
+    )
+    kiosk.RESTART_REQUEST = str(tmp_path / "hadash" / "kiosk-restart")
+    (tmp_path / "hadash").mkdir()
+
+    with caplog.at_level("WARNING"):
+        assert kiosk.restart() is True
+
+    assert runner.calls == [], "no systemctl, no pkill — the rung is known futile"
+    assert (tmp_path / "hadash" / "kiosk-restart").exists()
+    assert "kiosk_reboot_requested" in caplog.text
+
+
+def own_mode_controller(tmp_path, *, uptime, **kwargs):
+    """The fleet's topology: a system unit an unprivileged agent cannot
+    restart, and a request file that is the host's reboot."""
+    kiosk, runner, clock = controller(
+        runner=FakeRunner(returncode=1),
+        service="hadash-kiosk.service",
+        user_service=False,
+        uptime=uptime,
+        **kwargs,
+    )
+    kiosk.RESTART_REQUEST = str(tmp_path / "hadash" / "kiosk-restart")
+    (tmp_path / "hadash").mkdir(exist_ok=True)
+    return kiosk, runner, clock, tmp_path / "hadash" / "kiosk-restart"
+
+
+def test_a_refused_unit_restart_inside_the_uptime_floor_is_deferred_not_claimed(
+    tmp_path, caplog
+) -> None:
+    """agent-4: on the own-mode fleet systemctl refuses the agent, and the
+    old fallback touched the request file and said "restarted" — while
+    root's ExecCondition silently refused the request inside the floor. The
+    ladder now goes through the reboot rung, whose floor applies, and the
+    outcome says what happened."""
+    kiosk, _runner, clock, request = own_mode_controller(
+        tmp_path, uptime=lambda: 45.0, fail=True
+    )
+    assert kiosk.check() == "waiting"
+    alive_before = kiosk._last_alive
+    with caplog.at_level("WARNING"):
+        for now in (200.0, 400.0, 600.0):
+            clock.now = now
+            assert kiosk.check() == "reboot-deferred"
+    assert not request.exists(), "nothing touched inside the floor"
+    assert kiosk._last_alive == alive_before, "a deferral is not liveness"
+    assert caplog.text.count("kiosk_reboot_deferred") == 1, "once per episode"
+    assert kiosk.last_outcome == "reboot-deferred"
+
+
+def test_a_refused_unit_restart_past_the_floor_asks_for_the_reboot(
+    tmp_path, caplog
+) -> None:
+    kiosk, _runner, clock, request = own_mode_controller(
+        tmp_path, uptime=lambda: 3600.0, fail=True
+    )
+    kiosk.check()
+    clock.now = 200.0
+    with caplog.at_level("WARNING"):
+        assert kiosk.check() == "restarted"
+    assert request.exists()
+    assert "kiosk_reboot_requested" in caplog.text
+    assert "unit-refused" in caplog.text
+    assert kiosk.last_outcome == "reboot-requested"
+
+
+def test_a_deferred_reboot_is_retouched_once_past_the_floor(tmp_path) -> None:
+    """The critic's case: a served flag change lands while the panel is
+    young (the 04:30 reboot starts the kiosk on the old env, then the agent
+    syncs and rewrites it). The restart is refused and deferred — the page
+    is alive on the old flags — and used to wait for the *next* night. Now
+    the request is re-touched on the first tick past the floor, once."""
+    uptime = {"seconds": 45.0}
+    kiosk, _runner, _clock, request = own_mode_controller(
+        tmp_path, uptime=lambda: uptime["seconds"],
+        targets=[PROBE_PAGE], evaluator=alive_evaluator,
+    )
+    # apply_flags' path: kiosk.restart() straight from the served config.
+    assert kiosk.restart() is False
+    assert kiosk.last_outcome == "reboot-deferred"
+    # The page proving alive does not cancel a flag reboot.
+    assert kiosk.check() == "alive"
+    assert not request.exists()
+
+    uptime["seconds"] = 700.0
+    assert kiosk.check() == "alive"
+    assert request.exists(), "re-touched on the first tick past the floor"
+    assert kiosk.last_outcome == "reboot-requested"
+
+    request.unlink()
+    kiosk.check()
+    kiosk.check()
+    assert not request.exists(), "once per episode"
+
+
+def test_a_watchdog_deferral_is_dropped_when_the_page_comes_back(tmp_path) -> None:
+    # The other half: a hang convicted inside the floor (a slow cold start
+    # on a Pi 3) that clears on its own must not reboot a healthy panel at
+    # 600 s uptime. Only a request the watchdog made is dropped.
+    state = {"fail": True}
+
+    def opener(_url, _timeout, method="GET"):
+        if state["fail"]:
+            raise OSError("down")
+        return json.dumps([PAGE]).encode()
+
+    uptime = {"seconds": 45.0}
+    clock = Clock()
+    kiosk = KioskController(
+        runner=FakeRunner(returncode=1), opener=opener, clock=clock,
+        service="hadash-kiosk.service", user_service=False,
+        uptime=lambda: uptime["seconds"],
+    )
+    kiosk.RESTART_REQUEST = str(tmp_path / "hadash" / "kiosk-restart")
+    (tmp_path / "hadash").mkdir()
+    request = tmp_path / "hadash" / "kiosk-restart"
+
+    kiosk.check()
+    clock.now = 200.0
+    assert kiosk.check() == "reboot-deferred"
+
+    state["fail"] = False
+    assert kiosk.check() == "alive"
+    uptime["seconds"] = 700.0
+    assert kiosk.check() == "alive"
+    assert not request.exists(), "the hang cleared; the reboot was for it"
+    assert kiosk.last_outcome is None
+
+
+@pytest.mark.adversarial
+def test_a_failed_navigate_never_logs_the_token(caplog) -> None:
+    """security-7: the homing URL carries the panel token, and the failure
+    path logged the whole thing."""
+
+    def opener(url, _timeout, method="GET"):
+        if url.endswith("/json/list"):
+            return b"[]"
+        raise OSError("connection refused")
+
+    kiosk = KioskController(runner=FakeRunner(), opener=opener, clock=Clock())
+    with caplog.at_level("WARNING"):
+        assert kiosk.navigate("https://panel.lan/panel?token=abc-secret") is False
+        assert kiosk.navigate("javascript:alert(1)?token=abc-secret") is False
+    assert "navigate_failed" in caplog.text
+    assert "navigate_rejected" in caplog.text
+    assert "token=" not in caplog.text
+    assert "abc-secret" not in caplog.text
+
+
+@pytest.mark.adversarial
+def test_a_reboot_request_respects_the_uptime_floor(tmp_path, caplog) -> None:
+    """The kitchen rebooted itself 45 seconds into its own recovery when NTP
+    jumped the clock across 04:30. The floor holds on both sides — here, and
+    as an ExecCondition in the unit for agents that predate it."""
+    kiosk, _runner, _clock = controller(
+        fail=True, restart_strategy="reboot", uptime=lambda: 45.0
+    )
+    kiosk.RESTART_REQUEST = str(tmp_path / "hadash" / "kiosk-restart")
+    (tmp_path / "hadash").mkdir()
+
+    with caplog.at_level("WARNING"):
+        assert kiosk.restart() is False
+
+    assert not (tmp_path / "hadash" / "kiosk-restart").exists()
+    assert "kiosk_reboot_deferred" in caplog.text
+
+
+# --- restart_strategy="signal" ------------------------------------------------
+#
+# The topology this exists for: the browser IS the X client, so there is no unit
+# to restart and killing X to fix a hung page would take the display with it.
+# A real desk panel spent a working day dark because the watchdog was pointed at
+# a unit that had been disabled — `systemctl restart` on a dead unit fails in a
+# way that looks, from the log, almost exactly like success.
+
+
+class PkillRunner:
+    """subprocess.run for pkill, which exits 1 when nothing matched."""
+
+    def __init__(self, matches: str | None) -> None:
+        self.matches = matches
+        self.calls: list[list[str]] = []
+
+    def __call__(self, command, **_kwargs):
+        self.calls.append(list(command))
+
+        class Result:
+            def __init__(self, returncode: int) -> None:
+                self.returncode = returncode
+
+        return Result(0 if command[-1] == self.matches else 1)
+
+
+def signal_controller(runner):
+    def opener(_url, _timeout, method='GET'):
+        raise OSError("connection refused")
+
+    return KioskController(
+        runner=runner,
+        opener=opener,
+        clock=Clock(),
+        restart_strategy="signal",
+    )
+
+
+def test_the_signal_strategy_kills_the_browser_instead_of_a_unit() -> None:
+    runner = PkillRunner(matches="chromium")
+    kiosk = signal_controller(runner)
+    assert kiosk.restart() is True
+    assert ["systemctl"] not in [c[:1] for c in runner.calls], (
+        "signal strategy must never touch systemd — on this topology the unit "
+        "it would restart is the one that was disabled to stop it fighting"
+    )
+    assert runner.calls[-1] == ["pkill", "--oldest", "--exact", "chromium"]
+
+
+def test_the_signal_strategy_stops_at_the_first_name_that_matches() -> None:
+    """chromium-browser is tried before chromium, so the more specific name wins
+    on a distribution that ships both."""
+    runner = PkillRunner(matches="chromium-browser")
+    kiosk = signal_controller(runner)
+    assert kiosk.restart() is True
+    assert len(runner.calls) == 1
+    assert runner.calls[0][-1] == "chromium-browser"
+
+
+@pytest.mark.adversarial
+def test_a_signal_that_matches_nothing_is_a_failure_not_a_success() -> None:
+    """pkill exits 1 per name when nothing matched. Treating the last exit code
+    as the verdict would report a successful recovery having killed nothing."""
+    runner = PkillRunner(matches=None)
+    kiosk = signal_controller(runner)
+    assert kiosk.restart() is False
+    assert len(runner.calls) == 4, "every known browser name should be tried"
+
+
+@pytest.mark.adversarial
+def test_a_missing_pkill_does_not_crash_the_watchdog() -> None:
+    class Boom:
+        def __call__(self, *_a, **_k):
+            raise FileNotFoundError("pkill")
+
+    kiosk = signal_controller(Boom())
+    assert kiosk.restart() is False
+
+
+def test_the_signal_strategy_is_reached_through_the_hang_path() -> None:
+    """Not just restart() directly — the watchdog's own decision must route to
+    it, which is the wiring that would break silently."""
+    runner = PkillRunner(matches="chromium")
+    kiosk = signal_controller(runner)
+    kiosk.check()
+    kiosk._clock.now = 200.0
+    assert kiosk.check() == "restarted"
+    assert runner.calls[-1][0] == "pkill"
+
+
+class TestEnsureKioskHome:
+    """A browser that is nowhere gets brought onto the panel's own page.
+
+    The three launchers told the story: the installer boots to `about:blank` by
+    design (the boot URL is the server's to decide), the desk's was hand-patched
+    to `/panel`, and the kitchen's is baked in a systemd drop-in. The design's
+    acting half was never written — `kiosk_path` was stored and read nowhere,
+    and the server's `navigate` directive has no callers — so a rebooted
+    `about:blank` panel stayed blank until somebody intervened. The bedroom was
+    one power blip from exactly that.
+    """
+
+    def _kiosk(self, url):
+        class Fake:
+            def __init__(self):
+                self.navigated = []
+                self.pruned = []
+
+            def current_url(self):
+                return url
+
+            def navigate(self, target):
+                self.navigated.append(target)
+                return True
+
+            def prune_extra_pages(self, keep_url_prefix):
+                self.pruned.append(keep_url_prefix)
+                return 0
+
+        return Fake()
+
+    def test_a_blank_browser_is_sent_to_the_panels_page(self):
+        from hadash_agent.kiosk import ensure_kiosk_home
+
+        kiosk = self._kiosk("about:blank")
+        outcome = ensure_kiosk_home(
+            kiosk,
+            server_url="http://192.0.2.71:8080",
+            kiosk_path="/panel",
+            token="tok",
+        )
+        assert outcome == "sent-home"
+        assert kiosk.navigated == ["http://192.0.2.71:8080/panel?token=tok"]
+
+    def test_anywhere_on_our_server_is_left_alone(self):
+        """Reassignments and reactive switches move the page within
+        `server_url`; an agent that corrects them is fighting the house."""
+        from hadash_agent.kiosk import ensure_kiosk_home
+
+        for url in (
+            "http://192.0.2.71:8080/panel?token=x",
+            "http://192.0.2.71:8080/dashboards/guest",
+            "http://192.0.2.71:8080/dashboards/kitchen?page=away",
+        ):
+            kiosk = self._kiosk(url)
+            assert ensure_kiosk_home(
+                kiosk,
+                server_url="http://192.0.2.71:8080",
+                kiosk_path="/panel",
+                token="tok",
+            ) == "home"
+            assert kiosk.navigated == []
+
+    def test_a_foreign_page_is_brought_home(self):
+        # A crashed renderer's error page, a chrome:// screen, or a page some
+        # directive sent it to on a server that has since moved.
+        from hadash_agent.kiosk import ensure_kiosk_home
+
+        kiosk = self._kiosk("chrome-error://chromewebdata/")
+        assert ensure_kiosk_home(
+            kiosk,
+            server_url="http://192.0.2.71:8080",
+            kiosk_path="/panel",
+            token="tok",
+        ) == "sent-home"
+
+    def test_a_navigation_listed_home_but_never_committed_is_sent_again(self):
+        """The desk after a reboot (resilience drill 2026-11-30): DevTools
+        listed /panel, the document stayed about:blank for minutes, and nothing
+        sent it home because the listed URL looked right. Given 30 s to commit,
+        then sent again; a page whose document is home is left alone."""
+        from hadash_agent.kiosk import ensure_kiosk_home
+
+        kiosk = self._kiosk("http://192.0.2.71:8080/panel?token=x")
+        now = [100.0]
+        kiosk._clock = lambda: now[0]
+        kiosk.committed_url = lambda: "about:blank"
+        args = {"server_url": "http://192.0.2.71:8080", "kiosk_path": "/panel", "token": "tok"}
+        assert ensure_kiosk_home(kiosk, **args) == "home"  # maybe still loading
+        now[0] += 10
+        assert ensure_kiosk_home(kiosk, **args) == "home"
+        now[0] += 25
+        assert ensure_kiosk_home(kiosk, **args) == "sent-home"
+        assert kiosk.navigated == ["http://192.0.2.71:8080/panel?token=tok"]
+
+        loaded = self._kiosk("http://192.0.2.71:8080/dashboards/desk")
+        loaded._clock = lambda: now[0]
+        loaded.committed_url = lambda: "http://192.0.2.71:8080/dashboards/desk"
+        for _ in range(3):
+            now[0] += 60
+            assert ensure_kiosk_home(loaded, **args) == "home"
+        assert loaded.navigated == []
+
+    def test_says_unconfigured_before_the_first_sync(self):
+        # kiosk_path arrives from the server; before it has, there is nowhere to
+        # send anybody and pretending otherwise would navigate to "None".
+        from hadash_agent.kiosk import ensure_kiosk_home
+
+        kiosk = self._kiosk("about:blank")
+        assert ensure_kiosk_home(
+            kiosk, server_url="http://x", kiosk_path=None, token="tok"
+        ) == "unconfigured"
+        assert ensure_kiosk_home(
+            kiosk, server_url="http://x", kiosk_path="/panel", token=None
+        ) == "unconfigured"
+        assert kiosk.navigated == []
+
+    def test_leaves_a_missing_browser_to_the_watchdog(self):
+        from hadash_agent.kiosk import ensure_kiosk_home
+
+        kiosk = self._kiosk(None)
+        assert ensure_kiosk_home(
+            kiosk, server_url="http://x", kiosk_path="/panel", token="tok"
+        ) == "no-browser"
+        assert kiosk.navigated == []
+
+
+class TestRestartRequestFile:
+    """The sandbox-honest restart: touch a file, root's path unit acts (#109).
+
+    sudo can never work under NoNewPrivileges — setuid is refused at exec — so
+    the previous fallback silently failed on every sandboxed agent.
+    """
+
+    def _kiosk(self, tmp_path, runner):
+        # Past the floor: these tests are about the file, not the deferral.
+        kiosk = KioskController(
+            cdp_port=9222, service="hadash-kiosk.service",
+            user_service=False, restart_strategy="unit",
+            uptime=lambda: 3600.0,
+        )
+        kiosk._runner = runner
+        kiosk.RESTART_REQUEST = str(tmp_path / "hadash" / "kiosk-restart")
+        return kiosk
+
+    def test_a_refused_restart_falls_back_to_the_request_file(self, tmp_path):
+        (tmp_path / "hadash").mkdir()
+        failing = lambda *a, **k: types.SimpleNamespace(returncode=1)
+        kiosk = self._kiosk(tmp_path, failing)
+        assert kiosk.restart() is True
+        assert (tmp_path / "hadash" / "kiosk-restart").exists()
+
+    def test_no_watcher_directory_means_an_honest_failure(self, tmp_path):
+        failing = lambda *a, **k: types.SimpleNamespace(returncode=1)
+        kiosk = self._kiosk(tmp_path, failing)
+        # /run/hadash absent: nothing would hear the request, so say so.
+        assert kiosk.restart() is False
+
+    def test_a_working_systemctl_never_touches_the_file(self, tmp_path):
+        (tmp_path / "hadash").mkdir()
+        ok = lambda *a, **k: types.SimpleNamespace(returncode=0)
+        kiosk = self._kiosk(tmp_path, ok)
+        assert kiosk.restart() is True
+        assert not (tmp_path / "hadash" / "kiosk-restart").exists()
+
+
+class TestNavigateRetiresWhatItReplaces:
+    """`/json/new` creates a target; it does not re-point one.
+
+    Without the close half, every navigate left the previous dashboard fully
+    alive behind the wall — and occluded pages under cage report themselves
+    visible, so Chromium never throttles them. The kitchen was found running
+    two complete dashboards, the hidden one decoding its own camera stream at
+    ~18% of a core, for fifteen hours. Hidden is not stopped; closed is.
+    """
+
+    def _kiosk(self, targets, refuse_close=False):
+        requests = []
+
+        def opener(url, _timeout, method="GET"):
+            requests.append((method, url))
+            if url.endswith("/json/list"):
+                return json.dumps(targets).encode()
+            if "/json/close/" in url and refuse_close:
+                raise OSError("target already gone")
+            return b""
+
+        return KioskController(runner=FakeRunner(), opener=opener), requests
+
+    def test_navigate_closes_every_page_that_was_already_open(self):
+        kiosk, requests = self._kiosk(
+            [
+                {"type": "page", "id": "old", "url": "http://192.0.2.71:8080/dashboards/kitchen"},
+                {"type": "page", "id": "boot", "url": "about:blank"},
+                {"type": "other", "id": "worker"},
+            ]
+        )
+        assert kiosk.navigate("https://panel.lan/x") is True
+        # Open first, close second: the glass is never blank between the two.
+        assert requests.index(("PUT", "http://127.0.0.1:9222/json/new?https://panel.lan/x")) < requests.index(
+            ("GET", "http://127.0.0.1:9222/json/close/old")
+        )
+        closed = [url for _m, url in requests if "/json/close/" in url]
+        assert closed == [
+            "http://127.0.0.1:9222/json/close/old",
+            "http://127.0.0.1:9222/json/close/boot",
+        ]
+
+    def test_a_page_that_refuses_to_close_does_not_fail_the_directive(self):
+        # The navigation already happened; the refusal is a log line, not a
+        # failed directive that would make the server retry a working move.
+        kiosk, _requests = self._kiosk(
+            [{"type": "page", "id": "old", "url": "about:blank"}], refuse_close=True
+        )
+        assert kiosk.navigate("https://panel.lan/x") is True
+
+
+def test_prune_keeps_the_page_the_watchdog_watches_and_closes_the_rest() -> None:
+    """current_url() reports the first server page; pruning keeps that same
+    one, so the watchdog and the pruner never disagree about which page is
+    *the* page — the boot tab and any leaked duplicates go."""
+    requests = []
+
+    def opener(url, _timeout, method="GET"):
+        requests.append(url)
+        if url.endswith("/json/list"):
+            return json.dumps(
+                [
+                    {"type": "page", "id": "boot", "url": "about:blank"},
+                    {"type": "page", "id": "keeper", "url": "http://192.0.2.71:8080/dashboards/kitchen"},
+                    {"type": "page", "id": "dupe", "url": "http://192.0.2.71:8080/dashboards/kitchen"},
+                ]
+            ).encode()
+        return b""
+
+    kiosk = KioskController(runner=FakeRunner(), opener=opener)
+    assert kiosk.prune_extra_pages("http://192.0.2.71:8080") == 2
+    closed = [url for url in requests if "/json/close/" in url]
+    assert closed == [
+        "http://127.0.0.1:9222/json/close/boot",
+        "http://127.0.0.1:9222/json/close/dupe",
+    ]
+
+
+# --- the glass rung: evaluate answering is not the same as frames leaving ----
+
+
+def alive_evaluator(_ws, _expr):
+    return json.dumps({"ok": True, "screensaver": None})
+
+
+def test_a_wedged_compositor_is_convicted_by_two_unanswered_captures() -> None:
+    """The kitchen, 2026-08-19: every evaluate under a second, every
+    captureScreenshot hung forever, dark glass over a live DOM all afternoon.
+    Two consecutive unanswered captures on a page whose evaluate answers is
+    the wedge, and the recovery is the ladder (whose Pi 5 strategy is a
+    reboot, the only cure the fleet has ever found)."""
+    kiosk, runner, _clock = controller(
+        targets=[PROBE_PAGE], evaluator=alive_evaluator, capturer=lambda _ws: False,
+    )
+    # Misses probe again on the very next tick rather than waiting the period.
+    kiosk._present_tick = kiosk.PRESENT_PROBE_EVERY
+    assert kiosk.check() == "glass-suspect"
+    outcome = kiosk.check()
+    assert outcome in ("restarted", "restart-failed")
+    assert runner.calls != []
+
+
+def test_a_healthy_capture_keeps_the_panel_alive_and_probes_rarely() -> None:
+    captures = []
+
+    def capturer(_ws):
+        captures.append(1)
+        return True
+
+    kiosk, runner, _clock = controller(
+        targets=[PROBE_PAGE], evaluator=alive_evaluator, capturer=capturer,
+    )
+    for _ in range(kiosk.PRESENT_PROBE_EVERY * 2):
+        assert kiosk.check() == "alive"
+    assert len(captures) == 2, "one capture per period, not per tick"
+    assert runner.calls == []
+
+
+def test_an_intentionally_dark_panel_is_never_capture_probed() -> None:
+    """The bedroom sleeps on purpose. A stack that composites nothing while
+    the output is off must not read as a wedge — the rung is gated on the
+    agent's own intent, and a dark panel skips it entirely."""
+    captures = []
+
+    def capturer(_ws):
+        captures.append(1)
+        return False
+
+    kiosk, runner, _clock = controller(
+        targets=[PROBE_PAGE], evaluator=alive_evaluator, capturer=capturer,
+    )
+    kiosk._present_tick = kiosk.PRESENT_PROBE_EVERY
+    for _ in range(4):
+        assert kiosk.check(intent_on=False) == "alive"
+    assert captures == []
+    assert runner.calls == []
+
+
+def test_an_unprobeable_capture_never_convicts() -> None:
+    kiosk, runner, _clock = controller(
+        targets=[PROBE_PAGE], evaluator=alive_evaluator, capturer=lambda _ws: None,
+    )
+    kiosk._present_tick = kiosk.PRESENT_PROBE_EVERY
+    for _ in range(4):
+        assert kiosk.check() == "alive"
+    assert runner.calls == []
+
+
+
+def test_the_watchdogs_third_reboot_in_two_hours_enters_safe_mode(tmp_path, caplog) -> None:
+    """The ledger counts only the watchdog's own reboots, writes the safe
+    flags before the reboot that applies them, and then spaces reboots out."""
+    from hadash_agent.safemode import RecoveryLedger
+
+    wall = {"t": 1_000_000.0}
+    ledger = RecoveryLedger(tmp_path / "recovery.json", clock=lambda: wall["t"])
+    entered: list[bool] = []
+    kiosk, _runner, _clock = controller(
+        fail=True, restart_strategy="reboot", uptime=lambda: 3600.0,
+        ledger=ledger, on_safe_mode=lambda: entered.append(True),
+    )
+    kiosk.RESTART_REQUEST = str(tmp_path / "hadash" / "kiosk-restart")
+    (tmp_path / "hadash").mkdir()
+
+    for _ in range(3):
+        assert kiosk._recover() == "restarted"
+        wall["t"] += 1200
+    assert ledger.safe
+    assert entered == [True], "safe flags written once, before the third reboot"
+
+    with caplog.at_level("WARNING"):
+        assert kiosk._recover() != "restarted", "the fourth inside two hours is held"
+    assert kiosk.last_outcome == "safe-mode-held"
+
+
+def test_a_flag_change_reboot_is_not_counted_against_the_panel(tmp_path) -> None:
+    from hadash_agent.safemode import RecoveryLedger
+
+    ledger = RecoveryLedger(tmp_path / "recovery.json")
+    kiosk, _runner, _clock = controller(
+        fail=True, restart_strategy="reboot", uptime=lambda: 3600.0, ledger=ledger,
+    )
+    kiosk.RESTART_REQUEST = str(tmp_path / "hadash" / "kiosk-restart")
+    (tmp_path / "hadash").mkdir()
+    for _ in range(4):
+        assert kiosk.restart() is True  # served flags changed: not the watchdog
+    assert ledger.reboots == [] and not ledger.safe
+
+
+def test_navigate_keeps_the_fragment(monkeypatch) -> None:
+    """urllib drops a raw `#fragment` from the request line: the setup page's
+    token and the code page's code ride there, so it goes percent-encoded
+    (Chromium unescapes /json/new's query)."""
+    from hadash_agent.kiosk import KioskController
+
+    opened: list[str] = []
+    kiosk = KioskController(cdp_port=9222)
+    monkeypatch.setattr(kiosk, "_targets", lambda *a, **k: [])
+    monkeypatch.setattr(kiosk, "_opener", lambda url, *_a, **_k: opened.append(url))
+    assert kiosk.navigate("http://127.0.0.1:41234/#tok-EN_1")
+    assert opened == ["http://127.0.0.1:9222/json/new?http://127.0.0.1:41234/%23tok-EN_1"]

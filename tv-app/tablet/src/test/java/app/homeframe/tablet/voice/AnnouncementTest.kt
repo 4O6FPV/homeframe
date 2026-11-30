@@ -1,0 +1,101 @@
+/*
+ * Ported from Ava (https://github.com/brownard/Ava), Copyright 2025 Brownard,
+ * licensed under the Apache License, Version 2.0 (tv-app/third_party/ava/LICENSE).
+ * Modified for Homeframe: packages, the stubs' shapes (no Media3 or Timber).
+ */
+package app.homeframe.tablet.voice
+
+import app.homeframe.esphomeproto.api.VoiceAssistantAnnounceFinished
+import com.google.protobuf.MessageLite
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.Assert.assertEquals
+
+class AnnouncementTest {
+    fun TestScope.createAnnouncement(
+        voiceOutput: VoiceOutput = StubVoiceOutput(),
+        sendMessage: suspend (MessageLite) -> Unit = {},
+        stateChanged: (EspHomeState) -> Unit = {},
+        ended: suspend (continueConversation: Boolean) -> Unit = {}
+    ) = Announcement(
+        scope = this,
+        voiceOutput = voiceOutput,
+        sendMessage = sendMessage,
+        stateChanged = stateChanged,
+        ended = ended
+    )
+
+    @Test
+    fun should_change_to_responding_state_when_announcing() = runTest {
+        val playedUrls = mutableListOf<String>()
+        var playerCompletion: () -> Unit = {}
+        var state: EspHomeState = Connected
+        var ended = false
+        val announcement = createAnnouncement(
+            voiceOutput = object : StubVoiceOutput() {
+                override fun play(mediaUris: Iterable<String>, onCompletion: () -> Unit) {
+                    playedUrls.addAll(mediaUris)
+                    playerCompletion = onCompletion
+                }
+            },
+            stateChanged = { state = it },
+            ended = { ended = true }
+        )
+        val oldState = announcement.state
+
+        announcement.announce("media", "preannounce", true)
+
+        assertEquals(Connected, oldState)
+        assertEquals(Responding, state)
+        assertEquals(Responding, announcement.state)
+        assertEquals(listOf("preannounce", "media"), playedUrls)
+        assertEquals(false, ended)
+
+        // Announcement finished
+        playerCompletion()
+        advanceUntilIdle()
+
+        assertEquals(true, ended)
+    }
+
+    @Test
+    fun when_responding_should_send_announce_finished_when_stopped() = runTest {
+        val sentMessages = mutableListOf<MessageLite>()
+        var state: EspHomeState = Connected
+        val announcement = createAnnouncement(
+            voiceOutput = object : StubVoiceOutput() {
+                override fun play(mediaUris: Iterable<String>, onCompletion: () -> Unit) {
+                    // Never complete playback
+                }
+            },
+            sendMessage = { sentMessages.add(it) },
+            stateChanged = { state = it }
+        )
+
+        announcement.announce("media", "preannounce", true)
+        announcement.stop()
+
+        assertEquals(1, sentMessages.size)
+        assert(sentMessages[0] is VoiceAssistantAnnounceFinished)
+        assertEquals(Connected, state)
+        assertEquals(Connected, announcement.state)
+    }
+
+    @Test
+    fun when_not_responding_should_not_send_announce_finished_when_stopped() = runTest {
+        val sentMessages = mutableListOf<MessageLite>()
+        var state: EspHomeState = Connected
+        val announcement = createAnnouncement(
+            sendMessage = { sentMessages.add(it) },
+            stateChanged = { state = it }
+        )
+
+        // Should not send announce finished message if not announcing
+        announcement.stop()
+        assertEquals(0, sentMessages.size)
+        assertEquals(Connected, state)
+        assertEquals(Connected, announcement.state)
+    }
+}

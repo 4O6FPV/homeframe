@@ -1,0 +1,239 @@
+/* --- group control (the D grammar's instrument) --------------------------- */
+
+.hd-group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) / 2);
+  flex: 1;
+  min-height: 0;
+  /* No `justify-content: flex-end`. With it, a body in deficit overflows
+     UPWARD. The fit ladder can still see that (`overflowOf` measures the
+     children's tops, src/core/fit.js:104-120), but the collector cannot —
+     `overY` is `scrollHeight - clientHeight` and nothing else
+     (e2e/measure-extra.mjs:274) — so an upward deficit is invisible to the
+     dump, to every census written off it, and to V22. Measured in Chromium
+     on the same squeezed box: with flex-end the body reports `overY 0` and
+     9px above its own top; without it, `overY 9`. With the figure now
+     growing there is no free space to justify, and every fitting card is
+     byte-identical with it and without it.
+     No positioning context here either: the hint below anchors to the *tile*,
+     whose top-right corner is the empty spot (the header is a column). */
+}
+/* The hold's only affordance. The gesture was invisible for a year of this
+ * project ("a gesture with no affordance, so from the card the feature does
+ * not exist"); a quiet chip at the body's top right is the doorway named,
+ * without spending a button row on it. */
+.hd-tile__hint {
+  /* Shared by every instrument that hides work behind the hold (the group's
+     "hold for each", the thermostat's "hold for modes"). Anchored to the
+     *tile* — the header is a column, so the card's own top-right corner is
+     the empty spot the mock puts this in. A tile child, never a body child:
+     a body child drawn above the body's own top edge reads as upward
+     overflow to the fit ladder. */
+  position: absolute;
+  top: var(--hd-tile-pad);
+  right: var(--hd-tile-pad-x);
+  font-size: var(--hd-font-sm);
+  font-weight: 500;
+  color: var(--hd-text-dim);
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-chip);
+  padding: calc(4px * var(--hd-scale)) calc(10px * var(--hd-scale));
+  pointer-events: none;
+}
+/* A one-row card has no room for a doorway chip beside its own name: the
+   hint's box ran 4px into "Blinds" on the bedroom wall and 3px into "Master
+   bedroom fan" on the phone. The hold still works; a chip painted over the
+   name does not. `display: none` and not `[hidden]`/`.hd-shed`, because this
+   is composition at a rung, which CSS owns, and the two hidden vocabularies
+   stay clean. The thermostat is named because `tileHint` has exactly three
+   callers and l_stat (phone-home/living, 125x223px) is the third; there is
+   no live V4 there yet, and this is the same call made once. */
+.hd-tile--group[data-rung='strip'] .hd-tile__hint,
+.hd-tile--fan[data-rung='strip'] .hd-tile__hint,
+.hd-tile--thermostat[data-rung='strip'] .hd-tile__hint { display: none; }
+/* One big average figure with its manual underneath. The number is the whole
+ * story of the face (the header says the count; per-member truth lives behind
+ * the hold), so it earns display size — and it tweens, so `tabular-nums`
+ * keeps the digits from wobbling as they count. */
+.hd-group__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-figure-gap);
+  /* No `margin-top: auto`: with a growing item there is no free space for an
+     auto margin to absorb and it only confuses the reading. The block inside
+     is what bottom-anchors now.
+     The slot's height is its parent's answer, never its content's. A size
+     container contributes no intrinsic height, so `flex: 1 1 0` is not a
+     nicety: with `flex-basis: auto` this box collapses to zero and the widget
+     looks like it forgot to render. */
+  container-type: size;
+  flex: 1 1 0;
+  /* What the figure is owed, in three clauses read outward:
+       - never less than the composed figure at the text floor, or the block
+         would be painted outside its own box again;
+       - never more than the composed figure at the type scale's large step,
+         because a figure that grows without limit makes the dock edge a
+         two-times jump in the number;
+       - and never so much that the track falls under the reading height it
+         already becomes on a one-row card (`14px * scale`, declared below),
+         because the track is the drag affordance.
+     The middle clause is what the track yields to; the third is the stop. */
+  min-height: max(
+    calc(var(--hd-figure-floor) + var(--hd-figure-lost)),
+    min(
+      calc(var(--hd-figure-want) + var(--hd-figure-lost)),
+      calc(100% - var(--hd-gap) / 2 - calc(14px * var(--hd-scale)))
+    )
+  );
+  /* The containment, not the cure: the cap above is the cure. A caption that
+     one day wraps, or a consumer that gets the arithmetic wrong, is cut here
+     instead of painted over the track — and a cut caption is something V1
+     can see, because this box is now its first clipping ancestor. The margin
+     covers the number's cap overshoot at the top. */
+  overflow: clip;
+  overflow-clip-margin: calc(3px * var(--hd-scale));
+}
+/* The instrument vocabulary, shared by every card built on the D grammar's
+ * figure (the group control, the fan): one display number, its one-line
+ * manual under it, and a row of primary controls. */
+.hd-inst__big {
+  /* No font-size of its own: `.hd-figure` sizes it, from --hd-figure and
+     --hd-figure-fit below. `margin-top: auto` and NOT
+     `justify-content: flex-end` on the slot — design-rules.test.js censuses
+     that exact failure for five other widgets, and an auto margin resolves
+     to zero when there is no free space instead of laying content above the
+     box. */
+  margin-top: auto;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--hd-text);
+  font-variant-numeric: tabular-nums;
+}
+/* A taller card earns the display size — and the question is a RATIO, so it
+ * is asked of the rung.
+ *
+ * The recorded reason for the 240px gate was true of the card and false of
+ * the question: the thing being gated grows with --hd-scale too (52px*s
+ * rising to 84px*s), and the partition measures the tile's CONTENT box
+ * (core/fit.js:413-424), which leaves the scale-multiplied padding out of the
+ * comparison entirely — the specific way the old em gate became uncrossable.
+ * 240px is 15.00em on a wall, 10.23em at the desk and 10.00em on the tablet:
+ * a full rung apart, which is drift, not protection.
+ *
+ * What moved: a rung may choose the ceiling, never the fit. The step is a
+ * `--hd-figure` token on the two instrument widgets rather than a font-size
+ * on `.hd-inst__big`, so it can never reach the gauge, and the CAP stays the
+ * slot's own business. The behaviour is unchanged: 52px*s, 84px*s at tall
+ * and hero. */
+.hd-tile--group,
+.hd-tile--fan { --hd-figure: calc(52px * var(--hd-scale)); }
+:is(.hd-tile--group, .hd-tile--fan):is([data-rung='tall'], [data-rung='hero']) {
+  --hd-figure: calc(84px * var(--hd-scale));
+}
+/* The fit — which box, and how much of it — is the other half of the
+   contract, and both instruments declare it beside their own container in
+   detail/thermostat.css: the group caps against its slot, the fan declares
+   itself uncapped and says why. */
+.hd-inst__cap {
+  font-size: var(--hd-font-sm);
+  font-weight: 500;
+  color: var(--hd-text-dim);
+  /* The line box is STATED because --hd-figure-lost depends on it, and an
+     inherited 1.55 is prose leading rather than a one-line label's.
+     `nowrap` is what makes "one line" a declared fact rather than a hope:
+     today's captions are one line on all ten live figures, but b_fan's box
+     is only 220px wide and its manual is nearly that long, so a wrap is one
+     glyph away and a wrap would make --hd-figure-lost wrong by a whole line.
+     The ellipsis sets `truncatesOnPurpose` in the collector
+     (e2e/measure-extra.mjs:275), so V1 exempts a truncated caption rather
+     than reporting it as clipping. */
+  line-height: var(--hd-figure-cap-line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-inst__pris {
+  display: flex;
+  gap: calc(10px * var(--hd-scale));
+  align-items: center;
+}
+.hd-inst__pris .hd-iconbtn {
+  width: clamp(var(--hd-touch-min), calc(64px * var(--hd-scale)), calc(78px * var(--hd-scale)));
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+/* The track: the same number as a length, and the drag's own shape — the
+ * finger moves along the axis the eye is already reading. Chunky enough to
+ * read across a room and to be a target at arm's length. */
+/* The track yields to the figure, down to the reading it already becomes on
+   a one-row card, and no further. `flex: none` was the reason the figure was
+   the only shrinkable item in the column, and the figure's children are
+   `overflow: visible`, so what got crushed was PAINTED over the track
+   instead of clipped. It shrinks only when the slot's min-height demands it;
+   on every card that already fits it keeps all 44px x scale. */
+.hd-group__track {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: calc(14px * var(--hd-scale));
+  height: calc(44px * var(--hd-scale));
+  border-radius: calc(14px * var(--hd-scale));
+  background: color-mix(in srgb, var(--tile-hue) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-hue) 14%, transparent);
+  overflow: hidden;
+}
+.hd-group__fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: inherit;
+  background: var(--tile-hue);
+  opacity: 0.85;
+  /* A level at zero still shows its baseline: an empty rounded rectangle on a
+     dark panel reads as a blank input, not a meter at the floor. */
+  min-width: calc(4px * var(--hd-scale));
+  transition: width var(--hd-motion-slow) var(--hd-ease);
+}
+/* The compact rung: the figure has yielded to the header, and the track
+   slims from a drag target to a reading — the one-row card stays legible
+   instead of hollow. The card is still the drag surface at full size. */
+.hd-tile--group.is-compact .hd-group__track {
+  height: calc(14px * var(--hd-scale));
+  border-radius: calc(7px * var(--hd-scale));
+}
+/* The one-row card gets no track at all, by the rung rather than by the shed
+   ladder's timing: the header column alone runs ~135px of content, and a
+   meter forced under it paints across the state line (the bedroom's Blinds
+   card, photographed doing exactly that). The header carries the percentage
+   on the compact rung, so nothing is lost. `strip` is the partition's word
+   for the same box the 200px gate was reaching for, and it is a ratio: the
+   three phone lights cards sat 3px inside the old gate and sit 3.69em inside
+   this one, so the translation retires a latent flip. */
+.hd-tile[data-rung='strip'] .hd-group__track { display: none; }
+/* The strip rung, declared.
+ *
+ * A one-row group card renders exactly what `data-shed='minimal'` renders —
+ * a row header, the circle on the touch floor, no figure, no track — and it
+ * renders it because the rung says so, not because a measurement of an 84px
+ * box happened to end there. The bedroom's Blinds card stood on `minimal`
+ * with the bar up and `tight` with it gone, shedding three parts against one:
+ * the same card, two faces, and the band was the only thing that moved.
+ * Declared, both states are identical and there is nothing left to shed. */
+.hd-tile--group[data-rung='strip'] .hd-group__figure { display: none; }
+.hd-tile--group[data-rung='strip'] .hd-tile__header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: calc(10px * var(--hd-scale));
+}
+.hd-tile--group[data-rung='strip'] { --hd-tile-icon: var(--hd-touch-min); }
+/* Under a finger nothing lags: the fill is the feedback. */
+.hd-tile.is-adjusting .hd-group__fill { transition: none; opacity: 1; }
+.hd-tile.is-held .hd-group__fill { transition: none; }
+[data-tier='low'] .hd-group__fill { transition: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-group__fill { transition: none; }
+}
+

@@ -1,0 +1,66 @@
+/* --- status / toasts ----------------------------------------------------- */
+
+.hd-status {
+  position: fixed;
+  top: calc(var(--hd-safe-top) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-border);
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+  z-index: 900;
+}
+.hd-status[hidden] { display: none; }
+/* The first five-to-fifteen seconds of silence (runtime/boot-status.js): the
+   same box in the same place, so the full notice replaces it without a shift,
+   but only the words, dim. */
+.hd-status[data-level='quiet'] {
+  background: transparent;
+  border-color: transparent;
+  opacity: .7;
+}
+
+.hd-toasts {
+  position: fixed;
+  bottom: calc(var(--hd-safe-bottom) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 1100;
+  /* The stack sits directly over the dock's transport (500), and a fixed
+     element takes the taps for everything under its box whether or not a
+     toast is showing in it. For the four seconds each toast lived, play and
+     pause were buttons that did nothing — a service-failure toast then
+     blocked the very control being retried. The holder is transparent to
+     touch; each toast keeps its own hit target. */
+  pointer-events: none;
+}
+.hd-toast {
+  padding: 10px 16px;
+  border-radius: var(--hd-radius);
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-border);
+  pointer-events: auto;
+}
+.hd-toast--error { border-color: var(--hd-alert); color: var(--hd-alert); }
+
+/* Night dimming and motion reduction: a panel in a bedroom must not flash
+   (§7 "avoid animations that flash on panels at night"). */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+
+/* The board has not heard the server for two minutes (index.js paintStatus):
+   dimmed and desaturated so its numbers stop reading as live from across the
+   room. The pill above says since when. Never animated in — a board fading
+   over a minute looks like a slow screen, not like a fact. */
+:root[data-stale] .hd-surface:not([hidden]) .hd-widget {
+  opacity: 0.55;
+  filter: saturate(0.4);
+}

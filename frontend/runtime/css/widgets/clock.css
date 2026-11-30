@@ -1,0 +1,44 @@
+/* --- clock ----------------------------------------------------------------
+ *
+ * The time is the one thing on a kitchen panel that gets read from the other
+ * side of the room, so it is set at true display size with a tight optical
+ * fit. It was previously plain text at the default weight, floating in a
+ * corner with nothing tying it to the rest of the page.
+ */
+
+.hd-clock {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  gap: calc(2px * var(--hd-scale));
+  /* Its own container, so the time can be sized from the tile rather than
+     asserted. 56px in a two-row tile overflowed, and an overflowing block is a
+     *scrollable* one — which axe flags as a keyboard trap, and which a person
+     reads as a clipped clock. */
+  container: hd-clock / size;
+  overflow: hidden;
+}
+.hd-clock__time {
+  /* Grows with the slot it was given, the same rule as the night clock:
+     design size as a cap, never a clip. 56px was an absolute ceiling, so a
+     clock authored two units tall rendered as a small line lost in its own
+     card — the bedroom's floating "2:00 PM". The width clamp keeps a narrow
+     slot from overflowing sideways before the height clamp bites. */
+  font-size: min(calc(120px * var(--hd-scale)), 52cqh, 19cqw);
+  font-weight: 250;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  /* Lining figures with a fixed advance: a clock whose digits change width
+     twitches every minute, which is exactly the sort of motion the eye keeps
+     catching on a screen you are not looking at. */
+  font-feature-settings: 'tnum' 1;
+}
+.hd-clock__date {
+  font-size: var(--hd-font);
+  font-weight: 500;
+  color: var(--hd-text-dim);
+  letter-spacing: -0.005em;
+}
+

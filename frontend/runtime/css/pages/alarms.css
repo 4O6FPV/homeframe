@@ -1,0 +1,217 @@
+/* Alarms: the window's bedside face (pages/window-bedside.js), its Alarms sheet
+   (window-alarms.js, window-alarm-form.js) and the ringing view over everything
+   (runtime/alarm-ring.js). After window.css: the face and the sheet are the
+   window's, restyled here only where a bedside clock differs. */
+
+/* --- the bedside face ---------------------------------------------------- */
+
+/* The time is the face: very large, tabular so the digits hold still as the
+   minutes turn, and the day's lines quieter under it. The date and lines stay;
+   the hourly strip goes (a bedside is read for the time and the alarm). */
+/* Capped by the screen's height as well: on the 8.7" bedside tablet (893 x 533 CSS px)
+   13.5em pushed the tile row off the bottom (measured on the real board, 2026-11-02).
+   And by its width: held upright (601 px) or on a phone the 30vh clock ran off the right edge. */
+.hd-win--bedside .hd-win__time { font-size: min(13.5em, 30vh, 26vw); font-weight: 200; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.hd-win--bedside .hd-win__hours { display: none; }
+.hd-win--bedside .hd-win__lines { font-size: .95em; }
+/* The line and the Alarms button: side by side while they fit, the button
+   wrapping under the line when they do not (portrait, a phone, a long "Alarm
+   skipped · next Wed 6:30 AM"). Never over each other: the line may wrap its
+   own words, and the button never shrinks. */
+.hd-win__alarm-row { display: flex; align-items: center; flex-wrap: wrap; gap: .3em .8em; margin-top: .4em; max-width: 100%; }
+/* The alarm line is a button you can read: no pill until pressed, the touch
+   floor all the same, so a hand reaching for it in the dark finds it. Plain
+   white by day, read at a glance across a bed (the owner, 2026-11-03: the old
+   grey was too faint). */
+.hd-win__alarm {
+  flex: 0 1 auto; min-width: 0; max-width: 100%;
+  min-height: var(--hd-touch-min, 48px); padding: 0 .2em; border: 0; background: none; color: var(--hd-win-fg-a95);
+  font: inherit; font-size: 1.45em; font-weight: 400; text-align: left; cursor: pointer;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.hd-win__alarm[data-kind='none'], .hd-win__alarm[data-kind='skipped'] { color: var(--hd-win-fg-a86); }
+/* A tall screen: the button under the line, at its start, whatever the line's length. */
+/* Upright the line takes its own row and the buttons share the one under it: a
+   column put each button on a line of its own and pushed the tiles off the
+   glass (the bedside tablet upright, 2026-11-03). */
+@media (orientation: portrait) {
+  .hd-win__alarm-row > .hd-win__alarm { flex-basis: 100%; }
+}
+/* Sideways, one row, always: the row is sized against the clock above it, and
+   a clock measured before its font arrived is narrower, so the round volume
+   button wrapped onto a line of its own and pushed the tiles off the bottom
+   of the glass (the bedside tablet, 2026-11-03). There is room beside it. */
+/* Nor does the line give way: capped at the clock's width, a squeezed row broke
+   "No alarm" a letter to a line and pushed the tiles off again (2026-11-03). */
+@media (orientation: landscape) {
+  .hd-win--bedside .hd-win__alarm-row { flex-wrap: nowrap; width: max-content; max-width: none; }
+  .hd-win--bedside .hd-win__alarm { flex: none; white-space: nowrap; }
+}
+.hd-win__alarms-btn { flex: none; font-size: .95em; }
+/* At rest the line stays (it is what a bedside clock is read for); the button fades with the controls. */
+:root.hd-rest-window .hd-win__alarms-btn { opacity: 0; transition: opacity .8s ease !important; }
+
+/* The pictures by day, darker at night (the owner's ask, 2026-11-02): on a
+   bedside board the night keeps the album, dimmed far down on the black
+   ground, rather than taking it away (window.css `html.hd-win-night`). Opacity
+   over black, not a filter: the same darkening, composited, and the Pi's low
+   tier (no filters) does it too. Awake only — at rest the dark rest's own rule
+   takes the photo to nothing, as before. `hd-bedside` is pages/window-bedside.js's. */
+html.hd-win-night.hd-bedside:not(.hd-rest-window) .hd-backdrop { opacity: .4; transition: opacity 1.2s ease; }
+
+/* Night: deep red, dim. Red light disturbs dark-adapted eyes least, and is
+   what a bedside clock is expected to be; the rest stays the window's amber. */
+.hd-win--bedside.is-night .hd-win__time { color: var(--hd-win-alarm-ring-a78); text-shadow: none; }
+.hd-win--bedside.is-night .hd-win__time small { color: var(--hd-win-alarm-ring-a55); }
+.hd-win--bedside.is-night .hd-win__alarm { color: var(--hd-win-alarm-warm-a70); text-shadow: none; }
+.hd-win--bedside.is-night .hd-win__alarm[data-kind='none'],
+.hd-win--bedside.is-night .hd-win__alarm[data-kind='skipped'] { color: var(--hd-win-alarm-warm-a45); }
+.hd-win--bedside.is-night .hd-win__date,
+.hd-win--bedside.is-night .hd-win__lines { color: var(--hd-win-alarm-ember-a45); }
+
+/* --- the Alarms sheet ---------------------------------------------------- */
+
+.hd-alarms { display: grid; gap: 1em; }
+.hd-alarms__list { display: flex; flex-direction: column; }
+.hd-alarms__row {
+  display: flex; align-items: center; gap: .9em; min-height: calc(var(--hd-touch-min, 48px) * 1.5);
+  border-bottom: 1px solid var(--hd-win-fg-a8);
+}
+.hd-alarms__row.is-off .hd-alarms__open { opacity: .5; }
+.hd-alarms__open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .1em;
+  min-height: var(--hd-touch-min, 48px); padding: .3em 0; border: 0; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.hd-alarms__time { font-size: 2.3em; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.05; white-space: nowrap; }
+.hd-alarms__details { color: var(--hd-win-fg-a72); }
+.hd-alarms__skip { flex: none; font-size: .9em; }
+.hd-alarms__empty { color: var(--hd-win-fg-a72); padding: .6em 0; }
+/* Where the rest of an alarm is set: said once, quietly, under the list. */
+.hd-alarms__hint { color: var(--hd-win-fg-a55); font-size: .85em; }
+/* The list's switch is bigger than a light's: a sleepy thumb, a whole alarm. */
+.hd-alarms__row .hd-win__switch { font-size: 1.25em; flex: none; }
+/* A phone: the time and the switch on the first line, Skip next under the time. */
+@media (max-width: 440px) {
+  .hd-alarms__row { flex-wrap: wrap; column-gap: .6em; row-gap: .2em; }
+  .hd-alarms__open { flex: 1 1 calc(100% - 6em); }
+  .hd-alarms__row .hd-win__switch { order: 2; }
+  .hd-alarms__skip { order: 3; margin-bottom: .7em; }
+  .hd-alarms__time { font-size: 2em; }
+}
+
+/* The form: the time on top (or on the left, on a landscape tablet), the days,
+   a label and the buttons. */
+.hd-alarm-form { display: grid; gap: 1.2em; align-items: start; }
+.hd-alarm-form__rest { display: grid; gap: 1.1em; min-width: 0; }
+.hd-alarm-form__group { display: grid; gap: .45em; }
+.hd-alarm-form__time { display: grid; justify-items: center; gap: .7em; }
+.hd-alarm-form__clock { display: flex; align-items: center; justify-content: center; gap: .3em; }
+.hd-alarm-form__col { display: flex; flex-direction: column; align-items: center; gap: .25em; }
+.hd-alarm-form__digits {
+  min-width: 2ch; text-align: center; font-size: 3.6em; font-weight: 250; line-height: 1.05;
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+.hd-alarm-form__colon { font-size: 3.2em; font-weight: 200; line-height: 1; opacity: .7; padding-bottom: .12em; }
+.hd-alarm-form__step {
+  display: grid; place-items: center;
+  width: calc(var(--hd-touch-min, 48px) * 1.7); height: calc(var(--hd-touch-min, 48px) * 1.1);
+  border-radius: var(--hd-win-r-1em); border: 1px solid var(--hd-win-fg-a18); background: var(--hd-win-fg-a12);
+  color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.hd-alarm-form__step svg { width: 1.7em; height: 1.7em; }
+.hd-alarm-form__step:active { background-color: var(--hd-win-fg-a28); }
+.hd-alarm-form__half { display: flex; flex-direction: column; gap: .5em; margin-left: .7em; }
+.hd-alarm-form__half .hd-win__chip { min-width: 3.6em; }
+/* The quarter hours: four equal pills in one row, however narrow the sheet. */
+.hd-alarm-form__quarters { display: grid; grid-template-columns: repeat(4, minmax(0, 4.4em)); justify-content: center; gap: .5em; width: 100%; }
+.hd-alarm-form__quarters .hd-win__chip { font-variant-numeric: tabular-nums; min-width: 0; padding: 0; }
+.hd-alarm-form__days .hd-win__chip { min-width: 3.4em; padding: 0 .6em; }
+.hd-alarm-form__input {
+  min-height: var(--hd-touch-min, 48px); padding: 0 .9em; border-radius: var(--hd-win-r-0_8em); font: inherit; color: inherit;
+  background: var(--hd-win-fg-a8); border: 1px solid var(--hd-win-fg-a18); min-width: 0;
+}
+.hd-alarm-form__end { margin-top: .3em; }
+.hd-alarm-form__fixed { font-size: 3em; font-weight: 250; font-variant-numeric: tabular-nums; }
+.hd-alarm-form__note { color: var(--hd-win-fg-a78); }
+/* A landscape tablet: the time on the left, the rest beside it, so nothing scrolls. */
+@media (orientation: landscape) and (min-width: 760px) {
+  .hd-alarm-form:not(.is-voice) { grid-template-columns: auto minmax(0, 1fr); column-gap: 2.4em; }
+  .hd-alarm-form__time { align-self: center; }
+}
+/* A phone: a little smaller, so the hour, the minutes and AM/PM sit on one line. */
+@media (max-width: 440px) {
+  .hd-alarm-form__digits { font-size: 3em; }
+  .hd-alarm-form__colon { font-size: 2.6em; }
+  .hd-alarm-form__step { width: calc(var(--hd-touch-min, 48px) * 1.5); }
+  .hd-alarm-form__half { margin-left: .4em; }
+}
+.hd-win.is-night .hd-alarm-form__step { background: var(--hd-win-glow-a8); border-color: var(--hd-win-glow-a16); }
+.hd-win.is-night .hd-alarms__details, .hd-win.is-night .hd-alarm-form__note { color: var(--hd-win-night-ink-a70); }
+.hd-win.is-night .hd-alarms__hint { color: var(--hd-win-night-ink-a50); }
+
+/* --- the ringing view ---------------------------------------------------- */
+
+/* Over everything: the board, its sheets, the saver (z 9000) and the window's
+   dark rest. Black with warm type, so a wall woken at 6:30 does not blind the
+   room; the buttons are the screen. */
+.hd-alarm-ring {
+  position: fixed; inset: 0; z-index: 20000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: min(3vh, 2em); padding: 4vh 5vw;
+  background: var(--hd-win-alarm-ground); color: var(--hd-win-alarm-ink-a96);
+  font-family: var(--hd-font-family); font-weight: 300; font-variant-numeric: tabular-nums;
+  animation: hd-alarm-in .4s ease-out;
+  touch-action: none; user-select: none;
+}
+@keyframes hd-alarm-in { from { opacity: 0; } to { opacity: 1; } }
+.hd-alarm-ring__time { font-size: min(24vh, 16vw); font-weight: 200; line-height: .9; letter-spacing: -.03em; }
+.hd-alarm-ring__time small { font-size: .25em; margin-left: .2em; color: var(--hd-win-alarm-ink-a70); }
+.hd-alarm-ring__label { font-size: min(5vh, 3.4vw); color: var(--hd-win-alarm-ink-a80); }
+.hd-alarm-ring__actions { display: flex; gap: 3vw; width: min(100%, 1100px); margin-top: 2vh; }
+.hd-alarm-ring__btn {
+  flex: 1; min-height: max(22vh, 120px); border-radius: var(--hd-win-r-2em); border: 0; cursor: pointer;
+  font: inherit; font-size: min(5.5vh, 4vw); font-weight: 500;
+}
+/* Snooze is the one a hand finds first: the bigger, the brighter. Dismiss is
+   plainly there, but needs a deliberate reach. */
+.hd-alarm-ring__btn.is-snooze { flex: 1.6; background: var(--hd-win-alarm-glow-a92); color: var(--hd-win-alarm-glow-ink); }
+.hd-alarm-ring__btn.is-dismiss { background: var(--hd-win-fg-a10); color: inherit; border: 2px solid var(--hd-win-alarm-ink-a35); }
+.hd-alarm-ring__btn:active { filter: brightness(1.25); }
+.hd-alarm-ring__others { display: flex; flex-direction: column; gap: .6em; margin-top: 1vh; font-size: min(3.2vh, 2.4vw); }
+.hd-alarm-ring__other { display: flex; align-items: center; gap: 1em; color: var(--hd-win-alarm-ink-a75); }
+.hd-alarm-ring__small {
+  min-height: var(--hd-touch-min, 48px); padding: 0 1.2em; border-radius: var(--hd-win-r-pill); cursor: pointer;
+  font: inherit; color: inherit; background: var(--hd-win-fg-a10); border: 1px solid var(--hd-win-alarm-ink-a30);
+}
+@media (prefers-reduced-motion: reduce) { .hd-alarm-ring { animation: none; } }
+
+/* --- the Sleep sounds sheet (pages/window-sleep.js) -------------------------- */
+
+.hd-sleep { display: grid; gap: .7em; }
+.hd-sleep__now { margin: 0; font-size: 1.15em; color: var(--hd-win-fg-a90); }
+.hd-sleep__volume { align-items: center; }
+.hd-sleep__level { min-width: 3.5em; text-align: center; font-size: 1.2em; font-variant-numeric: tabular-nums; }
+.hd-sleep__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em; }
+.hd-sleep__head .hd-sleep__now { flex: 1 1 12em; min-width: 0; }
+.hd-sleep__end { flex: none; }
+.hd-sleep__cols { display: grid; gap: 1.2em; }
+.hd-sleep__col { display: grid; gap: .6em; align-content: start; min-width: 0; }
+.hd-sleep__sounds .hd-win__chip { font-size: .92em; }
+@media (min-aspect-ratio: 4/3) {
+  .hd-sleep__cols { grid-template-columns: 1.5fr 1fr; }
+}
+
+/* --- the Volume sheet (pages/window-volume.js) ------------------------------- */
+
+/* Four sliders, two by two on a landscape tablet (1006x601 CSS px) and one
+   above another in portrait, so the sheet never scrolls on either. */
+.hd-volume__kinds { display: grid; gap: .9em 1.6em; }
+/* The slider at the foot of each cell, so a label that wraps keeps the row in line. */
+.hd-volume__kind { display: grid; grid-template-rows: 1fr auto; gap: .35em; min-width: 0; }
+.hd-volume__head { display: flex; align-items: flex-end; justify-content: space-between; gap: .6em; }
+.hd-volume__head .hd-win__label { margin: 0; min-width: 0; }
+.hd-volume__head .hd-sleep__level { min-width: 0; }
+@media (min-aspect-ratio: 4/3) {
+  .hd-volume__kinds { grid-template-columns: 1fr 1fr; }
+}

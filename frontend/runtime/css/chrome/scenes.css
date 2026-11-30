@@ -1,0 +1,175 @@
+/* --- the scene row --------------------------------------------------------
+ *
+ * The house's named moments, above the grid. "Goodnight" is one tap where
+ * turning nine things off is nine.
+ */
+/* Centred at a fixed height rather than stretched to the cell. A scene button
+   is a label with a glyph; letting it grow to fill two grid rows makes a row of
+   them read as five more cards, which is the one thing the scene row must not
+   look like. */
+.hd-scenes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--hd-gap) / 2);
+  align-items: center;
+  align-content: center;
+  height: 100%;
+  min-width: 0;
+  container-type: inline-size;
+  container-name: hd-scenes;
+}
+
+/* The artifact's scene chips are pills — icon + bold word in a bordered
+   rounded-full capsule (§05, measured on the rendered demo). They sit
+   centered in whatever slim band the board gives the row; they never
+   stretch into card-height slabs (the first migrated deploy did, and it
+   read as a layout mistake, not a design). */
+.hd-scene {
+  /* Height floor: see the `min()` in the block below, which is the one that
+     wins — this pair of rules has been two blocks since #80. */
+  max-height: calc(72px * var(--hd-scale));
+  /* `flex` lives in the block below only. This block once said `0 1 auto`
+     (content-width capsules); the containment fix below re-decided `1 1 0`
+     at the same specificity, and the pair fought with source order deciding.
+     The later rule is the one that survives on glass, so it is the only
+     declaration now. */
+  border-radius: var(--hd-radius-pill, 999px);
+}
+.hd-scene {
+  /* Capsule width comes from the flex line, capped — the chip is an
+     inline-size container (for its icon-only fallback), so containment
+     forbids content-based sizing: flex-basis auto collapses it to a blank
+     circle (seen on glass). flex-grow within a max reads as the artifact's
+     pill without re-fighting #80. */
+  flex: 1 1 0;
+  max-width: calc(300px * var(--hd-scale));
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(12px * var(--hd-scale));
+  /* The touch floor, or the band — whichever is smaller.
+   *
+   * A chip states 9mm because that is what a finger needs. A scene row states
+   * its height because that is what the board author drew. When the band is
+   * shorter than the floor the two cannot both be honoured, and the chip was
+   * winning silently: a 52px capsule in a 39px band, its rounded ends sliced
+   * flat top and bottom by the row's clip. A capsule with square ends does not
+   * read as a shorter capsule, it reads as a rendering fault.
+   *
+   * The band wins, because it is the one the eye can check. The chip stays a
+   * generous target — these are the widest controls on the board, up to 300px
+   * of capsule each — and a row too short for its own chips is a layout to fix
+   * in the builder, where a whole visible capsule makes it obvious and a
+   * sliced one does not. */
+  min-height: min(var(--hd-touch-min), 100%);
+  padding: 0 calc(22px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  border: 1px solid var(--hd-border);
+  background: color-mix(in srgb, var(--hd-surface) 76%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background-color var(--hd-motion-fast) var(--hd-ease),
+              transform var(--hd-motion-fast) var(--hd-ease);
+}
+.hd-scene:active {
+  transform: scale(0.98);
+  background: color-mix(in srgb, var(--hd-accent) 18%, var(--hd-surface));
+}
+/* The chip's other states. Hover only where a pointer can hover; busy dims
+   the glyph while the scene is being applied; done is the accent wash held
+   for a beat (scenes.js); error is the alert edge. Unavailable is the one
+   disabled face: half ink, no pointer, no press. */
+@media (hover: hover) {
+  .hd-scene:hover { background: color-mix(in srgb, var(--hd-accent) 10%, var(--hd-surface)); border-color: color-mix(in srgb, var(--hd-accent) 30%, var(--hd-border)); }
+}
+.hd-scene[aria-busy='true'] { cursor: progress; }
+.hd-scene[aria-busy='true'] .hd-scene__icon { opacity: 0.55; }
+.hd-scene.is-done {
+  background: color-mix(in srgb, var(--hd-accent) 22%, var(--hd-surface));
+  border-color: color-mix(in srgb, var(--hd-accent) 55%, var(--hd-border));
+}
+.hd-scene.is-error { border-color: var(--hd-alert); box-shadow: inset 0 0 0 1px var(--hd-alert); }
+.hd-scene.is-unavailable { opacity: 0.5; cursor: default; }
+.hd-scene.is-unavailable:active { transform: none; background: color-mix(in srgb, var(--hd-surface) 76%, transparent); }
+.hd-scene__icon {
+  display: grid;
+  place-items: center;
+  /* Bounded by the capsule for the same reason the capsule is bounded by the
+     band: a 38px disc inside a 37px chip is a circle with its top and bottom
+     shaved off. */
+  width: min(calc(38px * var(--hd-scale)), 100%);
+  height: min(calc(38px * var(--hd-scale)), 100%);
+  border-radius: 50%;
+  flex: none;
+  background: color-mix(in srgb, var(--hd-accent) 16%, transparent);
+  color: var(--hd-accent);
+}
+.hd-scene__name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The name is the point, so the icon is what goes when there is no room.
+ *
+ * This used to be the other way round, keyed on `@container hd-tile (max-width:
+ * 120px)` — the wrong element. The tile holding the scene row on the desk is
+ * 469px, so the query never fired; meanwhile each of the four buttons inside it
+ * is 114px, and at scale 2.2 its fixed parts alone come to 180px (padding 70 +
+ * gap 26 + icon 84, and the icon is `flex: none`). The name has `min-width: 0`,
+ * so it absorbed the whole overflow and rendered at exactly 0px wide. Four
+ * unlabelled circles, reported as "idk what the 4 buttons are".
+ *
+ * The button is its own container now, because the button's width is the fact
+ * that decides this. And the icon yields rather than the label: four scene
+ * glyphs look much alike, where "Office Focus" and "Office Off" do not. */
+.hd-scene {
+  container-type: inline-size;
+  container-name: hd-scene;
+}
+
+@container hd-scene (max-width: 200px) {
+  /* Padding and gap scale with the panel, and on a 7in at 2.2 they eat more
+     than half the button on their own. */
+  .hd-scene { padding: 0 calc(8px * var(--hd-scale)); gap: calc(4px * var(--hd-scale)); }
+  .hd-scene__icon { display: none; }
+  .hd-scene__name {
+    /* Two lines rather than an ellipsis: "Office Concentrate" truncated to
+       "Office C…" is no more use than the circle it replaced. */
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  /* A single long word defeats the wrap: "Concentrate" (the board cannot
+     shorten it — the room prefix is already stripped, scenes.js) is one token
+     and still ran 22px off a 110px button. On a held board the word is allowed
+     to break across the two lines it already has (RUNTIME-FIX #8). Held-scoped,
+     so the desk's scene card — a wall — keeps its ellipsis, byte for byte. */
+  .hd-canvas[data-held] .hd-scene__name { overflow-wrap: anywhere; }
+}
+/* Wrap rather than squeeze.
+ *
+ * Four scenes across a three-column tile gives each button 114px, and at scale
+ * 2.2 that cannot hold "Office Focus" on one line or two — the labels came out
+ * as "O… F…", no more use than the unlabelled circle they replaced. The band is
+ * five rows tall, so the width missing horizontally is there vertically.
+ *
+ * `45%` rather than `50%`: two items plus a gap must fit inside 100%.
+ *
+ * Placed AFTER the base `.hd-scene { flex: 1 }` on purpose. A container query
+ * carries no specificity of its own, so written before it this lost the cascade
+ * to a one-class selector and the buttons stayed at 113px — the same trap the
+ * tier rules above are commented for. */
+@container hd-scenes (max-width: 520px) {
+  .hd-scene { flex: 1 1 45%; }
+}
+
+.hd-scene:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+

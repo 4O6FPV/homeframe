@@ -1,0 +1,71 @@
+/* --- auto-list ------------------------------------------------------------- */
+
+/* The group roster's grammar, for a list whose members are chosen by rule:
+   rows from the top on the tile's own left edge, the state right-aligned in
+   tabular figures, whole rows shed to the fit ladder (never a scroller — a
+   scroll region on a wall is a promise nobody can see) and the rows it shed
+   counted at the foot. The 6px the press wash needs either side of the text
+   comes from the list's negative margin, so the icon sits under the header
+   icon and the state on the header's right edge. */
+.hd-autolist { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.hd-autolist__list {
+  list-style: none;
+  margin: 0 calc(-6px * var(--hd-scale));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--hd-scale));
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.hd-autolist__item {
+  display: flex;
+  align-items: center;
+  /* The gap is the fix for "Kitchen LightsOn": name and state were adjacent
+     text nodes with nothing between them, so they read as one word. */
+  gap: calc(12px * var(--hd-scale));
+  flex: none;
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(6px * var(--hd-scale));
+  border-radius: var(--hd-radius-chip);
+  cursor: pointer;
+  transition: background var(--hd-motion-fast) var(--hd-ease);
+}
+@media (hover: hover) {
+  .hd-autolist__item:hover { background: color-mix(in srgb, var(--hd-text) 5%, transparent); }
+}
+.hd-autolist__item:active { background: color-mix(in srgb, var(--hd-text) 9%, transparent); }
+.hd-autolist__item:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: -2px; }
+.hd-autolist__icon { display: grid; place-items: center; flex: none; color: var(--hd-text-dim); }
+.hd-autolist__name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-autolist__state {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+/* One quiet line where the rows would start; no private padding, so it shares
+   the tile's left edge with the header. */
+.hd-autolist__empty { color: var(--hd-text-dim); font-size: var(--hd-font-sm); padding: 0 calc(6px * var(--hd-scale)); }
+.hd-autolist__more {
+  flex: none;
+  margin-top: auto;
+  padding: 0 calc(6px * var(--hd-scale));
+  /* A footnote, but one you read: dim ink on a lit group's wash measured
+     3.15:1 on light. Mixed toward the text it clears 4.5:1 and stays quiet. */
+  color: color-mix(in srgb, var(--hd-text-dim) 60%, var(--hd-text));
+  font-size: var(--hd-font-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+

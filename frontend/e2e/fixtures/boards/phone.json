@@ -1,0 +1,451 @@
+{
+  "ambient": {
+    "alert_rules": [],
+    "alerts": true,
+    "calendars": [
+      "calendar.family",
+      "calendar.alex_example_com"
+    ],
+    "inside": null,
+    "night_buttons": [],
+    "people": [],
+    "weather": "weather.forecast_home"
+  },
+  "ambient_light_entity": null,
+  "background": {
+    "blur": 0,
+    "dim": 0,
+    "kind": "solid",
+    "night_variant": null,
+    "value": ""
+  },
+  "chrome": {
+    "enabled": true,
+    "scenes": [],
+    "weather_entity": "weather.forecast_home"
+  },
+  "dock_enabled": true,
+  "dock_while_paused": false,
+  "id": "phone",
+  "media_players": [
+    "media_player.living_room",
+    "media_player.kitchen",
+    "media_player.office_sonos",
+    "media_player.bedroom"
+  ],
+  "name": "Phone — Away",
+  "night_mode": "auto",
+  "pages": [
+    {
+      "grid_columns": 3,
+      "grid_rows": 14,
+      "icon": null,
+      "id": "away",
+      "layout": "grid",
+      "name": "Away",
+      "phase_grid": null,
+      "widgets": [
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "status",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "status",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "tabs",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "tabs",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_ids": [
+              "person.alex",
+              "person.sam"
+            ],
+            "name": "Home"
+          },
+          "h": 3,
+          "id": "p_people",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "people",
+          "visibility": [],
+          "w": 3,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "frontdoor",
+            "name": "Front Door"
+          },
+          "h": 4,
+          "id": "p_cam",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 3,
+          "x": 0,
+          "y": 3,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_ids": [
+              "lock.front_door_lock",
+              "lock.garage_door_lock",
+              "cover.garage_door"
+            ],
+            "name": "Locks"
+          },
+          "h": 2,
+          "id": "p_locks",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "glance",
+          "visibility": [],
+          "w": 3,
+          "x": 0,
+          "y": 7,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_ids": [
+              "binary_sensor.front_door_sensor_door",
+              "binary_sensor.front_gate_sensor_door",
+              "binary_sensor.back_gate_sensor_door"
+            ],
+            "name": "Doors"
+          },
+          "h": 2,
+          "id": "p_doors",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "glance",
+          "visibility": [],
+          "w": 3,
+          "x": 0,
+          "y": 9,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "entity_id": "climate.main_floor"
+          },
+          "h": 3,
+          "id": "p_stat",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "thermostat",
+          "visibility": [],
+          "w": 3,
+          "x": 0,
+          "y": 11,
+          "z": 0
+        }
+      ]
+    },
+    {
+      "grid_columns": 2,
+      "grid_rows": 12,
+      "icon": null,
+      "id": "cameras",
+      "layout": "grid",
+      "name": "Cameras",
+      "phase_grid": null,
+      "widgets": [
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "status",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "status",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {},
+          "h": 1,
+          "id": "tabs",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "tabs",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "frontdoor",
+            "name": "Front Door",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "c_frontdoor",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "driveway",
+            "name": "Driveway",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "c_driveway",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 1,
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "front_porch",
+            "name": "Front Porch",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "c_porch",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 4,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "living_room",
+            "name": "Living Room",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "c_living",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 1,
+          "x": 1,
+          "y": 4,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "living_room_2",
+            "name": "Living Room 2",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "c_living2",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 1,
+          "x": 0,
+          "y": 8,
+          "z": 0
+        },
+        {
+          "actions": {
+            "double_tap": null,
+            "hold": null,
+            "tap": null
+          },
+          "config": {
+            "camera": "dogs_kennel",
+            "name": "Dog Kennel",
+            "show_events": false
+          },
+          "h": 4,
+          "id": "c_kennel",
+          "min_h": null,
+          "min_w": null,
+          "phase_layout": null,
+          "phases": null,
+          "priority": 2,
+          "type": "camera",
+          "visibility": [],
+          "w": 1,
+          "x": 1,
+          "y": 8,
+          "z": 0
+        }
+      ]
+    }
+  ],
+  "phases": [
+    "day",
+    "evening"
+  ],
+  "presence_rules": [
+    {
+      "dashboard_id": "phone-home",
+      "enabled": true,
+      "when": {
+        "household": null,
+        "network": null,
+        "persons_away": [],
+        "persons_home": [],
+        "viewer": null,
+        "viewer_home": true
+      }
+    }
+  ],
+  "profile_id": "iphone",
+  "revision": 20,
+  "schema_version": 1,
+  "theme": "dark",
+  "type": "standard",
+  "updated_at": "2026-08-05T17:08:31.378191+00:00",
+  "version": 9
+}

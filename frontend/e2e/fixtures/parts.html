@@ -1,0 +1,36 @@
+<!doctype html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<!-- The shipped stylesheet, unmodified. A proof sheet styled by anything else
+     is a proof of nothing. The browser resolves the @imports itself, which is
+     what makes a missing part file a 404 here rather than a silent gap. -->
+<link rel="stylesheet" href="../../runtime/runtime.css">
+<style>
+  body { background: #0b0e13; margin: 0; padding: 8px; font-family: system-ui; }
+  .stage { display: grid; gap: 12px; padding: 12px; }
+  .row { display: flex; gap: 12px; align-items: flex-start; }
+  .cell { inline-size: 120px; }
+</style>
+</head>
+<body>
+<!-- Two stages, because the bug this measures only shows at two scales: the
+     same button reads 54.5% of its box on the kitchen and 32.4% on the desk.
+
+     `--hd-scale: 1` / `--hd-touch-min: 52px` is the wall; 1.4667 / 74px is the
+     desk. The scale is the desk profile's own (e2e/fixtures/profiles.json:22)
+     and the two touch floors are the ones the stylesheet itself records
+     (runtime/css/chrome/dock.css:379-381) — the server writes them in
+     absolute pixels on documentElement, which is why they are literals here
+     rather than derived from the scale. -->
+<div class="hd-root stage" id="wall" style="--hd-scale: 1; --hd-touch-min: 52px"></div>
+<div class="hd-root stage" id="desk" style="--hd-scale: 1.4667; --hd-touch-min: 74px"></div>
+<script type="module">
+  import { mountAll } from './parts.mjs';
+  // Awaited: the two 404 pictures have to have finished failing before the
+  // spec measures them, or it would race the fallback into view.
+  await mountAll();
+  document.title = 'ready';
+</script>
+</body>
+</html>

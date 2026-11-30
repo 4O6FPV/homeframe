@@ -1,0 +1,176 @@
+/* --- weather: the artifact's two labelled readings ------------------------
+ *
+ * Screenshots side by side, and this card was the loudest difference on the
+ * Office tab. The artifact draws OUTSIDE and OFFICE as equal columns — small
+ * caps label, large light figure, qualifier beneath — with a hairline between
+ * them. Ours drew one hero (a 64px glyph, the temperature, the condition) and
+ * hung the room reading off its side, so the card read as "the weather, plus a
+ * number" instead of as the comparison somebody at a desk actually makes.
+ *
+ * Transcribed from docs/north-star/v2-prototype.html, times `--hd-scale`.
+ */
+/* A row: glyph, then place and condition on one baseline.
+ *
+ * The base header is a *column* with `align-items: flex-start`, so the
+ * `align-items: center` this rule used to carry alone centred the glyph and
+ * the words horizontally over each other — a stacked, centred masthead where
+ * the artifact has a quiet line along the top. It measured correctly the whole
+ * time, because every font size and colour was right and only the axis was
+ * wrong. */
+.hd-tile--weather .hd-tile__header {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+}
+.hd-tile--weather .hd-tile__icon {
+  width: calc(32px * var(--hd-scale));
+  height: calc(32px * var(--hd-scale));
+}
+.hd-tile--weather .hd-tile__icon svg {
+  width: calc(19px * var(--hd-scale));
+  height: calc(19px * var(--hd-scale));
+}
+/* Name and condition on one baseline, not stacked.
+ *
+ * `display: flex` is the half of this rule that was missing. The labels block
+ * is a plain block in the base anatomy, so `flex-direction: row` on it did
+ * nothing and every weather card on the house stacked "Home" over "Partly
+ * cloudy" — two lines of header beside a 32px glyph, which is what pushed the
+ * OUTSIDE label into the header on a one-row card. The artifact's head line
+ * is "Home · Sunny" across the top, one line shallow (2026-08-19). */
+.hd-tile--weather .hd-tile__labels {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: calc(8px * var(--hd-scale));
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.hd-tile--weather .hd-tile__name {
+  flex: none;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.hd-tile--weather .hd-tile__value {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-tile--weather .hd-tile__name { font-size: calc(13px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+.hd-tile--weather .hd-tile__value { font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+
+.hd-weather__now {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(14px * var(--hd-scale));
+  /* Its natural height, never squeezed. As `flex: 1 1 0` with `min-height:
+     0` it shrank to whatever the strip left, and its two blocks (each
+     `overflow: hidden`) clipped the top off a 52px figure — "57" with its
+     head cut, two qualifiers floating, and nothing measured, because a child
+     that shrinks to fit is a child that never overflows. Natural height, the
+     block above clips it instead and the fit pass sees the spill and sheds
+     (a 709x245 card, once the strip grew: the dense reading, then days). */
+  flex: none;
+}
+/* A card with no forecast is a stat card: header at the top, the two
+ * readings on the foot, the middle honest room (the Hallmark rule — the same
+ * composition every press card on the wall wears, and what the gallery's
+ * 470x228 weather card is). This rule used to centre the readings instead,
+ * written after a failed forecast call at boot left "a large void, and two
+ * temperatures pressed against the bottom of the tile" on the desk; the void
+ * was the fault and the cure for it is the retry in tier2.js, not a reading
+ * that floats mid-card. Stated explicitly rather than inherited so the
+ * no-forecast face cannot drift from the with-forecast one. The `:empty`
+ * selector is exact here — the strip is either rebuilt with days in it or
+ * left with no children at all. */
+.hd-weather__forecast:empty { display: none; }
+.hd-weather:has(.hd-weather__forecast:empty) .hd-weather__current { justify-content: flex-end; }
+.hd-weather__block {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  justify-content: flex-start;
+  overflow: hidden;
+}
+/* 10.5/750/0.12em, measured off the artifact rather than rounded toward it.
+   The previous 11/700/0.08em is the shape a small-caps label takes when it is
+   transcribed by eye: a half-point larger, a weight step lighter and a third
+   of the tracking, which together read as a different label.
+
+   The half point is a recorded deviation FROM the floor, and the floor wins
+   (D25): 10.5 x scale is 10.5 on the walls against an 11px floor, 15.40 at
+   the desk against 16.10 and 15.75 on the tablet against 16.50 — the label
+   was under the three-metre floor on every profile in the house, which the
+   matrix named as "Outside" on six pages. `max()` keeps the artifact's
+   number wherever it clears the floor and takes the floor where it does
+   not; nothing else in this block moves. */
+.hd-weather__k {
+  flex: none;
+  line-height: 1.2;
+  font-size: max(calc(10.5px * var(--hd-scale) * var(--hd-text-scale, 1)), var(--hd-text-floor));
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+}
+/* Light and large: the figure is the headline of the card, and the degree sign
+   is a small dim mark rather than a second number. */
+.hd-weather__big {
+  flex: none;
+  font-size: min(calc(52px * var(--hd-scale)), 22cqh, 20cqw);
+  font-weight: 250;
+  letter-spacing: -0.03em;
+  /* 1.28, the same number and the same reason as the clock in the status strip.
+   *
+   * Plus Jakarta Sans at weight 250 draws an inline box of 1.26-1.275em —
+   * probed across five sizes, ascent plus descent, which is what an inline box
+   * measures regardless of the line-height set on it. At 1.14 this figure stood
+   * proud of `.hd-weather__block`, which clips, and board-fit reported it cut by
+   * 3px on the bedroom, desk and kitchen boards.
+   *
+   * The clock made this mistake twice before it was found, both times because
+   * the measurement was taken on the block rather than the inline span, and a
+   * block's height simply IS its line-height — so it reports back whatever was
+   * set and every guess looks correct. */
+  line-height: 1.28;
+  font-variant-numeric: tabular-nums;
+}
+.hd-weather__big small { font-size: 0.42em; color: var(--hd-text-dim); }
+/* Floored like the clock's meridiem, and scoped the same way: a phone's shed
+   weather card steps the figure to 22px, and 0.42em of that is a 9px degree
+   mark. Held only — the figure is cqh/cqw-capped, so a dense wall card under
+   ~24px would hit the floor too, and a wall must render byte-identically.
+
+   The floor is the TOKEN, not a raw 10 (D25). Ten is one pixel under the
+   floor V14 actually reads off the document, and the matrix said so on four
+   phone pages: `"°" is 10px under the 11.0px floor`. A ladder wrapped in
+   `--hd-text-floor` cannot be under it on any profile. */
+.hd-canvas[data-held] .hd-weather__big small { font-size: max(0.42em, var(--hd-text-floor)); }
+.hd-weather__sub {
+  flex: none;
+  font-size: calc(11.5px * var(--hd-scale) * var(--hd-text-scale, 1));
+  /* 1.3, not the inherited 1.55. The qualifier sits directly under a figure
+     set at 1.14, and a looser line under a tighter one opens a gap that reads
+     as the two belonging to different blocks. */
+  line-height: 1.3;
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.hd-weather__rule {
+  width: 1px;
+  flex: none;
+  align-self: stretch;
+  margin: calc(2px * var(--hd-scale)) 0;
+  background: var(--hd-border);
+}
+/* A short card keeps both figures and the week by dropping the qualifiers —
+   "feels 57°" and "39% humidity" are what a person reads last. */
+@container hd-tile-v1 (max-height: 12em) {
+  .hd-weather__big { font-size: calc(30px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+  .hd-weather__sub { display: none; }
+  .hd-weather__now { gap: calc(10px * var(--hd-scale)); align-items: baseline; }
+}
+
+

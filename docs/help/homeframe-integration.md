@@ -1,0 +1,30 @@
+# The Homeframe integration for Home Assistant
+
+Homeframe's integration gives Home Assistant actions such as "show a camera on the screens", "raise an alert", "announce" and "leave a note", and shows each screen as a device.
+
+## Do you need it?
+
+Only if you want your own automations to put things on the screens, or to use screens and TV activity in automations. Homeframe works without it.
+
+## What to install, and where
+
+1. In Home Assistant: Settings → **Marketplace** → **Add from link**, paste the Homeframe repository's GitHub address (the first time, it asks you to connect GitHub), download **Homeframe**, and restart Home Assistant.
+2. With an older Home Assistant (no Marketplace), install [HACS](https://hacs.xyz/docs/use/), then HACS → ⋮ → **Custom repositories**, add the Homeframe repository with type **Integration**, download **Homeframe**, and restart.
+3. With the Homeframe add-on, skip this step and the next: Home Assistant shows **Homeframe, discovered**, and **Add** then **Submit** connects it with no token. Otherwise, in Homeframe: Settings → Connections → Home Assistant integration → **New token**. Copy it (it starts with `hfm_` and is shown once).
+4. In Home Assistant: Settings → Devices & services shows **Homeframe, discovered**. Press Add and paste the token. If it is not discovered, add the integration and type Homeframe's address.
+
+Needs Home Assistant 2025.2 or later.
+
+## What it adds
+
+- Actions: `homeframe.alert`, `homeframe.clear_alert`, `homeframe.show_camera`, `homeframe.display`, `homeframe.announce`, `homeframe.note`, `homeframe.tv_command`.
+- A device for each screen, with an online sensor, and an activity sensor for each TV (playing, paused, idle).
+
+## How Homeframe finds it
+
+Homeframe knows the integration is installed when Home Assistant has it, and that it is working when it calls in with its token.
+
+## Common problems
+
+- **"Reconfigure" notice in Home Assistant**: the token was revoked. Make a new one and paste it.
+- **Not discovered**: Homeframe runs in a container without host networking, or on another network. Add it by address.

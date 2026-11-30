@@ -1,0 +1,13 @@
+{
+  "name": "tv-music-progress",
+  "surface": "android",
+  "description": "Homeframe TV, music mode playing: record 10 s of the music mode screen and judge the progress line frame by frame (backward steps, jumps, stalls). Opens music mode by intent and returns Home after; nothing is pressed, played or changed. The crop is the progress line at 1280x720 in the 0.16 layout (x, y, w, h); re-measure it from a screencap when the layout moves.",
+  "capture": {"mode": "screenrecord", "size": "1280x720"},
+  "progress": {
+    "seconds": 10,
+    "crop": [443, 268, 784, 2],
+    "open": "am start -n app.homeframe.tv/.HomeActivity --es screen music_mode",
+    "open_wait_s": 3,
+    "restore": "am start -n app.homeframe.tv/.HomeActivity --es screen home"
+  }
+}

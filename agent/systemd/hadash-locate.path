@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the Homeframe agent saying where it reaches its server
+
+[Path]
+PathExists=/run/hadash/locate-request
+Unit=hadash-locate.service
+
+[Install]
+WantedBy=multi-user.target

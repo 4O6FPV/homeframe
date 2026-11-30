@@ -1,0 +1,426 @@
+/* --- camera (M2) ---------------------------------------------------------
+ * The frame is a fixed aspect box so a tile does not resize when the stream
+ * arrives — a grid that reflows the moment six cameras connect looks broken
+ * even though nothing is wrong.
+ */
+
+/* --- camera ---------------------------------------------------------------
+ *
+ * A camera tile is a picture with a label on it, so the label has to be
+ * legible over anything the picture happens to show — bright sky, a white
+ * van, a floodlit driveway at night — without a slab of black across the top.
+ * A gradient scrim plus a text shadow reads on all of them.
+ */
+
+.hd-tile--camera { padding: 0; overflow: hidden; }
+/* Except in the hand, where the picture is framed like everything beside it
+ * (D24).
+ *
+ * This is the only zero-padding tile in the system, and on a phone that
+ * reads as the one card in the scroll with no frame. It is also 0.19em from
+ * a cliff: `phone-home/house` h_cam and `phone-home/kitchen` k_cam measure
+ * 147px of content, 9.188em, just over the 9em `card` boundary in BOTH dock
+ * states — held, so the band moves nothing and the margin is the card's own.
+ * At 12px of block padding the content is 123px, 7.688em, `strip`, margin
+ * 1.31. `phone/away`'s p_cam and the six on `phone/cameras` go 19.00 to
+ * 17.50em, `tall` before and after, margin 1.50.
+ *
+ * Padding is explicitly not composition (`src/core/fit.js`), so it is the
+ * one lever that changes `hEm` without moving anything the board or the
+ * author can see — and here it is also the design answer, which is why it
+ * is taken rather than the cliff being moved.
+ *
+ * Scoped to the device and not to the rung, deliberately: a camera card with
+ * a frame at one height and none at another on the same phone is an
+ * inconsistency a person can see. The walls do not move a pixel —
+ * `desk/cameras` at 10.99em, `bedroom/cameras` and `kitchen/cameras` at
+ * 28.63 and `livingroom/cameras` at 20.25 render byte-identically. */
+.hd-canvas[data-held='phone'] .hd-tile--camera { padding-block: calc(12px * var(--hd-scale)); }
+/* No frost: it would blur the video underneath it. */
+[data-tier='high'] .hd-tile--camera {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  /* The letterbox behind a video frame, deliberately not a surface token: what
+     shows through is the parts of the tile the picture does not cover, and a
+     light-theme surface there frames a night driveway in white. */
+  background: #0b0f14;
+}
+/* The icon chip would sit on top of the picture; the header text carries the
+   identity here. */
+.hd-tile--camera .hd-tile__icon {
+  width: calc(34px * var(--hd-scale));
+  height: calc(34px * var(--hd-scale));
+  background: color-mix(in srgb, var(--hd-scrim) 78%, transparent);
+  color: var(--hd-on-media);
+  box-shadow: none;
+}
+.hd-tile--camera .hd-tile__icon svg {
+  width: calc(19px * var(--hd-scale));
+  height: calc(19px * var(--hd-scale));
+}
+.hd-tile--camera .hd-tile__name {
+  font-size: var(--hd-font);
+  letter-spacing: -0.01em;
+}
+.hd-tile--camera .hd-tile__header {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 2;
+  /* A row, deliberately: the camera header is a scrim overlay band across the
+     top of the footage, not the icon-top card anatomy — its icon sits beside
+     the name so the band stays one line shallow and the scene stays visible
+     (tile_anatomy.camera_tile has its own grammar: scene, scrim, ring, chip). */
+  flex-direction: row;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  padding: calc(10px * var(--hd-scale)) calc(12px * var(--hd-scale));
+  /* The dense zone holds through the whole label row, not just its first
+   * line. The old 0.62→0.22-at-55% ramp thinned to ~0.40-0.22 alpha across
+   * the band the name actually occupies (measured at 30-69% of the header
+   * span), which left white text at frame-dependent ~2.2-4:1 over bright
+   * footage. ≥0.62 alpha under the text guarantees ~6:1 over even a white
+   * frame; the fade to transparent happens below the text. */
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.66),
+    rgba(0, 0, 0, 0.62) 72%,
+    rgba(0, 0, 0, 0.28) 90%,
+    transparent
+  );
+  color: var(--hd-on-media);
+  pointer-events: none;
+}
+.hd-tile--camera .hd-tile__name {
+  color: var(--hd-on-media);
+  text-shadow: 0 1px 2px var(--hd-scrim-heavy);
+}
+.hd-tile--camera .hd-tile__value { color: var(--hd-on-media-dim); }
+
+/* `width: 100%` explicitly on both.
+ *
+ * The frame was rendering 0px wide — the video decoded fine at 704x480 and
+ * reported a healthy readyState, so every check I ran said "working", but it
+ * had no box to paint into and the tile showed nothing. `videoWidth` is the
+ * source resolution, not the rendered size; only the bounding box tells you
+ * whether anything is on screen. Worth remembering: a media element can be
+ * perfectly healthy and completely invisible.
+ */
+.hd-camera {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+}
+.hd-camera__frame {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  /* A camera glyph behind the image rather than pure black.
+   *
+   * Six tiles proxying their first snapshot through to Frigate take a moment,
+   * and until then a black rectangle with a name on it reads as a dead camera.
+   * This is behind the `<img>`, so it costs nothing once a frame arrives and
+   * needs no loading state in the widget. */
+  background:
+    url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff' fill-opacity='0.09'%3E%3Cpath d='M4 4h3l2-2h6l2 2h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2m8 3a5 5 0 0 0-5 5 5 5 0 0 0 5 5 5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 2a3 3 0 0 1 3 3 3 3 0 0 1-3 3 3 3 0 0 1-3-3 3 3 0 0 1 3-3z'/%3E%3C/svg%3E")
+      center / calc(64px * var(--hd-scale)) no-repeat,
+    #000;
+  overflow: hidden;
+}
+.hd-camera__video,
+.hd-camera__still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hd-camera__video[hidden] { display: none; }
+/* Connected but no frame decoded yet: kept in layout (so it decodes) and
+   invisible, so the poster under it stays the picture (camera.js
+   whenFirstFrame). */
+.hd-camera__video.is-pending { opacity: 0; }
+/* The fade is a *class*, not the hidden attribute. The global
+   `[hidden] { display: none !important }` (which exists to end a whole bug
+   class) beat the old `.hd-camera__still[hidden] { opacity: 0 }`, so the
+   poster left layout instantly and the JPEG-to-stream handover blinked — the
+   opacity transition never ran. `is-faded` keeps the poster painted at zero
+   opacity for the fade; `hidden` stays for true removal. camera.js toggles
+   the class on the handover path, and keeps painting MJPEG into this same
+   <img>, which must therefore never be display:none while streaming. The
+   opacity transition itself is declared with the placeholder styling above
+   (".hd-camera__still { transition: opacity 220ms ease }"). */
+.hd-camera__still.is-faded { opacity: 0; pointer-events: none; }
+/* A poster that replaces a live picture appears at once. Fading it in from
+   zero over a hidden <video> shows the black frame behind it for 220ms —
+   the camera "flash" on returning to a page (camera.js holdLastFrame). */
+.hd-camera__still.is-instant { transition: none; }
+
+.hd-camera__overlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--hd-scale));
+  padding: calc(6px * var(--hd-scale));
+  pointer-events: none;
+  z-index: 2;
+}
+.hd-camera__badge {
+  /* Pinned right whether or not the activity chip is present on its left. */
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: var(--hd-radius-pill, 999px);
+  background: var(--hd-scrim-heavy);
+  color: var(--hd-on-media);
+  font-size: var(--hd-font-sm);
+}
+
+/* #112: what the camera sees, said out loud. The ring is the glance across a
+   room; the chip is the sentence up close. Person outranks motion, and gets
+   the warn hue — motion fires on headlights, a person on the porch is the one
+   worth turning around for. The ring itself is static — an animated shadow is
+   a repaint per frame on a Pi — but it *arrives*: a one-shot opacity fade on
+   its own layer (#113), painted once and composited in, so activity starting
+   reads as an event rather than as the tile being repainted. It never loops:
+   a lone coloured ring on a neutral wall of cameras already reads from across
+   the room, and a pulsing one would keep pulling the eye after it has been
+   seen. */
+.hd-camera__activity {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--hd-scale));
+  padding: 2px 10px;
+  border-radius: var(--hd-radius-pill, 999px);
+  background: var(--camera-signal, var(--hd-accent));
+  /* On a solid hue fill, which is dark in both themes; the accent case is the
+     one that would fail, and `--hd-accent-ink` is the recorded answer to it. */
+  color: var(--hd-accent-ink);
+  font-size: var(--hd-font-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Every detection speaks the ALERT voice (camera_tile.chip_one_shot: the
+   chip's ground is var(--alert), the ring inset var(--alert)). Rank is
+   expressed by priority — the person ring outranks motion in applyActivity —
+   never by hue: a motion chip dressed in the interface accent read as UI
+   chrome, not as the camera saying something. */
+.hd-tile--camera[data-activity] {
+  --camera-signal: var(--hd-alert);
+  border-color: var(--camera-signal);
+}
+/* The ring on its own layer, so its entrance can be an opacity fade the
+   compositor handles: the shadow paints once when the attribute lands and
+   the layer fades in. The pseudo-element exists only while `data-activity`
+   does, which is what makes the animation one-shot for free. Above the video
+   (z 1) and the header scrim (z 2): a ring that only crossed the black frame
+   edges would vanish exactly when the footage got interesting. */
+.hd-tile--camera[data-activity]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 calc(2px * var(--hd-scale)) var(--camera-signal);
+  pointer-events: none;
+  animation: hd-ring-in var(--hd-motion-slow) var(--hd-ease) both;
+}
+@keyframes hd-ring-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* The chip rises with it, once — the sentence arriving under the glance. */
+.hd-tile--camera[data-activity] .hd-camera__activity {
+  animation: hd-chip-in var(--hd-motion-base) var(--hd-ease) both;
+}
+@keyframes hd-chip-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+[data-tier='low'] .hd-tile--camera[data-activity]::after,
+[data-tier='low'] .hd-tile--camera[data-activity] .hd-camera__activity { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-tile--camera[data-activity]::after,
+  .hd-tile--camera[data-activity] .hd-camera__activity { animation: none; }
+}
+/* Person keeps its own rule even though the value now matches the default:
+   the escalation contract ("person outranks motion") is written here, and a
+   future stronger person treatment changes this rule, not the default. */
+.hd-tile--camera[data-activity='person'] {
+  --camera-signal: var(--hd-alert);
+}
+.hd-camera__badge[hidden] { display: none; }
+/* The accent pair, not a hand-copy of it. This spelled out `rgba(245,165,36,.9)`
+   over `#14181f` — the dark theme's amber and a near-black that is not
+   `--hd-accent-ink` — so a household that set its own accent got a badge in
+   somebody else's, and the light theme wore the dark theme's amber. */
+.hd-camera__badge[data-tone='warn'] {
+  background: color-mix(in srgb, var(--hd-accent) 90%, transparent);
+  color: var(--hd-accent-ink);
+}
+/* The alert's own ink, not the media white: Bloom's alert is a pale coral
+   (`#ff8a7a`) and white on it measures 2.3:1 — "Camera not found" was the
+   least readable thing on the board. `--hd-alert-ink` is what each palette
+   computed for exactly this fill (dark on the pale, white on the deep). */
+.hd-camera__badge[data-tone='error'] { background: var(--hd-alert); color: var(--hd-alert-ink); }
+/* The wait rung is quiet — it reports normality (frames take a second), not
+   a fault, so it must not wear the fault palette. */
+.hd-camera__badge[data-tone='wait'] {
+  background: var(--hd-scrim);
+  color: var(--hd-on-media-dim);
+}
+
+/* The skeleton: a camera that is still fetching its first frame shimmers
+   instead of sitting black. A black rectangle is the dead camera's face, and
+   the wait state may not share it (§06 honest edge states). The sweep is a
+   transform on the frame's own placeholder layer: the gradient paints once
+   and the compositor slides it, so a camera that negotiates for minutes — or
+   sits in this state for the length of an outage — costs no repaint per
+   frame. It used to animate background-position, which repaints the layer
+   every frame for as long as the wait lasts; the frame's own overflow:hidden
+   clips the travel either way. The #113 rule applies here too: animate only
+   what the compositor owns. */
+.hd-tile--camera.is-waiting .hd-camera__frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.06) 50%,
+    transparent 70%
+  );
+  animation: hd-camera-wait 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes hd-camera-wait {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+[data-tier='low'] .hd-tile--camera.is-waiting .hd-camera__frame::before { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-tile--camera.is-waiting .hd-camera__frame::before { animation: none; }
+}
+
+/* Idle tiles are NOT dimmed any more. The dim (opacity 0.5) stood in for a
+   tile that had gone black; tiles now keep their last picture (camera.js
+   holdLastFrame / the prebuilt poster), and the dim itself became the flash:
+   a kept page is shown a frame before the stream manager re-grants its tiles,
+   so every return to a camera page painted one frame at half brightness
+   (staging nav probe, 2026-10-27). */
+
+.hd-camera__events {
+  display: flex;
+  gap: calc(var(--hd-gap) / 2);
+  padding: calc(6px * var(--hd-scale));
+  overflow-x: auto;
+  background: var(--hd-surface);
+  scrollbar-width: none;
+  /* The strip is scrollable and has no scrollbar, so a chip sliced clean off at
+     the tile edge reads as a rendering fault. The fade says "there is more" —
+     which is the same thing the logbook's list does, for the same reason. */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent 100%);
+}
+.hd-camera__events::-webkit-scrollbar { display: none; }
+
+/* An event chip is a button, so it stands on the touch floor like every other
+   button — the old 36px*scale put it at ~38px on the bedroom glass, the only
+   sub-floor interactives on that panel (twenty of them, on the 2am tab). The
+   picture area above is flex: 1 and absorbs the difference; the strip itself
+   already scrolls horizontally, which does not change. */
+.hd-camera__event {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: var(--hd-touch-min);
+  padding: 0 8px 0 0;
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-chip);
+  background: var(--hd-surface-2);
+  color: inherit;
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  cursor: pointer;
+  overflow: hidden;
+}
+/* The thumbnail grows with the chip: floor-height, holding its 4:3, rather
+   than a fixed 36px still swimming in a 52px button. */
+.hd-camera__event-thumb {
+  height: var(--hd-touch-min);
+  width: calc(var(--hd-touch-min) * 4 / 3);
+  object-fit: cover;
+  flex: none;
+}
+/* The text-only chip — "maybe just as chips like 'speech' or 'person' no
+   image". Same chip, same tap, minus the picture: it earns its own horizontal
+   padding because the shared rule's zero left exists to seat a flush
+   thumbnail this mode does not have, and the words must not touch the border.
+   Height is untouched on purpose: the shared min-height is the touch floor
+   AND what sizes the strip, so dropping the picture cannot shrink either. */
+.hd-camera__event--text { padding: 0 10px; }
+.hd-camera__event-time { color: var(--hd-text-dim); }
+/* The chip's remaining states: hover where a pointer can, an instant ring for
+   the keyboard, a press wash, and one disabled/busy face (`:disabled` or
+   `aria-busy`) for a chip whose clip cannot be opened yet. */
+@media (hover: hover) {
+  .hd-camera__event:hover { background: color-mix(in srgb, var(--hd-text) 8%, var(--hd-surface-2)); }
+}
+.hd-camera__event:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-camera__event:active { background: color-mix(in srgb, var(--hd-text) 12%, var(--hd-surface-2)); }
+.hd-camera__event:disabled,
+.hd-camera__event[aria-busy='true'] { opacity: 0.6; cursor: progress; }
+/* The chip a tap just landed on — selection chrome, so the accent voice, not
+   the alert one (the alert ring means detection, and reusing it for "you
+   picked this" would cry wolf). */
+.hd-camera__event.is-current {
+  border-color: var(--hd-accent);
+  box-shadow: inset 0 0 0 1px var(--hd-accent);
+}
+
+/* Expanded: the tile takes the viewport and negotiates the full-res stream. */
+.hd-tile--camera.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  border-radius: 0;
+}
+/* The wrapper lifts with it (class stamped by camera.js — the kiosk's
+   Chromium cannot be assumed to know :has()). The canvas above carries a
+   transform, which makes it the fixed tile's containing block — and inside
+   that context the tile's own z-index was losing to later in-flow siblings,
+   so five thumbnail tiles painted straight over the full-screen view (desk
+   Cameras tab). Elevating the grid wrapper puts the whole subtree above. */
+.hd-widget.hd-widget--raised {
+  position: relative;
+  z-index: 10;
+}
+.hd-tile--camera.is-expanded .hd-camera__video,
+.hd-tile--camera.is-expanded .hd-camera__still { object-fit: contain; }
+
+/* Chrome stands down while an overlay owns the screen.
+ *
+ * Enlarging a camera is a request for the whole screen, and the dock was
+ * painting over the bottom of it. Not a z-index problem: the expanded tile is
+ * 950 against the dock's 500, but a `.hd-widget` wrapper carries an inline
+ * z-index from its authored `z`, so the 950 is compared inside a stacking
+ * context of its own rather than against the dock. Raising the number cannot
+ * fix a comparison happening in the wrong place.
+ *
+ * `visibility` rather than `display`, so the dock keeps its box and the height it
+ * has reserved out of the grid — the board must not reflow every time a camera is
+ * opened and closed, which on a Pi 3 is a visible lurch and a restarted stream.
+ */
+/* `.hd-summary`, not `.hd-statusbar`: the strip has only ever rendered as
+   `.hd-summary` (see widgets/status.js), so the old selector matched nothing
+   and the strip alone stayed lit over an expanded camera. */
+.hd-root[data-overlay] .hd-dock,
+.hd-root[data-overlay] .hd-tabs,
+.hd-root[data-overlay] .hd-summary {
+  visibility: hidden;
+}
+

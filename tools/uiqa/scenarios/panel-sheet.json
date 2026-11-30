@@ -1,0 +1,16 @@
+{
+  "name": "panel-sheet",
+  "surface": "chromium",
+  "description": "Open the window board's house menu sheet and close it with its X. Nothing that acts on the house. Needs an awake panel.",
+  "capture": {"mode": "trace"},
+  "steps": [
+    {"expect": {"js": "!document.documentElement.classList.contains('hd-rest-window') && !!document.querySelector('.hd-win__more')"},
+     "on_fail": "skip", "label": "panel awake, menu button shown"},
+    {"tap": ".hd-win__more", "label": "open the house menu", "after_ms": 1200,
+     "budget": {"first_change_ms": 100, "settle_ms": 300}},
+    {"expect": {"js": "!!document.querySelector('.hd-win__overlay')"}, "label": "sheet is open", "on_fail": "abort"},
+    {"tap": ".hd-win__overlay .hd-win__close", "label": "close it", "after_ms": 1200,
+     "budget": {"first_change_ms": 100, "settle_ms": 300}},
+    {"expect": {"js": "!document.querySelector('.hd-win__overlay')"}, "label": "sheet is gone"}
+  ]
+}

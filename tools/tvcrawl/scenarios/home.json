@@ -1,0 +1,163 @@
+{
+  "name": "home",
+  "description": "Homeframe TV Home: the app row's ends, rows that remember their place (Up then Down undoes itself), Search and All apps open and Back lands on their tile, Home goes to the first app, Back spam stays on Home. The quick actions' Up holds (it jumped across to the thermostat chip, and Down from there to a Plex tab: 2026-11-28 office and bedroom crawls), so no irreversible arrow is allowed. OK is only ever pressed on Search and All apps.",
+  "start": [
+    {
+      "key": "HOME",
+      "wait_ms": 2000
+    }
+  ],
+  "finish": [
+    {
+      "key": "HOME",
+      "wait_ms": 1500
+    }
+  ],
+  "walk": [
+    {
+      "save": "first"
+    },
+    {
+      "label": "Right to the row's end",
+      "key": "RIGHT",
+      "repeat": 20,
+      "gap_ms": 150,
+      "after_ms": 1500,
+      "expect": {
+        "label": "All apps"
+      },
+      "save_as": "all"
+    },
+    {
+      "label": "Right at the end holds",
+      "key": "RIGHT",
+      "expect": {
+        "same_as": "all"
+      }
+    },
+    {
+      "label": "Up to the posters",
+      "key": "UP",
+      "expect": {
+        "not_same_as": "all"
+      }
+    },
+    {
+      "label": "Down undoes Up",
+      "key": "DOWN",
+      "expect": {
+        "same_as": "all"
+      }
+    },
+    {
+      "label": "Left to Search",
+      "key": "LEFT",
+      "expect": {
+        "label": "Search"
+      },
+      "save_as": "search"
+    },
+    {
+      "label": "Up from Search",
+      "key": "UP",
+      "expect": {
+        "not_same_as": "search"
+      }
+    },
+    {
+      "label": "Down lands on Search again",
+      "key": "DOWN",
+      "expect": {
+        "same_as": "search"
+      }
+    },
+    {
+      "label": "Open Search",
+      "ok": "Search",
+      "after_ms": 1500,
+      "expect": {
+        "label": "Search movies"
+      }
+    },
+    {
+      "label": "Back lands on Search",
+      "key": "BACK",
+      "after_ms": 1200,
+      "expect": {
+        "same_as": "search"
+      }
+    },
+    {
+      "label": "Right to All apps",
+      "key": "RIGHT",
+      "expect": {
+        "same_as": "all"
+      }
+    },
+    {
+      "label": "Open All apps",
+      "ok": "All apps",
+      "after_ms": 1500,
+      "expect": {
+        "not_same_as": "all"
+      }
+    },
+    {
+      "label": "Move inside All apps",
+      "key": "DOWN"
+    },
+    {
+      "label": "Back lands on All apps",
+      "key": "BACK",
+      "after_ms": 1200,
+      "expect": {
+        "same_as": "all"
+      }
+    },
+    {
+      "label": "Home goes to the first app",
+      "key": "HOME",
+      "after_ms": 1500,
+      "expect": {
+        "same_as": "first"
+      }
+    },
+    {
+      "label": "Back spam stays on Home",
+      "key": "BACK",
+      "repeat": 5,
+      "gap_ms": 100,
+      "after_ms": 1000,
+      "expect": {
+        "same_as": "first",
+        "activity": "HomeActivity"
+      }
+    }
+  ],
+  "graph": {
+    "max_nodes": 40,
+    "budget": {
+      "not_reversible": 0,
+      "lost": 2
+    }
+  },
+  "latency": {
+    "keys": [
+      "UP",
+      "DOWN",
+      "RIGHT",
+      "RIGHT",
+      "LEFT",
+      "LEFT",
+      "UP",
+      "UP",
+      "DOWN",
+      "DOWN"
+    ],
+    "budget": {
+      "median_ms": 60,
+      "p95_ms": 120,
+      "max_no_change": 2
+    }
+  }
+}

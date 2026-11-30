@@ -1,0 +1,322 @@
+"""Pairing a screen by code, end to end (api/pairing.py).
+
+The screen asks for a code, the admin types it, the screen is handed its key
+over its waiting request: a browser as its panel cookie, an app in the body.
+"""
+
+from __future__ import annotations
+
+import json
+
+from fastapi import FastAPI
+
+from homeframe.api.panels import PANEL_TOKEN_COOKIE
+from homeframe.models.panel import Room
+from homeframe.panels import pairing
+from tests.conftest import AdminClient, without_session
+from tests.doubles.boards import window_board
+
+
+def _start(client, kind: str = "browser", label: str | None = "Chromium on Linux") -> dict:
+    response = client.post("/api/pair/start", json={"kind": kind, "label": label})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body["code"]) == 7 and body["code"][3] == "-"
+    assert body["expires_in"] == pairing.CODE_TTL_SECONDS
+    return body
+
+
+def _board(admin: AdminClient, board_id: str = "kitchen") -> None:
+    admin.put(f"/api/dashboards/{board_id}", json=window_board(board_id))
+    admin.post(f"/api/dashboards/{board_id}/publish")
+
+
+def test_the_page_is_public_and_never_cached(admin_client: AdminClient) -> None:
+    with without_session(admin_client) as raw:
+        page = raw.get("/pair")
+    assert page.status_code == 200
+    assert "Enter the code on the screen" in page.text
+    assert "no-store" in page.headers["cache-control"]
+    with without_session(admin_client) as raw:
+        assert raw.get("/pages/pair.js").status_code == 200
+
+
+def test_a_browser_is_paired_by_its_code_and_gets_its_key_as_a_cookie(
+    app: FastAPI, admin_client: AdminClient
+) -> None:
+    _board(admin_client)
+    with without_session(admin_client) as raw:
+        started = _start(raw)
+
+    looked = admin_client.post("/api/pair/lookup", json={"code": started["code"].lower()})
+    assert looked.status_code == 200, looked.text
+    assert looked.json()["kind"] == "browser"
+    assert looked.json()["label"] == "Chromium on Linux"
+    assert "code" not in looked.json() and "secret" not in looked.json()
+
+    claimed = admin_client.post(
+        "/api/pair/claim",
+        json={"code": started["code"], "id": "hall", "name": "Hall", "dashboard_id": "kitchen"},
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json() == {
+        "ok": True,
+        "kind": "browser",
+        "id": "hall",
+        "name": "Hall",
+        "new": True,
+    }
+    assert "token" not in claimed.text
+
+    with without_session(admin_client) as raw:
+        waited = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        )
+        assert waited.status_code == 200
+        assert waited.json() == {"status": "paired", "panel_id": "hall", "next": "/panel"}
+        cookie = waited.cookies.get(PANEL_TOKEN_COOKIE)
+        assert cookie, "the key arrives as the panel cookie"
+        assert cookie not in waited.text, "and never in the body"
+        assert "no-store" in waited.headers["cache-control"]
+        # The cookie is the wall's key: /panel sends it to its board.
+        shown = raw.get("/panel", cookies={PANEL_TOKEN_COOKIE: cookie}, follow_redirects=False)
+        assert shown.status_code == 303 and shown.headers["location"] == "/dashboards/kitchen"
+        # Single use: the pairing is gone.
+        again = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        )
+        assert again.json() == {"status": "expired"}
+
+    assert admin_client.post("/api/pair/lookup", json={"code": started["code"]}).status_code == 404
+
+    audit = (app.state.ctx.settings.data_dir / "audit.jsonl").read_text()
+    assert '"pair.claim"' in audit and '"hall"' in audit
+    assert cookie not in audit and started["secret"] not in audit
+
+
+def test_an_app_gets_its_key_and_the_discovery_secret_in_its_own_wait(
+    admin_client: AdminClient,
+) -> None:
+    with without_session(admin_client) as raw:
+        started = _start(raw, kind="tablet", label="SM-T220")
+    claimed = admin_client.post(
+        "/api/pair/claim", json={"code": started["code"], "id": "tab", "name": "Tablet"}
+    )
+    assert claimed.status_code == 200, claimed.text
+    with without_session(admin_client) as raw:
+        body = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        ).json()
+        assert body["status"] == "paired" and body["kind"] == "tablet" and body["panel_id"] == "tab"
+        assert body["token"] and body["discovery_secret"]
+        assert raw.get(
+            "/panel", headers={"X-Panel-Token": body["token"]}, follow_redirects=False
+        ).status_code in (303, 409)
+
+
+def test_pairing_onto_an_existing_screen_replaces_its_key(admin_client: AdminClient) -> None:
+    _board(admin_client)
+    old = admin_client.post(
+        "/api/panels", json={"id": "wall", "name": "Wall", "dashboard_id": "kitchen"}
+    ).json()["token"]
+    with without_session(admin_client) as raw:
+        started = _start(raw)
+    claimed = admin_client.post(
+        "/api/pair/claim", json={"code": started["code"], "existing": "wall"}
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json()["new"] is False
+    with without_session(admin_client) as raw:
+        cookie = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        ).cookies.get(PANEL_TOKEN_COOKIE)
+        raw.cookies.clear()
+        assert (
+            raw.get("/panel", headers={"X-Panel-Token": old}, follow_redirects=False).status_code
+            == 401
+        )
+        assert (
+            raw.get(
+                "/panel", cookies={PANEL_TOKEN_COOKIE: cookie}, follow_redirects=False
+            ).status_code
+            == 303
+        )
+
+
+def test_a_failed_claim_leaves_the_code_live(admin_client: AdminClient) -> None:
+    admin_client.post("/api/panels", json={"id": "wall", "name": "Wall"})
+    with without_session(admin_client) as raw:
+        started = _start(raw)
+    taken = admin_client.post(
+        "/api/pair/claim", json={"code": started["code"], "id": "wall", "name": "Wall"}
+    )
+    assert taken.status_code == 409
+    assert admin_client.post("/api/pair/lookup", json={"code": started["code"]}).status_code == 200
+    missing = admin_client.post("/api/pair/claim", json={"code": started["code"]})
+    assert missing.status_code == 422
+    ok = admin_client.post(
+        "/api/pair/claim", json={"code": started["code"], "id": "wall2", "name": "Wall 2"}
+    )
+    assert ok.status_code == 200
+
+
+def test_claiming_needs_an_admin(admin_client: AdminClient) -> None:
+    with without_session(admin_client) as raw:
+        started = _start(raw)
+        assert raw.post(
+            "/api/pair/claim", json={"code": started["code"], "id": "x", "name": "X"}
+        ).status_code in (401, 403)
+        assert raw.post("/api/pair/lookup", json={"code": started["code"]}).status_code in (
+            401,
+            403,
+        )
+
+
+def test_wrong_codes_run_out(admin_client: AdminClient) -> None:
+    for _ in range(pairing.CLAIM_FAILURES_PER_WINDOW):
+        assert admin_client.post("/api/pair/lookup", json={"code": "AAA-AAA"}).status_code == 404
+    limited = admin_client.post("/api/pair/lookup", json={"code": "AAA-AAA"})
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) > 0
+
+
+def test_starting_is_rate_limited_per_address(admin_client: AdminClient) -> None:
+    with without_session(admin_client) as raw:
+        for _ in range(pairing.STARTS_PER_WINDOW):
+            _start(raw)
+        assert raw.post("/api/pair/start", json={"kind": "browser"}).status_code == 429
+        assert raw.post("/api/pair/start", json={"kind": "toaster"}).status_code in (422, 429)
+
+
+def test_a_screen_on_the_internet_cannot_ask_for_a_code(
+    admin_client: AdminClient, monkeypatch
+) -> None:
+    from homeframe.api import pairing as pairing_api
+
+    monkeypatch.setattr(pairing_api, "classify_network", lambda ip, networks: "remote")
+    with without_session(admin_client) as raw:
+        assert raw.post("/api/pair/start", json={"kind": "browser"}).status_code == 403
+
+
+def test_a_tv_is_paired_into_its_room(admin_client: AdminClient, app: FastAPI) -> None:
+    app.state.ctx.panels.save_room(Room(id="den", name="Den"))
+    with without_session(admin_client) as raw:
+        started = _start(raw, kind="tv", label="Google TV")
+    claimed = admin_client.post(
+        "/api/pair/claim",
+        json={"code": started["code"], "id": "den-tv", "name": "Den TV", "room_id": "den"},
+    )
+    assert claimed.status_code == 200, claimed.text
+    with without_session(admin_client) as raw:
+        body = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        ).json()
+    assert body["status"] == "paired" and body["kind"] == "tv"
+    assert body["tv_id"] == "den-tv" and body["room"] == "den" and body["token"]
+
+
+def _offer(key: str = "K7PQ4XM2") -> tuple[dict, bytes]:
+    from homeframe.panels import setupkey
+
+    nonce = "000102030405060708090a0b0c0d0e0f"
+    derived = setupkey.derive(key, nonce)
+    url, src = "http://192.0.2.7:8080", "192.0.2.50"
+    commit = setupkey.commitment(derived, url, src)
+    return {"nonce": nonce, "url": url, "src": src, "commit": commit}, derived
+
+
+def _start_image(client) -> tuple[dict, bytes]:
+    offer, derived = _offer()
+    response = client.post(
+        "/api/pair/start", json={"kind": "agent", "label": "Mini PC", "setup": offer}
+    )
+    assert response.status_code == 200, response.text
+    return response.json(), derived
+
+
+def test_a_screen_from_an_image_is_adopted_with_its_setup_key(admin_client: AdminClient) -> None:
+    """The admin types the code and the setup key; the screen is handed the
+    update key with a tag only a server that saw the setup key can make."""
+    import hashlib
+    import hmac
+
+    from homeframe.panels import setupkey
+
+    with without_session(admin_client) as raw:
+        started, derived = _start_image(raw)
+    # Nothing to pin before the adoption, and no shown-only check any more.
+    assert "update_key" not in started and "key_check" not in started
+    assert started["server_name"]
+    looked = admin_client.post("/api/pair/lookup", json={"code": started["code"]}).json()
+    assert looked["setup_key"] is True and "key_check" not in looked
+    assert looked["screen_url"] == "http://192.0.2.7:8080"
+    # The test client's start does not come from 192.0.2.50: as through a relay.
+    assert looked["relayed"] is True
+
+    claim = {
+        "code": started["code"], "id": "kitchen-pc", "name": "Kitchen", "confirm_address": True
+    }
+    missing = admin_client.post("/api/pair/claim", json=claim)
+    assert missing.status_code == 400 and "setup key" in missing.json()["detail"]
+    wrong = admin_client.post("/api/pair/claim", json={**claim, "setup_key": "K7PQ-4XM3"})
+    assert wrong.status_code == 400
+    # Typed loosely: lower case, a dash, O for 0 does not matter here.
+    unconfirmed = admin_client.post(
+        "/api/pair/claim", json={**claim, "setup_key": "k7pq-4xm2", "confirm_address": False}
+    )
+    assert unconfirmed.status_code == 409 and "another address" in unconfirmed.json()["detail"]
+    ok = admin_client.post("/api/pair/claim", json={**claim, "setup_key": "k7pq-4xm2"})
+    assert ok.status_code == 200, ok.text
+
+    with without_session(admin_client) as raw:
+        body = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        ).json()
+    assert body["status"] == "paired"
+    # The token and discovery secret only sealed under the setup key.
+    assert "token" not in body and "discovery_secret" not in body
+    sealed = body["sealed"]
+    enc = hmac.new(derived, b"deliver-enc", hashlib.sha256).digest()
+    iv, ct = bytes.fromhex(sealed["iv"]), bytes.fromhex(sealed["ct"])
+    stream = b"".join(
+        hmac.new(enc, iv + i.to_bytes(4, "big"), hashlib.sha256).digest() for i in range(8)
+    )
+    opened = json.loads(bytes(a ^ b for a, b in zip(ct, stream, strict=False)))
+    assert opened["token"] and opened["discovery_secret"]
+    pem = body["update_key"]
+    expected = hmac.new(
+        derived,
+        b"pin\x00" + setupkey.raw_public_key(pem) + b"http://192.0.2.7:8080",
+        hashlib.sha256,
+    ).hexdigest()
+    assert body["pin_tag"] == expected
+
+
+def test_wrong_setup_keys_count_as_wrong_codes(admin_client: AdminClient) -> None:
+    with without_session(admin_client) as raw:
+        started, _ = _start_image(raw)
+    claim = {"code": started["code"], "id": "s", "name": "S", "setup_key": "00000000",
+             "confirm_address": True}
+    answers = [admin_client.post("/api/pair/claim", json=claim).status_code for _ in range(12)]
+    assert answers[0] == 400 and answers[-1] == 429
+
+
+def test_a_setup_offer_must_be_well_formed(admin_client: AdminClient) -> None:
+    bad = {"nonce": "zz" * 16, "commit": "00" * 32, "url": "http://192.0.2.7:8080"}
+    for wrong in (bad, {**_offer()[0], "url": "http://x/;rm"}):
+        assert admin_client.post(
+            "/api/pair/start", json={"kind": "agent", "label": "x", "setup": wrong}
+        ).status_code == 422
+    response = admin_client.post(
+        "/api/pair/start", json={"kind": "agent", "label": "x", "setup": bad}
+    )
+    assert response.status_code == 422
+    browser = admin_client.post(
+        "/api/pair/start", json={"kind": "browser", "setup": _offer()[0]}
+    )
+    assert browser.status_code == 422
+
+
+def test_a_browser_is_not_given_the_update_key(admin_client: AdminClient) -> None:
+    started = _start(admin_client, kind="browser")
+    assert "update_key" not in started and "key_check" not in started

@@ -1,0 +1,48 @@
+name: Device report
+description: Tell us how Homeframe runs on a screen, tablet, TV or e-ink display we have not listed.
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        docs/HARDWARE.md lists what has been tested. A report that it works is as useful as one that it does not.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Make, model and year, and the display if it is separate.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How it runs Homeframe
+      options:
+        - Homeframe image / agent (Raspberry Pi or x86)
+        - Homeframe tablet app
+        - Browser
+        - Homeframe TV app
+        - E-ink (TRMNL / ESPHome)
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How well it works
+      options:
+        - Everything works
+        - Works, with problems (below)
+        - Does not work
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Smoothness, wake and dark at night, touch, what did not work, and anything you had to change.

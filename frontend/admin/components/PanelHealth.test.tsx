@@ -1,0 +1,133 @@
+/**
+ * A screen's readings in its Diagnostics: every rung, named, with unknown as
+ * its own state. The verdicts these used to feed are the server's now
+ * (backend core/screen_status.py, tests/unit/test_screen_status.py).
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import type { FullyHealth, PanelInfo } from '../api';
+import { glassRungs, rungsFor, since, tabletRungs } from './PanelHealth';
+
+
+const NOW = Date.parse('2026-07-29T20:00:00Z');
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+/** A panel with nothing wrong with it. */
+const healthy = (over: Partial<PanelInfo> = {}): PanelInfo => ({
+  id: 'kitchen',
+  name: 'Kitchen',
+  dashboard_id: 'kitchen',
+  has_token: true,
+  last_seen: ago(4_000),
+  screen_connected: true,
+  health: { fps: 61, memory_mb: 240, cdp_ok: true, agent_version: '0.1.0' },
+  ...over,
+});
+
+const tablet = (device: FullyHealth | null, over: Partial<PanelInfo> = {}): PanelInfo => ({
+  ...healthy({ kind: 'fully', id: 'livingroomtab', name: 'Living room tablet' }),
+  // A tablet fills none of the agent's fields, and never will. The server sends
+  // `screen_connected` as null for one — "cannot be answered for this device
+  // class" — which the overrides below are free to contradict.
+  health: {},
+  screen_connected: undefined,
+  fully_health: device,
+  ...over,
+} as PanelInfo & { fully_health: FullyHealth | null });
+
+/** What a tablet that is completely fine reports. */
+const wellDevice = (over: Partial<FullyHealth> = {}): FullyHealth => ({
+  reported_at: ago(4_000),
+  device_name: 'Lenovo Tab M10',
+  app_version: '1.57.2',
+  battery_level: 68,
+  plugged_in: true,
+  screen_on: true,
+  foreground: true,
+  page_ok: true,
+  unreachable: null,
+  ...over,
+});
+
+describe('how long ago', () => {
+  it('uses the largest unit that stays honest', () => {
+    expect(since(ago(9_000), NOW)).toBe('9s');
+    expect(since(ago(4 * 60_000), NOW)).toBe('4m');
+    expect(since(ago(3 * 3600_000), NOW)).toBe('3h');
+    expect(since(ago(2 * 86_400_000), NOW)).toBe('2d');
+  });
+
+  it('is null rather than NaN for a missing or malformed timestamp', () => {
+    // The table prints "never" for null. `Date.parse` of nonsense is NaN, and
+    // "NaNs ago" is how a status column starts looking like a bug.
+    expect(since(null, NOW)).toBeNull();
+    expect(since(undefined, NOW)).toBeNull();
+    expect(since('the other day', NOW)).toBeNull();
+  });
+});
+
+
+describe('a tablet\'s rungs', () => {
+  it('reports a rung it was never told about as unknown rather than omitting it', () => {
+    // An omitted rung reads as a rung that passed, which is how a display that is
+    // never wrong becomes a display nobody checks.
+    const rungs = tabletRungs({} as FullyHealth);
+    expect(rungs.map((rung) => rung.name)).toEqual(['Device', 'App', 'Battery', 'Screen', 'Page']);
+    expect(rungs.every((rung) => rung.level === 'unknown')).toBe(true);
+  });
+
+  it('holds no opinion about a page the device did not report', () => {
+    const page = tabletRungs(wellDevice({ page_ok: null })).find((rung) => rung.name === 'Page');
+    expect(page).toEqual({ name: 'Page', text: 'Page unknown', level: 'unknown' });
+  });
+});
+
+describe('the glass rungs', () => {
+  it('always has all six, and says unknown for the ones the agent did not answer', () => {
+    const rungs = glassRungs(healthy({ health: {} }), NOW);
+    expect(rungs.map((rung) => rung.name)).toEqual([
+      'Agent', 'Browser', 'CDP', 'Power', 'Painting', 'Face',
+    ]);
+    // `healthy()` has a fresh stamp and a browser; the rest was never said.
+    expect(rungs.find((rung) => rung.name === 'CDP')?.level).toBe('unknown');
+    expect(rungs.find((rung) => rung.name === 'Power')?.level).toBe('unknown');
+    expect(rungs.find((rung) => rung.name === 'Painting')?.level).toBe('unknown');
+    expect(rungs.find((rung) => rung.name === 'Face')?.text).toBe('face unknown');
+  });
+
+  it('keeps the agent and the browser apart, which is the kitchen failure in six words', () => {
+    // Three days of a heartbeating browser over a dead agent. The merged stamp
+    // called that "online"; the split strip says "agent 3d · browser 5s".
+    const rungs = glassRungs(
+      healthy({ agent_last_seen: ago(3 * 86_400_000), browser_last_seen: ago(5_000) }),
+      NOW,
+    );
+    expect(rungs[0]).toMatchObject({ name: 'Agent', text: 'agent 3d', level: 'danger' });
+    expect(rungs[1]).toMatchObject({ name: 'Browser', text: 'browser 5s', level: 'ok' });
+  });
+
+  it('calls the browser gone when the server says it is, however fresh its last stamp', () => {
+    const rungs = glassRungs(healthy({ screen_connected: false, browser_last_seen: ago(40_000) }), NOW);
+    expect(rungs[1]).toMatchObject({ text: 'browser gone 40s', level: 'danger' });
+  });
+
+  it('names the failed rung in the strip', () => {
+    const rungs = glassRungs(
+      healthy({ health: { cdp_ok: false, power_ok: false, page_painting: false, screensaver_shown: 'awake' } }),
+      NOW,
+    );
+    expect(rungs.map((rung) => rung.text).slice(2)).toEqual([
+      'CDP down', 'power unverified', 'not painting', 'awake',
+    ]);
+    expect(rungs.find((rung) => rung.name === 'Painting')?.level).toBe('danger');
+    expect(rungs.find((rung) => rung.name === 'CDP')?.level).toBe('warn');
+  });
+
+  it('is the tablet\'s own rungs for a tablet, and nothing for one that has not reported', () => {
+    expect(rungsFor(tablet(wellDevice()), NOW).map((rung) => rung.name)).toEqual([
+      'Device', 'App', 'Battery', 'Screen', 'Page',
+    ]);
+    expect(rungsFor(tablet(null), NOW)).toEqual([]);
+  });
+});

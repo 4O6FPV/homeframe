@@ -1,0 +1,269 @@
+/**
+ * Pictures: the house's one photo library, in albums. Every screen draws from
+ * it — the walls' backgrounds and rest, the tablets' photo frame, the TVs'
+ * wallpapers and screensavers — through the screensaver it uses, which picks
+ * the albums (Screensavers). This is where albums are made and filled.
+ *
+ * Three kinds: the built-in set (read-only), albums uploaded here, and Immich
+ * albums linked by id, which follow Immich — a photo added there shows up on
+ * every screen without coming back here. The server makes the HD and 4K
+ * copies itself, so originals go up as they are, five to a request.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { ApiError } from '../api';
+import { tvHub, type ImmichAlbum, type TvAlbum } from '../tvhub';
+import { confirmDialog } from './ui/confirm';
+import { Button, Empty, Field, Input, Select, Status } from './ui/ad';
+import { Section } from './Shell';
+import { useAction } from './action';
+import { isolate } from '../../src/core/format.js';
+import { withBase } from '../lib/base';
+
+/** Thumbnails drawn per album until "Show all"; past this the grid is a scroll nobody makes. */
+const SHOWN = 60;
+const PER_REQUEST = 5;
+
+const KIND: Record<TvAlbum['kind'], string> = {
+  immich: 'Immich album',
+  bundled: 'Built in',
+  upload: 'Uploaded',
+};
+
+function Dropzone({ album, onDone }: { album: TvAlbum; onDone: () => void }) {
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const { status, run, busy, setStatus } = useAction();
+
+  const send = (files: FileList | null) => {
+    const all = Array.from(files ?? []);
+    const list = all.filter((file) => file.type.startsWith('image/'));
+    // Said, not dropped: a video in the selection is a photo somebody expected.
+    const skipped = all.filter((file) => !file.type.startsWith('image/')).map((file) => file.name);
+    if (!list.length) {
+      setStatus({ tone: 'error', message: `Not photos: ${skipped.join(', ')}` });
+      return;
+    }
+    run(`Uploading ${list.length} photo${list.length > 1 ? 's' : ''}…`, async () => {
+      let saved = 0;
+      try {
+        for (let start = 0; start < list.length; start += PER_REQUEST) {
+          const result = await tvHub.uploadImages(album.id, list.slice(start, start + PER_REQUEST));
+          saved += result.saved.length;
+          skipped.push(...(result.skipped ?? []).map((entry) => entry.name));
+        }
+      } finally {
+        // What did go up shows, even when a later batch failed.
+        if (saved) onDone();
+      }
+      const done = `Uploaded ${saved === 1 ? '1 photo' : `${saved} photos`}.`;
+      return skipped.length ? `${done} Skipped (not photos this server can read): ${skipped.join(', ')}` : done;
+    });
+  };
+
+  return (
+    <>
+      <div
+        className={`cursor-pointer rounded-(--radius-chip) border-2 border-dashed p-lg text-center text-sm focus-visible:[box-shadow:var(--ring-offset)] focus-visible:outline-none aria-disabled:cursor-progress ${
+          over ? 'border-accent text-ink' : 'border-rule text-ink-2'}`}
+        role="button"
+        tabIndex={0}
+        aria-label={`Add photos to ${isolate(album.name)}`}
+        aria-disabled={busy || undefined}
+        onDragOver={(event) => { event.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setOver(false);
+          if (!busy) send(event.dataTransfer.files);
+        }}
+        onClick={() => !busy && input.current?.click()}
+        onKeyDown={(event) => {
+          if ((event.key === 'Enter' || event.key === ' ') && !busy) {
+            event.preventDefault();
+            input.current?.click();
+          }
+        }}
+      >
+        {busy ? status?.message : 'Drop photos here, or click to choose. Landscape photos look best; they are resized for every screen automatically.'}
+        <input
+          ref={input}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(event) => {
+            send(event.target.files);
+            event.target.value = '';
+          }}
+        />
+      </div>
+      {!busy && <Status status={status} />}
+    </>
+  );
+}
+
+function Album({ album, onChange, onDeleted }: {
+  album: TvAlbum;
+  onChange: () => void;
+  /** Said by the page: the album and its own status line are about to go. */
+  onDeleted: (message: string) => void;
+}) {
+  const { status, run, busy } = useAction();
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? album.images : album.images.slice(0, SHOWN);
+
+  const remove = async () => {
+    if (!(await confirmDialog({
+      title: `Delete the album “${isolate(album.name)}”${album.kind === 'upload' ? ' and its photos' : ''}?`,
+      body: album.kind === 'immich' ? 'Only the link goes; the album stays in Immich.' : undefined,
+      action: 'Delete album',
+    }))) return;
+    run('Deleting…', async () => {
+      await tvHub.deleteAlbum(album.id);
+      onDeleted(`Album “${isolate(album.name)}” deleted.`);
+      onChange();
+      return 'Deleted.';
+    });
+  };
+  const removePhoto = async (ref: string) => {
+    // The hub deleted on one tap; a mis-tap on a grid of thumbnails would just
+    // lose a family photo, so it asks — the same call the panels' album makes.
+    if (!(await confirmDialog({ title: 'Delete this photo?', action: 'Delete photo' }))) return;
+    run('Deleting…', async () => {
+      await tvHub.deleteImage(ref.slice(2));
+      onChange();
+      return 'Photo deleted.';
+    });
+  };
+
+  return (
+    <Section
+      title={album.name}
+      hint={`${KIND[album.kind]} · ${album.count} photo${album.count === 1 ? '' : 's'}`}
+      actions={album.kind !== 'bundled' ? <Button size="sm" variant="danger" disabled={busy} onClick={remove}>Delete</Button> : null}
+    >
+      {album.kind === 'upload' && <Dropzone album={album} onDone={onChange} />}
+      {album.images.length > 0 && (
+        <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-xs p-0">
+          {shown.map((ref) => (
+            <li className="relative aspect-video overflow-hidden rounded-(--radius-chip) border border-rule bg-paper-3" key={ref}>
+              <img className="block size-full object-cover" src={withBase(tvHub.imageUrl(ref))} alt="" loading="lazy" />
+              {ref.startsWith('u/') && (
+                <button
+                  type="button"
+                  className="absolute top-2xs right-2xs size-7 cursor-pointer rounded-full border-0 bg-[color-mix(in_srgb,var(--color-ink)_60%,transparent)] text-paper-2 focus-visible:[box-shadow:var(--ring)] focus-visible:outline-none pointer-coarse:size-10"
+                  aria-label="Delete photo" onClick={() => removePhoto(ref)}>×</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {album.images.length > SHOWN && (
+        <Button size="sm" variant="quiet" className="justify-self-start" onClick={() => setShowAll(!showAll)}>
+          {showAll ? 'Show fewer' : `Show all ${album.images.length}`}
+        </Button>
+      )}
+      {album.kind === 'immich' && (
+        <p className="hda-dim hda-small">New photos added to this album in Immich show up on the screens automatically.</p>
+      )}
+      <Status status={status} />
+    </Section>
+  );
+}
+
+export function Pictures() {
+  const [albums, setAlbums] = useState<TvAlbum[] | null>(null);
+  const [immich, setImmich] = useState<{ configured: boolean }>({ configured: false });
+  const [immichAlbums, setImmichAlbums] = useState<ImmichAlbum[]>([]);
+  /** Why Immich could not be read: said, not shown as "not connected". */
+  const [immichError, setImmichError] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const { status, run, setStatus, busy } = useAction();
+
+  const load = useCallback(() => {
+    tvHub.listAlbums()
+      .then(setAlbums)
+      .catch((cause) => {
+        setAlbums([]);
+        setStatus({ tone: 'error', message: cause instanceof ApiError ? cause.message : String(cause) });
+      });
+  }, [setStatus]);
+
+  useEffect(() => {
+    load();
+    const said = (cause: unknown) => (cause instanceof ApiError ? cause.message : String(cause));
+    tvHub.immichStatus()
+      .then((state) => {
+        setImmich(state);
+        if (!state.configured) return;
+        tvHub.immichAlbums()
+          .then((list) => setImmichAlbums(Array.isArray(list) ? list : []))
+          .catch((cause) => setImmichError(`Could not list the Immich albums: ${said(cause)}`));
+      })
+      .catch((cause) => setImmichError(`Could not check Immich: ${said(cause)}`));
+  }, [load]);
+
+  const linked = new Set((albums ?? []).filter((album) => album.kind === 'immich').map((album) => album.immich_album_id));
+
+  const create = () =>
+    run('Creating…', async () => {
+      await tvHub.createAlbum({ name: name.trim() });
+      setName('');
+      load();
+      return `Album “${isolate(name.trim())}” created.`;
+    });
+  const link = (id: string) => {
+    const album = immichAlbums.find((entry) => entry.id === id);
+    if (!album) return;
+    run('Linking…', async () => {
+      await tvHub.createAlbum({ name: album.name, kind: 'immich', immich_album_id: album.id });
+      load();
+      return `Linked “${isolate(album.name)}”.`;
+    });
+  };
+
+  return (
+    <>
+      <Section
+        id="picture-albums-new"
+        title="New album"
+        hint="Then choose which albums a screensaver shows, in Screensavers."
+      >
+        <div className="hda-row">
+          <Input
+            className="hda-grow w-auto flex-[1_1_14rem]"
+            aria-label="Album name"
+            placeholder="Album name, such as Trips, Seasons or Office art"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <Button variant="primary" findable disabled={!name.trim() || busy} onClick={create}>Create</Button>
+        </div>
+        {immichError ? (
+          <p className="hda-small m-0 text-alert" role="alert">{immichError}</p>
+        ) : immich.configured ? (
+          <Field label="Or link an Immich album">
+            <Select aria-label="Link an Immich album" value="" onChange={(event) => link(event.target.value)}>
+              <option value="">Link an Immich album…</option>
+              {immichAlbums.filter((album) => !linked.has(album.id)).map((album) => (
+                <option key={album.id} value={album.id}>{album.name} ({album.count})</option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <p className="hda-dim hda-small">Immich isn't connected yet.</p>
+        )}
+        <Status status={status} />
+      </Section>
+      {albums === null ? (
+        <Empty>Loading albums…</Empty>
+      ) : (
+        albums.map((album) => (
+          <Album key={album.id} album={album} onChange={load} onDeleted={(message) => setStatus({ tone: 'ok', message })} />
+        ))
+      )}
+    </>
+  );
+}

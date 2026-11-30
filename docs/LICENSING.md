@@ -1,0 +1,240 @@
+# Licensing
+
+Homeframe's own code is open source under the licence in [LICENSE](../LICENSE)
+(Apache-2.0, chosen over MIT: see [Verdict: MIT or Apache-2.0](#verdict-mit-or-apache-20)).
+Everything else it ships (libraries, fonts, sounds, models, the operating
+system inside its images) keeps its own licence. This page is the audit of
+those licences, how CI keeps it true, and how to change the project's licence.
+
+The full list is [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). It is
+generated, checked by CI, copied into the server image as
+`/app/THIRD_PARTY_NOTICES.md`, and attached to every GitHub release.
+
+## The audit (2026-11-30)
+
+### By ecosystem
+
+| What | Where it ships | Count | Licences |
+| --- | --- | --- | --- |
+| npm, shipped | the admin and the screen runtime (bundled JavaScript and CSS) | 110 | MIT 101, ISC 8, 0BSD 1 |
+| npm, build and test only | nowhere (build tools) | 271 | MIT, Apache-2.0, ISC, BSD, BlueOak-1.0.0, MPL-2.0 (axe-core, lightningcss), Python-2.0 |
+| pip | the server image (and the add-on and demo images) | 36 | MIT 15, BSD-3-Clause 10, Apache-2.0, PSF-2.0, MPL-2.0 (certifi), MIT-CMU (Pillow), dual-licensed packages; **EPL-2.0 (asyncssh)** and **LGPL-2.1+ (zeroconf)** below |
+| Gradle (Android) | the TV app and the tablet app (APKs) | 161 | Apache-2.0 157, BSD-3-Clause 2 (protobuf), MIT 1 (checker-qual), GPL-2.0-with-classpath-exception **or** MIT 1 (checker-compat-qual, taken as MIT) |
+| Code copied into the repo | the tablet app | 4 | Apache-2.0 (Ava, TensorFlow Lite Micro), MIT (aioesphomeapi protos), BSD-3-Clause (KISS FFT) |
+| Fonts | screen runtime, TV app, e-ink renderer; design comps | 7 families | all SIL OFL-1.1 |
+| Sounds | server image, TV app, tablet app | 37 + 3 + 2 | CC0-1.0 (alarm sounds: synthesised, or recorded from Freesound), **CC-BY-4.0** (Voice PE sounds), **unconfirmed** (TV chime, tick) |
+| Icons | admin (lucide-react, ISC, via npm), TV app (Meteocons, MIT), integration icon (ours) | | |
+| Models | tablet app | 6 | Apache-2.0 (microWakeWord models, MediaPipe EfficientDet-Lite0) |
+| Server image OS | server, add-on and demo images | | Debian packages (GPL, LGPL and permissive: bash, coreutils, glibc, ffmpeg, curl, CPython); **Google's adb prebuilt** on x86-64 |
+| Device images (not released yet) | Raspberry Pi image, mini PC installer ISO | | Raspberry Pi OS / Debian: GPL and LGPL, plus redistributable firmware |
+| Screen agent | Raspberry Pis | 0 | standard library only; the kiosk (Chromium, cage, labwc) is installed by the Pi from Debian's repositories, not redistributed by us |
+
+Nothing shipped is under AGPL, SSPL, a non-commercial licence, or an unknown
+licence, apart from the items flagged below.
+
+### Flagged items
+
+**High: decide before publishing images**
+
+- **H1. Google's Android platform-tools inside the server image — resolved.**
+  The image used to unzip Google's prebuilt platform-tools r35.0.2 on x86-64.
+  Those binaries come under the *Android Software Development Kit License
+  Agreement*, which does not allow redistributing them. Every architecture now
+  installs **Debian's `adb` package** (34.0.5, built from AOSP's Apache-2.0
+  source), which has `adb pair` for Android 11+ wireless debugging. Verified
+  on a real Google TV Streamer (Android 14) with the new image: pair by code,
+  connect over TLS, install the TV app.
+- **H2. GPL source for the device images.** The Raspberry Pi image (pi-gen)
+  and the mini PC ISO (Debian netinst) redistribute a whole operating system:
+  the Linux kernel (GPL-2.0), BusyBox, the GNU userland and more. Redistributing
+  GPL binaries obliges us to offer the matching source. Before the first image
+  release: publish, beside each image, the exact package list (`dpkg -l`
+  manifest) and either the source packages themselves or a **written offer**
+  valid for three years, plus a pointer to Debian's and Raspberry Pi's source
+  archives for those versions. Raspberry Pi's firmware blobs and Debian's
+  non-free firmware are redistributable under their own licences; their
+  packages' copyright files (in `/usr/share/doc`) must stay in the image, so do
+  not strip `/usr/share/doc` to save space. Owner: the install-media
+  work, before images are published.
+  Done so far: the written offer and the source pointers
+  ([SOURCE-OFFER.md](SOURCE-OFFER.md)), attached to every release, and the
+  release's per-image package lists for the container images. Still to do:
+  the same package list exported from the Pi image and the ISO (an export hook
+  in `image/`), attached beside them.
+
+**Medium: fix before the first release**
+
+- **M1. GPL programs inside the server image.** The image is
+  `python:3.13-slim` (Debian) plus `ffmpeg`, `curl` and `adb`. Debian's
+  ffmpeg is built with GPL parts, and the base has bash, coreutils and glibc.
+  These are separate programs that Homeframe runs or sits beside; this is mere
+  aggregation, so **they do not affect Homeframe's licence**. Publishing the
+  image does carry their source obligation; the usual and sufficient practice
+  is a notice naming the Debian packages and versions, with Debian's sources
+  (sources.debian.org, snapshot.debian.org) as where to get them.
+  THIRD_PARTY_NOTICES.md lists them. Done: each release attaches every
+  container image's package list (`*-packages.txt`, per architecture), the
+  Raspberry Pi image's and the mini PC installer's (`pi-arm64-packages.txt`,
+  `pc-amd64-packages.txt`, attached by `.github/workflows/images.yml`) and
+  [SOURCE-OFFER.md](SOURCE-OFFER.md).
+- **M2. TV app sounds with no provenance — resolved.** `chime.wav` and
+  `tick.wav` arrived with the TV app with no record of where they came from.
+  They are now made by `scripts/make_tv_sounds.py` from arithmetic alone (the
+  same two-note G5–C6 chime and 30 ms tick, at the old loudness), and are the
+  project's own.
+- **M3. Notices inside the APKs — resolved.** The TV and tablet apps ship OFL
+  fonts (Inter), CC-BY-4.0 sounds (Voice PE, which require credit), Apache-2.0
+  code with a NOTICE (Ava, TensorFlow Lite Micro) and 161 libraries. Each APK
+  now carries its own notices: `scripts/third-party-notices.py apps` writes
+  `licences.json` into each app's assets (what that app ships, the licence
+  texts, and Homeframe's LICENSE), and each app shows it on an "Open-source
+  licences" screen: on the TV, Settings → Open-source licences; on the
+  tablet, the hidden exit's dialog (five taps in the top-left corner) →
+  Open-source licences, with or without a PIN.
+
+**Low: noted, acceptable as they are**
+
+- **asyncssh** (pip) is `EPL-2.0 OR GPL-2.0-or-later`; we take EPL-2.0, a
+  file-level copyleft. It is used unmodified as its own package, and its source
+  ships in the image. Only changes to asyncssh itself would have to be
+  published.
+- **zeroconf** (pip) is LGPL-2.1-or-later, imported unmodified. The LGPL is
+  satisfied: the source is in the image, and a user can swap the package.
+- **certifi** (MPL-2.0, pip) and the MPL-2.0 build tools (axe-core,
+  lightningcss): file-level copyleft, used unmodified.
+- **CC-BY-4.0 sounds** in the tablet app need their credit, which the tablet's
+  NOTICE and THIRD_PARTY_NOTICES.md give. See M3 for carrying it inside the APK.
+- **OFL-1.1 fonts.** OFL needs the licence text to travel with the fonts.
+  THIRD_PARTY_NOTICES.md carries the full text and is in the image and the
+  release; `backend/homeframe/eink/fonts/OFL.txt` also sits beside the e-ink
+  fonts. The screen runtime's fonts are Latin subsets (modified versions): none
+  of Geist, Plus Jakarta Sans or Inter declares a Reserved Font Name, so a subset
+  may keep its name.
+- **The "alexa" wake word model** is Apache-2.0, but "Alexa" is Amazon's
+  trademark. Offering it as a wake word is fine; do not use it in branding.
+- **EfficientDet-Lite0** (tablet, Apache-2.0) is not in the tablet's NOTICE
+  file yet; it is in THIRD_PARTY_NOTICES.md. Add it to
+  `tv-app/third_party/ava/NOTICE`'s list when that file is next touched.
+- **Build-only packages** are listed but not policy-checked: nothing of theirs
+  is distributed.
+
+### Verdict: MIT or Apache-2.0
+
+**Nothing in the dependency set constrains the choice.** Every shipped
+dependency is permissive, attribution-only, or weak copyleft used unmodified,
+and the GPL items are separate programs aggregated in images. All of that is
+compatible with either MIT or Apache-2.0 as the project licence. In detail:
+
+- No GPLv2-only *library* is linked into Homeframe's code. That is the one case
+  where Apache-2.0 would be a problem: the FSF considers Apache-2.0
+  incompatible with GPLv2-only. The only GPLv2 option in the set,
+  checker-compat-qual, is dual-licensed with MIT.
+- The flagged items (H1, H2, M1 to M3) are obligations of distributing images
+  and APKs. They apply the same under either licence.
+
+What changes with **Apache-2.0**:
+
+- **Explicit patent grant.** Every contributor licenses any patents their
+  contribution needs, and loses that licence if they sue over it. MIT says
+  nothing about patents. This is the main reason projects prefer Apache-2.0.
+- **A NOTICE file.** Redistributors must keep the project's NOTICE (attribution
+  only). `scripts/set-licence.sh Apache-2.0` writes one.
+- **Stating changes.** Modified files must say they were changed. This costs
+  forks a little, and costs us nothing.
+- **Compatibility.** Apache-2.0 code can go into GPLv3 projects but not
+  GPLv2-only ones; MIT code can go into both. This matters only to people
+  reusing Homeframe's code, not to Homeframe itself.
+- **Ecosystem fit.** Home Assistant and Android (AOSP) are Apache-2.0. Most of
+  the TV and tablet app's libraries, and Ava, are Apache-2.0 already.
+- Contributions are inbound=outbound under either licence (CONTRIBUTING.md),
+  so a switch before the first public commit needs no one's permission but the
+  maintainer's. After outside contributions arrive, relicensing MIT code to
+  Apache-2.0 remains possible (MIT permits sublicensing), but say so in the
+  release notes.
+
+## How it is kept true
+
+- `scripts/third-party-notices.py` collects npm (frontend/package-lock.json
+  plus each installed package.json), pip (backend/requirements.lock plus the
+  installed metadata), Gradle (the TV and tablet apps' release runtime
+  classpaths plus each library's POM) and `licensing/inventory.toml`, which
+  lists by hand everything that is not a package. It writes
+  THIRD_PARTY_NOTICES.md. `apps` writes the TV and tablet apps' slices of
+  the same entries (the committed Android snapshot plus the inventory) into
+  `tv-app/app/src/main/assets/licences.json` and
+  `tv-app/tablet/src/main/assets/licences.json`; `apps --check` and the
+  `licences` tools suite fail when either is out of date.
+- **The policy** (`--check`): anything shipped must be under an allowed
+  licence (permissive, OFL, CC0 or CC-BY, MPL), or have a reviewed exception
+  with its reason in `licensing/allowlist.toml`. GPL, AGPL, LGPL, SSPL, EUPL,
+  CC-BY-SA, non-commercial and unknown licences fail. So does any font, sound,
+  image or model file missing from the inventory, and any exception whose item
+  is gone.
+- **CI** (`.github/workflows/ci.yml`, job `licences`) runs it on every push.
+  The Android job resolves the classpaths, and the job fails when the
+  committed THIRD_PARTY_NOTICES.md or `licensing/android-deps.json` is out of
+  date. The run's artifact `third-party-notices` holds the current copies to
+  commit.
+- **Locally**, `scripts/ci.sh` runs the `licences` tools suite
+  (`tools/licences/tests`) whenever a lockfile, a Gradle build, `licensing/` or
+  any asset changes. It checks the inventory and the Android snapshot. The npm
+  and pip parts need their installs:
+
+  ```bash
+  python3 scripts/third-party-notices.py npm -o /tmp/npm.json        # after npm ci in frontend/
+  python3 scripts/third-party-notices.py pip --python <venv>/bin/python -o /tmp/pip.json
+  python3 scripts/third-party-notices.py report --in /tmp/npm.json --in /tmp/pip.json \
+    --out THIRD_PARTY_NOTICES.md --check
+  ```
+
+### Adding a dependency or an asset
+
+- A new npm, pip or Gradle dependency needs nothing by hand when its licence is
+  allowed. Commit the regenerated THIRD_PARTY_NOTICES.md (CI's artifact has
+  it); for a Gradle one, also the refreshed `licensing/android-deps.json` and
+  the apps' `licences.json` (`scripts/third-party-notices.py apps`).
+- A new font, sound, image, icon set or model needs an entry in
+  `licensing/inventory.toml` (licence, copyright, source, where it ships). Our
+  own screenshots and icons are `LicenseRef-Project`.
+- Anything copyleft, non-commercial or unclear needs a decision first. Ask in
+  the pull request; an exception goes in `licensing/allowlist.toml` with the
+  reason, and gets a line in [Flagged items](#flagged-items).
+
+## Changing the project licence
+
+`LICENSE` is the source of truth. The notices generator reads its first line,
+so THIRD_PARTY_NOTICES.md and the server image follow it. To switch:
+
+```bash
+scripts/set-licence.sh Apache-2.0      # or MIT
+# then regenerate THIRD_PARTY_NOTICES.md (above) and the apps' notices:
+python3 scripts/third-party-notices.py apps
+# review git diff, commit
+scripts/set-licence.sh --check         # lists anything still naming the old licence
+```
+
+It rewrites:
+
+| File | Change |
+| --- | --- |
+| `LICENSE` | the full licence text (Apache-2.0 from `licensing/texts/Apache-2.0.txt`) |
+| `NOTICE` (new for Apache-2.0, removed for MIT) | "Homeframe / Copyright 2026 The Homeframe contributors", pointing at THIRD_PARTY_NOTICES.md |
+| `docs/ROADMAP.md` | "Local, open source (MIT), no subscription." and "MIT licence" in the Ship-it list |
+| `tv-app/third_party/ava/NOTICE` | "Homeframe is MIT-licensed (LICENSE at the repository root)." |
+| `mkdocs.yml` | the docs site's copyright line |
+| `README.md` | the licence badge and the Licence section |
+| `deploy/Dockerfile`, `scripts/addon-test-repo.sh` | NOTICE copied into the server image and the add-on build beside LICENSE |
+| `frontend/package.json`, `backend/pyproject.toml` | the SPDX `license` field (`agent/pyproject.toml` has none: the Pi image builds it offline with Debian's setuptools, too old for a PEP 639 licence string) |
+| `THIRD_PARTY_NOTICES.md` | its first paragraph, by regenerating it |
+| the apps' `licences.json` | Homeframe's own entry and LICENSE text, by `scripts/third-party-notices.py apps` |
+
+`CONTRIBUTING.md` refers to LICENSE and this page without naming the licence,
+so it needs no change. `--check` fails on any other line naming the old licence
+for the project (the generated notices and `licences.json` files are left to
+the generator). The integration's `manifest.json` and the add-on's
+`config.yaml` have no licence field in Home Assistant's schemas; HACS and the
+add-on store show what GitHub detects from LICENSE. If a manifest gains one
+later, add it to `PLACES` in `scripts/set-licence.sh`.
+
+GitHub detects the licence from `LICENSE` by itself. HACS and the add-on store
+show what GitHub detects.

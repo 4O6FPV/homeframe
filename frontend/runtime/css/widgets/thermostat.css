@@ -1,0 +1,158 @@
+.hd-thermostat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  min-height: 0;
+  gap: calc(var(--hd-gap));
+}
+.hd-thermostat__readout { text-align: center; flex: 1; }
+/* The readout sits inside its gauge. `aspect-ratio: 1` keeps the arc circular
+   whatever the tile's proportions, and the grid stack puts the number over it
+   without absolute positioning that would need re-measuring on resize. */
+/* Square, but bounded by the *shorter* axis. Forcing `aspect-ratio: 1` on a
+   wide short tile made the arc collapse to the height and the readout crowd
+   its own edge — a gauge that has to be a circle should give up size, not
+   legibility. */
+.hd-tile--thermostat .hd-thermostat__readout {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  height: 100%;
+  max-width: 100%;
+  /* `min-width` with a fixed floor is what overlapped the humidity line: a
+   * 120px floor plus `aspect-ratio: 1` means a 120px *height* as well, which a
+   * one-unit card does not have after its header. The floor was first relaxed
+   * to `min(120px, 100%)` here, then the cluster block below decided
+   * `min-width: 0` outright — and at equal specificity the two declarations
+   * fought with source order as the referee. The later rule is the intent
+   * (a gauge gives up size, not legibility), so it is the only one that
+   * declares `min-width` now. */
+  min-height: 0;
+}
+/* And the column that holds it must be allowed to shrink, or the flex default
+   of `min-height: auto` keeps the whole stack at its content height and the
+   overflow simply moves one level up. */
+/* `min-height: 0` is what lets flex squeeze the dial, and `overflow: hidden` is
+   what stops the squeezed contents carrying on downwards into the aside. The two
+   belong together: the first permits the box to be smaller than its contents,
+   and without the second that is a licence to paint over the neighbour. */
+.hd-tile--thermostat .hd-thermostat { min-height: 0; overflow: hidden; }
+.hd-tile--thermostat .hd-thermostat-body > * { min-height: 0; }
+
+/* Short and narrow: give up the secondary lines rather than the gauge.
+ *
+ * A one-unit card has room for a header, a dial and the mode strip, and that is
+ * all — asking it to also carry "53% humidity" and "IDLE" put both underneath
+ * the dial and on top of each other. The setpoint and what the unit is doing
+ * are the two things somebody looks at a thermostat for; the humidity is a
+ * detail, and a detail is what a small card gives up first.
+ *
+ * The action still reaches assistive tech, because it is hidden visually rather
+ * than removed.
+ *
+ * The gate is the HEIGHT rung, and the width half is dropped rather than
+ * translated. 460px was a proxy for "no room beside the dial", and at
+ * WIDE_EM = 20 that proxy cuts the estate in the wrong place: p_stat on the
+ * phone is 203x351px = 12.69em x 21.94em, i.e. `wide`, so translating both
+ * halves would take this rule OFF a 203px card and hand it back its humidity
+ * line and its __action — the one direction that invites a fresh overflow.
+ * The height rung alone reproduces today's answer on every live thermostat
+ * but dh_stat (desk/house, 485.8x239.7px), which 460px never reached and
+ * which the paragraph at :70-78 below already records should drop them. */
+.hd-tile--thermostat:is([data-rung='strip'],[data-rung='card']) .hd-thermostat__detail {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hd-tile--thermostat:is([data-rung='strip'],[data-rung='card']) .hd-thermostat__action {
+  display: none;
+}
+.hd-thermostat__arc,
+.hd-thermostat__value { grid-area: 1 / 1; }
+
+/* The readout may not paint outside its own box.
+ *
+ * The dial is `flex: 1; min-height: 0`, so flex is allowed to squeeze it below
+ * the height its contents want — and without this the contents simply carried
+ * on downwards into the aside underneath, putting "idle" on top of
+ * "47% humidity". Found by the audit's intra-card check on the desk House tab
+ * at a card 378px wide and 298px tall, which sits just above the
+ * `max-height: 280px` threshold that drops those lines deliberately.
+ *
+ * A threshold can always be one pixel wrong. "Content stays inside its box" is
+ * an invariant, so it is the thing to state: the small-card query still decides
+ * what to *drop*, and this decides what overflow can never do. */
+.hd-thermostat__readout { overflow: hidden; }
+.hd-thermostat__arc {
+  width: 100%;
+  height: 100%;
+  /* The arc is a picture of the setpoint, drawn over the number that states
+     it. Every tap that lands on the dial belongs to the readout underneath. */
+  pointer-events: none;
+  /* The 135-degree start is a `stroke-dashoffset` on the circles, not a
+     rotation — see `buildArc`. A rotated element reports a rotated bounding
+     box, and this one sits over the readout. */
+}
+.hd-thermostat__track {
+  stroke: color-mix(in srgb, var(--hd-text) 9%, transparent);
+  stroke-width: 6;
+}
+.hd-thermostat__fill {
+  stroke: var(--tile-hue);
+  stroke-width: 6;
+  /* Compositor-friendly: the dash animates without a layout pass. */
+  transition: stroke-dasharray 260ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease;
+}
+.hd-thermostat__value { text-align: center; }
+.hd-tile--thermostat.is-on .hd-thermostat__target {
+  color: color-mix(in srgb, var(--tile-hue) 80%, var(--hd-text));
+}
+/* The gauge grows to fill the card; the nudge buttons stay their own size.
+   Stretching the row stretched *everything*, turning the +/- controls into
+   full-height bars — a control the size of the tile reads as a panel, not a
+   button. */
+.hd-tile--thermostat .hd-thermostat { align-items: center; justify-content: center; }
+.hd-tile--thermostat .hd-thermostat > .hd-iconbtn { flex: none; align-self: center; }
+/* The gauge is sized by the tile's *height*, not by whatever width is spare.
+ *
+ * With `flex: 1` the readout grew to the full track and the SVG — which keeps
+ * its own aspect ratio — drew a small circle centred in a wide box. On a
+ * 9-column tile that put the − and + a full 500px apart with a modest dial
+ * marooned between them: reachable, but reading as three unrelated things
+ * rather than one control. Letting `aspect-ratio` derive the width from the
+ * height keeps the cluster together at any tile proportion. */
+.hd-tile--thermostat .hd-thermostat__readout {
+  align-self: stretch;
+  flex: 0 1 auto;
+  width: auto;
+  /* Shrinkable, so a dial that cannot fit gives up size rather than spilling
+     out of the left edge of its own tile. */
+  min-width: 0;
+}
+.hd-tile--thermostat:not(.is-on) .hd-thermostat__track {
+  stroke: color-mix(in srgb, var(--hd-text) 7%, transparent);
+}
+/* The number is sized by the *dial it sits in*, not by the type scale alone.
+   The readout box already yields gracefully — flex squeezes it, overflow
+   contains it — but the 88px setpoint inside did not, so a squeezed dial wore
+   its own number like a sash across the arc. The readout is a container and
+   the text scales within it: text never overlays the widget it belongs to. */
+.hd-thermostat__readout { container: hd-thermo-readout / size; }
+.hd-thermostat__target {
+  font-size: min(var(--hd-font-xl), 34cqh, 30cqw);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.hd-thermostat__current {
+  font-size: min(var(--hd-font-sm), 12cqh);
+  /* Dim ink over the climate wash measured 3.94:1 on the light face — the
+     "target" caption under the setpoint. Mixed 60% dim / 40% text clears
+     4.5:1 on both grounds and still reads as the quieter line. */
+  color: color-mix(in srgb, var(--hd-text-dim) 60%, var(--hd-text));
+}
+

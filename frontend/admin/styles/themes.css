@@ -1,0 +1,219 @@
+/*
+ * Design → Themes (ADMIN-UX-PLAN §8.4, §16.4; the approved comps 07 and 07b):
+ * the gallery of themes in device frames, one theme's page with its editor,
+ * and a room's theme. The admin stays on its own look; only the framed
+ * runtime inside each device wears a theme.
+ */
+
+/* Four stages where a frame wears a theme (DevicePreview's StageStrip). */
+.hda-stages[data-count='4'] { grid-template-columns: repeat(4, 1fr); }
+
+/* --- the gallery --------------------------------------------------------------------- */
+.hda-themes { display: grid; gap: var(--space-lg); min-width: 0; }
+.hda-themes__intro { margin: 0; max-width: var(--measure); color: var(--color-ink-2); }
+.hda-themes__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
+.hda-themes__bar .hda-stages { flex: 0 1 26rem; min-width: 0; }
+.hda-themes__board { width: auto; max-width: 18rem; }
+
+.hda-themes__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: var(--space-md);
+}
+.hda-theme {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+  background: var(--color-paper-2);
+  overflow: hidden;
+}
+.hda-theme__stage {
+  display: grid;
+  place-items: center;
+  min-height: 13.5rem;
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-paper-3);
+  border-bottom: 1px solid var(--color-rule);
+}
+.hda-theme__stage .hda-dev { max-width: 22rem; }
+.hda-theme__stage[data-device='phone'] .hda-dev { width: 6.5rem; }
+.hda-theme__body { display: grid; align-content: start; gap: var(--space-xs); padding: var(--space-md); }
+.hda-theme__name { margin: 0; font: 650 var(--text-md) / var(--leading-tight) var(--font-display); letter-spacing: var(--tracking-display); }
+.hda-theme__line { margin: 0; color: var(--color-ink-2); font-size: var(--text-sm); max-width: 48ch; }
+.hda-theme__chips { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin: 0; }
+.hda-theme__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-top: var(--space-2xs); }
+.hda-theme__more { margin-left: auto; }
+.hda-theme__pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); padding-top: var(--space-xs); border-top: 1px solid var(--color-rule); }
+.hda-theme__pick > select { flex: 1 1 12rem; min-width: 0; }
+.hda-theme__swatch {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 22rem;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--color-rule);
+  position: relative;
+}
+.hda-theme__swatch > span { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm); font: 600 var(--text-lg) / 1 var(--font-display); }
+.hda-theme__swatch > i { position: absolute; right: 12%; bottom: 14%; width: 14%; aspect-ratio: 1; border-radius: 50%; }
+
+/* Who wears what: one row per house, room or screen with its own theme. */
+.hda-wears { display: grid; gap: var(--space-xs); max-width: 48rem; }
+.hda-wears .hda-h3 { margin: 0; }
+.hda-wears__list { list-style: none; margin: 0; padding: 0; }
+.hda-wears__row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-md);
+  min-height: 44px;
+  padding: var(--space-2xs) 0;
+  border-top: 1px solid var(--color-rule);
+}
+.hda-wears__row:last-child { border-bottom: 1px solid var(--color-rule); }
+.hda-wears__who { color: var(--color-ink-2); font-size: var(--text-sm); }
+.hda-wears__theme { font-weight: 650; }
+.hda-wears__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2xs); }
+@media (max-width: 600px) {
+  .hda-wears__row { grid-template-columns: minmax(0, 1fr) auto; }
+  .hda-wears__actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* --- one theme's page ------------------------------------------------------------------- */
+.hda-tedit { max-width: 92rem; }
+.hda-tedit__split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--space-2xl); align-items: start; }
+.hda-tedit__form { display: grid; gap: var(--space-xl); min-width: 0; }
+.hda-tedit__preview { position: sticky; top: var(--space-xl); display: grid; gap: var(--space-sm); min-width: 0; }
+.hda-tedit__frame { display: grid; place-items: center; padding: var(--space-md); border-radius: var(--radius); background: var(--color-paper-3); border: 1px solid var(--color-rule); }
+.hda-tedit__frame[data-device='phone'] .hda-dev { width: 15rem; }
+@media (max-width: 1099px) {
+  .hda-tedit__split { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
+  .hda-tedit__preview { position: static; order: -1; max-width: 40rem; }
+}
+.hda-tedit__section { display: grid; gap: var(--space-sm); min-width: 0; padding-top: var(--space-lg); border-top: 1px solid var(--color-rule); }
+.hda-tedit__section:first-child { padding-top: 0; border-top: 0; }
+.hda-tedit__section > .hda-h2, .hda-tedit__sechead .hda-h2 { margin: 0; }
+.hda-tedit__sechead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.hda-tedit__blocked { margin: 0; max-width: var(--measure); color: var(--color-ink-2); font-size: var(--text-sm); }
+.hda-tedit__more > summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  border-radius: 6px;
+}
+.hda-tedit__more > summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-tedit__slider { grid-template-columns: minmax(0, 1fr) 7.5rem; align-items: center; }
+.hda-tedit__slider > output, .hda-channel > output { font-size: var(--text-sm); color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
+
+/* A stage's colours: swatch and name, opened to its three sliders. */
+.hda-colours { list-style: none; margin: 0; padding: 0; }
+.hda-colour { border-top: 1px solid var(--color-rule); }
+.hda-colour:last-child { border-bottom: 1px solid var(--color-rule); }
+.hda-colour__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2xs) var(--space-2xs);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+}
+button.hda-colour__head { cursor: pointer; }
+button.hda-colour__head:hover { background: var(--color-paper-3); }
+button.hda-colour__head:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-colour__swatch { flex: none; width: 28px; height: 28px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16); }
+.hda-colour__name { font-weight: 600; }
+.hda-colour__fails { display: inline-flex; align-items: center; gap: 4px; color: var(--color-alert); font-size: var(--text-sm); font-weight: 600; }
+.hda-colour__fails > svg { width: 16px; height: 16px; }
+.hda-colour__edit { margin-left: auto; color: var(--color-ink-2); font-size: var(--text-sm); font-weight: 600; }
+.hda-colour__sliders { display: grid; gap: var(--space-2xs); padding: 0 0 var(--space-sm) calc(28px + var(--space-sm) + var(--space-2xs)); }
+.hda-channel { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 4rem; align-items: center; gap: var(--space-sm); }
+.hda-channel__label { color: var(--color-ink-2); font-size: var(--text-sm); }
+.hda-channel > output { text-align: right; }
+@media (max-width: 600px) {
+  .hda-colour__sliders { padding-left: 0; }
+  .hda-channel { grid-template-columns: 5rem minmax(0, 1fr) 3.5rem; gap: var(--space-xs); }
+}
+
+/* The colour sliders draw their own channel as the track. */
+.hda-channel > input[type='range'] { appearance: none; -webkit-appearance: none; width: 100%; min-height: 32px; margin: 0; background: transparent; cursor: pointer; }
+.hda-channel > input[type='range']::-webkit-slider-runnable-track { height: 10px; border-radius: 999px; background: var(--track); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14); }
+.hda-channel > input[type='range']::-moz-range-track { height: 10px; border-radius: 999px; background: var(--track); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14); }
+.hda-channel > input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px; height: 20px; margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--color-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.hda-channel > input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid var(--color-ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
+.hda-channel > input[type='range']:focus-visible { outline: none; }
+.hda-channel > input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: var(--ring); }
+.hda-channel > input[type='range']:focus-visible::-moz-range-thumb { box-shadow: var(--ring); }
+
+/* Can everyone read it? */
+.hda-pairs { display: grid; gap: var(--space-2xs); }
+.hda-pairs .hda-h3 { margin: var(--space-xs) 0 0; }
+.hda-pairs__list { list-style: none; margin: 0; padding: 0; }
+.hda-pair { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); min-height: 36px; border-top: 1px solid var(--color-rule); font-size: var(--text-sm); }
+.hda-pair > svg { width: 16px; height: 16px; color: var(--color-ok); }
+.hda-pair[data-ok='no'] > svg, .hda-pair[data-ok='no'] .hda-pair__ratio { color: var(--color-alert); }
+.hda-pair[data-ok='warn'] > svg { color: var(--color-warn); }
+.hda-pair__ratio { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+
+.hda-fix { display: grid; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius); background: var(--color-paper-2); }
+.hda-fix:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-fix .hda-h3 { margin: 0; }
+.hda-fix__moves { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2xs); }
+.hda-fix__moves > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); font-size: var(--text-sm); }
+.hda-fix__what { min-width: 12rem; font-weight: 600; }
+.hda-fix__swatch { display: inline-block; flex: none; width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16); }
+.hda-fix__l { font-variant-numeric: tabular-nums; color: var(--color-ink-2); }
+
+/* Compare with original. */
+.hda-compare { display: grid; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius); background: var(--color-paper-2); }
+.hda-compare__table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.hda-compare__table th, .hda-compare__table td { text-align: left; padding: 8px 12px 8px 0; border-top: 1px solid var(--color-rule); vertical-align: middle; }
+.hda-compare__table thead th { border-top: 0; color: var(--color-ink-2); font-weight: 600; }
+.hda-compare__table tbody th { font-weight: 600; }
+.hda-compare__value { display: inline-flex; align-items: center; gap: var(--space-xs); font-variant-numeric: tabular-nums; }
+
+/* --- a room's and a screen's theme ------------------------------------------------------ */
+.hda-themepick { display: grid; gap: var(--space-2xs); min-width: 0; }
+.hda-themepick .hda-frow__from .hda-btn { vertical-align: baseline; }
+.hda-roomtheme { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); gap: var(--space-lg); align-items: start; }
+.hda-roomtheme__pick { display: grid; gap: var(--space-2xs); max-width: 28rem; }
+.hda-roomtheme__pick > .hda-frow__label { padding-top: 0; }
+.hda-roomtheme__preview { display: grid; gap: var(--space-sm); }
+@media (max-width: 720px) { .hda-roomtheme { grid-template-columns: minmax(0, 1fr); } }
+
+/* Under a finger every control is a finger's target (§10.3, WCAG 2.5.8). */
+@media (pointer: coarse), (max-width: 767px) {
+  .hda-channel > input[type='range'], .hda-tedit__slider > input[type='range'] { min-height: 44px; }
+  .hda-tedit__more > summary { min-height: 44px; }
+}
+
+/* The editor's column is narrow: a long axis wraps rather than hiding a choice. */
+.hda-tedit__form .hda-segmented { flex-wrap: wrap; overflow: visible; }
+.hda-colour__fails { white-space: nowrap; }
+
+/* A TV's theme in its editor (themes/TvTheme.tsx): the picker, whose accent, the layout note. */
+.hda-tvtheme { display: grid; gap: var(--space-sm); }
+.hda-tvtheme .hda-frow { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xs); }
+.hda-tvtheme__accent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); }
+.hda-tvtheme__dot { display: inline-block; width: 1rem; height: 1rem; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--color-rule); }

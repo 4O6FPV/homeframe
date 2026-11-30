@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect Home Assistant · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style></style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body>
+<div class="wiz"><div class="wiz__bar"><header class="wiz__top"><span class="mark"><svg class="mark__glyph" viewBox="0 0 30 24" aria-hidden="true"><rect x="1.5" y="1.5" width="27" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="5.5" y="5.5" width="8" height="9" rx="1.5" fill="var(--color-accent)"/><rect x="15.5" y="5.5" width="9" height="4" rx="1.5" fill="currentColor" opacity=".35"/><rect x="15.5" y="10.5" width="9" height="4" rx="1.5" fill="currentColor" opacity=".35"/><path d="M11 22.5h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="mark__name">Homeframe</span></span><span class="wiz__step">Step 2 of 4 <span class="prog" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span></span></header></div>
+<main class="wiz__body" id="main">
+  <div>
+    <h1 tabindex="-1">Connect Home Assistant</h1>
+    <p class="wiz__lede">Homeframe shows and controls what Home Assistant knows: your rooms, lights, cameras and people.</p>
+    <div class="radio-list" role="radiogroup" aria-label="Which Home Assistant">
+      <div class="radio" role="radio" aria-checked="true" tabindex="0"><span class="radio__dot"></span><div><b>homeassistant.local:8123</b><span>Found on your network</span></div></div>
+      <div class="radio" role="radio" aria-checked="false" tabindex="-1"><span class="radio__dot"></span><div><b>Another address</b><span>If yours is somewhere else, or has a web address</span></div></div>
+    </div>
+    <div class="wiz__foot">
+      <button class="btn" type="button">Back</button>
+      <button class="btn btn--primary" type="button">Sign in with Home Assistant</button>
+    </div>
+    <p class="dim" style="margin-top:var(--space-md);font-size:var(--text-sm)">You sign in on Home Assistant’s own page, then come back here. <a href="#">Use a long-lived token instead</a></p>
+  </div>
+<aside class="known" aria-label="Your house so far"><h2>Your house so far</h2><dl><dt>You</dt><dd>Alex</dd><dt>Home Assistant</dt><dd class="no">Not connected yet</dd><dt>Rooms</dt><dd class="no">—</dd><dt>People</dt><dd class="no">—</dd><dt>First screen</dt><dd class="no">—</dd></dl></aside>
+</main></div>
+</body>
+</html>

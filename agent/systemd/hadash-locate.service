@@ -1,0 +1,21 @@
+[Unit]
+Description=Follow the Homeframe server to a new address, if it proves the pinned key
+
+[Service]
+Type=oneshot
+# Root, so the agent's hint is checked before it is used (hadash-helper
+# `locate`): an address becomes the pinned one only when the server there signs
+# root's own challenge with the pinned update key. It writes only these places.
+ExecStart=/usr/lib/hadash-agent/hadash-helper locate
+TimeoutStartSec=6min
+UMask=0022
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/hadash-agent /var/lib/hadash-update -/run/hadash
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

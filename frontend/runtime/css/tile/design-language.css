@@ -1,0 +1,141 @@
+/* --- design language ------------------------------------------------------
+ *
+ * A wall panel is read from three metres away, in about a second, usually
+ * while doing something else. That drives every choice here:
+ *
+ * - **Colour carries meaning.** Each domain gets a hue, so a light, a blind
+ *   and a lock are distinguishable before you have read a word. Uniform white
+ *   cards make you read every label to find anything.
+ * - **One number per tile is large.** The thing you came for — a brightness,
+ *   a temperature, a position — is set at display size and everything else is
+ *   support. A grid where all the text is one weight has no entry point.
+ * - **State is a change in surface, not a badge.** An "on" tile glows in its
+ *   own hue: you should be able to tell what is on with the page out of focus.
+ */
+
+.hd-tile {
+  --tile-hue: var(--hd-accent);
+  --tile-soft: color-mix(in srgb, var(--tile-hue) 14%, transparent);
+  /* The icon circle's resting size — see `.hd-tile__icon`. Declared here so
+     the shed ladder has one thing to override rather than two properties. */
+  /* 44px, the artifact's standard tile circle — and exactly `--hd-touch-min`,
+     so the recorded deviation that raised this floor to 54 ("the circle is a
+     tap target on group tiles and the touch minimum outranks the diagram")
+     still holds: 44 x scale IS the touch minimum. The group tile takes the
+     artifact's larger 54 below.
+
+     Fixed rather than `clamp(54px, 26cqw, 96px)` for the same reason as the
+     type: 26cqw passes the cap at a 370px card, so every wide card wore a 96px
+     disc against the artifact's 44. On the desk's weather card that measured
+     211px of circle inside a 123px content box, which is the single largest
+     entry in the overflow census this stylesheet keeps referring to — the
+     fluid sizing was causing the spills the fit ladder was built to survive. */
+  --hd-tile-icon: calc(44px * var(--hd-scale));
+}
+
+/* The hue as *ink*, for small text.
+ *
+ * The domain hues are tuned to wash a card and halo an icon, and the light
+ * theme's pale ones cannot double as the ink of 12px status text — the blinds
+ * value measured 4.07:1, presence teal 2.41:1, a thermostat mode chip 2.33:1
+ * on the panels. One symptom per widget, one palette decision underneath.
+ *
+ * Mixing toward the theme's own text colour moves the hue in the AA direction
+ * in *both* themes: darker on the light cards, lighter on the dark ones. 45%
+ * hue is the strongest mix at which every domain hue (and any plausible
+ * user accent) clears 4.5:1 on the card and on the tinted chips — verified
+ * per named case in src/runtime/design-rules.test.js and by hand. Washes and
+ * icon halos keep the pale hue; only text ink uses this. */
+.hd-tile,
+.hd-detail {
+  --tile-hue-ink: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 45%, var(--hd-text));
+}
+
+/* Domain hues, chosen for separation at a glance rather than prettiness. The
+   warm/cool split does most of the work, so "something is heating" and
+   "something is open" never look alike.
+ *
+ * What changed is not the palette but *where it is allowed to appear*. Every
+ * tile used to be tinted by its domain whether or not anything was happening,
+ * which turned a page into a rainbow: amber lights beside violet blinds beside
+ * cyan cameras beside pink buttons, all at equal strength, all the time. The
+ * eye has nowhere to go.
+ *
+ * Every product in this category — Nest Hub, Echo Show, the Apple Home grid —
+ * keeps the resting surface neutral and spends colour on *state*. So the hue
+ * now lives in the icon and comes out onto the card only when the thing is
+ * doing something. Off is quiet; on is unmistakable. That is what makes six
+ * lit tiles on a page read as six things that are on, rather than as the
+ * normal appearance of the page. */
+/* The same mapping serves the tile on the grid and the detail screen it opens.
+   Two copies of these hex values is how the dial ends up a different orange
+   from the card that opened it. */
+/* Every mapping is a var(), never a hex: the six --hue-* tokens re-theme with
+   the panel, and the semantic states borrow the semantic tokens (--hd-ok,
+   --hd-alert). Domains the artifact's six hues do not name are folded into
+   the nearest voice and recorded in DESIGN-LANGUAGE.md — a seventh colour per
+   niche domain is how the old map became a rainbow. */
+.hd-tile[data-domain='light'],
+.hd-detail[data-domain='light']        { --tile-hue: var(--hue-light); }
+.hd-tile[data-domain='switch'],
+.hd-detail[data-domain='switch'],
+.hd-tile[data-domain='input_boolean'],
+.hd-detail[data-domain='input_boolean'] { --tile-hue: var(--hd-ok); }
+.hd-tile[data-domain='cover'],
+.hd-detail[data-domain='cover']        { --tile-hue: var(--hue-cover); }
+.hd-tile[data-domain='lock'],
+.hd-detail[data-domain='lock']         { --tile-hue: var(--hd-ok); }
+/* The lock's hue answers before its word does — and it answers the artifact's
+   way round: LOCKED rests calm in the ok voice, UNLOCKED shouts in the alert
+   voice (tile_anatomy.glyph_bloom: the lock "swaps --hue to var(--alert) when
+   unlocked"). The earlier red-secured/green-open mapping read a secured front
+   door as the alarming state and an unsecured one as reassurance — inverted
+   consequence. `unlocked` is an active state, so the alert also lights the
+   card; jammed is a fault and speaks alert too. The pair is the semantic
+   ok/alert tokens, not the camera's red: the artifact reserves --hue-camera
+   for cameras. */
+.hd-tile[data-domain='lock'][data-state='unlocked'],
+.hd-tile[data-domain='lock'][data-state='unlocking'],
+.hd-tile[data-domain='lock'][data-state='jammed'],
+.hd-tile[data-domain='lock'][data-state='open'] { --tile-hue: var(--hd-alert); }
+/* The alarm speaks the lock's colour language: secured rests calm (ok),
+   unsecured shouts (alert). Armed states are active (format.js), so an armed
+   house lights its card in the ok voice; `disarmed` is the house standing
+   open and `triggered` is the emergency — both wear the alert voice. */
+.hd-tile[data-domain='alarm_control_panel'],
+.hd-detail[data-domain='alarm_control_panel'] { --tile-hue: var(--hd-ok); }
+.hd-tile[data-domain='alarm_control_panel'][data-state='disarmed'] { --tile-hue: var(--hd-alert); }
+.hd-tile[data-domain='alarm_control_panel'][data-state='triggered'] { --tile-hue: var(--hd-alert); }
+.hd-tile[data-domain='climate'],
+.hd-detail[data-domain='climate']      { --tile-hue: var(--hue-climate); }
+.hd-tile[data-domain='media_player'],
+.hd-detail[data-domain='media_player'] { --tile-hue: var(--hue-media); }
+.hd-tile[data-domain='camera'],
+.hd-detail[data-domain='camera']       { --tile-hue: var(--hue-camera); }
+/* Door/window/motion sensors are the presence story — the artifact's own
+   "Doors & locks" strip is authored hue-presence. */
+.hd-tile[data-domain='binary_sensor'],
+.hd-detail[data-domain='binary_sensor'] { --tile-hue: var(--hue-presence); }
+/* Plain sensors and weather are the artifact's unhued cards: neutral ink,
+   no domain colour of their own. */
+.hd-tile[data-domain='sensor'],
+.hd-detail[data-domain='sensor']       { --tile-hue: var(--hd-text-dim); }
+.hd-tile[data-domain='person'],
+.hd-detail[data-domain='person'],
+.hd-tile[data-domain='device_tracker'],
+.hd-detail[data-domain='device_tracker'] { --tile-hue: var(--hue-presence); }
+.hd-tile[data-domain='weather'],
+.hd-detail[data-domain='weather']      { --tile-hue: var(--hd-text-dim); }
+/* Air movers speak the climate voice. */
+.hd-tile[data-domain='fan'],
+.hd-detail[data-domain='fan']          { --tile-hue: var(--hue-climate); }
+.hd-tile[data-domain='vacuum'],
+.hd-detail[data-domain='vacuum']       { --tile-hue: var(--hue-cover); }
+/* Scenes are chrome's voice: the accent, per the artifact's scene chips. */
+.hd-tile[data-domain='scene'],
+.hd-detail[data-domain='scene'],
+.hd-tile[data-domain='script'],
+.hd-detail[data-domain='script'],
+.hd-tile[data-domain='button'],
+.hd-detail[data-domain='button']       { --tile-hue: var(--hd-accent); }
+

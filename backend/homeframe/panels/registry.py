@@ -1,0 +1,460 @@
+"""The panel registry — FR-SEC-2, FR-P-6: register, edit, re-token and remove.
+
+Creating or rotating returns the token exactly once; nothing here can read it
+back. Every change that a panel or Home Assistant would otherwise only notice
+at the next restart is announced, watched or pushed as part of the change.
+
+`request` arguments are passed through to the audit trail only (core/audit.py
+records the client address); nothing here reads them.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from homeframe.api.dashboards import require_window_board
+from homeframe.core.errors import Conflict, Invalid, NotFound
+from homeframe.core.screensavers import apply_to_walls
+from homeframe.fully.client import FullyError
+from homeframe.models.panel import Panel, ScreenPolicy, looking_of
+from homeframe.models.profile import PerformanceTier
+from homeframe.panels import charge_limit
+from homeframe.panels.auth import kiosk_url
+from homeframe.storage.json_store import Edit, RecordNotFound
+
+if TYPE_CHECKING:  # pragma: no cover
+    from homeframe.core.context import AppContext
+
+# The fields a PATCH may set back to nothing.
+_CLEARABLE = {
+    "room_id", "dashboard_id", "mqtt_prefix", "screensaver_id", "screen_usb_port",
+    "charger_switch",
+}
+
+
+def get(ctx: AppContext, panel_id: str) -> Panel:
+    panel = ctx.panels.get(panel_id)
+    if panel is None:
+        raise NotFound("Panel not found")
+    return panel
+
+
+def listing(ctx: AppContext) -> list[dict]:
+    # `screen_connected` is the browser, separately from the agent's heartbeat.
+    # They fail independently: a panel can have a perfectly healthy agent —
+    # reporting, obeying screen commands — while the screen itself shows
+    # cached state behind a "Reconnecting…" pill because its URL moved. That
+    # happened here for hours and looked, on the wall, like three unrelated
+    # integration faults.
+    return [
+        {
+            **panel.public(),
+            "screen_connected": _screen_connected(ctx, panel),
+            # The page's own heartbeat account (panel_ws.browser_report).
+            "browser_report": ctx.browser_reports.get(panel.id),
+            # The board the one rule gives it, and why (rules/presence.py).
+            "board": _board_of(ctx, panel),
+            "has_exit_pin": _has_exit_pin(ctx, panel.id),
+            "camera_stream": _camera(ctx, panel),
+            "charge_limit_percent": charge_limit.limit_for(panel),
+        }
+        for panel in ctx.panels.list()
+    ]
+
+
+def _has_exit_pin(ctx: AppContext, panel_id: str) -> bool:
+    """Whether a tablet has an exit PIN — never the PIN (panels/android.py)."""
+    from homeframe.panels.android import exit_pin_key
+
+    return ctx.secrets.get(exit_pin_key(panel_id)) is not None
+
+
+def _camera(ctx: AppContext, panel: Panel) -> dict:
+    """The camera stream's settings and its URL masked (panels/tablet_camera.py)."""
+    from homeframe.panels import tablet_camera
+
+    return tablet_camera.public(ctx, panel)
+
+
+def public(ctx: AppContext, panel: Panel) -> dict:
+    """One panel for the admin: its record, whether it has an exit PIN, and
+    its camera stream with the URL masked, and where the tablet's own charge
+    limit stops (panels/charge_limit.py) when it is on."""
+    return {
+        **panel.public(),
+        "has_exit_pin": _has_exit_pin(ctx, panel.id),
+        "camera_stream": _camera(ctx, panel),
+        "charge_limit_percent": charge_limit.limit_for(panel),
+    }
+
+
+def _board_of(ctx: AppContext, panel: Panel) -> dict:
+    choice = ctx.presence.choose_for_panel(panel)
+    return {"board_id": choice.board_id, "source": choice.source, "reason": choice.reason()}
+
+
+def _screen_connected(ctx: AppContext, panel: Panel) -> bool | None:
+    """Whether a browser is attached — `None` where that cannot be answered.
+
+    For a Pi this is the whole point of the field and it stays a boolean: the
+    agent subscribes as `agent`, the kiosk browser as `browser`, and the absence
+    of the second with the first present is exactly "the machine is fine and the
+    screen is not".
+
+    A Fully tablet has no such pair. The bridge stands in as its `agent` from
+    this side, and its WebView is not a process we supervise: Fully suspends it
+    with the screen, so a tablet asleep on its own night schedule has no socket
+    and is working perfectly. Returning `False` there called a healthy tablet
+    dead — screen on, right page, battery fine, heartbeat seconds old, and a red
+    "No screen" pill beside it — which is the failure this field was added to
+    prevent, pointed the other way.
+
+    So a tablet reports `True` on positive evidence and `None` otherwise. Not
+    `False`: the device's own report says whether the screen is lit and whether
+    our page is loaded, but nothing reachable from here proves the page is
+    *rendering*, and asserting health we cannot observe is the same sin as
+    asserting a fault we cannot observe. `Panel.fully_health` is where a tablet
+    says what it does know.
+    """
+    if ctx.directives.has_browser(panel.id):
+        return True
+    return None if panel.kind == "fully" else False
+
+
+def create(
+    ctx: AppContext,
+    *,
+    panel_id: str,
+    name: str,
+    room_id: str | None,
+    dashboard_id: str | None,
+    performance_tier: PerformanceTier,
+    screen: ScreenPolicy,
+    actor: str,
+    request: Any,
+) -> tuple[Panel, str]:
+    """Create a panel; its token comes back here and nowhere else, ever."""
+    require_window_board(ctx, dashboard_id)
+    try:
+        panel, token = ctx.panels.create(
+            panel_id,
+            name,
+            room_id=room_id,
+            dashboard_id=dashboard_id,
+            performance_tier=performance_tier,
+            screen=screen,
+        )
+    except ValueError as exc:
+        raise Conflict(str(exc)) from exc
+    # Its idle timer and look come from its screensaver (the default until
+    # one is chosen), from the start rather than at the next profile edit.
+    if apply_to_walls(ctx):
+        panel = ctx.panels.get(panel.id) or panel
+
+    # Announce immediately. The bridge announces every panel when it connects
+    # to the broker, which covers a restart — but a panel registered while the
+    # server is already running would have no entities in Home Assistant until
+    # the next reconnect, and "I added the panel and nothing appeared" is
+    # indistinguishable from a broken integration.
+    ctx.mqtt.announce(panel)
+    # And watch its wake entities now, for the same reason: the scheduler
+    # acquired its set at startup, and a panel registered afterwards would get
+    # no touch- or presence-wake until the next restart. Scheduled, not
+    # awaited — this handler is synchronous and the refresh is not.
+    ctx.screens.refresh_watched_soon()
+    ctx.audit.record(actor=actor, action="panel.create", target=panel.id, request=request)
+    return panel, token
+
+
+async def create_fully(
+    ctx: AppContext,
+    *,
+    panel_id: str,
+    name: str,
+    host: str,
+    password: str,
+    room_id: str | None,
+    dashboard_id: str | None,
+    screen: ScreenPolicy,
+    base_url: str,
+    actor: str,
+    request: Any,
+) -> tuple[Panel, str, str, str | None]:
+    """Register a Fully Kiosk tablet: create the panel, then configure the
+    device itself — startURL pointed at `/panel` with its token, so the tablet
+    boots into asking the server what to show (ENDPOINT-CONTRACT.md).
+
+    Registration succeeds even when the tablet cannot be reached right now:
+    the record and its secrets are what the poll loop needs to converge the
+    device later, and "register, then power the tablet on" must work in either
+    order. Returns the panel, its token, its kiosk URL, and why the device
+    could not be configured (None when it was).
+    """
+    require_window_board(ctx, dashboard_id)
+    try:
+        panel, token = ctx.panels.create(
+            panel_id,
+            name,
+            room_id=room_id,
+            dashboard_id=dashboard_id,
+            screen=screen,
+            kind="fully",
+            fully_host=host,
+        )
+    except ValueError as exc:
+        raise Conflict(str(exc)) from exc
+    # Its idle timer and look come from its screensaver (the default until
+    # one is chosen), from the start rather than at the next profile edit.
+    if apply_to_walls(ctx):
+        panel = ctx.panels.get(panel.id) or panel
+
+    url = kiosk_url(base_url, token)
+    # The kiosk URL carries the token, which is why it lives beside the
+    # password in the encrypted store rather than in the panel record: the
+    # bridge must be able to re-assert it on a device that wandered, and a
+    # secret that must be re-sendable cannot be hash-only.
+    ctx.fully.store_credentials(panel.id, password=password, start_url=url)
+    ctx.fully.watch(panel.id)
+
+    device_error: str | None = None
+    try:
+        await ctx.fully.configure_device(panel)
+    except FullyError as exc:
+        device_error = str(exc)
+
+    # Same reasoning as ordinary creation: announce now, or a device added
+    # while the server is up has no HA entities until the next reconnect —
+    # and watch its wake entities, or presence-wake waits for a restart.
+    ctx.mqtt.announce(panel)
+    ctx.screens.refresh_watched_soon()
+    ctx.audit.record(actor=actor, action="panel.fully.create", target=panel.id, request=request)
+    return panel, token, url, device_error
+
+
+def update(
+    ctx: AppContext,
+    panel_id: str,
+    sent: dict[str, Any],
+    *,
+    actor: str,
+    request: Any,
+    edit: Edit | None = None,
+) -> Panel:
+    """FR-P-6: reassign a panel's dashboard without touching the Pi.
+
+    `sent` is what the PATCH sent, not what defaulted: null *clears* a room, a
+    board or a prefix (the admin's "—"); for the rest null means nothing to
+    change.
+    """
+    panel = get(ctx, panel_id)
+    patch = {key: value for key, value in sent.items() if value is not None or key in _CLEARABLE}
+    # The password is not a record field and must never become one: it goes to
+    # the encrypted store, and the patch dict — which reaches the audit log —
+    # only ever says that it changed.
+    new_password = patch.pop("fully_password", None)
+    if new_password is not None:
+        if panel.kind != "fully":
+            raise Invalid("Only a Fully Kiosk device has an admin password")
+        ctx.fully.store_password(panel_id, new_password)
+    if patch.get("fully_host") and panel.kind != "fully":
+        raise Invalid("Only a Fully Kiosk device has a device address")
+    if patch.get("screen_usb_port") and panel.kind == "fully":
+        raise Invalid("A tablet's screen is not on a USB port")
+    if patch.get("screen_restart_on_wake") and panel.kind == "fully":
+        raise Invalid("A tablet's screen is not on a USB port")
+    if "screensaver_id" in patch:
+        wanted = patch["screensaver_id"] or None
+        if wanted in (None, "default"):
+            patch["screensaver_id"] = None
+        elif ctx.screensavers.get(wanted) is None:
+            raise Invalid(f"Unknown screensaver: {wanted!r}")
+    if patch.get("dashboard_id") and not ctx.dashboards.exists(patch["dashboard_id"]):
+        raise Invalid(f"Unknown dashboard: {patch['dashboard_id']!r}")
+    # Published, not merely existing. The reassign directive navigates the
+    # panel's browser immediately, and an unpublished board answers with a
+    # closed socket — so accepting a draft here turns a dropdown choice into a
+    # blank screen on a wall. The admin disables these options too; this is the
+    # guarantee for every other caller of the API.
+    if patch.get("dashboard_id") and ctx.dashboards.get_published(patch["dashboard_id"]) is None:
+        raise Invalid(
+            f"Dashboard {patch['dashboard_id']!r} has never been published. "
+            "Publish it first, or the panel would show a blank screen."
+        )
+    require_window_board(ctx, patch.get("dashboard_id"))
+    # Without a board of its own a screen shows its room's; with neither it
+    # would be blank, so that combination is refused rather than written.
+    if ("dashboard_id" in patch or "room_id" in patch) and panel.dashboard_id:
+        would_be = panel.model_copy(
+            update={k: patch[k] for k in ("dashboard_id", "room_id") if k in patch}
+        )
+        if ctx.presence.choose_for_panel(would_be).board_id is None:
+            raise Invalid(
+                "This screen's room has no board, so without one of its own it would be "
+                "blank. Pick a board for the room first, or keep this screen's."
+            )
+
+    # Read-merge-write under the store's lock: this handler runs on the
+    # threadpool while heartbeats write the same record, and the unlocked
+    # `save(panel.model_copy(...))` it replaced could be silently reverted
+    # by a heartbeat that read the record a moment earlier.
+    try:
+        updated = ctx.panels.update(panel_id, patch, edit=edit)
+    except RecordNotFound as exc:
+        raise NotFound("Panel not found") from exc
+    except ValueError as exc:
+        # The record's own checks across fields (the charge band's room).
+        raise Invalid(_first_error(exc)) from exc
+    # Re-announce: a rename should show up in HA as a rename, not require
+    # someone to notice the device card still says the old thing.
+    ctx.mqtt.announce(updated)
+    # Battery care turned to the tablet's own limit: switched on at the
+    # tablet's next report, not within the hour (panels/charge_limit.py).
+    if patch.get("battery_care") == "builtin" and panel.battery_care != "builtin":
+        charge_limit.ask(panel_id)
+    # Who's looking switched off: its viewer sensor goes from Home Assistant.
+    if "looking" in patch and not looking_of(updated).active:
+        ctx.mqtt.retire_viewer(panel_id)
+        if getattr(ctx, "looking", None) is not None:
+            ctx.looking.forget(panel_id)
+    # A patched `wake_on` names entities the scheduler has never acquired, and
+    # an unacquired entity never streams a change — the new sensor would wake
+    # nothing until the next server restart.
+    if "screen" in patch:
+        ctx.screens.refresh_watched_soon()
+    # Larger text changes the type every tile was fitted at: the screen
+    # reloads and fits again at the new size, rather than shedding live.
+    if "text_size" in patch and patch["text_size"] != panel.text_size:
+        ctx.directives.reload(panel_id, text_size={"screen": updated.text_size})
+    if "screensaver_id" in patch or "screen" in patch:
+        # The profile owns the idle fields: an assignment (or a screen edit
+        # that touched them) is re-applied from it.
+        apply_to_walls(ctx)
+    ctx.audit.record(
+        actor=actor,
+        action="panel.update",
+        target=panel_id,
+        # The fact of a password change is auditable; the value never is.
+        detail={**patch, **({"fully_password": "***changed***"} if new_password else {})},  # noqa: S106
+        request=request,
+    )
+    # A reassignment must reach the panel without it polling: the directive
+    # goes over the panel's existing socket, with the board the one rule
+    # gives now (its own pick, or its room's once the pick is cleared or the
+    # room changes), resolved through that board's presence rules (#75).
+    if "dashboard_id" in patch or "room_id" in patch:
+        resolved = ctx.presence.resolve_for_panel(updated)
+        if resolved:
+            ctx.presence.note_shown(panel_id, resolved)
+            ctx.directives.reassign(panel_id, resolved)
+    return updated
+
+
+def _first_error(exc: ValueError) -> str:
+    errors = getattr(exc, "errors", None)
+    if callable(errors):
+        found = errors()
+        if found:
+            return str(found[0].get("msg", exc)).removeprefix("Value error, ")
+    return str(exc)
+
+
+async def rotate_token(
+    ctx: AppContext, panel_id: str, *, base_url: str, actor: str, request: Any
+) -> tuple[Panel, str, str, str]:
+    """A new token, its kiosk URL, and the note that goes with them."""
+    try:
+        panel, token = ctx.panels.rotate_token(panel_id)
+    except RecordNotFound as exc:
+        raise NotFound("Panel not found") from exc
+
+    url = kiosk_url(base_url, token)
+    note = "The previous token stopped working immediately."
+    if panel.kind == "fully":
+        # A rotated token means a new kiosk URL, and a Fully device's URL is
+        # ours to keep true: store it, push it, and if the tablet is off right
+        # now the poll loop re-asserts it when it answers.
+        ctx.fully.store_start_url(panel.id, url)
+        try:
+            await ctx.fully.configure_device(panel)
+        except FullyError:
+            note = (
+                "The previous token stopped working immediately. The tablet "
+                "could not be reached; its URL will be corrected when it answers."
+            )
+
+    ctx.audit.record(actor=actor, action="panel.token.rotate", target=panel_id, request=request)
+    return panel, token, url, note
+
+
+def revoke_token(ctx: AppContext, panel_id: str, *, actor: str, request: Any) -> Panel:
+    try:
+        panel = ctx.panels.revoke_token(panel_id)
+    except RecordNotFound as exc:
+        raise NotFound("Panel not found") from exc
+    ctx.audit.record(actor=actor, action="panel.token.revoke", target=panel_id, request=request)
+    return panel
+
+
+def delete(ctx: AppContext, panel_id: str, *, actor: str, request: Any) -> str | None:
+    """Delete the panel; returns the trash entry that can put it back."""
+    panel = get(ctx, panel_id)
+    # Kept for 7 days, so the delete can be undone (storage/trash.py).
+    from homeframe.storage.trash import trash_of
+
+    kept = trash_of(ctx).keep("screen", panel_id, panel.name, by=actor)
+    ctx.panels.delete(panel_id)
+    # Tombstone the discovery topics, or the panel's five entities outlive it
+    # in Home Assistant forever.
+    ctx.mqtt.forget(panel_id)
+    # And shred any Fully credentials. Unconditional: for an agent panel this
+    # deletes nothing, and a deleted device whose password outlived it in the
+    # secret store would be a credential nobody remembers holding.
+    ctx.fully.remove(panel_id)
+    # And a tablet's exit PIN, on the same reasoning.
+    from homeframe.panels.android import exit_pin_key
+
+    ctx.secrets.delete(exit_pin_key(panel_id))
+    # And its camera stream's URL, which may carry a password.
+    from homeframe.panels import tablet_camera
+
+    tablet_camera.forget(ctx, panel_id)
+    # A tablet's battery memory goes with it, or a re-registered id would
+    # inherit a stale "not charging" clock.
+    if getattr(ctx, "battery_care", None) is not None:
+        ctx.battery_care.forget(panel_id)
+    charge_limit.forget(panel_id)
+    # And who was looking at it (rules/looking.py).
+    if getattr(ctx, "looking", None) is not None:
+        ctx.looking.forget(panel_id)
+    # Release its wake entities — a deleted panel must not keep the state
+    # stream subscribed to its touch sensor forever.
+    ctx.screens.refresh_watched_soon()
+    ctx.audit.record(actor=actor, action="panel.delete", target=panel_id, request=request)
+    return kept["id"] if kept else None
+
+
+def events(ctx: AppContext, panel_id: str, limit: int) -> list:
+    """What happened to this panel, newest first (core/panel_events.py)."""
+    get(ctx, panel_id)
+    return ctx.events.recent(panel_id, max(1, min(limit, 1000)))
+
+
+def heartbeat(ctx: AppContext, panel_id: str, screen_state: str | None) -> str | None:
+    """Record a page's heartbeat; the board the panel should be showing.
+
+    The browser's subject, not the agent's: this is called for a page, and a
+    page's hello must not keep a dead panel looking alive — the bedroom Pi
+    spent five days off the network with a minutes-old `last_seen` because a
+    browser somewhere still held its token URL.
+    """
+    updated = ctx.panels.record_heartbeat(
+        panel_id,
+        source="browser",
+        screen_state=screen_state,
+    )
+    # The panel learns its assignment here too, so a reassignment lands
+    # even if the panel's socket was down when the directive was pushed.
+    # Resolved through presence rules (#75) so this path cannot fight the
+    # pushed directive — the heartbeat winning that race is exactly how
+    # reassignments once got undone.
+    return ctx.presence.resolve_for_panel(updated) if updated else None

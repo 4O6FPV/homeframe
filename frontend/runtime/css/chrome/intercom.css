@@ -1,0 +1,74 @@
+/* The intercom (runtime/intercom.js): the red on-call bar along the top, and
+   the card for a call ringing here or a message being spoken. Above sheets,
+   the rest face and the voice pill; below a ringing alarm (20000). */
+
+.hd-intercom {
+  position: fixed;
+  top: max(.8em, env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 16000;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  max-width: min(94vw, 46em);
+  padding: .55em .7em .55em 1.2em;
+  border-radius: 999px;
+  background: var(--hd-win-call-hangup);
+  color: var(--hd-win-fg);
+  font-size: 1.1em;
+}
+.hd-intercom[hidden] { display: none; }
+.hd-intercom__line { min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-intercom__dot { flex: none; width: .7em; height: .7em; border-radius: 50%; background: var(--hd-win-fg); }
+.hd-intercom__actions { display: flex; gap: .5em; flex: none; }
+.hd-intercom__btn {
+  min-height: var(--hd-touch-min, 48px);
+  padding: 0 1.2em;
+  border-radius: 999px;
+  border: 1px solid var(--hd-win-fg-a50);
+  background: var(--hd-win-fg-a14);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.hd-intercom__btn.is-answer { background: var(--hd-win-call-answer); border-color: transparent; }
+.hd-intercom__btn.is-hangup { background: var(--hd-win-fg); color: var(--hd-win-call-hangup); border-color: transparent; }
+.hd-intercom[data-state='ended'] { background: var(--hd-win-chrome-card-a92); }
+.hd-intercom[data-state='ended'] .hd-intercom__dot { background: var(--hd-win-call-dim); }
+
+/* Ringing here, or speak your message: a card in the middle of the glass. */
+.hd-intercom.is-card {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  flex-direction: column;
+  gap: 1.2em;
+  padding: 1.6em 2em;
+  border-radius: var(--hd-win-r-1_4em);
+  /* Opaque: at .96 the page it covers (the House menu's names) ghosted through
+     the card on the living-room tablet (2026-11-27). */
+  background: var(--hd-win-chrome-card);
+  border: 2px solid var(--hd-win-call-hangup);
+  font-size: 1.35em;
+  text-align: center;
+}
+.hd-intercom.is-card .hd-intercom__line { white-space: normal; }
+.hd-intercom.is-card .hd-intercom__dot { width: 1em; height: 1em; background: var(--hd-win-call-hangup); animation: hd-intercom-pulse 1.2s ease-in-out infinite; }
+.hd-intercom.is-card.is-urgent { border-color: var(--hd-win-attention); }
+.hd-intercom.is-card .hd-intercom__btn { min-width: 7em; }
+
+@keyframes hd-intercom-pulse { 50% { transform: scale(1.35); opacity: .6; } }
+
+/* At night: the same, dimmer, warm. */
+html.hd-win-night .hd-intercom { background: var(--hd-win-call-hangup-press); color: var(--hd-win-call-night-ink-a95); }
+html.hd-win-night .hd-intercom.is-card { background: var(--hd-win-night-sheet); }
+/* Its buttons too: a white hang-up was the brightest thing in a dark bedroom. */
+html.hd-win-night .hd-intercom__btn.is-hangup { background: var(--hd-win-call-night-hangup); color: var(--hd-win-call-night-ink-a95); }
+html.hd-win-night .hd-intercom__btn.is-answer { background: var(--hd-win-call-night-answer); color: var(--hd-win-night-ink-strong-a95); }
+
+.hd-root[data-saver] .hd-intercom * { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .hd-intercom * { animation: none !important; } }
+
+/* The Intercom sheet's list of rooms. */
+.hd-intercom-sheet__rooms { gap: .7em; }
+.hd-intercom-sheet__note:empty { display: none; }

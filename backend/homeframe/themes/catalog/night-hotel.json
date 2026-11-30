@@ -1,0 +1,148 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "night-hotel",
+  "name": "Night Hotel",
+  "description": "Luxe, at its best after dark: bone by day, deep navy from evening, brass hairlines.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "geist",
+      "display": "cormorant-garamond",
+      "display_weight": 400,
+      "display_tracking": -0.02
+    },
+    "density": "comfortable",
+    "radius": {
+      "tile": 4
+    },
+    "motion": "calm",
+    "switches": {
+      "tile_tint": 0,
+      "border_width": 1,
+      "type_scale": 1,
+      "value_text": "hue",
+      "icon_disc": false
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(93% 0.008 60)",
+        "card": "oklch(97% 0.006 60)",
+        "ink": "oklch(20% 0.02 255)",
+        "dim": "oklch(44% 0.02 255)",
+        "accent": "oklch(72% 0.1 80)",
+        "on_accent": "oklch(18% 0.02 255)",
+        "accent_text": "oklch(48% 0.08 75)",
+        "alert": "oklch(48% 0.15 28)",
+        "ok": "oklch(46% 0.08 160)",
+        "rule": "oklch(62% 0.08 78)",
+        "hues": {
+          "light": "oklch(44% 0.06 78)",
+          "cover": "oklch(44% 0.06 290)",
+          "presence": "oklch(44% 0.06 175)",
+          "camera": "oklch(44% 0.06 30)",
+          "climate": "oklch(44% 0.06 50)",
+          "media": "oklch(44% 0.06 255)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(22% 0.03 255)",
+        "card": "oklch(26% 0.035 255)",
+        "ink": "oklch(93% 0.01 80)",
+        "dim": "oklch(76% 0.02 80)",
+        "accent": "oklch(78% 0.1 82)",
+        "on_accent": "oklch(18% 0.02 255)",
+        "accent_text": "oklch(78% 0.1 82)",
+        "alert": "oklch(74% 0.12 28)",
+        "ok": "oklch(76% 0.08 160)",
+        "rule": "oklch(66% 0.08 80)",
+        "hues": {
+          "light": "oklch(80% 0.06 82)",
+          "cover": "oklch(80% 0.06 290)",
+          "presence": "oklch(80% 0.06 175)",
+          "camera": "oklch(80% 0.06 30)",
+          "climate": "oklch(80% 0.06 50)",
+          "media": "oklch(80% 0.06 255)"
+        }
+      },
+      "night": {
+        "paper": "oklch(8% 0.015 255)",
+        "card": "oklch(11% 0.02 255)",
+        "ink": "oklch(68% 0.05 82)",
+        "dim": "oklch(57% 0.04 82)",
+        "accent": "oklch(62% 0.09 80)",
+        "on_accent": "oklch(8% 0.015 255)",
+        "accent_text": "oklch(62% 0.09 80)",
+        "alert": "oklch(64% 0.1 28)",
+        "ok": "oklch(62% 0.06 160)",
+        "rule": "oklch(50% 0.07 80)",
+        "hues": {
+          "light": "oklch(62% 0.05 82)",
+          "cover": "oklch(62% 0.05 290)",
+          "presence": "oklch(62% 0.05 175)",
+          "camera": "oklch(62% 0.05 30)",
+          "climate": "oklch(62% 0.05 50)",
+          "media": "oklch(62% 0.05 255)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(14% 0.025 255)",
+        "card": "oklch(18% 0.03 255)",
+        "ink": "oklch(90% 0.012 80)",
+        "dim": "oklch(72% 0.02 80)",
+        "accent": "oklch(76% 0.1 82)",
+        "on_accent": "oklch(18% 0.02 255)",
+        "accent_text": "oklch(76% 0.1 82)",
+        "alert": "oklch(74% 0.12 28)",
+        "ok": "oklch(76% 0.08 160)",
+        "rule": "oklch(60% 0.08 80)",
+        "hues": {
+          "light": "oklch(82% 0.13 82)",
+          "cover": "oklch(76% 0.12 290)",
+          "presence": "oklch(78% 0.11 170)",
+          "camera": "oklch(74% 0.14 28)",
+          "climate": "oklch(77% 0.13 52)",
+          "media": "oklch(76% 0.11 255)"
+        }
+      }
+    }
+  },
+  "variants": {
+    "chrome": "outlined",
+    "surface": "solid",
+    "art": "none",
+    "icons": "line",
+    "icon_weight": "light",
+    "clock": "numeric",
+    "viz": "numeric",
+    "sparklines": false,
+    "status": "underline",
+    "night_face": "clock",
+    "night_framed": true,
+    "rest_face": "clock",
+    "layout": "grid",
+    "window": "theme"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Luxe, at its best after dark: bone by day, deep navy from evening, brass hairlines.",
+    "signature": "The turndown card: at night the board folds to one centred card in a brass hairline frame with the time in a display serif and three facts (doors locked, alarm, blinds).",
+    "tv": "Navy from evening; the turndown card is the TV’s night face too.",
+    "phone": "Turndown card full width at night.",
+    "low": "Nothing to change."
+  }
+}

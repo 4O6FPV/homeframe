@@ -1,0 +1,282 @@
+/* --- weather -------------------------------------------------------------
+ *
+ * A card, not a paragraph. The current temperature is the hero and the
+ * forecast becomes a row of chips; a stacked text list is what made this tile
+ * read as a log file rather than a weather card.
+ */
+
+.hd-weather {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap));
+  flex: 1;
+  min-height: 0;
+}
+/* The current conditions take the space the forecast does not, centred, so a
+   tall tile does not leave a void between the two blocks.
+ *
+ * `flex-shrink: 0` decides who loses when there is not enough height for both.
+ * Five forecast chips wrap to two rows on a six-column tile, and with both
+ * blocks shrinkable the current conditions were compressed below their own
+ * content — which does not clip, it *overlaps*, so "70% humidity · 7 mph wind"
+ * rendered straight through the chips. The temperature is the thing you came
+ * for; the fifth day is not. */
+.hd-weather__current {
+  display: flex;
+  flex-direction: column;
+  /* The readings sit at the foot of their block — directly above the strip
+     when there is one, on the card's foot when there is not. The stat is the
+     value, and the value takes the foot (the Hallmark rule); the middle of a
+     tall card is honest room. */
+  justify-content: flex-end;
+  gap: 2px;
+  /* Shrinkable now, where it used to be `flex: 1 0 auto`. That rigidity was
+     protecting the temperature from a *wrapping* chip strip that could claim
+     two rows without warning; the strip is `flex: none` and one row tall, so
+     the thing being protected against no longer exists — and `0` shrink on a
+     block containing a 52px figure is what pushed the forecast off the bottom
+     of a short card instead of letting the figure's own cqh cap take it. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+/* The dense reading — the fit pass's first move on a short card (see the shed
+   plan in tier2.js). 52px of temperature is right for a card read from the
+   doorway and wrong for one with 80px of body: at full size the now-block
+   alone evicts the entire forecast. Two thirds of the size is still the
+   loudest thing on the card, and it buys back the whole week.
+
+   These three selectors used to read `__temp`, `__condition`, `__hero` and
+   `__glyph` — the composition this card had before it became two labelled
+   columns. None of those class names has been emitted since, so `is-dense`
+   was a class that matched nothing: the fit pass's cheapest move, the one it
+   tries before dropping a single day, changed the card's height by zero and
+   it went straight to shedding Thursday. */
+.hd-weather.is-dense .hd-weather__big { font-size: min(calc(34px * var(--hd-scale)), 20cqh); }
+.hd-weather.is-dense .hd-weather__now { gap: calc(8px * var(--hd-scale)); }
+/* The qualifier is the first real casualty: "Partly cloudy · feels 68°" is a
+   line the header already half-says, and the figure above it does not. */
+.hd-weather.is-dense .hd-weather__sub { display: none; }
+/* Five days across, not five days down — the artifact's `.wxstrip`.
+ *
+ * This was a column of rows for a while, and the reasoning was sound in
+ * isolation: rows share a horizontal axis, so the range bars line up and the
+ * week reads as one shape. But the artifact draws that shape the other way —
+ * columns side by side with the bar running *up* each one — and a design is
+ * not a set of independently-defensible decisions, it is the one that was
+ * signed off. Reported directly: the desk does not look like the artifact. It
+ * did not, and this strip was the loudest reason on the Office tab.
+ *
+ * `flex: none`, so the strip takes the height it needs and the now-block takes
+ * the remainder. The other way round gives you a forecast whose numbers fall
+ * out of the bottom of a short card. */
+.hd-weather__forecast {
+  display: flex;
+  /* The tile's own gap token, not a private 5px: the strip sits in the same
+     card as the readings and the chip rows, and one gap reads as one card. */
+  gap: var(--hd-tile-gap);
+  flex: none;
+  align-items: stretch;
+  margin-top: calc(2px * var(--hd-scale));
+  overflow: hidden;
+  /* Wrapping is how a narrow strip asks for fewer days.
+   *
+   * The fit ladder measures height, not width, and five columns squeezed to
+   * 48px each never overflow — they just set 11px type in a cramped pill
+   * (the bedroom's 709px card: five pills, a thin bar, nothing to read from a
+   * doorway). With a floor on the column (`min-width` below) the sixth day
+   * that does not fit wraps to a second row, the strip grows, the card
+   * overflows, and the ladder sheds days from the far end until one row fits
+   * — Sunday before Thursday, Thursday before today, exactly the order the
+   * plan already wrote down. No second mechanism. */
+  flex-wrap: wrap;
+}
+/* One column per day: label, glyph, the vertical range, high over low.
+ *
+ * Two baselines across the strip: the weekday and the glyph sit at the top
+ * of every column and the high/low at the foot (the range carries
+ * `margin-top: auto`), so a row of five reads as two lines of figures with
+ * the bars between them, not five independently-centred stacks. */
+.hd-weather__period {
+  flex: 1 1 0;
+  /* 56px: a weekday, a 20px glyph and "102°" at 14px all fit; below it the
+     column is a queue of numbers, and the strip wraps (above) and sheds. */
+  min-width: calc(56px * var(--hd-scale));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: calc(3px * var(--hd-scale));
+  padding: calc(8px * var(--hd-scale)) calc(4px * var(--hd-scale));
+  border-radius: var(--hd-radius-row);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--hd-text) 3%, transparent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  /* Ink, not dim. The column's *default* is the high — the number you came for
+     — and the weekday and the low opt down from it. Setting the column dim and
+     the high back up reads the emphasis backwards, and it showed: every figure
+     in the strip measured at the dim ink. */
+  color: var(--hd-text);
+}
+/* 12 / 14 / 12 — the type floor (12px×scale) for the weekday and the low,
+   a step up for the high: the number you came for. The strip used to set
+   11/12.5/11, under the floor and with a bar only 34px tall, which is the
+   "five cramped pills" the owner saw on the bedroom wall. */
+.hd-weather__period-label {
+  font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 700;
+  color: var(--hd-text-dim);
+  letter-spacing: 0.04em;
+  flex: none;
+  line-height: 1.2;
+}
+.hd-weather__period-high {
+  font-size: calc(14px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 650;
+  flex: none;
+  line-height: 1.2;
+}
+.hd-weather__period-low {
+  font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--hd-text-dim);
+  flex: none;
+  line-height: 1.2;
+}
+/* The strip compacts with the reading: the roomy column (8px padding, a 40px
+   track, a 20px glyph, 14px highs) is for a card with height to give it; the
+   dense one keeps every figure on the type floor and hands ~25px back to the
+   temperature, which is what lets a two-row card keep its week. */
+.hd-weather.is-dense { gap: calc(4px * var(--hd-scale)); }
+.hd-weather.is-dense .hd-weather__period {
+  padding: calc(4px * var(--hd-scale));
+  gap: calc(2px * var(--hd-scale));
+}
+.hd-weather.is-dense .hd-weather__range { height: calc(28px * var(--hd-scale)); }
+.hd-weather.is-dense .hd-weather__forecast svg {
+  width: calc(18px * var(--hd-scale));
+  height: calc(18px * var(--hd-scale));
+}
+.hd-weather.is-dense .hd-weather__period-high { font-size: calc(13px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+/* No today emphasis, deliberately.
+ *
+ * There was a tinted column and an inked label here, and the artifact has
+ * neither — every `.wxday` wears the same 3% wash. The emphasis is already in
+ * the word: the first column says "Today" where the others say Sat and Sun,
+ * and a reader who has understood that does not need it said twice in colour.
+ * A tint that carries no information is a tint that has to be decoded. */
+.hd-weather__forecast > .is-today { background: color-mix(in srgb, var(--hd-text) 3%, transparent); }
+
+/* A card too narrow for five columns still owes you the week.
+ *
+ * The artifact's `.wxstrip.mini`: the columns turn on their side and read as
+ * rows. Its own rule is `cardWidth / dayCount < 52` — a day column below 52px
+ * is not a column, it is five numbers in a queue.
+ *
+ * The accounting differs, and it is worth writing down because the first
+ * version of this was two pixels from being right by accident. The artifact
+ * measures the card's *border* box (it derives the width from a column span,
+ * before layout); a container query measures the *content* box, which on this
+ * card is 28px narrower. Five columns at 52 border-box px is 260; the same
+ * card measures 232 inside its own padding. 15em — 240px against the tile's
+ * 16px base — sits just above that, so a card the artifact draws as five
+ * columns is drawn as five columns here.
+ *
+ * `em` rather than px because a container query cannot read a custom property
+ * and `--hd-scale` 2.2 makes every pixel threshold wrong the moment it starts
+ * working. The tile's base font is 16px x scale, so 1em is 1 artifact pixel
+ * times sixteen — the conversion is exact, not approximate.
+ *
+ * Not carried over: the artifact also thins to four days below 270px and three
+ * below 190. That exists because *horizontal* columns get too narrow to read,
+ * which is the same problem mini solves, and solves better — a row can hold a
+ * weekday, a high and a low at any width a card has. Five days in rows beats
+ * three in columns. */
+@container hd-weather-tile (max-width: 15em) {
+  .hd-weather__forecast {
+    flex-direction: column;
+    height: auto;
+    gap: calc(2px * var(--hd-scale));
+  }
+  .hd-weather__period {
+    flex: none;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: calc(6px * var(--hd-scale));
+    padding: calc(3px * var(--hd-scale)) calc(7px * var(--hd-scale));
+    min-height: calc(20px * var(--hd-scale));
+  }
+  /* No column floor sideways: a row holds a weekday, a high and a low at any
+     width a card has, and the wrap above must not fire here. */
+  .hd-weather__period { min-width: 0; }
+  .hd-weather__forecast { flex-wrap: nowrap; }
+  .hd-weather__period-label { flex: 1 1 auto; text-align: left; font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+  .hd-weather__period-high { margin-left: auto; font-size: calc(13px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+  .hd-weather__period-low { font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+  /* Sideways, a 34px vertical track is taller than the row it sits in and the
+     glyph is a second copy of what the condition already said. Both go. */
+  .hd-weather__forecast svg,
+  .hd-weather__range { display: none; }
+}
+.hd-weather__period-icon { display: block; line-height: 0; }
+.hd-weather__forecast svg {
+  /* 20px, two over the artifact's `icon(d.ic, 18)`, with the type a step up
+     from its 11 — the strip is read from a doorway, and the whole column grew
+     together (2026-08-19). */
+  width: calc(20px * var(--hd-scale));
+  height: calc(20px * var(--hd-scale));
+  color: var(--hue-climate);
+}
+/* No opacity fade: the row is already set in the dim ink, and 0.62 on top of
+   it composited to ~2.65:1 on the card — double de-emphasis. The dim colour
+   alone is the de-emphasis and clears AA (~6:1 on the light card). */
+.hd-weather__period-low { text-align: right; }
+.hd-weather__period-high { text-align: right; }
+
+/* The range bar: where this day's low-to-high sits inside the whole week's.
+   Positioned against a shared scale, so a cold Thursday is visibly shorter and
+   further left rather than the same length as everything else. */
+/* The range runs *up* the column, not across it.
+ *
+ * The artifact draws a 6px vertical track per day with the range floating in
+ * it, so the eye reads the shape of the week down the strip before it reads a
+ * number. Ours was a horizontal bar between the two figures, which reads as a
+ * progress meter for that day rather than as where the day sits in the week. */
+.hd-weather__range {
+  position: relative;
+  flex: none;
+  /* `auto` above the track parks the bar and the two figures at the foot of
+     the column, so every high in the strip shares one baseline whatever sits
+     above it. 40px of track, up from 34: the bar is the one graphic on the
+     card and was reading as a hairline. */
+  margin-top: auto;
+  height: calc(40px * var(--hd-scale));
+  width: calc(6px * var(--hd-scale));
+  /* 3px, not a capsule. On a 6px-wide track `999px` is a capsule and reads as
+     one; the artifact's 3px is exactly half the width, which rounds the ends
+     without turning the bar into a pill. Measured at 454px on the desk, which
+     is what an unscaled `999px` divided back by 2.2 looks like. */
+  border-radius: calc(3px * var(--hd-scale));
+  background: color-mix(in srgb, var(--hd-text) 8%, transparent);
+}
+.hd-weather__range-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: inherit;
+  /* Cold end to warm end, so the bar carries temperature as well as extent.
+     Untokenised for the same reason the colour-temperature slider is: cold and
+     warm are facts about the reading, not about the theme. */
+  background: linear-gradient(to top, var(--hue-media), var(--hue-climate));
+  /* No transition, and none is missing. There was one, on bottom and height —
+     the two properties that relayout the column — and it could never fire:
+     the forecast repaint builds fresh spans with their extents already set,
+     so there was no old value to travel from. A transform version cannot
+     replace it honestly either (scaleY squashes the 3px end caps), and the
+     panel's own rule settles it anyway: a forecast is a reported fact, and
+     facts paint instantly — motion is for acknowledging the user's own hand
+     (see the sensor widget's note). */
+}
+
+

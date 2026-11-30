@@ -1,0 +1,83 @@
+/* --- tiles --------------------------------------------------------------- */
+
+.hd-tile {
+  /* The one container name every tile answers to (contract §4). The NAME is
+     here and the TYPE is set by `createTile` in JS: an inline name would beat
+     the prominent sensor's runtime swap, and a `container-type` here would
+     reach the five hand-rolled roots that never came through `createTile` —
+     where a newly size-contained box changes what `cqw` resolves against and
+     contributes nothing to a `minmax()` row. Batch 2 brings those roots in;
+     `container-type` never belongs in this file. */
+  container-name: hd-tile;
+  /* A <button>.hd-tile (nav, tabs) shrink-wraps where a <div> would fill its
+     grid cell — which silently put a 44px-wide nav tile in a 4-column slot and
+     broke the touch-target budget. */
+  width: 100%;
+  height: 100%;
+  /* Set explicitly rather than inherited: a <button>.hd-tile resets `color` to
+     the UA's `buttontext` (black) and its font to the UA default, so on the
+     dark palette the nav tile rendered black-on-charcoal at 1.39:1. Everything
+     the div tiles get from `body` has to be restated here. */
+  color: var(--hd-text);
+  font: inherit;
+  text-align: left;
+  min-height: var(--hd-touch-min);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-tile-gap);
+  padding: var(--hd-tile-pad) var(--hd-tile-pad-x);
+  background: var(--hd-surface);
+  border: 1px solid color-mix(in srgb, var(--hd-text) 8%, transparent);
+  border-radius: var(--hd-radius);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  /* A stacking context of its own, so the ::before wash below can sit at
+     z-index -1 *between* the tile's background and its content. Without this
+     a negative z-index child escapes behind the tile's own background and the
+     wash simply never shows. Safe for the expanded camera: isolation scopes
+     the tile's descendants, not the tile itself. */
+  isolation: isolate;
+  /* Colour only — no transforms. A transform on a Pi costs frames for no
+     benefit, and a tile that moves under a finger reads as a misfire. */
+}
+
+/* The foot slot's height, per rung.
+ *
+ * A fixed height rather than a content-shaped one: that is the whole point.
+ * Siblings in a band align because every foot is the same height at the same
+ * rung, not because their contents happen to agree — which is what "aligned
+ * by construction" means, and what the census found nothing doing today.
+ *
+ * The four values are the parts' CONTROL ladder, because the first thing
+ * anyone put in the slot is a control row: the kitchen timer's duration chips
+ * when it is idle, its +5 and pause/resume when it is running. The numbers
+ * they replaced — 20/26/30/36 — were text-line heights, and a 52px chip does
+ * not fit in a 26px box. `--hd-control-*` is what the parts already declare
+ * (`parts/tokens.css:24-27`), each one `max(var(--hd-touch-min), …)`, so the
+ * consequence to state plainly is that `--hd-tile-foot` is now NEVER below
+ * `--hd-touch-min` at any rung on any profile. That is what makes "the last
+ * row aligns by construction" true of a row containing a finger target; a
+ * text line simply sits inside a taller box, centred.
+ *
+ * Batch 1b (media, D3) inherits this as a FLOOR, not a ceiling: `base.css`
+ * here and `design-rules.test.js`'s foot pin are the only two places the two
+ * batches both touch, and batch 3 owns the re-cut because it is the first
+ * batch that puts anything in the slot.
+ *
+ * `.hd-tile__foot` reserves its height whenever it EXISTS — there is
+ * deliberately no `:empty { display: none }`. A foot that collapses when it
+ * has nothing in it aligns nothing; a widget with nothing to put there simply
+ * never reads `refs.foot`, and no slot is created. */
+.hd-tile { --hd-tile-foot: var(--hd-control-md); }
+.hd-tile[data-rung='strip'] { --hd-tile-foot: var(--hd-control-sm); }
+.hd-tile[data-rung='tall']  { --hd-tile-foot: var(--hd-control-md); }
+.hd-tile[data-rung='hero']  { --hd-tile-foot: var(--hd-control-lg); }
+
+.hd-tile__foot {
+  flex: none;
+  height: var(--hd-tile-foot);
+  margin-top: auto;
+}
+.hd-tile__foot[hidden] { display: none; }
+

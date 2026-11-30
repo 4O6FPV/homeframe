@@ -1,0 +1,51 @@
+[
+  {
+    "id": "birdsong",
+    "name": "Birdsong",
+    "description": "A dawn chorus",
+    "file": "birdsong.ogg",
+    "seconds": 32
+  },
+  {
+    "id": "chimes",
+    "name": "Wind chimes",
+    "description": "Soft chimes in a light breeze",
+    "file": "chimes.ogg",
+    "seconds": 30
+  },
+  {
+    "id": "sunrise",
+    "name": "Sunrise",
+    "description": "A warm swelling pad with a slow arpeggio",
+    "file": "sunrise.ogg",
+    "seconds": 32
+  },
+  {
+    "id": "piano",
+    "name": "Piano",
+    "description": "Gentle arpeggios in D major",
+    "file": "piano.ogg",
+    "seconds": 36
+  },
+  {
+    "id": "marimba",
+    "name": "Marimba",
+    "description": "A calm rising marimba pattern",
+    "file": "marimba.ogg",
+    "seconds": 30
+  },
+  {
+    "id": "gentle",
+    "name": "Gentle",
+    "description": "Four soft notes rising, every four seconds",
+    "file": "gentle.ogg",
+    "seconds": 32
+  },
+  {
+    "id": "classic",
+    "name": "Classic",
+    "description": "The bedside-clock beep",
+    "file": "classic.ogg",
+    "seconds": 20
+  }
+]

@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Set the GitHub owner and repository name the published files point at.
+#
+#   scripts/set-owner.sh <owner> <repo>   rewrite the placeholders below
+#   scripts/set-owner.sh --check          list placeholders still in the tree;
+#                                         exit 1 if there are any
+#
+# Until the project is published, the files that must name its GitHub home
+# carry three placeholders, and this script is the one place that fills them:
+#
+#   REPLACE_OWNER   the GitHub user or organisation, as written (Some-Org)
+#   replace_owner   the same, lower-case: container image names (GHCR) must be
+#   REPLACE_REPO    the repository name (homeframe)
+#
+# The files (FILES below), and what each one carries:
+#
+#   repository.yaml                         add-on repository url
+#   addon/config.yaml                       add-on url, and its image
+#                                           ghcr.io/<owner>/homeframe-addon
+#   custom_components/homeframe/manifest.json  codeowners, documentation,
+#                                           issue_tracker (HACS requires them)
+#   README.md                               the clone command
+#   docs/INSTALL.md                         the release image name
+#   docs/DEMO.md                            the demo image's name
+#   agent/systemd/hadash-agent.service      Documentation= on every Pi
+#   .github/ISSUE_TEMPLATE/config.yml       the security-report and Discussions links
+#   docs/SOURCE-OFFER.md                    where to ask for source (written offer)
+#   mkdocs.yml                              the docs site's site_url and repo_url
+#                                           (GitHub Pages: <owner>.github.io/<repo>)
+#   frontend/admin/components/screen/DeviceImage.tsx
+#                                           where Add a screen downloads the
+#                                           Pi and mini PC images (releases)
+#
+# The image names are ghcr.io/<owner>/homeframe and .../homeframe-addon
+# whatever the repository is called: the release workflow builds them from the
+# repository's owner (.github/workflows/release.yml), so they need nothing here
+# beyond the add-on's `image:`, which must match it.
+#
+# Run it once, at publish time, on the tree that will be published (or let
+# scripts/make-public-history.sh run it: --owner/--repo). It refuses to run
+# twice: with no placeholder left there is nothing to set.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+FILES=(
+  repository.yaml
+  addon/config.yaml
+  custom_components/homeframe/manifest.json
+  README.md
+  docs/INSTALL.md
+  docs/DEMO.md
+  agent/systemd/hadash-agent.service
+  .github/ISSUE_TEMPLATE/config.yml
+  docs/SOURCE-OFFER.md
+  mkdocs.yml
+  frontend/admin/components/screen/DeviceImage.tsx
+  image/imager/fill_os_list.py
+)
+TOKENS='REPLACE_OWNER|replace_owner|REPLACE_REPO'
+
+remaining() {
+  # Every file in the tree, not only FILES: a placeholder added somewhere new
+  # must be found too. This script and the docs that describe the tokens are
+  # the only places allowed to name them.
+  git ls-files -z --cached --others --exclude-standard 2>/dev/null \
+    | xargs -0 grep -nIE "$TOKENS" -- 2>/dev/null \
+    | grep -vE '^(scripts/set-owner\.sh|scripts/make-public-history\.sh|docs/RELEASING\.md|\.github/workflows/release\.yml):' || true
+}
+
+if [ "${1:-}" = "--check" ]; then
+  left="$(remaining)"
+  if [ -n "$left" ]; then
+    echo "$left"
+    echo "set-owner: placeholders are still set (run scripts/set-owner.sh <owner> <repo>)." >&2
+    exit 1
+  fi
+  echo "set-owner: no placeholders left."
+  exit 0
+fi
+
+if [ $# -ne 2 ]; then
+  echo "usage: scripts/set-owner.sh <owner> <repo> | --check" >&2
+  exit 2
+fi
+owner="$1"
+repo="$2"
+# GitHub's rules: owner 1-39 of letters, digits and single hyphens; repo
+# letters, digits, '.', '-' and '_'.
+if ! [[ "$owner" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]]; then
+  echo "set-owner: '$owner' is not a GitHub owner name." >&2
+  exit 2
+fi
+if ! [[ "$repo" =~ ^[A-Za-z0-9._-]{1,100}$ ]]; then
+  echo "set-owner: '$repo' is not a GitHub repository name." >&2
+  exit 2
+fi
+lower="$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')"
+
+changed=0
+for f in "${FILES[@]}"; do
+  [ -f "$f" ] || { echo "set-owner: $f is missing" >&2; exit 1; }
+  if grep -qE "$TOKENS" "$f"; then
+    sed -i -e "s/REPLACE_OWNER/$owner/g" -e "s/replace_owner/$lower/g" -e "s/REPLACE_REPO/$repo/g" "$f"
+    echo "set: $f"
+    changed=$((changed + 1))
+  fi
+done
+if [ "$changed" -eq 0 ]; then
+  echo "set-owner: no placeholders in the listed files; already set?" >&2
+  exit 1
+fi
+
+left="$(remaining)"
+if [ -n "$left" ]; then
+  echo "$left"
+  echo "set-owner: placeholders outside the listed files; add those files to FILES." >&2
+  exit 1
+fi
+echo "set-owner: owner $owner, repository $repo, images ghcr.io/$lower/homeframe(-addon)."

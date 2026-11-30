@@ -1,0 +1,9 @@
+# Homeframe for TV: compile all of the app's own code ahead of time (it is small; every screen is
+# on the remote's critical path). The Compose, Coil and coroutines libraries ship their own
+# profiles, which the build merges into the APK. Installed by androidx.profileinstaller.
+HSPLapp/homeframe/tv/**->**(**)**
+Lapp/homeframe/tv/**;
+HSPLcoil/**->**(**)**
+Lcoil/**;
+HSPLandroidx/tv/material3/**->**(**)**
+Landroidx/tv/material3/**;

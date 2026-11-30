@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bedroom TV is set up · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .done { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 34rem); gap: var(--space-2xl); align-items: start; }
+  .done h1 { font-size: var(--text-display); font-weight: 720; }
+  .done .lede { color: var(--color-ink-2); font-size: 1.0625rem; margin-top: var(--space-sm); max-width: 34rem; }
+  .facts-list { margin: var(--space-lg) 0 0; display: grid; grid-template-columns: 7rem 1fr; border-top: 1px solid var(--color-rule); }
+  .facts-list dt, .facts-list dd { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--color-rule); }
+  .facts-list dt { color: var(--color-ink-2); font-weight: 600; }
+  .facts-list dd { font-weight: 600; display: flex; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
+  .tv-col { display: flex; flex-direction: column; gap: var(--space-sm); }
+  .tv-col .dev { --dw: 100%; width: 100%; }
+  .acts { display: flex; gap: var(--space-sm); margin-top: var(--space-xl); flex-wrap: wrap; }
+  @media (max-width: 1099px) { .done { grid-template-columns: 1fr; } .tv-col { order: -1; } }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="screens">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+
+  <a class="back" href="02-screens.html"><i data-i="arrow-left" class="i--sm"></i>Screens</a>
+  <div class="done">
+    <div>
+      <h1>Bedroom TV is set up</h1>
+      <p class="lede">It’s showing Bedroom board now. Bedroom had no board yet, so Homeframe made one from the Bedroom template.</p>
+      <dl class="facts-list">
+        <dt>Name</dt><dd>Bedroom TV <button class="link" type="button">Rename</button></dd>
+        <dt>Room</dt><dd>Bedroom <button class="link" type="button">Change room</button></dd>
+        <dt>Shows</dt><dd>Bedroom board <a class="link" href="06-board-editor.html">Edit board</a></dd>
+      </dl>
+      <div class="note" style="margin-top:var(--space-lg)"><i data-i="locate" class="i--sm"></i><span>Not sure which TV this is? <b>Identify</b> puts its name on the screen for 5 seconds.</span></div>
+      <div class="acts">
+        <a class="btn btn--primary" href="03-screen.html">Open Bedroom TV</a>
+        <button class="btn" type="button"><i data-i="locate" class="i--sm"></i>Identify</button>
+        <a class="btn btn--quiet" href="04a-add-screen.html"><i data-i="plus" class="i--sm"></i>Add another screen</a>
+      </div>
+    </div>
+    <div class="tv-col">
+      <figure class="dev dev--tv" id="pv" data-board="tv" data-label="Bedroom TV showing Bedroom board"></figure>
+      <div class="stages" data-for="#pv" data-on="day"></div>
+      <div class="apply" role="status"><span class="apply__line"><i data-i="check" class="i--sm"></i>Applied on Bedroom TV, a moment ago</span></div>
+    </div>
+  </div>
+
+</div>
+</main>
+</div>
+</body>
+</html>

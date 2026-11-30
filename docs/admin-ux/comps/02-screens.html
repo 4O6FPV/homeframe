@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screens · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .filters { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-lg); }
+  .scr { --cols: 8.5rem minmax(0, 1.5fr) minmax(0, .9fr) minmax(0, 1.2fr) minmax(0, .8fr) 1.5rem; }
+  .scr__head { display: grid; grid-template-columns: var(--cols); gap: var(--space-md); padding: 0 var(--space-md) var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); font-weight: 600; }
+  .scr__head span:first-child { grid-column: 1 / 3; }
+  .group { margin-top: var(--space-lg); }
+  .group h2 { font-size: var(--text-base); font-weight: 680; letter-spacing: -0.01em; margin: 0 0 var(--space-xs) 2px; display: flex; gap: 8px; align-items: baseline; }
+  .group h2 .dim { font-weight: 550; font-size: var(--text-sm); }
+  .srow { display: grid; grid-template-columns: var(--cols); gap: var(--space-md); align-items: center; padding: 12px var(--space-md); color: inherit; text-decoration: none; min-height: 88px; }
+  .srow:hover { background: color-mix(in srgb, var(--color-paper-3) 55%, transparent); }
+  .list > li:first-child > .srow { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+  .list > li:last-child > .srow { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+  .list > li:only-child > .srow { border-radius: var(--radius-sm); }
+  .thumb { display: flex; justify-content: center; align-items: center; height: 72px; }
+  .srow__name { font-weight: 650; }
+  .srow__kind { color: var(--color-ink-2); font-size: var(--text-sm); }
+  .srow__shows { font-size: 0.9375rem; }
+  .srow__shows small { display: block; color: var(--color-ink-2); font-size: var(--text-sm); }
+  .srow .chev { color: var(--color-ink-2); }
+  .waiting .srow { grid-template-columns: 8.5rem minmax(0, 1fr) auto; }
+  @media (max-width: 1099px) {
+    .scr { --cols: 7rem minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 1.5rem; }
+    .srow__theme, .scr__head .h-theme { display: none; }
+  }
+  @media (max-width: 767px) {
+    .scr__head { display: none; }
+    .srow { grid-template-columns: 5.5rem minmax(0, 1fr) 1.25rem; grid-template-areas: 't n c' 't s c' 't w c'; gap: 2px var(--space-sm); padding: 12px; }
+    .srow > .thumb { grid-area: t; height: 60px; }
+    .srow > .srow__id { grid-area: n; }
+    .srow > .srow__status { grid-area: s; }
+    .srow > .srow__shows { grid-area: w; font-size: var(--text-sm); }
+    .srow > .srow__shows small { display: inline; }
+    .srow > .srow__shows small::before { content: ', '; }
+    .srow > .chev { grid-area: c; }
+    .waiting .srow { grid-template-columns: 5.5rem minmax(0, 1fr); grid-template-areas: 't n' 't b'; }
+    .waiting .srow > .btn { grid-area: b; justify-self: start; margin-top: 6px; }
+  }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="screens">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+  <header class="head">
+    <div class="head__text">
+      <h1>Screens</h1>
+      <p>Every screen in the house and how it’s doing.</p>
+    </div>
+    <div class="head__actions"><a class="btn btn--primary" href="04a-add-screen.html"><i data-i="plus"></i>Add a screen</a></div>
+  </header>
+
+  <div class="filters">
+    <div class="chips" role="group" aria-label="Show">
+      <button class="chip" type="button" aria-pressed="true">All <b>8</b></button>
+      <button class="chip" type="button" aria-pressed="false">Wall screens <b>2</b></button>
+      <button class="chip" type="button" aria-pressed="false">Tablets <b>2</b></button>
+      <button class="chip" type="button" aria-pressed="false">TVs <b>2</b></button>
+      <button class="chip" type="button" aria-pressed="false">Phones <b>1</b></button>
+      <button class="chip" type="button" aria-pressed="false">E-ink <b>1</b></button>
+    </div>
+  </div>
+
+  <section class="group waiting">
+    <h2>Waiting to be set up <span class="dim">Found on your network</span></h2>
+    <ul class="list">
+      <li><div class="srow">
+        <div class="thumb"><figure class="dev dev--tv" data-w="104" data-state="waiting" aria-hidden="true"></figure></div>
+        <div><div class="srow__name">Bedroom TV</div><div class="srow__kind">Android TV, needs the Homeframe app</div></div>
+        <a class="btn btn--sm" href="04b-add-tv.html">Add TV</a>
+      </div></li>
+      <li><div class="srow">
+        <div class="thumb"><figure class="dev dev--wall" data-w="96" data-state="waiting" aria-hidden="true"></figure></div>
+        <div><div class="srow__name">Raspberry Pi “homeframe-3”</div><div class="srow__kind">Ready to drive a wall screen</div></div>
+        <a class="btn btn--sm" href="04a-add-screen.html">Add this Pi</a>
+      </div></li>
+    </ul>
+  </section>
+
+  <div class="scr">
+
+    <section class="group" style="margin-top:var(--space-xl)">
+      <h2>Kitchen</h2>
+      <ul class="list">
+        <li><a class="srow" href="03-screen.html">
+          <div class="thumb"><figure class="dev dev--wall" data-w="112" data-board="kitchen" aria-hidden="true"></figure></div>
+          <div class="srow__id"><div class="srow__name">Kitchen screen</div><div class="srow__kind">Wall screen</div></div>
+          <span class="srow__status status status--ok">Working</span>
+          <div class="srow__shows">Kitchen board<small>from the room</small></div>
+          <div class="srow__theme dim">Artifact theme</div>
+          <i data-i="chevron-right" class="chev"></i>
+        </a></li>
+      </ul>
+    </section>
+
+    <section class="group">
+      <h2>Living room</h2>
+      <ul class="list">
+        <li><a class="srow" href="03-screen.html">
+          <div class="thumb"><figure class="dev dev--tv" data-w="116" aria-hidden="true"></figure></div>
+          <div class="srow__id"><div class="srow__name">Living room TV</div><div class="srow__kind">TV</div></div>
+          <span class="srow__status status status--ok">Working</span>
+          <div class="srow__shows">Living room board<small>from the room</small></div>
+          <div class="srow__theme dim">Artifact theme</div>
+          <i data-i="chevron-right" class="chev"></i>
+        </a></li>
+      </ul>
+    </section>
+
+    <section class="group">
+      <h2>Office</h2>
+      <ul class="list">
+        <li><a class="srow" href="03-screen.html">
+          <div class="thumb"><figure class="dev dev--tablet" data-w="100" data-board="office" aria-hidden="true"></figure></div>
+          <div class="srow__id"><div class="srow__name">Office tablet</div><div class="srow__kind">Tablet</div></div>
+          <span class="srow__status status status--ok">Working</span>
+          <div class="srow__shows">Office board<small>from the room</small></div>
+          <div class="srow__theme dim">Artifact theme</div>
+          <i data-i="chevron-right" class="chev"></i>
+        </a></li>
+        <li><a class="srow" href="03-screen.html">
+          <div class="thumb"><figure class="dev dev--tv" data-w="116" data-state="offline" aria-hidden="true"></figure></div>
+          <div class="srow__id"><div class="srow__name">Office TV</div><div class="srow__kind">TV</div></div>
+          <span class="srow__status status status--alert">Offline since 9:40</span>
+          <div class="srow__shows">Office board<small>from the room</small></div>
+          <div class="srow__theme dim">Artifact theme</div>
+          <i data-i="chevron-right" class="chev"></i>
+        </a></li>
+      </ul>
+    </section>
+
+    <section class="group">
+      <h2>Hallway</h2>
+      <ul class="list">
+        <li><a class="srow" href="03-screen.html">
+          <div class="thumb"><figure class="dev dev--wall" data-w="112" data-board="hall" aria-hidden="true"></figure></div>
+          <div class="srow__id"><div class="srow__name">Hall screen</div><div class="srow__kind">Wall screen</div></div>
+          <span class="srow__status status status--ok">Working</span>
+          <div class="srow__shows">Hallway board<small>from the room</small></div>
+          <div class="srow__theme dim">Artifact theme</div>
+          <i data-i="chevron-right" class="chev"></i>
+        </a></li>
+        <li><a class="srow" href="03-screen.html">
+          <div class="thumb"><figure class="dev dev--eink" data-w="92" aria-hidden="true"></figure></div>
+          <div class="srow__id"><div class="srow__name">Entryway display</div><div class="srow__kind">E-ink, refreshes every 15 min</div></div>
+          <span class="srow__status status status--warn">Battery low, 14%</span>
+          <div class="srow__shows">Entryway summary<small>chosen for this screen</small></div>
+          <div class="srow__theme dim">Paper theme</div>
+          <i data-i="chevron-right" class="chev"></i>
+        </a></li>
+      </ul>
+    </section>
+
+    <section class="group">
+      <h2>Bedroom</h2>
+      <ul class="list">
+        <li><a class="srow" href="03-screen.html">
+          <div class="thumb"><figure class="dev dev--tablet" data-w="100" data-board="bedroom" data-stage="night" aria-hidden="true"></figure></div>
+          <div class="srow__id"><div class="srow__name">Bedside tablet</div><div class="srow__kind">Tablet</div></div>
+          <span class="srow__status status status--idle">Asleep until 6:30</span>
+          <div class="srow__shows">Bedroom board<small>from the room</small></div>
+          <div class="srow__theme dim">Calm theme</div>
+          <i data-i="chevron-right" class="chev"></i>
+        </a></li>
+      </ul>
+    </section>
+
+    <section class="group">
+      <h2>Phones <span class="dim">Follow their person</span></h2>
+      <ul class="list">
+        <li><a class="srow" href="03-screen.html">
+          <div class="thumb"><figure class="dev dev--phone" data-w="34" aria-hidden="true"></figure></div>
+          <div class="srow__id"><div class="srow__name">Sam’s phone</div><div class="srow__kind">Phone</div></div>
+          <span class="srow__status status status--ok">Working</span>
+          <div class="srow__shows">Sam’s home board<small>away board when out</small></div>
+          <div class="srow__theme dim">Artifact theme</div>
+          <i data-i="chevron-right" class="chev"></i>
+        </a></li>
+      </ul>
+    </section>
+  </div>
+</div>
+</main>
+</div>
+</body>
+</html>

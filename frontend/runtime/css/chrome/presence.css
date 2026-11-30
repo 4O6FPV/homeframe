@@ -1,0 +1,83 @@
+/* What the house is doing (runtime/presence.js): the edge light along the bottom
+   of the glass and the spot in the face's free space that holds the voice pill
+   and the intercom's call bar. Over the face and its sheets (15400/15500), under
+   the intercom's ringing card (16000) and a ringing alarm (20000). */
+
+.hd-presence {
+  position: fixed;
+  z-index: 15500;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .6em;
+  pointer-events: none;
+}
+.hd-presence[hidden] { display: none; }
+.hd-presence > * { pointer-events: auto; }
+/* In the spot the pill and the bar flow; the spot itself is placed. */
+.hd-presence > .hd-voice,
+.hd-presence > .hd-intercom {
+  position: static;
+  transform: none;
+  max-width: none;
+  animation: hd-presence-in .25s ease;
+}
+@keyframes hd-presence-in { from { opacity: 0; transform: translateY(.5em); } }
+/* No room for the full card: one line each, a little smaller. */
+.hd-presence.is-compact > * { font-size: .9em; padding-block: .45em; }
+.hd-presence.is-compact .hd-voice__words { -webkit-line-clamp: 1; }
+/* Not even that: the edge light speaks alone (the reply is said out loud anyway). */
+.hd-presence.is-light-only { visibility: hidden; }
+
+/* The edge light: listening breathes blue, thinking sweeps violet, a reply runs
+   green, a call is red (pulsing while it rings). Seen from across the room. */
+.hd-edgelight {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: max(5px, .55vh);
+  z-index: 15400;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .35s ease;
+  background: var(--hd-edge, var(--hd-win-sense-blue));
+  border-radius: var(--hd-win-r-6px) 6px 0 0;
+}
+/* The glow above the line: a gradient on the strip's own layer, not a blurred
+   drop shadow. "No drop shadows" (DESIGN-LANGUAGE.md), and a 22px blur is
+   what a software-composited panel (the desk) pays for on every frame the
+   strip breathes; a gradient rasters once and fades with the strip's opacity. */
+.hd-edgelight::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 28px;
+  background: linear-gradient(to top, var(--hd-edge-glow, var(--hd-win-sense-blue-a50)), transparent);
+  pointer-events: none;
+}
+.hd-edgelight:not([data-state='idle']) { opacity: 1; }
+.hd-edgelight[data-state='listening'] { --hd-edge: var(--hd-win-sense-blue); --hd-edge-glow: var(--hd-win-sense-blue-a55); animation: hd-edge-breathe 1.6s ease-in-out infinite; }
+.hd-edgelight[data-state='thinking'] {
+  --hd-edge-glow: var(--hd-win-sense-violet-a50);
+  background: linear-gradient(90deg, var(--hd-win-sense-violet-a25), var(--hd-win-sense-violet), var(--hd-win-sense-violet-a25)) 0 0 / 50% 100% repeat-x;
+  animation: hd-edge-sweep 1.2s linear infinite;
+}
+.hd-edgelight[data-state='replying'] { --hd-edge: var(--hd-win-sense-green); --hd-edge-glow: var(--hd-win-sense-green-a50); animation: hd-edge-breathe .9s ease-in-out infinite; }
+.hd-edgelight[data-state='error'] { --hd-edge: var(--hd-win-sense-amber); --hd-edge-glow: var(--hd-win-sense-amber-a50); }
+.hd-edgelight[data-state='ringing'] { --hd-edge: var(--hd-win-sense-red); --hd-edge-glow: var(--hd-win-sense-red-a60); animation: hd-edge-breathe .7s ease-in-out infinite; }
+.hd-edgelight[data-state='call'] { --hd-edge: var(--hd-win-sense-red-2); --hd-edge-glow: var(--hd-win-sense-red-2-a45); }
+
+@keyframes hd-edge-breathe { 50% { opacity: .45; } }
+@keyframes hd-edge-sweep { to { background-position: 100% 0; } }
+
+/* At night: one dim warm red whatever the state, so it never lights the room. */
+html.hd-win-night .hd-edgelight { --hd-edge: var(--hd-win-sense-red-3-a75); --hd-edge-glow: var(--hd-win-sense-red-3-a30); background: var(--hd-edge); }
+
+/* Under the saver nothing listens: no frame a second spent on a glow. */
+.hd-root[data-saver] .hd-edgelight { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-edgelight, .hd-presence > * { animation: none !important; }
+}

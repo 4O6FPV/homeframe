@@ -1,0 +1,9 @@
+/* --- the dimmer sheet ------------------------------------------------------
+ *
+ * Deliberately large. This is what someone reaches for when the tile's drag
+ * was not precise enough, so precision is the entire point of the surface.
+ * Its own title and body wrappers are gone: the screen's header carries the
+ * name and `.hd-sheetbody` carries the stack.
+ */
+
+

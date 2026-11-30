@@ -1,0 +1,15 @@
+{
+  "name": "tv-home-dpad",
+  "surface": "android",
+  "description": "Homeframe TV Home screen: move focus with the D-pad only (up through the rows and back down, left and right). Nothing is selected. Every press must visibly move the focus.",
+  "capture": {"mode": "screenrecord", "size": "1280x720"},
+  "analysis": {"budget_settle_ms": 400},
+  "steps": [
+    {"expect": {"activity": "app.homeframe.tv"}, "on_fail": "skip", "label": "Homeframe in front"},
+    {"repeat": 2, "steps": [{"key": "UP", "after_ms": 1000}]},
+    {"key": "RIGHT", "after_ms": 1000},
+    {"key": "LEFT", "after_ms": 1000},
+    {"key": "DOWN", "after_ms": 1000},
+    {"key": "DOWN", "after_ms": 2500}
+  ]
+}

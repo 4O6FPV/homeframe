@@ -1,0 +1,1023 @@
+"""Endpoints the Pi screen agent uses — the whole of its server contract.
+
+Designed so that provisioning a new panel is *register, install, done*. The
+agent's on-disk config holds two values — the server URL and its device token —
+and everything else (which dashboard, the screen policy, the kiosk URL) is
+fetched from here. That is what makes deploying the bedroom identical to
+deploying the kitchen: same image, same command, different record.
+
+The agent authenticates with the same per-panel device token the browser uses
+(FR-SEC-2), so there is one revocable credential per panel and no second
+credential system to keep in step.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import functools
+import itertools
+import re
+import time
+from typing import Any, Literal
+
+from anyio import to_thread
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, status
+from pydantic import BaseModel, Field, field_validator
+
+from homeframe.auth.deps import get_context, get_ws_context, ws_origin_allowed
+from homeframe.core.context import AppContext
+from homeframe.core.discovery import discovery_secret, proof
+from homeframe.core.logging import get_logger
+from homeframe.models.panel import DISK_LOW_MB, AndroidHealth, Panel, status_text, utcnow_iso
+from homeframe.models.tiers import capabilities_for
+from homeframe.provision.updates import (
+    Hardware,
+    UpdateResult,
+    hardware_tier,
+    software_of,
+)
+
+log = get_logger(__name__)
+
+router = APIRouter(prefix="/api/agent", tags=["agent"])
+
+# Bumped when the agent's contract changes in a way an old agent cannot handle.
+AGENT_API_VERSION = 1
+
+# How long the directive queue may sit idle before the socket carries an
+# application-level ping instead. Writing is the only way this end learns the
+# TCP connection is dead — the desk's agent socket sat as a zombie for 14 hours
+# because nothing between directives ever touched it — so the pings bound how
+# long a dead agent can look connected to roughly a minute.
+AGENT_PING_INTERVAL_SECONDS = 25.0
+
+# One serial per accepted agent socket, so overlapping sessions for the same
+# panel are distinguishable in the log. During the desk outage four sockets'
+# connect lines interleaved and their four disconnects landed in one burst,
+# and nothing said which was which — or how long any of them had really lived.
+_session_serial = itertools.count(1)
+
+# Panels whose last resting report said the board was still animating under
+# the saver, so the warning is one line per episode: said when the sentinel
+# first trips, cleared by a rest the page reports as quiet. In memory, like
+# tiers.py's `_stripped_warned` — the fact is about this process's log.
+_animating_warned: set[str] = set()
+# Resting heartbeats in a row that reported motion. One is the fade into rest
+# itself: the desk's first heartbeat 0.5 s into a rest caught its 0.8 s fade
+# and warned of a regressed gate that was not (2026-10-29). A gate that has
+# regressed animates on every one.
+_animating_streak: dict[str, int] = {}
+ANIMATING_HEARTBEATS = 2
+
+
+@functools.cache
+def shipped_agent_version() -> str | None:
+    """The agent version this server ships (`/app/agent`, Dockerfile), read once.
+
+    `None` when the source is not beside the server — a checkout run from an
+    unusual cwd — which must read as "cannot say", never as "stale".
+    """
+    from homeframe.provision.install import AGENT_DIR
+
+    try:
+        source = (AGENT_DIR / "hadash_agent" / "__init__.py").read_text()
+    except OSError:
+        return None
+    match = re.search(r'^__version__\s*=\s*"([^"]+)"', source, re.MULTILINE)
+    return match.group(1) if match else None
+
+
+# Once per (panel, reported version), not once per heartbeat: a stale agent
+# reports every 30 s, and one line per panel per version is the signal — the
+# fleet ran three different builds for weeks and nothing said so.
+_version_warned: set[tuple[str, str]] = set()
+
+
+def _panel_from_token(request: Request | WebSocket, ctx: AppContext) -> Panel | None:
+    from homeframe.api.panels import _authenticate_panel
+
+    return _authenticate_panel(request, ctx)
+
+
+async def _panel_from_token_async(request: Request | WebSocket, ctx: AppContext) -> Panel | None:
+    """For the async handlers and the socket: the token check runs on the
+    threadpool, so a legacy Argon2 verify can never stall the loop."""
+    from homeframe.api.panels import authenticate_panel_async
+
+    return await authenticate_panel_async(request, ctx)
+
+
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="A valid panel device token is required",
+    )
+
+
+def _require_panel(request: Request, ctx: AppContext) -> Panel:
+    """For a sync handler, which already runs on the threadpool."""
+    panel = _panel_from_token(request, ctx)
+    if panel is None:
+        raise _unauthorized()
+    return panel
+
+
+async def _require_panel_async(request: Request, ctx: AppContext) -> Panel:
+    panel = await _panel_from_token_async(request, ctx)
+    if panel is None:
+        raise _unauthorized()
+    return panel
+
+
+@router.get("/config")
+def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """Everything the agent needs to run, for the panel its token belongs to.
+
+    Deliberately keyed off the *token* rather than a panel id in the path: an
+    agent should not be able to ask for another panel's configuration even by
+    accident, and there is no legitimate reason for it to name a panel at all.
+    """
+    panel = _require_panel(request, ctx)
+    # Resolved through presence rules (#75): every place the agent can learn a
+    # dashboard id must give the same answer as `/panel`, or an old agent that
+    # navigates by `dashboard_path` fights the presence pushes. With no rules
+    # the resolver is the identity function.
+    dashboard_id = ctx.presence.resolve_for_panel(panel)
+
+    return {
+        "api_version": AGENT_API_VERSION,
+        "panel": {
+            "id": panel.id,
+            "name": panel.name,
+            "room_id": panel.room_id,
+            "dashboard_id": dashboard_id,
+        },
+        # The kiosk URL without the token in it. The agent already holds the
+        # token and injects it, so the URL can be logged, put in a systemd unit
+        # and read over someone's shoulder without leaking a credential.
+        # `/panel` rather than the board's own path, so the boot URL stops
+        # deciding anything. An agent that relaunches its browser asks the server
+        # where to go, which is what makes an admin reassignment durable across a
+        # reboot. See ENDPOINT-CONTRACT.md.
+        "kiosk_path": "/panel",
+        # Kept for an agent too old to know about `/panel`: it will use whichever
+        # key it recognises, and the old one still points somewhere correct.
+        "dashboard_path": f"/dashboards/{dashboard_id}" if dashboard_id else None,
+        "screen": panel.screen.model_dump(mode="json"),
+        # Policy from the tier, not from a file on the device.
+        #
+        # How often a panel reports and how loudly it logs are facts about the
+        # household's tolerance, not about the board — but they lived in
+        # /etc/hadash-agent.toml, so changing them meant editing three machines.
+        # The browser flags are here for the same reason: a flag ladder maintained
+        # per device is a ladder that drifts.
+        #
+        # The agent treats these as authoritative and falls back to its file when
+        # the server cannot be reached, which is the same shape as the cached
+        # screen policy.
+        "tuning": _tuning_for(panel, ctx),
+        # How to recover this panel's browser — the last device-local policy
+        # from the #105 audit, served now that provisioning records topology.
+        # Absent from heartbeat replies on purpose: "not mentioned" must not
+        # mean "back to defaults" (the same rule the tuning block follows).
+        "kiosk": panel.kiosk.model_dump(mode="json"),
+        "heartbeat_seconds": 30,
+        # The tablet app's exit PIN (panels/android.py), to this tablet only:
+        # a Pi has no exit, and the PIN is nobody else's business.
+        **({"exit_pin": _exit_pin(ctx, panel)} if panel.android is not None else {}),
+        # The security-camera stream (panels/tablet_camera.py), to a tablet
+        # only: the one place its URL, a secret, leaves the server.
+        **({"camera": _camera(ctx, panel)} if panel.platform == "android" else {}),
+        # Tablet display care (models/panel.py `TabletDisplay`): face wake,
+        # auto brightness and the burn-in shift, which the app runs itself.
+        **({"display": _display(panel)} if panel.platform == "android" else {}),
+        # The voice satellite (models/panel.py `TabletVoice`): wake words and
+        # the ESPHome name, which the app runs itself; to a tablet only.
+        **({"voice": _voice(panel)} if panel.platform == "android" else {}),
+        # Each kind of sound's level (models/panel.py `TabletVolume`), so the
+        # app has them again after a restart; to a tablet only.
+        **({"volume": _volume(panel)} if panel.platform == "android" else {}),
+        # On-device person/dog counting (sleep/service.py), to a tablet only.
+        **({"presence": _presence(ctx, panel)} if panel.platform == "android" else {}),
+        # This panel's alarms for the next 48 h (alarms/service.py), so the
+        # tablet's native fallback can ring when the page cannot.
+        "alarms": _alarms(ctx, panel),
+        # What it plays through the night, if anything (alarms/sleep_sounds.py).
+        "sleep_sound": _sleep_sound(ctx, panel),
+    }
+
+
+def _sleep_sound(ctx: AppContext, panel: Panel) -> dict:
+    from homeframe.alarms.service import alarms_of
+
+    try:
+        return alarms_of(ctx).sleep.device_block(panel.id)
+    except Exception:  # noqa: BLE001 - never fail a heartbeat over the rain
+        log.exception("agent_sleep_sound_failed", panel=panel.id)
+        return {"playing": False}
+
+
+def _alarms(ctx: AppContext, panel: Panel) -> dict:
+    """`{"revision", "upcoming": [...], "ringing": [...]}`, in the config and every heartbeat reply.
+
+    In both because the tablet schedules its native fallback from whichever it
+    heard last: a snooze pressed on the wall reaches the nightstand within one
+    heartbeat even if its socket was down when the push went out.
+    """
+    from homeframe.alarms.service import alarms_of
+
+    try:
+        return alarms_of(ctx).agent_block(panel.id)
+    except Exception:  # noqa: BLE001 - alarms must never fail a heartbeat
+        log.exception("agent_alarms_failed", panel=panel.id)
+        return {"revision": 0, "upcoming": [], "ringing": []}
+
+
+def _presence(ctx: AppContext, panel: Panel) -> dict:
+    """`{"enabled", "fps"}`: whether the tablet counts people and dogs, in the
+    config and every heartbeat reply (the presence contract)."""
+    from homeframe.sleep.service import sleep_of
+
+    try:
+        return sleep_of(ctx).agent_block(panel)
+    except Exception:  # noqa: BLE001 - presence must never fail a heartbeat
+        log.exception("agent_presence_failed", panel=panel.id)
+        return {"enabled": False, "fps": 1.0}
+
+
+def _display(panel: Panel) -> dict:
+    from homeframe.panels import android
+
+    return android.display_settings(panel)
+
+
+def _voice(panel: Panel) -> dict:
+    from homeframe.panels import android
+
+    return android.voice_settings(panel)
+
+
+def _volume(panel: Panel) -> dict:
+    from homeframe.panels import android
+
+    return android.volume_settings(panel)
+
+
+def _camera(ctx: AppContext, panel: Panel) -> dict:
+    from homeframe.panels import tablet_camera
+
+    return tablet_camera.agent_config(ctx, panel)
+
+
+def _exit_pin(ctx: AppContext, panel: Panel) -> str | None:
+    from homeframe.panels import android
+
+    return android.exit_pin(ctx, panel.id)
+
+
+def _tuning_for(panel: Panel, ctx: AppContext) -> dict:
+    """What this board should be told about how hard to work.
+
+    The panel's own probed tier wins over the profile's, because a profile
+    describes a screen and a tier describes the machine driving it — the desk is a
+    `tablet`-shaped profile on a Pi 3 that needs `low`.
+    """
+    tier = panel.performance_tier
+    if tier == "auto":
+        # A screen that said what it is: a Pi's model or a PC's graphics
+        # decides, as the SSH probe's would (provision/hardware.py).
+        found = hardware_tier(software_of(ctx).get(panel.id).get("hardware"))
+        if found:
+            return _tuning(found)
+        profile = None
+        dashboard_id = ctx.presence.choose_for_panel(panel).entry_id
+        if dashboard_id:
+            dashboard = ctx.dashboards.get_published(dashboard_id)
+            if dashboard is not None:
+                profile = ctx.profiles.get(dashboard.profile_id)
+        tier = profile.resolved_tier if profile else "standard"
+    return _tuning(tier)
+
+
+def _tuning(tier: str) -> dict:
+    capabilities = capabilities_for(tier)
+    return {
+        "tier": capabilities.tier,
+        "poll_seconds": capabilities.poll_seconds,
+        "log_level": capabilities.log_level,
+        "browser_flags": capabilities.browser_flags,
+    }
+
+
+class PresenceReport(BaseModel):
+    """The tablet's on-device counting (the presence contract): the most
+    people and dogs seen in the last 10 s, the frame's mean luma (0..1, a
+    darkness hint) and when. Counts only: no image ever leaves the tablet."""
+
+    people: int = Field(ge=0, le=50)
+    dogs: int = Field(default=0, ge=0, le=50)
+    light: float | None = Field(default=None, ge=0, le=1)
+    at: int | None = Field(default=None, ge=0)
+    fps: float | None = Field(default=None, ge=0, le=60)
+
+
+class AgentReport(BaseModel):
+    """What the agent tells us about itself."""
+
+    screen_state: str | None = Field(default=None, max_length=16)
+    brightness: int | None = Field(default=None, ge=0, le=100)
+    mechanism: str | None = Field(default=None, max_length=32)
+    agent_version: str | None = Field(default=None, max_length=32)
+    memory_mb: float | None = Field(default=None, ge=0)
+    fps: float | None = Field(default=None, ge=0)
+    # Set when the agent handled a touch, so the server's idle timer agrees
+    # with the panel's rather than drifting from it.
+    touched: bool = False
+    # Whether a tap can still wake this panel. `None` from an older agent that
+    # does not report it, which must not be read as "broken".
+    touch_ok: bool | None = None
+    # How many times the agent has found the display powered down without
+    # having asked for it, and put it back. Non-zero means something on that
+    # Pi — X's own DPMS, usually — is fighting the agent for the screen, and a
+    # panel that silently self-heals every ten minutes is a fault nobody will
+    # ever go looking for.
+    display_recoveries: int | None = Field(default=None, ge=0)
+    # Whether the browser answers on the DevTools port. `None` from an older
+    # agent that does not report it, which must not be read as "broken".
+    cdp_ok: bool | None = None
+    # Whether software can actually change the display's power. `False` means
+    # this panel's "off" is black pixels over a lit backlight — true on any
+    # cage topology until the compositor grows a power protocol. `None` from
+    # an older agent, or before the first real attempt.
+    power_ok: bool | None = None
+    # The glass check (agent ≥0.2.0). Whether the page's main thread is
+    # demonstrably advancing frames, per the kiosk paint probe — `None` is
+    # "could not be probed", never "broken" — and the resting face the
+    # runtime says it is showing. The desk sat black all day with every
+    # field above green; these two are the ones that would have said so.
+    page_painting: bool | None = None
+    screensaver_shown: str | None = Field(default=None, max_length=16)
+    # The rest sentinel (agent ≥0.2.2). While a resting face is up: whether
+    # the board beneath it is still running animations. The kitchen's
+    # weather SVG kept the swapchain at 60 fps behind an opaque ambient face
+    # for weeks and only a CDP census over SSH could see it; the agent's
+    # probe now counts running animations outside the saver, so a regressed
+    # rest gate shows up here rather than in a breakfast complaint. `None`
+    # when no saver is up or the page could not be asked.
+    animating_at_rest: bool | None = None
+    # The recovery ladder ran out and the agent has the browser on the
+    # conservative (GPU-off) path, reboots spaced out (agent safemode.py).
+    safe_mode: bool | None = None
+    # Free space on the root filesystem, MB (newer agents; models/panel.py).
+    disk_free_mb: float | None = Field(default=None, ge=0)
+    # The Homeframe tablet app (docs/TABLET-APP.md) speaks this protocol and
+    # says so: `platform` "android", and the rungs only a tablet has. A Pi
+    # agent sends none of these, and `None` is read as a Pi.
+    platform: Literal["pi", "android"] | None = None
+    # A Pi agent (>= 0.4.0): what it runs on, OS packages waiting, and how its
+    # last over-the-air update went (provision/updates.py).
+    hardware: Hardware | None = None
+    os_updates: int | None = Field(default=None, ge=0, le=100_000)
+    update_result: UpdateResult | None = None
+    # The root helper is installed and the server's update key pinned: it can
+    # update over the air. A 0.3 agent says nothing, read as "reinstall".
+    ota: bool | None = None
+    #: Set up from a Homeframe image (install.sh --image): system updates are
+    #: on for it until the admin chooses (`_software`).
+    image: bool | None = None
+    battery: int | None = Field(default=None, ge=0, le=100)
+    plugged: bool | None = None
+    battery_temp_c: float | None = Field(default=None, ge=-40, le=120)
+    battery_health: str | None = Field(default=None, max_length=32)
+    lockdown: Literal["device_owner", "home_app", "none"] | None = None
+    app_foreground: bool | None = None
+    # The security-camera stream: pushing now, and why not when it should be.
+    camera_streaming: bool | None = None
+    camera_error: str | None = Field(default=None, max_length=120)
+    # Motion off the front camera's frames, `None` while it has none to read,
+    # and whose frames (models/panel.py `AndroidHealth`).
+    motion: bool | None = None
+    motion_source: Literal["stream", "face_wake", "motion_sensor"] | None = None
+    # Charging or full, by Android's battery status: plugged in and not
+    # charging is a tablet holding at its charge limit, or a charger failing.
+    charging: bool | None = None
+    # Tablet display care: face wake's state, the room's light, and what auto
+    # brightness shows under `brightness` (models/panel.py `AndroidHealth`).
+    face_wake: str | None = Field(default=None, max_length=64)
+    light_lux: float | None = Field(default=None, ge=0, le=200_000)
+    glass_brightness: int | None = Field(default=None, ge=0, le=100)
+    media_volume: int | None = Field(default=None, ge=0, le=100)
+    call_volume: int | None = Field(default=None, ge=0, le=100)
+    # The app can hold an intercom call (app ≥0.9.0).
+    intercom: bool | None = None
+    # Person/dog counting, absent while it is off (or from an older app).
+    presence: PresenceReport | None = None
+    # Counting is on but resting (app >=0.12.0: "dark", the room dark and the
+    # screen asleep). The counts are unknown, never 0 (sleep/service.py).
+    presence_paused: str | None = None
+
+    @field_validator("presence_paused", mode="before")
+    @classmethod
+    def _short_reason(cls, value: Any) -> Any:
+        # A reason too long is cut, never a refused heartbeat (battery, screen...).
+        return value[:32] if isinstance(value, str) else value
+
+    def android(self) -> AndroidHealth | None:
+        """The tablet's own rungs, when the app sent them."""
+        if self.platform != "android":
+            return None
+        return AndroidHealth(
+            platform="android",
+            battery=self.battery,
+            plugged=self.plugged,
+            battery_temp_c=self.battery_temp_c,
+            battery_health=(self.battery_health or "").lower() or None,
+            lockdown=self.lockdown,
+            app_foreground=self.app_foreground,
+            camera_streaming=self.camera_streaming,
+            camera_error=_scrub_camera_error(self.camera_error),
+            motion=self.motion,
+            motion_source=self.motion_source,
+            charging=self.charging,
+            face_wake=self.face_wake,
+            light_lux=self.light_lux,
+            glass_brightness=self.glass_brightness,
+            media_volume=self.media_volume,
+            call_volume=self.call_volume,
+            intercom=self.intercom,
+        )
+
+
+def _scrub_camera_error(text: str | None) -> str | None:
+    from homeframe.panels.tablet_camera import scrub_error
+
+    return scrub_error(text)
+
+
+MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024
+
+
+@router.post("/screenshot")
+async def agent_screenshot(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """The glass, sent by the agent when the admin asked to see it."""
+    panel = await _require_panel_async(request, ctx)
+    if not request.headers.get("content-type", "").startswith("image/jpeg"):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                            detail="JPEG only")
+    body = await request.body()
+    if not body or len(body) > MAX_SCREENSHOT_BYTES or not body.startswith(b"\xff\xd8"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not a JPEG")
+    ctx.screenshots[panel.id] = (body, "image/jpeg", utcnow_iso())
+    ctx.events.record(panel.id, "screenshot", bytes=len(body))
+    return {"ok": True}
+
+
+async def _android_report(ctx: AppContext, before: Panel, updated: Panel) -> Panel:
+    """What a tablet app's report means beyond the heartbeat.
+
+    The first report from a Fully panel is the switch to the app landing
+    (panels/android.py): the panel becomes an agent, and the Fully bridge
+    stops driving it. Lockdown and the charger are events, once per change,
+    because "it was unplugged at 3 a.m." is the history a dead tablet needs.
+    Then battery care gets its look at the charge (panels/battery.py), and
+    the tablet's own charge limit its hourly check (panels/charge_limit.py).
+    """
+    from homeframe.panels import android
+
+    if before.kind == "fully":
+        updated = android.adopt_report(ctx, updated)
+    was = before.android
+    now = updated.android
+    if now is not None:
+        if now.lockdown is not None and (was is None or was.lockdown != now.lockdown):
+            ctx.events.record(updated.id, "lockdown", level=now.lockdown,
+                              was=was.lockdown if was is not None else None)
+        if now.plugged is not None and (was is None or was.plugged != now.plugged):
+            ctx.events.record(updated.id, "plugged", on=now.plugged, battery=now.battery)
+        if now.camera_streaming is not None and (
+            was is None or was.camera_streaming != now.camera_streaming
+            or (not now.camera_streaming and was.camera_error != now.camera_error)
+        ):
+            ctx.events.record(updated.id, "camera", streaming=now.camera_streaming,
+                              error=now.camera_error)
+    care = getattr(ctx, "battery_care", None)
+    if care is not None:
+        try:
+            await care.on_report(updated)
+        except Exception:  # noqa: BLE001 - battery care must never fail a heartbeat
+            log.exception("battery_care_failed", panel=updated.id)
+    try:
+        # The tablet's own charge limit, about hourly, in the background.
+        android.check_charge_limit_soon(ctx, updated)
+    except Exception:  # noqa: BLE001 - nor may its check
+        log.exception("charge_limit_schedule_failed", panel=updated.id)
+    try:
+        # Its ADB link: reachable, and held on network ADB (5555) when it is.
+        android.check_adb_soon(ctx, updated)
+    except Exception:  # noqa: BLE001 - nor may that
+        log.exception("adb_check_schedule_failed", panel=updated.id)
+    return updated
+
+
+@router.post("/report")
+async def agent_report(
+    body: AgentReport, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """Heartbeat plus state, and the agent's chance to learn of a reassignment.
+
+    One endpoint rather than a heartbeat and a separate state push: the agent
+    calls this on a timer anyway, and two endpoints would let the two views
+    disagree about when a panel was last seen.
+    """
+    panel = await _require_panel_async(request, ctx)
+
+    # On the threadpool: the heartbeat is an fsync'd JSON write, and this
+    # handler is async. Six of them a minute on the loop was six stalls a
+    # minute for every socket the loop serves.
+    updated = await to_thread.run_sync(
+        functools.partial(
+            ctx.panels.record_heartbeat,
+            panel.id,
+            # The keeper's subject: this is the report `is_online` believes.
+            source="agent",
+            memory_mb=body.memory_mb,
+            fps=body.fps,
+            screen_state=body.screen_state,
+            agent_version=body.agent_version,
+            cdp_ok=body.cdp_ok,
+            power_ok=body.power_ok,
+            page_painting=body.page_painting,
+            screensaver_shown=body.screensaver_shown,
+            display_recoveries=body.display_recoveries,
+            safe_mode=body.safe_mode,
+            disk_free_mb=body.disk_free_mb,
+            android=body.android(),
+        )
+    ) or panel
+
+    if body.platform == "android":
+        updated = await _android_report(ctx, panel, updated)
+    _sleep_report(ctx, updated, body)
+
+    if body.safe_mode is not None and bool(body.safe_mode) != bool(panel.health.safe_mode):
+        ctx.events.record(panel.id, "safe_mode", on=bool(body.safe_mode))
+    if body.page_painting is not None and body.page_painting != panel.health.page_painting:
+        ctx.events.record(panel.id, "page_painting", ok=body.page_painting)
+    was_low = panel.health.disk_free_mb is not None and panel.health.disk_free_mb < DISK_LOW_MB
+    if body.disk_free_mb is not None and body.disk_free_mb < DISK_LOW_MB and not was_low:
+        # Once, on the way down: the kiosk's profile and the agent's state need
+        # room to write, and a full card fails one write at a time.
+        log.error("panel_disk_full", panel=panel.id, free_mb=round(body.disk_free_mb),
+                  hint="free space on the screen's card (journal, Chromium cache)")
+        ctx.events.record(panel.id, "disk_full", free_mb=round(body.disk_free_mb))
+    if body.safe_mode and not panel.health.safe_mode:
+        # Once, on the transition: this is a panel that rebooted three times in
+        # two hours and is now limping on purpose. It needs a person.
+        log.error("panel_safe_mode", panel=panel.id,
+                  hint="GPU compositing off, reboots spaced 2 h; clear from the admin once fixed")
+
+    # The Pi agent's version. A tablet's `agent_version` is its Android app's,
+    # which updates from the tablet APK store (panels/android.py), not by scp.
+    shipped = shipped_agent_version() if body.platform != "android" else None
+    if (
+        body.agent_version
+        and shipped
+        and body.agent_version != shipped
+        and (panel.id, body.agent_version) not in _version_warned
+    ):
+        _version_warned.add((panel.id, body.agent_version))
+        log.warning(
+            "agent_version_stale",
+            panel=panel.id,
+            reported=body.agent_version,
+            shipped=shipped,
+            hint="scp the agent source over and restart hadash-agent at uptime > 600 s "
+                 "(docs/UPGRADE.md, the screen agent)",
+        )
+
+    if body.page_painting is False and panel.health.page_painting is not False:
+        # Once, on the transition — a frozen page reports False on every
+        # heartbeat until something reloads it, and one line is the signal.
+        log.warning("page_not_painting", panel=panel.id)
+
+    _animating_streak[panel.id] = (
+        _animating_streak.get(panel.id, 0) + 1 if body.animating_at_rest is True else 0
+    )
+    if _animating_streak[panel.id] >= ANIMATING_HEARTBEATS:
+        # Once per episode: a rest gate that has regressed trips this on
+        # every resting heartbeat, and a quiet rest ends the episode.
+        if panel.id not in _animating_warned:
+            _animating_warned.add(panel.id)
+            log.warning(
+                "panel_animating_at_rest",
+                panel=panel.id,
+                hint=(
+                    "the board is still running animations under the resting "
+                    "face; the [data-saver] rest gate in "
+                    "runtime/css/faces/rest-gate.css has regressed "
+                    "(node e2e/rest-census.mjs to see which)"
+                ),
+            )
+    elif body.animating_at_rest is False:
+        _animating_warned.discard(panel.id)
+
+    if body.power_ok is False and panel.health.power_ok is not False:
+        # Once, on the transition — not on every heartbeat of a permanently
+        # broken rung. The condition is structural (a compositor without a
+        # power protocol), so the fix is topological, not a retry.
+        log.warning(
+            "display_power_uncontrollable",
+            panel=panel.id,
+            hint=(
+                "software cannot power this display; 'off' is black pixels "
+                "over a lit backlight. Needs a compositor that implements "
+                "wlr-output-power-management (cage does not)."
+            ),
+        )
+
+    if body.touched:
+        ctx.screens.note_activity(panel.id, source="agent_touched")
+        ctx.mqtt.publish_touch(panel.id)
+
+    if body.touch_ok is not None:
+        ctx.screens.set_wake_health(panel.id, body.touch_ok)
+
+    if body.cdp_ok is False and panel.health.cdp_ok is not False:
+        # Warning, once on the transition — `panel` is the pre-heartbeat
+        # record, exactly as the two gates above rely on. Said on every
+        # report, the bedroom produced 39 of these in a day for one fact.
+        #
+        # Without it, a panel whose kiosk was launched with no
+        # `--remote-debugging-port` looks completely healthy: it heartbeats, it
+        # obeys screen power, it reports its brightness. Navigate, reload and
+        # the on-screen keyboard simply never work, each failing on its own and
+        # each looking like a separate small bug. The bedroom panel ran that
+        # way from the day it was installed.
+        log.warning(
+            "kiosk_devtools_unreachable",
+            panel=panel.id,
+            hint=(
+                "The browser is not answering on its DevTools port. Navigate, "
+                "reload and the on-screen keyboard need it. Launch Chromium "
+                "with --remote-debugging-port."
+            ),
+        )
+
+    if body.display_recoveries and body.display_recoveries > (
+        panel.health.display_recoveries or 0
+    ):
+        # Warning, not info, and only when the running total has grown: the
+        # agent reports the same total on every heartbeat, and the same
+        # total is the same recovery. This is a panel that keeps going dark
+        # on its own and putting itself back — it works, but only because
+        # something is holding it up, and the day that stops working is a
+        # dark screen in a kitchen with no explanation.
+        log.warning(
+            "display_recovered_by_agent",
+            panel=panel.id,
+            count=body.display_recoveries,
+            hint="X's own DPMS is powering the output down; check the Xorg no-blanking config",
+        )
+
+    ctx.mqtt.publish_availability(panel.id, True)
+    ctx.mqtt.publish_state(
+        updated,
+        brightness=body.brightness,
+        screensaver=body.screen_state == "screensaver" if body.screen_state else None,
+    )
+    ctx.mqtt.publish_status(
+        panel.id, status_text(updated, browser_attached=ctx.directives.has_browser(panel.id))
+    )
+
+    # Presence-resolved for the same reason as `/api/agent/config`: the two
+    # replies must agree with `/panel` or the more frequent one wins the race
+    # with the wrong answer.
+    dashboard_id = ctx.presence.resolve_for_panel(updated)
+    # Before the tuning: a Pi's first report says what it is, and its tier follows.
+    software = _software(ctx, updated, body) if updated.platform != "android" else {}
+    return {
+        "ok": True,
+        "heartbeat_seconds": 30,
+        # Returned every time so a reassignment lands even if the agent's
+        # socket was down when the directive was pushed.
+        "dashboard_id": dashboard_id,
+        # The same two keys, meaning the same two things, as `/api/agent/config`.
+        # They disagreed for a while: config said `/panel` and this said the
+        # board's own path, so an agent that reloaded from its last heartbeat
+        # rather than its last config went back to a hardcoded board — the exact
+        # durability problem `/panel` exists to remove, reintroduced on the path
+        # taken more often.
+        "kiosk_path": "/panel",
+        "dashboard_path": f"/dashboards/{dashboard_id}" if dashboard_id else None,
+        "screen": updated.screen.model_dump(mode="json"),
+        # The current *target*, not just the policy: a screen change pushed
+        # while the socket was down still lands within one heartbeat, the same
+        # way `dashboard_id` rides this reply. `None` before the scheduler has
+        # asserted anything, which an agent must read as "no opinion".
+        "screen_target": ctx.screens.applied(updated.id),
+        # Whether a *browser* is attached to this panel, which only the server
+        # can answer — the agent and Chromium are separate processes on the
+        # same box and neither can see the other's health.
+        #
+        # The agent's kiosk watchdog used to treat its own successful report as
+        # evidence the browser was alive, which is a category error: it reset
+        # the hang timer every 30s against a 90s threshold, so on any panel
+        # that could reach its server the watchdog could never fire at all.
+        # A browser that had crashed, hung, or was simply unreachable over CDP
+        # would never be noticed.
+        "browser_connected": ctx.directives.has_browser(updated.id),
+        # The tier's tuning, browser flags included, as `/api/agent/config`
+        # serves it. Only the config fetch carried it, and an agent fetches
+        # config at start: a flag change waited for the panel's next reboot
+        # (the accessibility switch, 2026-11-02). The agent writes new flags at
+        # once and restarts the kiosk when the screen next rests.
+        "tuning": _tuning_for(updated, ctx),
+        # A tablet camera in "only when nobody is home": whether the house is
+        # empty, on every heartbeat, so a socket that was down when it changed
+        # catches up within one, and the app's answer never goes stale
+        # (panels/tablet_presence.py).
+        **_camera_presence(ctx, updated),
+        **({"presence": _presence(ctx, updated)} if updated.platform == "android" else {}),
+        "alarms": _alarms(ctx, updated),
+        "sleep_sound": _sleep_sound(ctx, updated),
+        **software,
+    }
+
+
+def _software(ctx: AppContext, panel: Panel, body: AgentReport) -> dict:
+    """A Pi's update, OS-update schedule and whether now is a safe time to
+    restart, on every heartbeat (§16.3). An old agent ignores the keys."""
+    if body.platform == "android" or not body.agent_version:
+        return {}
+    shipped = shipped_agent_version()
+    book = software_of(ctx)
+    try:
+        book.heard(
+            panel.id,
+            version=body.agent_version,
+            hardware=body.hardware,
+            os_updates=body.os_updates,
+            result=body.update_result,
+            ota=body.ota,
+        )
+    except Exception:  # noqa: BLE001 - the software record must never fail a heartbeat
+        log.exception("screen_software_record_failed", panel=panel.id)
+        return {}
+    wanted = book.wanted(panel.id)
+    update = None
+    if wanted and body.agent_version != wanted["version"] and (
+        wanted.get("channel") == "test" or wanted["version"] == shipped
+    ):
+        # A nudge with an id, nothing more: the Pi's helper fetches the bundle
+        # (a test build: from /agent/test/) from the server it pinned and
+        # checks its signature.
+        update = wanted
+    return {
+        "update": update,
+        "os_updates_policy": _os_policy_for(book, body),
+        "restart_ok": _restart_ok(_alarms(ctx, panel)),
+    }
+
+
+def _os_policy_for(book, body: AgentReport) -> dict:
+    """The house's OS-update schedule. A screen from an image is an appliance:
+    security updates are on for it (at the default time) until the admin has
+    chosen either way under Screen updates."""
+    policy = book.os_policy()
+    if body.image and not book.os_policy_chosen():
+        policy = policy.model_copy(update={"enabled": True})
+    return policy.model_dump()
+
+
+def _restart_ok(alarms: dict) -> bool:
+    """Not while an alarm rings or is due within the hour (one with no time is
+    not due)."""
+    if alarms.get("ringing"):
+        return False
+    soon = int(time.time() * 1000) + 3600 * 1000
+    return not any(
+        isinstance(a.get("at"), (int, float)) and a["at"] <= soon
+        for a in alarms.get("upcoming") or []
+    )
+
+
+def _sleep_report(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
+    """The tablet's counts and any touch, to bedroom presence (sleep/service.py)."""
+    from homeframe.sleep.service import sleep_of
+
+    paused = body.presence_paused if body.presence is None else None
+    if body.presence is None and not body.touched and not paused:
+        # Neither: counting resumed with no frame yet, or it is off. Not paused now.
+        if panel.platform == "android":
+            with contextlib.suppress(Exception):
+                sleep_of(ctx).unpaused(panel.id)
+        return
+
+    try:
+        sleep_of(ctx).on_report(
+            panel, body.presence.model_dump() if body.presence else None, touched=body.touched,
+            paused=paused,
+        )
+    except Exception:  # noqa: BLE001 - presence must never fail a heartbeat
+        log.exception("agent_presence_report_failed", panel=panel.id)
+
+
+def _camera_presence(ctx: AppContext, panel: Panel) -> dict:
+    from homeframe.panels import tablet_presence
+
+    return tablet_presence.heartbeat(ctx, panel)
+
+
+@router.post("/alarms/{alarm_id}/{action}")
+async def agent_alarm(
+    alarm_id: str, action: str, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """Snooze or dismiss from the tablet's native alarm screen (docs/TABLET-APP.md).
+
+    The same effect as the viewer routes (api/alarms.py), for the device token:
+    the app's fallback rings when the page cannot, so it cannot rely on the
+    page to answer either. Only an alarm that rings on this panel may be
+    answered from it. The app queues and retries these while offline, so a
+    409 (already dismissed elsewhere) is an answer, not a failure.
+    """
+    from homeframe.alarms.model import AlarmError
+    from homeframe.alarms.service import alarms_of
+
+    panel = await _require_panel_async(request, ctx)
+    service = alarms_of(ctx)
+    caller = f"panel:{panel.id}"
+    try:
+        alarm = service.get(alarm_id)
+        if panel.id not in alarm.panels:
+            raise AlarmError("No such alarm", status=404)
+        if action == "snooze":
+            return service.snooze(alarm_id, caller=caller)
+        if action == "dismiss":
+            return service.dismiss(alarm_id, caller=caller)
+    except AlarmError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    raise HTTPException(status_code=404, detail="Not an alarm action")
+
+
+class MotionReport(BaseModel):
+    motion: bool
+    source: Literal["stream", "face_wake", "motion_sensor"] | None = None
+
+
+@router.post("/motion")
+async def agent_motion(
+    body: MotionReport, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """The tablet app's motion sensor changed (docs/TABLET-APP.md): straight to
+    binary_sensor.<tablet>_motion, not after the next heartbeat. The app sends
+    only changes, debounced on the tablet; the report carries the same value
+    every heartbeat, and is what the console reads."""
+    panel = await _require_panel_async(request, ctx)
+    ctx.mqtt.publish_motion(panel, body.motion)
+    return {"ok": True}
+
+
+@router.websocket("/ws")
+async def agent_socket(
+    websocket: WebSocket, ctx: AppContext = Depends(get_ws_context)
+) -> None:
+    """Directives for one panel's agent: screen power, brightness, navigate.
+
+    Separate from the browser's panel socket. They carry different traffic —
+    the browser needs entity state, the agent needs none of it — and giving the
+    agent the state stream would put a few hundred kilobytes an hour through a
+    process whose entire job is writing to sysfs.
+    """
+    # The agent sends no Origin header and passes untouched; this gate is for
+    # a browser page pointed here cross-origin, whose cookies the browser
+    # would attach for it (see `ws_origin_allowed`).
+    if not ws_origin_allowed(websocket):
+        await websocket.close(code=4403)
+        return
+
+    panel = await _panel_from_token_async(websocket, ctx)
+    if panel is None:
+        await websocket.close(code=4401)
+        return
+
+    await websocket.accept()
+    queue: asyncio.Queue = asyncio.Queue(maxsize=64)
+
+    def on_directive(directive: dict) -> None:
+        try:
+            queue.put_nowait(directive)
+        except asyncio.QueueFull:
+            # Dropping the oldest is right for screen commands: the newest one
+            # is the truth, and replaying a backlog would flicker the panel
+            # through every state it missed.
+            try:
+                queue.get_nowait()
+                queue.put_nowait(directive)
+            except (asyncio.QueueEmpty, asyncio.QueueFull):
+                pass
+
+    unsubscribe = ctx.directives.subscribe(panel.id, on_directive)
+    ctx.mqtt.publish_availability(panel.id, True)
+    session = next(_session_serial)
+    connected_at = time.monotonic()
+    log.info("agent_connected", panel=panel.id, session=session)
+    # The screen target a browser gets on connect, given to the agent too. An
+    # agent that reconnects after the transition — the desk's did, daily —
+    # otherwise holds whatever backlight state it last heard until the next
+    # change, hours later.
+    ctx.screens.resend(panel.id)
+
+    async def pump() -> None:
+        """Queue to socket, with a ping whenever the queue goes quiet."""
+        while True:
+            try:
+                directive = await asyncio.wait_for(
+                    queue.get(), timeout=AGENT_PING_INTERVAL_SECONDS
+                )
+            except TimeoutError:
+                directive = {"type": "ping"}
+            await websocket.send_json(directive)
+
+    async def drain() -> None:
+        """One long-lived reader, so the close frame is actually seen.
+
+        Without it Starlette never delivers the disconnect and the handler
+        sleeps in `queue.get()` forever — the session stays subscribed, the
+        bus counts it as delivered-to, and it is only reaped when a later
+        directive's write fails, possibly hours after the agent died. The
+        agent sends no data frames today, so anything that is not a
+        disconnect is ignored rather than answered.
+        """
+        while True:
+            message = await websocket.receive()
+            if message.get("type") == "websocket.disconnect":
+                return
+
+    try:
+        await websocket.send_json(
+            {"type": "hello", "panel_id": panel.id,
+             "screen": panel.screen.model_dump(mode="json")}
+        )
+        sender = asyncio.create_task(pump())
+        receiver = asyncio.create_task(drain())
+        done, pending = await asyncio.wait(
+            {sender, receiver}, return_when=asyncio.FIRST_COMPLETED
+        )
+        for task in pending:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        for task in done:
+            task.result()
+    except Exception as exc:  # noqa: BLE001 — any disconnect ends the loop
+        # Debug, not warning: a panel losing power or rebooting is the normal
+        # way this ends, and logging it as a problem would fill the journal
+        # with noise from a working system.
+        log.debug("agent_socket_closed", panel=panel.id, reason=str(exc)[:80])
+    finally:
+        unsubscribe()
+        with contextlib.suppress(Exception):
+            await websocket.close()
+        # The serial pairs this line with its `agent_connected`, and the
+        # duration says whether this was a session or a blip — the old lines
+        # carried neither, and correlating them against a Pi's journal during
+        # the desk outage misled by hours.
+        log.info(
+            "agent_disconnected",
+            panel=panel.id,
+            session=session,
+            seconds=round(time.monotonic() - connected_at, 1),
+        )
+
+
+# --- identity: the proof an agent asks for before adopting a discovered host --
+
+#: What an agent may hand us to sign. `secrets.token_hex(16)` on the agent side
+#: is 32 hex characters; the upper bound leaves room for a longer nonce without
+#: letting the oracle sign arbitrary text.
+_NONCE = re.compile(r"^[0-9a-f]{32,64}$")
+
+
+@router.get("/identity")
+def agent_identity(
+    nonce: str, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """Prove to an agent that this host holds the install's discovery secret.
+
+    Unauthenticated on purpose: the agent asking has not yet decided to trust
+    this host, so it will not hand over its device token to ask. What it
+    gets back is HMAC(secret, nonce + "\\n" + Host) — bound to the Host header
+    the request arrived with, so a rogue that relays the nonce to the real
+    server receives a proof over the real server's address, which the agent
+    (signing over the address it actually reached) rejects. Not on `/healthz`:
+    that endpoint's contract (FR-SEC-3) is liveness only, and an HMAC oracle,
+    however narrow, is not that.
+    """
+    if not _NONCE.fullmatch(nonce):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="nonce must be 32 to 64 lowercase hex characters",
+        )
+    host = request.headers.get("host", "")
+    return {"proof": proof(discovery_secret(ctx.secrets), nonce, host)}

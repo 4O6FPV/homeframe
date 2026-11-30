@@ -1,0 +1,48 @@
+/* --- statistics graph (FR-W-14) -------------------------------------------
+ *
+ * A tile-sized answer to "what has this been doing?". Two numbers and a shape:
+ * an axis at this size is four unreadable labels, while the low and the high
+ * are what a glance actually wants.
+ */
+
+.hd-graph {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--hd-scale));
+  flex: 1;
+  min-height: 0;
+}
+/* Stretched rather than kept square: a graph is a shape over time, and the
+   proportions of the tile are the operator's choice. */
+.hd-graph__svg { flex: 1; width: 100%; min-height: 0; overflow: visible; }
+.hd-graph__line {
+  stroke: var(--tile-hue);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+/* The fill is what makes a line read as a quantity rather than as a squiggle,
+   and it is nearly free — one gradient, no per-frame work. */
+.hd-graph__area {
+  fill: var(--tile-hue);
+  opacity: 0.14;
+  stroke: none;
+}
+.hd-graph__bar { fill: var(--tile-hue); opacity: 0.8; }
+
+.hd-graph__caption {
+  flex: none;
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A sensor's neutral hue is nearly invisible as a 2px line, and a graph is
+   the one widget whose whole content is a 2px line — it borrows the themed
+   media blue rather than keeping a private hex. */
+.hd-tile--graph[data-domain='sensor'] { --tile-hue: var(--hue-media); }
+

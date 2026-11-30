@@ -1,0 +1,20 @@
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/htmlcov/
+**/.coverage
+backend/tests/
+# The demo image's mock Home Assistant (deploy/Dockerfile `demo`).
+!backend/tests/doubles/__init__.py
+!backend/tests/doubles/mock_ha.py
+frontend/test-results/
+frontend/playwright-report/
+data/
+node_modules/
+.git/
+*.md
+!THIRD_PARTY_NOTICES.md
+.claude/
+**/node_modules/

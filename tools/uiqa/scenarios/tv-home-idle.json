@@ -1,0 +1,11 @@
+{
+  "name": "tv-home-idle",
+  "surface": "android",
+  "description": "Homeframe TV Home left alone for a minute: nothing may move by itself (no pan, zoom or drift on the photo or any text). Allowed: the photo's rotation cross-fade, the clock's minute, a progress line. One key that does nothing (F12) opens the watched window.",
+  "capture": {"mode": "screenrecord", "size": "1280x720"},
+  "analysis": {"budget_settle_ms": 1500},
+  "steps": [
+    {"expect": {"activity": "app.homeframe.tv"}, "on_fail": "skip", "label": "Homeframe in front"},
+    {"key": "KEYCODE_F12", "label": "a minute of nothing", "expect_change": false, "after_ms": 60000}
+  ]
+}

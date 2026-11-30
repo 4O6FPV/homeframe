@@ -1,0 +1,144 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "instrument",
+  "name": "Instrument",
+  "description": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "geist",
+      "display": "geist-mono",
+      "display_weight": 400,
+      "display_tracking": -0.02
+    },
+    "density": "comfortable",
+    "radius": {
+      "tile": 10
+    },
+    "motion": "calm",
+    "switches": {
+      "tile_tint": 0,
+      "border_width": 1,
+      "type_scale": 1,
+      "value_text": "hue",
+      "icon_disc": false
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(86% 0.012 85)",
+        "card": "oklch(93% 0.008 85)",
+        "ink": "oklch(19% 0.005 85)",
+        "dim": "oklch(40% 0.01 85)",
+        "accent": "oklch(66% 0.18 45)",
+        "on_accent": "oklch(17% 0.02 45)",
+        "accent_text": "oklch(48% 0.16 40)",
+        "alert": "oklch(48% 0.17 28)",
+        "ok": "oklch(46% 0.1 150)",
+        "hues": {
+          "light": "oklch(36% 0.01 85)",
+          "cover": "oklch(36% 0.01 85)",
+          "presence": "oklch(36% 0.01 85)",
+          "camera": "oklch(36% 0.01 85)",
+          "climate": "oklch(36% 0.01 85)",
+          "media": "oklch(36% 0.01 85)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(82% 0.02 70)",
+        "card": "oklch(90% 0.014 72)",
+        "ink": "oklch(18% 0.008 70)",
+        "dim": "oklch(38% 0.012 70)",
+        "accent": "oklch(64% 0.18 45)",
+        "on_accent": "oklch(17% 0.02 45)",
+        "accent_text": "oklch(45% 0.16 40)",
+        "alert": "oklch(46% 0.17 28)",
+        "ok": "oklch(44% 0.1 150)",
+        "hues": {
+          "light": "oklch(34% 0.012 72)",
+          "cover": "oklch(34% 0.012 72)",
+          "presence": "oklch(34% 0.012 72)",
+          "camera": "oklch(34% 0.012 72)",
+          "climate": "oklch(34% 0.012 72)",
+          "media": "oklch(34% 0.012 72)"
+        }
+      },
+      "night": {
+        "paper": "oklch(9% 0.005 60)",
+        "card": "oklch(13% 0.006 60)",
+        "ink": "oklch(68% 0.09 70)",
+        "dim": "oklch(58% 0.06 68)",
+        "accent": "oklch(62% 0.15 45)",
+        "on_accent": "oklch(9% 0.005 60)",
+        "accent_text": "oklch(64% 0.14 45)",
+        "alert": "oklch(64% 0.12 28)",
+        "ok": "oklch(62% 0.07 150)",
+        "hues": {
+          "light": "oklch(60% 0.07 70)",
+          "cover": "oklch(60% 0.07 70)",
+          "presence": "oklch(60% 0.07 70)",
+          "camera": "oklch(60% 0.07 70)",
+          "climate": "oklch(60% 0.07 70)",
+          "media": "oklch(60% 0.07 70)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(86% 0.012 85)",
+        "card": "oklch(93% 0.008 85)",
+        "ink": "oklch(19% 0.005 85)",
+        "dim": "oklch(40% 0.01 85)",
+        "accent": "oklch(66% 0.18 45)",
+        "on_accent": "oklch(17% 0.02 45)",
+        "accent_text": "oklch(48% 0.16 40)",
+        "alert": "oklch(48% 0.17 28)",
+        "ok": "oklch(46% 0.1 150)",
+        "hues": {
+          "light": "oklch(36% 0.01 85)",
+          "cover": "oklch(36% 0.01 85)",
+          "presence": "oklch(36% 0.01 85)",
+          "camera": "oklch(36% 0.01 85)",
+          "climate": "oklch(36% 0.01 85)",
+          "media": "oklch(36% 0.01 85)"
+        }
+      }
+    }
+  },
+  "variants": {
+    "chrome": "raised",
+    "surface": "solid",
+    "art": "none",
+    "icons": "line",
+    "icon_weight": "bold",
+    "clock": "instrument",
+    "viz": "dials",
+    "sparklines": false,
+    "status": "dot",
+    "night_face": "clock",
+    "night_framed": false,
+    "rest_face": "clock",
+    "layout": "grid",
+    "window": "theme"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+    "signature": "Every level is a needle on a ticked scale: volume, the timer and the blinds read as dials, and the clock is an instrument face with a minute track and one orange needle.",
+    "tv": "Dials grow to 150 px; the clock dial sits left of the date.",
+    "phone": "Two columns; each level tile is one dial.",
+    "low": "Calm motion (the needle settles over 220 ms) becomes minimal: the needle jumps."
+  }
+}

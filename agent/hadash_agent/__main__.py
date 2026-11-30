@@ -1,0 +1,128 @@
+"""Entry point: `python -m hadash_agent [config-path]`."""
+
+from __future__ import annotations
+
+import signal
+import sys
+from pathlib import Path
+
+from hadash_agent import __version__
+from hadash_agent.config import DEFAULT_PATH, AgentConfig, ConfigError
+from hadash_agent.logging import configure, get_logger
+from hadash_agent.service import ScreenAgent
+
+log = get_logger(__name__)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    path = Path(argv[0]) if argv else DEFAULT_PATH
+
+    try:
+        config = AgentConfig.load(path)
+    except ConfigError as exc:
+        # Exit 78 (EX_CONFIG) so systemd's Restart= does not spin forever on a
+        # typo, burying the actual error in identical journal entries.
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return 78
+
+    configure(config.log_level)
+    log.info("agent_starting", version=__version__, **config.redacted())
+
+    if not config.device_token and not _adopt(config):
+        return 0
+
+    agent = ScreenAgent(config)
+
+    def shutdown(_signum, _frame):
+        log.info("agent_stopping")
+        agent.stop()
+
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
+
+    agent.run()
+    return 0
+
+
+def _adopt(config: AgentConfig) -> bool:
+    """No token yet: the one kept from an earlier adoption, or a pairing code
+    on the screen until the admin adopts this Pi (adopt.py)."""
+    import os
+
+    from hadash_agent.adopt import Adoption, load_paired, save_paired
+    from hadash_agent.config import DEFAULT_CACHE_DIR, writable_cache_dir
+    from hadash_agent.kiosk import KioskController
+    from hadash_agent.service import sd_notify
+
+    state_dir = os.environ.get("STATE_DIRECTORY", "").split(":")[0]
+    config.cache_dir = writable_cache_dir(
+        config.cache_dir, Path(state_dir) if state_dir else DEFAULT_CACHE_DIR
+    )
+    paired = load_paired(config.cache_dir)
+    if paired is None:
+        sd_notify("READY=1")
+        kiosk = KioskController(
+            cdp_port=config.cdp_port,
+            service=config.kiosk_service,
+            user_service=config.kiosk_user_service,
+            restart_strategy=config.kiosk_restart,
+        )
+        stopping = {"now": False}
+
+        def stop(_signum, _frame):
+            stopping["now"] = True
+
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
+        if config.server_url:
+            delivered = Adoption(config.server_url, show=kiosk.navigate, notify=sd_notify).run(
+                stop=lambda: stopping["now"]
+            )
+        else:
+            delivered = _adopt_found(config, kiosk, sd_notify, lambda: stopping["now"])
+        if not delivered:
+            return False
+        paired = save_paired(config.cache_dir, delivered)
+    if not config.server_url and paired.get("server_url"):
+        # A screen from an image: the server it found and was adopted by.
+        config.server_url = paired["server_url"].rstrip("/")
+        if paired.get("pinned_key") and not Path("/etc/hadash-agent/update-key.pem").exists():
+            # Root has not pinned it yet (the request was lost to a power cut,
+            # say): ask again, the key that was proven at the adoption.
+            from hadash_agent import setup
+
+            setup.request_pin(config.server_url, paired["pinned_key"])
+    config.device_token = paired["device_token"]
+    if paired.get("discovery_secret") and not config.discovery_secret:
+        config.discovery_secret = paired["discovery_secret"]
+    log.info("agent_adopted", panel=paired.get("panel_id"))
+    return True
+
+
+def _adopt_found(config: AgentConfig, kiosk, notify, stop) -> dict | None:
+    """A screen from a Homeframe image: get online, find the server, show the
+    code and a setup key on the agent's own page, and keep the adoption (and
+    ask root to pin the key) only when the server proves it saw the setup key
+    (setup.py)."""
+    from hadash_agent import setup
+    from hadash_agent.adopt import Adoption
+
+    state = setup.SetupState()
+    page = setup.serve(state)
+    try:
+        return setup.adopt_from_image(
+            config.cache_dir,
+            show=kiosk.navigate,
+            notify=notify,
+            stop=stop,
+            adoption=Adoption,
+            state=state,
+            wifi=setup.WifiDesk(state),
+        )
+    finally:
+        page.shutdown()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

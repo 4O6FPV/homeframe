@@ -1,0 +1,48 @@
+[project]
+name = "hadash-agent"
+version = "0.4.3"
+description = "Homeframe agent — Pi-side backlight, brightness, touch-wake and kiosk watchdog"
+requires-python = ">=3.11"
+# No pip dependencies, on purpose: an over-the-air update builds the new venv
+# offline and copies in only the hadash_agent package. What the agent needs at
+# runtime (websocket-client, for the live link to the server and to DevTools)
+# is vendored in hadash_agent/_vendor/ instead. paho is gone — the server owns
+# the broker connection now.
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["hadash_agent*"]
+
+[tool.ruff]
+# Third-party code, kept byte-for-byte as released (hadash_agent/_vendor).
+extend-exclude = ["hadash_agent/_vendor"]
+
+[tool.ruff.lint.per-file-ignores]
+# Night windows are local wall-clock time by design — "10pm" is what someone
+# means, and it must not move twice a year. Naive datetimes are correct here.
+"tests/*" = ["DTZ001"]
+"hadash_agent/policy.py" = ["DTZ001"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+  "adversarial: the adversarial pass — how this breaks, not that it works",
+  "real_compositor_probe: opt out of the conftest pin to exercise the real /proc scan",
+]
+
+[tool.bandit]
+exclude_dirs = ["tests", "hadash_agent/_vendor"]
+# B404: subprocess is imported deliberately — DPMS and systemctl are the only
+# ways to reach the two mechanisms this agent exists to drive. Every call site
+# uses a list argv with shell=False, which is what B602/B603 actually check.
+skips = ["B404"]
+
+[tool.setuptools.package-data]
+hadash_agent = ["*.html"]
+"hadash_agent._vendor" = ["*.LICENSE"]
+"hadash_agent._vendor.websocket" = ["py.typed"]

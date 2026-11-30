@@ -1,0 +1,61 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+// The guides have their own tests; here the flow only routes to them.
+vi.mock('../FoundOnNetwork', () => ({ FoundOnNetwork: () => <p>found on the network</p> }));
+vi.mock('./Waiting', () => ({ WaitingToBeSetUp: () => <p>waiting to be set up</p> }));
+vi.mock('../PairByCode', () => ({ PairByCode: () => <p>type the code</p> }));
+vi.mock('../pi/PiPaths', () => ({ AddPi: () => <p>the Pi guide</p> }));
+vi.mock('../pc/PcPaths', () => ({ AddPc: () => <p>the mini PC guide</p> }));
+vi.mock('../TabletSetup', () => ({ AddTablet: () => <p>the tablet guide</p> }));
+vi.mock('../FullyDevice', () => ({ AddFully: () => <p>Fully Kiosk</p> }));
+vi.mock('../TvSetup', () => ({ AddTv: () => <p>the TV guide</p> }));
+
+import { AddScreen } from './AddScreen';
+
+describe('one Add a screen flow', () => {
+  it('starts with what is waiting, the kinds, and the code', () => {
+    render(<AddScreen />);
+    expect(screen.getByText('found on the network')).toBeTruthy();
+    const kinds = screen.getByRole('region', { name: 'Or choose the device' });
+    const links = within(kinds).getAllByRole('link');
+    // Raspberry Pi, mini PC, tablet, TV first; then the rest.
+    expect(links.slice(0, 4).map((link) => link.textContent)).toEqual([
+      expect.stringMatching(/^Raspberry Pi/), expect.stringMatching(/^Mini PC/), expect.stringMatching(/^Tablet/), expect.stringMatching(/^TV/),
+    ]);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '#/screens/add/pi', '#/screens/add/pc', '#/screens/add/tablet', '#/screens/add/tv', '#/people/accounts', '#/screens/eink', '#/screens/add/browser',
+    ]);
+    expect(screen.getByText('type the code')).toBeTruthy();
+    // Only the chooser: no guide is open yet.
+    expect(screen.queryByText('the Pi guide')).toBeNull();
+  });
+
+  it('opens only the kind chosen, with the way back', () => {
+    render(<AddScreen arg="tablet" />);
+    expect(screen.getByText('the tablet guide')).toBeTruthy();
+    expect(screen.getByText('Fully Kiosk')).toBeTruthy();
+    expect(screen.queryByText('the TV guide')).toBeNull();
+    expect(screen.getByRole('link', { name: 'All kinds of screen' }).getAttribute('href')).toBe('#/screens/add');
+  });
+
+  it('opens the mini PC guide', () => {
+    render(<AddScreen arg="pc" />);
+    expect(screen.getByText('the mini PC guide')).toBeTruthy();
+    expect(screen.queryByText('the Pi guide')).toBeNull();
+  });
+
+  it('keeps the old addresses working', () => {
+    render(<AddScreen arg="code" />);
+    expect(screen.getByText('type the code')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Set one up by hand' })).toBeTruthy();
+  });
+});
+
+describe('adopting a Pi that waits', () => {
+  it('asks for the code on its screen', () => {
+    render(<AddScreen arg="adopt" />);
+    expect(screen.getByText('type the code')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'All kinds of screen' })).toBeTruthy();
+  });
+});

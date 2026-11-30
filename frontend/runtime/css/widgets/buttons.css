@@ -1,0 +1,34 @@
+/* --- buttons ------------------------------------------------------------- */
+
+.hd-btn, .hd-iconbtn {
+  min-height: var(--hd-touch-min);
+  min-width: var(--hd-touch-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--hd-radius-row);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface-2);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+/* Padding differs by kind, so each declares its own rather than the shared
+   block naming one and the icon variant re-declaring it at equal specificity
+   (source order was the only thing keeping icon buttons square). */
+.hd-btn { padding: 0 calc(14px * var(--hd-scale)); }
+.hd-btn--primary { background: var(--hd-accent); border-color: var(--hd-accent); color: var(--hd-accent-ink); }
+.hd-iconbtn { padding: 0; }
+/* Present for assistive tech via `aria-label`, and hidden everywhere.
+   `.hd-group__buttons` used to reveal it above 300px so a wide strip could name
+   its buttons; that strip was retired with the old group tile and deleted here,
+   which leaves no container that ever unhides this. Every icon button is
+   therefore an anonymous glyph today — see #189, which is about restoring the
+   reveal on the strips that survived, not about this declaration. */
+.hd-iconbtn__label { display: none; }
+.hd-btn:focus-visible, .hd-iconbtn:focus-visible {
+  outline: 2px solid var(--hd-accent);
+  outline-offset: 2px;
+}
+

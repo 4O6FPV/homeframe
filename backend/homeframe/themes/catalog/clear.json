@@ -1,0 +1,149 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "clear",
+  "name": "Clear",
+  "description": "High contrast and accessible: white, black, one strong blue, everything said in words.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "atkinson-hyperlegible-next",
+      "display": "atkinson-hyperlegible-next",
+      "display_weight": 700,
+      "display_tracking": -0.02
+    },
+    "density": "spacious",
+    "radius": {
+      "tile": 14
+    },
+    "motion": "minimal",
+    "switches": {
+      "tile_tint": 0,
+      "border_width": 2.5,
+      "type_scale": 1.15,
+      "value_text": "hue",
+      "icon_disc": true
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(99% 0 0)",
+        "card": "oklch(100% 0 0)",
+        "ink": "oklch(14% 0 0)",
+        "dim": "oklch(34% 0 0)",
+        "accent": "oklch(44% 0.2 264)",
+        "on_accent": "oklch(100% 0 0)",
+        "accent_text": "oklch(44% 0.2 264)",
+        "alert": "oklch(44% 0.18 27)",
+        "ok": "oklch(42% 0.11 155)",
+        "rule": "oklch(14% 0 0)",
+        "hues": {
+          "light": "oklch(38% 0.12 70)",
+          "cover": "oklch(38% 0.12 290)",
+          "presence": "oklch(38% 0.12 170)",
+          "camera": "oklch(38% 0.12 27)",
+          "climate": "oklch(38% 0.12 45)",
+          "media": "oklch(38% 0.12 264)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(96% 0.008 85)",
+        "card": "oklch(99% 0.004 85)",
+        "ink": "oklch(14% 0.005 85)",
+        "dim": "oklch(34% 0.008 85)",
+        "accent": "oklch(43% 0.2 264)",
+        "on_accent": "oklch(100% 0 0)",
+        "accent_text": "oklch(43% 0.2 264)",
+        "alert": "oklch(44% 0.18 27)",
+        "ok": "oklch(42% 0.11 155)",
+        "rule": "oklch(14% 0.005 85)",
+        "hues": {
+          "light": "oklch(38% 0.12 70)",
+          "cover": "oklch(38% 0.12 290)",
+          "presence": "oklch(38% 0.12 170)",
+          "camera": "oklch(38% 0.12 27)",
+          "climate": "oklch(38% 0.12 45)",
+          "media": "oklch(38% 0.12 264)"
+        }
+      },
+      "night": {
+        "paper": "oklch(4% 0 0)",
+        "card": "oklch(4% 0 0)",
+        "ink": "oklch(70% 0.03 85)",
+        "dim": "oklch(60% 0.02 85)",
+        "accent": "oklch(70% 0.12 85)",
+        "on_accent": "oklch(4% 0 0)",
+        "accent_text": "oklch(70% 0.12 85)",
+        "alert": "oklch(68% 0.12 30)",
+        "ok": "oklch(68% 0.08 155)",
+        "rule": "oklch(70% 0.03 85)",
+        "hues": {
+          "light": "oklch(66% 0.06 80)",
+          "cover": "oklch(66% 0.06 290)",
+          "presence": "oklch(66% 0.06 170)",
+          "camera": "oklch(66% 0.06 30)",
+          "climate": "oklch(66% 0.06 50)",
+          "media": "oklch(66% 0.06 255)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(99% 0 0)",
+        "card": "oklch(100% 0 0)",
+        "ink": "oklch(14% 0 0)",
+        "dim": "oklch(34% 0 0)",
+        "accent": "oklch(44% 0.2 264)",
+        "on_accent": "oklch(100% 0 0)",
+        "accent_text": "oklch(44% 0.2 264)",
+        "alert": "oklch(44% 0.18 27)",
+        "ok": "oklch(42% 0.11 155)",
+        "rule": "oklch(14% 0 0)",
+        "hues": {
+          "light": "oklch(55% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(52% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(55% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        }
+      }
+    }
+  },
+  "variants": {
+    "chrome": "outlined",
+    "surface": "solid",
+    "art": "none",
+    "icons": "filled",
+    "icon_weight": "bold",
+    "clock": "numeric",
+    "viz": "numeric",
+    "sparklines": false,
+    "status": "pill",
+    "night_face": "dimmed",
+    "night_framed": false,
+    "rest_face": "clock",
+    "layout": "roomy",
+    "window": "theme"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.35,
+      "density": "spacious",
+      "focus_ring": 4
+    },
+    "phone": {
+      "columns": 1
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "High contrast and accessible: white, black, one strong blue, everything said in words.",
+    "signature": "Nothing relies on colour: every state is a word with a shape (a filled black pill reads “Open”, a ring reads “Locked”), tiles are fewer and larger, targets are 1.5×.",
+    "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on colour.",
+    "phone": "One column, 64 px rows, every value as a word.",
+    "low": "Nothing to change."
+  }
+}

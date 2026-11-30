@@ -1,0 +1,21 @@
+[Unit]
+Description=Join the Wi-Fi network picked on the screen (Homeframe setup)
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+# Root, so the agent's request is checked before it is used (hadash-helper
+# `wifi`): only while the screen is not adopted yet or has no network, a name
+# and password of the right shape, into a 0600 keyfile root writes itself.
+ExecStart=/usr/lib/hadash-agent/hadash-helper wifi
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/etc/NetworkManager/system-connections /var/lib/hadash-update -/run/hadash
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

@@ -1,0 +1,311 @@
+# What may live on an endpoint
+
+The rule, in the user's words:
+
+> "The vast majority of our config should be done in the server side. We really
+> want to have the endpoints be fairly agnostic. What we do want to do is
+> configure endpoints to best support the most functionality and skills, but we
+> have tiers right — so a Pi 5 can do everything, a Pi 3 maybe can do most. We do
+> some automatic tweaks on device. But we don't want to make a change and then
+> run around and update every endpoint."
+
+So an endpoint holds **only what it cannot be told**, and everything else is
+served. The test is a single question: *if I change this, do I have to touch a
+device?* If yes, and the change is not about that device's hardware, it is in the
+wrong place.
+
+## The three categories
+
+**1. Bootstrap — must be local.** Without it the machine cannot ask the server
+anything. `server_url` and `device_token`, and that is the whole list. Discovery
+(#94) shrinks even this: with mDNS the URL becomes a cached hint rather than a
+setting.
+
+**2. Hardware truth — belongs local, because only the device knows it.** Which
+input device is the touchscreen, which command actually turns the backlight off,
+which port DevTools is on. The agent already *discovers* most of this rather than
+being told: touch devices by capability (INPUT_PROP_DIRECT, BTN_TOUCH), the DPMS
+mechanism by trying xset then wlopm then vcgencmd and verifying each against the
+kernel's DRM state. Discovery beats configuration here — a value somebody typed
+is a value that goes stale when the hardware changes.
+
+**3. Everything else — served.** What dashboard it shows, when the screen sleeps,
+what the resting screen contains, the clock format, the palette, which entities
+are ignored, how often to poll, what to log. All of it is policy about the
+household, not a fact about the board.
+
+## Where we stand — audited 2026-07-29
+
+Served correctly today: the dashboard and its pages, the screen policy (idle,
+night, brightness), the performance tier, the profile with its physical size and
+derived touch minimum, the ignore list, house appearance, alert rules and their
+per-dashboard scope. All reach the panel over the WebSocket `hello` or an
+authenticated read, and all take effect without anyone opening a shell.
+
+**Violations still standing:**
+
+- **`poll_seconds` and `log_level`** are in `/etc/hadash-agent.toml`. Both are
+  policy. Changing how often a panel reports currently means editing three files
+  on three machines.
+- **The kiosk URL is baked into `~/.xinitrc` on the desk.** Reassigning a
+  dashboard from the admin works — the directive switches the page live — but the
+  URL the browser boots to is on the device. So a panel that reboots returns to
+  whatever was hardcoded, and the admin's reassignment is not durable there.
+- **`kiosk_restart`** was added this session as a device-local setting. It is
+  arguably topology (which is hardware truth), but the *decision* of how to
+  recover a hung browser is policy and could be served. Left local for now
+  because the server does not yet know a panel's topology; #78 changes that.
+- **`kiosk_service` / `kiosk_user_service`** are the same shape.
+
+## Tiers are how one change fits every board
+
+The point of a tier is that the server sends one dashboard and each panel renders
+it as well as it can. From the design language: *"Every tier is a deliberate
+design, not a degraded one"* and *"the tier is measured at boot, not declared — a
+panel that cannot hold its frame rate steps down."*
+
+That is already true in outline: `performance_tier` resolves from `device_class`,
+the panel measures its own frame rate after mounting and steps down if the
+hardware disagrees, and the panel's own probed tier beats the profile's. The desk
+is `low`, the kitchen `standard`, the bedroom `high` — from one board definition.
+
+What is missing is the *install* half (#78): the probe derives a tier and nothing
+acts on it. Chromium flags, `gpu_mem`, zram on a 1GB board, and which widgets a
+board should refuse — a live camera stream on a Pi 3 — are all still hand-set. A
+fresh board of any class should end up configured without a shell, and that is the
+acceptance test.
+
+## When adding anything, ask
+
+1. Can the device work this out for itself? Then discover it, do not configure it.
+2. Would changing it mean visiting a machine? Then it belongs on the server.
+3. Does it differ by hardware rather than by household? Then it is a tier, not a
+   setting — and the tier is measured, not declared.
+
+## Update — audited 2026-07-29 (late)
+
+Progress on the standing violations:
+
+- **`poll_seconds` and `log_level`** are now *served* in `/api/agent/config`'s
+  `tuning` block, from the tier ladder in `models/tiers.py`. The `.toml` values
+  remain as the offline fallback, which is the same shape as the cached screen
+  policy — acceptable under the contract, since editing them is no longer the way
+  anything is changed.
+- **The kiosk boot URL** is `/panel` in both `config` and `report` replies, and
+  the two agree (they briefly did not; the heartbeat won the race and undid
+  reassignments). The desk's `~/.xinitrc` still bakes the old URL and needs one
+  visit — after that, reassignment is durable across reboots everywhere.
+- **Reassignment is now safe as well as live.** `PATCH /api/panels` refuses a
+  dashboard that has never been published: the reassign directive navigates the
+  panel's browser immediately, and an unpublished board answers with a closed
+  socket, so accepting a draft turned a dropdown choice into a blank screen on a
+  wall. The admin disables those options with the reason in the label; the API
+  check is the guarantee for every other caller.
+
+## Update — audited 2026-07-30
+
+- **`poll_seconds` and `log_level` are now consumed, not just served.** The agent
+  adopts both from the `tuning` block on sync, live — a served change lands on
+  the next tick, not the next restart. The `.toml` values are the offline
+  fallback only, and an absent `tuning` key changes nothing (heartbeat replies
+  carry none, and "not mentioned" must not mean "back to the file"). While
+  there: `poll_seconds` above the 10s tick cap had never actually changed the
+  report cadence — every pass reported. Reports now go at `poll_seconds`,
+  capped at 60s so they keep feeding the kiosk watchdog (90s hang threshold),
+  with an immediate report when there is a touch to deliver.
+- **The desk's `~/.xinitrc` boots `/panel`** — verified on the device. The one
+  visit has been paid; reassignment is durable across reboots everywhere.
+- Still open: serving the *recovery decision* (`kiosk_restart`,
+  `kiosk_service` / `kiosk_user_service`), which waits on the server learning a
+  panel's topology from the probe.
+
+## Update — 2026-07-30, Fully Kiosk devices (#114)
+
+Android tablets running Fully Kiosk joined the fleet under the same rule, taken
+to its limit: the device holds **nothing of ours at all**. Its bootstrap pair
+(`server_url` + `device_token`) exists only as the startURL the server itself
+writes into Fully over the local REST API, and the server re-asserts it on every
+heartbeat poll if the device reports having wandered — so even the one setting
+that must live on the device is server-owned. The URL is `/panel`, never a
+board's own path, for exactly the reason the Pis boot it: reassignment must
+survive a reboot. Screen policy, brightness, and health flow through the same
+`ScreenPolicy` / directive bus / heartbeat paths as the agents, with
+`homeframe/fully/bridge.py` translating at the boundary; there is no second policy
+system to keep in step.
+
+## Update — 2026-08-15, delivery is part of the contract (#desk-black-screen)
+
+The desk panel spent a day on its near-black night face while every health
+signal stayed green: directives were fire-and-forget, and "websocket
+connected" proves nothing about the glass. Three additions close the loop —
+each optional on the wire, so an older endpoint keeps working unchanged:
+
+- **The runtime's heartbeat to the panel WebSocket may carry `shown`:**
+  `{"shown": {"screensaver": "<mode>", "dashboard_id": "<id>"}}`, where the
+  mode string is exactly what the runtime's screensaver module calls the face
+  it is showing (`night`, `ambient`, `awake`, `photos`, `off`, …). The server
+  compares it against the scheduler's applied target; a mismatch persisting
+  across two consecutive heartbeats logs `screen_target_diverged` and re-sends
+  the screensaver directive — once per divergence episode, so a runtime that
+  genuinely cannot comply is not hammered. Runtimes that omit the field lose
+  nothing but the check.
+- **The agent's directive socket now carries `{"type": "ping"}`** whenever no
+  directive has gone out for ~25s, and the server runs a receive loop, so a
+  dead agent is unsubscribed within about a minute instead of at the next
+  screen transition hours later. Agents ignore directive types they do not
+  know, so an old agent sees pings as no-ops.
+- **`/api/agent/report` replies carry `screen_target`** — the scheduler's
+  current applied target (`null` before it has asserted anything) — so a
+  screen change pushed while the socket was down lands within one heartbeat,
+  the same way `dashboard_id` already rides the reply. The socket also gets
+  the current target re-sent on (re)connect, mirroring what the browser
+  socket has always done. The 0.2.0 agent holds the reply key against its
+  own paint probe's `screensaver_shown` and reloads the page after two
+  consecutive misses — once per divergence episode, mirroring the server's
+  resend rule — so a runtime that dropped the transition is healed from the
+  panel's side even with every websocket down.
+- **The agent's `POST /api/agent/report` may carry two more optional
+  fields**: `page_painting` (bool | null — the kiosk probe's verdict on
+  whether the page's main thread answers a `Runtime.evaluate`; a wedged
+  renderer hangs the evaluate, while a healthy-but-static resting face
+  answers with a stalled frame counter and must read as alive. `null` means
+  "could not be probed", never "broken") and `screensaver_shown` (str | null — the
+  resting face the runtime says it is showing, same mode vocabulary as the
+  runtime's `shown` heartbeat, `"awake"` when no resting face is up). The
+  server persists both into panel health — `page_painting` deliberately not
+  carried forward across reports that omit it, since a stale "painting" from
+  before a freeze is the lie the field exists to end — and logs
+  `page_not_painting` once on the transition to `False`. Any server-side
+  consumer comparing `screensaver_shown` with a target must go through
+  `ScreenScheduler.shown_matches`, not string equality: the agent says
+  `"awake"` for the bare dashboard where the runtime says `"off"`.
+
+While here: `capabilities_for()` strips known GPU-wedging browser flags
+(`--use-angle*`, anything naming Vulkan) before serving. The tier table
+self-heals onto every panel's kiosk env, so serving is the last gate — a bad
+table edit must not be able to re-wedge the Pi 5 fleet.
+
+
+## Update — 2026-08-15, liveness names its subject (#panels-dark-for-days)
+
+Two panels sat dark for five and seven days while the admin pill stayed
+green. `last_seen` was written by whoever called `record_heartbeat` — the
+agent's report, the Fully bridge's poll, *and* the page's own heartbeat — so
+any browser holding a panel token kept a dead panel looking alive. The
+contract now distinguishes the subjects, and something finally acts on
+staleness:
+
+- **Liveness is the keeper's word.** `is_online` reads `agent_last_seen`,
+  written only by `POST /api/agent/report` (Pi agents) and the Fully bridge's
+  poll (which is a tablet's agent, run server-side) — one derivation, correct
+  for both kinds. The page's `POST /panels/{id}/heartbeat` and the runtime
+  WebSocket's ping write `browser_last_seen` instead, shown separately in the
+  admin, and never touch the keeper's timestamps or the agent health record.
+  Records from before the split fall back to the legacy `last_seen`, which is
+  safe precisely because browsers no longer refresh it.
+- **A reaper scans the fleet** (`homeframe/alerts/panel_watcher.py`, every 30s):
+  crossing the 90s offline threshold logs `panel_offline` once, publishes
+  retained MQTT availability `offline` for agent panels (the next real
+  heartbeat's own publish flips it back; Fully tablets are skipped — their
+  bridge owns that topic), and hours of silence earn one `panel_silent`
+  escalation.
+- **Panels are an alert source.** Each registered panel is evaluated as a
+  pseudo-entity `panel.<id>` (state `online`/`offline`) through the ordinary
+  alert engine, and the seeded `panel_offline` rule — domain `panel`, ten
+  minute delay as the flap filter — puts "Bedroom Panel has stopped
+  reporting" on the wall and in `/api/alerts/live` like any unlocked door.
+  The rule is data: editable, excludable, deletable, and offered exactly once
+  to stores seeded before it existed. Each alert on the wire carries
+  `rule_id`, `entity_id`, `text`, `severity`, `seconds` and (2026-09-26)
+  `name`, the entity's friendly name, so a panel can compose its own phrasing
+  without parsing an editable sentence.
+
+
+## Update — 2026-09-15, device tokens are digests; the agent's recoveries are kept
+
+- **Panel token hashes are `sha256$<hex>`.** A device token is 32 random
+  urlsafe bytes and needs no KDF; the Argon2 verify it used to get was a
+  44 ms / 64 MiB cost the *server* paid per presented token per panel, on
+  the event loop, for anyone who could reach the port with a junk token.
+  `issue_token()` (panels and enrollment invites alike) now stores a plain
+  SHA-256 digest, prefixed so the two forms are distinguishable on disk.
+  Legacy `$argon2` records keep verifying and are rewritten in the digest
+  form on their next *successful* verify — each panel's next heartbeat —
+  so nothing is re-provisioned. Token auth is two passes: the digest
+  compare for every presented token (all a migrated fleet ever runs), then
+  the Argon2 pass only while some panel still holds a legacy hash and only
+  under a per-client limiter (20/min). Boot logs `panel_tokens_on_legacy_hash`
+  naming any panel still to migrate; `panel_token_hash_upgraded` marks each
+  one crossing over. Every async path (agent report, agent socket, panel
+  socket, MSE relay) runs the check on the threadpool. The enroll page
+  `GET /enroll?code=` shares the redeem's per-IP budget.
+- **`POST /api/agent/report` `display_recoveries` is persisted** into panel
+  health (carried forward across reports that omit it, like `cdp_ok`) and
+  `display_recovered_by_agent` is logged only when the running total grows.
+  `kiosk_devtools_unreachable` is likewise said once per episode, on the
+  transition to `cdp_ok: false`, not on every heartbeat of the same fact.
+
+
+## Update — 2026-09-15, screen directives name their halves
+
+The scheduler used to send the pair — `screensaver{state:on, mode}` then
+`screen_power{on:true}` — on every resting transition. Agent 0.2.1 read the
+trailing power-on as a person waking the panel, went to AWAKE, reported
+`screen_state: "on"`, and the HA screensaver switch said OFF for a screen
+that was plainly resting. The two directives now mean two different things:
+
+- **`screensaver{state:on, mode}` alone means "the page rests, the backlight
+  stays lit."** It is the whole of an awake→ambient (or clock, photos,
+  night, black) transition when the agent was last told `on`.
+- **`screen_power` is sent on backlight transitions** — `awake` and `dim`
+  send `on`, `off` sends `off` — **and once before a page mode when the agent
+  was last told `off` or `dim`, or has never been told at all.** The server
+  remembers only what an *attached* agent heard; a browser-only delivery
+  does not clear the debt, so the agent's reconnect resend still carries the
+  power-on it is owed.
+- **Order is power-then-page.** The backlight comes up, then the face is
+  named. A bare resend of an unchanged page mode with the agent attached is
+  the page directive only.
+- **Agent ≥ 0.2.2 accepts page modes verbatim** (`ambient`, `clock`,
+  `photos`, `night`, `black`) and reports `screen_state: "screensaver"` for
+  every non-awake target, so the HA switch reads ON for the whole rest.
+  0.2.1 in the field lands on its `black` override with the backlight lit
+  and reports `screensaver` until its own idle timer re-derives the face.
+- **`panel_screen_target` carries `reason=`.** `first_tick`, `idle`,
+  `night`, `night_grace`, `present`, `cannot_wake`, `override:<mode>`,
+  `resend`, `force:<source>` (`mqtt`, `rule`, `external`),
+  `wake_on:<entity_id>` for a presence edge, and `activity:<source>`
+  (`agent_touched`, `browser_activity`, `service_call`, `wake_health`)
+  for a wake the activity clock explains. `note_activity` itself logs
+  nothing — on a panel in use that is a line per tap. A wake within thirty
+  seconds of a rest adds one `panel_bounce` line at INFO with the gap.
+- **A wake is a rising edge.** `wake_on` entities wake a panel only on
+  `anything → on`; the snapshot Home Assistant re-delivers on every
+  resubscribe, and an attribute-only delta that leaves the state `on`, do
+  not. The panel's own `binary_sensor.<id>_touch` is no longer subscribed:
+  HA composes that entity from the *device* name, the guessed id never
+  matched, and `POST /api/agent/report touched=true` has always been the
+  path a tap actually takes.
+- **`touch_ok: false` trips the wake guard after two consecutive reports**,
+  not one — the first report after a reboot lands while the USB touchscreen
+  is still enumerating. A single false report is a blip and changes nothing.
+- **A Fully tablet's "agent" is the bridge's in-process subscription**, so
+  for a tablet, `is_online` false counts as agent-missing: one
+  `panel_screen_target_undelivered` per outage, keyed by panel, and no
+  `panel_screen_target` lines for a screen nobody can see. The bridge still
+  attempts every directive against an unreachable tablet (`navigate` and
+  `reload` are never reconciled by the poll); the first failure of an
+  outage is a warning, the rest are debug, and the first directive answered
+  logs `fully_reachable_again via=directive` and ends the poll's backoff.
+- **`AlertRule.notify` and `notify_service`.** A rule with `notify: true`
+  is also raised in Home Assistant from the same evaluation that pushes the
+  wall, so its enable, delay and exclusions govern both. `notify_service`
+  is `persistent_notification` (default — `persistent_notification.create`
+  with a stable `notification_id` of `hadash_<rule>_<entity>` while the
+  alert is live, `.dismiss` when it clears; idempotent across a restart) or
+  `notify.<target>` (one message with `title`/`message` on entry; nothing on
+  exit, a phone message cannot be taken back). A create HA refused stays
+  owed and is retried on the next push. `alert_notified` / `alert_notify_failed`
+  name the rule, entity and action. A fresh install's seeded `panel_offline`
+  rule ships with `notify: true`; an existing store keeps its record.
+

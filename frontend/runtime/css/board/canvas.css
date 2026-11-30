@@ -1,0 +1,118 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--hd-bg);
+  color: var(--hd-text);
+  font: var(--hd-font) / 1.55 var(--hd-font-family);
+  /* Optical sizing and kerning matter at 40px+ display sizes, which this
+     dashboard now uses for its hero numbers. */
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  /* A kiosk should not rubber-band or select text under a fingertip. */
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* USER-REPORTED on the kitchen wall: "I can't tap any of the media on the
+   * media tab (works on tablet) — if I tap anywhere on the screen the screen
+   * like shrinks and comes back, even in dead space."
+   *
+   * Both halves are one cause, and neither is our markup: measured on the
+   * panel, `elementFromPoint` returns the real buttons, so nothing is
+   * swallowing the taps. `touch-action` computed `auto` on html, body and
+   * `.hd-canvas`, and the device reports 10 touch points. With `auto`,
+   * Chromium must wait ~300ms after every tap to see whether a second one is
+   * coming — which is the tap that does not register — and a second tap zooms,
+   * which is the screen shrinking and coming back. Anywhere on the glass,
+   * including dead space, because it is the browser rather than the interface.
+   * The tablet escapes it because Fully Kiosk turns zoom off itself.
+   *
+   * `manipulation` and NOT `user-scalable=no`: the viewport comment in
+   * index.html records a deliberate decision to keep zoom for WCAG 1.4.4, an
+   * AA criterion NFR-9 commits to. This keeps PINCH zoom — so that promise
+   * holds — and drops only the double-tap gesture and its delay. */
+  touch-action: manipulation;
+}
+
+.hd-root { height: 100%; position: relative; }
+
+.hd-canvas {
+  height: 100%;
+  /* Said again here rather than left to inherit, because it does NOT inherit.
+     The spec intersects `touch-action` up the ancestor chain, so `manipulation`
+     on `html, body` should already govern this — but "should, per the spec"
+     is a worse guarantee than a declaration, and the whole tap-and-it-zooms
+     bug came from this property computing `auto` where nobody looked. */
+  touch-action: manipulation;
+  /* A flat paper ground (v2). The ambient colour fields that used to wash the
+     page are gone with the glass-tile system they served: the artifact's
+     ground is the --paper token and nothing else, and its depth comes from
+     the 1px card borders and the per-hue state washes on the tiles. */
+  background: var(--hd-bg);
+  padding: calc(var(--hd-gap) + var(--hd-safe-top))
+           calc(var(--hd-gap) + var(--hd-safe-right))
+           calc(var(--hd-gap) + var(--hd-safe-bottom))
+           calc(var(--hd-gap) + var(--hd-safe-left));
+  overflow: auto;
+  /* The KEYBOARD lift (chrome/keyboard.css): a field being typed into has to
+     arrive before the next keystroke, so it keeps its own 220 ms and curve. */
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* The low tier does not animate the board. The blanket in tokens/tiers.css
+   is `[data-tier='low'] *`, which reaches descendants; this is the canvas
+   itself, which keyboard.css used to name here for the same reason. */
+[data-tier='low'] .hd-canvas { transition: none; }
+
+/* The page. Nothing is laid out on it: each page of a board is the window
+   alone (pages/window.js), which takes the whole glass itself (window.css).
+   The grid boards a packer fitted to each screen are retired. */
+.hd-surface { min-height: 100%; }
+
+.hd-widget { min-width: 0; min-height: 0; }
+.hd-widget[hidden] { display: none; }
+
+
+/* --- the grid board (retired from the runtime; drawn by the harness) -------
+ * renderer.js lays out only the window now. The tiles still exist, and the
+ * themes restyle them (themes/board.css), so the grid a board had is kept here
+ * for the page that draws one (src/harness/board-harness.js): the chrome rows,
+ * then a six-column rhythm whose rows share the height. Nothing in the runtime
+ * carries these classes, so nothing here reaches a screen. */
+.hd-grid-board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-gap);
+  height: 100%;
+  position: relative;
+  z-index: 1;
+}
+.hd-grid-board__chrome { display: flex; flex-direction: column; gap: var(--hd-gap); flex: none; }
+.hd-grid {
+  --hd-grid-cols: 6;
+  --hd-grid-rows: 3;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--hd-grid-cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--hd-grid-rows), minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: var(--hd-gap);
+}
+.hd-grid > .hd-widget { grid-column: span 2; grid-row: span 1; display: flex; min-height: 0; }
+.hd-grid > .hd-widget > * { flex: 1; min-width: 0; }
+.hd-grid > .hd-widget:not([data-in~='grid']) { display: none; }
+.hd-grid-art { display: none; }
+/* A held phone: two columns that scroll, tiles at a fixed height. */
+.hd-canvas--grid[data-held='phone'] .hd-grid {
+  --hd-grid-cols: var(--hd-grid-phone-cols, 2);
+  grid-template-rows: none;
+  grid-auto-rows: calc(150px * var(--hd-scale));
+}
+.hd-canvas--grid[data-held='phone'] .hd-grid > .hd-widget { grid-column: span 1; }
+.hd-canvas--grid[data-held='phone'] .hd-grid > .hd-widget:not([data-in~='phone']) { display: none; }
+.hd-canvas--grid[data-held='phone'] .hd-grid > .hd-widget[data-in~='phone'] { display: flex; }
+.hd-canvas--grid[data-held='phone'] .hd-grid-board { height: auto; }

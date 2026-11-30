@@ -1,0 +1,1522 @@
+#!/usr/bin/python3 -I
+"""The Homeframe screen's root helper (ADMIN-UX-PLAN §16.3). Two jobs:
+
+  hadash-helper update      over-the-air update of the agent, A/B, health-checked
+  hadash-helper recover     at boot: finish (or undo) an update a power cut stopped
+  hadash-helper os-update   OS packages on the admin's schedule, restarting only
+                            when the screen says it is safe
+  hadash-helper pin         a screen from a Homeframe image, just adopted: pin the
+                            server's address and update key, once
+  hadash-helper wifi        a screen with no network: join the Wi-Fi the person
+                            picked on its screen (a NetworkManager keyfile)
+  hadash-helper locate      the agent found its server (again): make sure the
+                            pinned address still reaches the server that holds
+                            the pinned key, and follow it if it moved
+
+It runs as root. The agent runs as an unprivileged user, and so does the kiosk
+browser, so everything that user can write is hostile input here:
+
+- **Root writes only into its own directories** (/var/lib/hadash-update for
+  results and stamps, /opt/hadash-agent, /usr/lib/hadash-agent), each checked
+  to be owned by root and not writable by anyone else, and every write is a new
+  file (O_EXCL | O_NOFOLLOW) renamed into place: a symlink planted where a
+  result goes is replaced, never followed. Nothing is chowned.
+- **Root reads the agent's files** (/run/hadash/*, /var/lib/hadash-agent/
+  os-policy.json) without following a symlink, without blocking on a FIFO, only
+  if they are small regular files, and parses them as JSON with exact types.
+  Nothing the agent writes is ever put in a shell command line.
+- **Root installs only what the server signed.** The server's ed25519 public
+  key is pinned at install time in /etc/hadash-agent (root's, not the agent's
+  config). The bundle is fetched by root and its signature checked with
+  `openssl` before it is unpacked; the version comes from inside the signed
+  bundle, and an older one is refused (a replayed bundle is still signed). The
+  agent's request is only a nudge: "look now".
+- **The server is pinned by its key, not its address.** update.json keeps the
+  last address that proved it, the server's mDNS name and the addresses it had
+  before. Before a download root asks the pinned address to sign a fresh nonce
+  (bound to the address root dialled) with the pinned key; when it cannot (a
+  new DHCP lease, another device on the old address), root looks again: the
+  address the agent reaches its server on, the mDNS name, a `_homeframe._tcp`
+  browse, the older addresses. Only a server that signs root's own challenge
+  with the pinned key becomes the pinned address. A rogue on the network can
+  answer mDNS, but cannot sign. A relay can pass the challenge to the real
+  server and so prove itself; it still cannot install anything (bundles are
+  signed), and an address that proves but does not serve a signed update is
+  passed over for the next one that proves (`search`).
+- **Test builds** (`channel: test`, from the admin's "Send a test build") come
+  from /agent/test/<version>/ on the same server, signed by the same key, and carry a
+  signed stamp (hadash_agent/TEST_BUILD.json) with an expiry of about an hour.
+  A stamped build is never installed from the normal channel, an unstamped or
+  expired one never from the test channel, and the next normal update
+  replaces a test build even at the same version.
+
+Exit status: 0 when the helper did its job or found nothing to do (including a
+refused request, which is logged), 1 when its own directories are not safe.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime
+import fcntl
+import glob
+import json
+import os
+import re
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlsplit
+
+# --- where things are ----------------------------------------------------------------------
+#
+# The overrides exist for the tests (agent/tests/test_root_helper.py) and are
+# ignored when the helper runs as root.
+
+
+def _env(name: str, default: str) -> str:
+    # As root (on a Pi) every override is ignored: only the tests, which run
+    # unprivileged, can move a path or swap a command.
+    if os.geteuid() == 0:
+        return default
+    return os.environ.get("HADASH_HELPER_" + name, default)
+
+
+OWNER = int(_env("OWNER_UID", "0"))
+RUN = _env("RUN", "/run/hadash")
+AGENT_STATE = _env("AGENT_STATE", "/var/lib/hadash-agent")
+STATE = _env("STATE", "/var/lib/hadash-update")
+TRUST = _env("TRUST", "/etc/hadash-agent")
+PREFIX = _env("PREFIX", "/opt/hadash-agent")
+LIB = _env("LIB", "/usr/lib/hadash-agent")
+UNITS = _env("UNITS", "/etc/systemd/system")
+KIOSK_DIR = _env("KIOSK_DIR", "/usr/lib/hadash-kiosk")
+NM_DIR = _env("NM_DIR", "/etc/NetworkManager/system-connections")
+ROUTES = _env("ROUTES", "/proc/net/route")
+REBOOT_REQUIRED = _env("REBOOT_REQUIRED", "/var/run/reboot-required")
+WAIT_S = int(_env("WAIT_S", "180"))
+SAFE_TRIES = int(_env("SAFE_TRIES", "180"))
+SAFE_POLL_S = float(_env("SAFE_POLL_S", "60"))
+#: A beacon older than this does not say "safe" any more.
+SAFE_FRESH_S = 120
+LISTS_EVERY_S = 6 * 3600
+APT = (
+    "apt-get -o Acquire::ForceIPv4=true -o Dpkg::Options::=--force-confold"
+    " -o Dpkg::Options::=--force-confdef"
+)
+
+_REQUEST_ID = re.compile(r"^[0-9a-f]{32}$")
+_VERSION = re.compile(r"^[0-9A-Za-z.+-]{1,32}$")
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_SERVER = re.compile(r"^https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~/\-]*)?$")
+_AGENT_FILE_LIMIT = 4096
+#: The bundle is a few hundred KB; anything near this is not one.
+MAX_DOWNLOAD = 64 * 1024 * 1024
+#: What a bundle may change on the helper's side, after it proved healthy.
+_SELF_FILES = (
+    ("systemd/hadash-helper", "lib", "hadash-helper", 0o755),
+    ("lib/mesa.sh", "lib", "mesa.sh", 0o644),
+    ("systemd/hadash-update.path", "units", "hadash-update.path", 0o644),
+    ("systemd/hadash-update.service", "units", "hadash-update.service", 0o644),
+    ("systemd/hadash-os-update.service", "units", "hadash-os-update.service", 0o644),
+    ("systemd/hadash-os-update.timer", "units", "hadash-os-update.timer", 0o644),
+    ("systemd/hadash-update-recover.service", "units", "hadash-update-recover.service", 0o644),
+    ("systemd/hadash-locate.path", "units", "hadash-locate.path", 0o644),
+    ("systemd/hadash-locate.service", "units", "hadash-locate.service", 0o644),
+)
+
+
+#: Units a helper update installs for the first time and switches on.
+_ENABLE_WHEN_NEW = ("hadash-update-recover.service", "hadash-locate.path")
+#: Of those, the ones that start now too (a path unit watches from the moment
+#: it starts; the recovery service runs at boot only).
+_START_WHEN_NEW = ("hadash-locate.path",)
+#: Units a screen gets at boot when it has none by that name (_add_missing_units).
+_ADD_WHEN_MISSING = ("hadash-locate.path", "hadash-locate.service")
+
+
+def say(message: str) -> None:
+    print(f"hadash-helper: {message}", flush=True)
+
+
+class Refused(Exception):
+    """One of root's own directories is not safe to write into."""
+
+
+# --- safe files ------------------------------------------------------------------------------
+
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+def own_dir(path: str, *, create: bool = False, mode: int = 0o755) -> int:
+    """A directory fd root may write into: not a symlink, owned by root, and
+    writable by nobody else. Created (with `mode`) when asked and missing."""
+    if create:
+        try:
+            os.mkdir(path, mode)
+            os.chmod(path, mode)
+        except FileExistsError:
+            pass
+    try:
+        fd = os.open(path, _DIR_FLAGS)
+    except OSError as exc:
+        raise Refused(f"{path}: {exc.strerror}") from exc
+    info = os.fstat(fd)
+    if info.st_uid != OWNER or info.st_mode & 0o022:
+        os.close(fd)
+        raise Refused(f"{path} is not root's alone (owner {info.st_uid}, mode {info.st_mode & 0o777:o})")
+    return fd
+
+
+def write_own(dir_fd: int, name: str, data: bytes, mode: int = 0o644) -> None:
+    """A new file renamed over `name`: whatever was at either name (a planted
+    symlink included) is replaced, never written through."""
+    tmp = f".{name}.tmp"
+    try:
+        os.unlink(tmp, dir_fd=dir_fd)
+    except FileNotFoundError:
+        pass
+    fd = os.open(
+        tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode,
+        dir_fd=dir_fd,
+    )
+    with os.fdopen(fd, "wb") as handle:
+        os.fchmod(handle.fileno(), mode)
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+
+
+def _open_regular(dir_path: str, name: str, limit: int) -> tuple[bytes, os.stat_result] | None:
+    try:
+        dir_fd = os.open(dir_path, _DIR_FLAGS)
+    except OSError:
+        return None
+    try:
+        try:
+            fd = os.open(
+                name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC,
+                dir_fd=dir_fd,
+            )
+        except OSError:  # missing, a symlink (ELOOP), unreadable
+            return None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+                return None
+            data = os.read(fd, limit + 1)
+            return (data, info) if len(data) <= limit else None
+        finally:
+            os.close(fd)
+    finally:
+        os.close(dir_fd)
+
+
+def read_agent(dir_path: str, name: str) -> tuple[bytes, os.stat_result] | None:
+    """A file the agent wrote: a small regular file, or nothing."""
+    found = _open_regular(dir_path, name, _AGENT_FILE_LIMIT)
+    if found is None or found[1].st_nlink != 1:
+        return None
+    return found
+
+
+def read_agent_json(dir_path: str, name: str) -> dict | None:
+    found = read_agent(dir_path, name)
+    if found is None:
+        return None
+    try:
+        data = json.loads(found[0].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def read_trusted(name: str, limit: int = 8192) -> bytes | None:
+    """A file root pinned in /etc/hadash-agent: root's, and nobody else's to change."""
+    try:
+        os.close(own_dir(TRUST))
+    except Refused as exc:
+        say(f"not trusted: {exc}")
+        return None
+    found = _open_regular(TRUST, name, limit)
+    if found is None:
+        return None
+    data, info = found
+    if info.st_uid != OWNER or info.st_mode & 0o022:
+        say(f"not trusted: {name} can be changed by somebody other than root")
+        return None
+    return data
+
+
+def _now() -> datetime.datetime:
+    fixed = _env("NOW", "")
+    return datetime.datetime.fromisoformat(fixed) if fixed else datetime.datetime.now()
+
+
+def _utc_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def _cmd(name: str, default: str) -> list[str]:
+    return shlex.split(_env(name, default))
+
+
+def _version_key(version: str | None) -> tuple[int, ...]:
+    return tuple(int(p) for p in re.findall(r"\d+", version or ""))
+
+
+# --- update ------------------------------------------------------------------------------------
+
+
+def parse_request(raw: tuple[bytes, os.stat_result] | None) -> dict | None:
+    """The request id the server minted, the channel ("stable" or "test") and
+    the address the agent reaches its server on (a hint, proven before use),
+    or None. Its version is not used: the signed bundle says what it is."""
+    if raw is None:
+        return None
+    try:
+        data = json.loads(raw[0].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    request = data.get("request")
+    if not (isinstance(request, str) and _REQUEST_ID.match(request)):
+        return None
+    channel = "test" if data.get("channel") == "test" else "stable"
+    version = data.get("version")
+    if channel == "test" and not (isinstance(version, str) and is_test(version)):
+        return None  # a test build is fetched by its version: no version, no request
+    return {"request": request, "channel": channel, "hint": _hint(data.get("server")),
+            "version": version if channel == "test" else None}
+
+
+def _hint(value: object) -> str | None:
+    """The agent's address for its server: a URL, and when it names an IPv4
+    address, one a server could be on (never loopback or link-local: root's
+    fetches are not the agent's to point at the box itself)."""
+    if not (isinstance(value, str) and _SERVER.match(value)):
+        return None
+    host = urlsplit(value).hostname or ""
+    if re.fullmatch(r"[0-9.]+", host) and not _lan_ipv4(host):
+        return None
+    return value.rstrip("/")
+
+
+def _running() -> str:
+    """The version the live venv runs: its VERSION file, else the package's own
+    `__version__`. "unknown" (which refuses every update) when neither says."""
+    venv = os.path.join(PREFIX, "venv")
+    try:
+        with open(os.path.join(venv, "VERSION")) as handle:
+            text = handle.read(64).strip()
+        if _VERSION.match(text):
+            return text
+    except OSError:
+        pass
+    for found in sorted(glob.glob(os.path.join(venv, "lib", "python3*", "site-packages", "hadash_agent"))):
+        version = _bundle_version(os.path.dirname(found))
+        if version:
+            return version
+    return "unknown"
+
+
+def _trust() -> dict | None:
+    """What root pinned: the key, the address that last proved it, the
+    server's mDNS name and its earlier addresses. update.json from before
+    (`{"server": ...}` only, every screen up to 0.4.1) reads as version 1 and
+    is rewritten the first time the server proves itself."""
+    raw, key = read_trusted("update.json"), read_trusted("update-key.pem")
+    if raw is None or key is None:
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    server = data.get("server") if isinstance(data, dict) else None
+    if not isinstance(server, str) or not _SERVER.match(server):
+        return None
+    if _ed25519_pem(key.decode("ascii", "replace")) is None:
+        return None
+    name = data.get("name")
+    addresses = data.get("addresses")
+    return {
+        "server": server.rstrip("/"),
+        "key": key,
+        "name": name if isinstance(name, str) and _HOSTNAME.match(name) else None,
+        "addresses": [a.rstrip("/") for a in addresses if isinstance(a, str) and _SERVER.match(a)][
+            :MAX_ADDRESSES] if isinstance(addresses, list) else [],
+        "pinned_v2": data.get("version") == 2,
+    }
+
+
+def _fetch(url: str, dest: str, *, limit: int | None = None, quick: bool = False) -> bool:
+    """Download `url` to `dest`, at most MAX_DOWNLOAD bytes (or `limit`).
+
+    curl writes to a pipe and the bytes are counted here as they arrive: curl
+    before 8.4 ignores --max-filesize on a chunked reply with no length, which
+    left a broken or hostile server free to fill the disk as root.
+    """
+    override = _env("FETCH", "")
+    if override:
+        argv = shlex.split(override) + [url]
+    else:
+        # -k: the signature is the trust, not the certificate, so a server with
+        # a self-signed certificate still updates its screens; what arrives is
+        # checked either way. Bounded: a few minutes and 64 MB at most.
+        # quick: a proof of identity, a few hundred bytes from an address
+        # that may not answer at all; a dead address must not cost minutes.
+        timing = (["--connect-timeout", "5", "--max-time", "10"] if quick else
+                  ["--connect-timeout", "20", "--retry", "2", "--retry-max-time", "120",
+                   "--max-time", "240"])
+        argv = ["curl", "-fsS", "-4", "-k", *timing, "--max-filesize", str(MAX_DOWNLOAD),
+                "-o", "-", url]
+    if limit is None:
+        limit = int(_env("MAX_DOWNLOAD", str(MAX_DOWNLOAD)))
+    got = 0
+    with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as proc:
+        assert proc.stdout is not None
+        try:
+            with open(dest, "xb") as out:
+                while chunk := proc.stdout.read(65536):
+                    got += len(chunk)
+                    if got > limit:
+                        say(f"the download passed {limit} bytes; stopped")
+                        proc.kill()
+                        break
+                    out.write(chunk)
+        finally:
+            proc.stdout.close()
+        code = proc.wait()
+    if got > limit or code != 0:
+        with contextlib.suppress(OSError):
+            os.unlink(dest)
+        return False
+    return True
+
+
+def _signed(bundle: str, signature: str, key_pem: bytes, work: str) -> bool:
+    try:
+        if os.path.getsize(signature) != 64 or os.path.getsize(bundle) > int(
+            _env("MAX_DOWNLOAD", str(MAX_DOWNLOAD))
+        ):
+            return False
+    except OSError:
+        return False
+    key = os.path.join(work, "key.pem")
+    with open(key, "wb") as handle:  # the checked copy, not a path anyone else can swap
+        handle.write(key_pem)
+    done = subprocess.run(
+        ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin",
+         "-in", bundle, "-sigfile", signature],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
+    )
+    return done.returncode == 0 and "Signature Verified Successfully" in done.stdout
+
+
+# --- where the server is -----------------------------------------------------------------------
+#
+# The pinned key is the server's identity; its address is only where it was
+# last seen. Every download starts by asking that address to prove it holds the
+# key (a fresh nonce, signed), and a server that moved is followed only to an
+# address that proves it too.
+
+#: What the server signs: never a tarball (those start with gzip's magic), so a
+#: proof can never stand in for a bundle's signature, or the other way round.
+_IDENTITY = b"homeframe-identity-v1\0"
+_HOSTNAME = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\.[A-Za-z0-9-]{1,63})*\.local$")
+_IPV4 = re.compile(r"^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$")
+#: The earlier addresses kept beside the pinned one.
+MAX_ADDRESSES = 4
+#: `locate` runs at most this often, whatever the agent asks.
+LOCATE_EVERY_S = int(_env("LOCATE_EVERY_S", "120"))
+_BROWSE_SERVICES = ("_homeframe._tcp", "_hadash._tcp")
+
+
+def key_sha256(key_pem: bytes) -> str:
+    """The pinned key's fingerprint: SHA-256 of the raw 32-byte public key."""
+    import base64
+    import hashlib
+
+    body = key_pem.decode("ascii").strip().split("\n")[1]
+    return hashlib.sha256(base64.b64decode(body)[-32:]).hexdigest()
+
+
+def _lan_ipv4(address: str) -> bool:
+    """An IPv4 address a server could be on: not loopback, link-local or 0/8."""
+    if not _IPV4.match(address):
+        return False
+    first, second = (int(p) for p in address.split(".")[:2])
+    return first not in (0, 127) and (first, second) != (169, 254) and first < 224
+
+
+def host_header(url: str) -> str:
+    """The Host header curl sends for `url`: its host and port, without the
+    scheme's default port (curl leaves :80 and :443 out)."""
+    parts = urlsplit(url)
+    netloc = parts.netloc
+    default = {"http": ":80", "https": ":443"}.get(parts.scheme)
+    return netloc[: -len(default)] if default and netloc.endswith(default) else netloc
+
+
+def prove(url: str, key_pem: bytes, work: str) -> bool:
+    """Whether whoever answers at `url` can get root's own nonce and the
+    address root dialled signed with the pinned key. That is the real server,
+    or a relay to it (which forwards the Host as it came): a relay is a proxy
+    for downloads that are signed anyway, and one that withholds them is
+    passed over (`search`)."""
+    nonce = os.urandom(16).hex()
+    host = host_header(url)
+    answer = os.path.join(work, f"proof-{nonce}")
+    if not _fetch(f"{url}/agent/identity-proof?nonce={nonce}", answer, limit=4096, quick=True):
+        return False
+    try:
+        with open(answer, encoding="utf-8") as handle:
+            data = json.loads(handle.read(4097))
+        signature = bytes.fromhex(data["signature"]) if isinstance(data, dict) else b""
+    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError):
+        return False
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(answer)
+    if len(signature) != 64:
+        return False
+    message, sigfile = os.path.join(work, f"msg-{nonce}"), os.path.join(work, f"sig-{nonce}")
+    with open(message, "wb") as handle:
+        handle.write(_IDENTITY + nonce.encode() + b"\0" + host.encode())
+    with open(sigfile, "wb") as handle:
+        handle.write(signature)
+    try:
+        return _signed(message, sigfile, key_pem, work)
+    finally:
+        for path in (message, sigfile):
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+
+
+def _run_lines(name: str, default: str, args: list[str], timeout: int) -> list[str]:
+    """A fixed command's output lines; nothing when it is missing or stuck
+    (no avahi on this screen is a fact, not a failure)."""
+    try:
+        done = subprocess.run(_cmd(name, default) + args, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return []
+    return done.stdout.splitlines()
+
+
+def browse() -> list[tuple[str, str | None]]:
+    """(address, mDNS host name) of every Homeframe server announced over
+    IPv4, the current name's records first."""
+    found: list[tuple[str, str | None]] = []
+    for service in _BROWSE_SERVICES:
+        for line in _run_lines("BROWSE", "avahi-browse --parsable --resolve --terminate",
+                               [service], 20):
+            parts = line.split(";")
+            if len(parts) < 9 or parts[0] != "=" or parts[2] != "IPv4":
+                continue
+            host, address, port = parts[6], parts[7], parts[8]
+            if not (_lan_ipv4(address) and port.isdigit() and 0 < int(port) < 65536):
+                continue
+            url = f"http://{address}:{int(port)}"
+            if url not in (u for u, _ in found):
+                found.append((url, host if _HOSTNAME.match(host) else None))
+    return found
+
+
+def resolve(name: str) -> list[str]:
+    """The IPv4 addresses mDNS has for `name` now."""
+    found = []
+    for line in _run_lines("RESOLVE", "avahi-resolve-host-name -4", [name], 10):
+        parts = line.split()
+        if len(parts) == 2 and parts[0].lower() == name.lower() and _lan_ipv4(parts[1]):
+            found.append(parts[1])
+    return found
+
+
+def _with_host(url: str, host: str) -> str:
+    """`url` with its host swapped (scheme, port and path kept)."""
+    parts = urlsplit(url)
+    port = f":{parts.port}" if parts.port else ""
+    return f"{parts.scheme}://{host}{port}{parts.path}".rstrip("/")
+
+
+#: At most this many other addresses are asked to prove the key per search.
+MAX_CANDIDATES = 8
+
+
+def _candidates(trust: dict, hint: str | None, skip: set[str] | None = None):
+    """Where else the server may be, best first, each address once. Lazy: the
+    browse runs only when nothing before it proved."""
+    seen = {trust["server"], *(skip or ())}
+
+    def fresh(url: str) -> bool:
+        if url in seen:
+            return False
+        seen.add(url)
+        return True
+
+    if hint and fresh(hint):
+        yield hint, None
+    if trust["name"]:
+        for address in resolve(trust["name"]):
+            url = _with_host(trust["server"], address)
+            if fresh(url):
+                yield url, trust["name"]
+    for url, name in browse():
+        if fresh(url):
+            yield url, name
+    for url in trust["addresses"]:
+        if fresh(url):
+            yield url, None
+
+
+def _name_for(server: str) -> str | None:
+    """The mDNS name of the server at `server`: its own host when that is a
+    .local name, else the name a browse gives for that address."""
+    host = urlsplit(server).hostname or ""
+    if _HOSTNAME.match(host):
+        return host
+    for url, name in browse():
+        if url == server and name:
+            return name
+    return None
+
+
+def _pin_address(trust: dict, server: str, name: str | None) -> None:
+    """update.json, version 2: the address that just proved the key first,
+    then the ones before it, the name, and the key's fingerprint. The key
+    itself is never touched here."""
+    addresses = [server] + [a for a in [trust["server"], *trust["addresses"]] if a != server]
+    body = {
+        "version": 2,
+        "server": server,
+        "name": name or trust["name"],
+        "addresses": list(dict.fromkeys(addresses))[:MAX_ADDRESSES],
+        "key_sha256": key_sha256(trust["key"]),
+    }
+    fd = own_dir(TRUST)
+    try:
+        write_own(fd, "update.json", json.dumps(body).encode())
+    finally:
+        os.close(fd)
+    trust.update(server=server, name=body["name"], addresses=body["addresses"], pinned_v2=True)
+
+
+def reach(trust: dict, hint: str | None, work: str) -> tuple[str, bool]:
+    """(where to download from, whether that address proved the pinned key).
+
+    The pinned address when it proves the key. Otherwise the first other
+    address that does, which is pinned from then on. When none does (no mDNS
+    on this network, a server from before the proof, a proxy that rewrites
+    the Host header) the pinned address is used as before: what it sends is
+    still checked against the pinned key.
+    """
+    server = trust["server"]
+    if prove(server, trust["key"], work):
+        if not trust["pinned_v2"]:
+            # A screen pinned before 0.4.2: the same address, now with its
+            # name and the key's fingerprint, so a move can be followed.
+            _pin_address(trust, server, _name_for(server))
+            say(f"{server} proved the pinned key; pinned by name ({trust['name'] or 'no mDNS name'})")
+        return server, True
+    for count, (url, name) in enumerate(_candidates(trust, hint)):
+        if count >= MAX_CANDIDATES:
+            break
+        if prove(url, trust["key"], work):
+            _pin_address(trust, url, name)
+            say(f"the server moved: {server} -> {url} (it proved the pinned key)")
+            return url, True
+    say(f"no address proved the pinned key; trying {server} as pinned")
+    return server, False
+
+
+def search(trust: dict, hint: str | None, work: str, skip: set[str]) -> str | None:
+    """Another address that proves the pinned key (pinned from then on), not
+    one of `skip`: for an address that proved but would not serve the
+    download. A relay passes the proof (it forwards the challenge to the
+    real server, Host and all) and can then withhold every update; looking
+    again here is what keeps it from holding the screen."""
+    for count, (url, name) in enumerate(_candidates(trust, hint, skip)):
+        if count >= MAX_CANDIDATES:
+            break
+        if prove(url, trust["key"], work):
+            _pin_address(trust, url, name)
+            say(f"{', '.join(sorted(skip))} would not serve the update; now {url} (it proved the pinned key)")
+            return url
+    return None
+
+
+def locate() -> int:
+    """The agent reached its server (at start, or after it found it again):
+    make sure the pinned address is that server, and follow it if it moved,
+    before an update needs it."""
+    raw = read_agent_json(RUN, "locate-request")
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(RUN, "locate-request"))
+    if raw is None:
+        return 0
+    state = own_dir(STATE, create=True)
+    try:
+        try:
+            fcntl.flock(state, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say("locate: an update is running, and it finds the server itself")
+            return 0
+        age = _stamp_age(state, "located")
+        if age is not None and 0 <= age < LOCATE_EVERY_S:
+            say("locate: asked again too soon; skipped")
+            return 0
+        write_own(state, "located", _utc_iso().encode())
+        trust = _trust()
+        if trust is None:
+            return 0  # no key pinned: no updates, nothing to follow
+        work = tempfile.mkdtemp(prefix="hadash-locate-")
+        try:
+            reach(trust, _hint(raw.get("server")), work)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        return 0
+    finally:
+        os.close(state)
+
+
+# --- test builds -------------------------------------------------------------------------------
+
+#: The stamp a test build carries inside the signed bundle.
+TEST_STAMP = "TEST_BUILD.json"
+_TEST_VERSION = re.compile(r"^[0-9A-Za-z.-]{1,18}\+test\.\d{1,12}$")
+#: A stamp may say at most this long; the admin's button gives an hour.
+TEST_LIFE_MAX_S = 24 * 3600
+#: A screen's clock may run this far behind the server that stamped it.
+TEST_CLOCK_SLACK_S = 600
+
+
+def is_test(version: str | None) -> bool:
+    return bool(version and _TEST_VERSION.match(version))
+
+
+def _base(version: str) -> str:
+    return version.split("+", 1)[0]
+
+
+def _test_stamp(source: str) -> dict | None:
+    found = _open_regular(os.path.join(source, "hadash_agent"), TEST_STAMP, 4096)
+    if found is None:
+        return None
+    try:
+        data = json.loads(found[0].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return data
+
+
+def _test_refusal(stamp: dict | None, version: str, now: float) -> str | None:
+    """Why a test build may not be installed now, or None."""
+    if stamp is None or not is_test(version):
+        return "it is not a test build"
+    built, expires = stamp.get("built"), stamp.get("expires")
+    if not (type(built) is int and type(expires) is int and stamp.get("test") is True) or not (
+        0 < expires - built <= TEST_LIFE_MAX_S
+    ):
+        return "its test stamp does not parse"
+    if now > expires:
+        return "the test build has expired: send a new one"
+    if now < built - TEST_CLOCK_SLACK_S:
+        return "this screen's clock is behind the server's: the test build looks not yet made"
+    return None
+
+
+def _bundle_version(source: str) -> str | None:
+    try:
+        with open(os.path.join(source, "hadash_agent", "__init__.py")) as handle:
+            text = handle.read(65536)
+    except OSError:
+        return None
+    match = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    return match.group(1) if match and _VERSION.match(match.group(1)) else None
+
+
+def _install_venv(venv: str, source: str) -> bool:
+    """A new venv with the signed source copied in. No pip: the agent has no
+    dependencies, and pip would fetch build tools from PyPI and run them as
+    root, outside the signature (and fail on a Pi with no internet)."""
+    override = _env("INSTALL", "")
+    if override:
+        return subprocess.run(shlex.split(override) + [venv, source], check=False).returncode == 0
+    if subprocess.run(["python3", "-m", "venv", "--without-pip", venv], check=False).returncode:
+        return False
+    found = subprocess.run(
+        [os.path.join(venv, "bin", "python"), "-I", "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+        capture_output=True, text=True, check=False,
+    )
+    site = found.stdout.strip()
+    if found.returncode or not site.startswith(venv + os.sep):
+        return False
+    shutil.copytree(os.path.join(source, "hadash_agent"), os.path.join(site, "hadash_agent"),
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    return True
+
+
+def _flip(target: str) -> None:
+    """Point /opt/hadash-agent/venv at `target` in one rename."""
+    link = os.path.join(PREFIX, "venv")
+    tmp = link + ".new"
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    os.symlink(target, tmp)
+    os.replace(tmp, link)
+
+
+def _finish_migration() -> None:
+    """The venv was moved to slot a but the link that replaces it was not made."""
+    venv = os.path.join(PREFIX, "venv")
+    if not os.path.lexists(venv) and os.path.islink(venv + ".new"):
+        os.replace(venv + ".new", venv)
+
+
+def _slots() -> tuple[str, str]:
+    """(the running venv, the slot to install into). A venv from before A/B
+    becomes slot a: the link is made first, then two renames; a migration cut
+    short between them is finished here, never undone."""
+    slots = os.path.join(PREFIX, "slots")
+    os.makedirs(slots, 0o755, exist_ok=True)
+    venv = os.path.join(PREFIX, "venv")
+    tmp = venv + ".new"
+    slot_a = os.path.join(slots, "a", "venv")
+    _finish_migration()
+    if os.path.isdir(venv) and not os.path.islink(venv):
+        os.makedirs(os.path.dirname(slot_a), 0o755, exist_ok=True)
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        os.symlink(slot_a, tmp)
+        os.rename(venv, slot_a)
+        os.replace(tmp, venv)
+    current = os.path.realpath(venv)
+    other = "b" if current == os.path.realpath(slot_a) else "a"
+    slot = os.path.join(slots, other)
+    if not os.path.isdir(current) or os.path.realpath(os.path.join(slot, "venv")) == current:
+        raise Refused(f"cannot tell which slot runs now ({current})")
+    return current, slot
+
+
+def _kiosk_swap(source_dir: str) -> None:
+    src = os.path.join(source_dir, "hadash-browser")
+    if not (os.path.isdir(KIOSK_DIR) and os.path.isfile(src)):
+        return
+    with open(src, "rb") as handle:
+        data = handle.read()
+    fd = own_dir(KIOSK_DIR)
+    try:
+        write_own(fd, "hadash-browser", data, 0o755)
+    finally:
+        os.close(fd)
+
+
+def _healthy_since(version: str, since: float) -> bool:
+    found = read_agent(RUN, "healthy")
+    if found is None:
+        return False
+    data, info = found
+    # Written by the new agent after the switch: a beacon left from before
+    # (an earlier attempt) is not this version starting.
+    return info.st_mtime >= since - 1 and data.decode("utf-8", "replace").strip() == version
+
+
+def _self_update(source: str) -> None:
+    """The helper and its units, from the bundle that just proved healthy."""
+    targets = {"lib": own_dir(LIB, create=True), "units": own_dir(UNITS)}
+    reload = False
+    enable: list[str] = []
+    try:
+        for rel, where, name, mode in _SELF_FILES:
+            path = os.path.join(source, rel)
+            if not os.path.isfile(path):
+                continue
+            with open(path, "rb") as handle:
+                data = handle.read()
+            existing = _open_regular(LIB if where == "lib" else UNITS, name, 1 << 20)
+            if existing is not None and existing[0] == data:
+                continue
+            write_own(targets[where], name, data, mode)
+            reload = reload or where == "units"
+            if existing is None and name in _ENABLE_WHEN_NEW:
+                enable.append(name)
+    finally:
+        for fd in targets.values():
+            os.close(fd)
+    systemctl = _cmd("SYSTEMCTL", "systemctl")
+    if reload:
+        subprocess.run(systemctl + ["daemon-reload"], check=False)
+    for name in enable:
+        # A Pi updated over the air gets the boot-time recovery too.
+        subprocess.run(systemctl + ["enable", *(["--now"] if name in _START_WHEN_NEW else []), name],
+                       check=False)
+
+
+def _add_missing_units() -> None:
+    """Units this helper knows that the screen lacks, from the running
+    version's own bundle. A screen updated by an older helper got this helper
+    but not its new units (the older one did not know their names): at the
+    next boot they arrive. Only files that are not there at all are written;
+    nothing is replaced, so a rolled-back slot never takes a unit backwards."""
+    venv = os.path.realpath(os.path.join(PREFIX, "venv"))
+    source = os.path.join(os.path.dirname(venv), "bundle")
+    if not os.path.isdir(source):
+        return
+    units = own_dir(UNITS)
+    added: list[str] = []
+    try:
+        for rel, where, name, mode in _SELF_FILES:
+            if name not in _ADD_WHEN_MISSING:
+                continue
+            path = os.path.join(source, rel)
+            if not os.path.isfile(path) or os.path.lexists(os.path.join(UNITS, name)):
+                continue
+            with open(path, "rb") as handle:
+                write_own(units, name, handle.read(), mode)
+            added.append(name)
+    finally:
+        os.close(units)
+    if not added:
+        return
+    systemctl = _cmd("SYSTEMCTL", "systemctl")
+    subprocess.run(systemctl + ["daemon-reload"], check=False)
+    for name in added:
+        if name in _ENABLE_WHEN_NEW:
+            subprocess.run(systemctl + ["enable", *(["--now"] if name in _START_WHEN_NEW else []), name],
+                           check=False)
+    say(f"added {', '.join(added)}")
+
+
+def _result(state: int, request: str, ok: bool, reason: str | None, version: str | None,
+            kept: str | None = None) -> int:
+    body = {"request": request, "version": version, "ok": ok, "kept": kept,
+            "reason": reason, "at": _utc_iso()}
+    write_own(state, "update-result.json", json.dumps(body).encode())
+    say(f"{version or '?'} ok={ok}" + (f" ({reason})" if reason else ""))
+    return 0
+
+
+def _answered(request: str) -> bool:
+    found = _open_regular(STATE, "update-result.json", 8192)
+    if found is None:
+        return False
+    try:
+        return json.loads(found[0].decode("utf-8")).get("request") == request
+    except (UnicodeDecodeError, ValueError, AttributeError):
+        return False
+
+
+def _locked(path: str) -> int:
+    """Root's state directory, held: one update or recovery at a time (the
+    boot's recovery and an update request can both start)."""
+    state = own_dir(path, create=True)
+    fcntl.flock(state, fcntl.LOCK_EX)
+    return state
+
+
+def update() -> int:
+    state = _locked(STATE)
+    try:
+        # An update a crash or a timeout cut short is finished first.
+        _recover(state)
+        raw = read_agent(RUN, "update-request")
+        try:
+            os.unlink(os.path.join(RUN, "update-request"))  # a link or file goes; a target never
+        except OSError:
+            pass
+        asked = parse_request(raw)
+        if asked is None:
+            say("an update request without the server's request id; ignored")
+            return 0
+        request = asked["request"]
+        if _answered(request):
+            # The agent asks again after a restart: one request, one attempt.
+            say("that request was answered already; ignored")
+            return 0
+        try:
+            return _update(state, request, asked["channel"], asked["hint"], asked["version"])
+        except (Refused, OSError) as exc:
+            # Never a request without an answer: the server would wait out its
+            # timeout and say something less true.
+            say(f"failed: {exc}")
+            return _result(state, request, False, "it could not be installed on this screen",
+                           None, _running())
+    finally:
+        os.close(state)
+
+
+def _update(state: int, request: str, channel: str = "stable", hint: str | None = None,
+            wanted: str | None = None) -> int:
+    _finish_migration()
+    running = _running()
+
+    def result(ok: bool, reason: str | None, version: str | None, kept: str | None = None) -> int:
+        return _result(state, request, ok, reason, version, kept)
+
+    trust = _trust()
+    if trust is None:
+        return result(False, "this screen has no update key: reinstall it from the admin "
+                      "to turn on updates", None, running)
+    if running == "unknown":
+        return result(False, "this screen cannot tell which version it runs: reinstall it from the admin",
+                      None, running)
+    key = trust["key"]
+    test = channel == "test"
+    work = tempfile.mkdtemp(prefix="hadash-update-")
+    try:
+        server, proven = reach(trust, hint, work)
+        bundle, signature = os.path.join(work, "agent.tar.gz"), os.path.join(work, "agent.sig")
+        tried: set[str] = set()
+        while True:
+            # A test build by its own version: the one the admin sent this screen.
+            base = f"{server}/agent/test/{wanted}" if test else f"{server}/agent"
+            for path in (bundle, signature):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(path)
+            fetched = (_fetch(f"{base}/bundle.tar.gz", bundle)
+                       and _fetch(f"{base}/bundle.tar.gz.sig", signature))
+            signed = fetched and _signed(bundle, signature, key, work)
+            if signed or not proven:
+                break
+            # It proved the key and still did not serve a signed update: look
+            # once more elsewhere before saying so.
+            tried.add(server)
+            found = search(trust, hint, work, tried)
+            if found is None:
+                break
+            server = found
+        if not fetched:
+            if not proven:
+                return result(False, "could not download it: your Homeframe server was not at its "
+                              "last address, and was not found on the network", None, running)
+            return result(False, "could not download it", None, running)
+        if not signed:
+            return result(False, "the download was not signed by your Homeframe server", None, running)
+        unpacked = os.path.join(work, "x")
+        os.mkdir(unpacked, 0o700)
+        if subprocess.run(["tar", "-xzf", bundle, "-C", unpacked, "--no-same-owner"], check=False).returncode:
+            return result(False, "it did not unpack", None, running)
+        source = os.path.join(unpacked, "agent")
+        version = _bundle_version(source)
+        if version is None:
+            return result(False, "it does not say which version it is", None, running)
+        stamp = _test_stamp(source)
+        if test:
+            refusal = _test_refusal(stamp, version, time.time())
+            if refusal is None and version != wanted:
+                refusal = "the server sent another test build than the one asked for"
+            if refusal:
+                return result(False, refusal, version, running)
+            if _version_key(_base(version)) < _version_key(_base(running)):
+                return result(False, "it is older than the version this screen runs", version, running)
+            if version == running:
+                return result(False, "the server sent the build this screen already runs", version, running)
+            return _install(state, request, source, version, running)
+        if stamp is not None or is_test(version):
+            # A replayed test build, sent where a release goes.
+            return result(False, "a test build came as a normal update", version, running)
+        if is_test(running):
+            # The next normal update replaces a test build, even at its version.
+            if _version_key(version) < _version_key(_base(running)):
+                return result(False, "it is older than the version this screen runs", version, running)
+            return _install(state, request, source, version, running)
+        if _version_key(version) < _version_key(running):
+            return result(False, "it is older than the version this screen runs", version, running)
+        if _version_key(version) == _version_key(running):
+            # Never "done": the server asks only when the versions differ, so
+            # this is a stale server or a replayed bundle.
+            return result(False, "the server sent the version this screen already runs", version, running)
+        return _install(state, request, source, version, running)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _install(state: int, request: str, source: str, version: str, running: str) -> int:
+    current, slot = _slots()
+    shutil.rmtree(slot, ignore_errors=True)
+    os.makedirs(slot, 0o755)
+    venv = os.path.join(slot, "venv")
+    if not _install_venv(venv, source):
+        shutil.rmtree(slot, ignore_errors=True)
+        return _result(state, request, False, "it did not install", version, running)
+    with open(os.path.join(venv, "VERSION"), "w") as handle:
+        handle.write(version + "\n")
+    # What the helper updates itself from once this version is healthy, kept
+    # with the slot so a recovery after a crash has it too.
+    shutil.copytree(source, os.path.join(slot, "bundle"), ignore=shutil.ignore_patterns("hadash_agent"))
+    # Before anything that changes the running screen: if this process dies
+    # from here on (power, the unit's timeout), the next start (hadash-update-
+    # recover at boot, or the next update) finishes the wait or switches back.
+    backup = os.path.join(PREFIX, "slots", "kiosk-before")
+    shutil.rmtree(backup, ignore_errors=True)
+    os.makedirs(backup, 0o755)
+    old_launcher = os.path.join(KIOSK_DIR, "hadash-browser")
+    had_launcher = os.path.isfile(old_launcher)
+    if had_launcher:
+        shutil.copy2(old_launcher, backup)
+    new_launcher = os.path.join(source, "kiosk", "hadash-browser")
+    changed = os.path.isdir(KIOSK_DIR) and os.path.isfile(new_launcher) and (
+        not had_launcher or not _same_file(old_launcher, new_launcher)
+    )
+    pending = {"request": request, "version": version, "running": running,
+               "slot": slot, "previous": current, "switched": time.time(), "boot": _boot_id(),
+               "launcher": had_launcher, "launcher_changed": changed}
+    write_own(state, "pending.json", json.dumps(pending).encode(), 0o600)
+    # The kiosk launcher rides the bundle; the old one is kept for a rollback.
+    _kiosk_swap(os.path.join(source, "kiosk"))
+    _flip(venv)
+    subprocess.run(_cmd("RESTART", "systemctl restart hadash-agent"), check=False)
+    if _env("DIE_AFTER_FLIP", ""):
+        os._exit(0)  # the tests' power cut
+    return _settle(state, pending)
+
+
+def _same_file(a: str, b: str) -> bool:
+    try:
+        with open(a, "rb") as one, open(b, "rb") as two:
+            return one.read() == two.read()
+    except OSError:
+        return False
+
+
+def _boot_id() -> str:
+    try:
+        with open(_env("BOOT_ID", "/proc/sys/kernel/random/boot_id")) as handle:
+            return handle.read(64).strip()
+    except OSError:
+        return ""
+
+
+def _settle(state: int, pending: dict) -> int:
+    """Wait for the new version's health beacon; keep it, or switch back."""
+    version, request = pending["version"], pending["request"]
+    # After a restart /run is new, so any beacon there is this boot's; and a Pi
+    # has no clock battery, so its time may read earlier than the switch did.
+    since = pending["switched"] if pending.get("boot") == _boot_id() else 0.0
+    for attempt in range(WAIT_S):
+        if _healthy_since(version, since):
+            _result(state, request, True, None, version)
+            if pending.get("launcher_changed") is True and pending.get("boot") == _boot_id():
+                # The browser running now was started by the old launcher: the
+                # new one first runs at the next start, and is checked then.
+                write_own(state, "launcher-check.json",
+                          json.dumps({"version": version, "boot": _boot_id()}).encode())
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink("pending.json", dir_fd=state)
+            try:
+                _self_update(os.path.join(pending["slot"], "bundle"))
+            except (OSError, Refused) as exc:
+                say(f"the helper itself was not updated: {exc}")
+            return 0
+        if attempt + 1 < WAIT_S:
+            time.sleep(1)
+    # It did not come back: the old slot, the old launcher, the old agent. The
+    # result first, so the old agent's first report already carries it; the
+    # record goes whatever happens next, so a failed rollback never loops.
+    _result(state, request, False, "the new version did not start", version, pending["running"])
+    try:
+        if os.path.isdir(pending["previous"]):
+            _flip(pending["previous"])
+        _restore_launcher(pending)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink("pending.json", dir_fd=state)
+        subprocess.run(_cmd("RESTART", "systemctl restart hadash-agent"), check=False)
+    return 0
+
+
+def _restore_launcher(pending: dict) -> None:
+    if not os.path.isdir(KIOSK_DIR):
+        return
+    if pending.get("launcher") is False:
+        # There was none before: the new one goes too.
+        with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+            fd = own_dir(KIOSK_DIR)
+            try:
+                os.unlink("hadash-browser", dir_fd=fd)
+            finally:
+                os.close(fd)
+        return
+    _kiosk_swap(os.path.join(PREFIX, "slots", "kiosk-before"))
+
+
+def _recover(state: int) -> None:
+    found = _open_regular(STATE, "pending.json", 8192)
+    if found is None:
+        return
+    try:
+        pending = json.loads(found[0].decode("utf-8"))
+        ok = (isinstance(pending, dict)
+              and isinstance(pending.get("request"), str) and _REQUEST_ID.match(pending["request"])
+              and all(isinstance(pending.get(k), str) for k in ("version", "running", "slot", "previous"))
+              and isinstance(pending.get("switched"), (int, float))
+              and os.path.realpath(pending["slot"]).startswith(os.path.realpath(PREFIX) + os.sep)
+              and os.path.realpath(pending["previous"]).startswith(os.path.realpath(PREFIX) + os.sep))
+    except (UnicodeDecodeError, ValueError):
+        ok = False
+    if not ok:
+        say("a pending update record that does not parse; left for a person")
+        return
+    say(f"finishing the update to {pending['version']} that was cut short")
+    _settle(state, pending)
+
+
+def _check_launcher(state: int) -> None:
+    """At the first start after an update that changed the kiosk launcher: the
+    screen must paint (the agent's healthy beacon needs a live, painting
+    browser), else the old launcher goes back and the Pi restarts once."""
+    found = _open_regular(STATE, "launcher-check.json", 4096)
+    if found is None:
+        return
+    try:
+        check = json.loads(found[0].decode("utf-8"))
+        ok = isinstance(check, dict) and all(isinstance(check.get(k), str) for k in ("version", "boot"))
+    except (UnicodeDecodeError, ValueError):
+        ok = False
+    if ok and check["boot"] == _boot_id():
+        return  # not restarted since the update: the new launcher hasn't run yet
+    # Gone before anything else, so a launcher put back never loops the Pi.
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink("launcher-check.json", dir_fd=state)
+    if not ok:
+        return
+    for attempt in range(WAIT_S):
+        if _healthy_since(check["version"], 0.0):
+            say("the new kiosk launcher shows the screen; kept")
+            return
+        if attempt + 1 < WAIT_S:
+            time.sleep(1)
+    backup = os.path.join(PREFIX, "slots", "kiosk-before")
+    if not os.path.isfile(os.path.join(backup, "hadash-browser")):
+        say("the new kiosk launcher never showed the screen, and there is no old one to put back")
+        return
+    say("the new kiosk launcher never showed the screen; putting the old one back and restarting")
+    _kiosk_swap(backup)
+    subprocess.run(_cmd("REBOOT", "systemctl reboot"), check=False)
+
+
+def recover() -> int:
+    state = _locked(STATE)
+    try:
+        _recover(state)
+        _check_launcher(state)
+        try:
+            _add_missing_units()
+        except (OSError, Refused) as exc:
+            say(f"new units not added: {exc}")
+        return 0
+    finally:
+        os.close(state)
+
+
+# --- OS updates --------------------------------------------------------------------------------
+
+
+def _policy() -> tuple[bool, str]:
+    """The admin's schedule as the agent passed it on: exactly a boolean and an
+    HH:MM, or off."""
+    data = read_agent_json(AGENT_STATE, "os-policy.json")
+    if data is None:
+        return False, "03:30"
+    enabled, at = data.get("enabled"), data.get("at")
+    if enabled is not True or not isinstance(at, str) or not _HHMM.match(at):
+        return False, "03:30"
+    return True, at
+
+
+def _stamp_age(state: int, name: str) -> float | None:
+    try:
+        info = os.stat(name, dir_fd=state, follow_symlinks=False)
+    except OSError:
+        return None
+    return time.time() - info.st_mtime if stat.S_ISREG(info.st_mode) else None
+
+
+#: Packages whose upgrade means a restart. Raspberry Pi OS has no
+#: update-notifier, so /var/run/reboot-required may never appear for them.
+_NEEDS_RESTART = re.compile(r"^Inst (linux-image-|raspberrypi-kernel|raspi-firmware|linux-firmware-raspi)")
+
+
+def _waiting() -> tuple[int, bool]:
+    """(packages waiting, whether one of them needs a restart)."""
+    command = _env("APT_COUNT", "apt-get -s -o Debug::NoLocking=1 upgrade")
+    done = subprocess.run(["sh", "-c", command], capture_output=True, text=True)
+    lines = [line for line in done.stdout.splitlines() if line.startswith("Inst ")]
+    return len(lines), any(_NEEDS_RESTART.match(line) for line in lines)
+
+
+def _count() -> int:
+    return _waiting()[0]
+
+
+def _write_count(state: int, count: int) -> None:
+    write_own(state, "os-updates.json", json.dumps({"count": count, "at": _utc_iso()}).encode())
+
+
+def _safe_now() -> bool:
+    found = read_agent(RUN, "safe-to-restart")
+    # Its age is the signal; what is in it is never read.
+    return found is not None and time.time() - found[1].st_mtime < SAFE_FRESH_S
+
+
+#: How long after the chosen minute an install may still start (the timer runs
+#: every 15 minutes; a Pi that was off or busy catches up within this).
+WINDOW_S = 2 * 3600
+
+
+def _window_start(now: datetime.datetime, at: str) -> datetime.datetime | None:
+    """When the install window that `now` is in opened, or None outside it."""
+    start = now.replace(hour=int(at[:2]), minute=int(at[3:5]), second=0, microsecond=0)
+    if start > now:
+        start -= datetime.timedelta(days=1)
+    return start if (now - start).total_seconds() < WINDOW_S else None
+
+
+def os_update() -> int:
+    state = own_dir(STATE, create=True)
+    apt = _cmd("APT", APT)
+    os.environ["DEBIAN_FRONTEND"] = "noninteractive"
+    try:
+        age = _stamp_age(state, "lists-refreshed")
+        if age is None or age > LISTS_EVERY_S:
+            if subprocess.run(apt + ["update", "-qq"]).returncode == 0:
+                write_own(state, "lists-refreshed", _utc_iso().encode())
+        count, kernel = _waiting()
+        _write_count(state, count)
+
+        enabled, at = _policy()
+        start = _window_start(_now(), at)
+        if not enabled or start is None:
+            return 0
+        # The day the window opened on: 23:30's window still counts at 00:40.
+        today = start.date().isoformat().encode()
+        done = _open_regular(STATE, "os-updated-on", 64)
+        if done is not None and done[0].strip() == today:
+            return 0
+        write_own(state, "os-updated-on", today)
+
+        if count:
+            say(f"installing {count} updates")
+            # A kernel that did not install does not need a restart.
+            upgraded = subprocess.run(apt + ["-y", "upgrade"], check=False).returncode == 0
+            kernel = kernel and upgraded
+        mesa = os.path.join(LIB, "mesa.sh")
+        if os.path.isfile(mesa):
+            subprocess.run(["bash", "-c", '. "$1" && hadash_ensure_mesa', "mesa", mesa])
+        _write_count(state, _count())
+    finally:
+        os.close(state)
+
+    if not (kernel or os.path.exists(REBOOT_REQUIRED)):
+        return 0
+    for attempt in range(SAFE_TRIES):
+        if _safe_now():
+            say("safe to restart now")
+            subprocess.run(_cmd("REBOOT", "systemctl reboot"))
+            return 0
+        if attempt + 1 < SAFE_TRIES:
+            time.sleep(SAFE_POLL_S)
+    say("never safe to restart; trying again tomorrow")
+    return 0
+
+
+# --- pin ---------------------------------------------------------------------------------------
+
+_PEM_BODY = re.compile(r"^MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=$")
+
+
+def _ed25519_pem(text: object) -> bytes | None:
+    """An ed25519 public key in PEM, exactly (the same shape lib/updates.sh pins)."""
+    if not isinstance(text, str):
+        return None
+    lines = [line.strip() for line in text.strip().split("\n")]
+    if (len(lines) == 3 and lines[0] == "-----BEGIN PUBLIC KEY-----"
+            and _PEM_BODY.match(lines[1]) and lines[2] == "-----END PUBLIC KEY-----"):
+        return ("\n".join(lines) + "\n").encode()
+    return None
+
+
+def pin() -> int:
+    """Pin the adopting server's address and update key, once.
+
+    A Homeframe image carries no server and no key: the screen finds its server
+    on the network and is adopted by the code on its screen, and the key comes
+    over that pairing (the agent asks only when the server proved it was told
+    the setup key shown on the screen, agent setup.py). Only a screen
+    installed that way may be pinned by the agent: install.sh --pair without --url leaves root's `discover` marker
+    in /etc/hadash-agent, and this removes it. With the marker gone, or a key
+    already pinned, a request changes nothing: a new key still means a
+    reinstall, exactly as for a screen installed by the one line.
+    """
+    raw = read_agent_json(RUN, "pin-request")
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(RUN, "pin-request"))  # a link or file goes; a target never
+    if raw is None:
+        return 0
+    trust = own_dir(TRUST)
+    try:
+        marker = _open_regular(TRUST, "discover", 64)
+        if marker is None or marker[1].st_uid != OWNER:
+            say("not pinned: this screen's server was set when it was installed")
+            return 0
+        # Single use: the first request disarms the marker, pinned or not, so
+        # a screen whose adoption pinned nothing never stays pinnable by
+        # whatever later runs as the agent's user.
+        os.unlink("discover", dir_fd=trust)
+        if read_trusted("update-key.pem") is not None:
+            say("not pinned: a key is pinned already (a new one needs a reinstall)")
+            return 0
+        server, key = raw.get("server"), _ed25519_pem(raw.get("update_key"))
+        if not isinstance(server, str) or not _SERVER.match(server) or key is None:
+            say("not pinned: the request is not a server address and an ed25519 key")
+            return 0
+        write_own(trust, "update.json", json.dumps({"server": server.rstrip("/")}).encode())
+        write_own(trust, "update-key.pem", key)
+        say(f"pinned {server.rstrip('/')} and its update key")
+    finally:
+        os.close(trust)
+    return 0
+
+
+# --- wifi ----------------------------------------------------------------------------------
+
+WIFI_ID = "homeframe-wifi"
+
+
+def _valid_ssid(ssid: object) -> bool:
+    if not isinstance(ssid, str) or not ssid:
+        return False
+    try:
+        encoded = ssid.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return len(encoded) <= 32 and all(ch.isprintable() for ch in ssid)
+
+
+def _valid_psk(psk: object) -> bool:
+    """Empty (open), 8-63 printable ASCII, or 64 hex digits (a raw key)."""
+    if not isinstance(psk, str):
+        return False
+    if psk == "":
+        return True
+    if len(psk) == 64:
+        return re.fullmatch(r"[0-9A-Fa-f]{64}", psk) is not None
+    return 8 <= len(psk) <= 63 and all(" " <= ch <= "~" for ch in psk)
+
+
+def _keyfile_value(text: str) -> str:
+    """A GKeyFile string value: backslash and a leading space escaped (no
+    control characters get this far)."""
+    text = text.replace("\\", "\\\\")
+    return "\\s" + text[1:] if text.startswith(" ") else text
+
+
+def wifi_keyfile(ssid: str, psk: str, uuid: str) -> bytes:
+    """The connection, as NetworkManager's own keyfile. The SSID is written as
+    its bytes (`104;111;…;`), so no character in it can mean anything else."""
+    lines = [
+        "[connection]", f"id={WIFI_ID}", f"uuid={uuid}", "type=wifi", "autoconnect=true",
+        "autoconnect-priority=10", "",
+        "[wifi]", "mode=infrastructure",
+        "ssid=" + "".join(f"{b};" for b in ssid.encode("utf-8")), "",
+    ]
+    if psk:
+        lines += ["[wifi-security]", "key-mgmt=wpa-psk", f"psk={_keyfile_value(psk)}", ""]
+    lines += ["[ipv4]", "method=auto", "", "[ipv6]", "method=auto", ""]
+    return "\n".join(lines).encode()
+
+
+def _offline() -> bool:
+    try:
+        with open(ROUTES) as handle:
+            rows = handle.read().splitlines()[1:]
+    except OSError:
+        return False
+    return not any(
+        len(f) > 2 and f[0] != "lo" and f[1] == "00000000" for f in (r.split() for r in rows)
+    )
+
+
+def _discovering() -> bool:
+    marker = _open_regular(TRUST, "discover", 64)
+    return marker is not None and marker[1].st_uid == OWNER
+
+
+def wifi() -> int:
+    """Join the Wi-Fi network the person picked on the screen.
+
+    Only for a screen that cannot reach its server otherwise: one from an image
+    not adopted yet (root's `discover` marker), or one with no network at all.
+    A screen that is online cannot be moved to another network from its user.
+    The name and password are checked again here; they go into a 0600 keyfile
+    root writes itself, never onto a command line.
+    """
+    raw = read_agent_json(RUN, "wifi-request")
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(RUN, "wifi-request"))
+    if raw is None:
+        return 0
+    ssid, psk = raw.get("ssid"), raw.get("psk", "")
+    state = own_dir(STATE, create=True)
+    try:
+        def result(ok: bool, reason: str | None) -> int:
+            body = {"ssid": ssid if _valid_ssid(ssid) else None, "ok": ok, "reason": reason,
+                    "at": _utc_iso()}
+            write_own(state, "wifi-result.json", json.dumps(body).encode())
+            return 0
+
+        if not (_valid_ssid(ssid) and _valid_psk(psk)):
+            say("wifi: refused, not a network name and password")
+            return result(False, "invalid")
+        if not (_discovering() or _offline()):
+            say("wifi: refused, this screen is adopted and online")
+            return result(False, "online")
+        nm = own_dir(NM_DIR)
+        try:
+            import uuid
+
+            write_own(nm, f"{WIFI_ID}.nmconnection", wifi_keyfile(ssid, psk, str(uuid.uuid4())), 0o600)
+        finally:
+            os.close(nm)
+        nmcli = _cmd("NMCLI", "nmcli")
+        subprocess.run([*nmcli, "connection", "reload"], check=False, timeout=30,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        up = subprocess.run([*nmcli, "--wait", "45", "connection", "up", "id", WIFI_ID],
+                            check=False, timeout=60, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+        say(f"wifi: {'joined' if up.returncode == 0 else 'could not join'} the chosen network")
+        return result(up.returncode == 0, None if up.returncode == 0 else "join")
+    finally:
+        os.close(state)
+
+
+def main(argv: list[str]) -> int:
+    os.umask(0o022)
+    jobs = {"update": update, "recover": recover, "os-update": os_update, "pin": pin, "wifi": wifi,
+            "locate": locate}
+    if len(argv) != 2 or argv[1] not in jobs:
+        print("usage: hadash-helper update|recover|os-update|pin|wifi|locate", file=sys.stderr)
+        return 2
+    try:
+        return jobs[argv[1]]()
+    except Refused as exc:
+        say(f"refused: {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

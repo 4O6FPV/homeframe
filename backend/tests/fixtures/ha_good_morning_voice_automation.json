@@ -1,0 +1,88 @@
+{
+ "automation.voice_good_morning": {
+  "id": "1000000000001",
+  "alias": "Voice - Good Morning",
+  "description": "Morning scene + briefing (voice + push)",
+  "triggers": [
+   {
+    "trigger": "conversation",
+    "command": [
+     "good morning",
+     "I'm up"
+    ]
+   }
+  ],
+  "conditions": [],
+  "actions": [
+   {
+    "action": "input_datetime.set_datetime",
+    "continue_on_error": true,
+    "target": {
+     "entity_id": "{% from 'voice_room.jinja' import speaker %}{% set w = speaker() %} {{ ['input_datetime.morning_brief_' ~ w ~ '_last'] if w else ['input_datetime.morning_brief_alex_last', 'input_datetime.morning_brief_sam_last'] }}"
+    },
+    "data": {
+     "timestamp": "{{ as_timestamp(now()) }}"
+    }
+   },
+   {
+    "action": "weather.get_forecasts",
+    "target": {
+     "entity_id": "weather.forecast_home"
+    },
+    "data": {
+     "type": "daily"
+    },
+    "response_variable": "weather_data",
+    "continue_on_error": true
+   },
+   {
+    "action": "calendar.get_events",
+    "target": {
+     "entity_id": [
+      "calendar.family",
+      "calendar.alex_work"
+     ]
+    },
+    "data": {
+     "start_date_time": "{{ now().isoformat() }}",
+     "end_date_time": "{{ (now() + timedelta(hours=24)).isoformat() }}"
+    },
+    "response_variable": "cal_data",
+    "continue_on_error": true
+   },
+   {
+    "action": "todo.get_items",
+    "target": {
+     "entity_id": "todo.alex_reminders"
+    },
+    "data": {
+     "status": "needs_action"
+    },
+    "response_variable": "a_reminders",
+    "continue_on_error": true
+   },
+   {
+    "variables": {
+     "who": "{% from 'voice_room.jinja' import speaker %}{{ speaker() }}",
+     "is_weekday": "{{ is_state('binary_sensor.workday_sensor', 'on') }}",
+     "show_commute": "{{ is_weekday and now().hour < 10 and who != 'alex' }}",
+     "tower_min": "{{ states('sensor.office_tower_travel_time') }}",
+     "clinic_min": "{{ states('sensor.clinic_travel_time') }}",
+     "briefing": "{%- set parts = [] -%} {%- if is_state('lock.front_door_lock', 'unlocked') -%}{%- set parts = parts + ['the front door is unlocked'] -%}{%- endif -%} {%- set batt = states('sensor.car_battery_level') | int(-1) -%} {%- if 0 <= batt < 30 and is_state('binary_sensor.car_charge_cable', 'off') -%}{%- set parts = parts + ['The car is at ' ~ batt ~ ' percent.'] -%}{%- endif -%} {%- if who == 'sam' -%}{%- set lb = states('sensor.sam_leave_by') -%}{%- set parts = parts + ['Leave by ' ~ lb] -%}{%- endif -%} {%- if show_commute -%}{%- set parts = parts + [(\"Your drive: \" if who == 'sam' else \"Sam's drive: \") ~ 'Office Tower ' ~ (tower_min | int) ~ ' minutes, Clinic ' ~ (clinic_min | int) ~ ' minutes.'] -%}{%- endif -%} {{ parts | join(' ') }}"
+    }
+   },
+   {
+    "set_conversation_response": "{{ briefing }}"
+   },
+   {
+    "action": "script.bedtime_notify_targets",
+    "data": {
+     "title": "Good morning",
+     "message": "{{ briefing }}"
+    },
+    "continue_on_error": true
+   }
+  ],
+  "mode": "single"
+ }
+}

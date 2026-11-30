@@ -1,0 +1,568 @@
+"""The UI regression gate: crawl every fixture board at its device's glass and
+fail on any check that slipped.
+
+  python3 -m tools.uiqa.crawl.gate HARNESS_DIR OUT [--set fast|full] [--boards a,b]
+
+HARNESS_DIR is the built crawl page (frontend `vite build --config
+vite.crawl.config.mjs`); OUT gets one JSON per board and `gate.json`. Run where
+Playwright's Chromium is installed (scripts/uiqa-crawl.sh runs it in the
+Playwright image). Exit 1 when a board fails.
+
+What fails a board (docs/UI-STANDARDS.md, the budgets of docs/UI-QUALITY.md):
+  FIT   text or a control cut, overlapping, off the glass sideways, sideways scroll
+  TCH   a control under the touch floor
+  TXT   raw system words on the glass, text under 11 px
+  CONTRAST text under WCAG AA contrast (4.5:1, large 3:1), not over a photo, not dim by design
+  BACK  a way back that does not land where the press was made
+  PRESS a press whose control shows nothing within FEEDBACK_MS (emulation:
+        headless Chromium, no throttling; the walls are measured on the glass)
+  OPEN  a press that should open something and changes nothing
+  LONG  a main-thread task over LONG_MS while a screen opens
+  FRAME (full set) a flash, blank or colour-flash frame while a screen opens
+  LAYER a layer whose DOM did not match its model once a transition window
+        ended (frontend core/layer.js, checked strictly in the harness)
+  TAIL  a press after which no tail of frames was drawn (core/glass.js
+        watchGlass): on a Pi 5 wall the press itself would never reach the
+        glass (its last two frames are only shown once two more follow)
+  GHOST a way back after which something closed is still drawn: the leaving
+        layer drawn past LEAVE_MS, a layer left on (parked, under, closing),
+        a second layer over the board, or the glass not drawn again after it
+        left (core/glass.js: the Pi walls keep a left layer on the glass)
+
+Timings (PRESS, LONG) are taken on a shared host: a press over budget is pressed
+again RETRIES more times from where it was made and judged on the median of
+all its tries, so a busy moment does not fail a build and a regression (slow
+every time) still does. The host's load is recorded with every board.
+  INV   an invariant broken once the glass settled after a press or a Back
+        (invariants.js: a layer left half-drawn, two layers on top, the board
+        inert or covered with nothing in front, an animation still running...)
+  SEQ   a scripted rapid sequence (sequences.py: open/close/open at 80 ms, a
+        double tap, Back and reopen while it fades) that ends in the wrong place
+  A11Y  (the day, edge and stage variants) an axe-core WCAG 2.1 A/AA violation
+        on the top layer: a control with no name, a wrong role, a control in a
+        control, contrast where axe is sure (a11y.py)
+  FOCUS (the same) the keyboard: Tab leaving a sheet for the board under it,
+        a focused control that looks no different, a control Tab never reaches
+  MOTION (reduced-motion) an animation or transition still running over 100 ms,
+        or looping, with reduced motion asked for
+  CONTRAST (themes) the same contrast check on every shipped theme, by day
+        and at night, over a shallow crawl of the set's boards (THEMES)
+  MM-*  music mode on a phone (phone_music.py, with the phone board): now
+  LEAK  playing fits one glass, one scroller, the head and the tabs on the
+        glass, the queue's rows readable, End behind its menu and confirm; and
+        no phone sheet or screen lets a finger scroll the page under it
+
+Each board is crawled in the set's VARIANTS (the states a wall lives in: a
+photo behind it, night, music playing, an alert up, after a rest, after the
+heavy pages, after many open/close cycles). A failure listed in KNOWN is the
+known-failing mark of a bug not fixed yet (its audit id): reported as XFAIL,
+not red. A KNOWN entry the fast set no longer sees is XPASS and red, so the fix
+that lands removes its mark in the same change (strict, as pytest's xfail).
+Entries marked `fast: False` are only seen in the full set or the soak and are
+never strict.
+"""
+from __future__ import annotations
+
+import argparse
+import functools
+import http.server
+import json
+import os
+import socketserver
+import sys
+import threading
+import time
+
+import re
+
+from . import a11y as A11Y
+from . import phone_music as PM
+from . import sequences as SEQ
+from .engine import Crawl
+
+FEEDBACK_MS = 100
+# Headless on a shared CI host: a task this long is a regression, not noise.
+LONG_MS = 200
+MIN_TEXT_PX = 11
+# A closing sheet fades in 150 ms (window.css), a page goes back in 100 ms:
+# anything still drawn well after that is left on the glass.
+LEAVE_MS = 400
+RETRIES = 4
+# A long task judged while the host is this busy (1-minute load per core, taken
+# as the press is retimed) is a warning, not a failure, up to LONG_HARD_MS: the
+# CI host also builds for other agents, and "House > Music mode: 340 ms task"
+# went red at load 68.8 on 8 cores (2026-11-28) where the real kitchen ran the
+# same open with no long task at all (6 of 6, uiqa trace). Over LONG_HARD_MS it
+# fails at any load: a regression that large is not the host.
+LOAD_SOFT_PER_CORE = 2.0
+LONG_HARD_MS = 600
+
+# The glass each board is served to: CSS viewport, pixel ratio, touch floor,
+# phone (mobile + scrolls). The real devices' sizes (docs/UI-QUALITY.md).
+PROFILES = {
+    "kitchen": {"w": 1920, "h": 1080, "dpr": 1, "touch": 52},
+    "bedroom": {"w": 1920, "h": 1080, "dpr": 1, "touch": 52},
+    "desk": {"w": 1280, "h": 720, "dpr": 1, "touch": 74, "low": True},
+    "bedside": {"w": 1006, "h": 601, "dpr": 1.333, "touch": 48},
+    "livingtab": {"w": 1280, "h": 800, "dpr": 1.5, "touch": 48},
+    "phone": {"w": 390, "h": 844, "dpr": 3, "touch": 44, "mobile": True},
+    "phone-away": {"w": 390, "h": 844, "dpr": 3, "touch": 44, "mobile": True},
+}
+# The fast set runs in scripts/ci.sh on every UI change; the full set on demand
+# (scripts/ci.sh --full: before a release or after a big UI change). Screens are
+# crawled when code changes, never on a schedule.
+# A variant: harness query (crawl-harness.js: photo, night, music, alert) and a
+# prelude run before the crawl (Crawl.prelude: wake, heavy:K, cycles:N).
+PHONE_UA = ("Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Mobile Safari/537.36")
+BASE = {"name": "day-photo", "query": "photo=1"}
+# The edge house (crawl-fixtures.js edgeBoard/edgeStates/edgeApi): long, emoji,
+# CJK and right-to-left names, gone devices (unknown, unavailable, None), thirty
+# lights in a room, six people, broken pictures, a full list and calendar.
+EDGE = {"name": "edge-data", "query": "photo=1&data=edge"}
+# Nothing built ahead (the heavy pages' first-ever opens) and thirty doors (a
+# Doors sheet taller than the glass): sequences only, no crawl.
+COLD = {"name": "cold", "query": "photo=1&cold=1&locks=30", "crawl": False, "sequences": list(SEQ.COLD_SEQUENCES)}
+# The room's TV on in an app: the board is its media stage (now playing, the
+# TV's remote, the rooms' levels), crawled first, then "Back to the room".
+# The living room tablet as it is: its own keyboard, not the on-screen keys.
+# An Android user agent: the tablet's own keyboard, not the on-screen keys
+# (core/keyboard.js hasNativeKeyboard), so Back with a field typing is judged
+# as it is on the tablet.
+STAGE = {"name": "stage", "query": "photo=1&stage=1", "android": True, "sequences": list(SEQ.NATIVE_SEQUENCES)}
+ANDROID_UA = ("Mozilla/5.0 (Linux; Android 16; SM-X210) AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/131.0.0.0 Safari/537.36")
+# Larger text (runtime/text-size.js) at the biggest step: the house as it is
+# (fast and full) and the edge house's longest names (full and `large`), so the
+# FIT, overflow and text checks run with the type at 1.4x (fit.js sheds by its
+# tiers; nothing may be cut or run sideways).
+LARGE_TEXT = {"name": "larger-text", "query": "photo=1&text=larger"}
+LARGE_EDGE = {"name": "larger-edge", "query": "photo=1&data=edge&text=larger"}
+# The pseudo-locale (core/i18n.js, docs/TRANSLATING.md): every catalog
+# sentence accented and a third longer, so FIT finds what a longer language
+# would cut, and plain English on the glass is what no catalog holds yet.
+PSEUDO = {"name": "pseudo-locale", "query": "photo=1&locale=en-XA"}
+# Reduced motion asked for (the browser's own setting, as a person sets it):
+# nothing may still move (a11y.py MOTION_WATCH), and the crawl's checks hold.
+REDUCED = {"name": "reduced-motion", "query": "photo=1", "reduced": True}
+# The accessibility audit (a11y.py: axe's WCAG A/AA rules, the keyboard walk) on
+# every surface of these: the house as it is, the edge house, the media stage.
+A11Y_VARIANTS = ("day-photo", "edge-data", "stage")
+MATRIX = [
+    BASE,
+    {"name": "night", "query": "night=1"},
+    {"name": "music", "query": "photo=1&music=1"},
+    {"name": "alert", "query": "photo=1&alert=1"},
+    {"name": "after-wake", "query": "photo=1", "prelude": "wake"},
+    {"name": "after-heavy", "query": "photo=1", "prelude": "heavy:5"},
+    {"name": "after-cycles", "query": "photo=1", "prelude": "cycles:50"},
+]
+SETS = {
+    "fast": {"boards": ["kitchen", "phone", "livingtab"], "depth": 2, "steps": 45, "trace": False,
+             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO], "phone": [BASE, LARGE_TEXT],
+                          "livingtab": [STAGE, REDUCED]},
+             "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
+    # Every board in the day with a photo, the kitchen in every state of the matrix.
+    "full": {"boards": list(PROFILES), "depth": 5, "steps": 400, "trace": True,
+             # A phone has no media stage (window-playing.js): its board, day and edge.
+             "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED],
+                          "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED],
+                          "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED],
+                          "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE]},
+             "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
+                                       and k not in SEQ.NATIVE_SEQUENCES],
+                           "phone": SEQ.PHONE_FAST}},
+    # Just the edge house, every board (on demand: scripts/uiqa-crawl.sh edge).
+    "edge": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
+             "variants": {"*": [EDGE]}, "sequences": {}},
+    # Just Larger text, every board (on demand: scripts/uiqa-crawl.sh large).
+    "large": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
+              "variants": {"*": [LARGE_TEXT, LARGE_EDGE]}, "sequences": {}},
+}
+
+# Every shipped theme (frontend/src/harness/themes.json, the catalog the server
+# compiles; test_a11y holds the two the same), each by day and at night: the
+# boards' text judged for contrast (CONTRAST, audit.js) on every surface a
+# shallow crawl reaches. A theme is crawled in its own job, so the themes fill
+# the jobs the boards leave free.
+THEMES = ["artifact", "bloom", "cinema", "clear", "instrument", "linen", "mono", "night-hotel", "paper",
+          "playroom", "seasons"]
+PHASES = ("day", "night")
+# The fast set: the kitchen's board and first sheets (about +4 min of CI on the
+# runner's four jobs); the full set adds the phone, the tablet, the bedside and the desk.
+THEME_CONTRAST = {"fast": {"boards": ["kitchen"], "depth": 1, "steps": 30},
+                  "full": {"boards": ["kitchen", "phone", "livingtab", "bedside", "desk"], "depth": 2, "steps": 60}}
+
+# Known failing: bugs found by the 2026-11-27 audit, not fixed yet. A failure
+# line matching `match` (a regex) is XFAIL under `bug`. `fast`: the fast set
+# sees it every run, so its absence there is XPASS (red: take the mark out).
+# Take each one out with the change that fixes it.
+KNOWN = [
+]
+
+
+def triage(fails: list[str], strict_set: bool) -> tuple[list[str], list[str], list[str]]:
+    """(red, xfail, xpass): KNOWN failures set aside; strict marks not seen are XPASS."""
+    red, xfail, seen = [], [], set()
+    for f in fails:
+        # Printed with the known ones, never red (a long task on a busy host).
+        if f.startswith("WARN-"):
+            xfail.append(f)
+            continue
+        k = next((k for k in KNOWN if re.search(k["match"], f)), None)
+        if k:
+            seen.add(k["bug"])
+            xfail.append(f"XFAIL [{k['bug']}] {f}")
+        else:
+            red.append(f)
+    xpass = [f"XPASS [{k['bug']}] no longer seen ({k['why']}): take its KNOWN mark out"
+             for k in KNOWN if strict_set and k["fast"] and k["bug"] not in seen]
+    return red, xfail, xpass
+
+STILL = ('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360">'
+         '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5d6e"/>'
+         '<stop offset="1" stop-color="#1d2a33"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/>'
+         '<circle cx="{x}" cy="150" r="60" fill="#c9b37e" opacity=".6"/></svg>')
+
+
+def serve(root: str) -> tuple[socketserver.TCPServer, int]:
+    os.makedirs(os.path.join(root, "__still"), exist_ok=True)
+    for i, cam in enumerate(("front", "yard", "garden", "hall")):
+        with open(os.path.join(root, "__still", f"{cam}.svg"), "w") as f:
+            f.write(STILL.replace("{x}", str(120 + i * 120)))
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):  # the page's own 404s (/api/...) are expected: no server here
+            pass
+
+        def do_GET(self):
+            # A picture over a slow link (/__slow/<ms>/<path>): the fixtures'
+            # pictures arrive late, so one drawn before it loaded pops in
+            # where the crawl sees it (glitches.js IMG-POP), not by luck.
+            m = re.match(r"^/__slow/(\d+)(/.*)$", self.path)
+            if m:
+                time.sleep(min(int(m.group(1)), 3000) / 1000)
+                self.path = m.group(2)
+            return super().do_GET()
+    handler = functools.partial(Quiet, directory=root)
+    srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, srv.server_address[1]
+
+
+def judge(board: str, result: dict) -> list[str]:
+    """The board's failures, each one line naming the screen and the check."""
+    fails = []
+    for key, s in result["surfaces"].items():
+        a = s["audit"]
+        side = [o for o in a.get("offscreen", []) if o[2] < -1 or o[3] > a["vw"] + 1]
+        for what in ("sideways", "hardCut", "overlap"):
+            if a.get(what):
+                fails.append(f"FIT {key}: {what} {json.dumps(a[what])[:160]}")
+        if side:
+            fails.append(f"FIT {key}: off the glass {json.dumps(side)[:160]}")
+        # Sideways inside a sheet: the page scrolls up and down, never across
+        # (the phone's recipe book was 480 px in a 372 px sheet, cards and the
+        # search's keyboard button cut, unseen because the sheet scrolls).
+        across = [x for x in a.get("scrolls", []) if str(x[0]).startswith("X hd-win__sheet") and x[2] - x[1] > 24]
+        if across:
+            fails.append(f"FIT {key}: the sheet scrolls sideways {json.dumps(across)[:160]}")
+        if a.get("covered") and "keyboard" not in key:
+            fails.append(f"FIT {key}: covered {json.dumps(a['covered'])[:160]}")
+        if a.get("small"):
+            fails.append(f"TCH {key}: {json.dumps(a['small'])[:160]}")
+        if a.get("raw"):
+            fails.append(f"TXT {key}: raw words {json.dumps(a['raw'])[:160]}")
+        # A field a person types into under 16 px: iOS Safari zooms the page on
+        # focus and does not zoom back (phones only: a wall has no such zoom).
+        if PROFILES.get(board, {}).get("mobile"):
+            zoom = [i for i in a.get("inputs", []) if i[2] < 16]
+            if zoom:
+                fails.append(f"ZOOM {key}: field under 16px {json.dumps(zoom)[:160]}")
+        # WCAG 1.4.3: 4.5:1, 3:1 for large text (audit.js; over a photo is not judged,
+        # dim by design is listed apart for a person).
+        if a.get("lowContrast"):
+            fails.append(f"CONTRAST {key}: {json.dumps(a['lowContrast'])[:160]}")
+        # A right-to-left name not isolated from the text around it (audit.js bidi).
+        if a.get("bidi"):
+            fails.append(f"BIDI {key}: not isolated {json.dumps(a['bidi'], ensure_ascii=False)[:160]}")
+        tiny = [t for t in a.get("tinyText", []) if t[2] < MIN_TEXT_PX]
+        if tiny:
+            fails.append(f"TXT {key}: under {MIN_TEXT_PX}px {json.dumps(tiny)[:160]}")
+        # A11Y (axe's WCAG A/AA), FOCUS (the keyboard walk), MOTION (reduced motion): a11y.py.
+        fails += A11Y.judge(key, s.get("a11y"))
+    if result.get("axe_missing"):
+        fails.append("A11Y: axe-core not found (UIQA_AXE, /axe/axe.min.js or frontend/node_modules): nothing audited")
+    for e in result["edges"]:
+        where = f"{e['from']} > {e['control'] or e['cls']}"
+        if e["feedback_ms"] is None or e["feedback_ms"] > FEEDBACK_MS:
+            fails.append(f"PRESS {where}: {e['feedback_ms']} ms")
+        if e["kind"] == "nav" and not e["changed"]:
+            fails.append(f"OPEN {where}: nothing changed")
+        # The low tier composites in software: no frames are held back there, no tail asked.
+        if e.get("repainted") is False and not PROFILES.get(board, {}).get("low"):
+            fails.append(f"TAIL {where}: no frames drawn after the press (core/glass.js watchGlass)")
+        if (e.get("long_ms") or 0) > LONG_MS:
+            busy = (e.get("load_per_core") or 0) > LOAD_SOFT_PER_CORE
+            if busy and e["long_ms"] <= LONG_HARD_MS:
+                fails.append(f"WARN-LONG {where}: {e['long_ms']} ms task at host load {e['load_per_core']}/core (not judged)")
+            else:
+                fails.append(f"LONG {where}: {e['long_ms']} ms task")
+        if "back_lands" in e and not e["back_lands"]:
+            fails.append(f"BACK {where}: landed on {e.get('back_landed_on')}")
+        if e.get("back"):
+            if e.get("back_leave_ms") is not None and e["back_leave_ms"] > LEAVE_MS:
+                fails.append(f"GHOST {where} (back): still drawn {e['back_leave_ms']} ms after the touch")
+            if e.get("back_left_on"):
+                fails.append(f"GHOST {where} (back): left on {json.dumps(e['back_left_on'])[:120]}")
+            if e.get("back_to_board") and (e.get("back_open_layers") or 0) > 0:
+                fails.append(f"GHOST {where} (back): {e['back_open_layers']} layer(s) still over the board")
+            # The low tier composites in software: no buffers to converge, no repaint asked.
+            if e.get("back_lands") and e.get("back_repainted") is False and not PROFILES.get(board, {}).get("low"):
+                fails.append(f"GHOST {where} (back): the glass was not drawn again after it left")
+        if e.get("back_feedback_ms") is not None and e["back_feedback_ms"] > FEEDBACK_MS:
+            fails.append(f"PRESS {where} (back): {e['back_feedback_ms']} ms")
+        for bad in (e.get("layer_bad") or []) + (e.get("back_layer_bad") or []):
+            fails.append(f"LAYER {where}: {bad[:160]}")
+        for v in (e.get("inv") or []):
+            fails.append(f"INV {where}: {v[0]} {v[1]}")
+        for v in (e.get("back_inv") or []):
+            fails.append(f"INV {where} (back): {v[0]} {v[1]}")
+        for f in e.get("flags") or []:
+            if f in ("flash", "blank", "colour_flash"):
+                fails.append(f"FRAME {where}: {f}")
+    return fails
+
+
+def _median(xs):
+    xs = sorted(xs)
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def host_load_per_core() -> float:
+    """The host's 1-minute load per core, now (patched in tests)."""
+    return round(os.getloadavg()[0] / (os.cpu_count() or 1), 2)
+
+
+def retime(crawl, result: dict, log) -> None:
+    """Presses over a timing budget, pressed again: judged on their median."""
+    for e in result["edges"]:
+        slow_press = e["feedback_ms"] is not None and e["feedback_ms"] > FEEDBACK_MS
+        slow_task = (e.get("long_ms") or 0) > LONG_MS
+        if not (slow_press or slow_task):
+            continue
+        samples = crawl.retime(e, RETRIES)
+        if not samples:
+            log(f"  retime lost: {e['from']} > {e['control']}")
+            continue
+        longs = [e.get("long_ms") or 0] + [s["long_ms"] or 0 for s in samples]
+        feeds = [e["feedback_ms"]] + [s["feedback_ms"] for s in samples]
+        e["first"] = {"long_ms": e.get("long_ms"), "feedback_ms": e["feedback_ms"]}
+        e["samples"] = {"long_ms": longs, "feedback_ms": feeds}
+        e["long_ms"] = round(_median(longs), 1)
+        # How busy the host was while it was pressed again (judge: WARN-LONG).
+        e["load_per_core"] = host_load_per_core()
+        # No feedback at all on a try counts as over budget.
+        e["feedback_ms"] = round(_median([f if f is not None else 10 ** 6 for f in feeds]), 1)
+        if e["feedback_ms"] >= 10 ** 6:
+            e["feedback_ms"] = None
+        log(f"  retimed {e['from']} > {e['control']}: long {longs} feedback {feeds}")
+
+
+def crawl_board(pw, port: int, board: str, cfg: dict, out: str, log, variant: dict | None = None,
+                seqs: list[str] | None = None) -> dict:
+    prof = PROFILES[board]
+    variant = variant or BASE
+    cdp = 9400 + list(PROFILES).index(board)
+    browser = pw.chromium.launch(args=[f"--remote-debugging-port={cdp}", "--remote-debugging-address=127.0.0.1"])
+    try:
+        # A phone says it is one: the page brings its own on-screen keyboard to
+        # a browser that does not (core/keyboard.js hasNativeKeyboard), and a
+        # phone crawled with a desktop agent was judged with the wall's keys up.
+        ua = {"user_agent": PHONE_UA} if prof.get("mobile") else {}
+        # The living room tablet's own keyboard, likewise (the stage variant).
+        if variant.get("android"):
+            ua = {"user_agent": ANDROID_UA}
+        ctx = browser.new_context(viewport={"width": prof["w"], "height": prof["h"]}, device_scale_factor=prof["dpr"],
+                                  has_touch=True, is_mobile=bool(prof.get("mobile")), timezone_id="UTC",
+                                  reduced_motion="reduce" if variant.get("reduced") else "no-preference", **ua)
+        page = ctx.new_page()
+        q = f"&{variant['query']}" if variant.get("query") else ""
+        page.goto(f"http://127.0.0.1:{port}/crawl/index.html?board={board}&touch={prof['touch']}{q}")
+        page.wait_for_function("window.__crawlReady === true", timeout=30000)
+        # The heavy pages are built ahead after the board settles (5 s, window-open.js).
+        time.sleep(9)
+        crawl = Crawl({"host": "127.0.0.1", "port": cdp, "page_match": "/crawl/"}, out,
+                      max_depth=cfg["depth"], max_steps=cfg["steps"], trace=cfg["trace"],
+                      scroll=bool(prof.get("mobile")), a11y=variant["name"] in A11Y_VARIANTS,
+                      motion=bool(variant.get("reduced")), log=log)
+        if variant.get("prelude"):
+            crawl.prelude(variant["prelude"])
+        if cfg.get("sequences_only") or variant.get("crawl") is False:
+            result = {"surfaces": {}, "edges": []}
+        else:
+            result = crawl.run()
+            retime(crawl, result, log)
+        result["sequences"] = SEQ.run(crawl, seqs or [])
+        result["axe_missing"] = bool(crawl.a11y and not crawl.axe)
+        calls = page.evaluate("window.__crawlCalls")
+        result["service_calls"] = calls
+        return result
+    finally:
+        browser.close()
+
+
+def _crawl_board_variants(port: int, board: str, cfg: dict, out: str) -> list[dict]:
+    """Every variant of one board, in order, in one Playwright: (name, result, fails)."""
+    from playwright.sync_api import sync_playwright
+    done = []
+    with sync_playwright() as pw:
+        variants = cfg["variants"].get(board, cfg["variants"]["*"])
+        for variant in variants:
+            name = board if variant is BASE else f"{board}@{variant['name']}"
+            t0 = time.time()
+            result = crawl_board(pw, port, board, cfg, os.path.join(out, name),
+                                 log=lambda s, n=name: print(f"[{n}] {s}", flush=True), variant=variant,
+                                 seqs=variant.get("sequences") or (cfg["sequences"].get(board) if variant is BASE else None))
+            fails = judge(board, result) + SEQ.judge(result.get("sequences") or [])
+            # Nothing the crawl presses may reach the house.
+            if result.get("service_calls"):
+                fails.append(f"SAFETY service calls made: {json.dumps(result['service_calls'])[:200]}")
+            json.dump(result, open(os.path.join(out, f"{name}.json"), "w"), indent=1, default=str)
+            done.append({"name": name, "fails": fails, "surfaces": len(result["surfaces"]),
+                         "presses": len(result["edges"]), "sequences": len(result.get("sequences") or []),
+                         "seconds": round(time.time() - t0), "load": [round(x, 1) for x in os.getloadavg()]})
+    return done
+
+
+def _theme_contrast(port: int, theme: str, cfg: dict, out: str, cdp: int) -> list[dict]:
+    """One theme on the set's boards, by day and at night: every surface a
+    shallow crawl reaches, its text judged for contrast (audit.js)."""
+    from playwright.sync_api import sync_playwright
+    t0 = time.time()
+    fails, surfaces = [], 0
+    with sync_playwright() as pw:
+        for board in cfg["boards"]:
+            prof = PROFILES[board]
+            for phase in PHASES:
+                name = f"{board}@{theme}-{phase}"
+                browser = pw.chromium.launch(args=[f"--remote-debugging-port={cdp}", "--remote-debugging-address=127.0.0.1"])
+                try:
+                    ua = {"user_agent": PHONE_UA} if prof.get("mobile") else {}
+                    ctx = browser.new_context(viewport={"width": prof["w"], "height": prof["h"]}, device_scale_factor=prof["dpr"],
+                                              has_touch=True, is_mobile=bool(prof.get("mobile")), timezone_id="UTC", **ua)
+                    page = ctx.new_page()
+                    page.goto(f"http://127.0.0.1:{port}/crawl/index.html?board={board}&touch={prof['touch']}"
+                              f"&theme={theme}&phase={phase}")
+                    page.wait_for_function("window.__crawlReady === true", timeout=30000)
+                    time.sleep(4)
+                    crawl = Crawl({"host": "127.0.0.1", "port": cdp, "page_match": "/crawl/"}, os.path.join(out, name),
+                                  max_depth=cfg["depth"], max_steps=cfg["steps"], scroll=bool(prof.get("mobile")),
+                                  invariants=False, log=lambda _s: None)
+                    result = crawl.run()
+                finally:
+                    browser.close()
+                surfaces += len(result["surfaces"])
+                for key, sf in result["surfaces"].items():
+                    if sf["audit"].get("lowContrast"):
+                        fails.append(f"CONTRAST {name} {key}: {json.dumps(sf['audit']['lowContrast'])[:200]}")
+    return [{"name": f"theme-{theme}", "fails": fails, "surfaces": surfaces, "seconds": round(time.time() - t0)}]
+
+
+def _phone_music(port: int, which: str, devices: list[str] | None = None) -> list[dict]:
+    from playwright.sync_api import sync_playwright
+    t0 = time.time()
+    with sync_playwright() as pw:
+        fails = PM.run(pw, port, which, log=lambda s: print(s, flush=True), devices=devices)
+    return [{"name": "phone-music", "fails": fails, "seconds": round(time.time() - t0)}]
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("harness")
+    ap.add_argument("out")
+    ap.add_argument("--set", default="fast", choices=list(SETS))
+    ap.add_argument("--boards", default=None)
+    ap.add_argument("--sequences-only", action="store_true", help="skip the crawl: the set's sequences alone (never strict)")
+    # Boards crawled at once, one browser each (a board's variants stay in order in
+    # one process: they share its CDP port). 1, the default, is the serial crawl.
+    # Timings stay judged on the median of RETRIES tries, and every board records
+    # the host load it saw.
+    ap.add_argument("--jobs", type=int, default=int(os.environ.get("UIQA_JOBS") or 1))
+    args = ap.parse_args(argv)
+    cfg = {**SETS[args.set], "sequences_only": args.sequences_only}
+    boards = args.boards.split(",") if args.boards else cfg["boards"]
+    os.makedirs(args.out, exist_ok=True)
+    srv, port = serve(args.harness)
+    # The work, in the order a serial crawl does it; the report keeps that order
+    # whatever order the jobs end in.
+    work = [(_crawl_board_variants, (port, board, cfg, args.out)) for board in boards]
+    # Music mode on a phone, at the phones' glasses, and the page under every phone sheet.
+    # Only for the sets the probe has (fast, full): the edge set crashed here on a KeyError.
+    if "phone" in boards and not args.sequences_only and args.set in PM.SETS:
+        if args.jobs > 1:
+            # A job per phone: the probe's devices are independent, each its own browser.
+            work += [(_phone_music, (port, args.set, [d])) for d in PM.SETS[args.set]]
+        else:
+            work.append((_phone_music, (port, args.set)))
+    # Every theme, by day and at night (not with --boards: a board alone is a quick look).
+    if args.set in THEME_CONTRAST and not args.boards and not args.sequences_only:
+        tc = THEME_CONTRAST[args.set]
+        work += [(_theme_contrast, (port, theme, tc, os.path.join(args.out, "themes"), 9450 + i))
+                 for i, theme in enumerate(THEMES)]
+    if args.jobs > 1 and len(work) > 1:
+        import concurrent.futures
+        import multiprocessing
+        # fork: the jobs reach the page server this process runs (a thread here).
+        with concurrent.futures.ProcessPoolExecutor(
+                max_workers=min(args.jobs, len(work)),
+                mp_context=multiprocessing.get_context("fork")) as pool:
+            futures = [pool.submit(fn, *a) for fn, a in work]
+            results = [f.result() for f in futures]
+    else:
+        results = [fn(*a) for fn, a in work]
+
+    items = [x for done in results for x in done]
+    # The phones' parts, run apart, are one report line as in a serial crawl.
+    music = [x for x in items if x["name"] == "phone-music"]
+    if len(music) > 1:
+        merged = {"name": "phone-music", "fails": [f for x in music for f in x["fails"]],
+                  "seconds": max(x["seconds"] for x in music)}
+        items = [x for x in items if x["name"] != "phone-music"] + [merged]
+    summary, failed, seen_all = {}, False, []
+    for item in items:
+        name, fails = item["name"], item["fails"]
+        red, xfail, _ = triage(fails, strict_set=False)
+        seen_all.extend(fails)
+        failed = failed or bool(red)
+        if name == "phone-music":
+            summary[name] = {"seconds": item["seconds"], "fails": red, "xfail": xfail}
+            print(f"== phone-music: {len(red)} failures, {len(xfail)} known, {item['seconds']} s", flush=True)
+        elif name.startswith("theme-"):
+            summary[name] = {"surfaces": item["surfaces"], "seconds": item["seconds"], "fails": red, "xfail": xfail}
+            print(f"== {name} (day and night): {item['surfaces']} surfaces, {len(red)} failures, "
+                  f"{len(xfail)} known, {item['seconds']} s", flush=True)
+        else:
+            summary[name] = {"surfaces": item["surfaces"], "presses": item["presses"],
+                             "sequences": item["sequences"], "seconds": item["seconds"],
+                             "load": item["load"], "fails": red, "xfail": xfail}
+            print(f"== {name}: {item['surfaces']} surfaces, {item['presses']} presses, "
+                  f"{item['sequences']} sequences, {len(red)} failures, {len(xfail)} known, "
+                  f"{item['seconds']} s, host load {item['load'][0]}", flush=True)
+        for f in red + xfail:
+            print(f"   {f}", flush=True)
+    # Strict marks: only where the whole fast set ran (one board alone may not reach them).
+    _, _, xpass = triage(seen_all, strict_set=args.set == "fast" and not args.boards and not args.sequences_only)
+    for f in xpass:
+        print(f"   {f}", flush=True)
+    summary["xpass"] = xpass
+    summary["jobs"] = args.jobs
+    failed = failed or bool(xpass)
+    srv.shutdown()
+    json.dump(summary, open(os.path.join(args.out, "gate.json"), "w"), indent=1)
+    print("UIQA-CRAWL " + ("RED" if failed else "GREEN"))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

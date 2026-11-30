@@ -1,0 +1,81 @@
+/* --- text inputs, dates, dropdowns ----------------------------------------- */
+/*
+ * The browser's default controls are the loudest thing on a dark panel: a
+ * white field with a blue focus ring and a system font, sitting inside a card
+ * that has been tuned to the pixel. `.hd-input` is the one place that gets
+ * fixed, and every widget that takes typed input uses it.
+ */
+.hd-input,
+.hd-todo__input,
+.hd-select {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(12px * var(--hd-scale));
+  border-radius: var(--hd-radius-row);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  /* Safari and iOS otherwise re-apply their own chrome over everything above. */
+  -webkit-appearance: none;
+  appearance: none;
+}
+.hd-input::placeholder,
+.hd-todo__input::placeholder { color: var(--hd-text-dim); }
+.hd-input:focus-visible,
+.hd-todo__input:focus-visible,
+.hd-select:focus-visible {
+  outline: 2px solid var(--hd-accent);
+  outline-offset: 1px;
+}
+/* The clock/calendar affordance a `datetime-local` draws is near-black by
+   default, which is invisible on a dark surface. */
+.hd-input::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }
+
+/* An input card is a header at the top and its field at the foot. The field
+   used to centre in the body (`align-items: center`), which on a tall card
+   floated it mid-void under the name while the toggle beside it set its state
+   on the foot — the middle of a card is honest negative space or a control
+   surface, never where the one control drifts to. */
+.hd-textinput,
+.hd-datetime,
+.hd-selectwrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+}
+/* The first visible child takes the slack above it (see `.hd-sensor` for why
+   an auto margin and not `justify-content: flex-end`). */
+.hd-textinput > :not([hidden]),
+.hd-datetime > :not([hidden]),
+.hd-selectwrap > :not([hidden]) { margin-top: auto; }
+.hd-textinput > :not([hidden]) ~ :not([hidden]),
+.hd-datetime > :not([hidden]) ~ :not([hidden]),
+.hd-selectwrap > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
+.hd-textinput > .hd-input,
+.hd-datetime > .hd-input { flex: none; width: 100%; min-width: 0; }
+
+/* `appearance: none` removes the dropdown arrow along with the chrome, so it
+   has to be drawn back — a select with no arrow does not look tappable. */
+.hd-selectwrap { position: relative; }
+.hd-selectwrap > .hd-select { flex: none; width: 100%; min-width: 0; padding-right: calc(36px * var(--hd-scale)); }
+/* Only while the dropdown is the control: the chips face (six options or
+   fewer) hides the select, and the arrow was still drawn — over the last
+   chip's word, as a chevron that opened nothing. */
+.hd-selectwrap:has(> .hd-select:not([hidden]))::after {
+  content: '';
+  position: absolute;
+  right: calc(14px * var(--hd-scale));
+  /* Centred in the field, which now sits on the card's foot: half the touch
+     floor up from the bottom edge, nudged the way a down-chevron wants. */
+  bottom: calc(var(--hd-touch-min) / 2);
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--hd-text-dim);
+  border-bottom: 2px solid var(--hd-text-dim);
+  transform: translateY(25%) rotate(45deg);
+  pointer-events: none;
+}
+.hd-select option { background: var(--hd-surface-2); color: var(--hd-text); }
+

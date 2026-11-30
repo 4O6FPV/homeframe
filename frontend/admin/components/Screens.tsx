@@ -1,0 +1,70 @@
+/**
+ * Screens: every wall, tablet and TV in one place.
+ *
+ * One list with the same columns for every kind of screen (room, status, what
+ * it shows, its screensaver) and each kind's own actions on its row, then the
+ * errands around them as tabs: adding a screen, the TV app's updates and
+ * icons, messages to the screens, health and device profiles. A tab lives
+ * after the section in the hash — `#/screens/health`, `#/screens/tv/office`
+ * for one TV's page — so a reload or a bookmark lands back where it was.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+
+import type { DashboardSummary } from '../api';
+import { tvHub, type TvInfo } from '../tvhub';
+import { Eink } from './Eink';
+import { ScreenList } from './Panels';
+import { AddScreen } from './screen/AddScreen';
+import { ScreenPage } from './screen/ScreenPage';
+import { Announce, Updates } from './Tvs';
+import { TvEditor } from './TvEditor';
+import { TvHealth } from './TvHealth';
+import { TvIcons } from './TvIcons';
+import { TvNotes } from './TvNotes';
+
+/** The TVs, for the tabs that act on all of them. */
+function useTvs(): [TvInfo[], () => void] {
+  const [tvs, setTvs] = useState<TvInfo[]>([]);
+  const load = useCallback(() => { tvHub.listTvs().then(setTvs).catch(() => undefined); }, []);
+  useEffect(load, [load]);
+  return [tvs, load];
+}
+
+export function Messages() {
+  const [tvs] = useTvs();
+  return (
+    <>
+      <Announce tvs={tvs} />
+      <TvNotes tvs={tvs} />
+    </>
+  );
+}
+
+export function TvApp() {
+  const [tvs, load] = useTvs();
+  return (
+    <>
+      <Updates tvs={tvs} onChanged={load} />
+      <TvIcons />
+    </>
+  );
+}
+
+/** The Screens section's pages; the tab strip above is the shell's. */
+export function Screens({ dashboards, tab, route, go, onProfilesChanged }: {
+  dashboards: DashboardSummary[];
+  tab: string;
+  route: string[];
+  go: (path: string) => void;
+  onProfilesChanged?: () => void;
+}) {
+  const [page, arg] = route;
+  // A TV's page is a drill-down from the list; its own "← back" returns.
+  if (page === 'tv' && arg) return <TvEditor id={arg} onBack={() => go('')} />;
+  if (page === 'panel' && arg) return <ScreenPage id={arg} tab={route[2]} dashboards={dashboards} go={go} />;
+  return tab === 'add' ? <AddScreen arg={arg} />
+    : tab === 'health' ? <TvHealth />
+    : tab === 'eink' ? <Eink dashboards={dashboards} focus={arg} />
+    : <ScreenList dashboards={dashboards} />;
+}

@@ -1,0 +1,56 @@
+# The Home Assistant add-on. The release workflow publishes the image this
+# points at: ghcr.io/<owner>/homeframe-addon:<version>, the Dockerfile's
+# `addon` stage, one multi-arch image for amd64 and aarch64 (so no `{arch}` in
+# `image:`; the Supervisor pulls `image:version` and Docker picks the
+# architecture). The owner placeholders are filled by scripts/set-owner.sh at
+# publish time; `version` follows each release (docs/RELEASING.md).
+name: Homeframe
+version: "0.1.0"
+slug: homeframe
+description: Every screen in your home — walls, tablets, phones, TVs — as one calm family display
+url: https://github.com/homeframe/homeframe
+image: ghcr.io/homeframe/homeframe-addon
+arch:
+  - amd64
+  - aarch64
+init: false
+# Home Assistant's own "beta" label: the store marks it experimental until the
+# add-on has had real installs (docs/HARDWARE.md, docs/FEATURES.md "What beta
+# means"). Drop to `stable` once it has.
+stage: experimental
+startup: application
+boot: auto
+# Screens, tablets and TVs are on your home network, and so must this be: it
+# finds new Raspberry Pis by name, sees each device's real address, and
+# announces itself so screens find it again after an address change.
+host_network: true
+# Connects to this Home Assistant by itself: nothing to paste in the guide.
+homeassistant_api: true
+# Reads its own Network settings (the ports below, as the owner set them).
+hassio_api: true
+# Offers the Homeframe integration to Home Assistant, token included, so it is
+# set up with one press (homeframe/addon.py, offer_integration).
+discovery:
+  - homeframe
+environment:
+  HOMEFRAME_ANNOUNCE: "1"
+  HOMEFRAME_TV_PORT: "8520"
+# On the host's network these are the ports Homeframe listens on, changeable
+# under the add-on's Network tab (homeframe/addon.py reads them). Not 8080:
+# other add-ons (UniFi Network among them) already hold it.
+ports:
+  8080/tcp: 8095
+  8520/tcp: 8520
+ports_description:
+  8080/tcp: Screens and the admin
+  8520/tcp: The TV app
+# The admin inside Home Assistant (its sidebar, and Open Web UI): Home
+# Assistant's ingress, on a port the Supervisor picks (homeframe/addon.py reads
+# it; auth/ingress.py believes its headers from the Supervisor only). The
+# screens still use the web port above.
+ingress: true
+ingress_port: 0
+ingress_entry: admin
+panel_icon: mdi:monitor-dashboard
+panel_title: Homeframe
+watchdog: "http://[HOST]:[PORT:8080]/healthz"

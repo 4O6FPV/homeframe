@@ -1,0 +1,31 @@
+Template: homeframe/erase
+Type: boolean
+Default: false
+Description: Erase ${DISK} and install Homeframe?
+ Everything on this disk is deleted: Windows, files, everything. It cannot
+ be undone.
+ .
+ Disk: ${DISK}
+ .
+ Choose Yes to install Homeframe. Choose No to stop and switch the PC off.
+
+Template: homeframe/erase_which
+Type: select
+Choices: ${CHOICES}
+Description: Which disk should Homeframe erase and install on?
+ This PC has more than one disk. Everything on the disk you choose is
+ deleted: Windows, files, everything. It cannot be undone. The other disks
+ are left as they are.
+ .
+ Choose the last line to stop and switch the PC off.
+
+Template: homeframe/nodisk
+Type: note
+Description: No disk to install on
+ This PC has no internal disk that Homeframe can use (at least 8 GB, not
+ a USB disk, not part of a RAID or LVM set). Switch it off, check the disk,
+ and start again.
+
+Template: homeframe/progress
+Type: text
+Description: Setting up Homeframe (the screen software)

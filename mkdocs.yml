@@ -1,0 +1,208 @@
+# The docs site: docs/ and docs/help as one site, published to GitHub Pages by
+# .github/workflows/docs.yml.
+#
+#   pip install -r docs/requirements.txt
+#   mkdocs serve            # http://127.0.0.1:8000, reloads on save
+#   mkdocs build --strict   # what the workflow runs: a broken link fails it
+#
+# The Markdown stays plain so it reads the same on GitHub and in the admin
+# (docs/help is served by the server too). tools/mkdocs/hooks.py points links
+# that leave the site at GitHub, includes the root CONTRIBUTING/SECURITY files,
+# and builds the troubleshooting page from the help articles.
+site_name: Homeframe
+site_description: Every screen in your home, one calm system. Walls, tablets, phones, TVs and e-ink, run by your own Home Assistant.
+site_url: https://homeframe.github.io/homeframe/
+repo_url: https://github.com/homeframe/homeframe
+repo_name: Homeframe
+edit_uri: edit/main/docs/
+copyright: Homeframe is open source under the Apache License 2.0.
+
+docs_dir: docs
+hooks:
+  - tools/mkdocs/hooks.py
+
+# Engineering records, design comps and maintainer runbooks stay in the
+# repository (and on GitHub) but are not part of the user-facing site. Links
+# to them from a page become links to GitHub (tools/mkdocs/hooks.py).
+exclude_docs: |
+  requirements.txt
+  ADMIN-UX-PLAN.md
+  UI-QUALITY.md
+  UI-SIGNOFF.md
+  UI-STANDARDS.md
+  MUSIC-MODE-QA.md
+  REQUIREMENTS.md
+  CI.md
+  LAUNCH.md
+  admin-ux/
+  north-star/
+  schema/
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: info
+    unrecognized_links: warn
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      accent: amber
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      accent: amber
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  icon:
+    repo: fontawesome/brands/github
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Getting started: help/getting-started.md
+      - Try the demo: DEMO.md
+      - Install the server: INSTALL.md
+      - Choosing your features: help/choosing-your-features.md
+      - Connecting Home Assistant: help/home-assistant.md
+      - Rooms and areas: help/rooms-and-areas.md
+      - People: help/people.md
+      - All help articles: help/index.md
+  - Install paths:
+      - Install paths: INSTALL-PATHS.md
+      - Which install is for me: help/install-paths.md
+      - Home Assistant add-on and integration: HOME-ASSISTANT.md
+      - The Homeframe integration: help/homeframe-integration.md
+      - Your own scripts: help/your-own-scripts.md
+      - Timers and helpers: help/home-assistant-helpers.md
+      - Upgrade: UPGRADE.md
+      - Back up and restore: BACKUP-AND-RESTORE.md
+      - Network:
+          - Your home network: help/home-network.md
+          - Found on the network: help/network-discovery.md
+          - Remote access: help/remote-access.md
+          - HTTPS and a domain: help/https-and-domain.md
+          - Single sign-on: help/single-sign-on.md
+          - Sign-in through your proxy: PROXY-SIGN-IN.md
+          - An address speakers can reach: help/speaker-address.md
+  - Devices:
+      - Tested hardware: HARDWARE.md
+      - Hardware guide: help/hardware-guide.md
+      - Add a screen: ADD-A-SCREEN.md
+      - Raspberry Pi:
+          - Raspberry Pi wall screens: help/raspberry-pi.md
+          - Setting up a Pi: PI-SETUP.md
+          - Raspberry Pi Imager: help/raspberry-pi-imager.md
+          - SSH and the Pi's address: help/raspberry-pi-ssh.md
+          - Screen updates: help/screen-updates.md
+      - Mini PCs:
+          - Use a mini PC as a screen: help/mini-pc.md
+      - The Homeframe images: help/images.md
+      - Tablets:
+          - Android tablets: help/android-tablet.md
+          - The tablet app: TABLET-APP.md
+          - Fully Kiosk: help/fully-kiosk.md
+          - Smart plug: help/smart-plug.md
+      - TVs:
+          - Add a TV: ADD-A-TV.md
+          - Android TV: help/android-tv.md
+          - Developer mode: help/android-debugging.md
+          - HDMI-CEC: help/hdmi-cec.md
+          - Universal remotes: help/universal-remotes.md
+      - E-ink:
+          - E-ink displays: E-INK.md
+          - E-ink help: help/eink-displays.md
+          - ESPHome: help/esphome.md
+  - Features:
+      - Features and what they need: FEATURES.md
+      - Use cases: USE-CASES.md
+      - The day:
+          - Weather: help/weather.md
+          - Calendars: help/calendars.md
+          - Shopping and to-do lists: help/todo-lists.md
+          - Travel time: help/travel-time.md
+          - Your car: help/car.md
+          - Alerts on phones: help/phone-notifications.md
+      - The home:
+          - Blinds and garage: help/blinds-and-covers.md
+          - Heating and cooling: help/thermostat.md
+          - Robot vacuum: help/vacuum.md
+          - Energy: help/energy.md
+          - MQTT broker: help/mqtt.md
+      - People and presence:
+          - Where is everyone: WHERE-IS-EVERYONE.md
+          - Room presence: help/room-presence.md
+          - Bermuda: help/bermuda.md
+          - Bluetooth proxies: help/bluetooth-proxies.md
+          - Presence sensors: help/occupancy-sensors.md
+          - Bed and sleep sensors: help/sleep-sensors.md
+      - Cameras:
+          - Frigate: help/frigate.md
+          - go2rtc: help/go2rtc.md
+          - Face recognition: help/face-recognition.md
+          - Frigate+: help/frigate-plus.md
+          - LLM Vision: help/llm-vision.md
+          - Intercom: INTERCOM.md
+      - Music, films and photos:
+          - Music mode: MUSIC-MODE.md
+          - Music Assistant: help/music-assistant.md
+          - Sonos: help/sonos.md
+          - Speakers: help/speakers.md
+          - Plex and Seasons: help/plex.md
+          - Plex rows publisher: help/plex-rows-publisher.md
+          - Overseerr: help/overseerr.md
+          - Immich: help/immich.md
+          - Mealie: help/mealie.md
+      - Voice:
+          - Voice speakers: help/voice-satellites.md
+          - Speech recognition and voice: help/voice-pipeline.md
+  - Troubleshooting: troubleshooting.md
+  - Security: security.md
+  - Contributing:
+      - Contributing: contributing.md
+      - Roadmap: ROADMAP.md
+      - Versioning: VERSIONING.md
+      - Releasing: RELEASING.md
+      - Licensing: LICENSING.md
+      - Translating: TRANSLATING.md
+      - Source code for our images: SOURCE-OFFER.md
+  - Architecture: ARCHITECTURE.md

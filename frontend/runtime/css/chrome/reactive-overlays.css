@@ -1,0 +1,57 @@
+/* --- reactive overlays (§6½, FR-R-5) ------------------------------------- */
+
+/* Above the detail screen (1000) and the toasts (1100), below the saver's
+   9000 — FR-R-5's ordering. At its old 800 a popup fired while a sheet was
+   open mounted UNDER the sheet: it arrived, waited out its duration and
+   dismissed itself entirely unseen ("screens overlay not working"). A
+   reactive directive is an interruption, and an interruption that can be
+   structurally invisible is not one. */
+.hd-overlay--reactive { z-index: 1200; }
+
+.hd-reactive {
+  position: relative;
+  /* Deliberately not edge-to-edge: the backdrop stays tappable, which is one
+     of the two guaranteed exits FR-R-5 requires. */
+  width: min(70vw, 900px);
+  max-height: 70vh;
+  padding: calc(12px * var(--hd-scale));
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius);
+  overflow: hidden;
+}
+
+.hd-overlay__close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  border: 0;
+  border-radius: 50%;
+  background: var(--hd-scrim-strong);
+  color: var(--hd-on-media);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.hd-reactive-button__holder {
+  position: fixed;
+  right: calc(var(--hd-safe-right) + 16px);
+  bottom: calc(var(--hd-safe-bottom) + 16px);
+  z-index: 800;
+}
+
+.hd-reactive-button {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(20px * var(--hd-scale));
+  border: 1px solid var(--hd-accent);
+  border-radius: 999px;
+  background: var(--hd-accent-soft);
+  color: var(--hd-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+

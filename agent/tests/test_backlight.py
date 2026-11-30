@@ -1,0 +1,640 @@
+"""FR-P-2: the backlight is real hardware, not a black div."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from hadash_agent.backlight import (
+    BL_POWER_OFF,
+    BL_POWER_ON,
+    BacklightController,
+    Mechanism,
+    discover,
+)
+from tests.conftest import FakeRunner, make_backlight_sysfs
+
+
+def test_discovers_a_backlight_device(sysfs: Path) -> None:
+    make_backlight_sysfs(sysfs)
+    device = discover(sysfs)
+    assert device is not None
+    assert device.max_brightness == 255
+    assert device.has_bl_power is True
+
+
+def test_no_backlight_directory_is_not_an_error(tmp_path: Path) -> None:
+    assert discover(tmp_path / "nope") is None
+
+
+def test_ignores_a_device_with_no_max_brightness(sysfs: Path) -> None:
+    (sysfs / "broken").mkdir()
+    assert discover(sysfs) is None
+
+
+def test_device_choice_is_stable_across_calls(sysfs: Path) -> None:
+    """Two devices must not mean a different screen dims on each boot."""
+    make_backlight_sysfs(sysfs, "b-second")
+    make_backlight_sysfs(sysfs, "a-first")
+    assert discover(sysfs).path.name == "a-first"
+    assert discover(sysfs).path.name == "a-first"
+
+
+# --- bl_power path ----------------------------------------------------------
+
+
+def test_screen_off_writes_bl_power_not_just_brightness(sysfs: Path) -> None:
+    """The distinction the requirement is explicitly about."""
+    device = make_backlight_sysfs(sysfs)
+    controller = BacklightController(discover(sysfs))
+    assert controller.mechanism is Mechanism.BL_POWER
+
+    controller.set_power(False)
+    assert (device / "bl_power").read_text().strip() == str(BL_POWER_OFF)
+
+    controller.set_power(True)
+    assert (device / "bl_power").read_text().strip() == str(BL_POWER_ON)
+
+
+def test_waking_restores_the_previous_brightness(sysfs: Path) -> None:
+    device = make_backlight_sysfs(sysfs)
+    controller = BacklightController(discover(sysfs))
+    controller.set_brightness(40)
+    controller.set_power(False)
+    controller.set_power(True)
+    # 40% of 255.
+    assert (device / "brightness").read_text().strip() == "102"
+    assert controller.brightness_percent == 40
+
+
+# --- brightness-only path ---------------------------------------------------
+
+
+def test_panel_without_bl_power_falls_back_to_brightness_zero(sysfs: Path) -> None:
+    device = make_backlight_sysfs(sysfs, bl_power=False)
+    controller = BacklightController(discover(sysfs))
+    assert controller.mechanism is Mechanism.BRIGHTNESS
+    controller.set_power(False)
+    assert (device / "brightness").read_text().strip() == "0"
+
+
+# --- DPMS path --------------------------------------------------------------
+
+
+def test_hdmi_panel_with_no_backlight_uses_dpms(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    display = FakeDisplay()
+    display.responds_to("--off", "Off")
+    display.responds_to("--on", "On")
+    runner.display = display
+    controller = BacklightController(
+        None,
+        dpms_command=["wlopm", "--{state}", "HDMI-A-1"],
+        runner=runner,
+        state_reader=display.read,
+    )
+    assert controller.mechanism is Mechanism.DPMS
+    assert controller.set_power(False) is True
+    assert runner.calls == [["wlopm", "--off", "HDMI-A-1"]]
+    controller.set_power(True)
+    assert runner.calls[-1] == ["wlopm", "--on", "HDMI-A-1"]
+
+
+def test_a_failing_dpms_command_reports_failure_rather_than_lying(tmp_path: Path) -> None:
+    runner = FakeRunner(returncode=1)
+    controller = BacklightController(
+        None, dpms_command=["wlopm", "--{state}"], runner=runner, state_reader=lambda: "On"
+    )
+    assert controller.set_power(False) is False
+
+
+def test_a_missing_dpms_binary_does_not_crash_the_agent() -> None:
+    runner = FakeRunner(raises=FileNotFoundError("wlopm"))
+    controller = BacklightController(
+        None, dpms_command=["wlopm"], runner=runner, state_reader=lambda: "On"
+    )
+    assert controller.set_power(False) is False
+
+
+# --- brightness policy ------------------------------------------------------
+
+
+def test_brightness_is_clamped_to_one_not_zero(sysfs: Path) -> None:
+    """A 0 would leave a screen that is on but invisible, and the only control
+    back is the slider you cannot see."""
+    device = make_backlight_sysfs(sysfs)
+    controller = BacklightController(discover(sysfs))
+    controller.set_brightness(0)
+    assert controller.brightness_percent == 1
+    assert (device / "brightness").read_text().strip() != "0"
+    controller.set_brightness(500)
+    assert controller.brightness_percent == 100
+
+
+def test_brightness_while_off_is_remembered_not_applied(sysfs: Path) -> None:
+    """Changing brightness must not be a back door to turning the screen on."""
+    device = make_backlight_sysfs(sysfs)
+    controller = BacklightController(discover(sysfs))
+    controller.set_power(False)
+    written_before = (device / "brightness").read_text()
+    controller.set_brightness(75)
+    assert (device / "brightness").read_text() == written_before
+    assert controller.is_on is False
+    controller.set_power(True)
+    assert (device / "brightness").read_text().strip() == "191"
+
+
+@pytest.mark.adversarial
+def test_a_read_only_sysfs_reports_failure_instead_of_claiming_success(sysfs: Path) -> None:
+    """The common Pi failure: the udev rule is missing, so every write is EACCES."""
+    device = make_backlight_sysfs(sysfs)
+    (device / "bl_power").chmod(0o444)
+    controller = BacklightController(discover(sysfs))
+    assert controller.set_power(False) is False
+    # But the agent's own idea of state still moves, so HA is not left showing
+    # a switch that never responds at all.
+    assert controller.is_on is False
+
+
+@pytest.mark.adversarial
+def test_a_panel_with_no_dpms_tool_installed_says_so_at_startup(monkeypatch) -> None:
+    """Knowable on day one rather than discovered the first night."""
+    import hadash_agent.backlight as backlight_module
+
+    monkeypatch.setattr(backlight_module.shutil, "which", lambda _binary: None)
+    controller = BacklightController(None)
+    assert controller.mechanism is Mechanism.NONE
+    assert controller.set_power(False) is False
+
+
+# --- DPMS: the HDMI path, verified against the kernel ----------------------
+#
+# Every fixture below is taken from a real Raspberry Pi 5 running X11 under
+# lightdm with an ILITEK USB touchscreen on HDMI — the panel this was written
+# for. A fixture invented at a desk would have had `vcgencmd` working.
+
+
+class FakeDisplay:
+    """A display that only changes when a command it recognises is run.
+
+    Modelling it this way rather than as a canned sequence of readings is what
+    makes the "exits 0 but does nothing" case expressible at all — which is the
+    real Pi 5 behaviour these tests exist for.
+    """
+
+    def __init__(self) -> None:
+        self.state = "On"
+        self._effects: dict[str, str] = {}
+
+    def responds_to(self, token: str, becomes: str) -> None:
+        self._effects[token] = becomes
+
+    def stop_responding_to(self, token: str) -> None:
+        self._effects.pop(token, None)
+
+    def apply(self, command) -> None:
+        for part in command:
+            if part in self._effects:
+                self.state = self._effects[part]
+
+    def read(self) -> str:
+        return self.state
+
+
+def test_candidates_are_ordered_by_display_stack_not_by_what_is_installed() -> None:
+    from hadash_agent.backlight import default_candidates
+
+    names = [pair.name for pair in default_candidates({"DISPLAY": ":0"})]
+    # vcgencmd is present on every Pi and functional on fewer, so it is last.
+    assert names == ["xset", "wlopm", "vcgencmd"]
+
+
+def test_xset_carries_the_display_environment() -> None:
+    """The agent may not share the kiosk's session, so DISPLAY and XAUTHORITY
+    travel with the command rather than being inherited."""
+    from hadash_agent.backlight import default_candidates
+
+    xset = default_candidates({"DISPLAY": ":0", "XAUTHORITY": "/home/pi/.Xauthority"})[0]
+    assert xset.env == {"DISPLAY": ":0", "XAUTHORITY": "/home/pi/.Xauthority"}
+
+
+def test_a_command_that_exits_zero_but_changes_nothing_is_rejected() -> None:
+    """The Pi 5 case, exactly: `vcgencmd display_power 0` returns 0 with
+    "Command not registered" and the screen stays on. Detection by presence
+    would have selected it and left a panel that never goes dark."""
+    from hadash_agent.backlight import DpmsPair
+
+    runner = FakeRunner()  # returncode 0 for everything
+    controller = BacklightController(
+        None,
+        dpms_command=DpmsPair(on=["true"], off=["true"], name="liar"),
+        # The display never actually turns off.
+        state_reader=lambda: "On",
+        runner=runner,
+    )
+    assert controller.set_power(False) is False
+    assert runner.calls, "the command was still attempted"
+
+
+def test_it_cascades_past_a_broken_command_to_a_working_one() -> None:
+    from hadash_agent.backlight import DpmsPair
+
+    display = FakeDisplay()
+    runner = FakeRunner()
+    # "broken" runs cleanly and changes nothing — the vcgencmd-on-a-Pi-5 case.
+    display.responds_to("works-off", "Off")
+    display.responds_to("works-on", "On")
+
+    runner.display = display
+    controller = BacklightController(None, runner=runner, state_reader=display.read)
+    controller._candidates = [
+        DpmsPair(on=["true", "broken-on"], off=["true", "broken-off"], name="broken"),
+        DpmsPair(on=["true", "works-on"], off=["true", "works-off"], name="works"),
+    ]
+    # Injected candidates mean DPMS, whatever this machine has installed:
+    # the mechanism is otherwise chosen from tools found on PATH at construction.
+    controller.mechanism = Mechanism.DPMS
+
+    assert controller.set_power(False) is True
+    assert [call[1] for call in runner.calls] == ["broken-off", "works-off"]
+
+
+def test_the_winning_command_is_remembered() -> None:
+    from hadash_agent.backlight import DpmsPair
+
+    display = FakeDisplay()
+    runner = FakeRunner()
+    display.responds_to("works-off", "Off")
+    display.responds_to("works-on", "On")
+
+    runner.display = display
+    controller = BacklightController(None, runner=runner, state_reader=display.read)
+    controller._candidates = [
+        DpmsPair(on=["true", "broken-on"], off=["true", "broken-off"], name="broken"),
+        DpmsPair(on=["true", "works-on"], off=["true", "works-off"], name="works"),
+    ]
+    # Injected candidates mean DPMS, whatever this machine has installed:
+    # the mechanism is otherwise chosen from tools found on PATH at construction.
+    controller.mechanism = Mechanism.DPMS
+    controller.set_power(False)
+    runner.calls.clear()
+    controller.set_power(True)
+    # Straight to the winner: the broken one is not retried on every change.
+    # Waking also asserts that X is not managing the display itself, so the
+    # `xset` calls are filtered out rather than folded into this assertion —
+    # they are a different guarantee and have their own tests.
+    dpms = [call[1] for call in runner.calls if call[0] != "xset"]
+    assert dpms == ["works-on"]
+
+
+def test_a_command_that_stops_working_triggers_a_re_cascade() -> None:
+    """X restarts, or the session is replaced, and the remembered command is
+    now talking to a display that no longer exists."""
+    from hadash_agent.backlight import DpmsPair
+
+    display = FakeDisplay()
+    runner = FakeRunner()
+    display.responds_to("a-off", "Off")
+    display.responds_to("a-on", "On")
+    display.responds_to("b-off", "Off")
+    display.responds_to("b-on", "On")
+
+    runner.display = display
+    controller = BacklightController(None, runner=runner, state_reader=display.read)
+    controller._candidates = [
+        DpmsPair(on=["true", "a-on"], off=["true", "a-off"], name="a"),
+        DpmsPair(on=["true", "b-on"], off=["true", "b-off"], name="b"),
+    ]
+    # Injected candidates mean DPMS, whatever this machine has installed:
+    # the mechanism is otherwise chosen from tools found on PATH at construction.
+    controller.mechanism = Mechanism.DPMS
+    controller.set_power(False)
+    assert controller._dpms.name == "a"
+
+    # "a" goes deaf; "b" still works.
+    display.stop_responding_to("a-on")
+    runner.calls.clear()
+    assert controller.set_power(True) is True
+    assert controller._dpms.name == "b"
+
+
+@pytest.mark.adversarial
+def test_no_readable_drm_node_falls_back_to_the_exit_code() -> None:
+    """Weaker, and logged as such, but better than refusing to work at all on a
+    system whose DRM attributes are not exposed."""
+    from hadash_agent.backlight import DpmsPair
+
+    controller = BacklightController(
+        None,
+        dpms_command=DpmsPair(on=["true"], off=["true"], name="x"),
+        state_reader=lambda: None,
+        runner=FakeRunner(),
+    )
+    assert controller.set_power(False) is True
+
+
+def test_the_config_template_form_is_used_alone() -> None:
+    """An explicit setting is a setting, not a suggestion — nothing else is
+    tried behind the operator's back."""
+    runner = FakeRunner()
+    controller = BacklightController(
+        None,
+        dpms_command=["wlopm", "--{state}", "HDMI-A-1"],
+        state_reader=lambda: "Off",
+        runner=runner,
+    )
+    assert len(controller._candidates) == 1
+    controller.set_power(False)
+    assert runner.calls == [["wlopm", "--off", "HDMI-A-1"]]
+
+
+# --- display_state ----------------------------------------------------------
+
+
+def test_display_state_ignores_disconnected_outputs(tmp_path) -> None:
+    """The Pi 5 has HDMI-A-2 permanently disconnected reading "Off"; counting it
+    would report the panel dark while it is showing a dashboard."""
+    from hadash_agent.backlight import display_state
+
+    for name, status, dpms in (
+        ("card1-HDMI-A-1", "connected", "On"),
+        ("card1-HDMI-A-2", "disconnected", "Off"),
+    ):
+        node = tmp_path / name
+        node.mkdir()
+        (node / "status").write_text(f"{status}\n")
+        (node / "dpms").write_text(f"{dpms}\n")
+
+    assert display_state(str(tmp_path / "*" / "dpms")) == "On"
+
+
+def test_display_state_reports_off_when_the_connected_output_is_off(tmp_path) -> None:
+    from hadash_agent.backlight import display_state
+
+    node = tmp_path / "card1-HDMI-A-1"
+    node.mkdir()
+    (node / "status").write_text("connected\n")
+    (node / "dpms").write_text("Off\n")
+    assert display_state(str(tmp_path / "*" / "dpms")) == "Off"
+
+
+def test_display_state_is_none_when_nothing_is_readable(tmp_path) -> None:
+    from hadash_agent.backlight import display_state
+
+    assert display_state(str(tmp_path / "*" / "dpms")) is None
+
+
+# --- X must not manage the display -----------------------------------------
+
+
+def test_waking_stops_x_blanking_the_screen_itself() -> None:
+    """The failure this exists for.
+
+    X's DPMS was set to blank at 600 seconds and the screen scheduler goes to
+    ambient at 600 seconds, so on a real kitchen panel they fired together: the
+    output was genuinely powered down while the agent believed it was showing
+    the ambient screen, and a tap did not bring it back. A panel recoverable
+    only by pulling its power is the one failure this product cannot have.
+    """
+    from hadash_agent.backlight import DpmsPair
+
+    display = FakeDisplay()
+    runner = FakeRunner()
+    display.responds_to("works-on", "On")
+    display.responds_to("works-off", "Off")
+    runner.display = display
+
+    controller = BacklightController(None, runner=runner, state_reader=display.read)
+    controller._candidates = [
+        DpmsPair(on=["true", "works-on"], off=["true", "works-off"], name="works")
+    ]
+    # Injected candidates mean DPMS, whatever this machine has installed:
+    # the mechanism is otherwise chosen from tools found on PATH at construction.
+    controller.mechanism = Mechanism.DPMS
+
+    controller.set_power(True)
+
+    xset = [call for call in runner.calls if call[0] == "xset"]
+    assert ["xset", "-dpms"] in xset
+    assert ["xset", "s", "off"] in xset
+    assert ["xset", "s", "noblank"] in xset
+
+
+def test_it_is_asserted_on_the_way_up_not_on_the_way_down() -> None:
+    # On the way up is the moment before it could bite: anything that
+    # re-enabled X's blanking while the screen was off is undone before the
+    # screen is handed back to somebody standing in front of it.
+    from hadash_agent.backlight import DpmsPair
+
+    display = FakeDisplay()
+    runner = FakeRunner()
+    display.responds_to("works-off", "Off")
+    runner.display = display
+
+    controller = BacklightController(None, runner=runner, state_reader=display.read)
+    controller._candidates = [
+        DpmsPair(on=["true", "works-on"], off=["true", "works-off"], name="works")
+    ]
+    # Injected candidates mean DPMS, whatever this machine has installed:
+    # the mechanism is otherwise chosen from tools found on PATH at construction.
+    controller.mechanism = Mechanism.DPMS
+
+    controller.set_power(False)
+    assert [call for call in runner.calls if call[0] == "xset"] == []
+
+
+def test_a_panel_with_no_xset_still_runs() -> None:
+    # A Wayland panel has no `xset` and does not need one. Failing to find it is
+    # not a reason to refuse to wake the screen.
+    from hadash_agent.backlight import DpmsPair
+
+    display = FakeDisplay()
+    display.responds_to("works-on", "On")
+    runner = FakeRunner()
+    runner.display = display
+    runner.raises = FileNotFoundError("xset")
+
+    controller = BacklightController(None, runner=runner, state_reader=display.read)
+    controller._candidates = [
+        DpmsPair(on=["true", "works-on"], off=["true", "works-off"], name="works")
+    ]
+    # Injected candidates mean DPMS, whatever this machine has installed:
+    # the mechanism is otherwise chosen from tools found on PATH at construction.
+    controller.mechanism = Mechanism.DPMS
+
+    # Does not raise, and the caller still gets an answer.
+    assert controller.set_power(True) in (True, False)
+
+
+# --- power_ok: the honest answer, said once (#137) ---------------------------
+
+
+def test_a_structural_dpms_failure_is_an_error_once_then_quiet(caplog) -> None:
+    """The bedroom logged the same ERROR on every wake for weeks: cage has no
+    power protocol, so the failure was permanent — and a permanent condition
+    repeated at ERROR teaches the reader to ignore the log."""
+    import logging
+
+    runner = FakeRunner(returncode=1)
+    controller = BacklightController(
+        None, dpms_command=["wlopm", "--{state}"], runner=runner, state_reader=lambda: "On"
+    )
+    assert controller.power_ok is None
+
+    with caplog.at_level(logging.DEBUG, logger="hadash_agent.backlight"):
+        controller.set_power(False)
+        controller.set_power(False)
+        controller.set_power(True)
+
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1
+    assert "dpms_all_candidates_failed" in errors[0].getMessage()
+    assert controller.power_ok is False
+
+
+def test_a_success_restores_power_ok(caplog) -> None:
+    runner = FakeRunner(returncode=1)
+    state = {"value": "On"}
+    controller = BacklightController(
+        None,
+        dpms_command=["wlopm", "--{state}"],
+        runner=runner,
+        state_reader=lambda: state["value"],
+    )
+    controller.set_power(False)
+    assert controller.power_ok is False
+
+    # The session was replaced by a compositor that can do it: the command
+    # starts working, and the fact must flip back without a restart.
+    runner.returncode = 0
+    state["value"] = "Off"
+    assert controller.set_power(False) is True
+    assert controller.power_ok is True
+
+
+def test_a_wayland_panel_never_spawns_an_x_server_to_configure() -> None:
+    """The old assumption — "a Wayland panel has no xset" — was half right and
+    the wrong half was expensive: xset IS installed on the cage panels, and
+    cage offers Xwayland on demand, so each tick's xset spawned a complete
+    throwaway X server (kitchen: one every ~11 seconds for three days, ~10k
+    junk journal lines a day). Under a compositor there is no persistent X
+    screensaver to disown, so the calls are skipped, not merely tolerated."""
+    runner = FakeRunner()
+    controller = BacklightController(
+        None, runner=runner, compositor_probe=lambda: "cage"
+    )
+    controller.disown_x_blanking()
+    assert [call for call in runner.calls if call[0] == "xset"] == []
+
+
+def test_an_x_panel_still_disowns_blanking_on_every_tick() -> None:
+    runner = FakeRunner()
+    controller = BacklightController(
+        None, runner=runner, compositor_probe=lambda: None
+    )
+    controller.disown_x_blanking()
+    xset = [call for call in runner.calls if call[0] == "xset"]
+    assert ["xset", "s", "off"] in xset
+    assert ["xset", "s", "noblank"] in xset
+    assert ["xset", "-dpms"] in xset
+
+
+@pytest.mark.real_compositor_probe
+def test_wayland_compositor_is_read_from_proc_not_the_environment(tmp_path) -> None:
+    # The service units ship DISPLAY=:0 even on cage panels, so the
+    # environment describes the installer's guess; /proc describes the stack
+    # that is actually up.
+    from hadash_agent.backlight import wayland_compositor
+
+    (tmp_path / "614").mkdir()
+    (tmp_path / "614" / "comm").write_text("cage\n")
+    (tmp_path / "processes").mkdir()  # a non-pid entry is skipped, not parsed
+    assert wayland_compositor(tmp_path) == "cage"
+
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    (bare / "999").mkdir()
+    (bare / "999" / "comm").write_text("Xwayland\n")  # X on demand is not a compositor
+    assert wayland_compositor(bare) is None
+
+
+# --- xset under a compositor is one-way, and one-way sleep strands panels ----
+
+
+def test_xset_is_not_trusted_for_power_under_a_compositor() -> None:
+    """The kitchen stranding of 2026-08-19: cage's Xwayland is spawned on
+    demand and terminates ten seconds later, so xset's DPMS-off outlives the
+    server that issued it and the wake talks to a different X server. Under a
+    compositor the xset rung is excluded from the power path entirely — a
+    panel that cannot prove its wake must not be allowed to sleep."""
+    from hadash_agent.backlight import DpmsPair
+
+    display = FakeDisplay()
+    runner = FakeRunner()
+    # xset "works" — exits 0 and even flips the DRM state, which is exactly
+    # what made it look trustworthy on the real kitchen.
+    display.responds_to("xset-off", "Off")
+    display.responds_to("xset-on", "On")
+    runner.display = display
+    controller = BacklightController(
+        None, runner=runner, state_reader=display.read,
+        compositor_probe=lambda: "cage",
+    )
+    controller._candidates = [
+        DpmsPair(on=["true", "xset-on"], off=["true", "xset-off"], name="xset"),
+    ]
+    # Injected candidates mean DPMS, whatever this machine has installed:
+    # the mechanism is otherwise chosen from tools found on PATH at construction.
+    controller.mechanism = Mechanism.DPMS
+
+    assert controller.set_power(False) is False
+    # It was never even tried: the display stays On, and stays wakeable.
+    assert display.state == "On"
+    assert controller.power_ok is False
+
+
+def test_a_remembered_xset_winner_is_forgotten_when_a_compositor_appears() -> None:
+    """The compositor starts after the agent on some boots — a winner chosen
+    on bare X must not survive into the session that cannot wake it."""
+    from hadash_agent.backlight import DpmsPair
+
+    display = FakeDisplay()
+    runner = FakeRunner()
+    display.responds_to("xset-off", "Off")
+    display.responds_to("xset-on", "On")
+    runner.display = display
+    stack = {"compositor": None}
+    controller = BacklightController(
+        None, runner=runner, state_reader=display.read,
+        compositor_probe=lambda: stack["compositor"],
+    )
+    controller._candidates = [
+        DpmsPair(on=["true", "xset-on"], off=["true", "xset-off"], name="xset"),
+    ]
+    # Injected candidates mean DPMS, whatever this machine has installed:
+    # the mechanism is otherwise chosen from tools found on PATH at construction.
+    controller.mechanism = Mechanism.DPMS
+    # On bare X the rung wins and is remembered.
+    assert controller.set_power(False) is True
+    assert controller._dpms is not None
+    display.state = "On"
+    # Then cage comes up: the remembered winner is dropped, not reused.
+    stack["compositor"] = "cage"
+    assert controller.set_power(False) is False
+    assert display.state == "On"
+
+
+def test_an_operator_configured_command_is_never_filtered() -> None:
+    """A setting is a setting: the operator said what works on this panel,
+    and the compositor heuristic must not overrule them."""
+    runner = FakeRunner()
+    display = FakeDisplay()
+    display.responds_to("off", "Off")
+    runner.display = display
+    controller = BacklightController(
+        None, dpms_command=["true", "{state}"], runner=runner,
+        state_reader=display.read, compositor_probe=lambda: "cage",
+    )
+    assert controller.set_power(False) is True
+

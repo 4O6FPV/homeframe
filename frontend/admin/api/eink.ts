@@ -1,0 +1,146 @@
+/** Admin API: e-ink displays (Screens → E-ink; backend/homeframe/eink/admin.py). */
+
+import { ApiError, request } from './http';
+import { withBase } from '../lib/base';
+
+export type EinkProtocol = 'trmnl' | 'esphome';
+export type EinkModelId = 'reterminal_e1001' | 'waveshare_75_esp32';
+
+export interface EinkRefresh {
+  day_seconds: number;
+  active_seconds: number;
+  away_seconds: number;
+  night_start: string | null;
+  night_end: string | null;
+  follow_sleep_state: boolean;
+  low_battery: number;
+  /** The least severe alert that wakes it early ('off': none). At night only 'critical' does. */
+  urgent_severity: 'off' | 'info' | 'warning' | 'critical';
+  urgent_seconds: number;
+  /** The early-wake budget: per alert, and per day. */
+  urgent_per_alert: number;
+  urgent_per_day: number;
+}
+
+/** The early wakes spent so far (backend: eink/refresh.py `spend`). */
+export interface EinkUrgentLog {
+  day: string | null;
+  today: number;
+  alerts: Record<string, number>;
+}
+
+export interface EinkDisplay {
+  id: string;
+  name: string;
+  kind: 'eink';
+  protocol: EinkProtocol;
+  model: string;
+  model_name: string;
+  status: 'pending' | 'active';
+  width: number;
+  height: number;
+  levels: 2 | 4 | 16;
+  dither: 'ordered' | 'floyd';
+  image_format: 'png' | 'bmp';
+  room_id: string | null;
+  board_id: string | null;
+  refresh: EinkRefresh;
+  /** The band along the bottom: one a day, in turn; the override instead while set. */
+  notes: string[];
+  note_override: string | null;
+  urgent?: EinkUrgentLog;
+  mac: string | null;
+  /** The code a waiting TRMNL shows. */
+  code: string | null;
+  has_key: boolean;
+  last_seen: string | null;
+  firmware: string | null;
+  battery_voltage: number | null;
+  battery_percent: number | null;
+  charging: boolean | null;
+  rssi: number | null;
+  last_refresh_seconds: number | null;
+  last_refresh_reason: string | null;
+}
+
+export interface EinkModel {
+  id: string;
+  name: string;
+  protocol: EinkProtocol;
+  width: number;
+  height: number;
+  levels: number;
+  note: string;
+}
+
+export interface EinkListing {
+  displays: EinkDisplay[];
+  models: EinkModel[];
+  esphome_models: EinkModelId[];
+  sizes: { width: number; height: number }[];
+  defaults: EinkRefresh;
+}
+
+/** What adding an ESPHome display (or a new key) answers: the key, said once. */
+export interface EinkKeyed {
+  display: EinkDisplay;
+  key: string;
+  secrets: string;
+  yaml: string;
+}
+
+export interface EinkPlacement {
+  name?: string;
+  room_id?: string;
+  board_id?: string;
+}
+
+export interface EinkPreview {
+  width: number;
+  height: number;
+  levels: number;
+  room_id?: string;
+  board_id?: string;
+  sample?: boolean;
+}
+
+/** An image URL for an `<img>`: the admin session's cookie authorises it. */
+export function previewUrl(options: EinkPreview, nonce = 0): string {
+  const params = new URLSearchParams({
+    width: String(options.width),
+    height: String(options.height),
+    levels: String(options.levels),
+    sample: String(Boolean(options.sample)),
+    t: String(nonce),
+  });
+  if (options.room_id) params.set('room_id', options.room_id);
+  if (options.board_id) params.set('board_id', options.board_id);
+  return `/api/eink/preview.png?${params}`;
+}
+
+export function displayPreviewUrl(id: string, nonce = 0): string {
+  return `/api/eink/displays/${encodeURIComponent(id)}/preview.png?t=${nonce}`;
+}
+
+export const einkApi = {
+  einkDisplays: () => request<EinkListing>('GET', '/api/eink/displays'),
+  claimEink: (body: EinkPlacement & { code: string }) =>
+    request<{ display: EinkDisplay }>('POST', '/api/eink/claim', body),
+  addEsphomeEink: (body: EinkPlacement & { name: string; model: EinkModelId; server: string }) =>
+    request<EinkKeyed>('POST', '/api/eink/esphome', body),
+  patchEink: (id: string, body: Partial<Pick<EinkDisplay, 'name' | 'levels' | 'dither' | 'refresh' | 'notes'>> & {
+    /** An empty string clears it. */
+    note_override?: string;
+    room_id?: string; board_id?: string; clear_room?: boolean; clear_board?: boolean;
+  }) => request<{ display: EinkDisplay }>('PATCH', `/api/eink/displays/${encodeURIComponent(id)}`, body),
+  deleteEink: (id: string) => request<{ deleted: string }>('DELETE', `/api/eink/displays/${encodeURIComponent(id)}`),
+  newEinkKey: (id: string, server: string) =>
+    request<EinkKeyed>('POST', `/api/eink/displays/${encodeURIComponent(id)}/key`, undefined, { server }),
+  einkConfig: async (id: string, server: string): Promise<string> => {
+    const url = new URL(withBase(`/api/eink/displays/${encodeURIComponent(id)}/config.yaml`), window.location.origin);
+    url.searchParams.set('server', server);
+    const response = await fetch(url, { credentials: 'same-origin' });
+    if (!response.ok) throw new ApiError(`${response.status} ${response.statusText}`, response.status);
+    return response.text();
+  },
+};

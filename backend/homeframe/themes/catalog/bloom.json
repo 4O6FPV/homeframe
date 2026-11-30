@@ -1,0 +1,176 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "bloom",
+  "name": "Bloom",
+  "description": "Plum-black all day with a rose accent. Today’s second look.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "geist",
+      "display": "geist",
+      "display_weight": 300,
+      "display_tracking": -0.035
+    },
+    "density": "comfortable",
+    "radius": {
+      "tile": 20,
+      "ladder": [
+        22,
+        20,
+        16,
+        14,
+        12
+      ]
+    },
+    "motion": "calm",
+    "switches": {
+      "tile_tint": 0,
+      "border_width": 1,
+      "type_scale": 1,
+      "value_text": "ink",
+      "icon_disc": true
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(14.127% 0.0188 321.811)",
+        "paper_2": "oklch(16.764% 0.0265 320.156)",
+        "card": "oklch(19.015% 0.0258 320.148)",
+        "card_2": "oklch(24.007% 0.0283 318.3)",
+        "card_raised": "oklch(21.451% 0.029 318.278)",
+        "ink": "oklch(94.974% 0.0113 321.321)",
+        "dim": "oklch(70.042% 0.0291 320.263)",
+        "accent": "oklch(77.875% 0.1299 340.015)",
+        "on_accent": "oklch(17.939% 0.0395 336.018)",
+        "accent_text": "oklch(77.875% 0.1299 340.015)",
+        "ok": "oklch(79.296% 0.1179 161.156)",
+        "alert": "oklch(75.82% 0.1448 29.021)",
+        "on_alert": "oklch(17.939% 0.0395 336.018)",
+        "border": "oklch(94.974% 0.0113 321.321 / 0.11)",
+        "field_1": "oklch(77.875% 0.1299 340.015 / 0.1)",
+        "field_2": "oklch(70.051% 0.1492 299.738 / 0.1)",
+        "hues": {
+          "light": "oklch(81.907% 0.1456 79.839)",
+          "cover": "oklch(70.051% 0.1492 299.738)",
+          "presence": "oklch(77.036% 0.1367 170.63)",
+          "camera": "oklch(73.182% 0.165 28.31)",
+          "climate": "oklch(75.622% 0.1539 43.407)",
+          "media": "oklch(77.875% 0.1299 340.015)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(14.127% 0.0188 321.811)",
+        "paper_2": "oklch(16.764% 0.0265 320.156)",
+        "card": "oklch(19.015% 0.0258 320.148)",
+        "card_2": "oklch(24.007% 0.0283 318.3)",
+        "card_raised": "oklch(21.451% 0.029 318.278)",
+        "ink": "oklch(94.974% 0.0113 321.321)",
+        "dim": "oklch(70.042% 0.0291 320.263)",
+        "accent": "oklch(77.875% 0.1299 340.015)",
+        "on_accent": "oklch(17.939% 0.0395 336.018)",
+        "accent_text": "oklch(77.875% 0.1299 340.015)",
+        "ok": "oklch(79.296% 0.1179 161.156)",
+        "alert": "oklch(75.82% 0.1448 29.021)",
+        "on_alert": "oklch(17.939% 0.0395 336.018)",
+        "border": "oklch(94.974% 0.0113 321.321 / 0.11)",
+        "field_1": "oklch(77.875% 0.1299 340.015 / 0.1)",
+        "field_2": "oklch(70.051% 0.1492 299.738 / 0.1)",
+        "hues": {
+          "light": "oklch(81.907% 0.1456 79.839)",
+          "cover": "oklch(70.051% 0.1492 299.738)",
+          "presence": "oklch(77.036% 0.1367 170.63)",
+          "camera": "oklch(73.182% 0.165 28.31)",
+          "climate": "oklch(75.622% 0.1539 43.407)",
+          "media": "oklch(77.875% 0.1299 340.015)"
+        }
+      },
+      "night": {
+        "paper": "oklch(7.5% 0.015 330)",
+        "card": "oklch(11.5% 0.02 330)",
+        "ink": "oklch(68% 0.04 340)",
+        "dim": "oklch(57% 0.03 340)",
+        "accent": "oklch(60% 0.09 350)",
+        "on_accent": "oklch(10% 0.02 350)",
+        "accent_text": "oklch(64% 0.08 350)",
+        "alert": "oklch(64% 0.1 22)",
+        "ok": "oklch(64% 0.07 165)",
+        "field_1": "oklch(13% 0.04 345)",
+        "field_2": "oklch(7.5% 0.015 330)",
+        "art_1": "oklch(22% 0.07 350)",
+        "art_2": "oklch(17% 0.05 320)",
+        "hues": {
+          "light": "oklch(64% 0.08 75)",
+          "cover": "oklch(62% 0.06 290)",
+          "presence": "oklch(62% 0.06 170)",
+          "camera": "oklch(62% 0.08 30)",
+          "climate": "oklch(63% 0.07 50)",
+          "media": "oklch(62% 0.06 255)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(14.127% 0.0188 321.811)",
+        "paper_2": "oklch(16.764% 0.0265 320.156)",
+        "card": "oklch(19.015% 0.0258 320.148)",
+        "card_2": "oklch(24.007% 0.0283 318.3)",
+        "card_raised": "oklch(21.451% 0.029 318.278)",
+        "ink": "oklch(94.974% 0.0113 321.321)",
+        "dim": "oklch(70.042% 0.0291 320.263)",
+        "accent": "oklch(77.875% 0.1299 340.015)",
+        "on_accent": "oklch(17.939% 0.0395 336.018)",
+        "accent_text": "oklch(77.875% 0.1299 340.015)",
+        "ok": "oklch(79.296% 0.1179 161.156)",
+        "alert": "oklch(75.82% 0.1448 29.021)",
+        "on_alert": "oklch(17.939% 0.0395 336.018)",
+        "border": "oklch(94.974% 0.0113 321.321 / 0.11)",
+        "field_1": "oklch(77.875% 0.1299 340.015 / 0.1)",
+        "field_2": "oklch(70.051% 0.1492 299.738 / 0.1)",
+        "hues": {
+          "light": "oklch(81.907% 0.1456 79.839)",
+          "cover": "oklch(70.051% 0.1492 299.738)",
+          "presence": "oklch(77.036% 0.1367 170.63)",
+          "camera": "oklch(73.182% 0.165 28.31)",
+          "climate": "oklch(75.622% 0.1539 43.407)",
+          "media": "oklch(77.875% 0.1299 340.015)"
+        }
+      }
+    }
+  },
+  "variants": {
+    "chrome": "flat",
+    "surface": "gradient",
+    "art": "bloom",
+    "icons": "duotone",
+    "icon_weight": "regular",
+    "clock": "minimal",
+    "viz": "rings",
+    "sparklines": false,
+    "status": "field",
+    "night_face": "ambient",
+    "night_framed": false,
+    "rest_face": "ambient",
+    "layout": "grid",
+    "window": "photos"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Plum-black all day with a rose accent. Today’s second look.",
+    "signature": "Rose as a field: a thing that needs you fills with rose (an open gate, never a locked door); every other tile stays plum.",
+    "tv": "Rings grow to 120 px; the field state is also the TV’s focus colour.",
+    "phone": "Two columns; the rose field tile moves to the top.",
+    "low": "Gradient field stays (one static paint); calm motion becomes minimal."
+  }
+}

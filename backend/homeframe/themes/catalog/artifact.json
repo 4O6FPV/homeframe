@@ -1,0 +1,166 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "artifact",
+  "name": "Artifact",
+  "description": "Cool paper, dark ink and the amber signal. Today’s house look.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "plus-jakarta-sans",
+      "display": "plus-jakarta-sans",
+      "display_weight": 600,
+      "display_tracking": -0.03
+    },
+    "density": "comfortable",
+    "radius": {
+      "tile": 16,
+      "ladder": [
+        18,
+        16,
+        14,
+        12,
+        10
+      ]
+    },
+    "motion": "calm",
+    "switches": {
+      "tile_tint": 7,
+      "border_width": 1,
+      "type_scale": 1,
+      "value_text": "ink",
+      "icon_disc": true
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(94.845% 0.0046 258.325)",
+        "paper_2": "oklch(92.379% 0.0063 255.477)",
+        "card": "oklch(99.059% 0.0017 247.839)",
+        "card_2": "oklch(95.447% 0.0046 258.325)",
+        "card_raised": "oklch(100% 0 0)",
+        "ink": "oklch(19.781% 0.0144 253.171)",
+        "dim": "oklch(52.624% 0.0232 250.57)",
+        "accent": "oklch(65.015% 0.1419 65.048)",
+        "on_accent": "oklch(18.149% 0.0158 75.789)",
+        "ok": "oklch(53.177% 0.094 161.678)",
+        "alert": "oklch(53.121% 0.1547 32.106)",
+        "on_alert": "oklch(100% 0 0)",
+        "border": "oklch(19.781% 0.0144 253.171 / 0.12)",
+        "hues": {
+          "light": "oklch(62.41% 0.1332 70.671)",
+          "cover": "oklch(56.316% 0.193 284.177)",
+          "presence": "oklch(58.583% 0.1052 176.337)",
+          "camera": "oklch(53.121% 0.1547 32.106)",
+          "climate": "oklch(63.067% 0.1663 41.474)",
+          "media": "oklch(57.259% 0.1989 261.837)"
+        },
+        "accent_text": "oklch(50% 0.11 65)"
+      },
+      "evening": {
+        "paper": "oklch(16.29% 0.0117 260.613)",
+        "paper_2": "oklch(18.084% 0.0139 258.359)",
+        "card": "oklch(21.061% 0.0166 252.516)",
+        "card_2": "oklch(24.499% 0.0201 254.865)",
+        "card_raised": "oklch(23.178% 0.0187 252.017)",
+        "ink": "oklch(94.78% 0.0091 258.336)",
+        "dim": "oklch(68.121% 0.0248 252.255)",
+        "accent": "oklch(77.624% 0.1419 72.473)",
+        "on_accent": "oklch(18.149% 0.0158 75.789)",
+        "accent_text": "oklch(77.624% 0.1419 72.473)",
+        "ok": "oklch(73.915% 0.1193 163.139)",
+        "alert": "oklch(71.067% 0.1251 30.186)",
+        "on_alert": "oklch(18.149% 0.0158 75.789)",
+        "border": "oklch(94.78% 0.0091 258.336 / 0.11)",
+        "hues": {
+          "light": "oklch(78.188% 0.1585 72.327)",
+          "cover": "oklch(66.486% 0.17 287.043)",
+          "presence": "oklch(74.412% 0.14 170.883)",
+          "camera": "oklch(63.441% 0.1735 27.999)",
+          "climate": "oklch(72.659% 0.1757 41.204)",
+          "media": "oklch(65.454% 0.1562 262.502)"
+        }
+      },
+      "night": {
+        "paper": "oklch(8% 0.004 260)",
+        "card": "oklch(12.5% 0.006 260)",
+        "ink": "oklch(68% 0.025 60)",
+        "dim": "oklch(57% 0.02 60)",
+        "accent": "oklch(58% 0.11 65)",
+        "on_accent": "oklch(12% 0.02 65)",
+        "accent_text": "oklch(62% 0.1 65)",
+        "alert": "oklch(62% 0.11 32)",
+        "ok": "oklch(62% 0.07 160)",
+        "hues": {
+          "light": "oklch(64% 0.08 75)",
+          "cover": "oklch(62% 0.06 290)",
+          "presence": "oklch(62% 0.06 170)",
+          "camera": "oklch(62% 0.08 30)",
+          "climate": "oklch(63% 0.07 50)",
+          "media": "oklch(62% 0.06 255)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(94.845% 0.0046 258.325)",
+        "paper_2": "oklch(92.379% 0.0063 255.477)",
+        "card": "oklch(99.059% 0.0017 247.839)",
+        "card_2": "oklch(95.447% 0.0046 258.325)",
+        "card_raised": "oklch(100% 0 0)",
+        "ink": "oklch(19.781% 0.0144 253.171)",
+        "dim": "oklch(52.624% 0.0232 250.57)",
+        "accent": "oklch(65.015% 0.1419 65.048)",
+        "on_accent": "oklch(18.149% 0.0158 75.789)",
+        "ok": "oklch(53.177% 0.094 161.678)",
+        "alert": "oklch(53.121% 0.1547 32.106)",
+        "on_alert": "oklch(100% 0 0)",
+        "border": "oklch(19.781% 0.0144 253.171 / 0.12)",
+        "hues": {
+          "light": "oklch(62.41% 0.1332 70.671)",
+          "cover": "oklch(56.316% 0.193 284.177)",
+          "presence": "oklch(58.583% 0.1052 176.337)",
+          "camera": "oklch(53.121% 0.1547 32.106)",
+          "climate": "oklch(63.067% 0.1663 41.474)",
+          "media": "oklch(57.259% 0.1989 261.837)"
+        },
+        "accent_text": "oklch(50% 0.11 65)"
+      }
+    }
+  },
+  "variants": {
+    "chrome": "outlined",
+    "surface": "solid",
+    "art": "none",
+    "icons": "line",
+    "icon_weight": "regular",
+    "clock": "numeric",
+    "viz": "bars",
+    "sparklines": false,
+    "status": "pill",
+    "night_face": "dimmed",
+    "night_framed": false,
+    "rest_face": "clock",
+    "layout": "grid",
+    "window": "photos"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Cool paper, dark ink and the amber signal. Today’s house look.",
+    "signature": "Amber is the signal: only the running scene, the open tab and the timer carry it; the rest of the board holds to paper and ink.",
+    "tv": "Spacious density, type ×1.25, clock 120 px; focus ring in amber.",
+    "phone": "Two columns, 44 px targets, greeting header.",
+    "low": "Nothing to change: solid surface, no glass, calm motion becomes minimal."
+  }
+}

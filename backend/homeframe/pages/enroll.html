@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Enroll · Homeframe</title>
+<link rel="stylesheet" href="/pages/font.css">
+<link rel="stylesheet" href="/pages/auth.css">
+<script src="/pages/enroll.js" defer></script>
+</head>
+<body>
+<form id="f" autocomplete="on">
+  <h1>Homeframe<small>enroll</small></h1>
+  <p class="sub">You're enrolling as <strong>__NAME__</strong></p>
+  <p class="error" id="err" hidden></p>
+  <label>New password
+    <input id="p1" type="password" autocomplete="new-password" required
+           minlength="12" autofocus>
+  </label>
+  <label>Confirm password
+    <input id="p2" type="password" autocomplete="new-password" required
+           minlength="12">
+  </label>
+  <p class="hint">At least 12 characters. Choose it yourself — nobody else
+  will see it, not even the admin.</p>
+  <button type="submit" id="go">Set password &amp; sign in</button>
+</form>
+</body>
+</html>

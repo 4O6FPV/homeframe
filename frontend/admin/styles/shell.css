@@ -1,0 +1,409 @@
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench / Long Document · theme: House (custom, studied from the approved artifact) · nav: N13 inline ⌘K pill over section tabs · footer: Ft2 inline single line · design-system: design.md · designed-as-app */
+
+/*
+ * The shell (ADMIN-UX-PLAN §10.3, the approved comps): a left rail on a wide
+ * screen, an icon rail between, and on a phone a top bar with a bottom bar.
+ *
+ * The rail carries a slightly warmer second neutral than the page, the house's
+ * mark, the jump search (⌘K), the areas with their icons, and at its foot the
+ * house's vitals and who is signed in. The page is one column of
+ * --content-max beside it. Navigation stays the platform's own: links, with
+ * `aria-current` drawing the selected one.
+ */
+
+.hda-shell {
+  --rail-w: 15.5rem;
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  /* The rail's ground runs the page's whole height, not only the viewport's. */
+  background: linear-gradient(90deg, var(--color-rail) calc(var(--rail-w) - 1px), var(--color-rule) 0 var(--rail-w), var(--color-paper) 0);
+  color: var(--color-ink);
+}
+
+.hda-skip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  left: var(--space-sm);
+  top: -100px;
+  z-index: var(--z-modal);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-chip);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+}
+.hda-skip:focus { top: var(--space-sm); outline: none; box-shadow: var(--ring); }
+
+/* --- the rail -------------------------------------------------------------------- */
+.hda-rail {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-lg) var(--space-sm) var(--space-md);
+  overflow-y: auto;
+  background: var(--color-rail);
+  border-right: 1px solid var(--color-rule);
+}
+.hda-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 var(--space-xs);
+  color: var(--color-ink);
+  text-decoration: none;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  border-radius: 6px;
+}
+.hda-wordmark:focus-visible { outline: none; box-shadow: var(--ring-offset); }
+.hda-mark { width: 30px; height: 24px; flex: none; }
+
+/* The jump search: the visible opposite of a hidden ⌘K, it says it is there. */
+.hda-jump {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-chip);
+  background: var(--color-paper-2);
+  color: var(--color-ink-2);
+  font: 500 var(--text-sm) / 1 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.hda-jump > svg { width: 16px; height: 16px; flex: none; }
+.hda-jump > span { flex: 1 1 auto; min-width: 0; }
+.hda-jump:hover { color: var(--color-ink); }
+.hda-jump:focus-visible { outline: none; box-shadow: var(--ring-offset); }
+
+.hda-rail__list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.hda-rail__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-chip);
+  color: var(--color-ink);
+  text-decoration: none;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+.hda-rail__item > svg { width: 20px; height: 20px; flex: none; color: var(--color-ink-2); }
+.hda-rail__item:hover { background: var(--color-rail-hover); }
+.hda-rail__item:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-rail__item[aria-current='page'] { background: var(--color-paper-2); border-color: var(--color-rule); font-weight: 650; }
+.hda-rail__item[aria-current='page'] > svg { color: var(--color-accent-text); }
+
+/* A count worth interrupting for, and it says what it means. */
+.hda-count {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-alert-wash);
+  color: color-mix(in srgb, var(--color-alert) 70%, var(--color-ink));
+  font-size: var(--text-cap);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hda-rail__foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-sm); padding: 0 var(--space-xs); }
+.hda-rail__foot .hda-depstate { white-space: normal; text-decoration: none; }
+.hda-rail__foot a.hda-depstate:hover { text-decoration: underline; }
+.hda-rail__me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  color: var(--color-ink);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  border-radius: 6px;
+}
+.hda-rail__me:hover { color: var(--color-accent-text); }
+.hda-rail__me:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-paper-2));
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+/* --- the column ------------------------------------------------------------------- */
+.hda-main {
+  min-width: 0;
+  padding: var(--space-xl) clamp(var(--space-lg), 3.4vw, var(--space-2xl)) var(--space-2xl);
+}
+.hda-main:focus { outline: none; }
+.hda-main > .hda-page { margin: 0; }
+
+/* A page's tabs: links with an underline under the selected one (§10.3). */
+.hda-pagetabs {
+  display: flex;
+  gap: var(--space-lg);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--color-rule);
+}
+.hda-pagetabs::-webkit-scrollbar { display: none; }
+.hda-pagetabs > a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  white-space: nowrap;
+  color: var(--color-ink-2);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.hda-pagetabs > a:hover { color: var(--color-ink); }
+.hda-pagetabs > a:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 4px; }
+.hda-pagetabs > a[aria-current='page'] { color: var(--color-ink); }
+.hda-pagetabs > a[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+/* The phone's bars: hidden until the phone width. */
+.hda-topbar, .hda-bottombar { display: none; }
+
+/* --- medium: the icon rail -------------------------------------------------------- */
+@media (max-width: 1099px) and (min-width: 768px) {
+  .hda-shell { --rail-w: 76px; }
+  .hda-rail { padding-inline: var(--space-xs); align-items: stretch; }
+  .hda-wordmark { justify-content: center; padding: 0; }
+  .hda-jump > kbd { display: none; }
+  /* Out of sight, not out of the page: the words are the links' names (a
+     screen reader read the wordmark, the account and a screens warning as
+     "link", nothing more; WCAG 2.4.4, 4.1.2). */
+  .hda-wordmark > span, .hda-jump > span, .hda-rail__item > span,
+  .hda-rail__foot .hda-depstate > span, .hda-rail__me > span:last-child {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .hda-jump { justify-content: center; padding: 0; }
+  .hda-rail__item { justify-content: center; padding: 0; }
+  .hda-rail__item .hda-count { position: absolute; top: 2px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; }
+  .hda-rail__foot { align-items: center; padding: 0; }
+}
+
+/* --- phone: a top bar, a bottom bar, More for the rest ------------------------------ */
+@media (max-width: 767px) {
+  .hda-shell { display: block; background: var(--color-paper); }
+  .hda-rail { display: none; }
+  .hda-topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-height: 56px;
+    padding: 0 var(--space-xs) 0 var(--space-md);
+    background: var(--color-rail);
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .hda-topbar .hda-wordmark { min-height: 44px; padding: 0; }
+  /* The quiet buttons' second ink was 4.4:1 on the bar's warmer ground (light). */
+  .hda-topbar .hda-btn--quiet:not(:hover):not(.is-hover) { --_fg: color-mix(in oklab, var(--color-ink-2) 80%, var(--color-ink)); }
+  .hda-topbar__end { margin-left: auto; display: flex; }
+  .hda-bottombar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-sticky);
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: var(--color-rail);
+    border-top: 1px solid var(--color-rule);
+  }
+  .hda-bottombar > a, .hda-bottombar > button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-chip);
+    background: transparent;
+    /* The second ink was 4.4:1 on the rail's warmer ground (light): a little
+       of the first ink in it reads at AA on both grounds (WCAG 1.4.3). */
+    color: color-mix(in oklab, var(--color-ink-2) 80%, var(--color-ink));
+    font: 600 var(--text-cap) / 1.1 var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .hda-bottombar svg { width: 22px; height: 22px; }
+  .hda-bottombar [aria-current='page'] { color: var(--color-ink); }
+  .hda-bottombar [aria-current='page'] svg { color: var(--color-accent-text); }
+  .hda-bottombar > :focus-visible { outline: none; box-shadow: var(--ring); }
+  .hda-count--small { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; min-width: 18px; height: 18px; padding: 0 5px; background: var(--color-alert); color: var(--color-alert-ink); }
+  .hda-main { padding: var(--space-lg) var(--space-md) calc(96px + env(safe-area-inset-bottom)); }
+  .hda-pagetabs > a { min-height: 44px; }
+}
+
+/* More: the rest of the areas, as a sheet over the bottom bar. */
+.hda-more__scrim { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--color-scrim); display: grid; align-content: end; }
+.hda-more {
+  margin: 0;
+  padding: var(--space-xs) var(--space-xs) calc(var(--space-md) + env(safe-area-inset-bottom));
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  background: var(--color-paper-2);
+  border-top: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  animation: hda-dialog-in var(--dur-short) var(--ease-out);
+}
+.hda-more a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-chip);
+  color: var(--color-ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+.hda-more a > svg { width: 20px; height: 20px; color: var(--color-ink-2); }
+.hda-more a[aria-current='page'] { background: var(--color-paper-3); }
+.hda-more a:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* --- the guided setup: full screen, no nav (§7.1) ---------------------------------- */
+.hda-wizard { min-height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--color-paper); color: var(--color-ink); }
+.hda-wizard__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-height: 56px;
+  padding: 0 var(--space-lg);
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-rail);
+}
+/* On the bar's warmer ground the quiet buttons' second ink was 4.4:1 (light). */
+.hda-wizard__bar .hda-btn--quiet:not(:hover):not(.is-hover) { --_fg: color-mix(in oklab, var(--color-ink-2) 80%, var(--color-ink)); }
+.hda-wizard__main { width: min(100%, 46rem); margin: 0 auto; padding: var(--space-xl) var(--space-md) var(--space-2xl); display: grid; gap: var(--space-lg); align-content: start; }
+.hda-wizard__main:focus { outline: none; }
+
+/* --- the jump palette: grouped, keyboard-walkable, nothing animated but itself ------ */
+.hda-palette__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--color-scrim);
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding: 12vh var(--space-lg) var(--space-lg);
+}
+.hda-palette {
+  width: min(100%, 34rem);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+  background: var(--color-paper-2);
+  overflow: hidden;
+  animation: hda-dialog-in var(--dur-short) var(--ease-out);
+}
+.hda-palette__input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 var(--space-lg);
+  border: 0;
+  border-bottom: 1px solid var(--color-rule);
+  background: transparent;
+  color: var(--color-ink);
+  font: 500 var(--text-md) / 1 var(--font-body);
+}
+.hda-palette__input:focus-visible { outline: none; }
+.hda-palette__input::placeholder { color: var(--color-ink-2); }
+.hda-palette__list {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-xs);
+  list-style: none;
+}
+.hda-palette__group {
+  padding: var(--space-sm) var(--space-sm) var(--space-2xs);
+  font-size: var(--text-cap);
+  font-weight: 750;
+  letter-spacing: var(--tracking-cap-wide);
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+}
+.hda-palette__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 40px;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-chip);
+  color: var(--color-ink);
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+.hda-palette__item small { margin-left: auto; font-size: var(--text-xs); color: var(--color-ink-2); }
+.hda-palette__item .hda-id { font-size: var(--text-xs); }
+.hda-palette__item[aria-selected='true'] { background: var(--color-paper-3); }
+.hda-palette__empty { padding: var(--space-md) var(--space-sm); color: var(--color-ink-2); font-size: var(--text-sm); }
+.hda-palette__foot {
+  display: flex;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-lg) var(--space-sm);
+  border-top: 1px solid var(--color-rule);
+  font-size: var(--text-cap);
+  color: var(--color-ink-2);
+}
+
+/* --- boot and sign-in: the column before there is a shell ---------------------------- */
+.hda-boot {
+  display: grid;
+  place-content: center;
+  gap: var(--space-xs);
+  height: 100%;
+  text-align: center;
+  color: var(--color-ink-2);
+  font-size: var(--text-base);
+}
+

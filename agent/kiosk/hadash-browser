@@ -1,0 +1,22 @@
+#!/bin/sh
+# The kiosk browser, started by the compositor (labwc -S). The same command
+# line the cage unit runs, kept in one place for the labwc path: labwc takes
+# its child as a single command string, so systemd's word-splitting of
+# $HADASH_KIOSK_FLAGS happens here instead (unquoted on purpose — a dozen
+# flags as one argument is a chromium that ignores all of them).
+# shellcheck disable=SC2086
+exec /usr/bin/chromium \
+  --kiosk \
+  --noerrdialogs \
+  --disable-infobars \
+  --disable-session-crashed-bubble \
+  --disable-features=TranslateUI \
+  --check-for-update-interval=31536000 \
+  --autoplay-policy=no-user-gesture-required \
+  --enable-features=VaapiVideoDecoder \
+  --ozone-platform=wayland \
+  --remote-debugging-port=9222 \
+  --remote-allow-origins=http://127.0.0.1:9222 \
+  --user-data-dir=/var/lib/hadash-kiosk \
+  $HADASH_KIOSK_FLAGS \
+  "${HADASH_PANEL_URL:-about:blank}"

@@ -1,0 +1,63 @@
+/* --- the Bloom face (chosen 2026-08-19) ----------------------------------------
+ *
+ * A second *face* for the house, orthogonal to the light/dark palette and to the
+ * day/evening/night phases: `data-face='bloom'` on the root, set from the
+ * house-wide Appearance (so it lands on every panel at once) and written by the
+ * runtime from `hello.appearance.face`. Atmospheric: plum-black paper all day,
+ * one soft rose signal, Geist at light weights, generous radii, one faint
+ * bloom behind the board. Dark by day — the walls stop flipping between a
+ * light day face and a dark night face; the night screen stays its own design
+ * (the `data-night` tokens below are untouched), and the evening ember mix
+ * still layers on top.
+ *
+ * Both palette variants resolve to the same plum: Bloom has no light drop.
+ * High contrast is left alone — it is an accessibility answer, not a look. The
+ * accent keeps the house-setting indirection, so Appearance can still retune
+ * it; its stylesheet default is the rose, not the artifact amber.
+ *
+ * Hallmark: genre atmospheric · theme Bloom (catalog) · the one place a radial
+ * bloom is allowed is the canvas ground, never a tile, never text. */
+:root[data-face='bloom']:not([data-theme='high-contrast']),
+:root[data-face='bloom'][data-theme='light'],
+:root[data-face='bloom'][data-theme='dark'] {
+  --hd-bg: #0d070e;
+  --hd-bg-accent: #140b16;
+  --hd-surface: #19101b;
+  --hd-surface-2: #251b28;
+  --hd-surface-raised: #1f1522;
+  --hd-text: #f2ecf3;
+  --hd-text-dim: #a799aa;
+  --hd-accent: var(--hd-accent-dark, #ee95d1);
+  --hd-accent-soft: color-mix(in srgb, var(--hd-accent) 16%, transparent);
+  --hd-accent-ink: #1c0a18;
+  --hd-ok: #6fd3a3;
+  --hd-alert: #ff8a7a;
+  --hd-alert-ink: #1c0a18;
+  --hd-border: rgba(242, 236, 243, 0.11);
+  --hd-scrim: rgba(0, 0, 0, 0.5);
+  --hue-light: #f5b844;
+  --hue-cover: #ad87ed;
+  --hue-presence: #3ad0a8;
+  --hue-camera: #ff7a6b;
+  --hue-climate: #ff8c5a;
+  --hue-media: #ee95d1;
+  --hd-font-family: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --hd-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --hd-radius-lg: calc(22px * var(--hd-scale));
+  --hd-radius: calc(20px * var(--hd-scale));
+  --hd-radius-sm: calc(16px * var(--hd-scale));
+  --hd-radius-row: calc(14px * var(--hd-scale));
+  --hd-radius-chip: calc(12px * var(--hd-scale));
+  color-scheme: dark;
+}
+/* The one bloom: two faint washes behind the board, on the ground only.
+   It is also the gradient-field surface of every theme (themes/surface.css
+   sets the two washes from the theme's field tokens). */
+:root:is([data-face='bloom'], [data-th-surface='gradient']) .hd-canvas {
+  background:
+    radial-gradient(120% 80% at 15% 0%, var(--th-field-1, color-mix(in srgb, var(--hd-accent) 10%, transparent)), transparent 60%),
+    radial-gradient(90% 70% at 100% 100%, var(--th-field-2, rgba(173, 135, 237, 0.10)), transparent 60%),
+    var(--hd-bg);
+}
+
+

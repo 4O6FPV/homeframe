@@ -1,0 +1,45 @@
+"""Screensaver profiles: one place for what every resting screen shows.
+
+A profile is the photos (library albums), how long a screen sits idle before it
+starts, how often the photo changes and what is drawn over it. Every wall,
+tablet and TV points at one (`default` unless chosen otherwise), so the same
+photos and timings serve every kind of screen and differ only where someone
+made a second profile for it.
+
+Night is not here: a bedroom and a kitchen need different nights, so night
+(dim, off, sleep-state) stays on each screen.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+SCREENSAVER_COLLECTION = "screensavers"
+SCREENSAVER_SCHEMA_VERSION = 1
+DEFAULT_SCREENSAVER = "default"
+
+# How a wall draws it. `window`: the photo behind the glass with the clock and
+# the day's lines (the window boards' rest). `frame`: the photo full-bleed with
+# a small clock (a picture frame). TVs draw their own slideshow either way.
+Style = Literal["window", "frame"]
+Effect = Literal["crossfade", "crossfade_pan", "slide"]
+
+
+class Screensaver(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    name: str = Field(min_length=1, max_length=64)
+    enabled: bool = True
+    # Library album ids (pictures/library.py), "bundled" for the built-in scenes.
+    albums: list[str] = Field(default_factory=list, max_length=32)
+    # Immich's "on this day" memories mixed in (TVs).
+    memories: bool = False
+    start_after_minutes: int = Field(default=10, ge=1, le=240)
+    interval_seconds: int = Field(default=30, ge=5, le=3600)
+    effect: Effect = "crossfade_pan"
+    style: Style = "window"
+    show_clock: bool = True
+    show_weather: bool = True
+    show_next_event: bool = True
+    schema_version: int = SCREENSAVER_SCHEMA_VERSION

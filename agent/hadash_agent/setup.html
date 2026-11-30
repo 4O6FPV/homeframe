@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Homeframe</title>
+<style>
+  :root { color-scheme: dark; --bg: #101214; --ink: #f2f0eb; --dim: #a9a59c; --line: #2c3034; --key: #1d2124; --accent: #e8c27a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 400 clamp(16px, 2.2vw, 26px)/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { min-height: 100%; display: grid; place-content: center; gap: 1.2em; padding: 4vh 5vw; text-align: center; }
+  section { display: grid; gap: .8em; }
+  h1 { margin: 0; font-weight: 600; font-size: 1.6em; }
+  p { margin: 0; color: var(--dim); }
+  .code { font: 600 clamp(48px, 11vw, 160px)/1 ui-monospace, "DejaVu Sans Mono", monospace; letter-spacing: .08em; color: var(--ink); }
+  .setup { font: 600 clamp(28px, 5vw, 72px)/1 ui-monospace, "DejaVu Sans Mono", monospace; letter-spacing: .1em; color: var(--accent); }
+  .list { display: grid; gap: .5em; }
+  button { font: inherit; color: var(--ink); background: var(--key); border: 1px solid var(--line); border-radius: .5em;
+    min-height: 2.6em; padding: .4em 1em; touch-action: manipulation; }
+  button:active { background: #2a3035; }
+  button.quiet { background: none; color: var(--dim); }
+  .field { font: 500 1.2em ui-monospace, monospace; border-bottom: 2px solid var(--accent); min-height: 1.6em; padding: .2em; overflow-wrap: anywhere; }
+  .keys { display: grid; grid-template-columns: repeat(10, minmax(2.2em, 1fr)); gap: .3em; max-width: 34em; margin: 0 auto; }
+  .keys button { min-height: 2.4em; padding: 0; }
+  .wide { grid-column: span 2; }
+  .err { color: #f1a291; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="wifi" hidden>
+    <h1>Connect to Wi-Fi</h1>
+    <p>This screen is not on a network. Pick your Wi-Fi, or plug in a network cable.</p>
+    <div class="list" id="networks"></div>
+    <div id="wifiForm" hidden>
+      <p>Password for <strong id="wifiName"></strong></p>
+      <div class="field" id="psk" aria-live="polite"></div>
+      <div class="keys" id="pskKeys"></div>
+      <button type="button" id="join">Connect</button>
+    </div>
+    <p id="wifiStatus" aria-live="polite"></p>
+    <p class="err" id="wifiErr" role="alert"></p>
+  </section>
+
+  <section id="searching" hidden>
+    <h1>Looking for Homeframe on your network</h1>
+    <p>This takes a few seconds. Make sure the Homeframe server is switched on.</p>
+  </section>
+
+  <section id="choose" hidden>
+    <h1>Which Homeframe is yours?</h1>
+    <div class="list" id="servers"></div>
+    <p id="none">No Homeframe server found. Type its address, like homeframe.local or 192.0.2.20:8080.</p>
+    <div class="field" id="addr" aria-live="polite"></div>
+    <div class="keys" id="addrKeys"></div>
+    <p class="err" id="err" role="alert"></p>
+  </section>
+
+  <section id="code" hidden>
+    <p id="at"></p>
+    <div class="code" id="codeText"></div>
+    <p>Setup key</p>
+    <div class="setup" id="setupText"></div>
+    <p>In Homeframe, open Screens, then Add a screen. Choose this screen under Waiting to be set up, and type the code and the setup key.</p>
+    <p>The setup key never leaves this screen. Only your Homeframe, told it by you, can set this screen up.</p>
+    <button type="button" class="quiet" id="notThis">Not this Homeframe</button>
+  </section>
+</main>
+<script>
+(() => {
+  const token = location.hash.slice(1);
+  const $ = (id) => document.getElementById(id);
+  const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Setup-Token': token },
+    body: JSON.stringify(body) }).catch(() => null);
+
+  // A keyboard on the screen: a wall has none.
+  function keyboard(target, sets, onEnter, enterLabel) {
+    let typed = '', set = 0;
+    const box = $(target + 'Keys');
+    const draw = (secret) => { $(target).textContent = secret ? '•'.repeat(typed.length) : typed; };
+    function build() {
+      box.textContent = '';
+      for (const k of sets[set].split('')) add(k === ' ' ? 'Space' : k, () => { typed += k; draw(); });
+      if (sets.length > 1) add(['abc', 'ABC', '#+='][(set + 1) % sets.length] || 'abc', () => { set = (set + 1) % sets.length; build(); }, 'wide');
+      add('Delete', () => { typed = typed.slice(0, -1); draw(); }, 'wide');
+      add('Clear', () => { typed = ''; draw(); }, 'wide');
+      if (onEnter) add(enterLabel, () => onEnter(typed), 'wide');
+    }
+    function add(label, onPress, cls) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; if (cls) b.className = cls;
+      b.addEventListener('click', onPress); box.appendChild(b);
+    }
+    build();
+    return { value: () => typed, clear: () => { typed = ''; draw(); } };
+  }
+
+  keyboard('addr', ['1234567890qwertyuiopasdfghjkl.zxcvbnm:-/'], (typed) => { if (typed) choose(typed); }, 'Connect');
+  const psk = keyboard('psk', [
+    '1234567890qwertyuiopasdfghjklzxcvbnm',
+    '1234567890QWERTYUIOPASDFGHJKLZXCVBNM',
+    '!@#$%^&*()-_=+[]{};:\'",.<>/?\\|`~ ',
+  ]);
+  let network = null;
+  $('join').addEventListener('click', async () => {
+    if (!network) return;
+    const r = await post('/wifi', { ssid: network, psk: psk.value() });
+    if (!r || !r.ok) $('wifiErr').textContent = 'A Wi-Fi password has 8 to 63 characters.';
+    else { psk.clear(); $('wifiErr').textContent = ''; }
+  });
+  $('notThis').addEventListener('click', () => { post('/forget', {}); });
+
+  async function choose(url) {
+    $('err').textContent = 'Connecting…';
+    const r = await post('/choose', { url });
+    if (!r || !r.ok) $('err').textContent = 'That is not an address. Try homeframe.local or 192.0.2.20:8080.';
+  }
+  function show(stage) { for (const s of ['wifi', 'searching', 'choose', 'code']) $(s).hidden = s !== stage; }
+  function pickNetwork(n) {
+    network = n.ssid;
+    if (!n.secure) { post('/wifi', { ssid: n.ssid, psk: '' }); $('wifiForm').hidden = true; return; }
+    $('wifiName').textContent = n.ssid; $('wifiForm').hidden = false; psk.clear();
+  }
+  async function tick() {
+    const r = await fetch('/state', { cache: 'no-store', headers: { 'X-Setup-Token': token } }).catch(() => null);
+    if (r && r.ok) {
+      const s = await r.json();
+      show(s.offline && s.stage !== 'code' ? 'wifi' : s.stage);
+      if (s.offline) {
+        const list = $('networks'); list.textContent = '';
+        for (const n of s.networks || []) {
+          const b = document.createElement('button'); b.type = 'button';
+          b.textContent = n.ssid + (n.secure ? '' : ' (open)');
+          b.addEventListener('click', () => pickNetwork(n)); list.appendChild(b);
+        }
+        $('wifiStatus').textContent = s.wifi_status || ((s.networks || []).length ? '' : 'Looking for Wi-Fi networks…');
+        $('wifiErr').textContent = s.wifi_error || '';
+      }
+      if (s.stage === 'choose') {
+        const list = $('servers'); list.textContent = '';
+        for (const found of s.servers || []) {
+          const b = document.createElement('button'); b.type = 'button';
+          b.textContent = found.name + ' (' + found.url.replace(/^https?:\/\//, '') + ')';
+          b.addEventListener('click', () => choose(found.url)); list.appendChild(b);
+        }
+        $('none').hidden = (s.servers || []).length > 0;
+        $('err').textContent = s.error || '';
+      }
+      if (s.stage === 'code') {
+        $('codeText').textContent = s.code || '';
+        $('setupText').textContent = s.setup_key || '';
+        $('at').textContent = s.server_name ? 'Found Homeframe at ' + s.server_name + '.' : '';
+      }
+    }
+    setTimeout(tick, 2000);
+  }
+  tick();
+})();
+</script>
+</body>
+</html>

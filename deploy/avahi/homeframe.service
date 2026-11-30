@@ -1,0 +1,35 @@
+<?xml version="1.0" standalone='no'?><!--*-nxml-*-->
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+
+<!-- Announces the Homeframe server as _homeframe._tcp so agents can find it
+     again after an IP change (#94, agent/hadash_agent/discovery.py) — and as
+     _hadash._tcp too, the name the project had, which every Pi agent and TV
+     installed before the rename browses for.
+
+     An alternative to the `announce` service in docker-compose.yml, for a
+     host that already runs avahi-daemon. This lives on the DOCKER HOST's
+     avahi, not in the container: a bridge-networked container cannot
+     multicast to the LAN. Install once:
+
+         sudo install -D -m644 deploy/avahi/homeframe.service /etc/avahi/services/homeframe.service
+
+     avahi picks up the file automatically; no restart needed. Verify from any
+     panel with: avahi-browse -rpt _homeframe._tcp
+
+     %h expands to the host's name, so the file itself never contains an
+     address — avahi announces whatever the host's current IP is, which is the
+     entire point. The port must match the server's port (8080). -->
+
+<service-group>
+  <name replace-wildcards="yes">Homeframe on %h</name>
+  <service>
+    <type>_homeframe._tcp</type>
+    <port>8080</port>
+    <txt-record>path=/healthz</txt-record>
+  </service>
+  <service>
+    <type>_hadash._tcp</type>
+    <port>8080</port>
+    <txt-record>path=/healthz</txt-record>
+  </service>
+</service-group>

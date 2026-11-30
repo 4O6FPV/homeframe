@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      Zoom stays enabled. Blocking it (`user-scalable=no, maximum-scale=1`) is
+      the reflex for a kiosk, but it fails WCAG 1.4.4 — an AA criterion NFR-9
+      commits to — and the reason for blocking it does not survive contact with
+      the facts: an accidental pinch is undone by pinching back, so nobody gets
+      stranded. `viewport-fit=cover` stays, since that is about the notch/bezel
+      safe area rather than about scaling.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#0b0f14" />
+    <!-- No tab icon on a wall: declared empty, so the browser does not ask for /favicon.ico (a 404 on every load). -->
+    <link rel="icon" href="data:," />
+    <title>Dashboard</title>
+    <link rel="stylesheet" href="./runtime.css" />
+  </head>
+  <body>
+    <main id="hd-root" class="hd-root"></main>
+    <noscript>This dashboard needs JavaScript.</noscript>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

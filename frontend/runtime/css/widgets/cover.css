@@ -1,0 +1,101 @@
+/* --- cover ----------------------------------------------------------------
+ *
+ * The old shape — three grey rectangles in a row above a progress bar — was
+ * the least product-like thing on the page. It reads as a developer's control
+ * panel: every control the same weight, nothing telling you what the blind is
+ * actually doing without parsing a bar.
+ *
+ * Now the *position* is the tile. A vertical fill shows how far the blind is
+ * open, drawn behind the controls the way the light tile shows brightness, and
+ * the three actions become a compact segmented control rather than three
+ * competing buttons.
+ */
+
+.hd-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: calc(var(--hd-gap) / 2);
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* The fill sits behind everything in the tile, like the light's brightness. */
+.hd-cover__level {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--tile-hue) 34%, transparent),
+    color-mix(in srgb, var(--tile-hue) 8%, transparent) 70%,
+    transparent
+  );
+}
+[data-tier='low'] .hd-cover__level {
+  /* A bar rather than a box — see `[data-tier='low'] .hd-light__fill`. */
+  background: transparent;
+  transition: none;
+}
+
+/* The drag surface is the body *above* the buttons, in the flex flow rather
+   than absolutely positioned over everything.
+ *
+ * Absolute `inset: 0` put it under the buttons, which meant the middle of the
+ * tile — the obvious place to drag — was a button. The e2e caught it as a
+ * failed drag; a person would have caught it as "this doesn't work".
+ */
+.hd-cover__drag {
+  flex: 1;
+  min-height: calc(28px * var(--hd-scale));
+  width: auto;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: var(--hd-radius-chip);
+}
+.hd-cover__drag .hd-slider__fill { display: none; }
+
+
+/* One row, three verbs — with air between them. These were a 1px-gapped
+   segmented control, which read as one object but meant Open and Close shared
+   an edge: a miss on a travel verb fired a motor the opposite way. The same
+   ~9px rule as the group cluster separates them; Stop stays in the middle so
+   the miss lands safe, and wears the hairline ring that marks it. */
+.hd-cover__buttons {
+  display: flex;
+  gap: calc(9px * var(--hd-scale));
+  position: relative;
+  /* Never compressed: these are the tile's touch targets and NFR-9 puts a
+     floor under them. */
+  flex: none;
+}
+.hd-cover__buttons > * { flex: 1; }
+
+/* On a phone a cover sits in a compact 1x2 tile, and the widget's own comment
+   is right that three 44px buttons plus a header do not fit there — they
+   overlapped the name into "Main Wind[stop]ow" (owner-reported). Hide the
+   inline Open/Stop/Close on held tiles: tapping the tile toggles it, the fill
+   behind still shows how open it is, and a hold opens the detail sheet where
+   the three buttons and the position slider have the room they need. Walls,
+   which give a cover a taller tile, keep the inline controls. */
+.hd-canvas[data-held] .hd-cover__buttons { display: none; }
+.hd-cover__buttons .hd-iconbtn {
+  min-height: var(--hd-touch-min);
+  border: none;
+  border-radius: var(--hd-radius-chip);
+  background: color-mix(in srgb, var(--hd-text) 10%, transparent);
+  color: var(--hd-text);
+}
+.hd-cover__buttons .hd-iconbtn:active {
+  background: color-mix(in srgb, var(--tile-hue) 28%, var(--hd-surface));
+}
+.hd-cover__buttons .hd-iconbtn--stop {
+  /* The artifact's panic ring: 2px of the alert token (interactions.
+     blinds_quick_cluster.v2) — the neutral hairline it replaces vanished at
+     wall distance, and Stop must be findable mid-travel without reading. */
+  box-shadow: inset 0 0 0 calc(2px * var(--hd-scale)) var(--hd-alert);
+}
+

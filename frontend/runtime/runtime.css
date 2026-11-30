@@ -1,0 +1,165 @@
+/*
+ * The runtime stylesheet, as an index.
+ *
+ * Every rule lives in a file under css/, imported here in the order it held
+ * when this was one twelve-thousand-line sheet. ORDER IS THE CASCADE: two
+ * rules at equal specificity are settled by which comes later, so moving an
+ * import moves the answer, and a new file goes where its rules belong in the
+ * cascade rather than at the end because that was easy. Nothing was moved,
+ * reordered or tidied in the split; a tidy-up is a different commit.
+ *
+ * Split so that parallel work on the dock, a tile and a page can each edit
+ * its own file. Everything downstream still sees one sheet: Vite inlines
+ * these imports in place into a single asset, a browser served the source
+ * tree (the short-cards fixture, the harnesses, the admin's import of this
+ * file) resolves them itself, and anything that reads the sheet as text goes
+ * through tools/runtime-css.mjs, which inlines them the same way.
+ */
+
+/* Tokens: the vendored faces, the root scale and its three palettes, the
+   Bloom face, and what a user's own preferences change. */
+@import './css/tokens/fonts.css';
+@import './css/tokens/root.css';
+@import './css/tokens/bloom.css';
+@import './css/tokens/preferences.css';
+
+/* The document and the board: the root, the canvas and its fit regimes, the
+   surface and the chrome rows. */
+@import './css/board/canvas.css';
+
+/* The tile: the design language and domain hues, the anatomy, the display
+   figure's one rule, the tight and held rungs, the overflow guard, the shed
+   ladder, the all-header tiles. */
+@import './css/tile/design-language.css';
+@import './css/tile/base.css';
+@import './css/tile/figure.css';
+@import './css/tile/tight.css';
+@import './css/tile/held.css';
+@import './css/tile/overflow-guard.css';
+@import './css/tile/shed.css';
+@import './css/tile/header-only.css';
+
+/* The parts: domain-neutral pieces the widgets compose. Later than the tile
+   anatomy they sit inside, earlier than every widget, chrome, detail and page
+   file, so a widget's own rule still wins on order. Every rule below is scoped
+   to a [data-part] attribute — src/parts/parts.css.test.js keeps it that way —
+   except the token block, which declares custom properties and nothing else.
+   Nothing consumes them yet; the widget batches switch one consumer at a time. */
+@import './css/parts/tokens.css';
+@import './css/parts/icon-button.css';
+@import './css/parts/ring.css';
+
+/* The first widgets, then the eight states a tile control can be in. */
+@import './css/widgets/light.css';
+@import './css/widgets/sensor.css';
+@import './css/widgets/slider.css';
+@import './css/widgets/buttons.css';
+@import './css/tile/states.css';
+
+/* Domain tiles (lock, fan, vacuum, the sparkline, the timer transport), then
+   cover, thermostat and the media tile. */
+@import './css/widgets/domain.css';
+@import './css/widgets/cover.css';
+@import './css/widgets/thermostat.css';
+@import './css/widgets/media.css';
+@import './css/widgets/clock.css';
+@import './css/widgets/system.css';
+
+/* Chrome: the tab strip, the summary strip, confirm overlays, toasts. */
+@import './css/chrome/tabs.css';
+@import './css/chrome/summary-strip.css';
+@import './css/chrome/overlays.css';
+@import './css/chrome/voice.css';
+@import './css/chrome/intercom.css';
+@import './css/chrome/presence.css';
+@import './css/chrome/toasts.css';
+
+@import './css/widgets/camera.css';
+@import './css/chrome/reactive-overlays.css';
+@import './css/board/backgrounds.css';
+@import './css/widgets/floorplan.css';
+@import './css/faces/screensaver.css';
+@import './css/faces/photoframe.css';
+@import './css/widgets/weather.css';
+@import './css/tokens/tiers.css';
+@import './css/widgets/group.css';
+@import './css/detail/control-sheet.css';
+@import './css/widgets/people.css';
+@import './css/detail/thermostat.css';
+@import './css/widgets/camera-frame.css';
+@import './css/detail/dimmer.css';
+
+/* The widgets that had no styling at all, in the gallery's order. */
+@import './css/widgets/gauge.css';
+@import './css/widgets/map.css';
+@import './css/widgets/auto-list.css';
+@import './css/widgets/traffic.css';
+@import './css/widgets/timer.css';
+@import './css/widgets/todo.css';
+@import './css/widgets/inputs.css';
+@import './css/widgets/template.css';
+@import './css/widgets/navigation.css';
+@import './css/widgets/calendar.css';
+@import './css/chrome/keyboard.css';
+@import './css/widgets/statistics.css';
+@import './css/widgets/energy.css';
+
+/* The resting faces, then the delight pass: transitions, values that travel,
+   touch, a light coming on, a state told by its glyph. */
+@import './css/faces/ambient.css';
+@import './css/faces/rest-gate.css';
+@import './css/widgets/weather-icons.css';
+@import './css/motion.css';
+
+/* The detail screen and its sheets. */
+@import './css/detail/screen.css';
+@import './css/detail/ring.css';
+@import './css/detail/members.css';
+@import './css/detail/light.css';
+@import './css/detail/media.css';
+@import './css/detail/entity.css';
+@import './css/detail/states.css';
+
+/* The now-playing dock and the rest of the chrome. */
+@import './css/chrome/dock.css';
+@import './css/chrome/adjusting.css';
+@import './css/chrome/scenes.css';
+@import './css/chrome/room-rail.css';
+@import './css/widgets/alerts.css';
+
+/* The pages and faces that came later, in the order they were appended. */
+@import './css/pages/music.css';
+@import './css/faces/night.css';
+@import './css/pages/media-center.css';
+@import './css/widgets/glance.css';
+@import './css/legibility.css';
+@import './css/widgets/weather-readings.css';
+@import './css/pages/media-start.css';
+@import './css/widgets/timer-idle.css';
+@import './css/pages/recipes.css';
+@import './css/pages/meals.css';
+@import './css/tokens/bloom-type.css';
+@import './css/pages/media-grammar.css';
+@import './css/pages/window.css';
+/* The chore chart, a window sheet's content: after the window it sits in. */
+@import './css/pages/chores.css';
+/* Alarms: the bedside face and its sheet restyle the window, and the ringing
+   view sits over everything; after the window and its sheets. */
+@import './css/pages/alarms.css';
+/* The window on a phone: a page that scrolls, and its mini player; after the
+   window and the alarms it restyles, before music mode that opens over it. */
+@import './css/pages/phone.css';
+/* Music mode: the house's one queue, full screen, over everything it opens
+   from (the face, the dock, the window menu). */
+@import './css/pages/music-mode.css';
+/* Identify: the screen's own name, over everything (src/runtime/identify.js). */
+@import './css/pages/identify.css';
+
+/* Themes (ADMIN-UX-PLAN §16.4): the variants, each written once and selected
+   by the `data-th-*` attributes core/world.js puts on the root. Last, so a
+   variant wins over the rule it restyles on order at equal specificity; the
+   tokens themselves come from core/world.js's stylesheet, not from here. */
+@import './css/themes/motion.css';
+/* The grid board's variants: tile, widgets, header strip, chips, tabs (themes/board.css). */
+@import './css/themes/board.css';
+@import './css/themes/window.css';

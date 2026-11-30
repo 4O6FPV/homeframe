@@ -1,0 +1,43 @@
+/* --- the room rail --------------------------------------------------------
+ *
+ * The house's own axis. "All" is always first and always the default, because
+ * on a real instance a great many entities have no area and hiding what the
+ * registry has not been told about would make the rail lose things.
+ */
+.hd-rooms {
+  display: flex;
+  gap: calc(var(--hd-gap) / 2);
+  align-items: center;
+  height: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.hd-rooms::-webkit-scrollbar { display: none; }
+.hd-rooms[hidden] { display: none; }
+.hd-room-pill {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(20px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  border: 1px solid transparent;
+  background: none;
+  font: inherit;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--hd-text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+}
+.hd-room-pill.is-current {
+  color: var(--hd-text);
+  background: color-mix(in srgb, var(--hd-surface) 84%, transparent);
+  border-color: var(--hd-border);
+}
+@media (hover: hover) {
+  .hd-room-pill:hover { color: var(--hd-text); background: color-mix(in srgb, var(--hd-text) 5%, transparent); }
+}
+.hd-room-pill:active { background: color-mix(in srgb, var(--hd-text) 9%, transparent); }
+.hd-room-pill:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-room-pill:disabled { opacity: 0.5; cursor: default; }
+

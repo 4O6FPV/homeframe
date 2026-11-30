@@ -1,0 +1,22 @@
+# Android build toolchain for Homeframe for TV: nothing is installed on the host.
+#   docker build -t homeframe-android -f build-env/Dockerfile.android build-env
+#   docker run --rm -v "$PWD":/src -v homeframe-gradle:/root/.gradle -w /src homeframe-android gradle assembleRelease
+FROM gradle:8.10.2-jdk17
+
+ENV ANDROID_HOME=/opt/android-sdk \
+    ANDROID_SDK_ROOT=/opt/android-sdk
+ENV PATH=$PATH:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools
+
+RUN apt-get update && apt-get install -y --no-install-recommends unzip curl && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /opt/android-sdk/cmdline-tools \
+ && curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+ && unzip -q /tmp/tools.zip -d /opt/android-sdk/cmdline-tools \
+ && mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest \
+ && rm /tmp/tools.zip \
+ && yes | sdkmanager --licenses >/dev/null \
+ && sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+# AGP also wants build-tools 34; bake it in so builds don't download it every time.
+RUN sdkmanager "build-tools;34.0.0"
+# The tablet's wake word front end (microfeatures, C via JNI) needs the NDK and CMake.
+# Pinned: AGP builds with the ndkVersion in tablet/microfeatures' build.gradle.kts.
+RUN sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"

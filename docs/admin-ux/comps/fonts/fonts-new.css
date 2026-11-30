@@ -1,0 +1,8 @@
+/* Fonts the theme catalog proposes to bundle (not in frontend/runtime yet).
+ * Latin subsets fetched from Google Fonts for the comps only; all four are
+ * SIL Open Font License 1.1. Bundling them in the runtime is an owner
+ * decision (see 09-themes.html, "New fonts"). */
+@font-face { font-family: 'Newsreader'; font-style: normal; font-weight: 300 600; font-display: swap; src: url('newsreader-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; font-style: normal; font-weight: 200 800; font-display: swap; src: url('atkinson-hyperlegible-next-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 300 700; font-display: swap; src: url('fredoka-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 300 600; font-display: swap; src: url('cormorant-garamond-latin.woff2') format('woff2'); }

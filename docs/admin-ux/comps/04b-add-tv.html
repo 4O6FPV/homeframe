@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add Bedroom TV · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 34rem); gap: var(--space-2xl); align-items: start; }
+  .flow h2 { font-size: var(--text-xl); font-weight: 720; margin-bottom: var(--space-sm); }
+  .flow .lede { color: var(--color-ink-2); font-size: 1.0625rem; max-width: 34rem; }
+  .wait { margin-top: var(--space-lg); display: flex; flex-direction: column; gap: 6px; }
+  .flow__foot { display: flex; gap: var(--space-sm); margin-top: var(--space-xl); flex-wrap: wrap; }
+  .tv-col { display: flex; flex-direction: column; gap: var(--space-sm); }
+  .tv-col .dev { --dw: 100%; width: 100%; }
+  .tv-col figcaption { color: var(--color-ink-2); font-size: var(--text-sm); text-align: center; }
+  .status--busy { color: var(--color-ink); }
+  .status--busy::before { animation: pulse 1.6s var(--ease-in-out) infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .status--busy::before { animation: none; } }
+  @media (max-width: 1099px) { .flow { grid-template-columns: 1fr; } .tv-col { order: -1; } }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="screens">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+
+  <a class="back" href="04a-add-screen.html"><i data-i="arrow-left" class="i--sm"></i>Add a screen</a>
+  <header class="head"><div class="head__text"><h1>Add Bedroom TV</h1></div></header>
+  <ol class="steps steps--row" aria-label="Steps">
+    <li class="done">Find it</li><li class="done">Developer options</li><li aria-current="step">Allow Homeframe</li><li>Install the app</li><li>Name and room</li>
+  </ol>
+  <div class="flow" style="margin-top:var(--space-xl)">
+    <div>
+      <h2>Choose Allow on the TV</h2>
+      <p class="lede">Bedroom TV is asking whether to trust Homeframe. With the remote, tick “Always allow from this computer”, then choose Allow.</p>
+      <div class="wait" role="status" aria-live="polite">
+        <span class="status status--busy">Waiting for the TV</span>
+        <span class="dim" style="font-size:var(--text-sm)">Asked 12 seconds ago. Nothing on the TV? It may have timed out.</span>
+      </div>
+      <div class="flow__foot">
+        <a class="btn" href="04a-add-screen.html">Back</a>
+        <button class="btn btn--quiet" type="button"><i data-i="rotate-ccw" class="i--sm"></i>Ask the TV again</button>
+      </div>
+    </div>
+    <figure class="tv-col" style="margin:0">
+      <div class="dev dev--tv" data-board="tv-allow" data-label="What Bedroom TV shows now: a prompt asking to allow USB debugging"></div>
+      <figcaption>What Bedroom TV is showing</figcaption>
+    </figure>
+  </div>
+
+</div>
+</main>
+</div>
+</body>
+</html>

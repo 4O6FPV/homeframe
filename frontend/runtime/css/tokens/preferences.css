@@ -1,0 +1,24 @@
+/* Respect a user's reduced-motion setting rather than assuming a wall panel
+   has no one who needs it (NFR-9 / WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A visible focus ring everywhere, including on a panel where the primary
+   input is touch — a keyboard is how the builder previews and how anyone
+   using switch access drives it (WCAG 2.4.7). */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--hd-accent);
+  outline-offset: 2px;
+}
+
+/* Per-device theme override wins over the system preference (§7). */
+:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-theme='light'] { color-scheme: light; }
+

@@ -1,0 +1,44 @@
+# Raspberry Pi wall screens
+
+A Raspberry Pi behind a monitor or touchscreen makes the best wall screen: it really turns off, wakes on a touch, recovers by itself if the browser hangs, and is managed from the admin.
+
+## Which Pi
+
+| Pi | What you get |
+|---|---|
+| Pi 5 (4 GB or more) | Everything: smooth live cameras (several at once), blur and motion effects |
+| Pi 4 (2 GB or more) | Everything, with fewer live cameras (two) and lighter effects |
+| Pi 3, Zero 2 W | Works in the light tier: no live camera video, simpler motion |
+
+See the [Hardware guide](hardware-guide.md) for screens.
+
+## How to set one up
+
+In Homeframe: **Screens**, then **Add a screen**, then **Raspberry Pi**.
+
+**Download the Homeframe Imager file** and double-click it: Raspberry Pi Imager opens with Homeframe in its list. Write the card with your Wi-Fi and a name, and switch the Pi on. It finds your Homeframe server by itself and shows a code and a setup key; adopt it under **Waiting to be set up** and type both. [Step by step](raspberry-pi-imager.md)
+
+Under **Other ways: the official Raspberry Pi OS**:
+
+1. **New Pi: Raspberry Pi Imager.** Write **Raspberry Pi OS Lite (64-bit)**, add two first-boot lines to the card, and switch the Pi on. It installs the screen software and shows a code, as above.
+2. **It already has Raspberry Pi OS.** Paste one line in a terminal on the Pi. It installs the screen software and shows a code, as above.
+3. **Adopt over SSH.** Homeframe finds the Pi, signs in once with its password (it is not kept), and installs the screen software with a progress bar. [Turning on SSH and finding the address](raspberry-pi-ssh.md)
+
+Every way, the screen updates from Homeframe afterwards; you never write the card again. [Screen updates](screen-updates.md)
+
+A mini PC works too, often for less than a Pi 5. [Use a mini PC as a screen](mini-pc.md)
+
+## What is not supported
+
+- **32-bit Raspberry Pi OS.** Write the card again with the Homeframe image, or the 64-bit Raspberry Pi OS.
+- **Raspberry Pi OS Bullseye or older.** Write the card again with the Homeframe image, or the current release.
+
+## How Homeframe finds it
+
+On your network by its name, then by address. After installing, the Pi reports to Homeframe by itself.
+
+## Common problems
+
+- **"No graphics driver"**: the card was flashed with a non-standard image. Write the card again with the Homeframe image.
+- **The screen goes black but stays lit**: some HDMI monitors keep their backlight on. A USB-C portable touch monitor, or the official touch display, turns fully off.
+- **Touch stops working**: Screens → the screen → Restart screen power-cycles a USB-powered monitor (needs a Pi 4 or 5 and the monitor on a USB port).

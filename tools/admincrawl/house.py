@@ -1,0 +1,155 @@
+"""The admin crawl's demo house, set up through the API like a person would.
+
+`fresh`: an admin account only (Alex), nothing else: the first-run state.
+`seeded`: Home Assistant (the mock), a Kitchen board, a morning brief for
+Alex (shadow mode), and three screens:
+  - Hall screen: a browser paired by code, drawing its board, no agent
+    (the P0-1 case: it must read Working everywhere);
+  - Kitchen screen: a Pi whose agent reports;
+  - Office screen: added, never opened (Setting up).
+A board template installed from a shared file ("Calm evenings") sits beside
+the built-in ones under Design → Templates.
+`heartbeat` keeps the two live ones checking in until killed.
+Demo data only (ADMIN-UX-PLAN: no PII).
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+import httpx
+
+BASE = "http://127.0.0.1:8080"
+USER, PASSWORD = "alex", "demo-password-long-enough"
+TOKENS = Path(sys.argv[2] if len(sys.argv) > 2 else "/tmp/admincrawl-tokens.json")
+
+KITCHEN_BOARD = {
+    "id": "kitchen", "name": "Kitchen board", "profile_id": "pi-15in-1080p",
+    "pages": [{
+        "id": "home", "name": "Home", "layout": "grid", "grid_columns": 1, "grid_rows": 1,
+        "widgets": [{"id": "window", "type": "window", "x": 0, "y": 0, "w": 1, "h": 1,
+                     "config": {"job": "kitchen", "rest": "photo", "tiles": [
+                         {"kind": "light", "label": "Kitchen lights", "entity": "light.kitchen_main",
+                          "entities": ["light.kitchen_main", "light.kitchen_under_cabinet"]}]}}],
+    }],
+}
+
+
+def session() -> httpx.Client:
+    c = httpx.Client(base_url=BASE, timeout=20)
+    for _ in range(120):
+        try:
+            if c.get("/healthz").status_code == 200:
+                break
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.5)
+    r = c.post("/api/setup/admin", json={"username": USER, "display_name": "Alex", "password": PASSWORD})
+    if r.status_code != 200:
+        r = c.post("/api/auth/login", json={"username": USER, "password": PASSWORD})
+    r.raise_for_status()
+    c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
+    return c
+
+
+def seed() -> None:
+    c = session()
+    c.post("/api/setup/ha", json={"base_url": "http://127.0.0.1:8123", "token": "valid-long-lived-token"}).raise_for_status()
+    c.put("/api/dashboards/kitchen", json=KITCHEN_BOARD).raise_for_status()
+    c.post("/api/dashboards/kitchen/publish").raise_for_status()
+    _install_shared_template(c)
+    tokens = {}
+    for pid, name in (("hall", "Hall screen"), ("kitchen", "Kitchen screen"), ("office", "Office screen")):
+        made = c.post("/api/panels", json={"id": pid, "name": name, "dashboard_id": "kitchen"})
+        made.raise_for_status()
+        tokens[pid] = made.json()["token"]
+    TOKENS.write_text(json.dumps(tokens))
+    beat(tokens)
+    # The fresh crawl ran on this server first, so its switches are a fresh
+    # install's (only the core). An existing house is migrated with every
+    # feature on (features/gates.py): the seeded crawl looks like one.
+    for feature in c.get("/api/features").json()["features"]:
+        if feature["tier"] != "core" and not feature["enabled"]:
+            c.put(f"/api/features/{feature['id']}", json={"enabled": True}).raise_for_status()
+    # A custom theme (Linen, customised), worn by the hall screen (§16.4).
+    if c.get("/api/themes/linen-custom").status_code == 404:
+        c.post("/api/themes/linen/fork", json={}).raise_for_status()
+        c.put("/api/themes/assignments", json={"scope": "screen", "target": "hall", "theme": "linen-custom"}).raise_for_status()
+    # A morning brief in shadow mode, with one start and a speaker (§16.1).
+    if c.get("/api/briefs/alex-s-mornings").status_code == 404:
+        brief = c.post("/api/briefs", json={"name": "Alex's mornings", "people": ["person.alex"]}).json()["brief"]
+        brief["when"]["triggers"] = [{"kind": "first_motion", "entity": "binary_sensor.bedroom_motion", "to_states": ["on"]}]
+        brief["when"]["never_when"] = [{"kind": "away"}]
+        brief["speaks"]["on"] = True
+        brief["where"].update({"speakers": True, "speaker_rooms": ["kitchen"], "default_room": "kitchen",
+                               "speak_for": {"living_room": "kitchen"}})
+        c.put(f"/api/briefs/{brief['id']}", json=brief).raise_for_status()
+
+
+#: A board somebody shared (homeframe-board/v1, backend packages/schema.py).
+SHARED_BOARD = {
+    "kind": "homeframe-board", "version": 1, "id": "calm-evenings", "name": "Calm evenings",
+    "description": "Lights and music first; dark at rest, warm from when the house gets ready for bed.",
+    "author": "A neighbour", "license": "CC0-1.0", "release": "1.2.0", "min_homeframe": "0.1.0",
+    "device_classes": ["wall", "tablet"],
+    "roles": {"lights": {"describe": "The room's lights", "optional": False},
+              "speaker": {"describe": "The room's speaker", "optional": True}},
+    "layout": {"tiles": [{"widget": "lights", "bind": "lights"}, {"widget": "speaker", "bind": "speaker"}],
+               "scenes": ["relax", "read"], "settings": {"rest": "dark"}, "night_states": ["drowsy", "asleep"]},
+    "previews": [],
+}
+
+
+def _install_shared_template(c: httpx.Client) -> None:
+    if any(t["id"] == "calm-evenings" for t in c.get("/api/packages/templates").json()["templates"]):
+        return
+    staged = c.post("/api/packages/inspect", params={"name": "calm-evenings.homeframe"},
+                    content=json.dumps(SHARED_BOARD).encode(),
+                    headers={"Content-Type": "application/octet-stream"})
+    staged.raise_for_status()
+    c.post(f"/api/packages/staged/{staged.json()['token']}/install", json={}).raise_for_status()
+
+
+#: What the Pis say they are (§16.3): the Updates table and the support
+#: sentences have rows, one of them a Pi from before updates (reinstall).
+KITCHEN_PI = {"agent_version": "0.3.9", "ota": True, "os_updates": 6, "hardware": {
+    "model": "Raspberry Pi 5 Model B Rev 1.0", "memory_mb": 8048, "os_codename": "bookworm", "arch": "aarch64"}}
+OFFICE_PI = {"agent_version": "0.3.2", "hardware": {
+    "model": "Raspberry Pi 3 Model B Rev 1.2", "memory_mb": 906, "os_codename": "bookworm", "arch": "aarch64"}}
+
+
+def waiting() -> None:
+    """A Pi showing its pairing code, for "Waiting to be set up" (lives 10 minutes)."""
+    with httpx.Client(base_url=BASE, timeout=20) as dev:
+        dev.post("/api/pair/start", json={"kind": "agent", "label": "Raspberry Pi 5 · hall-pi"})
+
+
+def beat(tokens: dict[str, str]) -> None:
+    with httpx.Client(base_url=BASE, timeout=20) as dev:
+        dev.post("/api/panels/hall/heartbeat", json={"screen_state": "on"}, headers={"X-Panel-Token": tokens["hall"]})
+        dev.post("/api/agent/report", json={"fps": 58, **KITCHEN_PI}, headers={"X-Panel-Token": tokens["kitchen"]})
+        dev.post("/api/agent/report", json=OFFICE_PI, headers={"X-Panel-Token": tokens["office"]})
+        dev.post("/api/panels/kitchen/heartbeat", json={"screen_state": "on"}, headers={"X-Panel-Token": tokens["kitchen"]})
+
+
+if __name__ == "__main__":
+    what = sys.argv[1]
+    if what == "fresh":
+        session()
+    elif what == "seeded":
+        seed()
+    elif what == "heartbeat":
+        beats = 0
+        while True:
+            try:
+                if TOKENS.exists():
+                    beat(json.loads(TOKENS.read_text()))
+                    if beats % 30 == 0:  # every 7.5 minutes: a code lives 10
+                        waiting()
+                    beats += 1
+            except httpx.HTTPError as error:  # a missed beat must not end the house
+                print(f"house: heartbeat failed: {error}", file=sys.stderr, flush=True)
+            time.sleep(15)

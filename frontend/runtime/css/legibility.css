@@ -1,0 +1,365 @@
+/* --- phone dark-mode legibility (held-scoped; walls byte-identical) --------
+ *
+ * The phone audit's contrast findings, each raised in specificity with the
+ * `.hd-canvas[data-held]` prefix the renderer stamps from `scrolls()`. A wall
+ * carries no `data-held`, so every rule below is inert there and the wall
+ * boards compute byte-for-byte as before. Placed after the base tile, camera,
+ * unavailable and glance rules so the cascade — and the tests' first-match
+ * `block()` lookups — still resolve those bases unchanged. */
+
+/* FAIL (was 2.77:1, under the 3:1 secondary floor): an unavailable tile's
+ * value word ("Unavailable") is the one datum explaining the dead tile, but
+ * the 0.55 tile dimming dragged --hd-text-dim under the floor. Lifting the
+ * held dimming to 0.7 carries value and name back over 3:1 without promoting
+ * the value to full ink — the base rule's dim colour is kept, which
+ * design-rules pins ("the unavailable value line stays dim ink"). */
+.hd-canvas[data-held] .hd-tile.is-unavailable { opacity: 0.75; }
+
+/* The 8%-of-ink card edge earns ~1.2:1 against the near-black ground, so the
+ * board reads flat/unfinished — the likeliest "lacks polish". 16% pushes the
+ * edge to ~3:1 so a card reads as a card. `:not()` leaves the lit-hue and
+ * alert borders to win, and stays clear of the `[data-held] .hd-tile {` shape
+ * the phone-rung test forbids. */
+.hd-canvas[data-held] .hd-tile:not(.is-on):not(.is-error) {
+  border-color: color-mix(in srgb, var(--hd-text) 16%, transparent);
+}
+/* A camera's black letterbox band merges into the ground (tile #0b0f14 vs
+ * ground #0b0e13 ≈ 1:1), so six cards dissolve into six floating photos. An
+ * inset hairline draws the edge even where the frame itself is black. */
+.hd-canvas[data-held] .hd-tile--camera {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hd-text) 16%, transparent);
+}
+
+/* "tap to act" / "reads only" IS the §3 read-only contract, yet 0.7 opacity on
+ * --hd-text-dim made it the board's dimmest label (3.68:1). The dim colour
+ * alone is 6.18:1 — dropping the extra multiply is the whole fix. */
+.hd-canvas[data-held] .hd-glance__kind { opacity: 1; }
+
+/* --- wall legibility (non-held; the same findings, at viewing distance) ----
+ *
+ * The phone fixes above are held-scoped so a wall stayed byte-identical. The
+ * owner then asked for the same polish on the walls, because the flat-card and
+ * dim-label findings are not the phone's alone — a wall sits on the same
+ * near-black ground and is read from across a room, where a fainter edge and a
+ * dimmer label are *harder*, not easier, to resolve. These mirror the held
+ * rules with a `:not([data-held])` prefix, so the two device classes cannot
+ * collide (a canvas is held or it is not) and the base rules the tests pin
+ * stay untouched — walls now override the base the way the phone already does.
+ *
+ * Conservative where a wall already made a considered choice: the border and
+ * the camera hairline are additionally `:not([data-background])`, so a board
+ * running a photo keeps its deliberate 14%-ink glass edge (`[data-background]
+ * .hd-tile`) — that value is tuned to survive over a picture, and the flat
+ * near-black ground this fixes is exactly the case a picture removes. The
+ * default dashboard carries no background (`solid` with no value draws
+ * nothing), so this is the edge most walls actually render. */
+
+/* 8%-of-ink on near-black is ~1.2:1 — a card that does not read as a card at
+   two metres. 16% (~3:1) matches the phone's held edge because the ground is
+   the phone's ground. The lit-hue and alert borders still win via `:not()`. */
+.hd-canvas:not([data-held]):not([data-background]) .hd-tile:not(.is-on):not(.is-error) {
+  border-color: color-mix(in srgb, var(--hd-text) 16%, transparent);
+}
+/* A camera's black letterbox (#0b0f14) sits on the ground (#0b0e13) at ~1:1, so
+   a dark frame dissolves the card into a floating photo — worse on a wall, where
+   the camera is the biggest tile on the board. The inset hairline draws the edge
+   even where the footage itself is black; the activity ring is a separate layer
+   (::after, z 3) and rides above it unchanged. */
+.hd-canvas:not([data-held]):not([data-background]) .hd-tile--camera {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hd-text) 16%, transparent);
+}
+/* The 0.55 tile dimming drags the one word that explains a dead tile
+   ("Unavailable") under the 3:1 secondary floor; 0.7 carries it back over
+   without promoting the value to full ink (the base dim colour is kept, which
+   design-rules pins). Not background-scoped: the dimming hides the word over
+   glass too. */
+/* 0.75, not 0.7: measured, the dim ink at 0.7 over the light card was 2.87:1
+   — under the 3:1 secondary floor the comment above claims. 0.75 is the first
+   step that clears it on the light face (3.3:1) and sits at 4.3:1 on Bloom. */
+.hd-canvas:not([data-held]) .hd-tile.is-unavailable { opacity: 0.75; }
+/* "reads only" / "tap to act" IS the §3 read-only contract; the extra 0.7
+   multiply on --hd-text-dim made it the board's dimmest label. The dim colour
+   alone clears the floor — dropping the multiply is the whole fix, and a wall
+   reads this label from further away than a phone does. */
+.hd-canvas:not([data-held]) .hd-glance__kind { opacity: 1; }
+
+.hd-glance__items {
+  display: flex;
+  gap: calc(8px * var(--hd-scale));
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  /* Wrapping stays, and it makes `--hd-glance-room` an *under*-estimate on a
+     strip that wraps: the share is computed as if every item shared one row,
+     so a wrapped item gets a smaller circle than it had room for. Under is the
+     safe direction — the alternative is text clipped again — and no board
+     authored so far puts more than five on a strip. */
+  flex-wrap: wrap;
+  /* So an item can size itself from the room the strip has. See the `min()`
+     ladder below — `cqw` inside the items resolves against this box. */
+  container: hd-glance-strip / inline-size;
+}
+/* An item sized by the room it has, not by a resting size it cannot honour.
+ *
+ * The artifact restates the whole item at `.tile.is-min` — 4px 8px padding, a
+ * 28px circle — and its own desk Doors card is in that state, because two
+ * items in a 3-column card do not fit at full size. Ours had no equivalent, so
+ * it drew the resting 34px circle and 10px padding and clipped the words
+ * instead: measured on the desk at "Front Door" needing 62px in 28, and
+ * "Closed" needing 40 in 28. A card that has decided to show two doors and
+ * then shows neither name.
+ *
+ * Computed rather than stepped. A shed rung would need the *tile* to overflow,
+ * and it does not — the text clips inside the item, several boxes below
+ * anything the fit pass measures, which is exactly why this survived every
+ * structural check. So each item works out its own share of the strip and
+ * takes the smaller of the resting size and a fraction of that share.
+ * `min()` is the branch; `--hd-glance-n` is the item count, published by the
+ * widget because CSS cannot count its siblings.
+ *
+ * The fractions land the desk's 92px item on 8.3px padding and a 28.5px
+ * circle — the artifact's 8 and 28, arrived at rather than transcribed, so a
+ * card with five items or one item is right too. */
+.hd-glance__item {
+  --hd-glance-hue: var(--hue-presence);
+  /* The fallback lives in the `var()`, not in a declaration on this element:
+     a custom property declared here would *beat* the inherited one the widget
+     publishes on the strip, so every item would compute its share as if it
+     were the only item on the card. */
+  --hd-glance-room: calc(
+    (100cqw - (var(--hd-glance-n, 1) - 1) * calc(8px * var(--hd-scale)))
+    / var(--hd-glance-n, 1)
+  );
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: min(calc(9px * var(--hd-scale)), calc(var(--hd-glance-room) * 0.07));
+  border-radius: var(--hd-radius-row);
+  border: 1px solid var(--hd-border);
+  background: color-mix(in srgb, var(--hd-glance-hue) 7%, transparent);
+  padding:
+    calc(6px * var(--hd-scale))
+    min(calc(10px * var(--hd-scale)), calc(var(--hd-glance-room) * 0.08));
+  min-height: max(calc(48px * var(--hd-scale)), var(--hd-touch-min));
+  font: inherit;
+  color: var(--hd-text);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--hd-motion-fast) var(--hd-ease);
+}
+.hd-glance__item:active { transform: scale(0.96); }
+.hd-glance__item:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+/* The remaining states of a chip you can act on. Hover only where a pointer
+   can hover (a finger cannot, and a sticky hover wash after a tap reads as a
+   stuck button); busy while the lock is being asked, with the glyph dimmed
+   rather than a spinner (a 1.2s lock round-trip wants a quiet "heard you");
+   an error flashes the alert edge and returns; disabled is an unavailable
+   member, which the widget marks on the item. */
+@media (hover: hover) {
+  .hd-glance__item.is-act:hover {
+    background: color-mix(in srgb, var(--hd-glance-hue) 12%, transparent);
+    border-color: color-mix(in srgb, var(--hd-glance-hue) 30%, var(--hd-border));
+  }
+}
+.hd-glance__item[aria-busy='true'] { cursor: progress; }
+.hd-glance__item[aria-busy='true'] .hd-glance__ic { opacity: 0.55; }
+.hd-glance__item[aria-busy='true'] .hd-glance__s { color: var(--hd-text-dim); }
+.hd-glance__item.is-error { border-color: var(--hd-alert); box-shadow: inset 0 0 0 1px var(--hd-alert); }
+.hd-glance__item.is-error .hd-glance__s { color: var(--hd-alert); }
+.hd-glance__item:disabled,
+.hd-glance__item[aria-disabled='true'] { cursor: default; opacity: 0.6; }
+.hd-glance__item:disabled:active,
+.hd-glance__item[aria-disabled='true']:active { transform: none; }
+.hd-glance__ic {
+  color: var(--hd-glance-hue);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: min(calc(34px * var(--hd-scale)), calc(var(--hd-glance-room) * 0.29));
+  height: min(calc(34px * var(--hd-scale)), calc(var(--hd-glance-room) * 0.29));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hd-glance-hue) 15%, transparent);
+}
+/* The glyph follows the circle rather than being drawn at a fixed 22px. A
+   28px circle with a 22px glyph inside it is not a smaller badge, it is a
+   full-size glyph with the badge scraped off. */
+.hd-glance__ic svg {
+  width: 62%;
+  height: 62%;
+}
+.hd-glance__tx { min-width: 0; display: flex; flex-direction: column; }
+.hd-glance__n {
+  font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 650;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* Two lines before the ellipsis: the desk's Doors strip clipped "Front
+     Gate" to "Front …" while the chip had a whole spare line of touch
+     height under it. The state word below never wraps — it is one word. */
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+/* A glance that shed keeps its items — they ARE the card (see `installFit`:
+   this tile hides its own header, so the shared ladder's minimal rung must
+   not also hide the body, or the card is blank). The frame compacts instead:
+   at one grid row the tile's resting padding costs more than the row holds. */
+.hd-tile--glance[data-shed] {
+  padding: calc(6px * var(--hd-scale)) calc(10px * var(--hd-scale));
+}
+/* A one-row strip on the living-room tablet yields its own frame before it
+ * yields the touch floor — by rung, so it yields it in both dock states.
+ *
+ * This is the one card in the house whose resting frame is worth more than
+ * the gap between its box and one chip's floor. The tablet's
+ * `--hd-touch-min` is 79px and a one-row glance is 98px of tile with the bar
+ * up and 112 with it gone; at the resting 10px inset that leaves 68 and 82,
+ * so the chip's floor fits in one state and not the other, and every
+ * measured answer to that flips on the dock edge. At 6px it is 80 and 94,
+ * and the card fits in both. The scope is the device because the FACT is the
+ * device: nowhere else is the floor (52 on the walls, 74 at the desk, 44 in
+ * the hand) within a frame's width of a one-row card. It is not keyed on the
+ * `strip` rung alone, because that rung runs to 9em and `kitchen/house`
+ * h_doors stands 1.125em from the cliff — an extra 8px of content box would
+ * put it at 0.625 and under V19b's margin, which is trading one red for
+ * another. Recorded as a hold: A5's band-free box makes the STAMP invariant
+ * and leaves this box moving, so it does not retire this. */
+.hd-canvas[data-held='tablet'] .hd-tile--glance[data-rung='strip'] {
+  padding-block: calc(6px * var(--hd-scale));
+}
+.hd-tile--glance[data-shed] .hd-glance__item {
+  padding-block: calc(4px * var(--hd-scale));
+}
+/* The last rung, spelled out for this tile: the circle goes and the two text
+   lines become one. "Front door · Locked" on a line is the whole answer; a
+   badge above a clipped answer is not. The icon is only ever a glyph here —
+   the item's action is the button itself — so nothing functional is lost. */
+.hd-tile--glance[data-shed='minimal'] .hd-glance__ic { display: none; }
+.hd-tile--glance[data-shed='minimal'] .hd-glance__tx {
+  flex-direction: row;
+  align-items: baseline;
+  gap: calc(6px * var(--hd-scale));
+}
+.hd-tile--glance[data-shed='minimal'] .hd-glance__item {
+  /* The resting floor is `max(48px, touch-min)` — taller than a one-row strip
+     can be. The floor yields and the item stretches to everything the row
+     has (the same trade the minimal tile's labels make above: met by
+     stretching, because reserving is impossible on a card this short). */
+  min-height: 0;
+}
+
+/* Held glance rows fit the name; they do not clip it (RUNTIME-FIX #7).
+ *
+ * At 390px the House/Away 3-up rows give each item ~115px, where the fixed 12px
+ * name loses "Front Door" by 2px and "Garage Door" by 14px. The name steps to
+ * 11px and is allowed a second line — `white-space: normal` wraps only a name
+ * that will not hold on one, so short names stay single-line and the item's
+ * touch height (48px floor) still swallows two 11px lines. Not a per-item
+ * container query: `--hd-glance-room` above is declared on the item and its own
+ * `100cqw` must keep resolving against the strip, so a container on the item
+ * would break the circle sizing. Held-scoped, so a wall's glance card is
+ * byte-identical. */
+/* A tall glance is a row of press cards, not a strip stretched thin.
+ *
+ * The glance is authored as a strip — the artifact's "Doors & locks · glance
+ * strip" is one or two rows of eight — and its items are flex rows, stretched
+ * to the strip's height. Given three rows of a 1080p wall (the bedroom's
+ * House tab: Locks and Doors at 460px) that stretch turned each item into a
+ * tall narrow column with a 34px glyph and two words floating at its centre,
+ * six hollows across the bottom of the board. Past 12em of height the items
+ * take the press-card composition every other tall card on the wall wears:
+ * the artifact's 54px icon circle at the top, name and state at the foot,
+ * and the whole item the touch target it already was. The strip's own fit
+ * ladder (`data-shed`) is untouched — it answers the short card, this answers
+ * the tall one. Size containment is safe here for the reason it is on the
+ * sensor and the weather tile: the grid cell sets the tile's height. */
+.hd-tile--glance { container: hd-tile hd-glance-tile / size; }
+@container hd-glance-tile (min-height: 12em) {
+  /* The D grammar's icon-chip, not a stretched column. The previous answer
+     here made each item a tall press card — icon at the top, name at the
+     foot, a hollow between (the bedroom's Locks at 460px: six voids across
+     the board, photographed). A chip hugs what it says: circle at the left,
+     name over state at the right, rows packing from the top; the card's
+     remaining height is breathing room under the chips, not inside them. */
+  .hd-glance__items {
+    align-content: flex-start;
+    align-items: flex-start;
+  }
+  .hd-glance__item {
+    flex: 1 1 auto;
+    min-width: min(100%, calc(150px * var(--hd-scale)));
+    max-height: max-content;
+    gap: calc(10px * var(--hd-scale));
+    padding: calc(8px * var(--hd-scale)) calc(14px * var(--hd-scale)) calc(8px * var(--hd-scale)) calc(8px * var(--hd-scale));
+    border-radius: var(--hd-radius-sm);
+  }
+  .hd-glance__ic {
+    width: calc(44px * var(--hd-scale));
+    height: calc(44px * var(--hd-scale));
+  }
+  .hd-glance__ic svg { width: 52%; height: 52%; }
+  .hd-glance__tx { gap: calc(2px * var(--hd-scale)); }
+  .hd-glance__n {
+    font-size: var(--hd-font-name);
+    white-space: normal;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .hd-glance__s { font-size: var(--hd-font-sm); }
+}
+
+.hd-canvas[data-held] .hd-glance__n {
+  font-size: calc(11px * var(--hd-scale) * var(--hd-text-scale, 1));
+  white-space: normal;
+  line-height: 1.15;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.hd-glance__s {
+  font-size: calc(11.5px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 650;
+  line-height: 1.2;
+  color: color-mix(in srgb, var(--hd-glance-hue) 45%, var(--hd-text));
+  /* The name has always ellipsised and the state never did, so on a narrow
+     card "Unavailable" ran out of its own chip and across the next one. The
+     artifact's `.s` has no overflow rule either — this is a departure, and a
+     deliberate one: spilled text reading over a neighbouring control is a
+     rendering fault whichever stylesheet produces it, and the artifact's own
+     doctrine is that a card must not measure honest and look broken. Sized so
+     the words that actually occur — Open, Closed, Locked, Unlocked — fit; the
+     ellipsis is for the ones that do not. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Read-only wears an inset hairline instead of a fill: present, legible, and
+   plainly not a button. */
+.hd-glance__item.is-ro {
+  cursor: default;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hd-glance-hue) 14%, transparent);
+}
+.hd-glance__item.is-ro:active { transform: none; }
+.hd-glance__item.is-ro .hd-glance__ic {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hd-glance-hue) 32%, transparent);
+}
+.hd-glance__item.is-open .hd-glance__ic {
+  background: color-mix(in srgb, var(--hd-glance-hue) 18%, transparent);
+}
+/* Night: nothing filled, warm ink only. */
+[data-phase='night'] .hd-glance__item {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--hd-night-ink, #b9ab95) 22%, transparent);
+}
+[data-phase='night'] .hd-glance__n { color: var(--scr-ink); }
+[data-phase='night'] .hd-glance__s { color: var(--scr-dim); }
+

@@ -1,0 +1,125 @@
+/* --- performance tiers (NFR-1) --------------------------------------------
+ *
+ * The same dashboard at three levels of richness, because a Pi 5 and a Pi Zero
+ * driving a 5" panel are not the same machine and one design that survives the
+ * weaker wastes the stronger.
+ *
+ * Written as *additive* — the base styles above are the `standard` tier, so a
+ * device with no tier attribute (or an unrecognised one) gets something
+ * sensible rather than nothing. `high` adds; `low` removes.
+ */
+
+/* --- high: a Pi 5 or better. Measured at 4.8% CPU and a locked 60fps with
+       every effect below enabled and six live camera streams running. ------ */
+
+/* No high-tier ambient field and no glass cards any more (v2): the artifact's
+   cards are opaque paper on a flat --paper ground in every tier, and the tier
+   budget goes to motion and live video instead. The one survivor is the
+   photograph background below, where translucency is the feature itself. */
+
+/* With a picture behind it, the canvas stops painting its own ground.
+ *
+ * `.hd-canvas` paints an opaque `var(--hd-bg)`, which sits directly on top of
+ * the backdrop layer and hid every background completely — the marker was
+ * set, the cards went glass and the headings went white, over a flat theme
+ * colour. */
+[data-background].hd-canvas {
+  background: none;
+}
+
+/* Over a picture, the cards become glass.
+ *
+ * The theme sets a card's colour against the theme's *own* ground. Put a
+ * photograph behind it and that assumption is gone: a light theme's cards
+ * stayed 92% opaque white over a dark image and read as paper stuck onto the
+ * picture rather than as part of it.
+ *
+ * The blur is what makes it read as glass rather than as a faded card — it is
+ * the background being *behind* something, not the card being weak. It is also
+ * the expensive part, which is why the bottom tier opts out below.
+ *
+ * Applies at every tier, unlike the rule above: a translucent card is not a
+ * flourish here, it is the difference between a legible surface and a mistake. */
+[data-background] .hd-tile {
+  background: color-mix(in srgb, var(--hd-surface) var(--hd-tile-glass, 74%), transparent);
+  backdrop-filter: blur(18px) saturate(1.08);
+  border-color: color-mix(in srgb, var(--hd-text) 14%, transparent);
+}
+/* Darker ground, so less of the card is needed to stay legible over a
+   picture — and more of the picture survives. */
+:root[data-theme='dark'] [data-background] .hd-tile {
+  --hd-tile-glass: 58%;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) [data-background] .hd-tile { --hd-tile-glass: 58%; }
+}
+
+/* A Pi Zero compositing twenty blurred surfaces drops frames, and a dropped
+   frame on a wall reads as a broken screen rather than a cheap one. Without
+   the blur the glass has nothing to do, so the card goes back to opaque —
+   legible, plain, and honest about what the hardware can afford. */
+[data-tier='low'] [data-background] .hd-tile {
+  background: var(--hd-surface);
+  backdrop-filter: none;
+}
+[data-tier='high'] .hd-tile.is-on {
+  border-color: color-mix(in srgb, var(--tile-hue) 40%, transparent);
+}
+/* The stronger high-tier wash rides the same fading layer as the base one. */
+[data-tier='high'] .hd-tile::before {
+  background: radial-gradient(130% 90% at 14% 0%,
+    color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 22%, transparent), transparent 76%);
+}
+[data-tier='high'] .hd-tile.is-on .hd-tile__icon {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tile-hue) 30%, transparent);
+}
+
+/* --- low: a Pi Zero on a small panel.
+ *
+ * Everything removed here is removed for a measured reason rather than taste.
+ * `backdrop-filter` forces a full-surface readback per frame; multi-stop
+ * gradients and layered shadows are per-pixel work on a GPU with no headroom;
+ * and a transition that cannot hold its frame rate reads as a stutter, which
+ * is worse than an instant change. What survives is layout, colour and type —
+ * the parts that carry the meaning.
+ * ------------------------------------------------------------------------- */
+
+[data-tier='low'] .hd-canvas { background: var(--hd-bg); }
+[data-tier='low'] .hd-tile {
+  background: var(--hd-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  /* A single hairline instead of two shadow layers. */
+  box-shadow: none;
+  border-color: color-mix(in srgb, var(--hd-text) 14%, transparent);
+}
+[data-tier='low'] .hd-tile.is-on {
+  background: var(--tile-soft);
+  box-shadow: none;
+}
+[data-tier='low'] .hd-tile.is-on .hd-tile__icon { box-shadow: none; }
+[data-tier='low'] .hd-tabs__tab:not(.is-current) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--hd-surface);
+}
+[data-tier='low'] .hd-tabs__tab.is-current { box-shadow: none; }
+[data-tier='low'] .hd-light__fill {
+  /* A bar rather than a box — see `[data-tier='low'] .hd-light__fill`. */
+  background: transparent;
+}
+[data-tier='low'] .hd-thermostat__fill { transition: none; }
+[data-tier='low'] * {
+  /* Motion is the first thing to go. A dropped-frame transition looks broken
+     in a way that an instant change does not.
+     `transition-property: none`, not `transition-duration: 0ms`: the same
+     nothing on the glass, but a duration set on every element made Blink
+     weigh each of them for a transition on every style change (its
+     transition data no longer the initial one), so a style recalc of Find
+     music's ~520 elements took ~240 ms on the desk Pi 3 against ~55 ms
+     (inert toggled, CSSOM A/B on the desk, 2026-11-28). `animation-name`,
+     not the shorthand, for the same reason (~60 against ~75 ms). */
+  transition-property: none !important;
+  animation-name: none !important;
+}
+

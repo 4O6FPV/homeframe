@@ -1,0 +1,11 @@
+{
+  "name": "panel-wake",
+  "surface": "chromium",
+  "description": "A resting window panel (photo board, dark rest) woken by a tap on an empty part of the photo. Skips without touching anything when the panel is awake. Adjust the tap point to an empty spot of your panel's photo.",
+  "capture": {"mode": "trace"},
+  "steps": [
+    {"expect": {"js": "document.documentElement.classList.contains('hd-rest-window')"}, "on_fail": "skip", "label": "panel is resting"},
+    {"tap": [1400, 250], "label": "wake: tap on the photo", "after_ms": 2500,
+     "budget": {"first_change_ms": 100, "settle_ms": 500}}
+  ]
+}

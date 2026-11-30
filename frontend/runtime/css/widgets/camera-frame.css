@@ -1,0 +1,52 @@
+/* --- camera frame sizing --------------------------------------------------
+ *
+ * There are two `.hd-camera` rules in this file — an earlier one styling the
+ * unconfigured placeholder as a centred grid, and the real one laying out the
+ * frame as a column. They fought, and the frame rendered **0 pixels wide**.
+ *
+ * The failure mode is worth recording: the video decoded fine at 704x480 and
+ * reported readyState 4, so every check said "working" while the tile showed
+ * nothing at all. `videoWidth` is the *source* resolution — only the bounding
+ * box tells you whether anything reached the screen. A media element can be
+ * perfectly healthy and completely invisible, and I dismissed this twice as a
+ * screenshot artifact before measuring the box.
+ */
+.hd-tile--camera .hd-camera {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  place-items: initial;
+  gap: 0;
+}
+.hd-tile--camera .hd-camera__frame {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.hd-tile--camera .hd-camera__video,
+.hd-tile--camera .hd-camera__still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A portrait-ish box stops cropping and starts letterboxing.
+ *
+ * A 1-col camera tile is 229x503 against a 16:9 source; `cover` there shows
+ * ~26% of the horizontal field of view — a driveway camera that crops out the
+ * driveway. camera.js measures the frame's box (a ResizeObserver feeding the
+ * exported `frameFit` classifier) and stamps `is-letterbox` when the aspect
+ * drops below CONTAIN_BELOW_ASPECT (1.2:1, named in camera.js — the JS owns
+ * the threshold because a CSS size query cannot read a custom property). The
+ * bars land on the frame's own black ground, same as the expanded view. */
+.hd-tile--camera.is-letterbox .hd-camera__video,
+.hd-tile--camera.is-letterbox .hd-camera__still {
+  object-fit: contain;
+}
+

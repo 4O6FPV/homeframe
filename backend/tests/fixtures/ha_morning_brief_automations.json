@@ -1,0 +1,349 @@
+{
+ "automation.morning_personal_briefing_on_getting_up": {
+  "alias": "Morning - Personal Briefing on Getting Up",
+  "description": "Brief Alex or Sam in the first room they go to in the morning.",
+  "mode": "queued",
+  "triggers": [
+   {
+    "trigger": "state",
+    "entity_id": "sensor.alex_room",
+    "from": "Bedroom",
+    "for": "00:01:00",
+    "variables": {
+     "who": "alex"
+    }
+   },
+   {
+    "trigger": "state",
+    "entity_id": "sensor.sam_room",
+    "from": "Bedroom",
+    "for": "00:01:00",
+    "variables": {
+     "who": "sam"
+    }
+   },
+   {
+    "trigger": "state",
+    "entity_id": "sensor.alex_s_apple_watch_ble_area",
+    "from": "Bedroom",
+    "for": "00:01:00",
+    "variables": {
+     "who": "alex"
+    }
+   },
+   {
+    "trigger": "state",
+    "entity_id": "sensor.sam_s_apple_watch_ble_area",
+    "from": "Bedroom",
+    "for": "00:01:00",
+    "variables": {
+     "who": "sam"
+    }
+   },
+   {
+    "trigger": "state",
+    "entity_id": "binary_sensor.alex_watch_parked",
+    "to": "on",
+    "for": "00:01:00",
+    "variables": {
+     "who": "alex"
+    }
+   },
+   {
+    "trigger": "state",
+    "entity_id": "binary_sensor.sam_watch_parked",
+    "to": "on",
+    "for": "00:01:00",
+    "variables": {
+     "who": "sam"
+    }
+   },
+   {
+    "trigger": "state",
+    "entity_id": "sensor.alex_sleep",
+    "from": [
+     "in_bed",
+     "asleep"
+    ],
+    "to": "awake",
+    "variables": {
+     "who": "alex"
+    }
+   },
+   {
+    "trigger": "state",
+    "entity_id": "sensor.sam_sleep",
+    "from": [
+     "in_bed",
+     "asleep"
+    ],
+    "to": "awake",
+    "variables": {
+     "who": "sam"
+    }
+   }
+  ],
+  "conditions": [
+   {
+    "condition": "time",
+    "after": "05:00:00",
+    "before": "11:00:00"
+   },
+   {
+    "condition": "template",
+    "value_template": "{{ is_state('input_boolean.morning_brief_' ~ who, 'on')\n   and is_state('binary_sensor.' ~ who ~ '_present', 'on')\n   and states('sensor.' ~ who ~ '_room') | lower not in ['bedroom', 'unknown', 'unavailable', '']\n   and (is_state('binary_sensor.' ~ who ~ '_watch_parked', 'on')\n        or states('sensor.' ~ who ~ '_s_apple_watch_ble_area') | lower\n           not in ['bedroom', 'unknown', 'unavailable', 'not_home', ''])\n   and is_state('sensor.' ~ who ~ '_sleep', 'awake')\n   and not is_state('input_boolean.vacation_mode', 'on')\n   and not is_state('input_boolean.guest_mode', 'on') }}"
+   },
+   {
+    "condition": "template",
+    "value_template": "{{ (who == 'sam' and states('sensor.sam_works_today') in ['true', 'on'])\n   or (who == 'alex' and now().weekday() < 5) }}"
+   },
+   {
+    "condition": "template",
+    "value_template": "{% set last = state_attr('input_datetime.morning_brief_' ~ who ~ '_last', 'timestamp') | float(0) %} {{ as_timestamp(today_at('00:00')) > last }}"
+   }
+  ],
+  "actions": [
+   {
+    "action": "input_datetime.set_datetime",
+    "target": {
+     "entity_id": "input_datetime.morning_brief_{{ who }}_last"
+    },
+    "data": {
+     "timestamp": "{{ as_timestamp(now()) }}"
+    }
+   },
+   {
+    "if": "{{ who == 'sam' }}",
+    "then": [
+     {
+      "delay": "00:00:40"
+     }
+    ]
+   },
+   {
+    "variables": {
+     "speak_room": "{% set alias = {'living_room': 'kitchen', 'dining': 'kitchen'} %} {% set r = states('sensor.' ~ who ~ '_room') | lower | replace(' ', '_') %} {% set w = '' if is_state('binary_sensor.' ~ who ~ '_watch_parked', 'on')\n           else states('sensor.' ~ who ~ '_s_apple_watch_ble_area') | lower | replace(' ', '_') %}\n{% set r = alias.get(r, r) %}{% set w = alias.get(w, w) %} {{ r if r in ['kitchen', 'office'] else (w if w in ['kitchen', 'office'] else ('office' if who == 'alex' else 'kitchen')) }}"
+    }
+   },
+   {
+    "action": "conversation.process",
+    "continue_on_error": true,
+    "response_variable": "brief",
+    "data": {
+     "agent_id": "conversation.assistant",
+     "language": "en",
+     "text": "What does {{ who | capitalize }} need to know this morning? Answer as a spoken good-morning greeting to {{ who | capitalize }} in two or three short sentences: today's weather and any rain, {{ 'her' if who == 'sam' else 'his' }} first calendar event today if there is one {{- ', when she should leave for work' if who == 'sam' else '' }}, and any packages delivered or visitors at the door since last night (only if there were any)."
+    }
+   },
+   {
+    "variables": {
+     "message": "{{ (brief.response.speech.plain.speech if brief is defined else '') | default('') }}"
+    }
+   },
+   {
+    "variables": {
+     "message": "{{ message ~ (\" And don't forget your meds \u2014 tap Taken on the screen when you've had them.\"\n   if who == 'sam' and message | length > 10 and is_state('input_boolean.sam_took_meds_today', 'off')\n   else '') }}"
+    }
+   },
+   {
+    "condition": "template",
+    "value_template": "{{ message | length > 10 and not message is search('(?i)sorry|can.t answer') }}"
+   },
+   {
+    "action": "script.announce_here",
+    "data": {
+     "message": "{{ message }}",
+     "person": "{{ who }}",
+     "room": "{{ speak_room }}",
+     "urgent": true
+    }
+   },
+   {
+    "if": "{{ who == 'sam' }}",
+    "then": [
+     {
+      "action": "script.turn_on",
+      "target": {
+       "entity_id": "script.car_preheat_ask"
+      },
+      "data": {
+       "variables": {
+        "room": "{{ speak_room }}"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "automation.homeframe_morning_brief_on_the_bedroom_tv": {
+  "alias": "HomeFrame - Morning brief on the bedroom TV",
+  "mode": "single",
+  "triggers": [
+   {
+    "trigger": "time",
+    "at": "06:00:00",
+    "id": "workday"
+   },
+   {
+    "trigger": "state",
+    "entity_id": "binary_sensor.shower_running",
+    "to": "on",
+    "id": "up"
+   }
+  ],
+  "conditions": [
+   {
+    "or": [
+     {
+      "and": [
+       {
+        "condition": "trigger",
+        "id": "workday"
+       },
+       {
+        "condition": "state",
+        "entity_id": "binary_sensor.workday_sensor",
+        "state": "on"
+       }
+      ]
+     },
+     {
+      "and": [
+       {
+        "condition": "trigger",
+        "id": "up"
+       },
+       {
+        "condition": "state",
+        "entity_id": "binary_sensor.workday_sensor",
+        "state": "off"
+       },
+       {
+        "condition": "time",
+        "after": "06:00:00",
+        "before": "11:00:00"
+       },
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.homeframe_morning_brief_on",
+        "state": "off"
+       },
+       "{{ this.attributes.last_triggered is none or (this.attributes.last_triggered | as_local).date() != now().date() }}"
+      ]
+     }
+    ]
+   },
+   {
+    "condition": "state",
+    "entity_id": "binary_sensor.anyone_home",
+    "state": "on"
+   },
+   {
+    "condition": "state",
+    "entity_id": "input_boolean.guest_mode",
+    "state": "off"
+   }
+  ],
+  "actions": [
+   {
+    "action": "script.bedroom_tv_on"
+   },
+   {
+    "action": "script.homeframe_command",
+    "data": {
+     "room": "bedroom",
+     "action": "show_morning",
+     "data": {
+      "minutes": 200
+     }
+    }
+   },
+   {
+    "action": "input_boolean.turn_on",
+    "target": {
+     "entity_id": "input_boolean.homeframe_morning_brief_on"
+    }
+   },
+   {
+    "delay": 15
+   },
+   {
+    "if": [
+     "{{ not state_attr('sensor.homeframe_bedroom_tv', 'awake') }}"
+    ],
+    "then": [
+     {
+      "action": "script.homeframe_command",
+      "data": {
+       "room": "bedroom",
+       "action": "show_morning",
+       "data": {
+        "minutes": 200
+       }
+      }
+     },
+     {
+      "delay": 15
+     }
+    ]
+   },
+   {
+    "if": [
+     "{{ not is_state('binary_sensor.bedroom_tv_screen', 'on') or not state_attr('sensor.homeframe_bedroom_tv', 'awake') }}"
+    ],
+    "then": [
+     {
+      "action": "system_log.write",
+      "data": {
+       "level": "warning",
+       "logger": "homeframe.morning",
+       "message": "Bedroom TV morning brief: TV or Shield still not up"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "automation.homeframe_bedroom_tv_off_after_the_morning_brief": {
+  "alias": "HomeFrame - Bedroom TV off after the morning brief",
+  "triggers": [
+   {
+    "trigger": "state",
+    "entity_id": "light.bedroom",
+    "to": "off"
+   },
+   {
+    "trigger": "time",
+    "at": "09:00:00",
+    "id": "nine"
+   },
+   {
+    "trigger": "state",
+    "entity_id": "input_boolean.homeframe_morning_brief_on",
+    "to": "on",
+    "for": "02:00:00"
+   }
+  ],
+  "conditions": [
+   {
+    "condition": "state",
+    "entity_id": "input_boolean.homeframe_morning_brief_on",
+    "state": "on"
+   },
+   "{{ trigger.id != 'nine' or now() - states.input_boolean.homeframe_morning_brief_on.last_changed > timedelta(minutes=45) }}",
+   "{{ states('sensor.homeframe_bedroom_tv') in ['home', 'screensaver', 'idle', 'unknown'] }}"
+  ],
+  "actions": [
+   {
+    "action": "script.bedroom_tv_off"
+   },
+   {
+    "action": "input_boolean.turn_off",
+    "target": {
+     "entity_id": "input_boolean.homeframe_morning_brief_on"
+    }
+   }
+  ]
+ }
+}

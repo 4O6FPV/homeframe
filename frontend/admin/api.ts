@@ -1,0 +1,217 @@
+/**
+ * Admin API client.
+ *
+ * Every mutating call carries the CSRF header (FR-SEC-1's double-submit), read
+ * from the deliberately-readable cookie. Centralising it here means an endpoint
+ * cannot be added later that quietly forgets it — which is exactly the bug that
+ * silently 403'd every WebRTC negotiation in M2.
+ *
+ * The calls and their types live per area under `./api/`; this module stitches
+ * them into the one `api` object every component imports (and every test mocks
+ * or spies on), in the same order the single-file client declared them.
+ */
+
+import { sessionApi, appearanceApi, backupApi } from './api/session';
+import { dashboardsApi, profilesApi, pluginsApi } from './api/dashboards';
+import { haApi, connectionsApi, serviceConnectionsApi, frigateApi } from './api/connections';
+import { setupGuideApi } from './api/setup';
+import { panelsApi, fullyApi, provisioningApi, tabletApi, pairingApi, screenSoftwareApi } from './api/panels';
+import {
+  groupsApi, coverLimitsApi, ignoredApi, peopleApi, usersApi, roomsApi, roomWindowApi, whereApi,
+} from './api/household';
+import { alertsApi, rulesApi } from './api/automation';
+import { einkApi } from './api/eink';
+import { alarmsApi } from './api/alarms';
+import { musicModeApi } from './api/music';
+import { statusApi } from './api/status';
+import { featuresApi } from './api/features';
+import { briefsApi } from './api/briefs';
+import { activityApi } from './api/activity';
+import { themesApi } from './api/themes';
+import { packagesApi } from './api/packages';
+
+export {
+  SIGNED_OUT_EVENT, ApiError, StaleError, STALE_MESSAGE, isStale, ifRevision, request, requestBytes, requestForm, requestUpload,
+} from './api/http';
+
+export const api = {
+  ...sessionApi,
+  ...appearanceApi,
+  ...dashboardsApi,
+  ...profilesApi,
+  ...haApi,
+  ...connectionsApi,
+  ...setupGuideApi,
+  ...serviceConnectionsApi,
+  ...panelsApi,
+  ...fullyApi,
+  ...tabletApi,
+  ...provisioningApi,
+  ...pairingApi,
+  ...screenSoftwareApi,
+  ...frigateApi,
+  ...pluginsApi,
+  ...groupsApi,
+  ...coverLimitsApi,
+  ...ignoredApi,
+  ...peopleApi,
+  ...usersApi,
+  ...alertsApi,
+  ...rulesApi,
+  ...roomsApi,
+  ...roomWindowApi,
+  ...whereApi,
+  ...backupApi,
+  ...einkApi,
+  ...alarmsApi,
+  ...musicModeApi,
+  ...statusApi,
+  ...featuresApi,
+  ...briefsApi,
+  ...activityApi,
+  ...themesApi,
+  ...packagesApi,
+};
+
+export type {
+  EinkDisplay,
+  EinkKeyed,
+  EinkListing,
+  EinkModel,
+  EinkModelId,
+  EinkRefresh,
+} from './api/eink';
+export type {
+  Alarm,
+  AlarmDefaults,
+  AlarmFields,
+  AlarmSound,
+  AlarmsState,
+  AlarmWake,
+  SoundInfo,
+  SoundKind,
+  SoundSource,
+} from './api/alarms';
+export type {
+  MusicAudio,
+  MusicModeDiscovered,
+  MusicModeRoomState,
+  MusicModeSettings,
+  MusicModeSettingsBody,
+  MusicModeState,
+  MusicPlayer,
+  MusicRoomSetting,
+} from './api/music';
+export type { ActivityItem } from './api/activity';
+export type {
+  Conflict, ExportResult, InstallBody, PackageSummary, PackageTile, Privacy, RoleBinding, StagedPackage, TemplateEntry,
+} from './api/packages';
+export type { Brief, BriefPreview, BriefSectionId, BriefTrigger, BriefTriggerKind, BriefGuardKind, ShadowEntry } from './api/briefs';
+export type { AuditEntry, AdminUser, BackupExport, RestoreResult } from './api/session';
+export type {
+  DashboardSummary,
+  VersionSummary,
+  ValidationIssue,
+  DashboardValidation,
+  PluginInfo,
+} from './api/dashboards';
+export type {
+  MealieStatus,
+  MusicStatus,
+  WatchTarget,
+  AccessConfig,
+  DiscoveredHa,
+  HaConnection,
+  MqttStatus,
+  ApiToken,
+  HaHooks,
+  FrigateStatus,
+  OverseerrStatus,
+  KeyedConnectionStatus,
+  HaTestResult,
+  HaStatus,
+} from './api/connections';
+export type { SetupStepId, SetupStepState, SetupProgress, AreaChoice, NetworkSettings, TvConnection, ProxyMapping, ProxySignIn, ProxySignInSettings } from './api/setup';
+export type {
+  ScreenPolicy,
+  FullyTestResult,
+  FullyHealth,
+  ScreensaverBody,
+  Screensaver,
+  PanelInfo,
+  LookingPolicy,
+  BrowserReport,
+  PanelEvent,
+  AndroidHealth,
+  BatteryCareMode,
+  CameraMode,
+  CameraStream,
+  CameraStreamUpdate,
+  TabletDisplay,
+  TabletVoice,
+  TabletVoiceUpdate,
+  TabletVolume,
+  TabletOrientation,
+  AdbTarget,
+  TabletCheck,
+  DeviceOwnerCheck,
+  PairWaiting,
+  ScreenWaiting,
+  OneLine,
+  PiSupport,
+  ScreenSoftware,
+  ScreenSoftwareRow,
+  OsUpdatePolicy,
+  PairClaim,
+  PairClaimed,
+  FoundScreen,
+  FoundScreens,
+  TextSize,
+} from './api/panels';
+export type {
+  AccountInfo,
+  BoardTemplate,
+  WindowCandidate,
+  RoomWindowPick,
+  RoomWindowPlan,
+  RoomInfo,
+  BoardSource,
+  WhoSeesWhat,
+  PositionRange,
+  CoverLimits,
+  GroupInfo,
+  PhotoCrop,
+  PersonInfo,
+  PersonBrief,
+  PersonWhere,
+  WhereSettings,
+  WhereConfidence,
+  WherePerson,
+  WhereNow,
+  WhereTimeline,
+} from './api/household';
+export type {
+  AlertSeverity,
+  AlertRule,
+  LiveAlert,
+  RuleTriggerType,
+  RuleActionType,
+  RuleScopeKind,
+  RuleTrigger,
+  RuleCondition,
+  RuleAction,
+  RuleScope,
+  RuleQuietHours,
+  ContextRule,
+  RuleEngineStatus,
+  RuleTestResult,
+  RuleDecision,
+  CameraWatch,
+  VerifyMode,
+} from './api/automation';
+export type { HouseStatus, ScreenKind, ScreenState, ScreenStatus, ScreenTone, StatusScreen } from './api/status';
+export type {
+  CompiledTheme, ContrastMove, ContrastPair, ContrastReport, StageTokens, ThemeAssignments, ThemeDetail, ThemeFile,
+  ThemeScope, ThemeStage, ThemeSummary,
+} from './api/themes';
+export { THEME_STAGES } from './api/themes';

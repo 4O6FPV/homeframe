@@ -1,0 +1,143 @@
+"""The panel routes' request bodies (api/panels.py) — what each endpoint accepts."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field, field_validator
+
+from homeframe.ha.entity_ids import validate_entity_ids
+from homeframe.models.panel import (
+    CHARGER_SWITCH,
+    ID_PATTERN,
+    SCREEN_USB_PORT,
+    BatteryCareMode,
+    LookingPolicy,
+    ScreenPolicy,
+)
+from homeframe.models.profile import PerformanceTier
+from homeframe.models.text_size import TextSize
+
+
+class CreatePanelRequest(BaseModel):
+    id: str = Field(pattern=ID_PATTERN)
+    name: str = Field(min_length=1, max_length=128)
+    room_id: str | None = Field(default=None, max_length=64)
+    # The screen's own board. Omitted, it shows its room's board.
+    dashboard_id: str | None = Field(default=None, max_length=64)
+    # What this machine can render, when it is already known.
+    #
+    # Provisioning probes it and writes it, so the usual path needs nothing here.
+    # But a board registered by hand, or one the probe guessed wrong about, has to
+    # be correctable from the admin rather than by editing a record — and the tier
+    # decides the stream budget, the browser flags and how often the agent
+    # reports, so a wrong one is not cosmetic.
+    performance_tier: PerformanceTier = "auto"
+    # Settable at creation, not only afterwards. Registering a bedroom panel
+    # and having it default to "never sleeps" until someone remembers a second
+    # call is the wrong way round for the one setting that panel exists for.
+    screen: ScreenPolicy = Field(default_factory=ScreenPolicy)
+
+
+class UpdatePanelRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    screen: ScreenPolicy | None = None
+    # A screensaver profile id (models/screensaver.py); "default" or "" for the default.
+    screensaver_id: str | None = Field(default=None, max_length=64)
+    room_id: str | None = Field(default=None, max_length=64)
+    # null: no board of its own, so it shows its room's board.
+    dashboard_id: str | None = Field(default=None, max_length=64)
+    performance_tier: PerformanceTier | None = None
+    mqtt_prefix: str | None = Field(default=None, max_length=128)
+    # Fully devices only: tablets move (DHCP) and passwords get re-typed in an
+    # Android settings screen, and neither should mean delete-and-re-register.
+    # The password is write-only — it goes to the secret store, never into the
+    # record and never back out of any endpoint.
+    fully_host: str | None = Field(default=None, max_length=128)
+    fully_password: str | None = Field(default=None, min_length=1, max_length=256)
+    # Pi panels only: the screen's USB port for Restart screen; null clears it.
+    screen_usb_port: str | None = Field(default=None, pattern=SCREEN_USB_PORT)
+    # Restart the screen each time it wakes from rest (needs the port).
+    screen_restart_on_wake: bool | None = None
+    # Intercom calls to this screen connect without Answer (still chimed, still shown).
+    intercom_auto_answer: bool | None = None
+    # Larger text (models/text_size.py): standard, large or larger.
+    text_size: TextSize | None = None
+    # Battery care: the tablet's own charge limit (`builtin`), a smart plug
+    # (`smart_plug`) or nothing (`off`). For a smart plug (panels/battery.py),
+    # the tablet charger's plug, a Home Assistant switch (null clears it), and
+    # the band its charge is kept in. The record checks the band has room for
+    # hysteresis.
+    battery_care: BatteryCareMode | None = None
+    charger_switch: str | None = Field(default=None, pattern=CHARGER_SWITCH, max_length=255)
+    charge_low: int | None = Field(default=None, ge=5, le=90)
+    charge_high: int | None = Field(default=None, ge=15, le=100)
+    # --- Who's looking (rules/looking.py): the whole policy, as one object ---
+    looking: LookingPolicy | None = None
+
+
+class HeartbeatRequest(BaseModel):
+    memory_mb: float | None = Field(default=None, ge=0, le=1_000_000)
+    fps: float | None = Field(default=None, ge=0, le=1000)
+    screen_state: str | None = Field(default=None, max_length=32)
+
+
+class FullyTestRequest(BaseModel):
+    """Reach a tablet before registering it — the probe-before-install rule."""
+
+    host: str = Field(min_length=1, max_length=128)
+    # Write-only, used for the length of one request. Fully passwords are set
+    # by a person in an Android settings screen, so no minimum is imposed here
+    # beyond "present".
+    password: str = Field(min_length=1, max_length=256)
+
+
+class CreateFullyRequest(BaseModel):
+    """Register an Android tablet running Fully Kiosk as a panel.
+
+    The same record a Pi panel gets, plus where Fully's admin API answers and
+    its password. The password goes straight to the secret store; it is never
+    persisted anywhere else and never returned.
+    """
+
+    id: str = Field(pattern=ID_PATTERN)
+    name: str = Field(min_length=1, max_length=128)
+    host: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=256)
+    room_id: str | None = Field(default=None, max_length=64)
+    dashboard_id: str | None = Field(default=None, max_length=64)
+    screen: ScreenPolicy = Field(default_factory=ScreenPolicy)
+
+
+class RoomRequest(BaseModel):
+    id: str = Field(pattern=ID_PATTERN)
+    name: str = Field(min_length=1, max_length=128)
+    occupancy_sources: list[str] = Field(default_factory=list, max_length=32)
+    # The board the room's screens show unless one picks its own. Left out, the
+    # room keeps the one it has (a rename must not drop it); null clears it.
+    board_id: str | None = Field(default=None, max_length=64, pattern=ID_PATTERN)
+    # Where is everyone: left out, the room keeps its own (Room validates).
+    floor: str | int | None = None
+    cameras: list[str] | None = Field(default=None, max_length=16)
+
+    @field_validator("occupancy_sources")
+    @classmethod
+    def _sources_are_real_ids(cls, sources: list[str]) -> list[str]:
+        return validate_entity_ids(sources)
+
+
+class RemoteTap(BaseModel):
+    x: float = Field(ge=0, le=10_000)
+    y: float = Field(ge=0, le=10_000)
+
+
+class KeyboardRequest(BaseModel):
+    """One keystroke, or one short run of printable text.
+
+    Split rather than merged because they inject differently: printable text
+    goes through DevTools' `Input.insertText`, which respects IME and composes
+    correctly, while Enter and Backspace have to be dispatched as real key
+    events or a page's `keydown` handlers never see them — and a search box
+    that ignores Enter is a search box that does not search.
+    """
+
+    text: str | None = Field(default=None, max_length=64)
+    key: str | None = Field(default=None, max_length=16)

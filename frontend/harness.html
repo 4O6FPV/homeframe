@@ -1,0 +1,128 @@
+<!doctype html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="./runtime/runtime.css">
+<style>
+  body { background: var(--hd-bg, #0b0e13); padding: 20px; }
+  .row { display: grid; gap: 10px; margin-bottom: 20px; }
+  .cell { position: relative; }
+  #media-playing { width: 480px; height: 150px; }
+  #media-idle { width: 480px; height: 190px; }
+  #media-narrow { width: 240px; height: 150px; }
+  #todo { width: 220px; height: 120px; }
+  #light { width: 220px; height: 150px; }
+  #sensor { width: 220px; height: 150px; }
+  #sensor-prom { width: 220px; height: 190px; }
+  #fan { width: 220px; height: 120px; }
+  #group { width: 260px; height: 190px; }
+</style>
+</head>
+<body>
+<div class="row" id="stage"></div>
+<script type="module">
+import { tier1Widgets } from './src/widgets/tier1.js';
+import { tier2Widgets } from './src/widgets/tier2.js';
+import lightWidget from './src/widgets/light.js';
+import entityGroup from './src/widgets/entity-group.js';
+
+const media = tier1Widgets.find((w) => w.type === 'media');
+const sensor = tier1Widgets.find((w) => w.type === 'sensor');
+const todo = tier2Widgets.find((w) => w.type === 'todo');
+const fan = tier2Widgets.find((w) => w.type === 'fan');
+
+const base = {
+  actions: {},
+  mode: 'runtime',
+  callService: async () => ({}),
+  notify: () => {},
+  api: {
+    musicStatus: async () => ({ available: true }),
+    musicPlayers: async () => ({ players: [{ id: 'k', name: 'Kitchen', available: true, playing: false }] }),
+    getTodoItems: async () => [
+      { summary: 'Milk', status: 'needs_action' },
+      { summary: 'Eggs', status: 'needs_action' },
+      { summary: 'Bread', status: 'completed' },
+    ],
+  },
+};
+
+const mount = (id, widget, ctx) => {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  cell.id = id;
+  const root = widget.render({ ...base, ...ctx });
+  cell.append(root);
+  document.getElementById('stage').append(cell);
+  return root;
+};
+
+// media, playing
+const playing = {
+  entity_id: 'media_player.kitchen',
+  state: 'playing',
+  attributes: {
+    friendly_name: 'Kitchen Speaker', media_title: 'Birdland',
+    media_artist: 'Weather Report', volume_level: 0.4,
+    media_duration: 300, media_position: 120,
+    media_position_updated_at: new Date().toISOString(),
+  },
+};
+mount('media-playing', media, {
+  config: { entity_id: 'media_player.kitchen' },
+  state: playing, states: { 'media_player.kitchen': playing },
+});
+
+// media, idle with favorites
+const idle = {
+  entity_id: 'media_player.office',
+  state: 'idle',
+  attributes: { friendly_name: 'Office Sonos', volume_level: 0.3 },
+};
+mount('media-idle', media, {
+  config: {
+    entity_id: 'media_player.office',
+    favorites: [{ name: 'Morning jazz', uri: 'a' }, { name: 'News', uri: 'b' }, { name: 'Focus', uri: 'c' }],
+  },
+  state: idle, states: { 'media_player.office': idle },
+});
+
+// media, narrow playing
+mount('media-narrow', media, {
+  config: { entity_id: 'media_player.kitchen' },
+  state: playing, states: { 'media_player.kitchen': playing },
+});
+
+// todo
+const list = { entity_id: 'todo.shopping', state: '3', attributes: { friendly_name: 'Shopping list' } };
+mount('todo', todo, { config: { entity_id: 'todo.shopping' }, state: list, states: { 'todo.shopping': list } });
+
+// light on at 70%
+const bulb = { entity_id: 'light.pendants', state: 'on', attributes: { friendly_name: 'Pendants', brightness: 178 } };
+mount('light', lightWidget, { config: { entity_id: 'light.pendants' }, state: bulb, states: { 'light.pendants': bulb } });
+
+// sensor (auto-promoted number)
+const car = { entity_id: 'sensor.car', state: '42', attributes: { friendly_name: 'Car', unit_of_measurement: '%' } };
+mount('sensor', sensor, { config: { entity_id: 'sensor.car' }, state: car, states: { 'sensor.car': car } });
+
+// prominent sensor
+mount('sensor-prom', sensor, {
+  config: { entity_id: 'sensor.car', prominent: true }, state: car, states: { 'sensor.car': car },
+});
+
+// fan
+const fanState = { entity_id: 'fan.bedroom', state: 'on', attributes: { friendly_name: 'Bedroom Fan', percentage: 66 } };
+mount('fan', fan, { config: { entity_id: 'fan.bedroom' }, state: fanState, states: { 'fan.bedroom': fanState } });
+
+// light group with roster mechanism (short card: compact)
+const g1 = { entity_id: 'light.a', state: 'on', attributes: { friendly_name: 'Pendants', brightness: 178 } };
+const g2 = { entity_id: 'light.b', state: 'off', attributes: { friendly_name: 'Counter' } };
+mount('group', entityGroup, {
+  config: { name: 'Kitchen Lights', entity_ids: ['light.a', 'light.b'] },
+  state: null, states: { 'light.a': g1, 'light.b': g2 },
+});
+
+document.title = 'ready';
+</script>
+</body>
+</html>

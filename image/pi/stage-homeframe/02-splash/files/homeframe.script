@@ -1,0 +1,11 @@
+# Homeframe boot splash: the wordmark, centred, on the screen's dark ground.
+Window.SetBackgroundTopColor(0.078, 0.094, 0.114);
+Window.SetBackgroundBottomColor(0.078, 0.094, 0.114);
+
+mark = Image("wordmark.png");
+# At most 60% of the screen's width, never enlarged.
+scale = Math.Min(1, (Window.GetWidth() * 0.6) / mark.GetWidth());
+mark = mark.Scale(mark.GetWidth() * scale, mark.GetHeight() * scale);
+sprite = Sprite(mark);
+sprite.SetX(Window.GetX() + (Window.GetWidth() - mark.GetWidth()) / 2);
+sprite.SetY(Window.GetY() + (Window.GetHeight() - mark.GetHeight()) / 2);

@@ -1,0 +1,103 @@
+/* --- navigation ------------------------------------------------------------ */
+
+/* A navigation tile is a press card: the same icon circle at the top-left
+   and its label at the foot, on the baseline the scene and script cards
+   beside it set their names on. It used to centre a rounded-square glyph and
+   a 22px word in the middle of the card — the one centred tile on a wall of
+   corner-anchored ones. A size container so a strip-height card (one row)
+   can fold to the row form instead of clipping a stacked column — and the
+   TYPE that makes it one comes from `createTile`, which stamps
+   `container-type: size` inline on every tile root. The shorthand used to be
+   written here with `/ size`, which agreed with the inline stamp and so was
+   harmless, but it is the exact shape that is not: the shorthand sets both,
+   its type loses to the inline one, and its NAME — the half nothing else
+   supplies — would be the only thing it actually did. Naming it is the whole
+   job, so the declaration says only that. */
+.hd-tile--nav {
+  container-name: hd-tile hd-nav-tile;
+  text-align: left;
+}
+.hd-nav__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--hd-tile-gap);
+}
+.hd-nav__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  /* Never wider than the card's own content box: the tile is a size
+     container, so `cqw` is its content width, and a nav card squeezed to a
+     sliver (the gallery's narrow column, a 1-column phone cell) keeps its
+     circle inside rather than spilling it past the edge — the nav tile has no
+     fit ladder to step the circle down the way `hd-tile__icon` does. */
+  width: min(var(--hd-tile-icon), 100cqw);
+  height: min(var(--hd-tile-icon), 100cqw);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tile-hue) 14%, var(--hd-surface-2));
+  color: color-mix(in srgb, var(--tile-hue) 68%, var(--hd-text-dim));
+}
+.hd-nav__icon svg {
+  /* The glyph, capped by the card too — a sliver of a card keeps its circle
+     and its glyph inside the edge. */
+  width: min(calc(26px * var(--hd-scale)), 55cqw);
+  height: min(calc(26px * var(--hd-scale)), 55cqw);
+}
+.hd-nav__icon[hidden] { display: none; }
+/* The tile-name scale — a label, not a poster: the name is 13.5px on every
+   card whatever its size (see `.hd-tile__name`), and a destination is a name. */
+.hd-nav__label {
+  font-weight: 650;
+  font-size: var(--hd-font-name);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* Tall: the second density every press card earns — the 64px circle and its
+   34px glyph — so a nav card in a row of tall tiles is not the one small one. */
+@container hd-nav-tile (min-height: 10em) {
+  .hd-nav__icon {
+    width: min(calc(64px * var(--hd-scale)), 100cqw);
+    height: min(calc(64px * var(--hd-scale)), 100cqw);
+    border-radius: calc(20px * var(--hd-scale));
+  }
+  .hd-nav__icon svg {
+    width: min(calc(34px * var(--hd-scale)), 55cqw);
+    height: min(calc(34px * var(--hd-scale)), 55cqw);
+  }
+}
+/* Short: the press cards' 34px circle (the `hd-tile` 9em rung). */
+@container hd-nav-tile (max-height: 9em) {
+  .hd-nav__icon {
+    width: min(calc(34px * var(--hd-scale)), 100cqw);
+    height: min(calc(34px * var(--hd-scale)), 100cqw);
+  }
+  .hd-nav__icon svg {
+    width: min(calc(20px * var(--hd-scale)), 55cqw);
+    height: min(calc(20px * var(--hd-scale)), 55cqw);
+  }
+}
+/* Shorter still: a row, not a column — the glyph beside the word, the way
+   the press cards fold at `data-shed='minimal'`, so a strip reads whole. */
+@container hd-nav-tile (max-height: 7em) {
+  .hd-nav__body {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: calc(10px * var(--hd-scale));
+  }
+  .hd-nav__label {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}
+

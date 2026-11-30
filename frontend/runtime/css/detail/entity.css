@@ -1,0 +1,269 @@
+/* --- the generic entity detail screen -------------------------------------
+ *
+ * The depth for every domain without a screen of its own — a cover, a lock, a
+ * thermostat, a sensor. It replaced the v1 more-info modal, whose face was the
+ * raw entity id and a two-column dump of `Object.entries(attributes)`.
+ *
+ * The order here IS the design: what you can do, then what it has been doing,
+ * then what it says about itself. The attribute table survives, folded shut
+ * behind "Details", because it is a diagnostic and never a face.
+ */
+
+/* The generic screen rides the shared frame (`.hd-detail__split`): the thing
+   — figure and controls — in one column, the context — history, logbook,
+   details — in the other; stacked, thing first, below the wide threshold. It
+   used to be a 760px column pinned to the top of the body, which on a 1920px
+   wall left 60% of the glass unused beside a 40px setpoint. */
+.hd-entity { width: 100%; }
+/* The sections inside the context column are blocks in a scrolling stack,
+   not flex columns scrolling inside themselves: the column owns the scroll
+   (`.hd-detail__context`). Left at `.hd-detail__section`'s default (`flex: 1`
+   with its own overflow) the Details fold opening made the sections above it
+   shrink, and the climate chips silently collapsed to nothing. */
+.hd-entity .hd-detail__section {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+  max-width: none;
+}
+/* The figure: the state at display size, read from across the room — a
+   sensor's "72.4 °F", a door's "Closed", a blind's "40% open" — with the
+   moment it became true in dim ink underneath. Light weight like every
+   display number in the house (the ring's value, the night clock); caps
+   against the viewport so a long word ("Almost closed") stays on its line. */
+.hd-entity__readout { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); }
+.hd-entity__figure {
+  font-size: min(calc(88px * var(--hd-scale)), 9vw);
+  font-weight: 250;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--hd-text);
+  overflow-wrap: anywhere;
+}
+.hd-entity__since {
+  font-size: var(--hd-font);
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+/* A row of two or three buttons should read as a control, not span the whole
+   column: a "−  70  +" spread over 800px is three lonely objects. */
+.hd-entity__controls { max-width: min(calc(640px * var(--hd-scale)), 100%); }
+/* The header wears the domain's hue the way the tile that opened it does —
+   the mapping at the top of this file has always covered detail screens, and
+   until this screen existed nothing could construct one to wear it. */
+.hd-entity .hd-detail__label { color: var(--tile-hue, var(--hd-text-dim)); }
+.hd-entity__controls {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14px * var(--hd-scale));
+}
+/* The sheet's controls are sized for the wall, not the card: every button in
+   a control row stands 60px (the artifact's `.track`), the lock's two-way
+   toggle and the thermostat's ± take the 78px `.pri`, and every slider is a
+   60px track with the 16px radius. The floor everywhere is still
+   `--hd-touch-min`; these are the sizes a finger reaches for from a metre. */
+.hd-entity .hd-controls { gap: calc(14px * var(--hd-scale)); }
+.hd-entity .hd-controls__row { gap: calc(10px * var(--hd-scale)); }
+.hd-entity .hd-controls__row .hd-btn {
+  min-height: max(calc(60px * var(--hd-scale)), var(--hd-touch-min));
+  font-size: var(--hd-font-lg);
+  font-weight: 650;
+}
+.hd-entity .hd-controls__row--pri .hd-btn {
+  min-height: max(calc(78px * var(--hd-scale)), var(--hd-touch-min));
+}
+.hd-entity .hd-controls__field { gap: calc(8px * var(--hd-scale)); }
+.hd-entity .hd-controls .hd-slider--horizontal {
+  height: max(calc(60px * var(--hd-scale)), var(--hd-touch-min));
+  border-radius: calc(16px * var(--hd-scale));
+}
+.hd-entity .hd-controls .hd-slider__fill {
+  border-radius: calc(16px * var(--hd-scale));
+  background: var(--tile-hue, var(--hd-accent));
+}
+.hd-entity .hd-controls__label,
+.hd-entity .hd-controls__hint {
+  font-size: var(--hd-font);
+  font-variant-numeric: tabular-nums;
+}
+/* A slider's label row: the word at the left edge, its figure at the right,
+   on one line over the track. */
+.hd-controls__labelrow { display: flex; align-items: baseline; justify-content: space-between; gap: calc(12px * var(--hd-scale)); }
+.hd-controls__value {
+  font-size: var(--hd-font);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--hd-text);
+}
+/* The thermostat's setpoint is the thing itself: display size between two
+   78px `.pri` steppers that repeat while held (the tile's own timing), the
+   word "target" under the number the way the card says it. */
+.hd-entity .hd-climate {
+  justify-content: flex-start;
+  gap: calc(24px * var(--hd-scale));
+}
+.hd-entity .hd-climate__readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: calc(180px * var(--hd-scale));
+  line-height: 1;
+}
+.hd-entity .hd-climate__target {
+  font-size: min(calc(112px * var(--hd-scale)), 11vw);
+  font-weight: 250;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.hd-climate__caption {
+  font-size: var(--hd-font);
+  color: var(--hd-text-dim);
+  margin-top: calc(4px * var(--hd-scale));
+}
+/* The artifact's `.pri`: 78px, accent fill, accent ink — a round glyph
+   button you can hit from across the kitchen. */
+.hd-btn--pri {
+  width: max(calc(78px * var(--hd-scale)), var(--hd-touch-min));
+  height: max(calc(78px * var(--hd-scale)), var(--hd-touch-min));
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  border-color: transparent;
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+  font-size: calc(34px * var(--hd-scale));
+  font-weight: 300;
+  line-height: 1;
+}
+.hd-entity__history { min-height: calc(96px * var(--hd-scale)); }
+/* No inner scroll and no fade here: this screen stacks and the SCREEN
+   scrolls. The logbook WIDGET keeps its own scrolling box (.hd-logbookwrap)
+   because it lives inside a fixed-height card; borrowing that here masked
+   the second entry into a fade and read as a rendering fault. */
+.hd-entity__logbook { display: block; }
+/* The range toggle rides the section label's own line, right-aligned. */
+.hd-entity__range { display: inline-flex; gap: 4px; margin-left: auto; }
+.hd-detail__label:has(.hd-entity__range) { display: flex; align-items: center; }
+.hd-entity__rangebtn {
+  border: 1px solid var(--hd-border);
+  background: transparent;
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  /* The touch floor, not a 30px pill: this history toggle rides every entity
+     detail (a wall panel is a touchscreen too), and at 48x30 / 41x30 it was
+     under the 44px minimum in both axes. The detail screen is body-appended
+     outside `.hd-canvas`, so it carries no `data-held` to scope by — and a
+     target below the finger floor is wrong on any surface, so this is the
+     one correct value everywhere; no board face renders it. */
+  min-height: var(--hd-touch-min);
+  min-width: var(--hd-touch-min);
+  padding: 0 calc(12px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  cursor: pointer;
+}
+.hd-entity__rangebtn.is-current {
+  background: var(--hd-accent-soft);
+  border-color: var(--hd-accent);
+  color: var(--hd-text);
+}
+/* Diagnostics behind a fold, shut on arrival. `<details>` carries the state
+   and the accessible toggle; the summary only has to be a touch target. The
+   summary wears the same cap as the History and Logbook labels beside it,
+   with the count of what it holds after the word (`data-count`, printed by
+   the stylesheet so the summary's own text stays the one word). A fold with
+   nothing behind it is `hidden` by the screen — never an empty heading. */
+.hd-entity__details {
+  border-top: 1px solid var(--hd-border);
+  padding-top: calc(6px * var(--hd-scale));
+}
+.hd-entity__details > summary {
+  min-height: var(--hd-touch-min);
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--hd-scale));
+  cursor: pointer;
+  color: var(--tile-hue, var(--hd-text-dim));
+  font-size: calc(11px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  list-style: none;
+  border-radius: calc(8px * var(--hd-scale));
+}
+.hd-entity__details > summary::-webkit-details-marker { display: none; }
+.hd-entity__details > summary::before {
+  content: '';
+  width: calc(8px * var(--hd-scale));
+  height: calc(8px * var(--hd-scale));
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  margin: 0 calc(4px * var(--hd-scale)) 0 calc(2px * var(--hd-scale));
+  flex: none;
+  opacity: 0.8;
+}
+.hd-entity__details[open] > summary::before { transform: rotate(45deg); }
+.hd-entity__details > summary[data-count]::after {
+  content: attr(data-count);
+  color: var(--hd-text-dim);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.hd-entity__attrs { padding-top: calc(8px * var(--hd-scale)); user-select: text; }
+/* A real two-column key/value list: keys dim at the left edge, values in the
+   text ink with tabular figures, one hairline between rows. */
+.hd-entity__attrs .hd-attrs {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0 calc(16px * var(--hd-scale));
+}
+.hd-entity__attrs .hd-attrs__key,
+.hd-entity__attrs .hd-attrs__value {
+  padding: calc(6px * var(--hd-scale)) 0;
+  border-bottom: 1px solid var(--hd-border);
+  font-size: var(--hd-font);
+  line-height: 1.35;
+}
+.hd-entity__attrs .hd-attrs__key { color: var(--hd-text-dim); }
+.hd-entity__attrs .hd-attrs__value { font-variant-numeric: tabular-nums; }
+.hd-entity__attrs .hd-attrs__key:nth-last-child(2),
+.hd-entity__attrs .hd-attrs__value:last-child { border-bottom: 0; }
+/* The logbook in the sheet: the time in its own tabular column, the text
+   after it, each entry a readable line rather than a 12px note. */
+.hd-entity__logbook .hd-logbook { gap: calc(8px * var(--hd-scale)); }
+.hd-entity__logbook .hd-logbook__entry {
+  font-size: var(--hd-font);
+  line-height: 1.35;
+  gap: calc(14px * var(--hd-scale));
+}
+.hd-entity__logbook .hd-logbook__when {
+  font-variant-numeric: tabular-nums;
+  min-width: 5.5em;
+}
+.hd-entity__logbook .hd-logbook__what { min-width: 0; }
+
+/* One-of-many pickers: a hvac mode, a media source. These were native
+   `<select>`s — an OS popup sized for a mouse, below the touch floor, on a
+   panel with no keyboard to escape it. Chips are what the rest of the house
+   picks with. */
+.hd-pickchips { display: flex; flex-wrap: wrap; gap: calc(8px * var(--hd-scale)); }
+.hd-pickchip {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(16px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  border: 1px solid var(--hd-border);
+  background: color-mix(in srgb, var(--hd-surface) 66%, transparent);
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-weight: 650;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.hd-pickchip.is-on {
+  background: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 26%, var(--hd-surface));
+  border-color: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 50%, transparent);
+  color: var(--hd-text);
+}
+

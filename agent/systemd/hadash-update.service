@@ -1,0 +1,20 @@
+[Unit]
+Description=Update the Homeframe screen agent (signed, A/B, health-checked, rolls back)
+
+[Service]
+Type=oneshot
+# Root, so everything the agent writes is checked before it is read
+# (hadash-helper's docstring says how). It writes only these places.
+ExecStart=/usr/lib/hadash-agent/hadash-helper update
+TimeoutStartSec=20min
+UMask=0022
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/hadash-agent /usr/lib/hadash-agent /etc/systemd/system /var/lib/hadash-update /etc/hadash-agent -/usr/lib/hadash-kiosk -/run/hadash
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .status-head { margin-bottom: var(--space-lg); }
+  .status-head h1 { font-size: var(--text-display); font-weight: 720; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: var(--space-sm); color: var(--color-ink-2); font-weight: 550; font-size: 0.9375rem; }
+  .facts .status { font-size: inherit; color: var(--color-ink); font-weight: 600; }
+
+  /* The house at a glance: every screen to its relative size, on one shelf. */
+  .shelf { display: flex; align-items: flex-end; gap: 14px; padding: var(--space-lg) var(--space-lg) 0; margin-bottom: var(--space-xl); overflow-x: auto; scrollbar-width: thin;
+    background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius); }
+  .shelf a { flex: none; display: flex; flex-direction: column; gap: 10px; color: inherit; text-decoration: none; padding-bottom: var(--space-md); }
+  .shelf a:hover .shelf__name { text-decoration: underline; text-underline-offset: 3px; }
+  .shelf__name { font-weight: 650; font-size: var(--text-sm); line-height: 1.25; }
+  .shelf__meta { display: flex; margin-top: 2px; }
+  .shelf .status { font-size: var(--text-xs); }
+
+  .home-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--space-xl) var(--space-2xl); align-items: start; }
+  .attn .row { align-items: flex-start; }
+  .attn .dev { margin-top: 2px; }
+  .check { width: 22px; height: 22px; border-radius: 50%; border: 1.75px dashed color-mix(in srgb, var(--color-ink) 30%, transparent); flex: none; }
+  .done-line { display: flex; gap: 10px; align-items: center; color: var(--color-ink-2); font-size: var(--text-sm); }
+  .done-line svg { color: var(--color-ok); }
+  .when { color: var(--color-ink-2); font-size: var(--text-sm); white-space: nowrap; }
+  .who { font-weight: 650; }
+  @media (max-width: 1099px) { .home-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 767px) {
+    .shelf { margin-inline: calc(-1 * var(--space-md)); border-radius: 0; border-inline: 0; padding-inline: var(--space-md); }
+    .attn .dev { display: none; }
+  }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="home">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+
+  <header class="status-head">
+    <h1>2 things need attention</h1>
+    <div class="facts">
+      <span class="status status--ok">6 of 8 screens working</span>
+      <span class="status status--ok">Home Assistant connected</span>
+      <span class="status status--warn">Not backed up yet</span>
+    </div>
+  </header>
+
+  <section class="shelf" aria-label="Your screens">
+    <a href="03-screen.html"><figure class="dev dev--tv" data-w="142" data-board="tv" data-label="Living room TV showing its board"></figure>
+      <span class="shelf__name">Living room TV<span class="shelf__meta status status--ok">Working</span></span></a>
+    <a href="03-screen.html"><figure class="dev dev--wall" data-w="128" data-board="kitchen" data-label="Kitchen screen showing Kitchen board"></figure>
+      <span class="shelf__name">Kitchen screen<span class="shelf__meta status status--ok">Working</span></span></a>
+    <a href="03-screen.html"><figure class="dev dev--tablet" data-w="108" data-board="office" data-label="Office tablet showing Office board"></figure>
+      <span class="shelf__name">Office tablet<span class="shelf__meta status status--ok">Working</span></span></a>
+    <a href="03-screen.html"><figure class="dev dev--tv" data-w="142" data-state="offline" data-label="Office TV, offline"></figure>
+      <span class="shelf__name">Office TV<span class="shelf__meta status status--alert">Offline</span></span></a>
+    <a href="03-screen.html"><figure class="dev dev--wall" data-w="128" data-board="hall" data-label="Hall screen showing Hallway board"></figure>
+      <span class="shelf__name">Hall screen<span class="shelf__meta status status--ok">Working</span></span></a>
+    <a href="03-screen.html"><figure class="dev dev--eink" data-w="88" data-label="Entryway display"></figure>
+      <span class="shelf__name">Entryway display<span class="shelf__meta status status--warn">Battery low</span></span></a>
+    <a href="03-screen.html"><figure class="dev dev--tablet" data-w="108" data-board="bedroom" data-stage="night" data-label="Bedside tablet, asleep"></figure>
+      <span class="shelf__name">Bedside tablet<span class="shelf__meta status status--idle">Asleep</span></span></a>
+    <a href="03-screen.html"><figure class="dev dev--phone" data-w="44" data-label="Sam's phone"></figure>
+      <span class="shelf__name">Sam’s phone<span class="shelf__meta status status--ok">Working</span></span></a>
+  </section>
+
+  <div class="home-grid">
+    <div>
+      <section class="section attn">
+        <div class="section__head"><h2>Needs attention</h2></div>
+        <ul class="list">
+          <li><div class="row">
+            <figure class="dev dev--tv" data-w="76" data-state="offline" aria-hidden="true"></figure>
+            <div class="row__main"><div class="row__title">Office TV is offline</div>
+              <div class="row__meta">Last seen at 9:40. It may be switched off at the wall or unplugged.</div></div>
+            <div class="row__end row__end--wrap"><a class="btn btn--sm" href="#">Fix Office TV</a></div>
+          </div></li>
+          <li><div class="row">
+            <figure class="dev dev--eink" data-w="76" aria-hidden="true"></figure>
+            <div class="row__main"><div class="row__title">Entryway display needs charging</div>
+              <div class="row__meta">14% left, about 3 days. It keeps showing the last picture when it runs out.</div></div>
+            <div class="row__end row__end--wrap"><a class="btn btn--sm" href="#">Show how to charge</a></div>
+          </div></li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <div class="section__head"><h2>Recently changed</h2><a class="link" href="#">See all activity</a></div>
+        <ul class="list">
+          <li><div class="row">
+            <span class="avatar">A</span>
+            <div class="row__main"><div><span class="who">Alex</span> moved Hall screen to Hallway</div>
+              <div class="row__meta">It shows Hallway board now</div></div>
+            <div class="row__end"><span class="when num">2 min ago</span><button class="btn btn--sm btn--quiet" type="button"><i data-i="undo-2" class="i--sm"></i>Undo</button></div>
+          </div></li>
+          <li><div class="row">
+            <span class="avatar avatar--b">S</span>
+            <div class="row__main"><div><span class="who">Sam</span> published Kitchen board</div>
+              <div class="row__meta">Kitchen screen and Office tablet took it</div></div>
+            <div class="row__end"><span class="when num">1 h ago</span></div>
+          </div></li>
+          <li><div class="row">
+            <span class="avatar">A</span>
+            <div class="row__main"><div><span class="who">Alex</span> renamed Desk tablet to Office tablet</div></div>
+            <div class="row__end"><span class="when">Yesterday</span></div>
+          </div></li>
+        </ul>
+      </section>
+    </div>
+
+    <div>
+      <section class="section">
+        <div class="section__head"><h2>Finish setting up</h2><span class="dim">4 left</span></div>
+        <ul class="list">
+          <li><div class="row">
+            <span class="check" aria-hidden="true"></span>
+            <div class="row__main"><div class="row__title">Cameras</div><div class="row__meta">Frigate is in Home Assistant</div></div>
+            <div class="row__end"><button class="btn btn--sm" type="button">Add cameras</button></div>
+          </div></li>
+          <li><div class="row">
+            <span class="check" aria-hidden="true"></span>
+            <div class="row__main"><div class="row__title">Music</div><div class="row__meta">Music Assistant is in Home Assistant</div></div>
+            <div class="row__end"><button class="btn btn--sm" type="button">Add music</button></div>
+          </div></li>
+          <li><div class="row">
+            <span class="check" aria-hidden="true"></span>
+            <div class="row__main"><div class="row__title">Photos</div><div class="row__meta">What resting screens show</div></div>
+            <div class="row__end"><button class="btn btn--sm" type="button">Choose photos</button></div>
+          </div></li>
+          <li><div class="row">
+            <span class="check" aria-hidden="true"></span>
+            <div class="row__main"><div class="row__title">Back up your setup</div><div class="row__meta">One file with every board, screen and setting</div></div>
+            <div class="row__end"><button class="btn btn--sm" type="button">Back up now</button></div>
+          </div></li>
+          <li><div class="row" style="min-height:52px">
+            <div class="done-line"><i data-i="check" class="i--sm"></i>Done: Home Assistant, rooms and people, first screen</div>
+          </div></li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <div class="section__head"><h2>Waiting to be set up</h2></div>
+        <ul class="list">
+          <li><div class="row">
+            <figure class="dev dev--tv" data-w="64" data-state="waiting" aria-hidden="true"></figure>
+            <div class="row__main"><div class="row__title">Bedroom TV</div><div class="row__meta">Android TV on your network</div></div>
+            <div class="row__end"><a class="btn btn--sm" href="04a-add-screen.html">Add TV</a></div>
+          </div></li>
+          <li><div class="row">
+            <figure class="dev dev--wall" data-w="64" data-state="waiting" aria-hidden="true"></figure>
+            <div class="row__main"><div class="row__title">Raspberry Pi “homeframe-3”</div><div class="row__meta">Ready for a screen</div></div>
+            <div class="row__end"><a class="btn btn--sm" href="04a-add-screen.html">Add this Pi</a></div>
+          </div></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+  <p class="dim" style="margin-top:var(--space-2xl);font-size:var(--text-sm)">Review comps: <a href="09-theme-catalog.html">Theme catalog, the eleven launch themes on wall, TV and phone</a></p>
+</div>
+</main>
+</div>
+</body>
+</html>

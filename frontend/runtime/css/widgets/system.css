@@ -1,0 +1,122 @@
+/* --- system widgets ------------------------------------------------------ */
+
+.hd-header { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+.hd-header[data-align='center'] { align-items: center; text-align: center; }
+.hd-header[data-align='right'] { align-items: flex-end; text-align: right; }
+/* A section heading has to actually group the page. At 12px dimmed it was
+   quiet enough that the dashboard read as one long list of tiles rather than
+   three sections — so it keeps the uppercase tracking, which says "label", but
+   gains size and a rule that carries the eye across the row. */
+.hd-header { gap: calc(6px * var(--hd-scale)); }
+.hd-header__title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  font-size: var(--hd-font);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--hd-text) 70%, transparent);
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* Above a background, the chrome carries its own contrast.
+ *
+ * These colours are the theme's, which is right while the ground is also the
+ * theme's. Put a photograph behind them and a light theme's headings are dark
+ * text on whatever happened to be in the picture — on the first real
+ * background this panel ever had, the section titles disappeared entirely.
+ *
+ * White with a real shadow rather than a computed contrast: the image is
+ * arbitrary and can be light in one corner and dark in the other, so the only
+ * honest answer is a colour that carries its own legibility everywhere. */
+[data-background] .hd-header__title,
+[data-background] .hd-rooms {
+  /* Deliberately not a theme token — see `--hd-on-media`. What is behind this
+     is a photograph, not the panel's paper, and it is light in one corner and
+     dark in another; a theme-derived ink would be correct half the time. */
+  color: var(--hd-on-media);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 12px var(--hd-scrim);
+}
+/* The summary needs no rescue over a picture any more: it is a card now
+   (clockchrome), and the card carries its own contrast. */
+.hd-header__title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--hd-text) 14%, transparent),
+    transparent
+  );
+}
+.hd-header__subtitle { margin: 0; color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
+
+.hd-divider { align-self: center; background: var(--hd-border); }
+.hd-divider[data-orientation='horizontal'] { height: 1px; width: 100%; }
+.hd-divider[data-orientation='vertical'] { width: 1px; height: 100%; }
+
+.hd-spacer { height: 100%; }
+
+.hd-markdown { height: 100%; overflow: auto; padding: calc(8px * var(--hd-scale)); user-select: text; }
+.hd-md__p { margin: 0 0 0.6em; }
+.hd-md__h { margin: 0 0 0.4em; }
+/* The accent as 16px *text*: the raw light amber measures 3.3:1 on the card,
+   so a link takes the hue-as-ink recipe (mixed toward the text colour),
+   underlined so the colour is not the only cue. */
+.hd-md__link {
+  color: color-mix(in srgb, var(--hd-accent) 70%, var(--hd-text));
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+.hd-md__code, .hd-md__pre {
+  background: var(--hd-surface-2);
+  border-radius: 6px;
+  font-family: var(--hd-mono);
+}
+.hd-md__code { padding: 1px 5px; }
+.hd-md__pre { padding: 10px; overflow-x: auto; }
+.hd-md__quote {
+  margin: 0 0 0.6em;
+  padding-left: 10px;
+  border-left: 3px solid var(--hd-border);
+  color: var(--hd-text-dim);
+}
+
+/* The second, plainer `.hd-clock` block that used to live here was a leftover
+   from before the type scale was set, and being later in the file it silently
+   won: the designed 56px light treatment above had no effect on any panel. */
+
+.hd-image { height: 100%; border-radius: var(--hd-radius); overflow: hidden; background: var(--hd-surface-2); }
+.hd-image__img { width: 100%; height: 100%; display: block; }
+.hd-image[data-fit='cover'] .hd-image__img { object-fit: cover; }
+.hd-image[data-fit='contain'] .hd-image__img { object-fit: contain; }
+.hd-image__empty { display: grid; place-items: center; height: 100%; color: var(--hd-text-dim); }
+
+/* The system "group" *container* — a labelled box other widgets are placed
+   into. Distinct from `.hd-group`, which is the entity-group control tile. */
+.hd-groupbox {
+  height: 100%;
+  padding: calc(10px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius);
+  background: color-mix(in srgb, var(--hd-surface) 60%, transparent);
+}
+.hd-groupbox__title { margin: 0 0 8px; font-size: var(--hd-font); color: var(--hd-text-dim); }
+
+.hd-iframe { height: 100%; border-radius: var(--hd-radius); overflow: hidden; background: var(--hd-surface); }
+.hd-iframe__frame { width: 100%; height: 100%; border: 0; display: block; }
+.hd-iframe__blocked {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 12px;
+  text-align: center;
+  color: var(--hd-text-dim);
+  border: 1px dashed var(--hd-border);
+  border-radius: var(--hd-radius);
+}
+.hd-iframe__url { font-size: var(--hd-font-sm); word-break: break-all; }
+

@@ -1,0 +1,49 @@
+#!/bin/sh
+# homeframe-seed-cleanup: once cloud-init has applied what Raspberry Pi Imager
+# wrote (the user and its password hash in user-data, the Wi-Fi password in
+# network-config), those files on the boot partition are secrets anyone with
+# the card can read. This replaces them with stubs and stops cloud-init
+# (/etc/cloud/cloud-init.disabled), once:
+#
+#   - only after cloud-init finished (done, or done with recoverable errors);
+#   - only when the Wi-Fi Imager gave is a NetworkManager connection, so the
+#     screen keeps its network without the file (cloud-init wrote it to
+#     /etc/netplan, root's alone, and NetworkManager reads it from there).
+#
+# Otherwise it leaves everything and tries again at the next start.
+#
+# HADASH_ROOT: a test's fake root; empty here.
+set -eu
+R="${HADASH_ROOT:-}"
+FW="$R/boot/firmware"
+DONE="$R/etc/cloud/cloud-init.disabled"
+
+[ ! -e "$DONE" ] || exit 0
+
+rc=0
+timeout 600 cloud-init status --wait >/dev/null 2>&1 || rc=$?
+case "$rc" in
+  0|2) ;;
+  *) echo "seed-cleanup: cloud-init has not finished (status $rc); trying again next start"; exit 0 ;;
+esac
+
+# Wi-Fi from Imager: an uncommented wifis: key in network-config.
+if [ -f "$FW/network-config" ] && grep -qE '^[[:space:]]*wifis:' "$FW/network-config"; then
+  if ! nmcli -g TYPE connection show 2>/dev/null | grep -qx '802-11-wireless'; then
+    echo "seed-cleanup: no Wi-Fi connection yet; keeping network-config until the next start"
+    exit 0
+  fi
+fi
+
+if [ -f "$FW/user-data" ]; then
+  printf '#cloud-config\n# Emptied by Homeframe after the first start (homeframe-seed-cleanup):\n# it held the password hash Raspberry Pi Imager wrote.\n' > "$FW/user-data"
+fi
+if [ -f "$FW/network-config" ]; then
+  printf '# Emptied by Homeframe after the first start (homeframe-seed-cleanup):\n# it held the Wi-Fi password. The connection is kept in /etc/netplan.\n' > "$FW/network-config"
+fi
+rm -f "$FW/userconf" "$FW/userconf.txt" "$FW/failed_userconf" "$FW/failed_userconf.txt"
+sync
+mkdir -p "$(dirname "$DONE")"
+echo "Disabled by Homeframe after the first start (homeframe-seed-cleanup)." > "$DONE"
+sync
+echo "seed-cleanup: Imager's files emptied, cloud-init disabled"

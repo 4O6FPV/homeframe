@@ -1,0 +1,16 @@
+# The sandbox-honest way for the agent to restart the kiosk (#109).
+#
+# The agent runs with NoNewPrivileges=true, which makes sudo structurally
+# impossible — setuid is refused at exec, so a sudoers grant can never work
+# from inside the unit and "restart the browser" silently failed forever.
+# Instead the agent touches a file it owns and root's path watcher does the
+# restart: no privileges in the agent, no sudoers, no sandbox holes.
+[Unit]
+Description=Watch for a kiosk restart request from the hadash agent
+
+[Path]
+PathModified=/run/hadash/kiosk-restart
+Unit=hadash-kiosk-restart.service
+
+[Install]
+WantedBy=multi-user.target

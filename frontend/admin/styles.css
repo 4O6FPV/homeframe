@@ -1,0 +1,128 @@
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench / Long Document · theme: House (custom, studied from the approved artifact) · nav: N13 inline ⌘K pill over section tabs · footer: Ft2 inline single line · design-system: design.md · designed-as-app */
+/* Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V5 · contrast: pass (40–41, tinted chip ink mixed 70% toward text) · nav: N13 · footer: Ft2 · slop: pass (42–45) · honest: pass (46) · chrome: pass (47) · tokens: pass (48) · responsive: pass (49; band stacks <900px, tabs scroll, panes stack <1000px) */
+
+@import 'tailwindcss';
+
+/*
+ * The Tailwind theme IS the token layer, not a second palette.
+ *
+ * Everything here routes through `tokens.css`, so utilities (`bg-paper`,
+ * `text-ink-2`, `border-rule`) and shadcn/ui's semantic names (`bg-background`,
+ * `text-muted-foreground`) both resolve to the house values — and both follow
+ * the light/dark swap automatically, because the indirection is `var()`,
+ * evaluated where it's used. A raw hex in this block would be the "two
+ * products, one repository" drift all over again, one layer up.
+ *
+ * `@theme inline` rather than `@theme`: the values are var() references and
+ * must be inlined into the utilities for the theme swap to reach them.
+ */
+@theme inline {
+  /* Hallmark names, for utilities written by hand. */
+  --color-paper: var(--color-paper);
+  --color-paper-2: var(--color-paper-2);
+  --color-paper-3: var(--color-paper-3);
+  --color-ink: var(--color-ink);
+  --color-ink-2: var(--color-ink-2);
+  --color-rule: var(--color-rule);
+  --color-accent: var(--color-accent);
+  --color-accent-ink: var(--color-accent-ink);
+  --color-accent-text: var(--color-accent-text);
+  --color-ok: var(--color-ok);
+  --color-alert: var(--color-alert);
+  --color-warn: var(--color-warn);
+
+  /* The older house names, so unmigrated utilities keep resolving. */
+  --color-bg: var(--color-paper);
+  --color-panel: var(--color-paper-2);
+  --color-panel-2: var(--color-paper-3);
+  --color-line: var(--color-rule);
+  --color-text: var(--color-ink);
+  --color-dim: var(--color-ink-2);
+  --color-accent-solid: var(--color-accent);
+  --color-danger: var(--color-alert);
+
+  /* shadcn/ui's semantic names, so generated components arrive themed. */
+  --color-background: var(--color-paper);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-paper-2);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-paper-2);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-accent);
+  --color-primary-foreground: var(--color-accent-ink);
+  --color-secondary: var(--color-paper-3);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted: var(--color-paper-3);
+  --color-muted-foreground: var(--color-ink-2);
+  --color-accent-hover: var(--color-paper-3);
+  --color-destructive: var(--color-alert);
+  --color-destructive-foreground: var(--color-alert-ink);
+  --color-border: var(--color-rule);
+  --color-input: var(--color-rule);
+  --color-ring: var(--color-focus);
+
+  /* A text size is only a size: the house never pairs a size with a line
+     height, so text-xs on an element keeps the leading it inherits. `initial`
+     makes the utility's line-height invalid, which falls back to inheriting. */
+  --text-cap: var(--text-cap);
+  --text-md: var(--text-md);
+  --text-cap--line-height: initial;
+  --text-xs--line-height: initial;
+  --text-sm--line-height: initial;
+  --text-base--line-height: initial;
+  --text-md--line-height: initial;
+  --text-lg--line-height: initial;
+  --text-xl--line-height: initial;
+  --text-2xl--line-height: initial;
+
+  /* The house spacing scale, so utilities read in it: gap-sm, pt-2xs, px-lg.
+     These names also shadow Tailwind's named box widths (max-w-md is 1rem
+     here, not 28rem): size boxes with numbers or brackets, max-w-[28rem]. */
+  --spacing-3xs: var(--space-3xs);
+  --spacing-2xs: var(--space-2xs);
+  --spacing-xs: var(--space-xs);
+  --spacing-sm: var(--space-sm);
+  --spacing-md: var(--space-md);
+  --spacing-lg: var(--space-lg);
+  --spacing-xl: var(--space-xl);
+  --spacing-2xl: var(--space-2xl);
+  --spacing-3xl: var(--space-3xl);
+
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-mono);
+
+  --radius-lg: var(--radius-sm);
+  --radius-md: var(--radius-row);
+  --radius-sm: var(--radius-chip);
+}
+
+/*
+ * The runtime's stylesheet is imported wholesale so widgets render *identically*
+ * here and on the panel (FR-W-1). That import is the visual half of the §13.1
+ * "build each widget once" principle — restyling widgets for the builder would
+ * reintroduce exactly the preview drift the shared render path removes. It also
+ * brings the house palette, the face and the easing, which `tokens.css` then
+ * aliases into the admin's own layer.
+ */
+/*
+ * Everything hand-written sits in Tailwind's own layers, below `utilities`, so
+ * a utility on an element always beats a kit rule: `base` for the runtime,
+ * the tokens and element defaults; `components` for the kit and the pages.
+ * Outside a layer they beat every utility whatever its specificity, which
+ * made `gap-sm` on an `.hda-row` silently do nothing.
+ */
+@import '../runtime/runtime.css' layer(base);
+@import './tokens.css' layer(base);
+
+/* The admin's own layer, in dependency order. */
+@import './styles/base.css' layer(base);
+@import './styles/primitives.css' layer(components);
+@import './styles/shell.css' layer(components);
+
+/* One sheet per screen, in the order the tabs run. */
+@import './styles/picker.css' layer(components);
+@import './styles/features.css' layer(components);
+@import './styles/screen.css' layer(components);
+@import './styles/brief.css' layer(components);
+@import './styles/tv-preview.css' layer(components);
+@import './styles/themes.css' layer(components);

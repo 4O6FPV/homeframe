@@ -1,0 +1,137 @@
+/* --- photos idle mode: the picture frame --------------------------------- */
+
+.hd-screensaver--photos { background: var(--hd-win-shadow); align-items: stretch; }
+
+.hd-photoframe {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--hd-win-shadow);
+}
+
+/* Two stacked buffers; the hidden one preloads and decodes the next photo
+   before the swap. Visibility is a CLASS, never the `hidden` attribute — the
+   global `[hidden] { display: none !important }` beats any opacity rule, so
+   an attribute-hidden buffer would leave layout and this cross-fade would
+   never run (the camera JPEG-to-stream handover had exactly that bug). */
+.hd-photoframe__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 1600ms ease;
+}
+.hd-photoframe__img.is-shown { opacity: 1; }
+/* A low tier still cross-fades — opacity is the one property that is free
+   everywhere — but briefly: compositing two full-screen layers for a second
+   and a half is real work on a Pi Zero. */
+[data-tier='low'] .hd-photoframe__img { transition-duration: 500ms; }
+
+/* The Ken Burns drift: transform-only, compositor-only. The JS gates the
+   class through motionProfile(), so a tier with no transforms to spend — or
+   anyone asking for reduced motion — never even adds it. Two directions,
+   alternated per photo; the duration outlasts the dwell so the drift never
+   visibly stops mid-photo. */
+.hd-photoframe__img.is-kb-a { animation: hd-kb-a 50s ease-in-out forwards; }
+.hd-photoframe__img.is-kb-b { animation: hd-kb-b 50s ease-in-out forwards; }
+@keyframes hd-kb-a {
+  from { transform: scale(1); }
+  to { transform: scale(1.06) translate(-1%, 0.7%); }
+}
+@keyframes hd-kb-b {
+  from { transform: scale(1.06) translate(0.8%, -0.6%); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hd-photoframe__img { animation: none !important; transition-duration: 0ms; }
+}
+
+/* The corner clock — ambient's anchor trick: percentage position plus a
+   matching translate keeps it wholly on screen at any resting place without
+   measuring anything, and the drift between anchors is the burn-in care the
+   clock needs (the photos themselves are full-refresh). A text shadow rather
+   than a scrim panel: readable over a bright sky without boxing the photo. */
+/* The scrim under the corner furniture. Bottom-anchored and shallow: the
+   photograph is the point, and a scrim heavy enough to be noticed is a scrim
+   that has eaten the picture. */
+.hd-photoframe__scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 34%;
+  pointer-events: none;
+  background: linear-gradient(to top,
+    var(--hd-win-frame-scrim-a72) 0%, var(--hd-win-frame-scrim-a34) 45%, var(--hd-win-frame-scrim-a0) 100%);
+}
+:root[data-theme='light'] [data-appearance='auto'] .hd-photoframe__scrim,
+[data-appearance='light'] .hd-photoframe__scrim {
+  background: linear-gradient(to top,
+    var(--hd-win-frame-ink-a78) 0%, var(--hd-win-frame-ink-a36) 45%,
+    var(--hd-win-frame-ink-a0) 100%);
+}
+
+/* What is wrong, opposite the clock — the artifact's "idle faces report too".
+   Two at most: a photo frame read from across a room gets one glance. */
+.hd-photoframe__alerts {
+  position: absolute;
+  right: max(calc(24px * var(--hd-scale)), 1.6vw);
+  bottom: max(calc(26px * var(--hd-scale)), 2.4vh);
+  display: flex;
+  gap: max(calc(8px * var(--hd-scale)), 0.55vw);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 46%;
+}
+.hd-photoframe__alerts:empty { display: none; }
+.hd-photoframe__alert {
+  display: inline-flex;
+  align-items: center;
+  padding: max(calc(7px * var(--hd-scale)), 0.5vh) max(calc(14px * var(--hd-scale)), 1vw);
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--scr-ink) 30%, transparent);
+  background: var(--hd-win-frame-scrim-a42);
+  backdrop-filter: blur(8px);
+  color: var(--scr-ink);
+  font-size: max(calc(13px * var(--hd-scale) * var(--hd-text-scale, 1)), 0.95vw);
+  font-weight: 600;
+  text-shadow: 0 1px 3px var(--hd-win-shadow-a50);
+}
+.hd-photoframe__alert.is-critical {
+  color: var(--scr-critical);
+  border-color: color-mix(in srgb, var(--scr-critical) 55%, transparent);
+}
+
+.hd-photoframe__clock {
+  position: absolute;
+  /* `--scr-ink` rather than a hardcoded near-white, so a household that chose a
+     light resting screen gets a dark corner clock here as well as on the
+     ambient face. The shadow stays absolute on purpose and is the one deliberate
+     literal left in this block: it is not theming, it is legibility over a
+     photograph nobody has seen yet, and it has to work over a bright sky in
+     either appearance. */
+  color: var(--scr-ink);
+  text-shadow: 0 1px 3px var(--hd-win-shadow-a55), 0 0 24px var(--hd-win-shadow-a35);
+}
+.hd-photoframe__time {
+  /* A share of the viewport as well, for the same reason the ambient clock
+     takes one: a rest screen is read across a room, and `--hd-scale` sizes for
+     a finger. */
+  font-size: max(calc(56px * var(--hd-scale)), 4.4vw);
+  font-weight: 200;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+/* The meridiem set small beside the digits — ambient's treatment. */
+.hd-photoframe__ampm {
+  font-size: 0.38em;
+  font-weight: 500;
+  margin-left: 0.25em;
+  letter-spacing: 0.06em;
+}
+.hd-photoframe__date {
+  margin-top: calc(6px * var(--hd-scale));
+  font-size: calc(17px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--scr-mid);
+}
+

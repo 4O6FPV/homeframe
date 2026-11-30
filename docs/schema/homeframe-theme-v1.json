@@ -1,0 +1,1236 @@
+{
+  "$defs": {
+    "Devices": {
+      "additionalProperties": false,
+      "properties": {
+        "eink": {
+          "$ref": "#/$defs/EinkAdapt"
+        },
+        "phone": {
+          "$ref": "#/$defs/PhoneAdapt"
+        },
+        "tv": {
+          "$ref": "#/$defs/TvAdapt"
+        }
+      },
+      "title": "Devices",
+      "type": "object"
+    },
+    "EinkAdapt": {
+      "additionalProperties": false,
+      "properties": {
+        "greys": {
+          "default": 4,
+          "enum": [
+            2,
+            4,
+            16
+          ],
+          "title": "Greys",
+          "type": "integer"
+        }
+      },
+      "title": "EinkAdapt",
+      "type": "object"
+    },
+    "Hues": {
+      "additionalProperties": false,
+      "description": "The six domain colours (a light, a blind, a person, a camera, the\nclimate, a speaker), told apart before any label is read.",
+      "properties": {
+        "camera": {
+          "maxLength": 48,
+          "title": "Camera",
+          "type": "string"
+        },
+        "climate": {
+          "maxLength": 48,
+          "title": "Climate",
+          "type": "string"
+        },
+        "cover": {
+          "maxLength": 48,
+          "title": "Cover",
+          "type": "string"
+        },
+        "light": {
+          "maxLength": 48,
+          "title": "Light",
+          "type": "string"
+        },
+        "media": {
+          "maxLength": 48,
+          "title": "Media",
+          "type": "string"
+        },
+        "presence": {
+          "maxLength": 48,
+          "title": "Presence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "light",
+        "cover",
+        "presence",
+        "camera",
+        "climate",
+        "media"
+      ],
+      "title": "Hues",
+      "type": "object"
+    },
+    "Notes": {
+      "additionalProperties": false,
+      "description": "Words for the gallery, never shown on a screen.",
+      "properties": {
+        "line": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Line",
+          "type": "string"
+        },
+        "low": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Low",
+          "type": "string"
+        },
+        "phone": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Phone",
+          "type": "string"
+        },
+        "signature": {
+          "default": "",
+          "maxLength": 400,
+          "title": "Signature",
+          "type": "string"
+        },
+        "tv": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Tv",
+          "type": "string"
+        }
+      },
+      "title": "Notes",
+      "type": "object"
+    },
+    "PhoneAdapt": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "default": 2,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Columns",
+          "type": "integer"
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "enum": [
+                "grid",
+                "hero",
+                "dense",
+                "shelf",
+                "roomy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Layout"
+        }
+      },
+      "title": "PhoneAdapt",
+      "type": "object"
+    },
+    "Radius": {
+      "additionalProperties": false,
+      "properties": {
+        "ladder": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 40,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ladder"
+        },
+        "tile": {
+          "default": 16,
+          "maximum": 32,
+          "minimum": 0,
+          "title": "Tile",
+          "type": "number"
+        }
+      },
+      "title": "Radius",
+      "type": "object"
+    },
+    "Season": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 40,
+          "title": "Name",
+          "type": "string"
+        },
+        "stages": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StagePatch"
+          },
+          "propertyNames": {
+            "enum": [
+              "day",
+              "evening",
+              "night",
+              "resting"
+            ]
+          },
+          "title": "Stages",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Season",
+      "type": "object"
+    },
+    "Seasons": {
+      "additionalProperties": false,
+      "properties": {
+        "autumn": {
+          "$ref": "#/$defs/Season"
+        },
+        "spring": {
+          "$ref": "#/$defs/Season"
+        },
+        "summer": {
+          "$ref": "#/$defs/Season"
+        },
+        "winter": {
+          "$ref": "#/$defs/Season"
+        }
+      },
+      "required": [
+        "winter",
+        "spring",
+        "summer",
+        "autumn"
+      ],
+      "title": "Seasons",
+      "type": "object"
+    },
+    "Stage": {
+      "additionalProperties": false,
+      "description": "One stage's palette. The first nine are required; the rest are derived\nfrom paper, card and ink when absent (derive.py), so a theme cannot break\nthe scale by omission.",
+      "properties": {
+        "accent": {
+          "maxLength": 48,
+          "title": "Accent",
+          "type": "string"
+        },
+        "accent_text": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accent Text"
+        },
+        "alert": {
+          "maxLength": 48,
+          "title": "Alert",
+          "type": "string"
+        },
+        "art_1": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Art 1"
+        },
+        "art_2": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Art 2"
+        },
+        "art_3": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Art 3"
+        },
+        "band": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Band"
+        },
+        "band_ink": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Band Ink"
+        },
+        "border": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Border"
+        },
+        "card": {
+          "maxLength": 48,
+          "title": "Card",
+          "type": "string"
+        },
+        "card_2": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Card 2"
+        },
+        "card_raised": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Card Raised"
+        },
+        "dim": {
+          "maxLength": 48,
+          "title": "Dim",
+          "type": "string"
+        },
+        "field_1": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field 1"
+        },
+        "field_2": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field 2"
+        },
+        "hues": {
+          "$ref": "#/$defs/Hues"
+        },
+        "ink": {
+          "maxLength": 48,
+          "title": "Ink",
+          "type": "string"
+        },
+        "ok": {
+          "maxLength": 48,
+          "title": "Ok",
+          "type": "string"
+        },
+        "on_accent": {
+          "maxLength": 48,
+          "title": "On Accent",
+          "type": "string"
+        },
+        "on_alert": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On Alert"
+        },
+        "paper": {
+          "maxLength": 48,
+          "title": "Paper",
+          "type": "string"
+        },
+        "paper_2": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paper 2"
+        },
+        "photo_tint": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo Tint"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rule"
+        }
+      },
+      "required": [
+        "paper",
+        "card",
+        "ink",
+        "dim",
+        "accent",
+        "on_accent",
+        "alert",
+        "ok",
+        "hues"
+      ],
+      "title": "Stage",
+      "type": "object"
+    },
+    "StagePatch": {
+      "additionalProperties": false,
+      "description": "A season's change to a stage: any subset of a stage's colours.",
+      "properties": {
+        "accent": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accent"
+        },
+        "accent_text": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accent Text"
+        },
+        "alert": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alert"
+        },
+        "art_1": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Art 1"
+        },
+        "art_2": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Art 2"
+        },
+        "art_3": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Art 3"
+        },
+        "band": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Band"
+        },
+        "band_ink": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Band Ink"
+        },
+        "card": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Card"
+        },
+        "dim": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dim"
+        },
+        "field_1": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field 1"
+        },
+        "field_2": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field 2"
+        },
+        "hues": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hues"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ink": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ink"
+        },
+        "ok": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ok"
+        },
+        "on_accent": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On Accent"
+        },
+        "paper": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paper"
+        }
+      },
+      "title": "StagePatch",
+      "type": "object"
+    },
+    "Stages": {
+      "additionalProperties": false,
+      "properties": {
+        "day": {
+          "$ref": "#/$defs/Stage"
+        },
+        "evening": {
+          "$ref": "#/$defs/Stage"
+        },
+        "night": {
+          "$ref": "#/$defs/Stage"
+        },
+        "resting": {
+          "$ref": "#/$defs/Stage"
+        }
+      },
+      "required": [
+        "day",
+        "evening",
+        "night",
+        "resting"
+      ],
+      "title": "Stages",
+      "type": "object"
+    },
+    "Switches": {
+      "additionalProperties": false,
+      "description": "The five token switches (lead decision 2): small, numeric or binary\nchoices that are not structural variants but change every tile.",
+      "properties": {
+        "border_width": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Border Width",
+          "type": "number"
+        },
+        "icon_disc": {
+          "default": true,
+          "title": "Icon Disc",
+          "type": "boolean"
+        },
+        "tile_tint": {
+          "default": 0,
+          "maximum": 40,
+          "minimum": 0,
+          "title": "Tile Tint",
+          "type": "number"
+        },
+        "type_scale": {
+          "default": 1,
+          "maximum": 1.5,
+          "minimum": 0.85,
+          "title": "Type Scale",
+          "type": "number"
+        },
+        "value_text": {
+          "default": "ink",
+          "enum": [
+            "hue",
+            "dim",
+            "ink"
+          ],
+          "title": "Value Text",
+          "type": "string"
+        }
+      },
+      "title": "Switches",
+      "type": "object"
+    },
+    "Tokens": {
+      "additionalProperties": false,
+      "properties": {
+        "density": {
+          "default": "comfortable",
+          "enum": [
+            "compact",
+            "comfortable",
+            "spacious"
+          ],
+          "title": "Density",
+          "type": "string"
+        },
+        "motion": {
+          "default": "calm",
+          "enum": [
+            "calm",
+            "snappy",
+            "minimal"
+          ],
+          "title": "Motion",
+          "type": "string"
+        },
+        "night_ink": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Night Ink"
+        },
+        "radius": {
+          "$ref": "#/$defs/Radius"
+        },
+        "seasons": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Seasons"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stages": {
+          "$ref": "#/$defs/Stages"
+        },
+        "switches": {
+          "$ref": "#/$defs/Switches"
+        },
+        "type": {
+          "$ref": "#/$defs/TypeTokens"
+        }
+      },
+      "required": [
+        "stages"
+      ],
+      "title": "Tokens",
+      "type": "object"
+    },
+    "TvAdapt": {
+      "additionalProperties": false,
+      "properties": {
+        "density": {
+          "default": "spacious",
+          "enum": [
+            "compact",
+            "comfortable",
+            "spacious"
+          ],
+          "title": "Density",
+          "type": "string"
+        },
+        "focus_ring": {
+          "default": 3,
+          "maximum": 6,
+          "minimum": 2,
+          "title": "Focus Ring",
+          "type": "number"
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "enum": [
+                "grid",
+                "hero",
+                "dense",
+                "shelf",
+                "roomy"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Layout"
+        },
+        "type_scale": {
+          "default": 1.25,
+          "maximum": 1.6,
+          "minimum": 1,
+          "title": "Type Scale",
+          "type": "number"
+        }
+      },
+      "title": "TvAdapt",
+      "type": "object"
+    },
+    "TypeTokens": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "default": "plus-jakarta-sans",
+          "enum": [
+            "plus-jakarta-sans",
+            "geist",
+            "geist-mono",
+            "newsreader",
+            "atkinson-hyperlegible-next",
+            "fredoka",
+            "cormorant-garamond"
+          ],
+          "title": "Body",
+          "type": "string"
+        },
+        "body_weight": {
+          "default": 400,
+          "maximum": 600,
+          "minimum": 300,
+          "title": "Body Weight",
+          "type": "integer"
+        },
+        "display": {
+          "default": "plus-jakarta-sans",
+          "enum": [
+            "plus-jakarta-sans",
+            "geist",
+            "geist-mono",
+            "newsreader",
+            "atkinson-hyperlegible-next",
+            "fredoka",
+            "cormorant-garamond"
+          ],
+          "title": "Display",
+          "type": "string"
+        },
+        "display_tracking": {
+          "default": -0.03,
+          "maximum": 0.05,
+          "minimum": -0.1,
+          "title": "Display Tracking",
+          "type": "number"
+        },
+        "display_weight": {
+          "default": 600,
+          "maximum": 900,
+          "minimum": 100,
+          "title": "Display Weight",
+          "type": "integer"
+        }
+      },
+      "title": "TypeTokens",
+      "type": "object"
+    },
+    "Variants": {
+      "additionalProperties": false,
+      "description": "One choice on each closed axis (§16.4). Each is implemented once in the\nruntime (runtime/css/themes/variants.css).",
+      "properties": {
+        "art": {
+          "default": "none",
+          "enum": [
+            "none",
+            "bloom",
+            "horizon"
+          ],
+          "title": "Art",
+          "type": "string"
+        },
+        "chrome": {
+          "default": "outlined",
+          "enum": [
+            "flat",
+            "outlined",
+            "raised",
+            "glass",
+            "paper",
+            "borderless"
+          ],
+          "title": "Chrome",
+          "type": "string"
+        },
+        "clock": {
+          "default": "numeric",
+          "enum": [
+            "numeric",
+            "editorial",
+            "analog",
+            "instrument",
+            "minimal"
+          ],
+          "title": "Clock",
+          "type": "string"
+        },
+        "icon_weight": {
+          "default": "regular",
+          "enum": [
+            "light",
+            "regular",
+            "bold"
+          ],
+          "title": "Icon Weight",
+          "type": "string"
+        },
+        "icons": {
+          "default": "line",
+          "enum": [
+            "line",
+            "filled",
+            "duotone"
+          ],
+          "title": "Icons",
+          "type": "string"
+        },
+        "layout": {
+          "default": "grid",
+          "enum": [
+            "grid",
+            "hero",
+            "dense",
+            "shelf",
+            "roomy"
+          ],
+          "title": "Layout",
+          "type": "string"
+        },
+        "night_face": {
+          "default": "dimmed",
+          "enum": [
+            "dimmed",
+            "clock",
+            "photo",
+            "ambient"
+          ],
+          "title": "Night Face",
+          "type": "string"
+        },
+        "night_framed": {
+          "default": false,
+          "title": "Night Framed",
+          "type": "boolean"
+        },
+        "rest_face": {
+          "default": "clock",
+          "enum": [
+            "dimmed",
+            "clock",
+            "photo",
+            "ambient"
+          ],
+          "title": "Rest Face",
+          "type": "string"
+        },
+        "sheets": {
+          "default": "theme",
+          "enum": [
+            "theme",
+            "window"
+          ],
+          "title": "Sheets",
+          "type": "string"
+        },
+        "sparklines": {
+          "default": false,
+          "title": "Sparklines",
+          "type": "boolean"
+        },
+        "status": {
+          "default": "pill",
+          "enum": [
+            "pill",
+            "dot",
+            "underline",
+            "field"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "surface": {
+          "default": "solid",
+          "enum": [
+            "solid",
+            "gradient",
+            "texture",
+            "photo",
+            "ambient"
+          ],
+          "title": "Surface",
+          "type": "string"
+        },
+        "tv_look": {
+          "default": "theme",
+          "enum": [
+            "theme",
+            "app"
+          ],
+          "title": "Tv Look",
+          "type": "string"
+        },
+        "viz": {
+          "default": "bars",
+          "enum": [
+            "bars",
+            "rings",
+            "numeric",
+            "dials"
+          ],
+          "title": "Viz",
+          "type": "string"
+        },
+        "window": {
+          "default": "theme",
+          "enum": [
+            "photos",
+            "theme"
+          ],
+          "title": "Window",
+          "type": "string"
+        }
+      },
+      "title": "Variants",
+      "type": "object"
+    }
+  },
+  "$id": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "$Schema"
+    },
+    "author": {
+      "default": "",
+      "maxLength": 80,
+      "title": "Author",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Description",
+      "type": "string"
+    },
+    "devices": {
+      "$ref": "#/$defs/Devices"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "const": "homeframe-theme",
+      "default": "homeframe-theme",
+      "title": "Kind",
+      "type": "string"
+    },
+    "license": {
+      "default": "CC-BY-4.0",
+      "enum": [
+        "CC0-1.0",
+        "CC-BY-4.0",
+        "CC-BY-SA-4.0",
+        "MIT",
+        "OFL-1.1",
+        "proprietary"
+      ],
+      "title": "License",
+      "type": "string"
+    },
+    "min_homeframe": {
+      "default": "1.0.0",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Min Homeframe",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 60,
+      "title": "Name",
+      "type": "string"
+    },
+    "notes": {
+      "$ref": "#/$defs/Notes"
+    },
+    "photo": {
+      "anyOf": [
+        {
+          "const": "cinema-dusk",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Photo"
+    },
+    "tokens": {
+      "$ref": "#/$defs/Tokens"
+    },
+    "variants": {
+      "$ref": "#/$defs/Variants"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "tokens"
+  ],
+  "title": "homeframe-theme/v1",
+  "type": "object"
+}

@@ -1,0 +1,36 @@
+/* --- timer ----------------------------------------------------------------- */
+
+/* Header top, the thing you act on at the foot: a running timer's count
+   sits on the foot-left like a stat, an idle one's duration chips sit on the
+   same baseline. Both used to centre in the body and float mid-card. */
+.hd-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+  min-height: 0;
+}
+/* The chip row and the transport moved to the tile's own foot slot, so the
+   body holds the count alone and the anchoring is a class rather than a
+   hidden-vocabulary selector: the slot's `margin-top: auto`
+   (`tile/base.css`) is what puts the last row on the card's foot now, and a
+   selector written against `:not([hidden])` alone would have lost the anchor
+   the moment the fit pass touched the card. Not `flex-end` — see
+   `.hd-sensor`. */
+.hd-timer__countdown { margin-top: auto; }
+.hd-timer__countdown {
+  /* A time, not a stat: it borrows the artifact's clock-chrome scale
+     (34px / 250-weight time) rather than the 40px poster — glanceable
+     across the kitchen, no longer the loudest thing on the board. */
+  font-size: calc(34px * var(--hd-scale));
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  /* Tabular figures matter more here than anywhere: this number changes every
+     second, and proportional digits make the whole tile twitch. */
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.hd-tile--timer.is-on .hd-timer__countdown {
+  color: color-mix(in srgb, var(--tile-hue) 70%, var(--hd-text));
+}
+

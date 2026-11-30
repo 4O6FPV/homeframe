@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for an over-the-air update request from the Homeframe agent
+
+[Path]
+PathExists=/run/hadash/update-request
+Unit=hadash-update.service
+
+[Install]
+WantedBy=multi-user.target

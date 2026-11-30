@@ -1,0 +1,13 @@
+[Unit]
+Description=OS updates for a Homeframe screen (restarts only when it is safe)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/hadash-agent/hadash-helper os-update
+TimeoutStartSec=4h
+UMask=0022
+PrivateTmp=yes
+Nice=10
+IOSchedulingClass=idle

@@ -1,0 +1,233 @@
+/* --- on-screen keyboard ---------------------------------------------------
+ *
+ * A wall panel has no keys, so it carries its own. Sized for a thumb rather
+ * than a cursor: every key clears the NFR-9 touch minimum with room to spare,
+ * because a keyboard is the one surface where a mis-hit is not just annoying
+ * but wrong — you get a letter you did not want, and have to find backspace.
+ *
+ * It docks to the bottom of the viewport rather than floating, so the field
+ * being typed into is always the thing above it, and it never covers the
+ * dashboard's own controls in a way that leaves you unsure what you tapped.
+ */
+
+.hd-kbd {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) / 2);
+  padding: calc(var(--hd-gap) / 2)
+           calc(var(--hd-gap) + var(--hd-safe-right))
+           calc(var(--hd-gap) + var(--hd-safe-bottom))
+           calc(var(--hd-gap) + var(--hd-safe-left));
+  background: color-mix(in srgb, var(--hd-surface-2) 94%, var(--hd-bg));
+  border-top: 1px solid color-mix(in srgb, var(--hd-text) 10%, transparent);
+  /* On the glass in the frame the sheet above makes room for it. It used to
+     slide up over 220 ms while the sheet had already shrunk, so the dimmed
+     board showed through under the sheet until the keys covered it: a flash
+     of tiles under every search (uiqa crawl, kitchen Pi 5, 2026-11-27). */
+  transform: translateY(100%);
+  /* Text selection while dragging across keys looks like a bug and interferes
+     with the press handling. */
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.hd-kbd.is-open { transform: translateY(0); }
+
+/* The canvas slides up so the field being typed into stays visible. A panel's
+   canvas is exactly the size of its screen and does not scroll, so there is
+   nothing for `scrollIntoView` to do — a transform is the only thing that
+   moves it, and it is free on the compositor.
+
+   Gated on the lift class, never unconditional: `translateY(0)` still
+   computes to an identity matrix, and a transformed canvas is the containing
+   block for every `position: fixed` descendant — it was one of the ancestors
+   confining the expanded camera to its own grid cell. The transform exists
+   only while the keyboard genuinely lifts the page (see keyboard.js setLift). */
+/* The lift's TRANSITION lives in board/canvas.css now, beside the band's:
+   one element cannot hold two `transition` declarations, and the band has to
+   glide on the same box. Its 220 ms and its `cubic-bezier(0.16, 1, 0.3, 1)`
+   moved there verbatim — this is still the only thing that sets the
+   transform. */
+:root.hd-kbd-lifted .hd-canvas {
+  transform: translateY(calc(-1 * var(--hd-kbd-lift, 0px)));
+}
+[data-tier='low'] .hd-kbd { transition: none; }
+
+/* What stands over the board — a window sheet, a full screen (music mode, a
+   detail) — keeps its whole self above the keys while they are up, rather
+   than lifting: its bottom is inset by the keyboard's height (keyboard.js sets
+   it), so the sheet shrinks to the glass that is left and its own scroll
+   reaches everything that was under the keys (Find music's results on the
+   kitchen panel stood behind them, 2026-11-26). */
+:root.hd-kbd-open .hd-win__overlay {
+  padding-bottom: calc(var(--hd-kbd-height, 0px) + 12px);
+  align-items: flex-end;
+}
+:root.hd-kbd-open .hd-detail {
+  bottom: var(--hd-kbd-height, 0px);
+}
+
+.hd-kbd__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hd-gap);
+  min-height: calc(28px * var(--hd-scale));
+}
+.hd-kbd__label {
+  font-size: var(--hd-font-sm);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-kbd__label:empty { display: none; }
+.hd-kbd__close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-left: auto;
+  width: var(--hd-touch-min);
+  height: var(--hd-touch-min);
+  border: none;
+  border-radius: var(--hd-radius-row);
+  background: transparent;
+  color: var(--hd-text-dim);
+  cursor: pointer;
+}
+
+.hd-kbd__keys { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); }
+.hd-kbd__row { display: flex; gap: calc(6px * var(--hd-scale)); justify-content: center; }
+
+.hd-kbd__key {
+  flex: 1 1 0;
+  /* Deliberately taller than the 44px minimum. On a 15" panel at arm's length
+     a 44px key is hittable; a 64px one is hittable *without looking*, which is
+     the difference between typing and hunting. */
+  min-height: calc(64px * var(--hd-scale));
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--hd-text) 8%, transparent);
+  border-radius: var(--hd-radius-row);
+  background: var(--hd-surface);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: calc(21px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 90ms ease, transform 90ms ease;
+}
+/* Short glass (the desk's 720, a 600 or 480 panel): the keys give back
+   height, down to the touch floor, so what is being searched keeps some of
+   the screen. At 64px a key the keyboard took 410 of 480 px. */
+@media (max-height: 820px) {
+  .hd-kbd__key { min-height: max(44px, 7.4vh); font-size: max(17px, 2.6vh); }
+  .hd-kbd__keys, .hd-kbd__row { gap: 5px; }
+  .hd-kbd { gap: 4px; padding-top: 4px; }
+}
+@media (max-height: 560px) {
+  .hd-kbd__bar { min-height: 0; }
+  .hd-kbd__label { display: none; }
+}
+/* The press feedback has to be instant and obvious: a key with no response
+   gets pressed twice, and two letters is worse than none. */
+.hd-kbd__key.is-pressed {
+  background: color-mix(in srgb, var(--hd-accent) 34%, var(--hd-surface));
+  border-color: color-mix(in srgb, var(--hd-accent) 50%, transparent);
+}
+.hd-kbd__key:active { background: var(--hd-surface-2); }
+
+/* Modifier keys are wider than a letter and quieter, so the letters stay the
+   thing the eye lands on. */
+.hd-kbd__key--mod {
+  flex: 1.5 1 0;
+  background: var(--hd-surface-2);
+  font-size: var(--hd-font);
+  color: var(--hd-text-dim);
+}
+.hd-kbd__key--mod.is-active {
+  background: color-mix(in srgb, var(--hd-accent) 24%, var(--hd-surface-2));
+  color: var(--hd-text);
+}
+/* Caps lock reads differently from a one-shot shift, because it behaves
+   differently — it survives the next key. */
+.hd-kbd__key--mod.is-locked {
+  background: color-mix(in srgb, var(--hd-accent) 42%, var(--hd-surface-2));
+  color: var(--hd-text);
+  box-shadow: inset 0 -3px 0 0 var(--hd-accent);
+}
+.hd-kbd__key--space { flex: 6 1 0; color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
+.hd-kbd__key--enter { flex: 2 1 0; font-size: var(--hd-font); }
+.hd-kbd__key--go {
+  background: var(--hd-accent);
+  border-color: var(--hd-accent);
+  color: var(--hd-accent-ink);
+  font-weight: 650;
+}
+
+/* The keyboard eats the bottom third of the screen, so anything docked to the
+   bottom edge has to get out of its way. */
+.hd-kbd ~ .hd-toasts { bottom: calc(var(--hd-safe-bottom) + 12px + 46vh); }
+
+/* --- the keyboard affordance on an embedded page --- */
+/*
+ * Synthetic key events do not cross a frame boundary, so nothing we do in this
+ * document can type into the recipe site. This button asks the panel's agent to
+ * inject the keys into the browser itself, where they are real input — and it
+ * has to live outside the iframe, because the iframe swallows every touch that
+ * lands on it.
+ */
+.hd-iframe { position: relative; }
+.hd-iframe__keyboard {
+  position: absolute;
+  right: calc(12px * var(--hd-scale));
+  bottom: calc(12px * var(--hd-scale));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--hd-scale));
+  min-height: calc(52px * var(--hd-scale));
+  padding: 0 calc(18px * var(--hd-scale));
+  border: 1px solid color-mix(in srgb, var(--hd-text) 12%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hd-surface-2) 92%, transparent);
+  color: var(--hd-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hd-iframe__keyboard:active { background: var(--hd-surface); }
+.hd-iframe__keyboard.is-active {
+  background: var(--hd-accent);
+  border-color: var(--hd-accent);
+  color: var(--hd-accent-ink);
+}
+/* Out of the way while the keyboard is up: it sits exactly where the top row
+   of keys lands. */
+.hd-iframe__keyboard.is-active { bottom: calc(12px * var(--hd-scale)); }
+
+
+/* At night the keyboard is warm and dim like the window under it (TXT-5,
+   pages/window.css `.is-night`): its day surfaces and pink Enter were the
+   brightest thing on a dark panel (uiqa crawl, kitchen, 2026-11-27). The
+   tokens are redefined on the keyboard, so every key rule follows. */
+:root.hd-win-night .hd-kbd {
+  --hd-bg: var(--hd-win-night-sheet);
+  --hd-surface: var(--hd-win-kbd-night-key);
+  --hd-surface-2: var(--hd-win-kbd-night-ground);
+  --hd-text: var(--hd-win-night-ink-a85);
+  --hd-text-dim: var(--hd-win-night-ink-a55);
+  --hd-accent: var(--hd-win-kbd-night-accent);
+  --hd-accent-ink: var(--hd-win-night-ink-strong-a92);
+}

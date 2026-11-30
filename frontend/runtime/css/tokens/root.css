@@ -1,0 +1,645 @@
+/*
+ * Runtime styles — NFR-9.
+ *
+ * Hand-written rather than Tailwind for the *runtime*: NFR-2 caps the panel
+ * bundle, and the runtime's markup is a fixed set of widget shapes rather than
+ * arbitrary composition, so utility classes buy little here. The React builder
+ * gets Tailwind + Flowbite in M3, where the composition case is real.
+ *
+ * Touch targets are >= 44px throughout, and the design tokens step with the
+ * profile's `scale` so a 5" panel and a 35" TV are both readable (§7).
+ */
+
+:root {
+  --hd-scale: 1;
+}
+
+/* A wall panel is glass, not a desktop: the arrow cursor is furniture from a
+ * machine nobody is using. Gated on the pointer actually being a finger —
+ * coarse and hoverless — so a laptop looking at the same page (the admin's
+ * view-as-panel, a dev tab) keeps its cursor. `inherit` on * rather than
+ * per-element none, so anything that sets its own cursor still resolves to
+ * none through the root. */
+@media (pointer: coarse) and (hover: none) {
+  :root { cursor: none; }
+  * { cursor: inherit !important; }
+}
+/* And unconditionally on a device load (`?token=` — the runtime stamps
+   data-device): the desk's box reports a fine pointer, so the media query
+   never fired there and the arrow sat on the glass. */
+:root[data-device] { cursor: none; }
+:root[data-device] * { cursor: inherit !important; }
+/* No scrollbars on a wall: a sheet that scrolls is moved by a finger, and the
+   bar was drawn over the desk's camera sheet. Scrolling itself is untouched. */
+:root[data-device], :root[data-device] * { scrollbar-width: none; }
+:root[data-device] ::-webkit-scrollbar { display: none; }
+
+/* A name a person gave something holds its own direction (core/dom.js NAME,
+   bdi; core/format.js isolate): isolated from the text beside it, and lined
+   up with its neighbours rather than with its own script, so an Arabic room
+   name in a left-aligned column starts where the others start. */
+[dir='auto'], bdi { unicode-bidi: isolate; }
+/* Not a button or a field: the browser centres a button's label, and a wide
+   one (the night screen's) kept it centred only through that default. */
+/* :where(): no specificity, so a component that centres its own name still does. */
+:where([dir='auto']:not(button, input, select, textarea, option)) { text-align: match-parent; }
+
+:root {
+  /* The artifact's board rhythm: tiles-gap 10px. */
+  --hd-gap: 10px;
+  --hd-safe-top: 0px;
+  --hd-safe-right: 0px;
+  --hd-safe-bottom: 0px;
+  --hd-safe-left: 0px;
+
+  --hd-font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI',
+    Roboto, sans-serif;
+  /* The display face: the figures' family where a theme gives one
+     (core/world.js); the body face otherwise. */
+  --hd-font-display: var(--hd-font-family);
+  /* The artifact's mono stack, for the few places a value is code. */
+  --hd-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas,
+    monospace;
+
+  /* Geometry — the artifact's radius tier system (tokens.radii), scaled with
+   * the panel so the physical size holds on the dense 7in desk:
+   *   lg 18   stage, sheet
+   *   base 16 tile, dock
+   *   sm 14   clockchrome, framed rows
+   *   row 12  member rows, quick buttons, track rows
+   *   chip 10 mode chips
+   * Five steps, because stage > tile > row > chip is a hierarchy the eye
+   * reads; two tokens could not spell it. */
+  --hd-radius-lg: calc(18px * var(--hd-scale));
+  --hd-radius: calc(16px * var(--hd-scale));
+  --hd-radius-sm: calc(14px * var(--hd-scale));
+  --hd-radius-row: calc(12px * var(--hd-scale));
+  --hd-radius-chip: calc(10px * var(--hd-scale));
+  /* tile-padding 13px 14px in the artifact — the vertical and the horizontal
+     separately, because the tight panel below narrows them by different
+     amounts (11 and 12) and one token could only average them. */
+  --hd-tile-pad: calc(14px * var(--hd-scale));
+  --hd-tile-pad-x: var(--hd-tile-pad);
+  /* tile-inner-gap 8px (artifact), scaled — not a fraction of the grid gap. */
+  --hd-tile-gap: calc(8px * var(--hd-scale));
+  --hd-tile-icon-glyph: calc(28px * var(--hd-scale));
+  --hd-touch-min: calc(44px * var(--hd-scale));
+  /* Larger text (runtime/text-size.js): a multiplier on the type alone, set
+     on the document element by the runtime (1 = the screen's standard). The
+     display figures (a clock, a countdown, a big reading: 32px and up) do not
+     read it: they are already sized for across the room. */
+  --hd-text-scale: 1;
+  /* Body 16px per the artifact's type block (line-height 1.55 rides the body
+     rule); tile name and value get their own steps (13.5 / 12.5). */
+  --hd-font: calc(16px * var(--hd-scale) * var(--hd-text-scale));
+  --hd-font-lg: calc(22px * var(--hd-scale) * var(--hd-text-scale));
+  --hd-font-xl: calc(40px * var(--hd-scale));
+  --hd-font-name: calc(13.5px * var(--hd-scale) * var(--hd-text-scale));
+  --hd-font-sm: calc(12.5px * var(--hd-scale) * var(--hd-text-scale));
+
+  /* The text floor, for every kind of text and not only for a figure (D25).
+   *
+   * It is `floorPx * scale` exactly as `v14_textFloor` computes it
+   * (e2e/invariants.mjs:616, `floorPx = 11`), so a type ladder written as
+   * `max(<ladder>, var(--hd-text-floor))` cannot fail V14 on any profile -
+   * the same shape `--hd-touch-min` gives a control's size ladder. `max()`,
+   * never `clamp()`: a clamp's lower bound loses to its upper one.
+   *
+   * One number, one declaration. The figure lane got here first and named
+   * it `--hd-figure-floor`; that name stays as an alias rather than as a
+   * second copy of 11, because two literals are two things to keep in step
+   * with `floorPx`. */
+  --hd-text-floor: calc(11px * var(--hd-scale) * var(--hd-text-scale));
+
+  /* --- the display figure ------------------------------------------------
+   * Nothing here is chosen; each line says where its number comes from. */
+  --hd-figure-floor: var(--hd-text-floor);
+  /* Today's gap between the number and its manual (group.css:54). */
+  --hd-figure-gap: calc(6px * var(--hd-scale));
+  /* The caption's line box, STATED, because the subtraction below depends on
+     it and an inherited 1.55 is prose leading, not a one-line label's: four
+     4px baselines at scale. */
+  --hd-figure-cap-line: calc(16px * var(--hd-scale));
+  /* Two pixels, against two tolerances that are both 1: the fit ladder's
+     (src/core/fit.js:59) and V22's. A block designed to land exactly on its
+     box edge is one rounding away from shedding itself. */
+  --hd-figure-kerf: 2px;
+  /* What a figure box spends on things that are not the number. Exact: every
+     one of the ten live figures measures number + 6px*s + caption line box,
+     in both dock states, with the caption's height/font-size ratio at
+     precisely 1.550 and never a wrap. */
+  --hd-figure-lost: calc(var(--hd-figure-gap) + var(--hd-figure-cap-line) + var(--hd-figure-kerf));
+  /* The size a squeezed figure asks for before it gives up anything: the type
+     scale's large step (--hd-font-lg, above) - the smallest step the scale
+     offers that is still above body text. */
+  --hd-figure-want: var(--hd-font-lg);
+
+  /* --- motion ------------------------------------------------------------
+   *
+   * Declared once, because the absence of a motion system is the loudest
+   * "first pass" signal a UI can give. Everything that moves used its own
+   * hand-picked duration and easing, or did not move at all: tabs cut, values
+   * snapped, a light came on with no acknowledgement. None of those is a bug
+   * and together they are the difference between a prototype and a product.
+   *
+   * Three durations and one curve:
+   *   fast  — a press, a highlight. Under 120ms reads as instant.
+   *   base  — a state change you should notice: a light lighting, a value
+   *           moving, a sheet arriving.
+   *   slow  — something large moving across the screen.
+   *
+   * The curve is the same everywhere. Motion that eases differently in
+   * different places reads as different software. */
+  --hd-motion-fast: 140ms;
+  --hd-motion-base: 220ms;
+  --hd-motion-slow: 420ms;
+  /* Leaving is faster than arriving, everywhere.
+   *
+   * An arrival is worth watching — it says where a thing came from, which is why
+   * `hd-detail-grow` and the camera expansion take the full 220ms. A departure is
+   * something already decided, and matching the two makes every dismissal feel
+   * like the panel hesitating. 140ms is short enough to read as a response to the
+   * tap and long enough to show the direction it went. */
+  --hd-motion-exit: 140ms;
+  /* The artifact's house easing — one gentle curve for every duration-bearing
+     animation and transition (motion.house_easing). The overshooting
+     ease-out it replaces was internally consistent but eased differently
+     from the approved design, which reads as different software. */
+  --hd-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* The v2 artifact's light palette, verbatim: --paper / --card / --ink /
+     --dim / --line. Cards are opaque paper on a flat ground — the artifact's
+     depth is done with borders, washes and inset rings, so the glass, field
+     and drop-shadow tokens that used to live here are gone rather than
+     zeroed (tokens.shadows.note: "no drop shadows anywhere"). */
+  --hd-bg: #eceef1;
+  --hd-bg-accent: #e3e6ea;
+  --hd-surface: #fbfcfd;
+  --hd-surface-2: #eef0f3;
+  --hd-surface-raised: #ffffff;
+  --hd-text: #11161c;
+  --hd-text-dim: #616c78;
+  /* The artifact amber is the stylesheet's own resting accent; the house
+     setting (applyHousePalette) is an override, not a rescue — first paint
+     and settings-less installs used to show the old blue until the
+     appearance record arrived. */
+  --hd-accent: var(--hd-accent-day, #c97a10);
+  /* Derived, never declared beside it: whatever accent the house installs,
+     the soft wash follows. The rgba(47,111,235,…) literal this replaces
+     stayed blue on an amber-accent house. */
+  --hd-accent-soft: color-mix(in srgb, var(--hd-accent) 14%, transparent);
+  /* Ink on an accent fill: the artifact's near-black #16110a (dock .pp,
+     roomswitch selected, segmented switch). Declared once — it clears both
+     amber accents (5.6 light / 9.1 dark) where white fails (3.35). */
+  --hd-accent-ink: #16110a;
+  /* The accent where it is text (a theme measures it at 4.5:1 on paper and
+     card); the accent itself until a theme says otherwise. */
+  --hd-accent-text: var(--hd-accent);
+  --hd-ok: #2f7d5b;
+  --hd-alert: #b4402c;
+  /* Ink for text sitting ON a solid alert fill, per theme: white clears the
+     deep light-theme red, near-black clears the pale dark-theme one. */
+  --hd-alert-ink: #ffffff;
+  --hd-border: rgba(17, 22, 28, 0.12);
+
+  /* --- the two tokens that deliberately do NOT flip with the theme ---------
+   *
+   * Everything above describes the panel's own paper and ink, and every one of
+   * them has a dark counterpart. These two describe what sits ON a photograph
+   * or a video frame, and a camera frame is dark at noon in a light theme and
+   * dark at 2am in a dark one. Flipping them would put dark text on a night
+   * driveway.
+   *
+   * They exist because those two facts were spelled out as raw `#fff` and
+   * `rgba(0,0,0,.55)` in about a dozen places — the camera tile's name, its
+   * value, its badges, the expanded frame's close button, the floorplan's
+   * labels, the photo frame's corner clock — so "ink over media" was a
+   * convention nobody could find and nothing could change. Naming it is what
+   * makes it reviewable: a literal here is now either one of these two, or a
+   * deliberate exception that says why. */
+  --hd-on-media: #ffffff;
+  --hd-on-media-dim: rgba(255, 255, 255, 0.75);
+  /* The veil under a modal, and behind text laid over a picture. Three depths
+     because they are three different jobs: a scrim that only has to separate a
+     sheet from the board, one that has to make a caption legible over an
+     unknown frame, and one that carries a whole control cluster. */
+  --hd-scrim: rgba(0, 0, 0, 0.45);
+  --hd-scrim-strong: rgba(0, 0, 0, 0.55);
+  --hd-scrim-heavy: rgba(0, 0, 0, 0.6);
+
+  /* The window board's own colours (pages/window.css, its sheets, the faces
+     and what opens from the window). Each is exactly the literal it replaced,
+     so with no theme, and with a theme whose window is its photos, the window
+     is drawn as it always was. A translucent one is named for its base and
+     alpha (--hd-win-fg-a12 is --hd-win-fg at 12%); themes/window.css re-points
+     the bases at a theme's palette and remixes the alphas from them.
+     --hd-win-fg is the light ink the window's words and washes are made of:
+     over a photograph, --hd-on-media. */
+  --hd-win-fg: var(--hd-on-media);
+  --hd-win-alarm-ember: #dc7846;
+  --hd-win-alarm-glow: #ffc478;
+  --hd-win-alarm-glow-ink: #2a1406;
+  --hd-win-alarm-ground: #080503;
+  --hd-win-alarm-ink: #ffe2c4;
+  --hd-win-alarm-ring: #c82616;
+  --hd-win-alarm-warm: #e67846;
+  --hd-win-alert-line: #ffc45c;
+  --hd-win-amb-1: #e6ebf2;
+  --hd-win-amb-2: #c3ccda;
+  --hd-win-amb-3: #97a3b4;
+  --hd-win-amb-4: #7d8ba0;
+  --hd-win-amb-5: #10151d;
+  --hd-win-amb-alert: #ff6b5e;
+  --hd-win-amb-ink: #11161c;
+  --hd-win-amb-ink-2: #2c3540;
+  --hd-win-amb-line: #dde1e6;
+  --hd-win-amb-red: #a03a26;
+  --hd-win-amb-sun: #f0a878;
+  --hd-win-amb-warm: #8a4e10;
+  --hd-win-app-amber: #a5650e;
+  --hd-win-app-blue: #2c5bbe;
+  --hd-win-app-green: #2a6b4e;
+  --hd-win-app-red: #963826;
+  --hd-win-app-violet: #5b4dc0;
+  --hd-win-attention: #ffc266;
+  --hd-win-attention-ink: #2a1a00;
+  --hd-win-attention-press: #d99a3d;
+  --hd-win-call-answer: #1e8e3e;
+  --hd-win-call-dim: #9aa0a6;
+  --hd-win-call-hangup: #b3261e;
+  --hd-win-call-hangup-press: #6e1610;
+  --hd-win-call-night-answer: #2c5233;
+  --hd-win-call-night-hangup: #7a1a14;
+  --hd-win-call-night-ink: #ffdcc8;
+  --hd-win-chore-done-ink: #10251a;
+  --hd-win-chore-late: #ffb38a;
+  --hd-win-chrome-card: #101016;
+  --hd-win-cover: #dce6ff;
+  --hd-win-cover-strong: #ebf0ff;
+  --hd-win-critical: #ff785a;
+  --hd-win-critical-text: #ffab8f;
+  --hd-win-error: #ff8a80;
+  --hd-win-error-ink: #2a0000;
+  --hd-win-face-alert: #d95f2b;
+  --hd-win-face-black: #05070c;
+  --hd-win-face-card: #121519;
+  --hd-win-face-card-2: #101317;
+  --hd-win-face-dim: #6a7480;
+  --hd-win-face-dim-2: #707a86;
+  --hd-win-face-ground: #0b0e13;
+  --hd-win-face-ground-2: #050608;
+  --hd-win-face-ground-3: #0c0e11;
+  --hd-win-face-ink: #e8e2d6;
+  --hd-win-face-night-ink: #b9ab95;
+  --hd-win-frame-ink: #f0f3f7;
+  --hd-win-frame-scrim: #04060a;
+  --hd-win-glass: #16141e;
+  --hd-win-glass-press: #2c283a;
+  --hd-win-glow: #ffbe78;
+  --hd-win-hosted-accent: #f1eef7;
+  --hd-win-kbd-night-accent: #8a5a32;
+  --hd-win-kbd-night-ground: #1c0e06;
+  --hd-win-kbd-night-key: #24120a;
+  --hd-win-kelvin-cool: #cfe0ff;
+  --hd-win-kelvin-mid: #fff4e0;
+  --hd-win-kelvin-warm: #ffb46b;
+  --hd-win-label-shade: #0a0810;
+  --hd-win-live: #dc2828;
+  --hd-win-media: #ee95d1;
+  --hd-win-media-line: #10151c;
+  --hd-win-night-attention: #ffaa50;
+  --hd-win-night-attention-ink: #1a0e00;
+  --hd-win-night-ink: #ffd6aa;
+  --hd-win-night-ink-strong: #ffe6c8;
+  --hd-win-night-shade: #140600;
+  --hd-win-night-sheet: #160a04;
+  --hd-win-night-track: #1a0c04;
+  --hd-win-ok: #7bd88f;
+  --hd-win-phone-card: #241f2e;
+  --hd-win-phone-ground: #0d0c12;
+  --hd-win-phone-night-card: #2a160a;
+  --hd-win-phone-night-press: #4a2a14;
+  --hd-win-phone-press: #4b4458;
+  --hd-win-photo-mat: #0c0a12;
+  --hd-win-photo-scrim: #06090d;
+  --hd-win-photo-scrim-2: #0a0e14;
+  --hd-win-sense-amber: #ffb057;
+  --hd-win-sense-blue: #6aa7ff;
+  --hd-win-sense-green: #7fd6a5;
+  --hd-win-sense-red: #e0453a;
+  --hd-win-sense-red-2: #c9362b;
+  --hd-win-sense-red-3: #c8321e;
+  --hd-win-sense-violet: #b59bff;
+  --hd-win-shadow: #000000;
+  --hd-win-sheet: #181420;
+  --hd-win-solid-ink: #1b1230;
+  --hd-win-stage: #120e19;
+  --hd-win-stage-art: #1a1424;
+  --hd-win-stage-fill: #e9e6f0;
+  --hd-win-stage-in: #4a2c45;
+  --hd-win-stage-in-line: #8a5480;
+  --hd-win-stage-key: #2b2635;
+  --hd-win-stage-key-ok: #3d3748;
+  --hd-win-stage-line: #3a3445;
+  --hd-win-stage-press: #4b4459;
+  --hd-win-stage-press-line: #6c6480;
+  --hd-win-stage-solid: #f2f0f6;
+  --hd-win-stage-tv: #1b1624;
+  --hd-win-stage-tv-line: #2f2a3a;
+  --hd-win-tile-press: #4e4864;
+  --hd-win-track: #16101e;
+  --hd-win-tv: #14101e;
+  --hd-win-unavailable: #ffc8a0;
+  --hd-win-veil: #06050c;
+  --hd-win-veil-strong: #05040a;
+  --hd-win-voice-alert: #ff8f70;
+  --hd-win-voice-ember: #e6825a;
+  --hd-win-voice-hot: #dc4628;
+  --hd-win-voice-night: #140604;
+  --hd-win-voice-red: #c83c1e;
+  --hd-win-voice-warm: #f0966e;
+  --hd-win-warm: #ffd27a;
+  --hd-win-wet: #a0c8ff;
+  --hd-win-alarm-ember-a45: rgba(220, 120, 70, .45);
+  --hd-win-alarm-glow-a92: rgba(255, 196, 120, .92);
+  --hd-win-alarm-ink-a30: rgba(255, 226, 196, .3);
+  --hd-win-alarm-ink-a35: rgba(255, 226, 196, .35);
+  --hd-win-alarm-ink-a70: rgba(255, 226, 196, .7);
+  --hd-win-alarm-ink-a75: rgba(255, 226, 196, .75);
+  --hd-win-alarm-ink-a80: rgba(255, 226, 196, .8);
+  --hd-win-alarm-ink-a96: rgba(255, 226, 196, .96);
+  --hd-win-alarm-ring-a55: rgba(200, 38, 22, .55);
+  --hd-win-alarm-ring-a78: rgba(200, 38, 22, .78);
+  --hd-win-alarm-warm-a45: rgba(230, 120, 70, .45);
+  --hd-win-alarm-warm-a70: rgba(230, 120, 70, .7);
+  --hd-win-alert-line-a15: rgba(255, 196, 92, .15);
+  --hd-win-alert-line-a45: rgba(255, 196, 92, .45);
+  --hd-win-alert-line-a60: rgba(255, 196, 92, .6);
+  --hd-win-amb-ink-a10: rgba(17, 22, 28, 0.10);
+  --hd-win-amb-ink-a12: rgba(17, 22, 28, 0.12);
+  --hd-win-attention-a92: rgba(255, 194, 102, .92);
+  --hd-win-call-night-ink-a95: rgba(255, 220, 200, .95);
+  --hd-win-chrome-card-a88: rgba(16, 16, 22, .88);
+  --hd-win-chrome-card-a92: rgba(16, 16, 22, .92);
+  --hd-win-cover-a55: rgba(220, 230, 255, .55);
+  --hd-win-cover-a90: rgba(220, 230, 255, .9);
+  --hd-win-cover-strong-a85: rgba(235, 240, 255, .85);
+  --hd-win-cover-strong-a90: rgba(235, 240, 255, .9);
+  --hd-win-critical-a70: rgba(255, 120, 90, .7);
+  --hd-win-fg-a10: rgba(255, 255, 255, .1);
+  --hd-win-fg-a12: rgba(255, 255, 255, 0.12);
+  --hd-win-fg-a14: rgba(255, 255, 255, .14);
+  --hd-win-fg-a16: rgba(255, 255, 255, .16);
+  --hd-win-fg-a18: rgba(255, 255, 255, .18);
+  --hd-win-fg-a20: rgba(255, 255, 255, .2);
+  --hd-win-fg-a22: rgba(255, 255, 255, 0.22);
+  --hd-win-fg-a24: rgba(255, 255, 255, .24);
+  --hd-win-fg-a25: rgba(255, 255, 255, .25);
+  --hd-win-fg-a26: rgba(255, 255, 255, .26);
+  --hd-win-fg-a28: rgba(255, 255, 255, .28);
+  --hd-win-fg-a30: rgba(255, 255, 255, .3);
+  --hd-win-fg-a34: rgba(255, 255, 255, .34);
+  --hd-win-fg-a35: rgba(255, 255, 255, .35);
+  --hd-win-fg-a45: rgba(255, 255, 255, .45);
+  --hd-win-fg-a5: rgba(255, 255, 255, .05);
+  --hd-win-fg-a50: rgba(255, 255, 255, .5);
+  --hd-win-fg-a55: rgba(255, 255, 255, .55);
+  --hd-win-fg-a6: rgba(255, 255, 255, .06);
+  --hd-win-fg-a60: rgba(255, 255, 255, .6);
+  --hd-win-fg-a62: rgba(255, 255, 255, .62);
+  --hd-win-fg-a65: rgba(255, 255, 255, .65);
+  --hd-win-fg-a66: rgba(255, 255, 255, .66);
+  --hd-win-fg-a68: rgba(255, 255, 255, .68);
+  --hd-win-fg-a7: rgba(255, 255, 255, 0.07);
+  --hd-win-fg-a70: rgba(255, 255, 255, .7);
+  --hd-win-fg-a72: rgba(255, 255, 255, .72);
+  --hd-win-fg-a75: rgba(255, 255, 255, .75);
+  --hd-win-fg-a78: rgba(255, 255, 255, 0.78);
+  --hd-win-fg-a8: rgba(255, 255, 255, 0.08);
+  --hd-win-fg-a80: rgba(255, 255, 255, 0.8);
+  --hd-win-fg-a82: rgba(255, 255, 255, .82);
+  --hd-win-fg-a85: rgba(255, 255, 255, .85);
+  --hd-win-fg-a86: rgba(255, 255, 255, .86);
+  --hd-win-fg-a88: rgba(255, 255, 255, .88);
+  --hd-win-fg-a9: rgba(255, 255, 255, 0.09);
+  --hd-win-fg-a90: rgba(255, 255, 255, .9);
+  --hd-win-fg-a94: rgba(255, 255, 255, .94);
+  --hd-win-fg-a95: rgba(255, 255, 255, .95);
+  --hd-win-fg-a96: rgba(255, 255, 255, .96);
+  --hd-win-frame-ink-a0: rgba(240, 243, 247, 0);
+  --hd-win-frame-ink-a36: rgba(240, 243, 247, 0.36);
+  --hd-win-frame-ink-a78: rgba(240, 243, 247, 0.78);
+  --hd-win-frame-scrim-a0: rgba(4, 6, 10, 0);
+  --hd-win-frame-scrim-a34: rgba(4, 6, 10, 0.34);
+  --hd-win-frame-scrim-a42: rgba(4, 6, 10, 0.42);
+  --hd-win-frame-scrim-a72: rgba(4, 6, 10, 0.72);
+  --hd-win-glass-a70: rgba(22, 20, 30, .7);
+  --hd-win-glass-a72: rgba(22, 20, 30, .72);
+  --hd-win-glass-a86: rgba(22, 20, 30, .86);
+  --hd-win-glass-press-a80: rgba(44, 40, 58, .8);
+  --hd-win-glow-a14: rgba(255, 190, 120, .14);
+  --hd-win-glow-a16: rgba(255, 190, 120, .16);
+  --hd-win-glow-a22: rgba(255, 190, 120, .22);
+  --hd-win-glow-a35: rgba(255, 190, 120, .35);
+  --hd-win-glow-a45: rgba(255, 190, 120, .45);
+  --hd-win-glow-a50: rgba(255, 190, 120, .5);
+  --hd-win-glow-a55: rgba(255, 190, 120, .55);
+  --hd-win-glow-a60: rgba(255, 190, 120, .6);
+  --hd-win-glow-a65: rgba(255, 190, 120, .65);
+  --hd-win-glow-a7: rgba(255, 190, 120, .07);
+  --hd-win-glow-a75: rgba(255, 190, 120, .75);
+  --hd-win-glow-a8: rgba(255, 190, 120, .08);
+  --hd-win-label-shade-a55: rgba(10, 8, 16, .55);
+  --hd-win-label-shade-a66: rgba(10, 8, 16, .66);
+  --hd-win-live-a85: rgba(220, 40, 40, .85);
+  --hd-win-media-a22: rgba(238, 149, 209, .22);
+  --hd-win-media-a32: rgba(238, 149, 209, .32);
+  --hd-win-media-a50: rgba(238, 149, 209, .5);
+  --hd-win-media-line-a10: rgba(16, 21, 28, 0.1);
+  --hd-win-night-attention-a50: rgba(255, 170, 80, .5);
+  --hd-win-night-attention-a80: rgba(255, 170, 80, .8);
+  --hd-win-night-ink-a50: rgba(255, 214, 170, .5);
+  --hd-win-night-ink-a55: rgba(255, 214, 170, .55);
+  --hd-win-night-ink-a60: rgba(255, 214, 170, .6);
+  --hd-win-night-ink-a70: rgba(255, 214, 170, .7);
+  --hd-win-night-ink-a82: rgba(255, 214, 170, .82);
+  --hd-win-night-ink-a85: rgba(255, 214, 170, .85);
+  --hd-win-night-ink-strong-a70: rgba(255, 230, 200, .7);
+  --hd-win-night-ink-strong-a90: rgba(255, 230, 200, .9);
+  --hd-win-night-ink-strong-a92: rgba(255, 230, 200, .92);
+  --hd-win-night-ink-strong-a95: rgba(255, 230, 200, .95);
+  --hd-win-night-shade-a55: rgba(20, 6, 0, .55);
+  --hd-win-night-sheet-a0: rgba(22, 10, 4, 0);
+  --hd-win-night-track-a85: rgba(26, 12, 4, .85);
+  --hd-win-phone-card-a97: rgba(36, 31, 46, .97);
+  --hd-win-photo-scrim-2-a45: rgba(10, 14, 20, 0.45);
+  --hd-win-photo-scrim-a0: rgba(6, 9, 13, 0);
+  --hd-win-photo-scrim-a20: rgba(6, 9, 13, 0.2);
+  --hd-win-photo-scrim-a35: rgba(6, 9, 13, 0.35);
+  --hd-win-photo-scrim-a40: rgba(6, 9, 13, 0.4);
+  --hd-win-photo-scrim-a45: rgba(6, 9, 13, 0.45);
+  --hd-win-photo-scrim-a72: rgba(6, 9, 13, 0.72);
+  --hd-win-photo-scrim-a88: rgba(6, 9, 13, 0.88);
+  --hd-win-photo-scrim-a92: rgba(6, 9, 13, 0.92);
+  --hd-win-sense-amber-a50: rgba(255, 176, 87, .5);
+  --hd-win-sense-blue-a50: rgba(106, 167, 255, .5);
+  --hd-win-sense-blue-a55: rgba(106, 167, 255, .55);
+  --hd-win-sense-green-a50: rgba(127, 214, 165, .5);
+  --hd-win-sense-red-2-a45: rgba(201, 54, 43, .45);
+  --hd-win-sense-red-3-a30: rgba(200, 50, 30, .3);
+  --hd-win-sense-red-3-a75: rgba(200, 50, 30, .75);
+  --hd-win-sense-red-a60: rgba(224, 69, 58, .6);
+  --hd-win-sense-violet-a25: rgba(181, 155, 255, .25);
+  --hd-win-sense-violet-a50: rgba(181, 155, 255, .5);
+  --hd-win-shadow-a35: rgba(0, 0, 0, 0.35);
+  --hd-win-shadow-a40: rgba(0, 0, 0, 0.4);
+  --hd-win-shadow-a45: rgba(0, 0, 0, 0.45);
+  --hd-win-shadow-a50: rgba(0, 0, 0, 0.5);
+  --hd-win-shadow-a55: rgba(0, 0, 0, 0.55);
+  --hd-win-shadow-a60: rgba(0, 0, 0, .6);
+  --hd-win-shadow-a65: rgba(0, 0, 0, .65);
+  --hd-win-shadow-a80: rgba(0, 0, 0, .8);
+  --hd-win-sheet-a0: rgba(24, 20, 32, 0);
+  --hd-win-sheet-a86: rgba(24, 20, 32, .86);
+  --hd-win-sheet-a88: rgba(24, 20, 32, .88);
+  --hd-win-tile-press-a86: rgba(78, 72, 100, .86);
+  --hd-win-track-a82: rgba(22, 16, 30, .82);
+  --hd-win-tv-a45: rgba(20, 16, 30, .45);
+  --hd-win-unavailable-a85: rgba(255, 200, 160, .85);
+  --hd-win-veil-a45: rgba(6, 5, 12, .45);
+  --hd-win-veil-strong-a55: rgba(5, 4, 10, .55);
+  --hd-win-voice-ember-a75: rgba(230, 130, 90, .75);
+  --hd-win-voice-hot-a85: rgba(220, 70, 40, .85);
+  --hd-win-voice-night-a90: rgba(20, 6, 4, .9);
+  --hd-win-voice-red-a30: rgba(200, 60, 30, .3);
+  --hd-win-voice-warm-a90: rgba(240, 150, 110, .9);
+  --hd-win-warm-a18: rgba(255, 210, 122, .18);
+  --hd-win-warm-a25: rgba(255, 210, 122, .25);
+  --hd-win-warm-a32: rgba(255, 210, 122, .32);
+  --hd-win-warm-a70: rgba(255, 210, 122, .7);
+  --hd-win-wet-a85: rgba(160, 200, 255, .85);
+  /* The window's ground where it has no photo: at night, at rest, and a live
+     camera's letterbox. */
+  --hd-win-night-ground: #000000;
+  --hd-win-rest-ground: #000000;
+  --hd-win-letterbox: #000000;
+  /* The window's corners and its clock's cut. */
+  --hd-win-r-tile: 1.15em;
+  --hd-win-r-sheet: 1.4em;
+  --hd-win-r-panel: 1.3em;
+  --hd-win-r-frame: 1em;
+  --hd-win-r-card: .9em;
+  --hd-win-r-art: .8em;
+  --hd-win-r-press: .3em;
+  --hd-win-r-pill: 99px;
+  --hd-win-r-12px: 12px;
+  --hd-win-r-14px: 14px;
+  --hd-win-r-1_1em: 1.1em;
+  --hd-win-r-1_4em: 1.4em;
+  --hd-win-r-1em: 1em;
+  --hd-win-r-2em: 2em;
+  --hd-win-r-3px: 3px;
+  --hd-win-r-0_55em: .55em;
+  --hd-win-r-6px: 6px;
+  --hd-win-r-0_8em: .8em;
+  --hd-win-r-8px: 8px;
+  --hd-win-r-0_9em: .9em;
+  --hd-win-time-weight: 200;
+  --hd-win-time-tracking: -.04em;
+
+  /* The six domain hues, themed (v2 tokens.palette). A light, a blind, a
+     person, a camera, a thermostat and a speaker are told apart by colour
+     before any label is read — and each theme gets its own tuning of every
+     hue, so the light theme never wears the dark set (the audited leak:
+     dark #ff7a45 as the light theme's climate). */
+  --hue-light: #b97706;
+  --hue-cover: #6d5ce0;
+  --hue-presence: #14907a;
+  --hue-camera: #b4402c;
+  --hue-climate: #d95f2b;
+  --hue-media: #2f6feb;
+}
+
+/*
+ * NFR-9 theming. `data-theme` is stamped on <html> by core/theme.js, which
+ * resolves light/dark from the *clock* rather than the OS — a kiosk Pi reports
+ * "light" at 2am, and a bedroom panel glowing white at 2am is the exact thing
+ * the per-time requirement exists to prevent.
+ *
+ * The media query below is the pre-JS default only (`:not([data-theme])`), so
+ * the first paint is not white on a dark panel. Once the controller runs, the
+ * attribute wins and the media query stops applying — no fighting specificity.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    /* The v2 artifact's dark palette: neutral near-black charcoal, not the
+       slate-blue ramp it replaces — the artifact's dark ground is ~5%
+       saturated where slate was ~30%. */
+    --hd-bg: #0b0e13;
+    --hd-bg-accent: #0e1218;
+    --hd-surface: #131920;
+    --hd-surface-2: #1a212a;
+    --hd-surface-raised: #171e26;
+    --hd-text: #eaeef4;
+    --hd-text-dim: #8e9aa8;
+    /* The household's dark accent where one is set — see applyHousePalette.
+       Edited in place rather than prepended to the block: a later declaration
+       in the same block wins, so prepending achieved exactly nothing and the
+       bedroom panel kept the default while the two light panels changed. */
+    --hd-accent: var(--hd-accent-dark, #eda63f);
+    --hd-accent-soft: color-mix(in srgb, var(--hd-accent) 18%, transparent);
+    --hd-ok: #58c295;
+    --hd-alert: #e58272;
+    --hd-alert-ink: #16110a;
+    --hd-border: rgba(234, 238, 244, 0.11);
+    --hue-light: #f5a524;
+    --hue-cover: #8f7ff5;
+    --hue-presence: #22c8a0;
+    --hue-camera: #e0574b;
+    --hue-climate: #ff7a45;
+    --hue-media: #5b8def;
+  }
+}
+
+:root[data-theme='dark'] {
+    --hd-bg: #0b0e13;
+    --hd-bg-accent: #0e1218;
+    --hd-surface: #131920;
+    --hd-surface-2: #1a212a;
+    --hd-surface-raised: #171e26;
+    --hd-text: #eaeef4;
+    --hd-text-dim: #8e9aa8;
+    --hd-accent: var(--hd-accent-dark, #eda63f);
+    --hd-accent-soft: color-mix(in srgb, var(--hd-accent) 18%, transparent);
+    --hd-ok: #58c295;
+    --hd-alert: #e58272;
+    --hd-alert-ink: #16110a;
+    --hd-border: rgba(234, 238, 244, 0.11);
+    --hue-light: #f5a524;
+    --hue-cover: #8f7ff5;
+    --hue-presence: #22c8a0;
+    --hue-camera: #e0574b;
+    --hue-climate: #ff7a45;
+    --hue-media: #5b8def;
+}
+
+/*
+ * High contrast: not a palette preference but an accessibility mode. AA on a
+ * glossy panel in direct daylight is a different problem from AA on a desk
+ * monitor, so this trades the whole visual design away for legibility.
+ */
+:root[data-theme='high-contrast'] {
+  --hd-bg: #000000;
+  --hd-surface: #000000;
+  --hd-surface-2: #1a1a1a;
+  --hd-text: #ffffff;
+  --hd-text-dim: #e6e6e6;
+  --hd-accent: #7fb0ff;
+  --hd-accent-soft: rgba(127, 176, 255, 0.25);
+  --hd-ok: #7ee2b8;
+  --hd-alert: #ff9b9d;
+  --hd-alert-ink: #000000;
+  /* Borders carry the structure that colour no longer does. */
+  --hd-border: rgba(255, 255, 255, 0.65);
+}
+

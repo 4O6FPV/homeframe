@@ -1,0 +1,755 @@
+/** Admin API: panels, screensaver profiles, Fully Kiosk devices and provisioning. */
+
+import type {
+  FindResult, InstallChoices, InstallJob, ProbeResult, ProvisionCredentials, SignInResult,
+} from '../types';
+import { ifRevision, request, requestForm } from './http';
+import type { BoardSource } from './household';
+import { withBase } from '../lib/base';
+
+export const panelsApi = {
+  // --- panels -----------------------------------------------------------
+  listPanels: () => request<{ panels: PanelInfo[] }>('GET', '/api/panels'),
+  /** What happened to this panel, newest first. */
+  panelEvents: (id: string, limit = 100) =>
+    request<{ events: PanelEvent[] }>('GET', `/api/panels/${encodeURIComponent(id)}/events?limit=${limit}`),
+  /** Ask for a fresh screenshot; `ready` when it is already there (a tablet). */
+  requestScreenshot: (id: string) =>
+    request<{ ready: boolean }>('POST', `/api/panels/${encodeURIComponent(id)}/screenshot`),
+  /** The latest screenshot as an object URL and when it was taken, or null. */
+  fetchScreenshot: async (id: string): Promise<{ url: string; takenAt: string } | null> => {
+    const response = await fetch(withBase(`/api/panels/${encodeURIComponent(id)}/screenshot`), {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    return {
+      url: URL.createObjectURL(await response.blob()),
+      takenAt: response.headers.get('X-Taken-At') ?? '',
+    };
+  },
+  remoteTap: (id: string, x: number, y: number) =>
+    request<{ ok: boolean }>('POST', `/api/panels/${encodeURIComponent(id)}/remote/tap`, { x, y }),
+  /** Power-cycle a Pi panel's screen from its USB port (a hung monitor). */
+  restartScreen: (id: string) =>
+    request<{ delivered: number }>('POST', `/api/panels/${encodeURIComponent(id)}/restart-screen`),
+  leaveSafeMode: (id: string) =>
+    request<{ delivered: number; agent_connected: boolean }>(
+      'POST', `/api/panels/${encodeURIComponent(id)}/leave-safe-mode`,
+    ),
+  /** The token comes back exactly once, at creation. */
+  createPanel: (body: { id: string; name: string; room_id?: string; dashboard_id?: string }) =>
+    request<{ panel: PanelInfo; token: string; kiosk_url: string; note: string }>(
+      'POST', '/api/panels', body,
+    ),
+  // --- screensaver profiles (backend models/screensaver.py) ---
+  listScreensavers: () => request<{ screensavers: Screensaver[] }>('GET', '/api/screensavers').then((r) => r.screensavers),
+  createScreensaver: (body: ScreensaverBody) => request<Screensaver>('POST', '/api/screensavers', body),
+  updateScreensaver: (id: string, body: ScreensaverBody) => request<Screensaver>('PUT', `/api/screensavers/${encodeURIComponent(id)}`, body),
+  deleteScreensaver: (id: string) => request<{ ok: boolean }>('DELETE', `/api/screensavers/${encodeURIComponent(id)}`),
+
+  /** `revision`: the one the page loaded; a save from an older copy is refused. */
+  updatePanel: (id: string, patch: Partial<PanelInfo>, revision?: number) =>
+    request<PanelInfo>('PATCH', `/api/panels/${id}`, patch, ifRevision(revision)),
+  rotatePanelToken: (id: string) =>
+    request<{ panel?: PanelInfo; token: string; kiosk_url: string; note?: string }>(
+      'POST', `/api/panels/${id}/token`,
+    ),
+  /**
+   * Revokes the token without issuing another: the wall loses its credential
+   * and stays that way until somebody rotates. The record comes back with
+   * `has_token: false` — the backend's `revoke_panel_token` returns
+   * `panel.public()`.
+   */
+  revokePanelToken: (id: string) =>
+    request<PanelInfo>('DELETE', `/api/panels/${id}/token`),
+  deletePanel: (id: string) => request<{ ok: boolean; undo?: string | null }>('DELETE', `/api/panels/${id}`),
+  /** The screen shows its name and room for five seconds; 0 delivered = not connected. */
+  identifyPanel: (id: string) => request<{ delivered: number }>('POST', `/api/panels/${encodeURIComponent(id)}/identify`),
+  /** What the screen reports right now: connected, and the boards its pages show. */
+  panelLive: (id: string) => request<{ connected: boolean; showing: string[] }>('GET', `/api/panels/${encodeURIComponent(id)}/live`),
+};
+
+export const fullyApi = {
+  // --- Fully Kiosk devices (#114) ----------------------------------------
+  //
+  // An Android tablet running Fully Kiosk joins the same panel list. The
+  // password goes out on these two calls and is never readable back — the
+  // server keeps it in its encrypted store, this component drops it on close.
+  testFully: (body: { host: string; password: string }) =>
+    request<FullyTestResult>('POST', '/api/panels/fully/test', body),
+  createFullyPanel: (body: {
+    id: string;
+    name: string;
+    host: string;
+    password: string;
+    dashboard_id?: string;
+  }) =>
+    request<{
+      panel: PanelInfo;
+      token: string;
+      kiosk_url: string;
+      /** Whether the tablet itself was reached and pointed at its URL. */
+      device_configured: boolean;
+      device_error: string | null;
+      note: string;
+    }>('POST', '/api/panels/fully', body),
+};
+
+/** Where a tablet's ADB answers; omitted, the address that answered at setup. */
+export interface AdbTarget {
+  ip?: string | null;
+  port?: number | null;
+}
+
+/** Where a tablet stands over ADB, in the same four states as a TV (tvhub.ts `AdbCheck`). */
+export interface TabletCheck {
+  state: 'unreachable' | 'unauthorized' | 'offline' | 'ready';
+  target: string;
+  model?: string;
+  android?: string;
+  keeps_authorization?: boolean;
+  detail?: string;
+}
+
+export interface DeviceOwnerCheck {
+  accounts: number;
+  /** Which kinds of account (com.google, …) — never whose. */
+  account_types: string[];
+  users: number;
+  already: boolean;
+  eligible: boolean;
+  reason: string | null;
+}
+
+const panelPath = (id: string) => `/api/panels/${encodeURIComponent(id)}/android`;
+
+export const tabletApi = {
+  // --- the Homeframe tablet app (backend panels/android.py) ----------------
+  //
+  // The panel's token goes to the tablet over ADB on `provisionTablet` and
+  // never comes back on any of these.
+  getPanel: (id: string) => request<PanelInfo>('GET', `/api/panels/${encodeURIComponent(id)}`),
+  tabletApks: () => request<{ apks: string[]; newest: string | null }>('GET', '/api/panels/android/apk'),
+  uploadTabletApk: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return requestForm<{ ok: boolean; apk: string }>('POST', '/api/panels/android/apk', form);
+  },
+  tabletUpdateWhenIdle: (panels?: string[]) =>
+    request<{ queued: string[] }>('POST', '/api/panels/android/update-when-idle', { panels: panels ?? null }),
+  tabletCheck: (id: string, target: AdbTarget) => request<TabletCheck>('POST', `${panelPath(id)}/check`, target),
+  /** Wireless debugging's pairing code; with the connect `port`, a check follows. */
+  tabletPair: (id: string, body: { ip: string; pair_port: number; code: string; port?: number | null }) =>
+    request<{ paired: boolean; check?: TabletCheck }>('POST', `${panelPath(id)}/pair`, body),
+  tabletInstall: (id: string, target: AdbTarget = {}) =>
+    request<{ ok: boolean; apk: string }>('POST', `${panelPath(id)}/install`, target),
+  /** Hands the app this server, its token and the discovery secret. None of them come back. */
+  provisionTablet: (id: string, target: AdbTarget & { server_url?: string | null } = {}) =>
+    request<{ ok: boolean; server_url: string }>('POST', `${panelPath(id)}/provision`, target),
+  tabletHome: (id: string, target: AdbTarget = {}) =>
+    request<{ ok: boolean }>('POST', `${panelPath(id)}/home`, target),
+  tabletPermissions: (id: string, target: AdbTarget = {}) =>
+    request<{ granted: Record<string, boolean>; keeps_authorization: boolean }>(
+      'POST', `${panelPath(id)}/permissions`, target,
+    ),
+  tabletOwnerCheck: (id: string, target: AdbTarget = {}) =>
+    request<DeviceOwnerCheck>('POST', `${panelPath(id)}/device-owner/check`, target),
+  tabletDeviceOwner: (id: string, target: AdbTarget = {}) =>
+    request<{ ok: boolean; already: boolean }>('POST', `${panelPath(id)}/device-owner`, target),
+  /** The PIN behind the app's hidden exit; null clears it. Never read back. */
+  tabletExitPin: (id: string, pin: string | null) =>
+    request<{ has_exit_pin: boolean }>('PUT', `${panelPath(id)}/exit-pin`, { pin }),
+  /**
+   * The tablet's front camera as a security camera (RTSP to go2rtc, for Frigate).
+   * Omitted fields keep what is set; `url: null` clears it. The answer has the URL masked.
+   */
+  tabletCamera: (id: string, body: CameraStreamUpdate) =>
+    request<CameraStream>('PUT', `${panelPath(id)}/camera`, body),
+  /** Face wake, auto brightness and the burn-in shift, run on the tablet. Omitted fields keep what is set. */
+  tabletDisplay: (id: string, body: Partial<TabletDisplay>) =>
+    request<TabletDisplay>('PUT', `${panelPath(id)}/display`, body),
+  /**
+   * The tablet as a Home Assistant voice satellite. Omitted fields keep what is set;
+   * `second_wake_word: null` is none, `name: ""` is back to `homeframe-<id>`.
+   */
+  tabletVoice: (id: string, body: TabletVoiceUpdate) =>
+    request<TabletVoice & { device_name?: string }>('PUT', `${panelPath(id)}/voice`, body),
+  /**
+   * Each kind of sound's level: what is saved, else what the tablet reports (`levels`),
+   * and its media stream as last reported (`percent`).
+   */
+  tabletVolume: (id: string) =>
+    request<{ percent: number | null; levels: TabletVolume }>('GET', `${panelPath(id)}/volume`),
+  /** Some of the levels; the rest keep what is set. Sent to the tablet at once. */
+  setTabletVolume: (id: string, body: Partial<TabletVolume>) =>
+    request<{ percent: number | null; levels: TabletVolume }>('PUT', `${panelPath(id)}/volume`, body),
+  /** Back to Fully Kiosk: kind `fully` and a new token that re-points Fully. */
+  tabletSwitchBack: (id: string) =>
+    request<{ ok: boolean; note: string }>('POST', `${panelPath(id)}/switch-back`),
+};
+
+export const provisioningApi = {
+  // --- provisioning -----------------------------------------------------
+  //
+  // Credentials go out on these calls and are never stored: the server uses
+  // them for the length of one request and drops them. Nothing here keeps a
+  // password in component state longer than the form is open.
+  probeHost: (body: ProvisionCredentials) =>
+    request<ProbeResult>('POST', '/api/provision/probe', body),
+  /** Returns immediately — the install runs on the server. Poll `installStatus`. */
+  installAgent: (body: ProvisionCredentials & InstallChoices & { panel_id: string }) =>
+    request<InstallJob>('POST', '/api/provision/install', body),
+  /** The guide: is a Pi by this name (`<name>.local`) or address on the network, taking SSH? */
+  findHost: (host: string) => request<FindResult>('POST', '/api/provision/find', { host }),
+  /** The guide: sign in once and leave this server's key; the password is not kept. */
+  signIn: (body: { host: string; user: string; password?: string; private_key?: string }) =>
+    request<SignInResult>('POST', '/api/provision/sign-in', body),
+  /** The public half of this server's key, for adding it by hand. */
+  serverKey: () => request<{ public_key: string }>('GET', '/api/provision/server-key'),
+  /** 'Trust the new key' for a reinstalled machine (provision/hostkeys.py). */
+  forgetHostKey: (host: string, port = 22) =>
+    request<{ forgotten: boolean }>('POST', '/api/provision/forget-host-key', { host, port }),
+  installStatus: (panelId: string) =>
+    request<InstallJob>('GET', `/api/provision/install/${panelId}`),
+  /** Screens, TVs and displays announcing themselves on the network (provision/scan.py). */
+  /** Kept by the server for a minute; `fresh` ("Scan again") looks now. */
+  foundScreens: (fresh = false) => request<FoundScreens>('GET', `/api/provision/found${fresh ? '?fresh=1' : ''}`),
+  /** Stop offering a device that will never be a screen; kept server-side (storage/found_hidden.py). */
+  hideFound: (key: string) => request<{ hidden: string[] }>('POST', '/api/provision/found/hide', { key }),
+  unhideFound: (key: string) => request<{ hidden: string[] }>('POST', '/api/provision/found/unhide', { key }),
+};
+
+export const pairingApi = {
+  // --- pairing a screen by the code it shows (api/pairing.py) ----------------
+  //
+  // The device's key never comes back here: the server hands it to the
+  // device over the device's own waiting request.
+  /** What is showing this code. A wrong code counts against a small allowance. */
+  pairLookup: (code: string) => request<PairWaiting>('POST', '/api/pair/lookup', { code }),
+  pairClaim: (body: PairClaim) => request<PairClaimed>('POST', '/api/pair/claim', body),
+};
+
+/** A device waiting with a code, as the admin sees it. */
+export interface PairWaiting {
+  kind: 'browser' | 'agent' | 'tablet' | 'tv';
+  kind_label: string;
+  /** The device's own words for itself ("Chromium on Linux"). Untrusted text. */
+  label: string;
+  address: string;
+  expires_in: number;
+  /**
+   * The screen shows a setup key ("ABCD-EFGH") under its code, and the claim
+   * must carry it: a Homeframe image screen that found this server on the
+   * network only trusts the server that knew its setup key.
+   */
+  setup_key?: boolean;
+  /** A screen from an image: the address it reached this server at. */
+  screen_url?: string;
+  /** Its request came from another address than the screen's own (a relay?). */
+  relayed?: boolean;
+}
+
+export interface PairClaim {
+  code: string;
+  /** An existing screen (or TV) to replace; otherwise a new one from the fields below. */
+  existing?: string;
+  id?: string;
+  name?: string;
+  room_id?: string;
+  dashboard_id?: string;
+  /** The setup key the screen shows, when the lookup said `setup_key: true`. */
+  setup_key?: string;
+  /** The admin confirmed the address after a `relayed` warning. */
+  confirm_address?: boolean;
+}
+
+export interface PairClaimed {
+  ok: boolean;
+  kind: PairWaiting['kind'];
+  id: string;
+  name: string;
+  new: boolean;
+}
+
+/** One device found on the network, grouped by address. */
+export interface FoundScreen {
+  address: string;
+  name: string;
+  kind: 'tv' | 'tablet' | 'computer' | 'eink' | 'screen' | 'unknown';
+  /** The guide that sets it up; null when there is none yet (e-ink). */
+  flow: 'tv' | 'tablet' | 'pi' | 'code' | null;
+  model: string;
+  services: string[];
+  /** "ip:port" where Wireless debugging answers, when it is on. */
+  adb: string;
+  pairing_open: boolean;
+  /** Already one of this server's screens or TVs. */
+  known: { type: 'screen' | 'tv'; id: string; name: string } | null;
+  /** How it was found: it announced itself (mdns), it answered a knock on a screen's port (probe), or both. */
+  found_by: ('mdns' | 'probe')[];
+  /** What hiding it is remembered by: its Cast id or MAC when it announced one, else kind and address. */
+  key: string;
+}
+
+export interface FoundScreens {
+  devices: FoundScreen[];
+  /** Found, not yet set up, and hidden by the admin. */
+  hidden: FoundScreen[];
+  network_mode: 'host' | 'bridge' | 'unknown';
+  /** The networks the server knocked on directly, e.g. "192.0.2.0/24". */
+  subnets: string[];
+  note: string;
+}
+
+export interface ScreenPolicy {
+  idle_seconds: number;
+  idle_mode: 'ambient' | 'clock' | 'black' | 'off' | 'dim' | 'photos' | string;
+  /** Palette of the resting screen: dark always (default), follow the theme, or light. */
+  idle_appearance?: 'dark' | 'auto' | 'light';
+  night_start: string | null;
+  night_end: string | null;
+  night_mode: string;
+  night_brightness: number;
+  night_idle_seconds: number;
+  wake_on: string[];
+  wake_on_during_night?: boolean;
+  /** Hold the board up while any `wake_on` sensor reads on — a still person counts. */
+  stay_awake_while_present?: boolean;
+  /** HA entity whose states decide night (input_select.sleep_state); the window is the fallback. */
+  night_follows?: string | null;
+  /** The followed entity's states that mean night. */
+  night_states?: string[];
+  /** States that, set after the window opened, mean somebody got up. */
+  wake_states?: string[];
+}
+
+export interface FullyTestResult {
+  ok: boolean;
+  error?: string;
+  device_name?: string | null;
+  app_version?: string | null;
+  battery_level?: number | null;
+  screen_on?: boolean | null;
+}
+
+/**
+ * What a Fully tablet reports about itself.
+ *
+ * Every field is three-valued: absent or `null` means the device did not say.
+ * Unknown is a real answer here and must render as unknown — the whole reason
+ * this type exists is that a tablet judged in the Pi's vocabulary showed null
+ * everywhere and was called dead for it.
+ */
+export interface FullyHealth {
+  reported_at?: string | null;
+  device_name?: string | null;
+  app_version?: string | null;
+  battery_level?: number | null;
+  plugged_in?: boolean | null;
+  screen_on?: boolean | null;
+  /** Fully's own app in front. False means something else is on the glass. */
+  foreground?: boolean | null;
+  /** Whether the page on the glass is our panel. */
+  page_ok?: boolean | null;
+  /** Why the last poll failed, in the words the operator needs. */
+  unreachable?: string | null;
+}
+
+/**
+ * What the Homeframe tablet app says about its tablet. Three-valued like
+ * `FullyHealth`: absent or null is "the app did not say".
+ */
+export interface AndroidHealth {
+  reported_at?: string | null;
+  platform?: 'android';
+  battery?: number | null;
+  plugged?: boolean | null;
+  battery_temp_c?: number | null;
+  /** Android's words: good, overheat, dead, over_voltage, cold, failure, unknown. */
+  battery_health?: string | null;
+  lockdown?: 'device_owner' | 'home_app' | 'none' | null;
+  app_foreground?: boolean | null;
+  /** The security-camera stream: pushing now, and why not when it should be. */
+  camera_streaming?: boolean | null;
+  camera_error?: string | null;
+  /** Motion off the camera's frames (null while none are read), and whose frames. */
+  motion?: boolean | null;
+  motion_source?: 'stream' | 'face_wake' | 'motion_sensor' | null;
+  /** Charging or full; plugged in and not charging is a charge limit holding. */
+  charging?: boolean | null;
+  /** Face wake: off, idle, watching, watching_stream, or why it cannot look. */
+  face_wake?: string | null;
+  /** The room's light, in lux, and what auto brightness shows under the server's level. */
+  light_lux?: number | null;
+  glass_brightness?: number | null;
+  /** The tablet's own charge limit, as the server last found it over ADB. */
+  charge_limit?: 'on' | 'off' | 'unsupported' | 'error' | null;
+  /** `ro.product.manufacturer`, lowercased: whose charge limit applies. */
+  manufacturer?: string | null;
+  charge_limit_checked_at?: string | null;
+}
+
+/**
+ * How a tablet's battery is kept off 100%: its own charge limit (`builtin`),
+ * a smart plug on its charger, or nothing.
+ */
+export type BatteryCareMode = 'builtin' | 'smart_plug' | 'off';
+
+/** A tablet's display care, run on the tablet (backend models/panel.py `TabletDisplay`). */
+export interface TabletDisplay {
+  face_wake: boolean;
+  auto_brightness: boolean;
+  burn_in_shift: boolean;
+  burn_in_minutes: number;
+  burn_in_px: number;
+  /** Which way up: `auto` turns with the tablet; the rest hold it (a stand, a case). */
+  orientation?: TabletOrientation;
+}
+
+export type TabletOrientation = 'auto' | 'landscape' | 'landscape_reverse' | 'portrait' | 'portrait_reverse';
+
+/**
+ * A tablet as a Home Assistant voice satellite, run on the tablet (backend
+ * models/panel.py `TabletVoice`): it listens for the wake word itself and
+ * streams speech to Assist over the ESPHome protocol.
+ */
+export interface TabletVoice {
+  enabled: boolean;
+  /** A wake word's id, as the app's bundled model is named (`okay_nabu`). */
+  wake_word: string;
+  /** Another wake word it also answers to; null is none. */
+  second_wake_word: string | null;
+  /** The ESPHome device name it advertises; null is `homeframe-<panel id>`. */
+  name: string | null;
+}
+
+/** A change to a tablet's voice satellite; `name: ""` goes back to the default. */
+export type TabletVoiceUpdate = Partial<TabletVoice>;
+
+/**
+ * How loud each kind of sound is on a tablet, 0..100 (backend models/panel.py
+ * `TabletVolume`); null is not set yet.
+ */
+export interface TabletVolume {
+  /** Assist's spoken replies. */
+  replies: number | null;
+  /** Home Assistant announcements and intercom messages. */
+  announcements: number | null;
+  /** A live intercom call. */
+  calls: number | null;
+  /** An alarm here that has no volume of its own. */
+  alarms: number | null;
+}
+
+/**
+ * A tablet's security-camera stream. `url` is only ever masked here
+ * (`rtsp://***@host:8554/name`): the full URL is a secret only the tablet gets.
+ */
+export interface CameraStream {
+  /** On in some mode; `mode` decides. */
+  enabled: boolean;
+  mode?: CameraMode;
+  /** Open the camera for motion alone when nothing else has it. */
+  motion_sensor?: boolean;
+  only_when_plugged: boolean;
+  resolution: string;
+  fps: number;
+  bitrate_kbps: number;
+  url?: string | null;
+  has_url?: boolean;
+  /** Whether the house is empty as the server sees it now (what `away` streams on), and why. */
+  presence?: { house_empty: boolean | null; reason: string } | null;
+}
+
+/** When the camera streams: never, always, or only while every household person is known to be out. */
+export type CameraMode = 'off' | 'always' | 'away';
+
+export interface CameraStreamUpdate {
+  enabled?: boolean;
+  mode?: CameraMode;
+  motion_sensor?: boolean;
+  /** The RTSP publish URL; null clears it, absent keeps it. */
+  url?: string | null;
+  only_when_plugged?: boolean;
+  resolution?: string;
+  fps?: number;
+  bitrate_kbps?: number;
+}
+
+/** A screensaver profile: what every resting screen using it shows. */
+export interface ScreensaverBody {
+  name: string;
+  enabled: boolean;
+  albums: string[];
+  memories: boolean;
+  start_after_minutes: number;
+  interval_seconds: number;
+  effect: 'crossfade' | 'crossfade_pan' | 'slide';
+  style: 'window' | 'frame';
+  show_clock: boolean;
+  show_weather: boolean;
+  show_next_event: boolean;
+}
+
+export interface Screensaver extends ScreensaverBody {
+  id: string;
+  used_by: { kind: 'wall' | 'tv'; id: string; name: string }[];
+}
+
+// --- Who's looking (backend rules/looking.py) ---
+/** A screen's face camera: who Frigate recognises there is greeted and is its viewer. */
+export interface LookingPolicy {
+  enabled: boolean;
+  face_camera: string | null;
+  min_score: number;
+  cooldown_minutes: number;
+}
+// --- end Who's looking ---
+
+export interface PanelInfo {
+  /** Moved on by each save; sent back so a save from an older copy is refused (api/http.ts `ifRevision`). */
+  revision?: number;
+  /** Its screensaver profile; null/undefined is the default. */
+  screensaver_id?: string | null;
+  /** The room it is in (one of the house's rooms, from Home Assistant's areas). */
+  room_id?: string | null;
+  /** The panel's screen policy — editable, applied by the agent within a minute. */
+  screen?: ScreenPolicy;
+  id: string;
+  name: string;
+  /**
+   * What drives the glass: `agent` is a Pi with our native agent, `fully` is an
+   * Android tablet the server drives over Fully Kiosk's REST API. `undefined`
+   * from a server too old to say — treat as `agent`.
+   */
+  kind?: 'agent' | 'fully';
+  /** Where Fully's admin API answers, for `kind === 'fully'` only. */
+  fully_host?: string | null;
+  /** Pi panels: the USB port the screen is powered from, for Restart screen ("1-1.2"). */
+  screen_usb_port?: string | null;
+  /** Pi panels: restart that screen each time it wakes from rest (needs the port). */
+  screen_restart_on_wake?: boolean;
+  /** Tablets: intercom calls connect after the chime, without Answer. */
+  intercom_auto_answer?: boolean;
+  /** Larger text: how big this screen draws its words (a person's own step wins on their phone). */
+  text_size?: TextSize;
+  /**
+   * What runs an agent panel: `pi`, or `android` for the Homeframe tablet app.
+   * `null` for a Fully tablet; `undefined` from a server too old to say (a Pi).
+   */
+  platform?: 'pi' | 'android' | null;
+  /** The tablet app's own report; null on a Pi and on a Fully tablet. */
+  android?: AndroidHealth | null;
+  /** Whether the tablet app's hidden exit has a PIN (the PIN itself is never sent here). */
+  has_exit_pin?: boolean;
+  /** Where the tablet's ADB answered at setup ("host:port"). */
+  adb_address?: string | null;
+  /** Battery care; absent from a server too old to offer the choice. */
+  battery_care?: BatteryCareMode;
+  /** Where the tablet's own limit stops charging, when it is on. */
+  charge_limit_percent?: number | null;
+  /** Smart plug mode: the charger's smart plug (an HA switch) and the charge band. */
+  charger_switch?: string | null;
+  charge_low?: number;
+  charge_high?: number;
+  // --- Who's looking ---
+  looking?: LookingPolicy;
+  // --- end Who's looking ---
+  /** The tablet's security-camera stream, its URL masked. */
+  camera_stream?: CameraStream;
+  /** Face wake, auto brightness and the burn-in shift; absent from an older server. */
+  tablet_display?: TabletDisplay;
+  /** The voice satellite: on, wake words, ESPHome name; absent from an older server. */
+  tablet_voice?: TabletVoice;
+  /** Each kind of sound's saved level; absent from an older server. */
+  tablet_volume?: TabletVolume;
+  /** The screen's own board; null shows its room's board. */
+  dashboard_id: string | null;
+  /** What the one rule gives it and why (list only). `source` "none": no board at all. */
+  board?: { board_id: string | null; source: BoardSource; reason: string };
+  has_token: boolean;
+  /** When the current token was issued; null when there is none. */
+  token_created_at?: string | null;
+  online?: boolean;
+  last_seen?: string | null;
+  /**
+   * The two subjects, separately (`Panel.public()` has sent both since the
+   * liveness split). `last_seen` is the merged, legacy stamp; these let the
+   * admin say "the browser is here but the agent has been silent since
+   * Tuesday" — the sentence the merged timestamp made unsayable. For a Fully
+   * tablet `agent_last_seen` is the bridge's poll, which is that tablet's
+   * agent. `undefined` from a server too old to split them.
+   */
+  agent_last_seen?: string | null;
+  browser_last_seen?: string | null;
+  /**
+   * Whether a *browser* is attached, as against only the agent.
+   *
+   * The server has been sending this since `DirectiveBus.has_browser` was added and
+   * nothing here read it — so the one fact that distinguishes "the Pi is fine and
+   * the screen is blank" from "the Pi is fine" was computed, served and discarded.
+   * `undefined` means a server too old to say, which is not the same as `false`.
+   *
+   * And `null` is a third answer, which the admin learned the hard way: it is
+   * computed from `has_browser`, and a Fully tablet's bridge subscribes as an
+   * *agent*, so a tablet can never register a browser however healthy it is.
+   * `false` there flagged a perfectly good tablet — and every tablet asleep on
+   * schedule, nightly — as "No screen". `null` means the question does not
+   * apply to this device class, and must never be read as a fault.
+   */
+  screen_connected?: boolean | null;
+  /**
+   * What a Fully tablet says about itself, served only for `kind === 'fully'`.
+   *
+   * A tablet has none of the Pi's rungs — no agent, no CDP, no fps, no memory
+   * report — so judging it in that vocabulary showed null everywhere and read
+   * as broken rather than as a different kind of device. These are the rungs it
+   * actually has. No URL appears: `startUrl` and `currentPage` both carry the
+   * panel's device token, so "is our panel on the glass?" is a boolean.
+   */
+  fully_health?: FullyHealth | null;
+  fps?: number | null;
+  memory_mb?: number | null;
+  screen_state?: string | null;
+  health?: {
+    memory_mb?: number | null;
+    fps?: number | null;
+    reported_at?: string | null;
+    agent_version?: string | null;
+    /** `null` from an agent too old to say — not the same as "broken". */
+    cdp_ok?: boolean | null;
+    /**
+     * Whether software can actually power the display, from the agent's own
+     * verified attempts. `false` means "off" is black pixels over a lit
+     * backlight. `null`: not probed.
+     */
+    power_ok?: boolean | null;
+    /**
+     * The glass check the Aug-15 postmortem asked for: the agent's paint-probe
+     * verdict on whether the page's renderer answers. `false` is a frozen page
+     * behind healthy plumbing; `null` means it could not be probed — never
+     * "broken".
+     */
+    page_painting?: boolean | null;
+    /**
+     * The resting face the runtime says it is showing, in the runtime's own
+     * vocabulary (`ambient`, `clock`, `photos`, `black`, …) — `awake` when no
+     * resting face is up, `null` when the page has not said.
+     */
+    screensaver_shown?: string | null;
+    /** The agent's recovery ladder ran out: GPU path off, reboots spaced 2 h,
+     *  until an admin clears it. */
+    safe_mode?: boolean | null;
+    /** MB free on the screen's root disk; `null` from an agent too old to say. */
+    disk_free_mb?: number | null;
+  };
+  /**
+   * The screen's browser clock minus the server's, in seconds (positive: the
+   * screen is ahead). `null` until its page has measured it.
+   */
+  browser_clock_skew_s?: number | null;
+  /** The page's own heartbeat account of itself (panel_ws.browser_report). */
+  browser_report?: BrowserReport | null;
+}
+
+export interface BrowserReport {
+  screensaver: string | null;
+  face: string | null;
+  dashboard_id: string | null;
+  page_id: string | null;
+  active: boolean | null;
+  idle_ms: number | null;
+  viewport: { w: number | null; h: number | null; dpr: number | null };
+  dashboard_version?: number | null;
+  render_errors?: number | null;
+  reported_at: string;
+}
+
+export interface PanelEvent {
+  at: string;
+  kind: string;
+  [detail: string]: unknown;
+}
+
+// --- Raspberry Pi screens: set up by code and updated from the admin (§16.3) ---
+
+/** A Pi showing a pairing code now. Never the code itself: that is read off the screen. */
+export interface ScreenWaiting extends PairWaiting {
+  waiting_s: number;
+  /** Whether its kiosk is showing the code yet; null when it has not said. */
+  shown: boolean | null;
+}
+
+/** The line to paste on a Pi, and the first-boot lines for a card fresh from Raspberry Pi Imager. */
+export interface OneLine {
+  command: string;
+  first_boot: string;
+  bootstrap_sha256: string;
+  bundle_sha256: string;
+  version: string;
+}
+
+export interface PiSupport {
+  tier: 'high' | 'standard' | 'low' | null;
+  supported: boolean;
+  /** The plain answer: "Raspberry Pi 3B: works in the light tier (…)". */
+  sentence: string;
+}
+
+export interface ScreenSoftwareRow {
+  id: string;
+  name: string;
+  version: string | null;
+  /** On the version this server ships. */
+  current: boolean;
+  /** It can update from the admin (installed from 0.4 on, with the server's key). */
+  ota: boolean;
+  state: 'updating' | 'queued' | 'done' | 'failed' | null;
+  /** 'test' while (or after) it was sent a test build from its Device tab. */
+  channel?: 'stable' | 'test';
+  message: string | null;
+  os_updates: number | null;
+  seen_at: string | null;
+  support: PiSupport | null;
+}
+
+export interface OsUpdatePolicy {
+  enabled: boolean;
+  /** HH:MM, the house's time. */
+  at: string;
+}
+
+export interface ScreenSoftware {
+  shipped: string | null;
+  screens: ScreenSoftwareRow[];
+  os: OsUpdatePolicy;
+  /** While set (ISO), a screen's Device tab offers "Send a test build". */
+  test_builds_until?: string | null;
+}
+
+export interface TestBuildSent {
+  state: string;
+  version: string;
+  /** 'broken' and 'tampered' are staged by tools/agent-test-build.py. */
+  kind: 'normal' | 'broken' | 'tampered';
+}
+
+export const screenSoftwareApi = {
+  piOneLine: () => request<OneLine>('GET', '/api/provision/one-line'),
+  pairWaitingList: () => request<{ waiting: ScreenWaiting[] }>('GET', '/api/pair/waiting'),
+  screenSoftware: () => request<ScreenSoftware>('GET', '/api/screen-software'),
+  updateScreen: (id: string) =>
+    request<{ state: string; version: string }>('POST', `/api/screen-software/${encodeURIComponent(id)}/update`),
+  /** Staged: one screen first, the rest once it has kept the new version. */
+  updateAllScreens: () => request<{ asked: string[]; version: string }>('POST', '/api/screen-software/update-all'),
+  setOsUpdates: (policy: OsUpdatePolicy) => request<OsUpdatePolicy>('PUT', '/api/screen-software/os', policy),
+  /** On for about an hour; off at once. */
+  setTestBuilds: (enabled: boolean) =>
+    request<{ test_builds_until: string | null }>('PUT', '/api/screen-software/test-builds', { enabled }),
+  sendTestBuild: (id: string) =>
+    request<TestBuildSent>('POST', `/api/screen-software/${encodeURIComponent(id)}/test-build`),
+};
+
+/** Larger text's steps (backend models/text_size.py). */
+export type TextSize = 'standard' | 'large' | 'larger';

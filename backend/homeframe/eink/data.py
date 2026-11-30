@@ -1,0 +1,481 @@
+"""A `Face` from the house: the same sources the wall screens read.
+
+  board     the display's window board (its own pick, else its room's): the
+            weather entity, the calendars, the room's tiles, the doors and
+            locks, the people and the night entity — so a display in the
+            kitchen says what the kitchen's wall says, chosen in one place;
+            with no board, the house context the window builder starts from
+            (core/window_plan.house_context)
+  states    one `get_states` from Home Assistant per picture
+  calendar  `calendar.get_events`, the next week, the house's hidden-event
+            filter applied (core/calendar_filter.py)
+  forecast  `weather.get_forecasts` for today's high and low
+  alerts    the alerts the walls show now (alerts/watcher.py), for this room
+  note      the family note for this room (tv/notes.py)
+  notes     the display's own notes, one a day (`EinkDisplay.notes`)
+  trip      the house's next trip, the line every screen says (trips/service.py)
+
+The alerts also go back with the face, as `Watched` (eink/refresh.py): what is
+live for this room, and which rule alerts are counting down to being live, so
+the display's next wake can come sooner for one that matters.
+
+Every source can fail on its own and the face is drawn anyway: a display
+that wakes to an error has nothing else to show until it wakes again, so a
+missing calendar is a missing section, and an unreachable Home Assistant is
+a line on the face, never a blank screen.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from homeframe.core.calendar_filter import shown
+from homeframe.core.logging import get_logger
+from homeframe.eink.face import Event, Face, Person, State, Weather, clock, note_of_the_day
+from homeframe.eink.models import EinkDisplay
+from homeframe.eink.refresh import SEVERITY_RANK, Presence, Watched
+
+log = get_logger(__name__)
+
+HA_TIMEOUT = 10.0
+MAX_EVENTS = 8
+MAX_STATES = 8
+
+CONDITIONS = {
+    "clear-night": "Clear",
+    "cloudy": "Cloudy",
+    "exceptional": "Unusual weather",
+    "fog": "Fog",
+    "hail": "Hail",
+    "lightning": "Thunder",
+    "lightning-rainy": "Thunderstorms",
+    "partlycloudy": "Partly cloudy",
+    "pouring": "Heavy rain",
+    "rainy": "Rain",
+    "snowy": "Snow",
+    "snowy-rainy": "Sleet",
+    "sunny": "Sunny",
+    "windy": "Windy",
+    "windy-variant": "Windy",
+}
+UNAVAILABLE = ("unavailable", "unknown", None)
+
+
+@dataclass
+class Gathered:
+    face: Face
+    presence: Presence
+    # This display's alerts, live and due, worst first (eink/refresh.py).
+    alerts: list[Watched] = field(default_factory=list)
+
+
+def _id_of(value: Any) -> str | None:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict) and isinstance(value.get("entity"), str):
+        return value["entity"]
+    return None
+
+
+def window_config(ctx, board_id: str | None) -> dict[str, Any] | None:
+    """The window widget's config on a published board, or None."""
+    if not board_id:
+        return None
+    board = ctx.dashboards.get_published(board_id)
+    if board is None:
+        return None
+    for page in board.pages:
+        for widget in page.widgets:
+            if widget.type == "window":
+                return dict(widget.config or {})
+    return None
+
+
+def board_for(ctx, display: EinkDisplay) -> str | None:
+    if display.board_id:
+        return display.board_id
+    room = ctx.panels.get_room(display.room_id) if display.room_id else None
+    return room.board_id if room else None
+
+
+def room_name(ctx, room_id: str | None) -> str:
+    if not room_id:
+        return "Home"
+    area = ctx.registry.get_area(room_id)
+    if area is not None and area.name:
+        return area.name
+    room = ctx.panels.get_room(room_id)
+    return room.name if room else room_id.replace("_", " ").title()
+
+
+def _name(states: dict, entity_id: str) -> str:
+    attrs = (states.get(entity_id) or {}).get("attributes") or {}
+    name = attrs.get("friendly_name")
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    words = entity_id.split(".", 1)[-1].replace("_", " ")
+    return words[:1].upper() + words[1:]
+
+
+def _number(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _degrees(value: Any, *, tenths: bool = False) -> str | None:
+    """Weather in whole degrees; a room's temperature to a tenth when it has one."""
+    number = _number(value)
+    if number is None:
+        return None
+    if tenths and abs(number - round(number)) >= 0.05:
+        return f"{number:.1f}°"
+    return f"{int(round(number))}°"
+
+
+def _day_word(day: date, today: date) -> str:
+    if day == today:
+        return "Today"
+    if day == today + timedelta(days=1):
+        return "Tomorrow"
+    return day.strftime("%a")
+
+
+def _parse_start(value: Any) -> tuple[datetime | None, date | None]:
+    """An event's start: (local datetime, None) when timed, (None, date) all day."""
+    if isinstance(value, dict):
+        value = value.get("dateTime") or value.get("date")
+    if not isinstance(value, str) or not value:
+        return None, None
+    if len(value) == 10:
+        try:
+            return None, date.fromisoformat(value)
+        except ValueError:
+            return None, None
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None, None
+    if moment.tzinfo is not None:
+        moment = moment.astimezone().replace(tzinfo=None)
+    return moment, None
+
+
+def events_from(raw: list[dict], now: datetime, hour12: bool) -> list[Event]:
+    """Upcoming events, soonest first, said the way a person reads a fridge."""
+    rows: list[tuple[datetime, Event]] = []
+    today = now.date()
+    for event in raw:
+        title = str(event.get("summary") or "").strip() or "Busy"
+        moment, day = _parse_start(event.get("start"))
+        end_moment, end_day = _parse_start(event.get("end"))
+        if moment is not None:
+            if end_moment is not None and end_moment <= now:
+                continue
+            if end_moment is None and moment < now - timedelta(hours=1):
+                continue
+            when = f"{_day_word(moment.date(), today)} {clock(moment, hour12)}"
+            if moment <= now:
+                when = "Now"
+            rows.append((moment, Event(when, title)))
+        elif day is not None:
+            if end_day is not None and end_day <= today:
+                continue
+            shown_day = max(day, today)
+            rows.append((datetime.combine(shown_day, datetime.min.time()), Event(
+                _day_word(shown_day, today), title)))
+    rows.sort(key=lambda row: row[0])
+    return [event for _, event in rows][:MAX_EVENTS]
+
+
+def weather_from(states: dict, entity_id: str | None, forecast: list[dict]) -> Weather | None:
+    if not entity_id:
+        return None
+    state = states.get(entity_id)
+    if not state or state.get("state") in UNAVAILABLE:
+        return None
+    attrs = state.get("attributes") or {}
+    condition = str(state.get("state") or "")
+    temperature = _degrees(attrs.get("temperature"))
+    if temperature is None:
+        return None
+    high = low = None
+    if forecast:
+        today = forecast[0] or {}
+        high = _degrees(today.get("temperature"))
+        low = _degrees(today.get("templow"))
+    return Weather(
+        temperature=temperature,
+        condition=CONDITIONS.get(condition, condition.replace("-", " ").capitalize()),
+        icon=condition,
+        high=high,
+        low=low,
+    )
+
+
+def people_from(states: dict, entities: list[str]) -> list[Person]:
+    out = []
+    for entity_id in entities:
+        state = states.get(entity_id)
+        if not state:
+            continue
+        name = _name(states, entity_id).split(" ")[0]
+        out.append(Person(name, state.get("state") == "home"))
+    return out
+
+
+def _tile_state(states: dict, tile: dict) -> State | None:
+    kind = tile.get("kind")
+    label = str(tile.get("label") or "").strip()
+    entity = tile.get("entity")
+    entities = [e for e in (tile.get("entities") or [entity]) if isinstance(e, str)]
+    known = [
+        states[e] for e in entities if e in states and states[e].get("state") not in UNAVAILABLE
+    ]
+    if not known:
+        return None
+    if kind == "light":
+        on = sum(1 for s in known if s.get("state") == "on")
+        return State(label or "Lights", f"{on} on" if on else "Off")
+    if kind == "climate":
+        attrs = known[0].get("attributes") or {}
+        current = _degrees(attrs.get("current_temperature"), tenths=True)
+        return State(label or "Heating", current or str(known[0].get("state")).capitalize())
+    if kind == "cover":
+        is_open = any(s.get("state") in ("open", "opening") for s in known)
+        return State(label or "Blinds", "Open" if is_open else "Closed")
+    if kind == "fan":
+        return State(label or "Fan", "On" if known[0].get("state") == "on" else "Off")
+    if kind == "media":
+        value = str(known[0].get("state"))
+        if value in ("off", "standby", "idle"):
+            return None
+        title = ((known[0].get("attributes") or {}).get("media_title") or "")
+        return State(label or "Playing", str(title) or value.capitalize())
+    return None
+
+
+def doors_from(states: dict, locks: dict | None) -> list[State]:
+    """The doors and locks that want a look; or one line saying none does."""
+    entities = [e for e in ((locks or {}).get("entities") or []) if isinstance(e, str)]
+    if not entities:
+        return []
+    problems = []
+    for entity_id in entities:
+        state = states.get(entity_id)
+        value = (state or {}).get("state")
+        if value in UNAVAILABLE:
+            continue
+        domain = entity_id.split(".", 1)[0]
+        if domain == "lock" and value not in ("locked", "locking"):
+            problems.append(State(_name(states, entity_id), "Unlocked", attention=True))
+        elif domain == "cover" and value in ("open", "opening"):
+            problems.append(State(_name(states, entity_id), "Open", attention=True))
+        elif domain == "binary_sensor" and value == "on":
+            problems.append(State(_name(states, entity_id), "Open", attention=True))
+    return problems or [State("Doors & locks", "All secure")]
+
+
+def states_from(states: dict, config: dict) -> list[State]:
+    out = doors_from(states, config.get("locks"))
+    for tile in config.get("tiles") or []:
+        if isinstance(tile, dict):
+            line = _tile_state(states, tile)
+            if line is not None:
+                out.append(line)
+    # The ones wanting a look first, the rest in the board's order.
+    out.sort(key=lambda line: not line.attention)
+    return out[:MAX_STATES]
+
+
+def _for_room(alert: dict, room_id: str | None) -> bool:
+    """An alert with no rooms is for every screen; else for those rooms'."""
+    rooms = [str(r).lower() for r in alert.get("rooms") or []]
+    return not rooms or (room_id or "").lower() in rooms
+
+
+def _key(alert: dict) -> str:
+    return f"{alert.get('rule_id') or ''}|{alert.get('entity_id') or ''}"
+
+
+def alerts_for(ctx, room_id: str | None) -> list[Watched]:
+    """This room's alerts, live now (worst first), then the rule alerts due
+    soon (soonest first). An alert read that fails is no alerts, not a blank
+    face."""
+    watcher = getattr(ctx, "alert_watcher", None)
+    if watcher is None:
+        return []
+    try:
+        current = watcher.current()
+        upcoming = watcher.upcoming() if hasattr(watcher, "upcoming") else []
+    except Exception as exc:  # noqa: BLE001 - an alert read is not worth a blank face
+        log.info("eink_alerts_unread", error=str(exc))
+        return []
+    live = []
+    for alert in current:
+        if not _for_room(alert, room_id):
+            continue
+        text = str(alert.get("text") or alert.get("name") or "").strip()
+        if text:
+            live.append(Watched(_key(alert), text, str(alert.get("severity") or "info")))
+    live.sort(key=lambda a: -SEVERITY_RANK.get(a.severity, -1))
+    due = [
+        Watched(_key(alert), str(alert.get("text") or "").strip() or _key(alert),
+                str(alert.get("severity") or "info"), int(alert["due_in"]))
+        for alert in upcoming
+        if _for_room(alert, room_id) and isinstance(alert.get("due_in"), int)
+    ]
+    return live + due
+
+
+async def trip_for(ctx) -> str | None:
+    """The trip countdown's line ("Vietnam in 4 days"), or None; never raises."""
+    try:
+        from homeframe.trips.service import trips_of
+
+        trip = await trips_of(ctx).next()
+    except Exception as exc:  # noqa: BLE001 - a face without the trip is still a face
+        log.info("eink_trip_unread", error=str(exc))
+        return None
+    return (trip or {}).get("text") or None
+
+
+def note_for(room_id: str | None) -> str | None:
+    try:
+        from homeframe.tv import notes
+
+        live = notes.for_room(room_id)
+    except Exception as exc:  # noqa: BLE001 - the TV store may not be there yet
+        log.debug("eink_notes_unread", error=str(exc))
+        return None
+    return live[0]["text"] if live else None
+
+
+async def _service(ctx, domain: str, service: str, target: dict, data: dict) -> dict:
+    result = await asyncio.wait_for(
+        ctx.ha.send_command(
+            "call_service",
+            domain=domain,
+            service=service,
+            target=target,
+            service_data=data,
+            return_response=True,
+        ),
+        HA_TIMEOUT,
+    )
+    return (result or {}).get("response", {}) if isinstance(result, dict) else {}
+
+
+def presence_from(ctx, states: dict, config: dict, room_id: str | None) -> Presence:
+    people = [e for e in ((config.get("people") or {}).get("entities") or []) if e in states]
+    if not people:
+        people = [e for e in states if e.startswith("person.")]
+    someone_home = any(states[p].get("state") == "home" for p in people) if people else None
+    in_room = None
+    room = ctx.panels.get_room(room_id) if room_id else None
+    if room is not None and room.occupancy_sources:
+        known = [states.get(e) for e in room.occupancy_sources if e in states]
+        if known:
+            in_room = any((s or {}).get("state") == "on" for s in known)
+    asleep = None
+    night = config.get("night") or {}
+    # The board's own night entity, else the house's (Setup → Look → Night).
+    night_entity = _id_of(night) or ctx.appearance.get().sleep_entity
+    if night_entity and night_entity in states:
+        asleep_states = night.get("states") or ctx.appearance.get().asleep_states
+        asleep = states[night_entity].get("state") in asleep_states
+    return Presence(someone_home=someone_home, in_room=in_room, asleep=asleep)
+
+
+async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gathered:
+    """Everything the face needs, from wherever it can be had right now."""
+    now = now or datetime.now()
+    appearance = ctx.appearance.get()
+    hour12 = appearance.hour12 is not False
+    title = room_name(ctx, display.room_id)
+    battery = display.battery_percent
+    watched = alerts_for(ctx, display.room_id)
+    alerts = [a.title for a in watched if a.due_in is None]
+    note = note_for(display.room_id)
+    daily = note_of_the_day(display.notes, display.note_override, now.date())
+    trip = await trip_for(ctx)
+
+    try:
+        raw = await asyncio.wait_for(ctx.ha.send_command("get_states"), HA_TIMEOUT)
+    except Exception as exc:  # noqa: BLE001 - say it on the face, draw the rest
+        log.info("eink_states_unread", display_id=display.id, error=str(exc))
+        face = Face(title=title, drawn_at=now, hour12=hour12, alerts=alerts, note=note,
+                    daily_note=daily, trip=trip, battery=battery,
+                    problem="Home Assistant is not reachable")
+        return Gathered(face, Presence(), watched)
+    states = {s["entity_id"]: s for s in raw or [] if isinstance(s, dict) and "entity_id" in s}
+
+    config = window_config(ctx, board_for(ctx, display))
+    if config is None:
+        from homeframe.core.window_plan import house_context
+        from homeframe.ha import vehicles
+
+        config = house_context(
+            states,
+            [],
+            dict(ctx.registry.snapshot.entities),
+            {a.area_id: a.name for a in ctx.registry.list_areas()},
+            car=vehicles.house_car(ctx.registry),
+        )
+
+    weather_id = _id_of(config.get("weather")) or next(
+        iter(sorted(k for k in states if k.startswith("weather."))), None
+    )
+    calendars = [c for c in (config.get("calendars") or []) if isinstance(c, str)][:10]
+
+    async def forecast() -> list[dict]:
+        if not weather_id:
+            return []
+        response = await _service(ctx, "weather", "get_forecasts", {"entity_id": weather_id},
+                                  {"type": "daily"})
+        return list((response.get(weather_id) or {}).get("forecast") or [])
+
+    async def calendar() -> list[dict]:
+        if not calendars:
+            return []
+        response = await _service(
+            ctx, "calendar", "get_events", {"entity_id": calendars},
+            {"start_date_time": (now - timedelta(hours=1)).astimezone().isoformat(),
+             "end_date_time": (now + timedelta(days=7)).astimezone().isoformat()},
+        )
+        hide = appearance.calendar_hide
+        return [
+            event
+            for payload in (response or {}).values()
+            for event in (payload or {}).get("events", [])
+            if shown(event, hide)
+        ]
+
+    got_forecast, got_events = await asyncio.gather(forecast(), calendar(), return_exceptions=True)
+    problem = None
+    if isinstance(got_events, BaseException):
+        log.info("eink_calendar_unread", display_id=display.id, error=str(got_events))
+        got_events, problem = [], "The calendar could not be read"
+    if isinstance(got_forecast, BaseException):
+        got_forecast = []
+
+    face = Face(
+        title=title,
+        drawn_at=now,
+        hour12=hour12,
+        weather=weather_from(states, weather_id, got_forecast),
+        events=events_from(got_events, now, hour12),
+        people=people_from(states, (config.get("people") or {}).get("entities") or []),
+        states=states_from(states, config),
+        alerts=alerts,
+        note=note,
+        daily_note=daily,
+        trip=trip,
+        battery=battery,
+        problem=problem,
+    )
+    return Gathered(face, presence_from(ctx, states, config, display.room_id), watched)

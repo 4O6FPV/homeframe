@@ -1,0 +1,132 @@
+/* --- light detail: tabs, wheel, swatches, effects ------------------------- */
+
+.hd-tabs2 {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--hd-radius-pill, 999px);
+  background: color-mix(in srgb, var(--hd-text) 8%, transparent);
+}
+.hd-tabs2__tab {
+  /* A tab is a chip, and a chip stands on the touch floor. */
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(22px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 650;
+  color: var(--hd-text-dim);
+  cursor: pointer;
+}
+.hd-tabs2__tab.is-on { background: var(--hd-surface); color: var(--hd-text); }
+
+.hd-detail__pane { display: flex; flex-direction: column; gap: 10px; }
+
+/* Hue around, saturation out from the middle — the arrangement every consumer
+   app uses, so people arrive already knowing it. Drawn rather than shipped as
+   an image: it costs nothing and scales to any panel. */
+.hd-wheel {
+  position: relative;
+  /* Viewport-bounded like the ring: 340px at desk scale 2.2 is 748px of
+     colour wheel on a 1080-high panel — with the tabs and swatches around it
+     the composition overflowed the screen (USER-REPORTED mis-scale). */
+  width: min(calc(340px * var(--hd-scale)), 40vh);
+  height: min(calc(340px * var(--hd-scale)), 40vh);
+  border-radius: 50%;
+  margin: 0 auto;
+  touch-action: none;
+  cursor: crosshair;
+  background:
+    radial-gradient(circle at 50% 50%, #fff 0%, transparent 62%),
+    conic-gradient(
+      hsl(0 90% 55%), hsl(60 90% 55%), hsl(120 90% 55%),
+      hsl(180 90% 55%), hsl(240 90% 55%), hsl(300 90% 55%), hsl(360 90% 55%)
+    );
+}
+.hd-wheel__dot {
+  position: absolute;
+  width: calc(34px * var(--hd-scale));
+  height: calc(34px * var(--hd-scale));
+  margin: calc(-17px * var(--hd-scale)) 0 0 calc(-17px * var(--hd-scale));
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--hd-on-media);
+  pointer-events: none;
+}
+
+/* The temperature track paints the range it sets, so the label is confirmation
+   rather than the only clue. */
+.hd-temp {
+  height: calc(60px * var(--hd-scale));
+  border-radius: var(--hd-radius-sm);
+  background: linear-gradient(to right, rgb(255 150 60), rgb(255 240 255));
+}
+/* The fill is invisible and its right edge is the thumb. Painting a solid fill
+   over a gradient that *is* the scale would hide the half of the range you are
+   choosing from — but with no marker at all there is nothing to say where the
+   light currently sits. */
+.hd-temp .hd-slider__fill {
+  background: transparent;
+  border-right: 3px solid var(--hd-on-media);
+  box-shadow: 0 0 0 1px rgba(16, 21, 28, 0.35);
+}
+.hd-temp::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--hd-border);
+  pointer-events: none;
+}
+
+.hd-swatches { display: flex; flex-wrap: wrap; gap: calc(10px * var(--hd-scale)); }
+.hd-swatch {
+  width: calc(48px * var(--hd-scale));
+  height: calc(48px * var(--hd-scale));
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  /* Derived from the theme's own ink, so the ring that separates a pale swatch
+     from the sheet behind it survives the dark theme. A fixed black inset was
+     invisible on a dark ground, which is exactly where a white swatch needs
+     it most. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hd-text) 16%, transparent);
+}
+.hd-swatch:active { transform: scale(0.94); }
+
+.hd-fxs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(120px * var(--hd-scale)), 1fr));
+  gap: calc(8px * var(--hd-scale));
+  max-height: calc(420px * var(--hd-scale));
+  overflow-y: auto;
+  /* The list scrolls inside itself rather than growing the screen: a detail
+     view that scrolls as a whole loses the dial off the top. */
+  overscroll-behavior: contain;
+}
+.hd-fx {
+  min-height: var(--hd-touch-min);
+  /* A 999px pill, like every other chip in the house — the artifact's
+     `.fx` in #sheet-light. These were rounded rects, the one chip row that
+     did not speak the chip language. */
+  border-radius: var(--hd-radius-pill, 999px);
+  border: 1px solid var(--hd-border);
+  background: color-mix(in srgb, var(--hd-surface) 66%, transparent);
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 0 calc(10px * var(--hd-scale));
+  /* Effect names come from the device and some are long ("Colorwaves 1"). */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-fx.is-on {
+  background: color-mix(in srgb, var(--tile-hue) 26%, var(--hd-surface));
+  border-color: color-mix(in srgb, var(--tile-hue) 50%, transparent);
+  color: var(--hd-text);
+}
+
+.hd-fxfilter { width: 100%; min-height: var(--hd-touch-min); }
+

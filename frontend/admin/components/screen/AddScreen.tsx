@@ -1,0 +1,171 @@
+/**
+ * One "Add a screen" flow (ADMIN-UX-PLAN §7.2, the approved comp 04a).
+ *
+ * #/screens/add is the chooser: Raspberry Pis waiting to be set up (showing a
+ * pairing code; Adopt goes to #/screens/add/adopt, which asks for that code),
+ * what is waiting on the network, then "Or
+ * choose the device" (Raspberry Pi, mini PC, tablet, TV, then phone, e-ink,
+ * any browser), then "Or
+ * type the code shown on the screen". #/screens/add/<kind> is that kind's own
+ * steps, from the guides that already exist (the Pi, the mini PC, the tablet app, Fully,
+ * the TV, pairing by code); a device picked from the network list arrives
+ * with its address filled in. There is no Id field anywhere: an id is made
+ * from the name.
+ *
+ * It replaces the page that stacked all seven flows one under another.
+ */
+
+import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
+
+import { api } from '../../api';
+import { freeId } from '../../lib/ids';
+import { useAction } from '../action';
+import { FoundOnNetwork, type Prefill } from '../FoundOnNetwork';
+import { AddFully } from '../FullyDevice';
+import { PairByCode, type Adopting } from '../PairByCode';
+import { AddPc } from '../pc/PcPaths';
+import { AddPi } from '../pi/PiPaths';
+import { Section } from '../Shell';
+import { AddTablet } from '../TabletSetup';
+import { TokenReveal, type Issued } from '../TokenReveal';
+import { AddTv } from '../TvSetup';
+import { Button, Field, Input, Status } from '../ui/ad';
+import { DevicePreview, type DeviceKind } from '../ui/DevicePreview';
+import { WaitingToBeSetUp } from './Waiting';
+import { isolate } from '../../../src/core/format.js';
+
+type Kind = 'pi' | 'pc' | 'tablet' | 'tv' | 'phone' | 'eink' | 'browser';
+
+const KINDS: Array<{ kind: Kind; frame: DeviceKind; title: string; line: string; href?: string }> = [
+  // Pi and mini PC start from the Homeframe image; tablet and TV from their app.
+  { kind: 'pi', frame: 'wall', title: 'Raspberry Pi', line: 'A monitor or touchscreen run by a Pi' },
+  { kind: 'pc', frame: 'wall', title: 'Mini PC', line: 'A small PC behind a monitor' },
+  { kind: 'tablet', frame: 'tablet', title: 'Tablet', line: 'Android, with the Homeframe app' },
+  { kind: 'tv', frame: 'tv', title: 'TV', line: 'Android TV or Google TV' },
+  // A phone is a person's: it is invited from their account.
+  { kind: 'phone', frame: 'phone', title: 'Phone', line: 'Follows its person, home and away', href: '#/people/accounts' },
+  // E-ink displays have their own page (Screens → E-ink), where they are added.
+  { kind: 'eink', frame: 'eink', title: 'E-ink display', line: 'TRMNL or an ESPHome display', href: '#/screens/eink' },
+  { kind: 'browser', frame: 'tablet', title: 'Any browser', line: 'An old iPad, a laptop, a Fully Kiosk tablet' },
+];
+
+/** Old addresses: `code` was the pairing box, `pi` the Pi guide. */
+function kindOf(arg: string | undefined): Kind | 'adopt' | null {
+  if (arg === 'code') return 'browser';
+  if (arg === 'adopt') return 'adopt';
+  return KINDS.some((entry) => entry.kind === arg) ? (arg as Kind) : null;
+}
+
+export function AddScreen({ arg }: { arg?: string }) {
+  const [prefill, setPrefill] = useState<(Prefill & { round: number }) | null>(null);
+  const [adopting, setAdopting] = useState<Adopting | null>(null);
+  const kind = kindOf(arg);
+  const handed = (flow: Prefill['flow']) => (prefill?.flow === flow ? prefill : undefined);
+
+  if (!kind || kind === 'phone' || kind === 'eink') {
+    return (
+      <>
+        <WaitingToBeSetUp
+          onAdopt={(entry) => {
+            setAdopting({ label: entry.label, address: entry.address });
+            window.location.hash = '#/screens/add/adopt';
+          }}
+        />
+        <FoundOnNetwork
+          onSetUp={(next) => {
+            setPrefill((was) => ({ ...next, round: (was?.round ?? 0) + 1 }));
+            window.location.hash = `#/screens/add/${next.flow === 'code' ? 'browser' : next.flow}`;
+          }}
+        />
+        <Section id="add-kinds" title="Or choose the device">
+          <ul className="hda-kinds">
+            {KINDS.map((entry) => (
+              <li key={entry.kind}>
+                <a className="hda-kind" href={entry.href ?? `#/screens/add/${entry.kind}`}>
+                  <span className="hda-kind__art" aria-hidden="true">
+                    <DevicePreview boardId={null} kind={entry.frame} title="" />
+                  </span>
+                  <b>{entry.title}</b>
+                  <span>{entry.line}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Section>
+        <PairByCode />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <a className="hda-back" href="#/screens/add"><ArrowLeft aria-hidden="true" />All kinds of screen</a>
+      {kind === 'adopt' ? <PairByCode focus adopting={adopting ?? undefined} /> : null}
+      {kind === 'pi' ? <AddPi focus prefill={handed('pi')} /> : null}
+      {kind === 'pc' ? <AddPc focus /> : null}
+      {kind === 'tablet' ? (
+        <>
+          <AddTablet prefill={handed('tablet')} />
+          {/* For a tablet that already runs Fully Kiosk, or one the app does not suit. */}
+          <FullyTablet />
+        </>
+      ) : null}
+      {kind === 'tv' ? <AddTv onAdded={() => undefined} prefill={handed('tv')} /> : null}
+      {kind === 'browser' ? (
+        <>
+          <PairByCode focus={arg === 'code'} />
+          <BrowserByHand />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function FullyTablet() {
+  const [issued, setIssued] = useState<Issued | null>(null);
+  return (
+    <>
+      {issued ? <TokenReveal issued={issued} onDone={() => setIssued(null)} /> : null}
+      <AddFully onCreated={setIssued} />
+    </>
+  );
+}
+
+/** A screen set up by hand, for a browser that cannot open /pair. The token is shown once. */
+function BrowserByHand() {
+  const [name, setName] = useState('');
+  const [issued, setIssued] = useState<Issued | null>(null);
+  const add = useAction();
+  const busy = add.status?.tone === 'busy';
+  return (
+    <Section
+      id="add-panel"
+      title="Set one up by hand"
+      hint="For a browser that cannot open the pairing page. Its address is shown once, when it is made."
+    >
+      {issued ? <TokenReveal issued={issued} onDone={() => setIssued(null)} /> : null}
+      <div className="hda-row flex-wrap items-end gap-sm">
+        <Field label="Name" className="max-w-[24rem] flex-[1_1_16rem]">
+          <Input value={name} placeholder="Hall screen" onChange={(event) => setName(event.target.value)} />
+        </Field>
+        <Button
+          variant="primary"
+          disabled={!/[a-z0-9]/i.test(name) || busy}
+          state={busy ? 'loading' : 'idle'}
+          onClick={() => add.run('Making it…', async () => {
+            const { panels } = await api.listPanels();
+            const id = freeId(name.trim(), panels.map((panel) => panel.id), 'screen');
+            const result = await api.createPanel({ id, name: name.trim() });
+            setIssued({ id: result.panel.id, token: result.token, url: result.kiosk_url, note: result.note });
+            setName('');
+            return `${isolate(result.panel.name)} is made. Open the address above on it; it is shown once.`;
+          })}
+        >
+          {busy ? 'Making it…' : 'Add screen'}
+        </Button>
+      </div>
+      <Status status={add.status} />
+    </Section>
+  );
+}

@@ -1,0 +1,26 @@
+/* Identify (src/runtime/identify.js): the screen's name and room, over
+   everything, for a few seconds. Tokens only, so every theme wears it. */
+.hd-identify {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-content: center;
+  gap: calc(12px * var(--hd-scale, 1));
+  padding: 6vmin;
+  text-align: center;
+  background: var(--hd-bg);
+  color: var(--hd-text);
+  font-family: var(--hd-font-family);
+}
+.hd-identify__name { font-size: clamp(32px, 9vmin, 140px); font-weight: 750; letter-spacing: -0.02em; line-height: 1.05; }
+.hd-identify__room { font-size: clamp(18px, 4.5vmin, 64px); color: var(--hd-text-dim); }
+.hd-identify::after {
+  content: '';
+  justify-self: center;
+  width: clamp(48px, 10vmin, 140px);
+  height: calc(6px * var(--hd-scale, 1));
+  margin-top: calc(8px * var(--hd-scale, 1));
+  border-radius: 999px;
+  background: var(--hd-accent);
+}

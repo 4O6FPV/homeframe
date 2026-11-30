@@ -1,0 +1,93 @@
+/* --- sensor -------------------------------------------------------------- */
+/* A sensor tile exists to show one number. Setting it at display weight is the
+   difference between a dashboard and a table of labels. */
+.hd-sensor__value {
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A display figure on the card's foot gets descender room.
+ *
+ * The stat figures (`.hd-sensor__value`, the commute's duration, the timer's
+ * count) are set at line-height 1–1.05, and both faces' type has a content
+ * area taller than its line box — measured in the browser: Geist 1.31em,
+ * Plus Jakarta Sans 1.26em — so the glyph box overhangs the line by ~0.15em
+ * above and below. Centred in a body that was invisible; on the foot of a
+ * measured body it is 2–5px of scrollable overflow, and the fit ladder
+ * answered it by folding a 232px card to its minimal row. The allowance
+ * absorbs the overhang and, incidentally, puts the figure's baseline where a
+ * 13.5px name's sits above the same edge (its 1.25 line box leaves ~0.2em). */
+.hd-sensor__value,
+.hd-traffic__duration,
+.hd-timer__countdown { padding-bottom: 0.16em; }
+
+/* The stat grammar: label top-left, figure large at the foot-left — the
+   artifact's Office Power tile, and the same baseline every press card in the
+   row sets its name and state on. The number used to be a grid item centred
+   in the body, which on a tall card put the reading mid-void between a
+   header at the top and nothing at the foot — the one composition the row
+   beside it never wears.
+
+   Anchored by an auto margin on the first visible child, NOT by
+   `justify-content: flex-end` — the two differ exactly when it matters. A
+   body squeezed to nothing by its header (a two-row card) lays a flex-end
+   column out *above* its own box, where `scrollHeight` cannot see it and a
+   zero-height box reads to the fit pass as "nothing laid out"; the figure
+   was simply gone from the short Power card. An auto margin resolves to zero
+   under pressure and the overflow runs downward, where the ladder measures
+   it and folds the card to its minimal row with the value on the state line.
+   Every foot-anchored body in this family uses the same pattern. */
+.hd-sensor {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.hd-sensor > :not([hidden]) { margin-top: auto; }
+.hd-sensor > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
+/* Same hollow as the empty press-card body, by a different route: a sensor
+   that is not `prominent`, has no companion reading and draws no sparkline
+   keeps all three body children hidden — the box is not `:empty`, but it is
+   empty, and `flex: 1` handed it half of the Car card's Range tile. With
+   nothing showing, the body stands down and the header takes the column. */
+.hd-sensor:not(:has(> :not([hidden]))) { display: none; }
+/* Size only. The weight and tracking are set above; restating them here (at
+   650, from before the type scale was settled) silently won on file order and
+   undid the light display treatment every other big number uses.
+
+   26px * scale, not --hd-font-xl: the artifact's own stat scale, measured off
+   its honest-edge tile (Office Power, 26px / 300). Still capped against the
+   tile (a size container) so text scales *within* the widget and never
+   outgrows it — at full 88px on a short card the number shoved its companion
+   reading past the tile edge. */
+.hd-sensor__value { font-size: min(calc(26px * var(--hd-scale)), 26cqh, 16cqw); }
+
+/* The prominent face is capped against its own BODY, not the whole tile
+   (USER-REPORTED: the kitchen Car card's 45% outgrew its card). The tile
+   cap above answers "how tall is the card", but a prominent sensor spends
+   card height on the header, the status line and the secondary reading
+   before the number gets any — 26% of the card can be 60% of what is
+   actually left. The body is its own size container, so the number is sized
+   by the space it truly has and the composed face can never overflow.
+
+   Prominent stays an *authored* opt-in above the default scale — the tall
+   face rule — but its ceiling drops from the 40px poster to the artifact's
+   own measured stat value: 26px / weight 300 (the Office Power tile in the
+   honest-edges demo, the one rendered stat value the artifact shows). Larger
+   than the state line, and never again the Car 42% dominating its card. */
+.hd-tile--sensor.is-prominent .hd-sensor { container: hd-sensor-body / size; }
+.hd-tile--sensor.is-prominent .hd-sensor__value {
+  /* 48% of the body: the secondary reading keeps its line below the number
+     whether or not one is authored — a cap that only works on cards without
+     a secondary is not a cap. */
+  font-size: min(calc(26px * var(--hd-scale)), 48cqh, 16cqw);
+  line-height: 1.05;
+}
+/* A sparkline takes a fixed slice of the body; the number concedes it. */
+.hd-tile--sensor.is-prominent.has-spark .hd-sensor__value {
+  font-size: min(calc(26px * var(--hd-scale)), 38cqh, 16cqw);
+}
+

@@ -1,0 +1,75 @@
+"""Polls Homeframe for its screens: the devices, and whether each one is up."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import logging
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import HomeframeAuthError, HomeframeClient, HomeframeError
+from .const import DOMAIN, SCAN_INTERVAL
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass
+class HomeframeScreens:
+    """What one poll found."""
+
+    screens: dict[str, dict[str, Any]] = field(default_factory=dict)
+    rooms: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class HomeframeData:
+    """What a loaded config entry carries (entry.runtime_data)."""
+
+    client: HomeframeClient
+    coordinator: HomeframeCoordinator
+    info: dict[str, Any]
+
+
+type HomeframeConfigEntry = ConfigEntry[HomeframeData]
+
+
+class HomeframeCoordinator(DataUpdateCoordinator[HomeframeScreens]):
+    """Every screen Homeframe drives, polled every 30 seconds."""
+
+    config_entry: HomeframeConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: HomeframeConfigEntry, client: HomeframeClient
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=SCAN_INTERVAL,
+        )
+        self.client = client
+
+    async def _async_update_data(self) -> HomeframeScreens:
+        try:
+            body = await self.client.screens()
+        except HomeframeAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except HomeframeError as err:
+            raise UpdateFailed(f"Homeframe did not answer: {err}") from err
+        return HomeframeScreens(
+            screens={
+                str(screen["id"]): screen
+                for screen in body.get("screens", [])
+                if isinstance(screen, dict) and screen.get("id")
+            },
+            rooms={
+                str(room["id"]): str(room.get("name") or room["id"])
+                for room in body.get("rooms", [])
+                if isinstance(room, dict) and room.get("id")
+            },
+        )

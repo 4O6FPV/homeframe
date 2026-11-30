@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your home · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .grp { margin-top: var(--space-xl); }
+  .grp h2 { font-size: var(--text-md); font-weight: 680; }
+  .grp > p { color: var(--color-ink-2); font-size: var(--text-sm); margin: 4px 0 var(--space-sm); }
+  .floor { font-size: var(--text-sm); font-weight: 650; color: var(--color-ink-2); margin: var(--space-md) 0 var(--space-xs); }
+  .ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--space-xs); }
+  .tick { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border: 1px solid var(--color-rule); border-radius: var(--radius-row); background: var(--color-paper-2); font-weight: 600; cursor: pointer; }
+  .tick i.box { width: 20px; height: 20px; border-radius: 6px; border: 1.75px solid color-mix(in srgb, var(--color-ink) 35%, transparent); flex: none; display: grid; place-items: center; color: var(--color-paper-2); }
+  .tick[aria-checked='true'] i.box { background: var(--color-ink); border-color: var(--color-ink); }
+  .tick[aria-checked='false'] { color: var(--color-ink-2); }
+  .ok-line { display: flex; gap: 10px; align-items: center; margin-top: var(--space-md); font-weight: 600; }
+  .ok-line svg { color: var(--color-ok); }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body>
+<div class="wiz"><div class="wiz__bar"><header class="wiz__top"><span class="mark"><svg class="mark__glyph" viewBox="0 0 30 24" aria-hidden="true"><rect x="1.5" y="1.5" width="27" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="5.5" y="5.5" width="8" height="9" rx="1.5" fill="var(--color-accent)"/><rect x="15.5" y="5.5" width="9" height="4" rx="1.5" fill="currentColor" opacity=".35"/><rect x="15.5" y="10.5" width="9" height="4" rx="1.5" fill="currentColor" opacity=".35"/><path d="M11 22.5h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="mark__name">Homeframe</span></span><span class="wiz__step">Step 3 of 4 <span class="prog" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span></header></div>
+<main class="wiz__body" id="main">
+  <div>
+    <h1 tabindex="-1">Your home</h1>
+    <p class="ok-line"><i data-i="check" class="i--sm"></i>Connected to Maple House in Home Assistant</p>
+    <section class="grp">
+      <h2>Rooms</h2>
+      <p>From Home Assistant’s areas. Untick any that will never have a screen or anything to show.</p>
+      <div class="floor">Ground floor</div>
+      <div class="ticks">
+        <div class="tick" role="checkbox" aria-checked="true" tabindex="0"><i class="box"><svg class="i i--sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></i>Kitchen</div>
+        <div class="tick" role="checkbox" aria-checked="true" tabindex="0"><i class="box"><svg class="i i--sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></i>Living room</div>
+        <div class="tick" role="checkbox" aria-checked="true" tabindex="0"><i class="box"><svg class="i i--sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></i>Hallway</div>
+        <div class="tick" role="checkbox" aria-checked="true" tabindex="0"><i class="box"><svg class="i i--sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></i>Office</div>
+      </div>
+      <div class="floor">Upstairs</div>
+      <div class="ticks">
+        <div class="tick" role="checkbox" aria-checked="true" tabindex="0"><i class="box"><svg class="i i--sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></i>Bedroom</div>
+        <div class="tick" role="checkbox" aria-checked="true" tabindex="0"><i class="box"><svg class="i i--sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></i>Kids’ room</div>
+      </div>
+      <div class="floor">Outside</div>
+      <div class="ticks">
+        <div class="tick" role="checkbox" aria-checked="false" tabindex="0"><i class="box"></i>Garage</div>
+      </div>
+      <p style="margin-top:var(--space-sm)">No boards are made yet. A room gets its board when a screen goes into it.</p>
+    </section>
+    <section class="grp">
+      <h2>People</h2>
+      <p>From Home Assistant. Each person can have a sign-in and a phone later.</p>
+      <ul class="list">
+        <li><div class="row"><span class="avatar">A</span><div class="row__main"><div class="row__title">Alex</div><div class="row__meta">Matched to your account</div></div><div class="row__end"><span class="tag tag--accent">This is you</span></div></div></li>
+        <li><div class="row"><span class="avatar avatar--b">S</span><div class="row__main"><div class="row__title">Sam</div><div class="row__meta">Can sign in and use their phone as a screen</div></div>
+          <div class="row__end row__end--wrap"><div class="seg" role="group" aria-label="Sam’s sign-in"><button type="button" aria-pressed="false">Invite now</button><button type="button" aria-pressed="true">Later</button></div></div></div></li>
+      </ul>
+    </section>
+    <div class="wiz__foot"><button class="btn" type="button">Back</button><button class="btn btn--primary" type="button">Continue</button></div>
+  </div>
+<aside class="known" aria-label="Your house so far"><h2>Your house so far</h2><dl><dt>You</dt><dd>Alex</dd><dt>Home Assistant</dt><dd>Maple House</dd><dt>Rooms</dt><dd>6 of 7</dd><dt>People</dt><dd>2</dd><dt>First screen</dt><dd class="no">—</dd></dl></aside>
+</main></div>
+</body>
+</html>

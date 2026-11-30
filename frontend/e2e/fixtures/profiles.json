@@ -1,0 +1,170 @@
+[
+  {
+    "device_class": "pi-hdmi",
+    "diagonal_inches": 7.0,
+    "grid": {
+      "columns": 12,
+      "gap": 7,
+      "row_height": 29
+    },
+    "height": 720,
+    "id": "desk-7in-1080p",
+    "max_band": 3,
+    "name": "Desk 7\" 720p",
+    "orientation": "landscape",
+    "performance_tier": "auto",
+    "safe_area": {
+      "bottom": 0,
+      "left": 0,
+      "right": 0,
+      "top": 0
+    },
+    "scale": 1.4667,
+    "schema_version": 1,
+    "width": 1280
+  },
+  {
+    "id": "ipad",
+    "name": "iPad",
+    "width": 1024,
+    "height": 1366,
+    "orientation": "portrait",
+    "diagonal_inches": null,
+    "scale": 1.0,
+    "grid": {
+      "columns": 5,
+      "row_height": 44,
+      "gap": 8
+    },
+    "safe_area": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "device_class": "tablet",
+    "performance_tier": "auto",
+    "max_band": 2,
+    "schema_version": 1
+  },
+  {
+    "id": "iphone",
+    "name": "iPhone",
+    "width": 393,
+    "height": 852,
+    "orientation": "portrait",
+    "diagonal_inches": null,
+    "scale": 1.0,
+    "grid": {
+      "columns": 3,
+      "row_height": 44,
+      "gap": 8
+    },
+    "safe_area": {
+      "top": 59,
+      "right": 0,
+      "bottom": 34,
+      "left": 0
+    },
+    "device_class": "phone",
+    "performance_tier": "auto",
+    "max_band": 2,
+    "schema_version": 1
+  },
+  {
+    "id": "pi-15in-1080p",
+    "name": "Pi 15\" 1080p",
+    "width": 1920,
+    "height": 1080,
+    "orientation": "landscape",
+    "diagonal_inches": 15.0,
+    "scale": 1.0,
+    "grid": {
+      "columns": 8,
+      "row_height": 40,
+      "gap": 8
+    },
+    "safe_area": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "device_class": "pi-hdmi",
+    "performance_tier": "auto",
+    "max_band": 3,
+    "schema_version": 1
+  },
+  {
+    "id": "small-5in",
+    "name": "5\" 800\u00d7480",
+    "width": 800,
+    "height": 480,
+    "orientation": "landscape",
+    "diagonal_inches": 5.0,
+    "scale": 1.25,
+    "grid": {
+      "columns": 3,
+      "row_height": 36,
+      "gap": 6
+    },
+    "safe_area": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "device_class": "pi-hdmi",
+    "performance_tier": "auto",
+    "max_band": 1,
+    "schema_version": 1
+  },
+  {
+    "id": "tablet-10in-1920",
+    "name": "Tablet 10\" 1920x1200",
+    "width": 1920,
+    "height": 1200,
+    "orientation": "landscape",
+    "diagonal_inches": 10.1,
+    "scale": 1.5,
+    "grid": {
+      "columns": 8,
+      "row_height": 48,
+      "gap": 10
+    },
+    "safe_area": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "device_class": "tablet",
+    "performance_tier": "standard",
+    "max_band": 2,
+    "schema_version": 1
+  },
+  {
+    "id": "tv-35in-4k",
+    "name": "35\" 4K",
+    "width": 3840,
+    "height": 2160,
+    "orientation": "landscape",
+    "diagonal_inches": 35.0,
+    "scale": 2.0,
+    "grid": {
+      "columns": 8,
+      "row_height": 56,
+      "gap": 12
+    },
+    "safe_area": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "device_class": "tv",
+    "performance_tier": "auto",
+    "max_band": 3,
+    "schema_version": 1
+  }
+]

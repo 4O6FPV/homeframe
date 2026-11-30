@@ -1,0 +1,60 @@
+"""Machine API tokens — how Home Assistant's Homeframe integration signs in.
+
+A household connects Home Assistant to Homeframe by creating a named token in
+the admin ("Home Assistant") and pasting it into the integration's setup in
+Home Assistant. It is sent as `Authorization: Bearer <token>` and is good for
+the integration API (`/api/integration/v1/...`) and nothing else: no admin
+route, no panel route and no TV route accepts it.
+
+Same token discipline as a panel's device token (models/panel.py,
+auth/tokens.py): 32 bytes of urlsafe randomness, stored only as a SHA-256
+digest, the plaintext shown exactly once when it is made. A token cannot be
+shown again; a lost one is revoked and a new one made.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+API_TOKEN_COLLECTION = "api_tokens"  # noqa: S105 - a directory name
+API_TOKEN_SCHEMA_VERSION = 1
+
+# What a token may do. One scope today; a field so a later one (read-only, say)
+# is a value rather than a migration.
+INTEGRATION_SCOPE = "integration"
+
+# Recognisable in a pasted config or a leaked log: `hfm_` then the random part.
+TOKEN_PREFIX = "hfm_"  # noqa: S105 - a format marker, not a credential
+
+ID_PATTERN = r"^[a-f0-9]{12}$"
+
+
+class ApiToken(BaseModel):
+    id: str = Field(pattern=ID_PATTERN)
+    name: str = Field(min_length=1, max_length=64)
+    scope: str = INTEGRATION_SCOPE
+    # Only the digest is persisted (auth/tokens.hash_token).
+    token_hash: str
+    created_at: str
+    created_by: str | None = None
+    # When it was last presented successfully, to the minute: enough to say
+    # "this one is still in use" before revoking it, without a disk write on
+    # every service call.
+    last_used_at: str | None = None
+    schema_version: int = API_TOKEN_SCHEMA_VERSION
+
+    def to_record(self) -> dict[str, Any]:
+        return self.model_dump(mode="json")
+
+    def public(self) -> dict[str, Any]:
+        """What the admin is shown. Never the token or its digest."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "scope": self.scope,
+            "created_at": self.created_at,
+            "created_by": self.created_by,
+            "last_used_at": self.last_used_at,
+        }

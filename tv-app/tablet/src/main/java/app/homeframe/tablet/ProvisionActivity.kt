@@ -1,0 +1,58 @@
+package app.homeframe.tablet
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+
+/**
+ * The server hands the tablet its settings over ADB, so nobody types a token:
+ *
+ *   am start -n app.homeframe.tablet/.ProvisionActivity --es server_url http://<server>:8080 \
+ *     --es panel_token <token> --es discovery_secret <secret> --es panel_id <id> [--es exit_pin <pin>]
+ *
+ * The voice satellite on trial, for a server that does not serve `voice` yet (once it
+ * does, the server decides and this is not heard; docs/TABLET-APP.md, Voice satellite):
+ *
+ *   am start -n app.homeframe.tablet/.ProvisionActivity --es voice_trial on|off
+ *
+ * And, from ADB, out of lockdown for maintenance (the same window the hidden exit opens):
+ *
+ *   am start -n app.homeframe.tablet/.ProvisionActivity --ez maintenance true
+ *
+ * The manifest guards this activity with android.permission.DUMP, which the ADB shell
+ * holds and an ordinary app cannot: another app on the tablet must not be able to
+ * point the panel, and its token, at a server of its choosing. Nothing is logged.
+ */
+class ProvisionActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Prefs.init(this)
+        val changed = apply(intent)
+        val maintenance = intent.getBooleanExtra("maintenance", false)
+        if (maintenance) Lockdown.beginMaintenance(this)
+        if (Prefs.provisioned) {
+            if (changed) startForegroundService(Intent(this, AgentService::class.java).setAction(AgentService.RECONNECT))
+            // The kiosk drops lock task itself: only the locked task can leave it.
+            startActivity(
+                Intent(this, KioskActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    .putExtra(KioskActivity.EXTRA_HOME, !maintenance),
+            )
+        }
+        finish()
+    }
+
+    private fun apply(i: Intent): Boolean {
+        var changed = false
+        i.getStringExtra("server_url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let {
+            Prefs.serverUrl = it; Prefs.homeUrl = it; changed = true
+        }
+        i.getStringExtra("panel_token")?.takeIf { it.isNotBlank() }?.let { Prefs.panelToken = it; changed = true }
+        i.getStringExtra("discovery_secret")?.let { Prefs.discoverySecret = it }
+        i.getStringExtra("panel_id")?.let { Prefs.panelId = it }
+        i.getStringExtra("exit_pin")?.let { Prefs.exitPin = it }
+        // Read again at once: the service's sync follows the voice config.
+        i.getStringExtra("voice_trial")?.let { Prefs.voiceTrial = it == "on"; changed = true }
+        return changed
+    }
+}

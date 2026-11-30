@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- `viewport-fit=cover` for the same reason the runtime's shell carries it:
+     this page fronts phones now, and without it a notched phone letterboxes
+     the form. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in · Homeframe</title>
+<link rel="stylesheet" href="/pages/font.css">
+<link rel="stylesheet" href="/pages/auth.css">
+<script src="/pages/login.js" defer></script>
+</head>
+<body>
+<form id="f" autocomplete="on">
+  <h1>Homeframe<small>sign in</small></h1>
+  <p class="sub">Sign in to your home</p>
+  <p class="error" id="err" hidden></p>
+  <label>Username
+    <input name="username" id="u" autocomplete="username" required autofocus>
+  </label>
+  <label>Password
+    <input name="password" id="p" type="password" autocomplete="current-password" required>
+  </label>
+  <button type="submit" id="go">Sign in</button>
+  <p class="hint">
+    Forgotten it? On the server:<br>
+    <code>docker exec -it homeframe python -m homeframe.adminctl reset &lt;user&gt;</code>
+  </p>
+</form>
+</body>
+</html>

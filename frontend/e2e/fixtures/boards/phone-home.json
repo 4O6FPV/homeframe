@@ -1,0 +1,653 @@
+{
+  "id": "phone-home",
+  "name": "Phone \u2014 Home",
+  "type": "standard",
+  "schema_version": 1,
+  "version": 1,
+  "revision": 2,
+  "profile_id": "iphone",
+  "theme": "auto",
+  "phases": [
+    "day",
+    "evening"
+  ],
+  "night_mode": "auto",
+  "dock_while_paused": false,
+  "media_players": [
+    "media_player.living_room",
+    "media_player.kitchen",
+    "media_player.office_sonos",
+    "media_player.bedroom"
+  ],
+  "background": {
+    "kind": "solid",
+    "value": "",
+    "blur": 0,
+    "dim": 0,
+    "night_variant": null
+  },
+  "ambient": {
+    "weather": "weather.forecast_home",
+    "people": [],
+    "calendars": [
+      "calendar.family",
+      "calendar.alex_example_com"
+    ],
+    "alerts": true,
+    "alert_rules": [],
+    "night_buttons": []
+  },
+  "presence_rules": [],
+  "pages": [
+    {
+      "id": "house",
+      "name": "House",
+      "layout": "grid",
+      "grid_columns": 3,
+      "grid_rows": 9,
+      "icon": null,
+      "widgets": [
+        {
+          "id": "status",
+          "type": "status",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "tabs",
+          "type": "tabs",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "h_cam",
+          "type": "camera",
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "camera": "frontdoor",
+            "name": "Front Door"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "h_locks",
+          "type": "glance",
+          "x": 0,
+          "y": 2,
+          "w": 3,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "name": "Locks",
+            "entity_ids": [
+              "lock.front_door_lock",
+              "lock.garage_door_lock",
+              "cover.garage_door"
+            ]
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "h_doors",
+          "type": "glance",
+          "x": 0,
+          "y": 3,
+          "w": 3,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "name": "Doors",
+            "entity_ids": [
+              "binary_sensor.front_door_sensor_door",
+              "binary_sensor.front_gate_sensor_door",
+              "binary_sensor.back_gate_sensor_door"
+            ]
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "h_people",
+          "type": "people",
+          "x": 0,
+          "y": 4,
+          "w": 3,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "name": "Home",
+            "entity_ids": [
+              "person.alex",
+              "person.sam"
+            ]
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "h_stat",
+          "type": "thermostat",
+          "x": 0,
+          "y": 5,
+          "w": 2,
+          "h": 3,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "climate.main_floor"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "h_weather",
+          "type": "weather",
+          "x": 2,
+          "y": 5,
+          "w": 1,
+          "h": 3,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "weather.forecast_home",
+            "name": "Outside",
+            "inside_entity": "sensor.living_room_sensor_temperature"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "h_shop",
+          "type": "todo",
+          "x": 0,
+          "y": 8,
+          "w": 3,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "todo.shopping_list",
+            "name": "Shopping"
+          },
+          "actions": {},
+          "visibility": []
+        }
+      ]
+    },
+    {
+      "id": "living",
+      "name": "Living Room",
+      "layout": "grid",
+      "grid_columns": 3,
+      "grid_rows": 7,
+      "icon": null,
+      "widgets": [
+        {
+          "id": "status",
+          "type": "status",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "tabs",
+          "type": "tabs",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "l_media",
+          "type": "media",
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 3,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "media_player.living_room",
+            "name": "Living Room"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "l_light1",
+          "type": "light",
+          "x": 0,
+          "y": 3,
+          "w": 1,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "light.living_room"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "l_light2",
+          "type": "light",
+          "x": 1,
+          "y": 3,
+          "w": 1,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "light.living_room_2"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "l_lock",
+          "type": "lock",
+          "x": 2,
+          "y": 3,
+          "w": 1,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "lock.front_door_lock"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "l_stat",
+          "type": "thermostat",
+          "x": 0,
+          "y": 5,
+          "w": 2,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "climate.main_floor"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "l_weather",
+          "type": "weather",
+          "x": 2,
+          "y": 5,
+          "w": 1,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "weather.forecast_home",
+            "name": "Outside",
+            "inside_entity": "sensor.living_room_sensor_temperature"
+          },
+          "actions": {},
+          "visibility": []
+        }
+      ]
+    },
+    {
+      "id": "office",
+      "name": "Office",
+      "layout": "grid",
+      "grid_columns": 3,
+      "grid_rows": 7,
+      "icon": null,
+      "widgets": [
+        {
+          "id": "status",
+          "type": "status",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "tabs",
+          "type": "tabs",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "o_lights",
+          "type": "entity-group",
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 3,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "name": "Office Lights",
+            "entity_ids": [
+              "light.office_lights",
+              "light.office_under_desk",
+              "light.office_office_wall_lights",
+              "light.smart_dimmer_switch_light_1"
+            ],
+            "scenes": [
+              "scene.office_focus",
+              "scene.office_concentrate",
+              "scene.office_dimmed",
+              "scene.office_off"
+            ]
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "o_media",
+          "type": "media",
+          "x": 0,
+          "y": 3,
+          "w": 3,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "media_player.office_sonos",
+            "name": "Office Sonos"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "o_tv",
+          "type": "media",
+          "x": 0,
+          "y": 5,
+          "w": 2,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "media_player.office_tv_2",
+            "name": "Office TV",
+            "apps": "Plex=com.plexapp.android, YouTube=com.google.android.youtube.tv",
+            "power_entity": "remote.office_harmony_hub",
+            "power_activity": "Watch PC 2",
+            "app_entity": "remote.office_tv"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "o_weather",
+          "type": "weather",
+          "x": 2,
+          "y": 5,
+          "w": 1,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "weather.forecast_home",
+            "name": "Office",
+            "inside_entity": "sensor.office_temperature"
+          },
+          "actions": {},
+          "visibility": []
+        }
+      ]
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "layout": "grid",
+      "grid_columns": 3,
+      "grid_rows": 7,
+      "icon": null,
+      "widgets": [
+        {
+          "id": "status",
+          "type": "status",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "tabs",
+          "type": "tabs",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "k_lights",
+          "type": "entity-group",
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 3,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "name": "Kitchen Lights",
+            "entity_ids": [
+              "light.kitchen_lights",
+              "light.kitchen_bar_lights",
+              "light.kitchen_above_cabinets_1",
+              "light.kitchen_above_cabinets_2"
+            ],
+            "scenes": [
+              "scene.kitchen_energize",
+              "scene.kitchen_relax",
+              "scene.kitchen_dimmed",
+              "scene.kitchen_nightlight"
+            ]
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "k_media",
+          "type": "media",
+          "x": 0,
+          "y": 3,
+          "w": 3,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "media_player.kitchen",
+            "name": "Kitchen"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "k_cam",
+          "type": "camera",
+          "x": 0,
+          "y": 5,
+          "w": 3,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "camera": "frontdoor",
+            "name": "Front Door"
+          },
+          "actions": {},
+          "visibility": []
+        }
+      ]
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom",
+      "layout": "grid",
+      "grid_columns": 3,
+      "grid_rows": 7,
+      "icon": null,
+      "widgets": [
+        {
+          "id": "status",
+          "type": "status",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "tabs",
+          "type": "tabs",
+          "x": 0,
+          "y": 0,
+          "w": 1,
+          "h": 1,
+          "z": 0,
+          "priority": 2,
+          "config": {},
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "b_lights",
+          "type": "entity-group",
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 3,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "name": "Bedroom Lights",
+            "entity_ids": [
+              "light.bedroom_lights",
+              "light.bedroom_lamp_left",
+              "light.bedroom_lamp_right",
+              "light.master_bedroom_fan_light"
+            ],
+            "scenes": [
+              "scene.bedroom_nightlight",
+              "scene.bedroom_relax",
+              "scene.bedroom_read",
+              "scene.bedroom_dimmed"
+            ]
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "b_fan",
+          "type": "fan",
+          "x": 0,
+          "y": 3,
+          "w": 1,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "fan.master_bedroom_fan"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "b_media",
+          "type": "media",
+          "x": 1,
+          "y": 3,
+          "w": 2,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "media_player.bedroom",
+            "name": "Bedroom"
+          },
+          "actions": {},
+          "visibility": []
+        },
+        {
+          "id": "b_weather",
+          "type": "weather",
+          "x": 0,
+          "y": 5,
+          "w": 3,
+          "h": 2,
+          "z": 0,
+          "priority": 2,
+          "config": {
+            "entity_id": "weather.forecast_home",
+            "name": "Bedroom",
+            "inside_entity": "sensor.pwhg_temperature"
+          },
+          "actions": {},
+          "visibility": []
+        }
+      ]
+    }
+  ]
+}

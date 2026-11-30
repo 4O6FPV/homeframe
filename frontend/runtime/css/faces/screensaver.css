@@ -1,0 +1,42 @@
+/* --- screensaver (FR-R-5) ------------------------------------ */
+
+.hd-screensaver {
+  position: fixed;
+  inset: 0;
+  /* Above every overlay: FR-R-5 says the screensaver always wins, and it
+     cannot win from underneath a popup. */
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--hd-win-shadow);
+  /* Not `cursor: none` — a kiosk has no cursor anyway, and hiding it makes the
+     builder preview look broken. */
+}
+/* `black` is the one idle mode that is deliberately not on the token set: it
+   means the panel is *off*, not resting, and a "light" black screen would be a
+   contradiction. Every other face below flips with `data-appearance`. */
+.hd-screensaver--black { background: var(--hd-win-shadow); }
+
+/* The clock saver, on the rest tokens at last.
+ *
+ * It painted #000 / #d8dee8 / #8b95a5 — three literals owned by nothing — and
+ * ignored `idle_appearance` entirely, so a household that had chosen a light
+ * resting screen got one on the ambient face and a black one here. Two of the
+ * four idle modes silently disregarded a setting the admin exposes. Same tokens
+ * as the ambient screen now, which is what makes them one visual language
+ * rather than two screens that happen to both be dark. */
+.hd-screensaver--clock { background: var(--scr-bg); }
+.hd-screensaver__clock { text-align: center; color: var(--scr-ink); }
+.hd-screensaver__time {
+  font-size: calc(96px * var(--hd-scale));
+  font-weight: 200;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.hd-screensaver__date {
+  margin-top: calc(12px * var(--hd-scale));
+  font-size: calc(22px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--scr-dim);
+}
+

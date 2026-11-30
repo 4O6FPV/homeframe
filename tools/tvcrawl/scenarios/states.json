@@ -1,0 +1,366 @@
+{
+  "name": "states",
+  "description": "End states and fuzz: after each step the screen is at rest (nothing drawing beyond the budget, two looks 0.7 s apart the same), the highlight is on exactly one element on screen, and coming back looks like it did before (no layer left half faded). Rapid open/close/Back bursts on Search and All apps (keys a few ms apart, then ~0.5 s apart), every screen a server can open (Settings, Weather, Search, All apps, Music, night face) and Back, the screensaver (Settings → Start the slideshow) and its wake, and music mode's ambient view and its wake (QA build only; skipped by --only). OK is pressed only on Search and All apps.",
+  "start": [
+    {
+      "key": "HOME",
+      "wait_ms": 2500
+    }
+  ],
+  "finish": [
+    {
+      "music_fake": false,
+      "wait_ms": 1500
+    },
+    {
+      "key": "HOME",
+      "wait_ms": 1500
+    }
+  ],
+  "walk": [
+    {
+      "label": "Home at rest",
+      "key": "HOME",
+      "after_ms": 2500,
+      "expect": {
+        "settled": {
+          "max_frames": 2
+        }
+      }
+    },
+    {
+      "save": "first",
+      "save_look": "home-first"
+    },
+    {
+      "label": "To Search",
+      "key": "RIGHT",
+      "repeat": 20,
+      "gap_ms": 150,
+      "after_ms": 1500,
+      "expect": {
+        "label": "All apps"
+      },
+      "save_as": "all"
+    },
+    {
+      "label": "Left to Search",
+      "key": "LEFT",
+      "after_ms": 1500,
+      "expect": {
+        "label": "Search",
+        "settled": true
+      },
+      "save_as": "search"
+    },
+    {
+      "save": "search2",
+      "save_look": "home-search"
+    },
+    {
+      "label": "OK+Back back to back on Search",
+      "burst": [
+        "OK",
+        "BACK"
+      ],
+      "ok_on": "Search",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "search",
+        "settled": true,
+        "looks_like": "home-search"
+      }
+    },
+    {
+      "label": "OK, Down, Back back to back",
+      "burst": [
+        "OK",
+        "DOWN",
+        "BACK"
+      ],
+      "ok_on": "Search",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "search",
+        "settled": true,
+        "looks_like": "home-search"
+      }
+    },
+    {
+      "label": "OK, Back, OK, Back back to back",
+      "burst": [
+        "OK",
+        "BACK",
+        "OK",
+        "BACK"
+      ],
+      "ok_on": "Search",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "search",
+        "settled": true,
+        "looks_like": "home-search"
+      }
+    },
+    {
+      "label": "Right to All apps",
+      "key": "RIGHT",
+      "after_ms": 1500,
+      "expect": {
+        "same_as": "all"
+      },
+      "save_look": "home-all"
+    },
+    {
+      "label": "OK+Back on All apps",
+      "burst": [
+        "OK",
+        "BACK"
+      ],
+      "ok_on": "All apps",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "all",
+        "settled": true,
+        "looks_like": "home-all"
+      }
+    },
+    {
+      "label": "OK, Right, Down, Back",
+      "burst": [
+        "OK",
+        "RIGHT",
+        "DOWN",
+        "BACK"
+      ],
+      "ok_on": "All apps",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "all",
+        "settled": true,
+        "looks_like": "home-all"
+      }
+    },
+    {
+      "label": "Settings opened by the server",
+      "screen": "settings",
+      "after_ms": 2500,
+      "expect": {
+        "label": "Layout",
+        "settled": true
+      }
+    },
+    {
+      "label": "Back from Settings",
+      "key": "BACK",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "all",
+        "settled": true,
+        "looks_like": "home-all"
+      }
+    },
+    {
+      "label": "Weather (its icon plays twice, then rests)",
+      "screen": "weather",
+      "after_ms": 18000,
+      "expect": {
+        "settled": {
+          "max_frames": 4
+        }
+      }
+    },
+    {
+      "label": "Back from Weather",
+      "key": "BACK",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "all",
+        "settled": true,
+        "looks_like": "home-all"
+      }
+    },
+    {
+      "label": "Search",
+      "screen": "search",
+      "after_ms": 2500,
+      "expect": {
+        "label": "Search movies",
+        "settled": true
+      }
+    },
+    {
+      "label": "Back from Search",
+      "key": "BACK",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "all",
+        "settled": true,
+        "looks_like": "home-all"
+      }
+    },
+    {
+      "label": "All apps",
+      "screen": "apps",
+      "after_ms": 2500,
+      "expect": {
+        "settled": true
+      }
+    },
+    {
+      "label": "Back from All apps",
+      "key": "BACK",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "all",
+        "settled": true,
+        "looks_like": "home-all"
+      }
+    },
+    {
+      "label": "Music",
+      "screen": "music",
+      "after_ms": 2500,
+      "expect": {
+        "label": "Now playing",
+        "settled": {
+          "max_frames": 4
+        }
+      }
+    },
+    {
+      "label": "Back, Back, Back from Music (spam)",
+      "burst": [
+        "BACK",
+        "BACK",
+        "BACK"
+      ],
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "all",
+        "settled": true,
+        "looks_like": "home-all"
+      }
+    },
+    {
+      "label": "Night face",
+      "screen": "night",
+      "after_ms": 3000,
+      "expect": {
+        "settled": true
+      }
+    },
+    {
+      "label": "Any key leaves it",
+      "key": "DOWN",
+      "after_ms": 2500,
+      "expect": {
+        "settled": true,
+        "activity": "HomeActivity"
+      }
+    },
+    {
+      "label": "Home after the night face",
+      "key": "HOME",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "first",
+        "settled": true,
+        "looks_like": "home-first"
+      }
+    },
+    {
+      "label": "Settings, to Start the slideshow",
+      "screen": "settings",
+      "after_ms": 2500,
+      "expect": {
+        "label": "Layout"
+      }
+    },
+    {
+      "label": "Down to Start the slideshow",
+      "key": "DOWN",
+      "repeat": 6,
+      "gap_ms": 200,
+      "after_ms": 1200,
+      "expect": {
+        "label": "Start the slideshow"
+      },
+      "save_as": "slideshow-row"
+    },
+    {
+      "label": "Screensaver (the slideshow)",
+      "ok": "Start the slideshow",
+      "after_ms": 5000,
+      "expect": {
+        "focus": false,
+        "activity": "Slideshow"
+      }
+    },
+    {
+      "label": "A key leaves it, and does nothing else",
+      "key": "UP",
+      "after_ms": 3000,
+      "expect": {
+        "same_as": "slideshow-row",
+        "settled": true
+      }
+    },
+    {
+      "label": "Back home",
+      "key": "BACK",
+      "after_ms": 2500,
+      "expect": {
+        "same_as": "first",
+        "settled": true
+      }
+    },
+    {
+      "label": "Music mode (pretend session)",
+      "music_fake": true,
+      "after_ms": 3000,
+      "expect": {
+        "label": "❚❚",
+        "settled": {
+          "max_frames": 30
+        }
+      },
+      "save_as": "toggle"
+    },
+    {
+      "label": "(3 minutes without a key)",
+      "wait_ms": 195000
+    },
+    {
+      "label": "Ambient view at rest",
+      "after_ms": 0,
+      "expect": {
+        "same_as": "toggle",
+        "settled": {
+          "max_frames": 4
+        }
+      },
+      "save_look": "ambient"
+    },
+    {
+      "label": "A key wakes the stage, the highlight where it was",
+      "key": "LEFT",
+      "after_ms": 3500,
+      "expect": {
+        "same_as": "toggle",
+        "settled": {
+          "max_frames": 30
+        }
+      }
+    },
+    {
+      "label": "Back leaves music mode",
+      "key": "BACK",
+      "after_ms": 2500,
+      "expect": {
+        "settled": true,
+        "activity": "HomeActivity"
+      }
+    }
+  ]
+}

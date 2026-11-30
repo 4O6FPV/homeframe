@@ -1,0 +1,443 @@
+/* --- ambient mode ---------------------------------------------------------
+ *
+ * The panel's resting state, and therefore the screen it wears most of the
+ * time. Everything here is scaled for the doorway rather than for arm's reach:
+ * the time is set at a size you can read across a kitchen, and everything else
+ * is deliberately quieter than it, because the point of a resting screen is
+ * that one glance answers the question and you carry on.
+ */
+
+/* The rest screen's own tokens — the artifact's `--scr-*` set, per theme.
+ *
+ * The defaults are the dark rest palette this screen has always painted
+ * (ground a shade deeper than the artifact's #0f172a, kept as shipped).
+ * The light overrides below are the artifact's light rest tokens verbatim:
+ * the audit found the ambient rendering the dark palette while the panel
+ * was in light theme, day phase — an unrecorded deviation, now fixed to
+ * the artifact instead of recorded. Night phase stamps data-theme=dark
+ * (core/theme.js resolves theme from the clock), so 2am stays dark.
+ *
+ * At `:root` rather than on `.hd-ambient`, and that is the whole of an audit
+ * finding. The panel has four idle modes and this set was scoped to one of
+ * them, so the other three *could not comply* even in principle: the clock
+ * saver painted hardcoded #000/#d8dee8/#8b95a5 and the photo frame's corner
+ * clock hardcoded #000/#f2f5f9, and both silently ignored the `idle_appearance`
+ * setting the admin exposes — a light rest screen that stayed dark on two modes
+ * out of four. A token set that describes "the panel at rest" belongs where
+ * every resting surface can see it.
+ */
+:root {
+  --scr-bg: var(--hd-win-face-black);
+  --scr-ink: var(--hd-win-amb-1);
+  --scr-mid: var(--hd-win-amb-2);
+  --scr-dim: var(--hd-win-amb-3);
+  --scr-faint: var(--hd-win-amb-4);
+  --scr-card: var(--hd-win-fg-a7);
+  --scr-line: var(--hd-win-fg-a9);
+  --scr-band: var(--hd-win-fg-a12);
+  --scr-ring: var(--hd-win-amb-5);
+  --scr-face: var(--hd-win-fg-a14);
+  /* Severity on the rest ground. Part of the set rather than four literals in
+     four rules, because they already had to flip with the appearance and were
+     doing it by re-stating the colour in a second selector — which is how one
+     of a pair gets updated and the other does not. */
+  --scr-alert: var(--hd-win-amb-sun);
+  --scr-critical: var(--hd-win-amb-alert);
+}
+
+.hd-ambient {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+
+  /* A rest screen is read from further away than a dashboard.
+   *
+   * `--hd-scale` describes how big a *control* has to be to be touched, which
+   * is a function of the panel's physical size and the arm reaching it. The
+   * idle screen is never touched — it is read across a room — so it wants the
+   * opposite relationship: bigger on a bigger screen, whatever the touch
+   * targets do.
+   *
+   * On the kitchen's 1920px wall the two were fighting and the pixel term won:
+   * `--hd-scale` is 1 there, so the clock capped at 132px — 7% of the screen's
+   * width — and the whole composition sat in the top-left corner of a 1920x1080
+   * panel with two thirds of the glass empty. That is what was reported as "not
+   * aligned"; the anchor was right, the size was desk-sized.
+   *
+   * So every measure in the block takes the larger of its touch-derived size
+   * and a share of the viewport. The desk, where `--hd-scale` is 2.2 and the
+   * screen is small, is unchanged — its pixel term already wins. */
+  --amb-time: max(calc(132px * var(--hd-scale)), 13.5vw);
+  --amb-lead: max(calc(28px * var(--hd-scale)), 2.5vw);
+  --amb-body: max(calc(26px * var(--hd-scale)), 2.2vw);
+  --amb-gap: max(calc(22px * var(--hd-scale)), 1.8vw);
+  /* The same ambient field the dashboard uses, on the rest ground. It
+     reads as the product at rest rather than as the product switched off,
+     which is the difference between this and a screensaver. */
+  background:
+    radial-gradient(55% 45% at 18% 12%,
+      color-mix(in srgb, var(--hd-accent) 13%, transparent), transparent 70%),
+    radial-gradient(50% 40% at 86% 78%,
+      color-mix(in srgb, var(--hue-cover) 11%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 60% 30%,
+      color-mix(in srgb, var(--hue-light) 6%, transparent), transparent 70%),
+    var(--scr-bg);
+}
+
+/* The artifact's light rest tokens: --scr-bg #dde1e6, --scr-ink #11161c,
+   --scr-dim #6a7480, --scr-card #fff, --scr-line rgba(17,22,28,.10). The
+   derived steps (mid/faint/band/ring/face) follow the same ramp on the light
+   ground; every ink here clears AA on #dde1e6. */
+/* Scoped to the *layer*, not to one face on it: `data-appearance` is stamped on
+   the screensaver layer itself, so every idle mode inside it flips together. */
+:root[data-theme='light'] [data-appearance='auto'],
+[data-appearance='light'] {
+  --scr-bg: var(--hd-win-amb-line);
+  --scr-ink: var(--hd-win-amb-ink);
+  --scr-mid: var(--hd-win-amb-ink-2);
+  --scr-dim: var(--hd-win-face-dim);
+  --scr-faint: var(--hd-win-face-dim);
+  --scr-card: var(--hd-win-fg);
+  --scr-line: var(--hd-win-amb-ink-a10);
+  --scr-band: var(--hd-win-amb-ink-a12);
+  --scr-ring: var(--hd-win-amb-line);
+  --scr-face: var(--hd-win-amb-ink-a10);
+  /* The dark-ground ambers and reds sit under 3:1 on the light rest ground.
+     Darkened to clear it: amber → ~5.0:1, critical → ~5.1:1 (the artifact's
+     light --alert #b4402c, nudged to clear 4.5:1 at the alert's own size). */
+  --scr-alert: var(--hd-win-amb-warm);
+  --scr-critical: var(--hd-win-amb-red);
+}
+
+/* One centred column, in the artifact's order: what time, what day, what it is
+   like out, who is here, what is next — and anything wrong last, as chips.
+
+   This replaced a two-column block anchored in the left-hand third, which put a
+   770px arrangement in the top-left corner of a 1920x1080 wall with two thirds
+   of the glass empty. */
+.hd-ambient__wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: max(calc(6px * var(--hd-scale)), 0.8vh);
+  text-align: center;
+  /* The wake note owns the bottom band, so the wrap reserves it — a centred
+     column taller than its box spills both ways, and its last row (the
+     now-playing line, or the alerts on a busy day) sat straight over
+     TAP TO WAKE on the desk's 720p (USER-REPORTED). */
+  padding: 6vh 4vw max(calc(40px * var(--hd-scale)), 8vh);
+  color: var(--scr-ink);
+  /* Slow, because the point is that you never catch it moving — a panel that
+     visibly slides its clock every five minutes is a panel with a twitch.
+     The amplitude is ±24px and an anchor-to-anchor hop at most 48px
+     (ambient.js ANCHORS, in pixels of the glyphs); over six seconds the peak
+     of the ease is ~12px/s, below what the eye catches across a kitchen. The
+     same hop over three seconds — and the 86x70px it was while the anchors
+     were percentages of this full-glass box — was the "bounces around" the
+     owner reported. */
+  transition: transform 6s ease-in-out;
+}
+[data-tier='low'] .hd-ambient__wrap { transition: none; }
+
+/* Nothing on this screen is a control — the first touch wakes the panel and is
+   swallowed — so the one instruction it owes you is that touching does
+   something at all. */
+/* The days ahead: one row, four across, in the same dim ink as the rest. The
+   bordered card this replaced was a second thing competing with the clock on a
+   composition that is meant to read as one column. */
+.hd-ambient__days {
+  display: flex;
+  justify-content: center;
+  gap: max(calc(28px * var(--hd-scale)), 2.6vw);
+  margin-top: max(calc(18px * var(--hd-scale)), 2.6vh);
+  color: var(--scr-dim);
+}
+.hd-ambient__days:empty { display: none; }
+.hd-ambient__day {
+  display: flex;
+  align-items: baseline;
+  gap: max(calc(8px * var(--hd-scale)), 0.55vw);
+  font-size: max(calc(15px * var(--hd-scale) * var(--hd-text-scale, 1)), 1.1vw);
+}
+.hd-ambient__dayname {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 0.86em;
+}
+/* The high is the number you actually plan around; the low is context, so it
+   is set back rather than given equal weight. */
+.hd-ambient__dayhigh { color: var(--scr-ink); font-variant-numeric: tabular-nums; }
+.hd-ambient__daylow { opacity: 0.6; font-variant-numeric: tabular-nums; }
+
+/* What is playing, said once and quietly. A line, not a transport. */
+.hd-ambient__np {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: max(calc(6px * var(--hd-scale)), 0.4vh);
+  margin-top: max(calc(14px * var(--hd-scale)), 2.4vh);
+  color: var(--scr-dim);
+  font-size: max(calc(13.5px * var(--hd-scale) * var(--hd-text-scale, 1)), 0.95vw);
+  max-width: 60%;
+}
+.hd-ambient__np:empty { display: none; }
+.hd-ambient__nptext {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+/* A hairline, not a scrubber — it reports, it does not offer. */
+.hd-ambient__npbar {
+  --np: 0%;
+  width: max(calc(180px * var(--hd-scale)), 12vw);
+  height: 2px;
+  border-radius: 999px;
+  background: var(--scr-line);
+  position: relative;
+  overflow: hidden;
+}
+.hd-ambient__npbar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--np);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--scr-ink) 55%, transparent);
+}
+
+/* Short glass sheds before it collides — the fit doctrine, on the rest face.
+   At the desk's 720p the full composition is taller than the screen even
+   with nothing scheduled; the days strip and the calendar aside are the
+   rows the artifact ordered last among the leisurely facts, so they leave
+   first, and the clock steps down a notch. The kitchen's 1080 clears the
+   query untouched. */
+@media (max-height: 800px) {
+  /* The whole ramp steps down together, not just the clock — shrinking one
+     row of a centred column moves the collision, it does not remove it. */
+  .hd-ambient {
+    --amb-time: max(calc(96px * var(--hd-scale)), 11vw);
+    --amb-lead: max(calc(20px * var(--hd-scale)), 2vw);
+    --amb-body: max(calc(19px * var(--hd-scale)), 1.8vw);
+    --amb-gap: max(calc(14px * var(--hd-scale)), 1.2vh);
+  }
+  .hd-ambient__time { font-size: min(var(--amb-time), 24vh, 20vw); }
+  .hd-ambient__wrap { gap: max(calc(4px * var(--hd-scale)), 0.5vh); }
+  .hd-ambient__days,
+  .hd-ambient__cal { display: none; }
+}
+
+.hd-ambient__tapnote {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(calc(14px * var(--hd-scale)), 1.4vh);
+  text-align: center;
+  color: var(--scr-dim);
+  font-size: max(calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)), 0.85vw);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hd-ambient__time {
+  /* Capped against the viewport (the wrap declares no size container): the
+     artifact's cap-never-clip convention, matching the day clock's
+     min(..., 52cqh, 19cqw). The artifact's own resting clock is
+     min(190px, 44cqh, 24cqw) — the same shape, one notch larger, because a
+     rest screen is read from further away than a dashboard. */
+  font-size: min(var(--amb-time), 34vh, 20vw);
+  font-weight: 200;
+  letter-spacing: -0.05em;
+  line-height: 0.88;
+  font-variant-numeric: tabular-nums lining-nums;
+  /* Locked figure widths: a clock whose digits change width nudges the whole
+     composition sideways once a minute, which is exactly the motion the drift
+     is trying to avoid drawing attention to. */
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+/* The meridiem set small beside the digits — as part of the display string it
+   rendered at the full size and the P of PM leant into the date below. */
+.hd-ambient__ampm {
+  font-size: 0.26em;
+  font-weight: 450;
+  letter-spacing: 0;
+  margin-left: 0.14em;
+  color: var(--scr-dim);
+}
+.hd-ambient__date {
+  /* Clear of the display line's descenders (line-height 0.9 above lets the
+     glyphs run past their box; the date must not stand where they land). */
+  margin-top: calc(16px * var(--hd-scale));
+  font-size: var(--amb-body);
+  font-weight: 400;
+  color: var(--scr-dim);
+  letter-spacing: -0.01em;
+}
+
+/* Outside and inside side by side: two answers to the same question, and
+   comparing them is the point — "64 out, 71 in" is why you do or do not open a
+   window. Running them together as one sentence reads as prose at three
+   metres. */
+.hd-ambient__wx {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: max(calc(26px * var(--hd-scale)), 2.4vw);
+  margin-top: max(calc(6px * var(--hd-scale)), 1.4vh);
+  flex-wrap: wrap;
+}
+.hd-ambient__wx:empty { display: none; }
+.hd-ambient__b { display: inline-flex; align-items: baseline; gap: 0.42em; color: var(--scr-dim); }
+.hd-ambient__b svg {
+  color: var(--scr-dim);
+  align-self: center;
+  width: max(calc(22px * var(--hd-scale)), 1.5vw);
+  height: max(calc(22px * var(--hd-scale)), 1.5vw);
+}
+.hd-ambient__v {
+  font-size: var(--amb-lead);
+  font-weight: 250;
+  color: var(--scr-ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+
+/* A chip each, not a sentence. A name is read; a face is recognised, which
+   across a kitchen is the difference between glancing and looking — and a chip
+   lets somebody who is out still appear with their zone, which a sentence
+   could only do by growing. */
+.hd-ambient__people {
+  display: flex;
+  gap: max(calc(10px * var(--hd-scale)), 0.7vw);
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: max(calc(12px * var(--hd-scale)), 2.2vh);
+}
+.hd-ambient__people:empty { display: none; }
+.hd-ambient__person {
+  display: inline-flex;
+  align-items: center;
+  gap: max(calc(10px * var(--hd-scale)), 0.7vw);
+  min-height: max(calc(46px * var(--hd-scale)), 3.2vw);
+  padding: 0 max(calc(16px * var(--hd-scale)), 1.1vw) 0 max(calc(7px * var(--hd-scale)), 0.5vw);
+  border-radius: 999px;
+  border: 1px solid var(--scr-line);
+}
+/* Lit for the people who are actually in — the one distinction the row is
+   drawing, so it is carried by the border rather than by reading the words. */
+.hd-ambient__person.is-home { border-color: color-mix(in srgb, var(--scr-ink) 34%, transparent); }
+.hd-ambient__pt {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.25;
+}
+.hd-ambient__pt b {
+  font-size: max(calc(13.5px * var(--hd-scale) * var(--hd-text-scale, 1)), 0.95vw);
+  font-weight: 650;
+  color: var(--scr-ink);
+}
+.hd-ambient__pt > span {
+  font-size: max(calc(11.5px * var(--hd-scale) * var(--hd-text-scale, 1)), 0.8vw);
+  color: var(--scr-dim);
+}
+
+/* --- what is next --------------------------------------------------------- */
+
+.hd-ambient__cal {
+  display: flex;
+  flex-direction: column;
+  gap: max(calc(3px * var(--hd-scale)), 0.2vh);
+  align-items: center;
+  margin-top: max(calc(14px * var(--hd-scale)), 2.4vh);
+}
+.hd-ambient__cal:empty { display: none; }
+.hd-ambient__k {
+  font-size: max(calc(10.5px * var(--hd-scale) * var(--hd-text-scale, 1)), 0.75vw);
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--scr-dim);
+  margin-bottom: 2px;
+}
+.hd-ambient__e {
+  display: flex;
+  gap: max(calc(10px * var(--hd-scale)), 0.7vw);
+  align-items: baseline;
+  font-size: max(calc(14px * var(--hd-scale) * var(--hd-text-scale, 1)), 1vw);
+  color: var(--scr-ink);
+}
+/* The times in their own right-aligned column: three events of differing name
+   length otherwise read as three sentences rather than as a list. */
+.hd-ambient__ew {
+  color: var(--scr-dim);
+  font-variant-numeric: tabular-nums;
+  min-width: max(calc(74px * var(--hd-scale)), 5.2vw);
+  text-align: right;
+}
+
+/* --- what is wrong -------------------------------------------------------- */
+
+.hd-ambient__exrow {
+  display: flex;
+  gap: max(calc(8px * var(--hd-scale)), 0.55vw);
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: max(calc(14px * var(--hd-scale)), 2.4vh);
+}
+.hd-ambient__exrow:empty { display: none; }
+.hd-ambient__exline {
+  display: inline-flex;
+  align-items: center;
+  gap: max(calc(8px * var(--hd-scale)), 0.55vw);
+  padding: max(calc(8px * var(--hd-scale)), 0.55vh) max(calc(16px * var(--hd-scale)), 1.1vw);
+  border-radius: 999px;
+  border: 1px solid var(--scr-line);
+  color: var(--scr-dim);
+  font-size: max(calc(15px * var(--hd-scale) * var(--hd-text-scale, 1)), 1.05vw);
+}
+.hd-ambient__exline svg { flex: none; }
+/* An alert is brighter than a note, and the ring comes with it — the chip has
+   to be findable across a dark room without being a colour nobody agreed to. */
+/* The border is shared; the ink is not. `is-critical` was named in the shared
+   pair with `--scr-ink` and again alone with `--scr-critical` — equal
+   specificity, source order deciding. Each level owns its colour outright. */
+.hd-ambient__exline.is-critical,
+.hd-ambient__exline.is-warning {
+  border-color: color-mix(in srgb, var(--scr-ink) 42%, transparent);
+}
+.hd-ambient__exline.is-warning { color: var(--scr-ink); }
+.hd-ambient__exline.is-critical { color: var(--scr-critical); }
+.hd-ambient__exline.is-info { color: var(--scr-dim); }
+
+/* How long, set quieter than the alert itself: the fact comes first and the
+   duration qualifies it. Same line, because a second line would double the
+   height of a block that is capped at three. */
+.hd-ambient__alert-age {
+  font-style: normal;
+  font-size: 0.72em;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+/* The light alert colours are tuned to sit exactly at AA; a further fade on
+   top would undo that (the weather-low lesson: opacity stacked on already-dim
+   ink is double de-emphasis). The smaller size is the de-emphasis. */
+:root[data-theme='light'] [data-appearance='auto'] .hd-ambient__alert-age,
+[data-appearance='light'] .hd-ambient__alert-age { opacity: 1; }
+
+/* The screensaver layer stops being a black box when it is hosting ambient. */
+.hd-screensaver--ambient { background: transparent; align-items: stretch; }
+
+/* The resting screen carries its own now-playing line, so the dock stands down.
+   USER-REPORTED: "the bar at the bottom shouldn't be there… not the normal play
+   bar." A resting screen has no controls on it by design — the first touch
+   wakes the panel and is swallowed — so a row of transport buttons is a row of
+   buttons that cannot be pressed. `visibility`, not `display`: the dock keeps
+   its subscriptions and its reserved band, and comes straight back on wake. */
+.hd-has-idle .hd-dockwrap { visibility: hidden; }
+

@@ -1,0 +1,22 @@
+{
+ "name": "sofabaton",
+ "description": "The living room's Sofabaton X1S, replayed as the Bluetooth HID remote it is (Device.sofabaton: arrows as keyboard usages, OK as consumer Menu Pick, Back/Home as AC Back/AC Home, Play/Pause, FF, REW), checked to do what the Shield remote's keys do: the app row's end, Up then Down undoes itself, Search opens on OK and Back lands on its tile, Home goes to the first app, Back spam stays home; in a QA build's pretend music mode, FF/REW do what the TV's music_ff_rew says (whole-home volume, or next/previous track where they are the remote's own ⏩ ⏪) and Play/Pause toggles, with the highlight left where it was. Run on a Shield (the bedroom one stands in for the living room's); OK only on Search and on music mode's play/pause.",
+ "start": [{"key": "HOME", "wait_ms": 2500}],
+ "finish": [{"music_fake": false, "wait_ms": 1500}, {"key": "HOME", "wait_ms": 1500}],
+ "walk": [
+  {"save": "first"},
+  {"label": "Sofabaton Right to the row's end", "sofabaton": ["RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT","RIGHT"], "gap_ms": 250, "after_ms": 1200, "expect": {"label": "All apps"}, "save_as": "all"},
+  {"label": "Sofabaton Left to Search", "sofabaton": ["LEFT"], "expect": {"label": "Search", "settled": true}, "save_as": "search"},
+  {"label": "Sofabaton Up, then Down undoes it", "sofabaton": ["UP", "DOWN"], "expect": {"same_as": "search"}},
+  {"label": "Sofabaton OK opens Search", "sofabaton": ["OK"], "ok_on": "Search", "after_ms": 1500, "expect": {"label": "Search movies"}},
+  {"label": "Sofabaton Back lands on Search", "sofabaton": ["BACK"], "after_ms": 1500, "expect": {"same_as": "search", "settled": true}},
+  {"label": "Sofabaton Home goes to the first app", "sofabaton": ["HOME"], "after_ms": 2000, "expect": {"same_as": "first", "activity": "HomeActivity"}},
+  {"label": "Sofabaton Back spam stays on Home", "sofabaton": ["BACK","BACK","BACK","BACK"], "gap_ms": 150, "after_ms": 1500, "expect": {"same_as": "first", "activity": "HomeActivity", "settled": true}},
+  {"label": "Music mode (pretend session)", "music_fake": true, "after_ms": 3000, "expect": {"label": "❚❚"}, "save_as": "toggle"},
+  {"label": "Sofabaton FF (whole-home volume or next track, per TV) leaves the highlight", "sofabaton": ["FF"], "ok_on": "❚❚", "after_ms": 1500, "expect": {"same_as": "toggle"}},
+  {"label": "Sofabaton REW (whole-home volume or previous track, per TV) leaves the highlight", "sofabaton": ["REW"], "ok_on": "❚❚", "after_ms": 1500, "expect": {"same_as": "toggle"}},
+  {"label": "Sofabaton Play/Pause pauses", "sofabaton": ["PLAY_PAUSE"], "ok_on": "❚❚", "after_ms": 1500, "expect": {"label": "▶"}},
+  {"label": "Sofabaton Play/Pause plays again", "sofabaton": ["PLAY_PAUSE"], "ok_on": "▶", "after_ms": 1500, "expect": {"label": "❚❚"}},
+  {"label": "Sofabaton Back leaves music mode", "sofabaton": ["BACK"], "after_ms": 2500, "expect": {"activity": "HomeActivity", "settled": true}}
+ ]
+}

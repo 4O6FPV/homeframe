@@ -1,0 +1,304 @@
+/* --- the D media grammar: filter chips, the row options, group volume, and
+ * the bar's rooms -----------------------------------------------------------
+ *
+ * Appended as one section (two workstreams share this file today). All of it
+ * is the mock's Media frames: chips with counts to narrow a search, a ⋯ whose
+ * options stand at the FOOT of the face rather than covering the rows they
+ * are about, one relative volume track for the group, and the now-playing
+ * bar carrying "where it's playing" as add/drop chips. */
+
+.hd-musicface__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hd-musicface__filters[hidden] { display: none; }
+.hd-filterchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(14px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: 999px;
+  background: var(--hd-surface-2);
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+/* The active filter wears the accent solid — it is chrome narrowing a list,
+ * not a room (the rooms' green is taken, and must stay meaning "room"). */
+.hd-filterchip[aria-pressed='true'] {
+  background: var(--hd-accent);
+  border-color: var(--hd-accent);
+  color: var(--hd-accent-ink);
+}
+.hd-filterchip small {
+  font-size: var(--hd-font-xs, 12px);
+  font-weight: 500;
+  opacity: 0.75;
+}
+.hd-filterchip:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+@media (hover: hover) {
+  .hd-filterchip:not([aria-pressed='true']):hover {
+    background: color-mix(in srgb, var(--hd-text) 6%, var(--hd-surface-2));
+  }
+}
+
+/* The ⋯ on a result row: always present — there is no hover on a wall. */
+.hd-result__more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  border-radius: 999px;
+  border: 1px solid var(--hd-border);
+  color: var(--hd-text-dim);
+  /* A button (search.js): none of the platform's own face, the row's type. */
+  position: relative;
+  margin: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+}
+.hd-result__more:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+@media (hover: hover) {
+  .hd-result__more:hover { background: color-mix(in srgb, var(--hd-text) 8%, transparent); }
+}
+
+/* The options bar. The side column is a flex column, so this shrinks the
+ * results box above it — nothing is covered, which is the whole design. */
+.hd-musicopts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--hd-scale));
+  padding: calc(12px * var(--hd-scale)) calc(14px * var(--hd-scale));
+  border: 1px solid color-mix(in srgb, var(--hd-accent) 40%, var(--hd-border));
+  border-radius: var(--hd-radius);
+  background: var(--hd-surface-2);
+}
+.hd-musicopts[hidden] { display: none; }
+.hd-musicopts__who {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+}
+/* The item's artwork reuses the result-row art block; size it down here. */
+.hd-musicopts__who .hd-result__art {
+  width: calc(44px * var(--hd-scale));
+  height: calc(44px * var(--hd-scale));
+  flex: none;
+}
+.hd-musicopts__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.hd-musicopts__text b {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-musicopts__text span {
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-musicopts__close {
+  margin-left: auto;
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  border: 1px solid var(--hd-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-size: calc(20px * var(--hd-scale) * var(--hd-text-scale, 1));
+  cursor: pointer;
+}
+.hd-musicopts__close:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-musicopts__acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(150px * var(--hd-scale)), 1fr));
+  gap: calc(8px * var(--hd-scale));
+}
+.hd-musicopts__act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--hd-touch-min);
+  padding: calc(8px * var(--hd-scale)) calc(14px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: calc(14px * var(--hd-scale));
+  background: var(--hd-surface);
+  color: var(--hd-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.hd-musicopts__act b { font-weight: 700; font-size: var(--hd-font-sm); }
+.hd-musicopts__act small {
+  font-size: var(--hd-font-xs, 12px);
+  color: var(--hd-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.hd-musicopts__act.is-primary {
+  background: var(--hd-accent);
+  border-color: var(--hd-accent);
+  color: var(--hd-accent-ink);
+}
+.hd-musicopts__act.is-primary small { color: color-mix(in srgb, var(--hd-accent-ink) 80%, transparent); }
+.hd-musicopts__act:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+@media (hover: hover) {
+  .hd-musicopts__act:not(.is-primary):hover {
+    background: color-mix(in srgb, var(--hd-text) 6%, var(--hd-surface));
+  }
+}
+
+/* The group volume: label, track, readout. The slider is the shared one. */
+.hd-musicface__vol {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+}
+.hd-musicface__vol[hidden] { display: none; }
+.hd-musicface__vollabel {
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  color: var(--hd-text-dim);
+}
+.hd-musicface__vol .hd-slider {
+  flex: 1;
+  min-width: calc(120px * var(--hd-scale));
+  /* A finger's height: 28 px was 32 on the walls, under the 48 px minimum. */
+  height: max(calc(28px * var(--hd-scale)), var(--hd-touch-min, 48px));
+  border-radius: 999px;
+}
+.hd-musicface__volpct {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  color: var(--hd-text-dim);
+  min-width: 3.2em;
+  text-align: right;
+}
+
+/* The bar's rooms: ✓ in the group (drop it), + to add. Small pills — the bar
+ * is chrome, and these must read at a glance without competing with the
+ * title. The tick and the plus are drawn here so the JS carries only names. */
+.hd-dock__rooms {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--hd-scale));
+  flex: none;
+  max-width: 34%;
+  overflow: hidden;
+}
+.hd-dock__rooms[hidden] { display: none; }
+.hd-dock__room {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* A chip that is pressed is a target: the panel's touch minimum, not a
+     scaled 40px that the kitchen's 52 and the desk's 74 both exceed. The bar
+     is 72px*scale tall, so it fits everywhere. */
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(12px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hd-dock__room::before { content: '+'; font-weight: 750; }
+.hd-dock__room.is-in {
+  border-color: var(--hd-ok);
+  color: color-mix(in srgb, var(--hd-ok) 45%, var(--hd-text));
+  background: color-mix(in srgb, var(--hd-ok) 10%, transparent);
+}
+.hd-dock__room.is-in::before { content: '✓'; }
+/* The leader reads; it cannot drop itself. */
+.hd-dock__room[aria-disabled='true'] { cursor: default; }
+.hd-dock__room:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+
+/* The bar's volume: one relative track for the whole group.
+ *
+ * The box is the panel's touch minimum, like every other control in the bar.
+ * It was 24px*scale — on the desk a 35px target against a 74px floor, the one
+ * control in the bar under it (dock spec R6). The bar is 72px*scale tall, so
+ * the floor fits wherever the volume shows at all (it sheds under 900px). What
+ * the eye gets is still a slim pill: the box is transparent, the track is
+ * drawn in `::before` at the old 24px*scale and the fill is centred on the
+ * same line — the collapsed handle's own trick, a picture inside a target. */
+.hd-dock__vol {
+  width: calc(150px * var(--hd-scale));
+  height: var(--hd-touch-min);
+  border-radius: 999px;
+  flex: none;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.hd-dock__vol::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: calc(24px * var(--hd-scale));
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hd-text) 8%, transparent);
+  box-shadow: inset 0 1px 2px var(--hd-win-media-line-a10);
+}
+.hd-dock__vol .hd-slider__fill {
+  top: 50%;
+  bottom: auto;
+  height: calc(24px * var(--hd-scale));
+  transform: translateY(-50%);
+}
+.hd-dock__vol[hidden] { display: none; }
+
+/* A tight bar gives up the rooms first, then the volume, then prev/next —
+ * pause never falls off the end. Measured at eight profile widths
+ * (2026-09-15): the rooms chips are 34% of the bar and starve the title on
+ * anything under ~1300px; the 150px*scale volume pill leaves a 5in wall's
+ * title 225px; and on a phone (393px) the transport, the dismiss, the art and
+ * the gaps consume 280 of 339px before the title gets a pixel — dropping
+ * prev/next frees 96px and leaves "Blue in Green" untruncated with a 48px
+ * progress line, where the same width with them kept read as a title under
+ * ⏮. The detail screen still has every control this sheds. */
+@media (max-width: 1300px) {
+  .hd-dock__rooms { display: none; }
+}
+@media (max-width: 900px) {
+  .hd-dock__vol { display: none; }
+}
+@media (max-width: 620px) {
+  .hd-dock__prev,
+  .hd-dock__next { display: none; }
+  .hd-dock__art {
+    width: calc(36px * var(--hd-scale));
+    height: calc(36px * var(--hd-scale));
+  }
+  .hd-dock__bar { min-width: calc(48px * var(--hd-scale)); }
+}

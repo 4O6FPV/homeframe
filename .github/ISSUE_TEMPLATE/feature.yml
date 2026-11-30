@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest something Homeframe should do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Open-ended ones are easier to shape in Discussions first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would it help with?
+      description: The situation in your home, not the solution yet. "In the mornings we…"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+  - type: textarea
+    id: needs
+    attributes:
+      label: What it would depend on
+      description: Devices or services it needs (Frigate, Music Assistant, a sensor, …). Homeframe keeps every feature optional and explains what it needs.
+  - type: textarea
+    id: else
+    attributes:
+      label: Anything else
+      description: Workarounds you use today, other products that do it, screenshots or sketches.

@@ -1,0 +1,53 @@
+/* --- floorplan / picture-elements (FR-W-11) ------------------------------ */
+
+.hd-tile--floorplan { padding: 0; }
+.hd-floorplan { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.hd-floorplan__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.hd-floorplan[data-fit='contain'] .hd-floorplan__image { object-fit: contain; }
+.hd-floorplan[data-fit='cover'] .hd-floorplan__image { object-fit: cover; }
+.hd-floorplan__layer { position: absolute; inset: 0; }
+
+.hd-floorplan__element {
+  position: absolute;
+  /* Centred on its coordinate so a pin sits *on* what it marks. */
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(8px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-pill, 999px);
+  background: color-mix(in srgb, var(--hd-surface) 88%, transparent);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  cursor: pointer;
+}
+.hd-floorplan__element.is-on {
+  background: var(--hd-accent);
+  border-color: var(--hd-accent);
+  color: var(--hd-accent-ink);
+}
+/* A pin is a button on a picture: the same eight states as every chip —
+   hover where a pointer can, an instant ring for the keyboard (offset out,
+   so it is not lost in the pin's own edge), a press, and a disabled face. */
+@media (hover: hover) {
+  .hd-floorplan__element:hover { border-color: color-mix(in srgb, var(--hd-accent) 45%, var(--hd-border)); }
+}
+.hd-floorplan__element:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-floorplan__element:active { transform: translate(-50%, -50%) scale(0.96); }
+.hd-floorplan__element:disabled,
+.hd-floorplan__element[aria-busy='true'] { opacity: 0.6; cursor: progress; }
+.hd-floorplan__element--state-icon { padding: 0; justify-content: center; }
+.hd-floorplan__badge-name { font-weight: 600; }
+.hd-floorplan__badge-state { color: var(--hd-text-dim); }
+.hd-floorplan__element.is-on .hd-floorplan__badge-state { color: inherit; }
+

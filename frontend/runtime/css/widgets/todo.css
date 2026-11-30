@@ -1,0 +1,53 @@
+/* --- to-do ----------------------------------------------------------------- */
+/* The board face is the compact tile — icon, name, "3 items" — and carries
+   none of this. Everything below styles the *sheet* the tile opens: the list
+   scrolls there, where a cropped row cannot exist. */
+
+.hd-todo {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) / 2);
+  flex: 1;
+  min-height: 0;
+}
+.hd-todo__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.hd-todo__list::-webkit-scrollbar { display: none; }
+.hd-todo__item {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(6px * var(--hd-scale));
+  border-radius: var(--hd-radius-chip);
+}
+.hd-todo__item.is-done .hd-todo__summary {
+  text-decoration: line-through;
+  color: var(--hd-text-dim);
+}
+/* A 13px UA checkbox is not a touch target. `accent-color` keeps the native
+   control — which is accessible and free — and just scales and tints it. */
+.hd-todo__check {
+  flex: none;
+  width: calc(24px * var(--hd-scale));
+  height: calc(24px * var(--hd-scale));
+  /* The sheet hosts this now, outside any tile — the hue needs its fallback. */
+  accent-color: var(--tile-hue, var(--hd-accent));
+  cursor: pointer;
+}
+.hd-todo__summary { flex: 1; min-width: 0; }
+.hd-todo__empty { color: var(--hd-text-dim); font-size: var(--hd-font-sm); padding: 8px 6px; }
+.hd-todo__add { display: flex; gap: calc(var(--hd-gap) / 2); flex: none; }
+.hd-todo__add[hidden] { display: none; }
+.hd-todo__input { flex: 1; min-width: 0; }
+

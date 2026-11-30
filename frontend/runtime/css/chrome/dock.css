@@ -1,0 +1,317 @@
+/* --- the now-playing dock -------------------------------------------------
+ *
+ * A fixed bar at the foot of the glass. `has-dock` on the root says the bar
+ * is showing (nowplaying.js toggles it on the edge; the e2e specs and audits
+ * read it, no rule does). Nothing reserves room for it any more: the grid
+ * boards it used to push up are retired, and a window board hides it — the
+ * window is its own now playing (window.css, `hd-has-window`).
+ */
+.hd-root { --hd-dock-height: calc(72px * var(--hd-scale)); }
+/* The transport controls are sized like the bar, not like a tile, so on a
+ * dense screen they came out as a thin strip with a play button too small to
+ * hit — reported from the 7-inch desk panel as "hard to press". They follow
+ * the touch minimum the rest of the panel uses, which is what `--hd-scale`
+ * exists to carry. */
+.hd-dock__play {
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+}
+.hd-dock__open { min-height: var(--hd-touch-min); }
+.hd-dock {
+  position: fixed;
+  left: var(--hd-gap);
+  right: var(--hd-gap);
+  bottom: calc(var(--hd-safe-bottom) + var(--hd-gap));
+  z-index: 500;
+  height: var(--hd-dock-height);
+  display: flex;
+  align-items: center;
+  gap: calc(14px * var(--hd-scale));
+  /* dock-padding 12px 16px in the artifact; the bar's height is fixed, so
+     the horizontal 16px is the half that shows. */
+  padding: 0 calc(16px * var(--hd-scale));
+  border-radius: var(--hd-radius);
+  /* Quieter than a card, because it is not one.
+   *
+   * With the transport gone this says "something is playing, here, this far
+   * through" and nothing else, so it should read as a note at the foot of the
+   * board rather than as another surface competing with the cards above it.
+   * A wash instead of a fill, a hairline instead of a border. */
+  background: color-mix(in srgb, var(--hd-surface) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hd-border) 55%, transparent);
+  backdrop-filter: blur(14px);
+  animation: hd-dock-in var(--hd-motion-base) var(--hd-ease) both;
+}
+/* A real slide, not a shrug. The old 12px travel read as a fade with a
+   flinch — the war story about the page slide holds here too: travel too
+   small to read as travel lands as instability. The bar now rises from
+   below its own resting place, the way the Echo Show's does; opacity rides
+   along only to soften the first frame. Compositor-only, per #113. */
+@keyframes hd-dock-in {
+  from { opacity: 0.35; transform: translateY(calc(100% + 24px)); }
+  to { opacity: 1; transform: none; }
+}
+/* The bar takes its leave the way it arrived (#113). Music ending is a state
+   change worth saying; a bar that vanishes in one frame looks like a crash,
+   and this is chrome — the most-watched pixels on the panel. nowplaying.js
+   holds `hidden` until the animation ends, and skips the class entirely when
+   the motion profile has no transforms, so the low tier still cuts. Exit
+   duration, deliberately: leaving should be quicker than arriving. */
+.hd-dock.is-leaving {
+  animation: hd-dock-out var(--hd-motion-exit) var(--hd-ease) both;
+}
+@keyframes hd-dock-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0.35; transform: translateY(calc(100% + 24px)); }
+}
+
+/* No pill (D1). A dismissed bar used to leave a slim handle at the bottom
+   edge, one touch-min tall with layout holding exactly that band for it,
+   because the first 16px version sat on the kitchen's blinds drag surface
+   and a 3px miss closed six covers. A target over the last row is a hazard
+   at any height, and the board wanted the band back more than it wanted a
+   handle. So the dismissed bar's way back is the status strip's playing
+   chip — already a control, already in the chrome row, marked
+   `data-dock="folded"` while the bar is down (chrome/summary-strip.css) —
+   and a dismissed bar reserves nothing at all. */
+
+/* Cold start (v2 #2): every named speaker silent used to mean no dock at all,
+   and a panel that could steer music but never begin it. One quiet chip keeps
+   the door open — dim ink on translucent surface, bottom-right where the
+   bar's own play button lives when music is on. An overlay rather than a
+   reserved row: silence is a room's normal state, and chrome for the normal
+   state must cost almost nothing. */
+.hd-dock__start {
+  position: fixed;
+  right: var(--hd-gap);
+  bottom: calc(var(--hd-safe-bottom) + var(--hd-gap));
+  z-index: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(18px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-pill, 999px);
+  background: color-mix(in srgb, var(--hd-surface) 92%, transparent);
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+}
+.hd-dock__start:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+[data-tier='low'] .hd-dock__start { backdrop-filter: none; }
+
+/* The bar belongs to the idle screen too (direct ask): over the clock and
+   photos savers it rises above the layer, still fully interactive — a tap on
+   it controls playback, a tap anywhere else wakes the panel. Black stays
+   black and night keeps its own rules. Ambient is deliberately not listed:
+   its face draws its own now-playing line and `.hd-has-idle .hd-dockwrap`
+   hides the whole dockwrap while ambient is up, so an ambient row here can
+   never match anything visible — it only reads as a promise the sheet does
+   not keep. */
+.hd-root[data-rest='clock'] .hd-dock,
+.hd-root[data-rest='photos'] .hd-dock,
+/* The Play… chip is the dock's cold-start face and the spec couples it to
+   "the idle screens" (chrome.dock.placement) — a silent house at idle is the
+   exact state the chip exists for, so it rides the same savers the dock
+   does. Black and night stay excluded, same as the dock. */
+.hd-root[data-rest='clock'] .hd-dock__start,
+.hd-root[data-rest='photos'] .hd-dock__start {
+  z-index: 9100;
+}
+[data-tier='low'] .hd-dock { animation: none; backdrop-filter: none; }
+@media (prefers-reduced-motion: reduce) { .hd-dock { animation: none; } }
+.hd-dock[hidden] { display: none; }
+
+/* The bar opens the detail screen; the play button does not, because pausing
+   is the one thing you should never have to open anything for. */
+.hd-dock__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(14px * var(--hd-scale));
+  height: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  /* Nothing inside the line may paint under the transport. It was `visible`,
+     and on a phone the title ran 69px under ⏮ and play; with the progress
+     line floored below, an overflowing line would paint straight across
+     pause/next/dismiss instead. The title yields (`.hd-dock__text`) and the
+     line clips. */
+  overflow: hidden;
+}
+/* The transport, restored to the bar (see nowplaying.js for the argument).
+ *
+ * Icon buttons on the line rather than the v1 slab: what made the old bar a
+ * "normal play bar" was a full-height accent play button, not the presence of
+ * controls. `flex: none` so the title gives up width first — a long track name
+ * must never push pause off the end of the bar, which is the one control that
+ * has to be there when you are already reaching for it.
+ *
+ * Each button is `--hd-touch-min` square, from the device profile, so this is a
+ * real target on a wall panel and not a mouse-sized one. */
+.hd-dock__transport {
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--hd-scale));
+  flex: none;
+}
+.hd-dock__transport .hd-iconbtn {
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  border: 0;
+  border-radius: var(--hd-radius-pill, 999px);
+  color: var(--hd-text);
+}
+/* Play/pause is the one you aim for without looking, so it is the only one
+   carrying a fill — enough to find by shape, not enough to be the v1 slab.
+   The two background rules are written as disjoint selectors rather than one
+   plus an `!important` override: the css-conflicts guard failed the override,
+   correctly, because "which background wins" would then have depended on
+   source order. Nothing here can shadow anything. */
+.hd-dock__transport .hd-iconbtn:not(.hd-dock__play) { background: none; }
+.hd-dock__transport .hd-dock__play {
+  background: color-mix(in srgb, var(--hd-text) 8%, transparent);
+}
+.hd-dock__transport .hd-iconbtn:active {
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--hd-text) 12%, transparent);
+}
+
+.hd-dock__art {
+  width: calc(48px * var(--hd-scale));
+  height: calc(48px * var(--hd-scale));
+  border-radius: calc(10px * var(--hd-scale));
+  flex: none;
+  background-size: cover;
+  background-position: center;
+  display: grid;
+  place-items: center;
+}
+.hd-dock__art.is-empty {
+  /* The artifact's dock art ground: an accent gradient, not a media tint —
+     the dock is chrome, and chrome speaks the accent (chrome.dock.art). */
+  background: linear-gradient(135deg, var(--hd-accent),
+    color-mix(in srgb, var(--hd-accent) 40%, var(--hd-text)));
+  color: var(--hd-accent-ink);
+}
+/* The title yields first. It had a 150px*scale floor, and on the desk with a
+   long track name that floor plus the art left the progress line 6px wide —
+   a dot — while on a phone it pushed the title 69px under the transport. The
+   line has the floor now (below); the text ellipsises, which is what a title
+   is for. */
+.hd-dock__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+  max-width: calc(360px * var(--hd-scale));
+}
+.hd-dock__text b {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-dock__text span {
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-dock__bar {
+  flex: 1;
+  /* A progress line that can collapse to nothing is not a progress line.
+     Measured on the desk (1280px, long title): 6px. The floor is what the
+     title gives way for; the open line's `overflow: hidden` is what stops
+     the floored line painting under the transport where the whole line is
+     already too narrow (a phone, where the floor drops to 48px below). */
+  min-width: calc(120px * var(--hd-scale));
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--hd-text) 12%, transparent);
+  overflow: hidden;
+}
+.hd-dock__bar[hidden] { display: none; }
+.hd-dock__bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  /* The accent, per chrome.dock.progress — the magenta this replaces was in
+     no palette the artifact ever had. */
+  background: var(--hd-accent);
+  /* The line *moves* rather than stepping: one compositor animation per
+     timeline (core/progress.js), never a transition. A 1 s transition
+     restarted by a 1 s tick and by every state batch sped the line up and
+     slowed it down (2026-11-26). It stands still while the panel rests
+     (nowplaying.js pauses it), and the low tier steps once a second. */
+  transform-origin: left;
+  transform: scaleX(0);
+}
+/* The v1 accent-slab block for `.hd-dock__play` stood here and is retired.
+   Play lives inside `.hd-dock__transport` now — quiet text-mix fill, sized
+   like its four siblings — and the transport's two-class selectors had
+   already outranked everything the slab said by day. But the slab was still
+   the anchor the night sheet overrode at higher specificity, so at 2am the
+   play button alone reverted to darkened accent with dark ink while the
+   buttons beside it stayed grey. The dead rule and its night override went
+   together; the accent's remaining seat on the bar is the progress line. */
+.hd-dock__play:focus-visible, .hd-dock__open:focus-visible,
+.hd-dock__dismiss:focus-visible {
+  outline: 2px solid var(--hd-accent);
+  outline-offset: 2px;
+}
+
+/* Hide the bar — the visible half of the drag. Quiet on purpose: it must be
+   findable without competing with play/pause, which is the reason the bar is
+   there at all. Full touch height, minimum width, and the chevron points the
+   way the bar goes. */
+.hd-dock__dismiss {
+  flex: none;
+  /* Touch-min square, like the transport beside it: 36px*scale was under
+     the panel's own minimum on every profile (52 on the kitchen, 74 on the
+     desk). */
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  border: 0;
+  background: none;
+  border-radius: var(--hd-radius-dock-btn, 12px);
+  color: var(--hd-text-dim);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.hd-dock__dismiss:active { transform: scale(0.92); }
+[data-tier='low'] .hd-dock__dismiss:active { transform: none; }
+@media (prefers-reduced-motion: reduce) { .hd-dock__dismiss:active { transform: none; } }
+
+/* The icon as a control. Only where a card actually toggles from it, so a
+   camera's icon never looks pressable. */
+.hd-tile__icon--tap {
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.hd-tile__icon--tap:active { transform: scale(0.94); }
+.hd-tile__icon--tap:focus-visible {
+  outline: 2px solid var(--hd-accent);
+  outline-offset: 3px;
+}
+/* Nothing is made inert here.
+ *
+ * An earlier version put `pointer-events: none` on the header so the card's
+ * drag surface would win, which also meant a press that started on the header
+ * never reached the card — and holding a blinds card to open its members did
+ * nothing unless your finger landed on the empty middle. The card owns the
+ * gesture; its inner buttons stop propagation themselves, which is the same
+ * result without disabling half the card. */
+

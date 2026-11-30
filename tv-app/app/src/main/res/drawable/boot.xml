@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Window background while Homeframe starts: the home screen's own dark tone with a soft
+     vignette, so start-up fades into the wallpaper instead of flashing black. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:gradientRadius="1400"
+                android:centerX="0.5" android:centerY="0.45"
+                android:startColor="#FF1A2030" android:endColor="#FF0B0E14" />
+        </shape>
+    </item>
+</layer-list>

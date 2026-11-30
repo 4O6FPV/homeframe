@@ -1,0 +1,14 @@
+{
+  "domain": "homeframe",
+  "name": "Homeframe",
+  "codeowners": ["@homeframe"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/homeframe/homeframe/blob/main/docs/HOME-ASSISTANT.md",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/homeframe/homeframe/issues",
+  "requirements": [],
+  "version": "0.1.0",
+  "zeroconf": ["_homeframe._tcp.local."]
+}

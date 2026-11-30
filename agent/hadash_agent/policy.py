@@ -1,0 +1,152 @@
+"""The panel's local copy of its screen policy.
+
+The whole point of moving configuration server-side is that deploying a new
+screen is *register, install, done*. The cost is a dependency: if the server is
+unreachable, a panel with no local policy has no idea what it is supposed to
+do, and a bedroom panel that stays lit all night because a server rebooted is a
+worse failure than any it replaced.
+
+So the policy is cached to disk on every fetch and evaluated locally. Server
+down means no *remote* control — you cannot flip the switch from Home Assistant
+— but the night window and the idle timeout keep working off the last known
+policy. That is strictly better than the panel having no policy of its own,
+which is where this started.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, time
+from pathlib import Path
+
+from hadash_agent.logging import get_logger
+
+log = get_logger(__name__)
+
+AWAKE = "awake"
+DEFAULT_CACHE = Path("/var/lib/hadash-agent/policy.json")
+
+
+def _parse_hhmm(value: str | None) -> time | None:
+    if not value:
+        return None
+    try:
+        hour, minute = (int(part) for part in str(value).split(":", 1))
+    except ValueError:
+        return None
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return time(hour, minute)
+
+
+@dataclass
+class ScreenPolicy:
+    """Mirrors the server's model. Tolerant of unknown keys so a newer server
+    can add a field without every panel needing an agent update first."""
+
+    idle_seconds: int = 0
+    idle_mode: str = "clock"
+    night_start: str | None = None
+    night_end: str | None = None
+    night_mode: str = "off"
+    # Backlight percentage for `dim`. See the server-side model for why
+    # `dim` exists at all: `off` is unusable at 3am and `black` shows
+    # nothing you can press.
+    night_brightness: int = 12
+    # See the server-side model: the night window changes how fast the
+    # panel sleeps, not whether it can be used.
+    night_idle_seconds: int = 60
+    wake_on: list[str] = field(default_factory=list)
+    wake_on_during_night: bool = False
+
+    @classmethod
+    def from_dict(cls, raw: dict | None) -> ScreenPolicy:
+        raw = raw or {}
+        known = {f for f in cls.__dataclass_fields__}
+        return cls(**{k: v for k, v in raw.items() if k in known})
+
+    def to_dict(self) -> dict:
+        return {
+            "idle_seconds": self.idle_seconds,
+            "idle_mode": self.idle_mode,
+            "night_start": self.night_start,
+            "night_end": self.night_end,
+            "night_mode": self.night_mode,
+            "night_idle_seconds": self.night_idle_seconds,
+            "night_brightness": self.night_brightness,
+            "wake_on": list(self.wake_on),
+            "wake_on_during_night": self.wake_on_during_night,
+        }
+
+    @property
+    def has_night_window(self) -> bool:
+        return bool(self.night_start and self.night_end)
+
+    def is_night(self, now: time) -> bool:
+        start = _parse_hhmm(self.night_start)
+        end = _parse_hhmm(self.night_end)
+        if start is None or end is None:
+            return False
+        if start <= end:
+            return start <= now < end
+        return now >= start or now < end  # wraps midnight
+
+    def idle_timeout(self, now: datetime) -> int:
+        """How long being left alone lasts *right now*.
+
+        One timer, asked for by whoever needs it. The schedule and the wake
+        override were each deciding this for themselves, and disagreed: the
+        schedule counted a minute at night while the override went on counting
+        the daytime fifteen, so a tap at 23:29 held the bedroom panel lit until
+        23:44. The panel was doing exactly what both halves told it to.
+
+        A night window with no timer of its own (`night_idle_seconds` 0) means
+        "dark for the whole window", and there is no useful timeout to give
+        back — falling through to the daytime one is what stops a tap at 2am
+        from buying you a single frame before the schedule takes the screen
+        away again.
+        """
+        if self.is_night(now.time()) and self.night_idle_seconds > 0:
+            return self.night_idle_seconds
+        return self.idle_seconds
+
+    def desired_state(self, *, now: datetime, idle_seconds: float) -> str:
+        """What the screen should be doing, computed locally.
+
+        Night outranks idle: a bedroom panel at 2am is dark whether or not
+        someone touched it a minute ago.
+        """
+        if self.is_night(now.time()):
+            # Idle still counts at night — it just counts faster. A panel that
+            # slept the instant the window opened could not be used at eleven
+            # in the evening, which is when a bedroom panel is used most.
+            if self.night_idle_seconds <= 0 or idle_seconds >= self.night_idle_seconds:
+                return self.night_mode
+            return AWAKE
+        if self.idle_seconds > 0 and idle_seconds >= self.idle_seconds:
+            return self.idle_mode
+        return AWAKE
+
+
+def load_cached(path: Path = DEFAULT_CACHE) -> ScreenPolicy | None:
+    try:
+        return ScreenPolicy.from_dict(json.loads(Path(path).read_text()))
+    except (OSError, json.JSONDecodeError, TypeError) as exc:
+        log.debug("policy_cache_unreadable", path=str(path), error=str(exc))
+        return None
+
+
+def save_cached(policy: ScreenPolicy, path: Path = DEFAULT_CACHE) -> bool:
+    """Write atomically: a panel that loses power mid-write must not come back
+    with a truncated policy and no idea when night is."""
+    path = Path(path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(policy.to_dict()))
+        temp.replace(path)
+        return True
+    except OSError as exc:
+        log.warning("policy_cache_write_failed", path=str(path), error=str(exc))
+        return False

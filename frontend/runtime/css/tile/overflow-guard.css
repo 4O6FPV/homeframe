@@ -1,0 +1,29 @@
+/* --- the overflow guard ---------------------------------------------------
+ *
+ * The invariant: nothing a widget renders may paint below the card it was
+ * placed in. Twenty tiles across three panels were breaking it — a calendar
+ * row cut through the middle, a forecast sliced at the last day, a thermostat
+ * whose mode chips ran off the bottom edge.
+ *
+ * Three things hold it up, and all three are needed:
+ *
+ * 1. The card clips (`.hd-tile { overflow: hidden }`, above). The seatbelt:
+ *    whatever the measurement misses stops at the card edge instead of
+ *    painting over the board.
+ * 2. `min-height: 0` on the card's own children, so a flex box that cannot
+ *    fit *shrinks* instead of pushing its siblings past the edge. Without it
+ *    the flex default of `min-height: auto` makes every card as tall as its
+ *    tallest content, and the overflow just moves one level up.
+ * 3. The measured shed pass (src/core/fit.js) — the only one of the three
+ *    that can choose *what* to give up. The other two hide the symptom.
+ *
+ * Pinned in src/runtime/design-rules.test.js, and asserted per widget at
+ * constrained heights in the widget tests. A clipped card is meant to be
+ * structurally impossible, not merely fixed once. */
+.hd-tile > * { min-height: 0; }
+
+/* What the shed pass hides. `!important` because this is a guard, not a style:
+   it has to beat every `display:` a widget's own rules set on the same node,
+   including the ones written after it and the ones inside container queries. */
+.hd-shed { display: none !important; }
+

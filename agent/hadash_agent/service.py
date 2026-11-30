@@ -1,0 +1,1100 @@
+"""The agent — FR-P-1..6, talking to the Homeframe server rather than to a broker.
+
+Two halves, and keeping them separate is the point:
+
+- **Deciding** what the screen should be doing. Local, from the cached policy,
+  every tick. Works with the server unreachable, which is why a bedroom panel
+  still goes dark at 22:00 through a server reboot.
+- **Being told** what to do. From the server over a WebSocket, so Home
+  Assistant flipping `switch.bedroom_screen` reaches the backlight immediately
+  rather than at the next poll.
+
+A directive wins until the next thing that would change the answer — otherwise
+turning the screen on from HA at 2am would be undone a second later by the
+night window, and the switch would look broken.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import socket
+import threading
+import time
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+
+from hadash_agent import __version__, screen_cycle
+from hadash_agent.adopt import hardware
+from hadash_agent.backlight import BacklightController, discover
+from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
+from hadash_agent.discovery import (
+    UNREACHABLE_BEFORE_DISCOVERY,
+    clear_adopted,
+    discover_server,
+    load_adopted,
+    save_adopted,
+)
+from hadash_agent.flags import apply_flags
+from hadash_agent.keys import KeyInjector
+from hadash_agent.kiosk import KioskController, ensure_kiosk_home
+from hadash_agent.logging import get_logger, set_level
+from hadash_agent.policy import AWAKE, ScreenPolicy, load_cached, save_cached
+from hadash_agent.safemode import RecoveryLedger, with_safe_flags
+from hadash_agent.server import ServerClient
+from hadash_agent.software import Software
+from hadash_agent.touch import TouchWatcher, find_touch_devices
+
+log = get_logger(__name__)
+
+
+def sd_notify(state: str) -> None:
+    """Best-effort datagram to systemd's notify socket (Type=notify).
+
+    Pure python on purpose — the unit's watchdog must not hinge on an extra
+    dependency reaching every Pi. The kitchen agent sat wedged-but-running
+    for three days while systemd showed `active (running)`: Restart= only
+    covers a process that exits, and this is the half that covers one that
+    does not. No NOTIFY_SOCKET — running by hand, or under Type=simple — is
+    a silent no-op.
+    """
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    target = "\0" + addr[1:] if addr.startswith("@") else addr
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.connect(target)
+            sock.sendall(state.encode())
+    except OSError:
+        # The watchdog exists to catch a wedged agent; a failed notify must
+        # not become one.
+        pass
+
+
+def _shown_matches(target: str, shown: str) -> bool:
+    """Mirror of the server's ScreenScheduler.shown_matches mapping.
+
+    `awake` and `dim` leave the page on the dashboard — which the runtime
+    calls `off` or `awake` depending on where the answer comes from — and an
+    `off` target means the black face. Every other target names its own face.
+    Kept in lockstep with rules/screen.py; a drift here spends reloads on
+    pages that are fine.
+    """
+    if target in ("awake", "dim"):
+        return shown in ("off", "awake")
+    if target == "off":
+        return shown == "black"
+    return shown == target
+
+
+#: The resting faces the server can ask the page to wear — every ScreenMode
+#: except `dim` and `off`, which move the backlight rather than the page
+#: (backend/homeframe/models/panel.py, `ScreenMode`). Kept in lockstep by
+#: test_the_agent_knows_every_mode_the_server_can_emit. A directive naming
+#: one is accepted verbatim: the old agent knew only black and clock, mapped
+#: the kitchen's ambient to black, and then read the scheduler's companion
+#: screen_power as a person waking the panel — so it reported "on" and
+#: restarted its idle clock while the wall rested.
+#: The shortest gap between two attempts to send the browser home.
+HOME_EVERY_SECONDS = 60.0
+
+PAGE_MODES = frozenset({"ambient", "clock", "black", "night", "photos"})
+
+#: How long after the touch watchers start before "no touch device is open"
+#: may veto the local schedule. A healthy watcher marks itself connected on
+#: the first event or tick from its device (touch.py yields TICK within 15 s
+#: of silence); the agent's first tick runs before that, and a bedroom
+#: refusing to sleep for a tick at every 04:30 reboot would light the room
+#: nightly for nothing.
+WAKE_GUARD_GRACE_SECONDS = 30.0
+
+
+class ScreenAgent:
+    def __init__(
+        self,
+        config: AgentConfig,
+        *,
+        server: ServerClient | None = None,
+        backlight: BacklightController | None = None,
+        kiosk: KioskController | None = None,
+        keys: KeyInjector | None = None,
+        clock: Callable[[], datetime] = datetime.now,
+        monotonic: Callable[[], float] = time.monotonic,
+        notify: Callable[[str], None] | None = None,
+    ) -> None:
+        self.config = config
+        self._clock = clock
+        self._monotonic = monotonic
+        self._notify = notify or sd_notify
+        # Assert the cache rung before anything reads or writes it. The
+        # kitchen's toml named a directory under another user's home, the
+        # unit runs as `hadash` under ProtectSystem=strict, and every fetch
+        # logged policy_cache_write_failed while the offline cache the whole
+        # design rests on had never worked. systemd hands the unit its own
+        # writable directory in $STATE_DIRECTORY (colon-separated if several;
+        # ours has one), and that — or the default it names — is the
+        # fallback. `config.policy_cache` derives from cache_dir, so both the
+        # policy and the adopted-URL cache follow.
+        state_dir = os.environ.get("STATE_DIRECTORY", "").split(":")[0]
+        config.cache_dir = writable_cache_dir(
+            config.cache_dir, Path(state_dir) if state_dir else DEFAULT_CACHE_DIR
+        )
+        self.software = Software(config.cache_dir)
+        self._hardware = hardware()
+        # Where the toml points — the address of last resort — kept apart
+        # from whatever discovery adopts later.
+        self._home_url = config.server_url
+        # How many times this agent has found the display powered down without
+        # having asked for it, and put it back. Reported, because a panel that
+        # silently self-heals every ten minutes is a panel with a fault nobody
+        # will ever look at.
+        self._recovered_displays = 0
+        # Whether the display is observed off right now with every recovery
+        # rung already proven dead against it. The desk backend logged forty
+        # "display_recovered_by_agent" lines in 48 minutes while the panel's
+        # own journal said dpms_all_candidates_failed on every rung — the
+        # count moved on the attempt, not the outcome. The rule is the memory
+        # rule: assert the rung, not the outcome. This latch is what keeps
+        # the failure to one line per blackout instead of one per tick.
+        self._display_stuck_off = False
+        # What to go back to when the night window ends. Read once, because
+        # reading it while dimmed would remember the dimmed value and the
+        # panel would never come back up.
+        self._day_brightness = 100
+
+        # A previous run's discovery outlives a restart: the cached URL is
+        # runtime state beside the policy cache, not an edit to the root-owned
+        # bootstrap config — which stays exactly as installed, as the address of
+        # last resort. An injected client (tests) is taken as-is.
+        self.server = server or ServerClient(
+            config.server_url, config.device_token, verify_tls=config.verify_tls
+        )
+        # Repointed rather than constructed on the adopted address, so the
+        # client's `home_url` stays the toml's: a 401 from the adopted host is
+        # then recognisable as "not our server" instead of "token revoked".
+        adopted = None if server else load_adopted(config.cache_dir)
+        if adopted:
+            self.server.repoint(adopted)
+        self.backlight = backlight or BacklightController(
+            discover(), dpms_command=config.dpms_command or None
+        )
+        # The on-disk end of the recovery ladder (safemode.py). Beside the
+        # policy cache, so it survives the reboots it is counting.
+        self.ledger = RecoveryLedger(config.cache_dir / "recovery.json")
+        # The flags the server last served, kept raw so safe mode can be
+        # added to (and later taken off) them.
+        self._served_flags: list[str] | None = None
+        self.kiosk = kiosk or KioskController(
+            cdp_port=config.cdp_port,
+            service=config.kiosk_service,
+            user_service=config.kiosk_user_service,
+            restart_strategy=config.kiosk_restart,
+            ledger=self.ledger,
+            on_safe_mode=self._write_safe_flags,
+        )
+        # The panel's on-screen keyboard reaches embedded pages through here:
+        # the browser is the only thing that can deliver a key across a frame
+        # boundary, and DevTools is the only way to ask it to.
+        self.keys = keys or KeyInjector(cdp_port=config.cdp_port)
+
+        # Cached policy first, so a panel that boots while the server is down
+        # still knows when night is.
+        self.policy = load_cached(config.policy_cache) or ScreenPolicy()
+        self.panel_id: str | None = None
+        self.kiosk_path: str | None = None
+        self._homed_at = float("-inf")
+        self._synced_once = False
+        self._flags_restart_pending = False
+
+        self._last_activity = monotonic()
+        self._applied: str | None = None
+        # An explicit command — or a touch — outranks the schedule until the
+        # person who caused it has plainly gone away. Without this, "turn the
+        # screen on" at 2am is undone by the very next tick and the switch in
+        # Home Assistant looks broken; and a tap on a bedroom panel at 23:00
+        # wakes it for exactly one tick, which is worse.
+        self._override: str | None = None
+        self._override_day: str | None = None
+        # The phase (day/night) the override arrived in; an `off` from HA
+        # lasts until that flips, not until the idle window.
+        self._override_night: bool | None = None
+        # Decide-and-apply, _set_override and _apply share this: a directive
+        # landing on the listener thread mid-tick used to interleave its own
+        # hardware writes with the tick's, the last writer winning at random.
+        # Re-entrant because _set_override applies through _apply.
+        self._lock = threading.RLock()
+        # The local wake guard: once the touch watchers are running (and past
+        # the grace), a schedule that says "off" with no touch device open is
+        # refused — the kitchen slept on a dead touchscreen and needed a
+        # power cut. Latched so the refusal is one line per episode.
+        self._watching = False
+        self._watching_since = 0.0
+        self._sleep_refused = False
+        # The watchdog's last non-quiet outcome, so it is said on the change
+        # rather than sixty times per deferred reboot.
+        self._last_watchdog_outcome: str | None = None
+
+        # Live tuning, seeded from the file and overwritten by whatever the
+        # server serves. The file value is the offline fallback, same shape as
+        # the cached screen policy.
+        self.poll_seconds = config.poll_seconds
+        self._log_level = config.log_level.upper()
+
+        self._stop = threading.Event()
+        # A screen change wakes the loop so the server (and HA's switch) hear
+        # it now, not at the next poll_seconds report: HA's screen switch read
+        # "on" for up to 30 s after the glass went dark.
+        self._kick = threading.Event()
+        self._last_reported_state: str | None = None
+        self._threads: list[threading.Thread] = []
+        self._watchers: list[TouchWatcher] = []
+        self._pending_touch = False
+
+        # The server's applied screen target, from the report reply — held so
+        # the paint probe's "what the page says it shows" has something to be
+        # held against. Two consecutive misses earn one page reload per
+        # divergence episode: the desk's night-face-at-noon needed exactly
+        # this and nothing the panel had could do it.
+        self._screen_target: str | None = None
+        self._shown_misses = 0
+        self._shown_reloaded = False
+
+    # --- server ------------------------------------------------------------
+
+    def sync(self) -> bool:
+        """Fetch config and cache the policy. False if the server is unreachable."""
+        config = self.server.fetch_config()
+        if not config:
+            return False
+        self._apply_server_config(config)
+        self._synced_once = True
+        return True
+
+    def _apply_server_config(self, payload: dict) -> None:
+        panel = payload.get("panel") or {}
+        if panel.get("id"):
+            self.panel_id = panel["id"]
+        if payload.get("kiosk_path"):
+            self.kiosk_path = payload["kiosk_path"]
+        tuning = payload.get("tuning") or {}
+        # poll_seconds and log_level are policy, not hardware, so the served
+        # values win over /etc/hadash-agent.toml — the file is only the answer
+        # for a panel that cannot reach its server (ENDPOINT-CONTRACT.md, #105).
+        # Absent keys change nothing: heartbeat replies carry no tuning block,
+        # and "not mentioned" must not mean "reset to the file".
+        poll = tuning.get("poll_seconds")
+        if isinstance(poll, (int, float)) and int(poll) >= 5 and int(poll) != self.poll_seconds:
+            log.info("poll_updated", panel=self.panel_id, seconds=int(poll))
+            self.poll_seconds = int(poll)
+        level = tuning.get("log_level")
+        if isinstance(level, str) and level and level.upper() != self._log_level:
+            log.info("log_level_updated", panel=self.panel_id, to=level.upper())
+            self._log_level = level.upper()
+            set_level(level)
+        # The recovery decision, served (#130). Absent means unchanged — the
+        # heartbeat reply carries no kiosk block and must not reset anything.
+        kiosk = payload.get("kiosk")
+        if isinstance(kiosk, dict) and kiosk.get("service"):
+            self.kiosk.apply_topology(
+                service=str(kiosk["service"]),
+                user_service=bool(kiosk.get("user_service", False)),
+                restart=str(kiosk.get("restart", "unit")),
+            )
+        served = tuning.get("browser_flags")
+        if isinstance(served, list):
+            self._served_flags = served
+        if self.ledger.safe:
+            # Safe mode's flags ride on top of whatever the server serves.
+            served = with_safe_flags(served if isinstance(served, list) else self._served_flags)
+        if served and self.config.kiosk_env:
+            # The one place tier tuning reaches a running panel without SSH.
+            # `apply_flags` is a no-op unless the flags line genuinely differs,
+            # so a steady config cannot restart-loop the kiosk.
+            outcome = apply_flags(
+                served, env_path=self.config.kiosk_env, restart=self._restart_for_flags
+            )
+            if outcome not in ("unchanged", "nothing-served", "no-env-file"):
+                log.warning("kiosk_flags", outcome=outcome, panel=self.panel_id)
+        policy = ScreenPolicy.from_dict(payload.get("screen"))
+        if policy != self.policy:
+            log.info("policy_updated", panel=self.panel_id, policy=policy.to_dict())
+            self.policy = policy
+            save_cached(policy, self.config.policy_cache)
+        # The scheduler's applied target rides the report reply the same way
+        # dashboard_id does. Absent means unchanged, per the house rule above.
+        target = payload.get("screen_target")
+        if isinstance(target, str) and target:
+            self._screen_target = target
+        self._check_glass()
+
+    def _check_glass(self) -> None:
+        """Hold the runtime's shown face against the served target.
+
+        The desk sat on its near-black night face from 07:00 to a hand power
+        cut: the ambient transition was queued to a page that never applied
+        it, and nothing on either end compared intent with glass. The agent
+        owns CDP, so it is the one party that can both see the divergence and
+        end it — a reload lands the page back on the server's target.
+        """
+        shown = self.kiosk.last_probe.get("screensaver")
+        target = self._screen_target
+        if not target or not isinstance(shown, str):
+            # Unprobeable is not divergent: a missing verdict must not spend
+            # the episode's one reload on a page that may be fine.
+            self._shown_misses = 0
+            return
+        if _shown_matches(target, shown):
+            self._shown_misses = 0
+            self._shown_reloaded = False
+            return
+        self._shown_misses += 1
+        if self._shown_misses >= 2 and not self._shown_reloaded:
+            # Once per divergence episode, mirroring the server's own resend
+            # rule — a page that genuinely cannot comply is not hammered.
+            log.warning(
+                "glass_diverged",
+                panel=self.panel_id,
+                target=target,
+                shown=shown,
+                reloaded=self.kiosk.reload(),
+            )
+            self._shown_reloaded = True
+
+    def _write_safe_flags(self) -> None:
+        """Entering safe mode: conservative flags into the env file, no restart
+        of our own — the reboot the watchdog is about to request applies them."""
+        if not self.config.kiosk_env:
+            return
+        apply_flags(
+            with_safe_flags(self._served_flags),
+            env_path=self.config.kiosk_env,
+            restart=lambda: True,
+        )
+
+    def leave_safe_mode(self) -> None:
+        """An admin cleared safe mode: back to the served flags, applied by the
+        kiosk's normal restart path."""
+        self.ledger.leave()
+        if self.config.kiosk_env and self._served_flags:
+            apply_flags(
+                self._served_flags, env_path=self.config.kiosk_env, restart=self.kiosk.restart
+            )
+
+    def report(self) -> None:
+        touched, self._pending_touch = self._pending_touch, False
+        self._last_reported_state = self._reported_state()
+        reply = self.server.report(
+            screen_state=self._last_reported_state,
+            brightness=self.backlight.brightness_percent,
+            mechanism=self.backlight.mechanism.value,
+            agent_version=__version__,
+            touched=touched,
+            display_recoveries=self._recovered_displays,
+            # Whether a tap can still wake this panel.
+            #
+            # The kitchen touchscreen disconnected and did not come back, so the
+            # panel slept on schedule with nothing left that could wake it —
+            # tapping the glass produced no evdev event and no browser event
+            # either. It had to be unplugged. A panel that can put itself into a
+            # state only a power cut recovers from is worse than a panel that
+            # never sleeps, so the server needs to know.
+            touch_ok=self.touch_ok,
+            # Whether software can actually power this display up and down.
+            # The bedroom proved every rung dead (no X, cage without
+            # wlr-output-power-management, vcgencmd unregistered on KMS, no
+            # CEC listener) while the agent kept "sleeping" the panel — black
+            # pixels over a lit backlight. The server deserves the truth.
+            power_ok=self.backlight.power_ok,
+            # Whether the browser is answering on the DevTools port at all.
+            #
+            # Every CDP-backed feature — navigate, reload, and the on-screen
+            # keyboard reaching a field inside an embedded page — fails one
+            # call at a time when this is false, each looking like its own
+            # small bug. The bedroom panel ran for its whole life with a kiosk
+            # launcher that had no `--remote-debugging-port`: nothing was
+            # broken, nothing was logged above debug, and none of those
+            # features had ever worked.
+            cdp_ok=self.kiosk.is_alive(),
+            # The glass check — the subject every field above misses. The desk
+            # sat on the near-black night face all day while power_ok, cdp_ok
+            # and screen_state were all honestly green: none of them measures
+            # the page. page_painting is the kiosk probe's verdict on whether
+            # the page's main thread is demonstrably advancing frames (None
+            # means it could not be probed, never "broken"), and
+            # screensaver_shown is the resting face the runtime itself says it
+            # is showing, for the server to hold against the target it
+            # believes it applied.
+            page_painting=self.kiosk.last_probe.get("painting"),
+            screensaver_shown=self.kiosk.last_probe.get("screensaver"),
+            # The rest sentinel: with a resting face up, is the board under
+            # it still animating? The probe counts what runs outside the
+            # saver; the server warns once per episode when it is not zero.
+            animating_at_rest=self._animating_at_rest(),
+            safe_mode=self.ledger.safe,
+            # A full card fails one write at a time (the kiosk's profile, the
+            # journal, this agent's state) with nothing saying why; the server
+            # says "disk full" for it (resilience drill 2026-11-30).
+            disk_free_mb=disk_free_mb(),
+            hardware=self._hardware,
+            **self.software.report_fields(),
+        )
+        if reply:
+            self._apply_server_config(reply)
+            self._software_after(reply)
+            # The reply's browser_connected is deliberately not evidence any
+            # more. It means "a websocket from this panel is attached", and
+            # the socket outlives the page: a frozen renderer's network
+            # process answers the transport's pings for days (the bedroom EGL
+            # freeze; the desk black at noon with every signal green).
+            # Page-aliveness now comes from the kiosk's own paint probe in
+            # check(), which asks the page itself.
+        elif touched:
+            # The server never heard it — `ServerClient.report` returns None
+            # on any failure. Clearing the flag before the call was a one-way
+            # door: the touch was gone, the server's idle clock never learned
+            # the panel was in use, and the panel was slept mid-use on
+            # schedule. Restored, the throttle in `run` re-reports on the
+            # very next tick rather than waiting out the poll interval.
+            self._pending_touch = True
+        self._check_revoked()
+
+    #: Refusals in a row before a pair-mode screen gives up its pairing: a
+    #: server restoring a backup or restarting refuses for a moment, a revoked
+    #: key for good. Five reports is a minute or two.
+    REVOKED_AFTER = 5
+
+    def _check_revoked(self) -> None:
+        """A screen adopted by a code whose key the admin revoked (or deleted)
+        drops its pairing and restarts, so it shows a code to be adopted
+        again rather than knocking on the server forever."""
+        refused = getattr(self.server, "rejected_streak", 0)
+        if not self.config.pairing or refused < self.REVOKED_AFTER:
+            return
+        from hadash_agent.adopt import clear_paired
+
+        if clear_paired(self.config.cache_dir):
+            log.warning("pairing_revoked", panel=self.panel_id,
+                        hint="the admin no longer knows this screen; showing a code again")
+            self.stop()
+    def _software_after(self, reply: dict) -> None:
+        """Updates and the beacons the root helpers wait on (software.py)."""
+        try:
+            self.software.apply(reply, running=__version__, server=self.server.base_url)
+            self.software.beacons(
+                running=__version__,
+                healthy=self.kiosk.is_alive() and self.kiosk.last_probe.get("painting") is not False,
+                resting=self._last_reported_state in ("screensaver", "off"),
+                idle_s=self._monotonic() - self._last_activity,
+                restart_ok=bool(reply.get("restart_ok")),
+            )
+        except Exception:
+            log.exception("software_beacons_failed")
+
+    def _reported_state(self) -> str:
+        """What the panel is doing, in the three states HA can act on.
+
+        "screensaver" is distinct from "on": the backlight is lit but the
+        dashboard is not showing, and an automation that treats those the same
+        will wake a panel that was never asleep. The glass is the subject:
+        once the probe has read the runtime's own data-saver attribute that
+        answer wins over the agent's bookkeeping, which lags a face the page
+        applied on its own (or failed to). Without a probe the applied target
+        stands in — every page mode, not the two the old agent knew, or HA's
+        screensaver switch reads OFF through the whole of an ambient rest.
+        """
+        if not self.backlight.is_on:
+            return "off"
+        shown = self.kiosk.last_probe.get("screensaver")
+        if isinstance(shown, str):
+            return "screensaver" if shown in PAGE_MODES else "on"
+        return "screensaver" if self._applied in PAGE_MODES else "on"
+
+    def _animating_at_rest(self) -> bool | None:
+        """With a resting face up, whether the board beneath it still animates.
+
+        None without a resting face or without a count — absent evidence is
+        never a verdict, the same contract as page_painting.
+        """
+        probe = self.kiosk.last_probe
+        shown = probe.get("screensaver")
+        count = probe.get("animating")
+        if not isinstance(shown, str) or shown not in PAGE_MODES:
+            return None
+        if not isinstance(count, (int, float)):
+            return None
+        return count > 0
+
+    # --- directives --------------------------------------------------------
+
+    def on_directive(self, directive: dict) -> None:
+        kind = directive.get("type")
+        if kind == "screen_power":
+            if not directive.get("on"):
+                self._set_override("off")
+            elif self._applied in PAGE_MODES:
+                # The scheduler's companion to every page face (rules/screen.py
+                # sends screen_power on beside each screensaver directive, in
+                # either order): the backlight must be lit for the face to
+                # show, and that is all it means. Reading it as a person
+                # waking the panel put the kitchen on AWAKE with a fresh idle
+                # clock — reporting "on" while the wall rested — every rest.
+                with self._lock:
+                    if not self.backlight.is_on:
+                        self.backlight.set_power(True)
+            else:
+                # A bare screen-on with nothing on the page — HA's switch at
+                # 02:00, a presence wake — is a person-style override that
+                # must survive the night schedule.
+                self._set_override(AWAKE)
+        elif kind == "screensaver":
+            if directive.get("state") == "off":
+                self._set_override(AWAKE)
+            else:
+                mode = directive.get("mode")
+                self._set_override(mode if mode in PAGE_MODES else "black")
+        elif kind == "brightness":
+            self.backlight.set_brightness(int(directive.get("percent", 100)))
+        elif kind == "navigate":
+            url = self._absolute(directive.get("url", ""))
+            # Logged with the outcome: the second kitchen dashboard was born
+            # from a navigate nothing recorded, and a directive that steers the
+            # glass should never be invisible in the journal. Token stripped,
+            # same as kiosk_sent_home.
+            ok = self.kiosk.navigate(url)
+            log.info("directive_navigate", url=url.split("?")[0], ok=ok)
+        elif kind == "reload":
+            ok = self.kiosk.reload()
+            log.info("directive_reload", ok=ok)
+        elif kind == "screenshot":
+            # The admin asked to see the glass. Off the directive thread's
+            # critical path is not needed: one capture is ~100 ms on a Pi 5.
+            image = self.kiosk.screenshot()
+            ok = bool(image) and self.server.upload_screenshot(image)
+            log.info("directive_screenshot", ok=ok, size=len(image or b""))
+        elif kind == "remote_tap":
+            # The admin's finger, in CSS pixels of the page.
+            try:
+                x, y = float(directive.get("x")), float(directive.get("y"))
+            except (TypeError, ValueError):
+                log.warning("remote_tap_rejected", directive=str(directive)[:120])
+            else:
+                log.info("directive_remote_tap", x=round(x), y=round(y), ok=self.kiosk.tap(x, y))
+        elif kind == "leave_safe_mode":
+            # An admin says the fault is fixed: back to the served flags.
+            self.leave_safe_mode()
+        elif kind == "screen_cycle":
+            # The admin's "Restart screen": a hung monitor's power, cycled.
+            # The port is the panel's admin setting; the agent's own config
+            # ([screen] usb_port) is the fallback for an older server.
+            port = directive.get("port") or self.config.screen_usb_port
+            screen_cycle.request_cycle(str(port))
+        elif kind == "kiosk_type":
+            # FR-P-1: a keystroke from the panel's own on-screen keyboard,
+            # bound for a text field the page cannot reach itself.
+            self.keys.send(text=directive.get("text"), key=directive.get("key"))
+        else:
+            log.debug("unhandled_directive", type=kind)
+
+    def _absolute(self, url: str) -> str:
+        if url.startswith(("http://", "https://")):
+            return url
+        return f"{self.config.server_url}{url}" if url.startswith("/") else url
+
+    def _set_override(self, target: str) -> None:
+        with self._lock:
+            now = self._clock()
+            self._override = target
+            # Scoped to the current day so an override cannot silently outlive
+            # the night it was meant for — "on" at 2am should not keep the
+            # bedroom lit tomorrow night too.
+            self._override_day = now.strftime("%Y-%m-%d")
+            # And to the phase it arrived in: an `off` from HA holds until the
+            # day/night boundary, never the idle window (_override_expired).
+            self._override_night = self.policy.is_night(now.time())
+            # Reset for every override, server-originated ones included: HA's
+            # screen-on at 02:00 relies on it, or the next tick sees idle past
+            # the night timeout and takes the screen straight back.
+            self._last_activity = self._monotonic()
+            self._apply(target)
+        self._kick.set()
+
+    @property
+    def touch_ok(self) -> bool:
+        """Is at least one touch device actually open?
+
+        False also covers "we found none to watch at boot", which is the same
+        condition arrived at from the other direction.
+        """
+        return any(watcher.connected for watcher in self._watchers)
+
+    # --- touch -------------------------------------------------------------
+
+    def on_touch(self) -> None:
+        """FR-P-2: wake locally first, tell the server after."""
+        self._pending_touch = True
+        # Local before network: the <500ms budget is measured to the backlight,
+        # and a server that is down must not sit in front of it.
+        #
+        # An override rather than a bare wake, because at 23:00 the schedule
+        # says "off" and would win back on the next tick — a panel that lights
+        # up for one second when you touch it is not a panel that woke.
+        self._set_override(AWAKE)
+
+    def _clear_override(self) -> None:
+        self._override = None
+        self._override_day = None
+        self._override_night = None
+
+    def start_touch_watchers(self) -> int:
+        """Watch whatever can report a touch, and keep looking if it moves.
+
+        Two lessons from the kitchen panel, both learned the same night:
+
+        - The scan happened once, at startup. A USB touchscreen that enumerates
+          late — a hub settling after boot is entirely normal — meant the agent
+          picked the *fallback* set and watched an HDMI jack and a power button
+          for the rest of its life. So each watcher can ask again when its
+          device goes.
+        - Only a device that advertises touch counts towards "a tap can wake
+          this panel". The fallback set is right for *trying* to wake a panel
+          and wrong for *promising* that one can be woken, and it was that
+          promise which let the panel sleep with nothing to wake it.
+
+        And a third from the desk panel: neither helps while the fallback
+        device is quietly healthy. Its touchscreen's USB controller reset, the
+        watcher fell back to the HDMI-CEC node, and when the touchscreen came
+        back three minutes later nothing re-subscribed — a blocking read on a
+        silent device never fails, so "ask again when its device goes" never
+        triggered and the panel idled mid-use with no touch to reset the
+        clock. Unpinned watchers therefore also look for capability devices on
+        a timer, without waiting for an error that is never coming.
+        """
+        configured = list(self.config.touch_devices or [])
+        paths = configured or find_touch_devices()
+
+        def rescan() -> list[str]:
+            return configured or find_touch_devices()
+
+        real = set(find_touch_devices(allow_fallback=False))
+
+        for path in paths:
+            watcher = TouchWatcher(
+                path,
+                self.on_touch,
+                rescan=rescan,
+                # Strict on purpose, where `rescan` above is permissive: this
+                # one runs on a timer against a device that may be perfectly
+                # healthy, and the only move worth making without an error in
+                # hand is fallback-to-touchscreen. A pinned path gets no timer
+                # at all — somebody chose it, and second-guessing a by-id
+                # symlink once a minute would fight the operator.
+                rescan_capability=None
+                if configured
+                else (lambda: find_touch_devices(allow_fallback=False)),
+                # A configured path is taken on trust: somebody pinned it on
+                # purpose, and we have no better information than they did.
+                is_touchscreen_path=(lambda _p: True)
+                if configured
+                else (lambda candidate: str(candidate) in real or str(candidate) in set(
+                    find_touch_devices(allow_fallback=False)
+                )),
+            )
+            thread = threading.Thread(target=watcher.run, name=f"touch:{path}", daemon=True)
+            self._watchers.append(watcher)
+            self._threads.append(thread)
+            thread.start()
+        # From here the wake guard may speak, once the grace has passed.
+        self._watching = True
+        self._watching_since = self._monotonic()
+        log.info(
+            "touch_watchers_started",
+            count=len(paths),
+            can_wake=bool(configured or real),
+        )
+        return len(paths)
+
+    # --- the decision ------------------------------------------------------
+
+    def desired_state(self) -> str:
+        now = self._clock()
+        idle = self._monotonic() - self._last_activity
+        scheduled = self.policy.desired_state(now=now, idle_seconds=idle)
+
+        if self._override is not None and self._override_expired(now, idle):
+            self._clear_override()
+        if self._override is not None:
+            target = self._override
+        elif self._follows_server():
+            # One scheduler, the server's (rules/screen.py). The local
+            # schedule used to run beside it every tick and the two disagreed
+            # at every edge — night start, idle timeout, presence — each
+            # undoing the other's last write (healer review, 2026-10-27).
+            target = self._screen_target
+        else:
+            target = scheduled
+        return self._wake_guarded(target)
+
+    def _follows_server(self) -> bool:
+        """The server's target is ours while the server is answering.
+
+        Offline — no target yet, or the last request failed — the cached
+        policy decides, which is what the local schedule exists for.
+        """
+        return bool(self._screen_target) and self.server.unreachable_streak == 0
+
+    def _wake_guarded(self, target: str) -> str:
+        """Refuse to sleep a panel nothing can wake.
+
+        The local half of the server's wake-health guard (rules/screen.py
+        keeps a panel whose agent reports touch_ok=False awake): offline, the
+        cached schedule used to sleep the kitchen on a dead touchscreen, and
+        a panel that can only be recovered by a power cut is worse than one
+        that never sleeps. Only "off" is refused — a page face stays wakeable
+        by the server — and only once the watchers have had their grace to
+        open a device. One line per episode; a device opening ends it.
+        """
+        if self.touch_ok:
+            self._sleep_refused = False
+            return target
+        if target != "off" or not self._watching:
+            return target
+        if self._monotonic() - self._watching_since < WAKE_GUARD_GRACE_SECONDS:
+            return target
+        if not self._sleep_refused:
+            self._sleep_refused = True
+            log.warning(
+                "local_sleep_refused_unwakeable",
+                panel=self.panel_id,
+                target=target,
+                hint="no touch device is open; a panel slept now could only "
+                "be woken by a power cut — staying awake",
+            )
+        return AWAKE
+
+    def _override_expired(self, now: datetime, idle: float) -> bool:
+        """An override lasts until the person who caused it has gone.
+
+        Two ways to decide that, and both are needed:
+
+        - **Idle.** Whoever tapped the panel, or flipped the switch in Home
+          Assistant, has stopped interacting. This is the normal exit: tap the
+          bedroom panel at 23:00, read it, walk away, and it returns to the
+          night schedule on its own — after the timeout that *applies at the
+          time*, which at night is the short one. Reading `idle_seconds`
+          directly here was how a tap at 23:29 kept the bedroom lit for the
+          next fifteen minutes: the schedule had already worked out that a
+          minute was enough, and the override was still counting in daylight.
+        - **The day rolled over.** A belt-and-braces bound for a panel with no
+          idle window configured, so "on" at 2am cannot silently keep the
+          bedroom lit tomorrow night too.
+        """
+        if self._override_day != now.strftime("%Y-%m-%d"):
+            return True
+        if self._override == "off":
+            # An HA screen-off holds until a person (on_touch replaces it with
+            # AWAKE) or the day/night boundary — mirroring rules/screen.py,
+            # which keeps a forced off until the phase flips. Expiring it on
+            # idle undid every daytime "screen off" from HA after idle_seconds:
+            # the schedule came back with its idle face, lit.
+            return self.policy.is_night(now.time()) != self._override_night
+        timeout = self.policy.idle_timeout(now)
+        return timeout > 0 and idle >= timeout
+
+    def _restart_for_flags(self) -> bool:
+        """The kiosk restart new browser flags need, at a moment nobody sees it.
+
+        Flags now arrive on every report reply, not only at the agent's start,
+        so a change on the server reaches a running panel within a minute. A
+        restart there is a reboot on this fleet: done at once it would black
+        out a wall somebody is using. At the agent's first sync (the panel has
+        just booted) it happens straight away; otherwise it waits for the
+        screen to rest — a screensaver face or the backlight off — and `tick`
+        does it then. The env file is already written, so a reboot in between
+        applies it anyway."""
+        if not self._synced_once or self._resting():
+            return self.kiosk.restart()
+        if not self._flags_restart_pending:
+            log.info("kiosk_flags_restart_deferred", panel=self.panel_id,
+                     hint="restarts when the screen next rests")
+        self._flags_restart_pending = True
+        return True
+
+    def _resting(self) -> bool:
+        return self._applied in PAGE_MODES or not self.backlight.is_on
+
+    def tick(self) -> None:
+        # Before anything else, and unconditionally. X can re-arm its own
+        # blanking at any time — a restarted session, a desktop screensaver
+        # somebody enabled — and when it does there is no state change for the
+        # agent to react to. The kitchen panel went black twice on exactly
+        # that: the agent believed the screen was on, so it never transitioned,
+        # so the assertion that runs on a transition never ran.
+        self.backlight.disown_x_blanking()
+
+        # New browser flags written while the wall was in use (`_restart_for_flags`).
+        if self._flags_restart_pending and self._resting():
+            self._flags_restart_pending = False
+            log.warning("kiosk_flags_restart", panel=self.panel_id, reason="screen resting")
+            self.kiosk.restart()
+
+        # Decide and apply under the lock: a directive landing on the
+        # listener thread between the two interleaved its own _apply with
+        # this one's hardware writes. Nothing slow is held — the observed_off
+        # block, kiosk.check (captures wait up to 12 s) and discovery all
+        # run outside it.
+        with self._lock:
+            target = self.desired_state()
+            self._apply(target)
+
+        # Then check what the display is *actually* doing, rather than what we
+        # believe we told it. Three incidents on the kitchen panel all had the
+        # same shape: the agent's bookkeeping said "on", the kernel said "Off",
+        # and nothing in the agent could see the difference — so nothing acted
+        # on it and the room was left with a dark panel that a tap could not
+        # recover. Asserting harder was never going to close that; observing
+        # is what closes it.
+        if target != "off" and self.backlight.observed_off():
+            if not self._display_stuck_off:
+                log.warning(
+                    "display_off_without_us",
+                    panel=self.panel_id,
+                    target=target,
+                    hint="X or the driver powered the output down behind the agent",
+                )
+            # `set_power(True)` re-asserts X's blanking settings on the way up
+            # and drives whatever mechanism this panel has. Called directly
+            # rather than through `_apply`, which would see no change of target
+            # and do nothing — the exact reason this went unnoticed. Attempted
+            # on every tick even while stuck: a rung can start working when
+            # the session is replaced, and the throttle is on the claim, not
+            # the attempt.
+            driven = self.backlight.set_power(True)
+            if driven and not self.backlight.observed_off():
+                # A recovery is only a recovery when the kernel's DRM state
+                # agrees the output came back. Counting the attempt let the
+                # desk panel report forty self-heals in 48 minutes while every
+                # rung was dead under cage/KMS and the display never moved.
+                self._recovered_displays += 1
+                if self._display_stuck_off:
+                    log.info("display_recovered", panel=self.panel_id)
+                self._display_stuck_off = False
+            elif not self._display_stuck_off:
+                self._display_stuck_off = True
+                log.warning(
+                    "display_recovery_failed",
+                    panel=self.panel_id,
+                    mechanism=self.backlight.mechanism.value,
+                    hint="no rung changed the kernel's DRM state; the display "
+                    "is down and software cannot bring it back",
+                )
+        else:
+            # Off because we asked, or verifiably on again: either way the
+            # next unasked-for blackout is a new event and deserves its own
+            # line.
+            self._display_stuck_off = False
+
+        # A browser that is up but *nowhere* — about:blank, an error page — is
+        # brought onto the panel's own page, and *before* the watchdog judges
+        # it. The installer boots to about:blank on purpose (the boot URL is the
+        # server's to decide). This ran only once the watchdog had called the
+        # page alive, and a blank page never paints, so it never was: a booted
+        # desk sat blank while the watchdog restarted and then rebooted it,
+        # every ten minutes, round the same loop (2026-11-02). A page sent home
+        # gets the hang allowance afresh to load in.
+        # Anywhere on the server is left alone — reassignments and reactive
+        # switches move the page within `server_url`, and correcting those would
+        # be fighting the house.
+        # At most once a minute: a page still loading must not be replaced by
+        # another one every tick.
+        homed = "not-yet"
+        if time.monotonic() - self._homed_at >= HOME_EVERY_SECONDS:
+            homed = ensure_kiosk_home(
+                self.kiosk,
+                server_url=self.config.server_url,
+                kiosk_path=self.kiosk_path,
+                token=self.config.device_token,
+            )
+        if homed == "sent-home":
+            self._homed_at = time.monotonic()
+            self.kiosk.give_page_time()
+        if homed in ("sent-home", "navigate-failed"):
+            log.warning("kiosk_homed", outcome=homed, panel=self.panel_id)
+
+        # The glass rung runs only while the agent itself means the screen
+        # to be lit — its own bookkeeping, not the server's target, because
+        # the two can diverge and the agent's hand is the one on the switch.
+        outcome = self.kiosk.check(intent_on=self.backlight.is_on)
+        if outcome not in ("alive", "waiting") and outcome != self._last_watchdog_outcome:
+            # On the change, not per tick: a reboot deferred inside the
+            # uptime floor is the same fact for sixty ticks.
+            log.warning("kiosk_watchdog", outcome=outcome)
+        self._last_watchdog_outcome = outcome
+
+
+        # A server that has genuinely moved shows up here as a failure streak.
+        # Discovery is deliberately conservative — it re-checks the current URL
+        # first and returns None if it answers — so this cannot move a panel
+        # off a healthy server no matter what mDNS announces. The kiosk is not
+        # touched: once `server_url` moves, the browser is "nowhere" by the
+        # homing check above, and the next tick brings it to the new address.
+        if self.server.rejected_by_adopted:
+            self._revert_adoption()
+        elif self.server.unreachable_streak >= UNREACHABLE_BEFORE_DISCOVERY:
+            self._try_discovery()
+
+    def _try_discovery(self) -> None:
+        """Adopt a proven candidate — and only once it has authenticated us.
+
+        Proving the shared secret says the host is *a* Homeframe server of this
+        install; a successful, token-authenticated `sync()` says it is *this
+        panel's*. The cache and `config.server_url` move only after the
+        second, so the homing tick above never hands the browser its token
+        URL for a host that has not accepted that token.
+        """
+        found = discover_server(
+            current_url=self.server.base_url, secret=self.config.discovery_secret
+        )
+        if not found:
+            return
+        previous = self.server.base_url
+        self.server.repoint(found)
+        if not self.sync():
+            self.server.repoint(previous)
+            # A 401 from the candidate set the flag; it must not revert us
+            # from an address we never adopted.
+            self.server.rejected_by_adopted = False
+            log.warning(
+                "server_candidate_not_adopted",
+                url=found,
+                hint="proved the discovery secret but did not accept this "
+                "panel's token",
+            )
+            return
+        save_adopted(self.config.cache_dir, found)
+        self.config.server_url = found
+        log.warning("server_adopted", url=found, was=previous, panel=self.panel_id)
+
+    def _revert_adoption(self) -> None:
+        """An adopted host that rejects our token is not our server: go home."""
+        rejected = self.server.base_url
+        self.server.rejected_by_adopted = False
+        self.server.repoint(self._home_url)
+        self.config.server_url = self._home_url
+        clear_adopted(self.config.cache_dir)
+        log.warning(
+            "server_adoption_reverted",
+            was=rejected,
+            url=self._home_url,
+            panel=self.panel_id,
+        )
+
+    def _apply(self, target: str) -> None:
+        with self._lock:
+            if target == self._applied:
+                return
+            self._applied = target
+            if target == AWAKE:
+                self.backlight.set_power(True)
+                self.backlight.set_brightness(self._day_brightness)
+            elif target == "off":
+                self.backlight.set_power(False)
+            elif target == "dim":
+                # The dashboard stays exactly where it was; only the backlight
+                # moves. That is the whole point — at 3am you want to see
+                # whether the garage is open and press one thing, without the
+                # panel lighting the room to tell you.
+                self.backlight.set_power(True)
+                self.backlight.set_brightness(self.policy.night_brightness)
+            else:
+                # Every PAGE_MODES target is a page state — the screen stays
+                # lit and the runtime draws the face. Cutting the backlight
+                # here would make the clock mode meaningless.
+                self.backlight.set_power(True)
+            log.info("screen_target", target=target, panel=self.panel_id)
+
+    # --- run ---------------------------------------------------------------
+
+    def run(self) -> None:
+        # Type=notify: READY immediately, before the first sync. sync() blocks
+        # on an unreachable server for its full timeout, and a watchdog that
+        # starts counting before the agent has said hello would kill a
+        # healthy-but-offline agent at boot — precisely the panel that most
+        # needs its cached policy to keep running.
+        self._notify("READY=1")
+        if not self.sync():
+            log.warning(
+                "starting_without_server",
+                hint="using the cached policy; screen control will resume when "
+                "the server is reachable",
+            )
+        self.start_touch_watchers()
+
+        listener = threading.Thread(
+            target=self.server.listen,
+            args=(self.on_directive,),
+            kwargs={"stop": self._stop},
+            name="directives",
+            daemon=True,
+        )
+        listener.start()
+        self._threads.append(listener)
+
+        last_report = 0.0
+        while not self._stop.is_set():
+            try:
+                self.tick()
+                # The tick keeps the idle timer honest every pass; the report
+                # goes at poll_seconds. They used to be the same call every
+                # pass, which meant poll_seconds above the 10s tick cap did
+                # nothing — the file said 30, the wire carried 10. Now the
+                # served value is the actual cadence. A touch still reaches
+                # the server within one tick, because the throttle resets when
+                # there is something to say.
+                # Capped at 60s regardless of what was served: the report is
+                # the server's only heartbeat from this panel, and its
+                # staleness alarm counts in minutes — a served 600 would make
+                # every healthy panel read as gone.
+                if (
+                    self._pending_touch
+                    or self._reported_state() != self._last_reported_state
+                    or self._monotonic() - last_report
+                    >= min(max(5, self.poll_seconds), 60)
+                ):
+                    self.report()
+                    last_report = self._monotonic()
+            except Exception as exc:  # noqa: BLE001
+                # The loop is the only thing keeping the schedule and the
+                # watchdog alive; one bad pass must not end it.
+                log.error("tick_failed", error=str(exc))
+            # The pet, after the pass — never before it. A pass that wedges
+            # (a subprocess stuck in D-state against a dead DRM ioctl, a
+            # report parked in a half-open socket) stops the petting and
+            # systemd's WatchdogSec kills and restarts the agent. A pass that
+            # merely *failed* still completed — an offline panel must not be
+            # watchdog-looped for having no server to talk to.
+            self._notify("WATCHDOG=1")
+            # A short wait so the idle timer has usable resolution, rather than
+            # only re-evaluating once per report.
+            # In slices, so a stop set directly (not through stop()) is still
+            # seen within half a second, and a kick ends the wait at once.
+            deadline = self._monotonic() + min(max(5, self.poll_seconds), 10)
+            while not self._stop.is_set() and self._monotonic() < deadline:
+                if self._kick.wait(0.5):
+                    break
+            self._kick.clear()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._kick.set()
+        for watcher in self._watchers:
+            watcher.stop()
+
+
+def disk_free_mb(path: str = "/") -> float | None:
+    """Free space on the root filesystem in MB; None when it cannot be read."""
+    try:
+        return round(shutil.disk_usage(path).free / (1024 * 1024), 1)
+    except OSError:
+        return None

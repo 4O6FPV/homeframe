@@ -1,0 +1,275 @@
+"""Activity: what changed in the admin lately, in plain sentences, and Undo for
+what was deleted (ADMIN-UX-PLAN §9.3). Admin only.
+
+  GET  /api/activity                  newest first: deletions that can still be
+                                      put back, and the admin's recent changes
+  POST /api/activity/restore/{id}     put a deleted screen, room, rule or board back
+
+The sentences come from the audit trail (core/audit.py) for the changes it
+knows how to say, and from the trash (storage/trash.py) for deletions. A change
+it has no sentence for is left out rather than shown as an internal name.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+
+from homeframe.auth.deps import get_context, require_admin
+from homeframe.auth.users import User
+from homeframe.core.context import AppContext
+from homeframe.core.logging import get_logger
+from homeframe.storage.json_store import RecordNotFound
+from homeframe.storage.trash import NOUN, AlreadyThere, trash_of
+
+log = get_logger(__name__)
+
+router = APIRouter(prefix="/api/activity", tags=["activity"])
+
+AUDIT_READ = 200
+SHOWN = 60
+
+# action -> sentence, with {target} for the thing's name.
+_SAID: dict[str, str] = {
+    "panel.create": "added the screen “{target}”",
+    "panel.fully.create": "added the tablet “{target}”",
+    "panel.update": "changed the screen “{target}”",
+    "panel.token.rotate": "gave the screen “{target}” a new sign-in key",
+    "panel.token.revoke": "signed the screen “{target}” out",
+    "pair.claim": "added a screen by its code",
+    "panel.install": "installed the screen software on “{target}”",
+    "screens.update": "asked the screen “{target}” to update",
+    "screens.update_all": "asked every Raspberry Pi screen to update to {target}",
+    "screens.os_updates": "turned system updates on the screens {state}{at}",
+    "screens.test_builds": "turned test builds for screens {state}{for_an_hour}",
+    "screens.test_build": "sent the test build {version} to the screen “{target}”",
+    "eink.add": "added an e-ink display",
+    "rule.save": "saved the rule “{target}”",
+    "feature.switched": "switched {target} {state}",
+    "user.create": "added an account",
+    "user.delete": "removed an account",
+    "user.invite": "invited somebody to sign in",
+    "backup.export": "downloaded a backup",
+    "backup.restore": "restored a backup",
+    "screensaver.create": "added a screensaver",
+    "screensaver.delete": "deleted a screensaver",
+    "window.publish": "published a board",
+    "package.install": "added the template “{target}” from a file",
+    "package.replace": "replaced the template “{target}” from a file",
+    "package.export": "shared “{target}” as a file",
+    "trash.restore": "put back the {noun} “{target}”",
+    "brief.create": "started the morning brief “{target}”",
+    "brief.save": "changed the morning brief “{target}”",
+    "brief.delete": "deleted the morning brief “{target}”",
+    "brief.import": "brought the morning brief in from Home Assistant",
+    "where.settings": "changed where everyone is",
+    "mqtt.configure": "connected the message broker",
+    "auth.password_change": "changed a password",
+}
+
+
+# Things the house did by itself: whole sentences, no actor.
+_HAPPENED: dict[str, str] = {
+    "screens.update_done": "The screen “{target}” updated to {version}.",
+    "screens.update_failed": "The screen “{target}” did not update. {message}",
+    "screens.test_build_done": "The screen “{target}” installed the test build {version}.",
+    "screens.test_build_failed": "The screen “{target}” did not install the test build. {message}",
+}
+
+
+def _actor(ctx: AppContext, actor: str | None) -> str:
+    if not actor:
+        return "Somebody"
+    try:
+        user = ctx.users.get(actor)
+    except Exception:  # noqa: BLE001
+        user = None
+    name = getattr(user, "name", None)
+    return name or "Somebody"
+
+
+def _target_name(ctx: AppContext, action: str, target: str | None) -> str:
+    if not target:
+        return ""
+    if action.startswith(("panel.", "screens.update", "screens.test_build")) and action not in (
+        "screens.update_all",
+        "screens.test_builds",
+    ):
+        panel = ctx.panels.get(target)
+        return panel.name if panel else target
+    if action == "rule.save":
+        rule = ctx.rules.get(target)
+        return getattr(rule, "name", None) or target
+    if action == "feature.switched":
+        try:
+            from homeframe.features import registry
+
+            feature = registry.load().features.get(target)
+            return feature.name if feature else target
+        except Exception:  # noqa: BLE001
+            return target
+    return target
+
+
+def _theme_name(ctx: AppContext, theme_id: str | None, fallback: str = "a theme") -> str:
+    theme = ctx.themes.get(theme_id) if theme_id else None
+    return f"the theme “{theme.name}”" if theme is not None else fallback
+
+
+def _where(ctx: AppContext, scope: str | None, target: str | None) -> str:
+    """The house, a room or a screen, by name (never its id)."""
+    if scope == "room":
+        room = next((r for r in ctx.panels.list_rooms() if r.id == target), None)
+        return f"the room “{room.name}”" if room else "a room"
+    if scope == "screen":
+        panel = ctx.panels.get(target) if target else None
+        return f"the screen “{panel.name}”" if panel else "a screen"
+    return "the house"
+
+
+def _theme_sentence(ctx: AppContext, action: str, detail: dict[str, Any]) -> str | None:
+    """Themes (api/themes.py): who wears what, and the custom themes' changes.
+    A theme is named as it was then (the record's `name`) when it says one, so
+    a theme since renamed or deleted still reads as itself."""
+    named = f"the theme “{detail['name']}”" if detail.get("name") else None
+    if action == "themes.assign":
+        where = _where(ctx, detail.get("scope"), detail.get("target"))
+        if detail.get("theme"):
+            return f"chose {_theme_name(ctx, detail['theme'])} for {where}"
+        follow = "the house" if detail.get("scope") == "room" else "its room or the house"
+        return f"set {where} to follow {follow}"
+    if action == "themes.revert":
+        where = _where(ctx, detail.get("scope"), detail.get("target"))
+        return f"put back the theme {where} wore before"
+    if action == "themes.fork":
+        made = f" as “{detail['name']}”" if detail.get("name") else ""
+        return f"customised {_theme_name(ctx, detail.get('from'))}{made}"
+    if action == "themes.save":
+        return f"changed {named or _theme_name(ctx, detail.get('id'))}"
+    if action == "themes.revert_original":
+        return f"put {named or _theme_name(ctx, detail.get('id'))} back to its original"
+    if action == "themes.delete":
+        return f"deleted {named or 'a theme'}"
+    return None
+
+
+def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
+    action = str(entry.get("action") or "")
+    if action.startswith("themes.") and entry.get("outcome", "ok") == "ok":
+        try:
+            text = _theme_sentence(ctx, action, entry.get("detail") or {})
+        except Exception:  # noqa: BLE001 - a sentence is never worth a failed page
+            text = None
+        return f"{_actor(ctx, entry.get('actor'))} {text}." if text else None
+    happened = _HAPPENED.get(action)
+    if happened is not None:
+        detail = entry.get("detail") or {}
+        return happened.format(
+            target=_target_name(ctx, action, entry.get("target")),
+            version=detail.get("version") or "the new version",
+            message=detail.get("message") or "",
+        ).strip()
+    said = _SAID.get(action)
+    if said is None or entry.get("outcome", "ok") != "ok":
+        return None
+    detail = entry.get("detail") or {}
+    text = said.format(
+        target=detail.get("name") or _target_name(ctx, action, entry.get("target")),
+        state="on" if detail.get("enabled") else "off",
+        noun=NOUN.get(str(detail.get("kind") or ""), "thing"),
+        at=f", at {detail['at']}" if detail.get("enabled") and detail.get("at") else "",
+        version=detail.get("version") or "",
+        for_an_hour=" for an hour" if detail.get("enabled") else "",
+    )
+    return f"{_actor(ctx, entry.get('actor'))} {text}."
+
+
+@router.get("")
+def activity(
+    ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)
+) -> dict[str, Any]:
+    trash = trash_of(ctx)
+    items: list[dict[str, Any]] = []
+    for entry in trash.list():
+        noun = NOUN.get(entry["kind"], "thing")
+        items.append(
+            {
+                "id": entry["id"],
+                "at": entry["deleted_at"],
+                "sentence": f"{_actor(ctx, entry.get('by'))} deleted the {noun} “{entry['name']}”.",
+                "undo": {"restore": entry["id"], "until": entry["expires_at"]},
+            }
+        )
+    for index, entry in enumerate(ctx.audit.tail(AUDIT_READ)):
+        sentence = _sentence(ctx, entry)
+        if sentence:
+            items.append(
+                {
+                    "id": f"audit-{index}-{entry.get('at')}",
+                    "at": entry.get("at"),
+                    "sentence": sentence,
+                    "undo": None,
+                }
+            )
+    items.sort(key=lambda item: str(item.get("at") or ""), reverse=True)
+    return {"items": items[:SHOWN]}
+
+
+@router.post("/restore/{entry_id}")
+async def restore(
+    entry_id: str,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    trash = trash_of(ctx)
+    try:
+        entry = await asyncio.to_thread(trash.restore, entry_id)
+    except RecordNotFound as error:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "That is no longer kept, so it cannot be put back."
+        ) from error
+    except AlreadyThere as error:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "A new one has taken its place. Remove that one first, then put this back.",
+        ) from error
+    kind = entry["kind"]
+    if kind == "rule":
+        await ctx.reload_rules()
+    elif kind == "screen":
+        _screen_back(ctx, entry["object_id"])
+    ctx.audit.record(
+        actor=admin.id,
+        action="trash.restore",
+        target=entry["object_id"],
+        detail={"kind": kind, "name": entry["name"]},
+        request=request,
+    )
+    noun = NOUN.get(kind, "thing")
+    sentence = f"Put back the {noun} “{entry['name']}”."
+    if kind == "screen":
+        sentence += " Pair it again to bring it back on."
+    return {"restored": trash.public(entry), "sentence": sentence}
+
+
+def _screen_back(ctx: AppContext, panel_id: str) -> None:
+    """A screen put back keeps its name, room and settings, but never its old
+    key: the delete said the key stops working, and a screen deleted because
+    the tablet went missing must not come back signed in. It pairs again.
+    A room or board deleted since is let go, and Home Assistant hears of it."""
+    panel = ctx.panels.revoke_token(panel_id)
+    patch: dict[str, Any] = {}
+    if panel.room_id and ctx.panels.get_room(panel.room_id) is None:
+        patch["room_id"] = None
+    if panel.dashboard_id and not ctx.dashboards.exists(panel.dashboard_id):
+        patch["dashboard_id"] = None
+    if patch:
+        panel = ctx.panels.update(panel_id, patch)
+    try:
+        ctx.mqtt.announce(panel)
+    except Exception:  # noqa: BLE001 - announced again on the next broker connect
+        log.info("restore_announce_failed", panel=panel_id)
+    ctx.screens.refresh_watched_soon()

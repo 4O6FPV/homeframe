@@ -1,0 +1,145 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "paper",
+  "name": "Paper",
+  "description": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "plus-jakarta-sans",
+      "display": "newsreader",
+      "display_weight": 400,
+      "display_tracking": -0.02
+    },
+    "density": "comfortable",
+    "radius": {
+      "tile": 0
+    },
+    "motion": "calm",
+    "switches": {
+      "tile_tint": 0,
+      "border_width": 1,
+      "type_scale": 1,
+      "value_text": "hue",
+      "icon_disc": false
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(94% 0.006 95)",
+        "card": "oklch(96.5% 0.005 95)",
+        "ink": "oklch(21% 0.01 60)",
+        "dim": "oklch(46% 0.012 60)",
+        "accent": "oklch(44% 0.11 258)",
+        "on_accent": "oklch(97% 0.005 95)",
+        "accent_text": "oklch(44% 0.11 258)",
+        "alert": "oklch(48% 0.16 30)",
+        "ok": "oklch(46% 0.08 160)",
+        "hues": {
+          "light": "oklch(44% 0.05 75)",
+          "cover": "oklch(44% 0.05 290)",
+          "presence": "oklch(44% 0.05 175)",
+          "camera": "oklch(44% 0.05 30)",
+          "climate": "oklch(44% 0.05 45)",
+          "media": "oklch(44% 0.05 258)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(90% 0.012 75)",
+        "card": "oklch(93% 0.011 75)",
+        "ink": "oklch(20% 0.012 60)",
+        "dim": "oklch(44% 0.015 60)",
+        "accent": "oklch(42% 0.11 258)",
+        "on_accent": "oklch(95% 0.01 75)",
+        "accent_text": "oklch(42% 0.11 258)",
+        "alert": "oklch(46% 0.16 30)",
+        "ok": "oklch(44% 0.08 160)",
+        "hues": {
+          "light": "oklch(42% 0.05 75)",
+          "cover": "oklch(42% 0.05 290)",
+          "presence": "oklch(42% 0.05 175)",
+          "camera": "oklch(42% 0.05 30)",
+          "climate": "oklch(42% 0.05 45)",
+          "media": "oklch(42% 0.05 258)"
+        }
+      },
+      "night": {
+        "paper": "oklch(13% 0.006 75)",
+        "card": "oklch(13% 0.006 75)",
+        "ink": "oklch(68% 0.015 80)",
+        "dim": "oklch(57% 0.012 80)",
+        "accent": "oklch(62% 0.08 258)",
+        "on_accent": "oklch(13% 0.006 75)",
+        "accent_text": "oklch(62% 0.08 258)",
+        "alert": "oklch(64% 0.1 30)",
+        "ok": "oklch(62% 0.06 160)",
+        "hues": {
+          "light": "oklch(64% 0.08 75)",
+          "cover": "oklch(62% 0.06 290)",
+          "presence": "oklch(62% 0.06 170)",
+          "camera": "oklch(62% 0.08 30)",
+          "climate": "oklch(63% 0.07 50)",
+          "media": "oklch(62% 0.06 255)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(94% 0.006 95)",
+        "card": "oklch(96.5% 0.005 95)",
+        "ink": "oklch(21% 0.01 60)",
+        "dim": "oklch(46% 0.012 60)",
+        "accent": "oklch(44% 0.11 258)",
+        "on_accent": "oklch(97% 0.005 95)",
+        "accent_text": "oklch(44% 0.11 258)",
+        "alert": "oklch(48% 0.16 30)",
+        "ok": "oklch(46% 0.08 160)",
+        "hues": {
+          "light": "oklch(54% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(52% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(55% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        }
+      }
+    }
+  },
+  "variants": {
+    "chrome": "borderless",
+    "surface": "solid",
+    "art": "none",
+    "icons": "line",
+    "icon_weight": "light",
+    "clock": "editorial",
+    "viz": "numeric",
+    "sparklines": false,
+    "status": "underline",
+    "night_face": "clock",
+    "night_framed": false,
+    "rest_face": "clock",
+    "layout": "hero",
+    "window": "theme"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious",
+      "layout": "hero"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+    "signature": "The day as a front page: the time and the day’s one line are set as a serif headline in a left column, and the tiles sit under ruled heads like columns.",
+    "tv": "The headline column takes 40% of the width; tiles become a 2 × 2 grid of columns.",
+    "phone": "Headline on top in serif, tiles below as ruled rows.",
+    "low": "Nothing to change."
+  }
+}

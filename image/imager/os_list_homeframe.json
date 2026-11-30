@@ -1,0 +1,57 @@
+{
+  "imager": {
+    "devices": [
+      {
+        "name": "Raspberry Pi 5",
+        "tags": ["pi5-64bit"],
+        "icon": "https://downloads.raspberrypi.com/imager/icons/RPi_5.png",
+        "description": "Raspberry Pi 5, 500 / 500+, and Compute Module 5",
+        "matching_type": "exclusive",
+        "capabilities": []
+      },
+      {
+        "name": "Raspberry Pi 4",
+        "tags": ["pi4-64bit"],
+        "default": false,
+        "icon": "https://downloads.raspberrypi.com/imager/icons/RPi_4.png",
+        "description": "Raspberry Pi 4 Model B, 400, and Compute Module 4 / 4S",
+        "matching_type": "inclusive",
+        "capabilities": []
+      },
+      {
+        "name": "Raspberry Pi 3",
+        "tags": ["pi3-64bit"],
+        "default": false,
+        "icon": "https://downloads.raspberrypi.com/imager/icons/RPi_3.png",
+        "description": "Raspberry Pi 3 Model A+ / B / B+ and Compute Module 3 / 3+",
+        "matching_type": "inclusive",
+        "capabilities": []
+      },
+      {
+        "name": "Raspberry Pi Zero 2 W",
+        "tags": ["pi3-64bit"],
+        "default": false,
+        "icon": "https://downloads.raspberrypi.com/imager/icons/RPi_Zero_2_W.png",
+        "description": "Raspberry Pi Zero 2 W",
+        "matching_type": "inclusive",
+        "capabilities": []
+      }
+    ]
+  },
+  "os_list": [
+    {
+      "name": "Homeframe",
+      "description": "A Homeframe wall screen: Raspberry Pi OS Lite (64-bit) that starts the screen software and shows a code to adopt it in Homeframe.",
+      "icon": "@@BASE_URL@@/homeframe-icon.svg",
+      "url": "@@BASE_URL@@/homeframe-pi-arm64.img.xz",
+      "extract_size": 0,
+      "extract_sha256": "",
+      "image_download_size": 0,
+      "image_download_sha256": "",
+      "release_date": "",
+      "init_format": "cloudinit-rpi",
+      "devices": ["pi5-64bit", "pi4-64bit", "pi3-64bit"],
+      "capabilities": []
+    }
+  ]
+}

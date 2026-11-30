@@ -1,0 +1,150 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "cinema",
+  "name": "Cinema",
+  "description": "Dark and TV-first: a photo or the cover art fills the screen, the house sits on one shelf.",
+  "author": "Homeframe",
+  "license": "CC-BY-4.0",
+  "min_homeframe": "1.0.0",
+  "tokens": {
+    "type": {
+      "body": "geist",
+      "display": "geist",
+      "display_weight": 300,
+      "display_tracking": -0.05
+    },
+    "density": "spacious",
+    "radius": {
+      "tile": 14
+    },
+    "motion": "calm",
+    "switches": {
+      "tile_tint": 0,
+      "border_width": 1,
+      "type_scale": 1,
+      "value_text": "hue",
+      "icon_disc": false
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(12% 0.01 265)",
+        "card": "oklch(19% 0.012 265)",
+        "ink": "oklch(96% 0.005 265)",
+        "dim": "oklch(78% 0.01 265)",
+        "accent": "oklch(84% 0.13 85)",
+        "on_accent": "oklch(18% 0.02 85)",
+        "accent_text": "oklch(84% 0.13 85)",
+        "alert": "oklch(72% 0.15 25)",
+        "ok": "oklch(78% 0.1 160)",
+        "photo_tint": "oklch(48% 0.06 45)",
+        "hues": {
+          "light": "oklch(82% 0.13 82)",
+          "cover": "oklch(76% 0.12 290)",
+          "presence": "oklch(78% 0.11 170)",
+          "camera": "oklch(74% 0.14 28)",
+          "climate": "oklch(77% 0.13 52)",
+          "media": "oklch(76% 0.11 255)"
+        }
+      },
+      "evening": {
+        "paper": "oklch(11% 0.012 270)",
+        "card": "oklch(18% 0.014 270)",
+        "ink": "oklch(95% 0.006 270)",
+        "dim": "oklch(77% 0.01 270)",
+        "accent": "oklch(82% 0.13 80)",
+        "on_accent": "oklch(18% 0.02 85)",
+        "accent_text": "oklch(82% 0.13 80)",
+        "alert": "oklch(72% 0.15 25)",
+        "ok": "oklch(78% 0.1 160)",
+        "photo_tint": "oklch(42% 0.06 40)",
+        "hues": {
+          "light": "oklch(82% 0.13 82)",
+          "cover": "oklch(76% 0.12 290)",
+          "presence": "oklch(78% 0.11 170)",
+          "camera": "oklch(74% 0.14 28)",
+          "climate": "oklch(77% 0.13 52)",
+          "media": "oklch(76% 0.11 255)"
+        }
+      },
+      "night": {
+        "paper": "oklch(6% 0.005 265)",
+        "card": "oklch(10% 0.006 265)",
+        "ink": "oklch(66% 0.01 265)",
+        "dim": "oklch(57% 0.01 265)",
+        "accent": "oklch(60% 0.1 85)",
+        "on_accent": "oklch(8% 0.01 85)",
+        "accent_text": "oklch(64% 0.09 85)",
+        "alert": "oklch(62% 0.1 25)",
+        "ok": "oklch(62% 0.07 160)",
+        "photo_tint": "oklch(22% 0.03 45)",
+        "hues": {
+          "light": "oklch(64% 0.08 75)",
+          "cover": "oklch(62% 0.06 290)",
+          "presence": "oklch(62% 0.06 170)",
+          "camera": "oklch(62% 0.08 30)",
+          "climate": "oklch(63% 0.07 50)",
+          "media": "oklch(62% 0.06 255)"
+        }
+      },
+      "resting": {
+        "paper": "oklch(8% 0.008 265)",
+        "card": "oklch(14% 0.01 265)",
+        "ink": "oklch(94% 0.006 265)",
+        "dim": "oklch(76% 0.01 265)",
+        "accent": "oklch(82% 0.13 85)",
+        "on_accent": "oklch(18% 0.02 85)",
+        "accent_text": "oklch(82% 0.13 85)",
+        "alert": "oklch(72% 0.15 25)",
+        "ok": "oklch(78% 0.1 160)",
+        "photo_tint": "oklch(48% 0.06 45)",
+        "hues": {
+          "light": "oklch(82% 0.13 82)",
+          "cover": "oklch(76% 0.12 290)",
+          "presence": "oklch(78% 0.11 170)",
+          "camera": "oklch(74% 0.14 28)",
+          "climate": "oklch(77% 0.13 52)",
+          "media": "oklch(76% 0.11 255)"
+        }
+      }
+    }
+  },
+  "variants": {
+    "chrome": "glass",
+    "surface": "photo",
+    "art": "none",
+    "icons": "line",
+    "icon_weight": "regular",
+    "clock": "minimal",
+    "viz": "bars",
+    "sparklines": false,
+    "status": "pill",
+    "night_face": "photo",
+    "night_framed": false,
+    "rest_face": "photo",
+    "layout": "shelf",
+    "window": "photos"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious",
+      "layout": "shelf"
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Dark and TV-first: a photo or the cover art fills the screen, the house sits on one shelf.",
+    "signature": "The shelf: what is playing (or a house photo) fills the screen and the house controls sit in one row along the bottom third, like a streaming app’s row.",
+    "tv": "The native layout: the shelf is the D-pad row, focus lifts a tile 6% and draws a 3 px ring.",
+    "phone": "Cover art on top, the shelf becomes two columns below it.",
+    "low": "Glass becomes a solid card; the photo leaves the board and shows only when the screen rests; motion minimal."
+  },
+  "photo": "cinema-dusk"
+}

@@ -1,0 +1,94 @@
+// The pairing page (api/pairing.py): ask for a code, show it, and wait on the
+// server until the admin types it. The key arrives as the panel cookie on the
+// answer that says "paired" — this script never sees it — and the page then
+// goes to /panel like any wall. A code that runs out is replaced by itself.
+var codeEl = document.getElementById('code');
+var stateEl = document.getElementById('state');
+var errEl = document.getElementById('err');
+var current = null;
+var expiresAt = 0;
+var ticking = null;
+
+function say(text) { stateEl.textContent = text; }
+function fail(text) { errEl.textContent = text; errEl.hidden = !text; }
+
+// What this device is, in the admin's words for it: never anything personal.
+function label() {
+  var ua = navigator.userAgent || '';
+  var os = /Android/.test(ua) ? 'Android' : /iPad|iPhone/.test(ua) ? 'iOS'
+    : /CrOS/.test(ua) ? 'ChromeOS' : /Windows/.test(ua) ? 'Windows'
+    : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'a computer';
+  var browser = /Fully/.test(ua) ? 'Fully Kiosk' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Edg\//.test(ua) ? 'Edge' : /Chrom(e|ium)\//.test(ua) ? 'Chromium'
+    : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  return browser + ' on ' + os;
+}
+
+function post(path, body) {
+  return fetch(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(function (response) {
+    return response.json().catch(function () { return {}; }).then(function (data) {
+      if (!response.ok) {
+        var error = new Error(typeof data.detail === 'string' ? data.detail : 'The server said no.');
+        error.retry = Number(response.headers.get('Retry-After')) || 0;
+        throw error;
+      }
+      return data;
+    });
+  });
+}
+
+function tick() {
+  var left = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));
+  var minutes = Math.floor(left / 60);
+  var seconds = String(left % 60).padStart(2, '0');
+  say('Waiting for the admin… This code works for ' + minutes + ':' + seconds + ' more.');
+}
+
+function start() {
+  fail('');
+  post('/api/pair/start', { kind: 'browser', label: label() }).then(function (data) {
+    current = data;
+    expiresAt = Date.now() + data.expires_in * 1000;
+    codeEl.textContent = data.code;
+    clearInterval(ticking);
+    ticking = setInterval(tick, 1000);
+    tick();
+    wait();
+  }).catch(function (error) {
+    current = null;
+    codeEl.textContent = '······';
+    fail(error.message || 'Could not reach the server.');
+    say('Trying again shortly…');
+    setTimeout(start, Math.max(error.retry || 0, 10) * 1000);
+  });
+}
+
+function wait() {
+  var mine = current;
+  post('/api/pair/wait', { pair_id: mine.pair_id, secret: mine.secret }).then(function (data) {
+    if (mine !== current) return;
+    if (data.status === 'paired') {
+      clearInterval(ticking);
+      codeEl.classList.add('done');
+      say('Paired. Opening this screen’s board…');
+      location.replace(data.next || '/panel');
+    } else if (data.status === 'expired') {
+      start();
+    } else {
+      wait();
+    }
+  }).catch(function () {
+    if (mine !== current) return;
+    // A server restart forgets a waiting code: ask for a new one.
+    fail('Lost the server for a moment.');
+    setTimeout(start, 5000);
+  });
+}
+
+start();

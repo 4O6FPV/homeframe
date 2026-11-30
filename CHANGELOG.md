@@ -1,0 +1,29 @@
+# Changelog
+
+Every release, newest first. The release workflow publishes the section whose
+heading matches the tag (`## [0.1.0]` for `v0.1.0`) as the GitHub release's
+notes, and refuses a tag without one (docs/RELEASING.md). Version numbers
+follow semantic versioning (docs/VERSIONING.md).
+
+## Unreleased
+
+Changes on the main branch since the last release. Each pull request a user
+would notice adds a line here; the release moves them under a new version.
+
+## [0.1.0]
+
+The first public release.
+
+- **Server** (Docker image for x86-64 and ARM, or the Home Assistant add-on):
+  walls, tablets, phones and TVs from one server, set up from the admin at
+  `/admin` with a guided setup.
+- **Screens:** Raspberry Pi wall panels with the screen agent, any browser,
+  the Homeframe tablet app, e-ink displays (TRMNL firmware, ESPHome).
+- **Homeframe for TV:** an Android TV home screen, installed and updated by
+  the server over the network; the signed APK is attached to the release and
+  inside the server image.
+- **Home Assistant:** the add-on (runs Homeframe inside Home Assistant OS) and
+  the integration (HACS custom repository: devices per screen, services to
+  raise alerts, show cameras, announce, leave notes and send the TVs a
+  command, each TV's activity as a sensor). Nothing has to be written in
+  Home Assistant's YAML; a household's own scripts are optional hooks.

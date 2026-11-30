@@ -1,0 +1,399 @@
+/* --- people --------------------------------------------------------------- */
+
+/* The presence ring is a box-shadow *outside* the portrait, and `overflow:
+   hidden` here — which is what keeps a long household from spilling out of the
+   card — was slicing it off against the card's left edge. Padding gives the
+   ring its room inside the clip; the negative margin puts the rows back where
+   they were, and stays well within the card's own 20px padding. */
+.hd-people,
+.hd-map {
+  /* The row's floor, once, for both families (D19). A list row is a control
+     — tapping it opens that person — so it stands on the panel's own
+     minimum like every other control, and 46px was under it everywhere but
+     the phone: the matrix measured 46px rows against the 52px floor on
+     `bedroom/house`, `kitchen/home` and `kitchen/away`, and the map's rows
+     with them. */
+  --hd-people-row: max(calc(46px * var(--hd-scale)), var(--hd-touch-min));
+}
+.hd-people {
+  display: flex;
+  flex-direction: column;
+  /* The artifact's `.tile .people` — 5px between rows, the list starting
+     under the header rather than centred in whatever was left. Centring is
+     what floated two faces mid-card on the bedroom's tall People tile with a
+     hollow above and below; a list reads from the top. */
+  gap: calc(5px * var(--hd-scale));
+  flex: 1;
+  min-height: 0;
+  justify-content: flex-start;
+  /* A vertical list scrolls; it does not height-fold (D16). The item count
+     is a property of the data, so it is identical in both dock states by
+     construction — where a measured fold made the household shorter when a
+     speaker started. `installFit` exempts a region that scrolls, so the
+     roster is never shed either. The x axis stays clipped: the presence ring
+     is a box-shadow outside the portrait and the padding/negative-margin
+     pair below is what gives it room inside the clip. */
+  overflow: hidden auto;
+  padding: calc(6px * var(--hd-scale));
+  margin: calc(-6px * var(--hd-scale));
+}
+/* A person is the artifact's `.who`: a 46px pill with a hairline edge, the
+   face at its left and the name over the place. Full width in the column so
+   every row shares the tile's left edge and the pills read as one list; the
+   "home" pill tints its edge with the presence hue. Shared with the map's
+   rows below — the two cards answer the same question and wear one grammar. */
+.hd-people__person,
+.hd-map__person {
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+  /* `flex` is NOT declared here: the two families answer it differently and
+     the winning declaration must be the only one made. A people pill fills
+     the card (below); a map row is a fixed-height list item (map.css). */
+  min-block-size: var(--hd-people-row);
+  padding: 0 calc(14px * var(--hd-scale)) 0 calc(5px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-pill, 999px);
+  background: transparent;
+  color: var(--hd-text);
+  min-width: 0;
+}
+/* The people row fills the body it is in, capped at twice its own floor
+ * (D19). A card is not finished at the point where its last row stops: the
+ * matrix measured the roster ending 14.6px above the body's foot on
+ * `bedroom/bedroom` and 36.8 on `kitchen/home`. Above the cap a row would be
+ * a 220px capsule, which is not a row any more — that is where the grid
+ * below takes over. */
+.hd-people__person {
+  flex: 1 1 auto;
+  max-block-size: calc(2 * var(--hd-people-row));
+}
+.hd-people__person.is-home,
+.hd-map__person.is-home {
+  border-color: color-mix(in srgb, var(--hue-presence) 55%, var(--hd-border));
+}
+/* A wide, short card stands its people side by side — the artifact's
+   `.people.side`. Two rows under a header in a 709×245 card left the right
+   half hollow and the foot empty (the kitchen's Home card); two pills across
+   one row use the width the card actually has. Natural-width pills here, not
+   stretched ones: a name and a place do not want 340px of capsule each. */
+@container hd-people-tile (min-aspect-ratio: 2/1) and (max-height: 20em) {
+  .hd-people {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: stretch;
+    /* `stretch`, not `center`: a row of pills floating in the middle of a
+       card leaves the card unfinished at its foot, which is what V16 reads. */
+    align-items: stretch;
+    gap: calc(8px * var(--hd-scale));
+  }
+  .hd-people__person { flex: 1 1 auto; }
+}
+
+/* A wide, short people card stands its people side by side.
+ *
+ * USER-REPORTED: "it shows 1 of 2 home instead of who and our profile images."
+ * The portraits and the names were always being rendered — what happened is
+ * that a 4x1 card is about 137px tall, two 46px portraits stacked in a column
+ * need more than that, and the fit ladder did its job: it shed the roster and
+ * left the summary. "1 of 2 home" is the count; *who* is the answer, and the
+ * card was dropping the answer to keep the count.
+ *
+ * Turning the list on its side is the fix, because the room is there — it was
+ * just in the wrong direction. Two people across a 948px card is comfortable
+ * where two people down a 137px one is impossible.
+ *
+ * A container query rather than a config flag: the right answer depends on the
+ * box that got drawn, which is not something a board should have to restate. */
+@container hd-people-tile (max-height: 9em) {
+  .hd-people {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    align-content: stretch;
+    justify-content: flex-start;
+    gap: calc(8px * var(--hd-scale));
+  }
+  .hd-people__person { flex: 1 1 auto; min-width: 0; }
+
+  /* And the header stands down, because it was eating the card.
+   *
+   * Measured on the bedroom's 4x1: the tile is 137px tall and the header —
+   * icon circle, name, count — took 107 of them, leaving 30px for two 46px
+   * portraits. Turning the list sideways found the width; this finds the
+   * height, and without it the roster still sheds and the card still says
+   * "1 of 2 home" over nothing.
+   *
+   * The icon goes first and is no loss: a generic people glyph next to two
+   * actual faces is the same information twice, and the faces are better at
+   * it. The count follows for the same reason — "1 of 2 home" is a summary of
+   * something the card is now showing directly, and Alex's portrait ringed
+   * green already says he is here. */
+  .hd-tile--people .hd-tile__icon { display: none; }
+  .hd-tile--people .hd-tile__value { display: none; }
+  .hd-tile--people .hd-tile__header { flex: none; }
+  .hd-tile--people .hd-tile__name { font-size: var(--hd-font-sm); }
+}
+/* The portrait is the circle, not the image inside it.
+ *
+ * A photograph is framed by scaling and offsetting it, and a transform on an
+ * element is not clipped by that element's own `border-radius` — so the round
+ * corner has to live on a parent that clips. Putting it here also means the
+ * presence ring is a box-shadow *outside* the clip, where it survives. */
+.hd-people__portrait,
+.hd-map__portrait {
+  flex: none;
+  position: relative;
+  /* 36px, the artifact's `.who .av`, inside the 46px pill: the presence ring
+     (4px outside the circle) clears the pill's edge with a pixel to spare. */
+  width: calc(36px * var(--hd-scale));
+  height: calc(36px * var(--hd-scale));
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--hd-surface-2);
+}
+.hd-people__avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  /* Initials are the fallback for a missing photo; at the away opacity the
+     dim ink measured 2.8:1 on light. Text ink, and the away dimming still
+     says "away". */
+  color: var(--hd-text);
+  font-weight: 700;
+  font-size: var(--hd-font);
+  letter-spacing: 0.02em;
+}
+/* Presence as a ring: readable at a glance without a badge, and it survives
+   being the only colour on a small tile. Never a greyed-out face — a
+   desaturated photograph of somebody you love reads as bad news. */
+.hd-people__person.is-home .hd-people__portrait,
+.hd-map__person.is-home .hd-map__portrait {
+  box-shadow: 0 0 0 2px var(--hd-surface), 0 0 0 4px var(--hue-presence);
+}
+.hd-people__person.is-away .hd-people__portrait,
+.hd-map__person.is-away .hd-map__portrait {
+  box-shadow: 0 0 0 2px var(--hd-surface), 0 0 0 4px color-mix(in srgb, var(--hd-text) 18%, transparent);
+}
+.hd-people__person.is-away .hd-people__avatar,
+.hd-map__person.is-away .hd-map__avatar { opacity: 0.72; }
+.hd-people__detail,
+.hd-map__detail { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+/* The dense roster — the fit pass's first move on a short card. A 34px face is
+   still a face you recognise from the doorway, and the eight pixels it gives
+   back per row are usually one more person on the card. */
+/* The dense rung is gone with the ladder that drove it (D16/D19). A 38px
+   pill is under every panel's touch floor, and shrinking a row to fit one
+   more of them is the card answering the wrong question: the list scrolls
+   now, so the count is the household's and not the card's. */
+/* Who did not fit, on the map — which still sheds rows rather than
+   scrolling, because a scroller on a wall is a promise nobody can see.
+   Aligned with the names rather than the faces: it is a note about the list
+   and not another member of it. */
+.hd-map__more {
+  flex: none;
+  /* At the foot, not under the last face: a note about the list sits where
+     every other tile's footnote does ("+3 more" on the group roster). */
+  margin-top: auto;
+  padding-inline-start: calc(6px * var(--hd-scale));
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+  font-weight: 600;
+}
+
+/* Above the cap, the roster promotes to a grid of portraits (D19).
+ *
+ * The complaint this card exists to answer is in the widget's own comment:
+ * "cant see pictures of who is home". On a hero-rung card a row cannot both
+ * meet the floor and fill the body — `bedroom/house` measured the roster
+ * ending 199.7px above the body's foot, and 220px per row is not a row, it
+ * is a poster. So the list becomes a grid: the column count is a function of
+ * WIDTH (D15), so it is identical in both dock states; the rows are `1fr`
+ * over a floor, so the last one always reaches the foot; and what does not
+ * fit scrolls (D16) instead of being counted away.
+ *
+ * Keyed on the RUNG, not on a live height. The first cut of this rule was
+ * `@container hd-people-tile (min-height: 10em)`, which is the same shape as
+ * the stretched header D22 exists to delete and the same defect D1 moved the
+ * glance head off: the tile's current height is exactly what the dock band
+ * moves on a `data-fit='screen'` board (measured per row: kitchen 10px,
+ * bedroom 11.43, the desk 113), so a roster that straddled the threshold
+ * would wear a pill list on one side of the dock edge and a portrait grid on
+ * the other. Nothing in the table would have named it either: V19 compares
+ * the rung, the shed count, the fold counts and the `[hidden]` list, and a
+ * flex box that becomes a grid with the same children changes none of them.
+ * The only guard would have been the fixture measurements, which is a guard
+ * that expires the next time somebody edits a board.
+ *
+ * `data-rung` is stamped from the box the packer drew, before the ladder
+ * runs, so it is identical in both dock states by construction. The rungs
+ * are named one by one rather than written `:not([data-rung='strip'])`: an
+ * unlaid tile carries no rung at all (jsdom, a tab that is not showing), and
+ * "I could not measure" must not read as "promote".
+ *
+ * The threshold moves from 10em to the `card` cliff at 9em, which changes no
+ * fixture: every people card in the gate is either well under it
+ * (`bedroom/bedroom` 5.25 and 6.00 em, the `strip` rung in both states) or
+ * well over (`kitchen/home` 11.00 and 12.25, `phone/away` 12.69,
+ * `bedroom/house` 24.38 and 26.88). */
+.hd-tile--people[data-rung='card'] .hd-people,
+.hd-tile--people[data-rung='tall'] .hd-people,
+.hd-tile--people[data-rung='hero'] .hd-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(132px * var(--hd-scale)), 1fr));
+  grid-auto-rows: minmax(var(--hd-people-row), 1fr);
+  align-content: stretch;
+  gap: calc(8px * var(--hd-scale));
+}
+.hd-tile--people[data-rung='card'] .hd-people__person,
+.hd-tile--people[data-rung='tall'] .hd-people__person,
+.hd-tile--people[data-rung='hero'] .hd-people__person {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: calc(8px * var(--hd-scale));
+  max-block-size: none;
+  min-width: 0;
+  padding: calc(8px * var(--hd-scale));
+  border-radius: var(--hd-radius);
+  text-align: center;
+}
+.hd-tile--people[data-rung='card'] .hd-people__portrait,
+.hd-tile--people[data-rung='tall'] .hd-people__portrait,
+.hd-tile--people[data-rung='hero'] .hd-people__portrait {
+  /* The face takes the room the CELL has, which is not something `cqh`
+     can say: the container is the tile and a two-row grid's cell is half
+     of it. So the portrait is a shrinkable flex item — it asks for 96px,
+     keeps its circle through `aspect-ratio`, and gives height back to the
+     name under it when the cell is short. */
+  width: auto;
+  height: min(calc(96px * var(--hd-scale)), 60cqw);
+  aspect-ratio: 1;
+  flex: 0 1 auto;
+  min-height: calc(24px * var(--hd-scale));
+}
+.hd-tile--people[data-rung='card'] .hd-people__detail,
+.hd-tile--people[data-rung='tall'] .hd-people__detail,
+.hd-tile--people[data-rung='hero'] .hd-people__detail {
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  text-align: center;
+}
+
+/* The one-row band, at the `strip` rung on a board held in the hand.
+ *
+ * RUNTIME-FIX #5's card, taken by the rung instead of by the fit ladder
+ * (D1's rule applied to the roster). A 46px content box cannot hold one row
+ * that meets the 44px floor plus anything else, so the card shows faces and
+ * a count — "cant see pictures of who is home" is answered by the faces, and
+ * the count carries the sentence the header has no room for. The ladder used
+ * to decide this by measuring, which made it the BAND's decision: the same
+ * card wore faces on one side of the dock edge and pills on the other. The
+ * rung is stamped from the box the packer drew and is the same in both.
+ *
+ * Still `data-held`-scoped: a wall's 52px floor in a wall's card is not this
+ * problem, and `bedroom/bedroom`'s 5.25em strip fills with real pills. */
+.hd-people__count { display: none; }
+.hd-canvas[data-held] .hd-tile--people[data-rung='strip'] .hd-people {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+  /* The band scrolls on its INLINE axis, and that is load-bearing twice
+     over. It is D16's rule read on the axis the list actually runs in — a
+     household is the data's length, not the card's, so the band reaches the
+     last face by scrolling rather than by dropping people. And it is what
+     keeps `installFit` off this card: the pass exempts a region that
+     scrolls, and with `overflow: hidden` here it did not, so the ladder
+     measured a 46px band in a 37px box, found no rung between `tight` and
+     the end, and hid the body. On `phone-home/house` that left the People
+     tile showing the word "Home" and nothing else, in both dock states,
+     while the run printed green — V16 stopped examining the tile the moment
+     its body was shed. V23 names it now; this is the half that fixes it.
+
+     The scrollbar is hidden because this band is 34px tall and a classic
+     scrollbar would take a third of it; the faces still pan by touch, which
+     is the only input a held board has. */
+  overflow: auto hidden;
+  scrollbar-width: none;
+  /* The block inset is the presence ring's 4px and no more. The base rule's
+     6px is sized for a column of pills where the ring needs room above and
+     below; here the card has 30-odd pixels for the whole band, and every
+     pixel of frame is a pixel off the face. */
+  padding-block: calc(4px * var(--hd-scale));
+  margin-block: calc(-4px * var(--hd-scale));
+}
+.hd-canvas[data-held] .hd-tile--people[data-rung='strip'] .hd-people::-webkit-scrollbar { display: none; }
+.hd-canvas[data-held] .hd-tile--people[data-rung='strip'] .hd-people__detail { display: none; }
+/* A band is faces, not pills: with the name gone the capsule would be a ring
+   around a ring. */
+.hd-canvas[data-held] .hd-tile--people[data-rung='strip'] .hd-people__person {
+  border: 0;
+  padding: 0;
+  min-block-size: 0;
+  max-block-size: none;
+  flex: none;
+}
+.hd-canvas[data-held] .hd-tile--people[data-rung='strip'] .hd-people__portrait {
+  /* The artifact's 34px face, CAPPED BY THE BOX IT IS IN. The cap is the
+     guarantee, not the 34: a band whose face can be taller than its own
+     content box is a band that overflows, and an overflowing band is what
+     sent this card down the ladder to a hidden body. `max-block-size: 100%`
+     against a definite flex-line height means the face is the smaller of
+     the design's number and the room the card was given, so the band fits
+     whatever the header above it does — including the header un-shrinking
+     when `data-shed` moves off `tight`. The circle survives the cap through
+     `aspect-ratio`, which is why the width is `auto` here and not 34px. */
+  width: auto;
+  height: calc(34px * var(--hd-scale));
+  max-block-size: 100%;
+  aspect-ratio: 1;
+  flex: none;
+  min-height: 0;
+}
+.hd-canvas[data-held] .hd-tile--people[data-rung='strip'] .hd-people__count {
+  display: flex;
+  align-items: center;
+  /* Stretched, so the card is finished at its foot: the count is the list's
+     last child and V16 measures exactly that. */
+  align-self: stretch;
+  flex: none;
+  margin-inline-start: auto;
+  white-space: nowrap;
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+}
+.hd-canvas[data-held] .hd-tile--people[data-rung='strip'] .hd-tile__icon,
+.hd-canvas[data-held] .hd-tile--people[data-rung='strip'] .hd-tile__value { display: none; }
+
+.hd-people__name,
+.hd-map__name {
+  font-weight: 650;
+  font-size: var(--hd-font-name);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-people__where,
+.hd-map__where {
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-map__person.is-home .hd-map__where,
+.hd-people__person.is-home .hd-people__where {
+  /* 45% toward the theme text, same recipe as --tile-hue-ink: the presence
+     teal at 75%-over-dim measured 2.41:1 as 12px ink on the light card. */
+  color: color-mix(in srgb, var(--hue-presence) 45%, var(--hd-text));
+  font-weight: 600;
+}
+

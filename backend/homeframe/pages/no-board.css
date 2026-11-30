@@ -1,0 +1,57 @@
+/* A screen with no board (api/runtime.py `/panel`): one calm sentence, in the
+   house's face, read from across a room. The tokens are the runtime's own
+   (frontend runtime/css/tokens/root.css and bloom.css): the same names and
+   values, so this page wears the face the boards wear. The accent comes from
+   the house's Appearance, on the root as --hd-accent-day / --hd-accent-dark. */
+:root {
+  color-scheme: light dark;
+  --hd-bg: #eceef1; --hd-surface: #fbfcfd; --hd-text: #11161c; --hd-text-dim: #616c78;
+  --hd-border: rgba(17, 22, 28, 0.12);
+  --hd-accent: var(--hd-accent-day, #c97a10);
+  --hd-font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --hd-radius-lg: 22px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hd-bg: #0b0e13; --hd-surface: #131920; --hd-text: #eaeef4; --hd-text-dim: #8e9aa8;
+    --hd-border: rgba(234, 238, 244, 0.11);
+    --hd-accent: var(--hd-accent-dark, #eda63f);
+  }
+}
+/* Bloom: plum-black all day, the rose signal, Geist. */
+:root[data-face='bloom'] {
+  color-scheme: dark;
+  --hd-bg: #0d070e; --hd-surface: #19101b; --hd-text: #f2ecf3; --hd-text-dim: #a799aa;
+  --hd-border: rgba(242, 236, 243, 0.11);
+  --hd-accent: var(--hd-accent-dark, #ee95d1);
+  --hd-font-family: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  display: grid; place-items: center; padding: 24px;
+  background: var(--hd-bg); color: var(--hd-text);
+  font: 400 clamp(16px, 2.2vw, 22px)/1.5 var(--hd-font-family);
+  -webkit-font-smoothing: antialiased; overflow: hidden;
+}
+main.no-board {
+  width: 100%; max-width: 36em; padding: clamp(24px, 5vw, 48px);
+  background: var(--hd-surface); border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-lg);
+}
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  margin: 0 0 18px; font-size: 13px; font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--hd-text-dim);
+}
+/* The accent as a mark, not as small text: the amber is under AA on paper. */
+.brand::before {
+  content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--hd-accent);
+}
+h1 {
+  margin: 0 0 14px; font-size: clamp(26px, 4.4vw, 44px); font-weight: 650;
+  letter-spacing: -0.025em; line-height: 1.15; text-wrap: balance;
+}
+.where { margin: 0; color: var(--hd-text-dim); }
+.where strong { color: var(--hd-text); font-weight: 650; overflow-wrap: anywhere; }
+.hint { margin: 18px 0 0; font-size: max(14px, .8em); color: var(--hd-text-dim); }

@@ -1,0 +1,19 @@
+{
+  "living-room-tv": {
+    "surface": "android",
+    "adb": ["adb"],
+    "serial": "192.0.2.10:5555",
+    "record_size": "1280x720"
+  },
+  "tv-via-container": {
+    "surface": "android",
+    "adb": ["docker", "exec", "screens", "adb"],
+    "serial": "192.0.2.11:5555"
+  },
+  "wall-panel": {
+    "surface": "chromium",
+    "host": "127.0.0.1",
+    "port": 19222,
+    "page_match": "/dashboards/"
+  }
+}

@@ -1,0 +1,6 @@
+# This repository is also a Home Assistant add-on repository: in Home
+# Assistant, Settings → Apps → Install app → ⋮ → Repositories, add this
+# repository's URL, then install "Homeframe".
+name: Homeframe
+url: https://github.com/homeframe/homeframe
+maintainer: The Homeframe contributors

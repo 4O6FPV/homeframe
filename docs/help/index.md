@@ -1,0 +1,38 @@
+# Homeframe help
+
+## Start here
+- [Getting started](getting-started.md)
+- [Choosing your features](choosing-your-features.md)
+- [Install paths](install-paths.md)
+- [Hardware guide](hardware-guide.md)
+- [Remote access](remote-access.md)
+
+## Home Assistant
+- [Connecting Home Assistant](home-assistant.md) · [Rooms and areas](rooms-and-areas.md) · [People](people.md)
+- [The Homeframe integration](homeframe-integration.md) · [Your own scripts](your-own-scripts.md) · [Timers and helpers](home-assistant-helpers.md)
+- [Alerts on phones](phone-notifications.md) · [MQTT broker](mqtt.md)
+
+## The day
+- [Weather](weather.md) · [Calendars](calendars.md) · [Shopping and to-do lists](todo-lists.md) · [Travel time](travel-time.md) · [Your car](car.md)
+
+## The home
+- [Blinds and garage](blinds-and-covers.md) · [Heating and cooling](thermostat.md) · [Robot vacuum](vacuum.md) · [Energy](energy.md)
+
+## People and presence
+- [Room presence](room-presence.md) · [Bermuda](bermuda.md) · [Bluetooth proxies](bluetooth-proxies.md) · [Presence sensors](occupancy-sensors.md) · [Bed and sleep sensors](sleep-sensors.md)
+
+## Cameras
+- [Frigate](frigate.md) · [go2rtc](go2rtc.md) · [Face recognition](face-recognition.md) · [Frigate+](frigate-plus.md) · [LLM Vision](llm-vision.md)
+
+## Music, films and photos
+- [Music Assistant](music-assistant.md) · [Sonos](sonos.md) · [Speakers](speakers.md) · [Universal remotes](universal-remotes.md)
+- [Plex and Seasons](plex.md) · [Plex rows publisher](plex-rows-publisher.md) · [Overseerr](overseerr.md) · [Immich](immich.md) · [Mealie](mealie.md)
+
+## Voice
+- [Voice speakers](voice-satellites.md) · [Speech recognition and voice](voice-pipeline.md) · [ESPHome](esphome.md)
+
+## Screens
+- [Raspberry Pi](raspberry-pi.md) · [Raspberry Pi Imager](raspberry-pi-imager.md) · [Mini PC](mini-pc.md) · [SSH and the Pi's address](raspberry-pi-ssh.md) · [Screen updates](screen-updates.md) · [The Homeframe images](images.md) · [Android tablets](android-tablet.md) · [Android TV](android-tv.md) · [Developer mode](android-debugging.md) · [HDMI-CEC](hdmi-cec.md) · [Fully Kiosk](fully-kiosk.md) · [Smart plug](smart-plug.md) · [E-ink](eink-displays.md)
+
+## Network
+- [Found on the network](network-discovery.md) · [An address speakers can reach](speaker-address.md) · [Your home network](home-network.md) · [HTTPS and a domain](https-and-domain.md) · [Single sign-on](single-sign-on.md)

@@ -1,0 +1,302 @@
+/* --- the media command center (#111) --------------------------------------- */
+/*
+ * A card of rails: search results and the recently-added strip scroll
+ * horizontally (posters are portrait; a vertical list of them wastes a
+ * tablet), the Plex browse tree is a vertical list of finger-height rows.
+ * Posters are <img> tags at our own poster proxy — never the internet.
+ */
+.hd-mc {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--hd-scale));
+  overflow: hidden;
+}
+.hd-mc__header {
+  display: flex;
+  align-items: center;
+  gap: var(--hd-gap);
+  flex-wrap: wrap;
+  /* As tall as it is: wrapped onto two lines on a phone, the column (which
+     clips) shrank it and its Find music pill drew over "New on Plex"
+     (2026-11-27). */
+  flex: none;
+}
+.hd-mc__title { font-weight: 600; font-size: var(--hd-font-lg); }
+.hd-mc__search {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--hd-scale));
+  flex: 1;
+  min-width: calc(180px * var(--hd-scale));
+}
+.hd-mc__search-icon { display: flex; color: var(--hd-text-dim); }
+/* The music door beside the video search — a labelled pill on the touch
+   floor, present even when Overseerr is absent and its field is hidden. */
+.hd-mc__music {
+  flex: none;
+  min-height: var(--hd-touch-min);
+  border-radius: 999px;
+}
+.hd-mc__input { flex: 1; min-width: 0; }
+.hd-mc__status { color: var(--hd-text-dim); font-size: var(--hd-font-sm); min-height: 1.2em; }
+.hd-mc__status:empty { display: none; }
+
+.hd-mc__section { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); min-height: 0; }
+.hd-mc__label {
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.hd-mc__label--row { display: flex; align-items: center; gap: calc(8px * var(--hd-scale)); }
+
+/* The poster rails: horizontal, momentum-scrolled, no scrollbar chrome. */
+.hd-mc__rail {
+  display: flex;
+  gap: var(--hd-gap);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: calc(4px * var(--hd-scale));
+}
+.hd-mc__rail::-webkit-scrollbar { display: none; }
+.hd-mc__card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--hd-scale));
+  width: calc(112px * var(--hd-scale));
+  flex-shrink: 0;
+}
+.hd-mc__poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--hd-radius-chip);
+  background: var(--hd-surface-2);
+}
+.hd-mc__poster--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--hd-font-xl);
+  color: var(--hd-text-dim);
+}
+.hd-mc__card-title {
+  font-size: var(--hd-font-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-mc__card-year { font-size: var(--hd-font-sm); color: var(--hd-text-dim); }
+.hd-mc__chip {
+  align-self: flex-start;
+  padding: calc(2px * var(--hd-scale)) calc(8px * var(--hd-scale));
+  border-radius: 999px;
+  font-size: var(--hd-font-sm);
+  background: color-mix(in srgb, var(--hd-text) 12%, transparent);
+  color: var(--hd-text-dim);
+}
+.hd-mc__chip[data-status='available'] {
+  background: color-mix(in srgb, var(--hd-accent) 24%, transparent);
+  color: var(--hd-text);
+}
+/* §03's dim uppercase status for a title that is merely not here yet — a
+   fact, not a state worth colour. */
+.hd-mc__chip[data-status='not_requested'] {
+  background: none;
+  padding-left: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: calc(var(--hd-font-sm) * 0.85);
+}
+.hd-mc__request {
+  min-height: var(--hd-touch-min);
+  border-radius: var(--hd-radius-chip);
+  border: 1px solid var(--hd-accent);
+  background: transparent;
+  color: var(--hd-text);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+}
+.hd-mc__request:active { background: var(--hd-accent-soft); }
+/* The refused double-fire, visible: a requested title's button stays, done
+   and disabled, in the ok voice — the artifact's poster button.done. */
+.hd-mc__request--queued,
+.hd-mc__request--queued:active {
+  border-color: color-mix(in srgb, var(--hd-ok) 55%, transparent);
+  background: color-mix(in srgb, var(--hd-ok) 10%, transparent);
+  color: color-mix(in srgb, var(--hd-ok) 72%, var(--hd-text));
+  cursor: default;
+  opacity: 1;
+}
+
+/* "Watch on <room>": the orchestrated chain (#111 follow-on). One button per
+   server-configured target, with the chain's step log inline below. */
+.hd-mc__watch { display: flex; flex-direction: column; gap: calc(4px * var(--hd-scale)); }
+.hd-mc__watch:empty { display: none; }
+.hd-mc__watch-btn {
+  min-height: var(--hd-touch-min);
+  border-radius: var(--hd-radius-chip);
+  border: 1px solid var(--hd-accent);
+  background: var(--hd-accent-soft);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+}
+.hd-mc__watch-btn:active { background: var(--hd-accent); color: var(--hd-accent-ink); }
+.hd-mc__watch-btn:disabled { opacity: 0.55; }
+.hd-mc__watch-status {
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  white-space: normal;
+}
+.hd-mc__watch-status:empty { display: none; }
+.hd-mc__watch-status[data-tone='error'] { color: var(--hd-alert); }
+
+/* The watch chain's ladder (§02) — the artifact's .step grammar. Each rung
+   rests at 45% opacity; doing wakes it with an accent border and a pulsing
+   marker dot; done settles it with the ok voice and a ✓; a failed rung wears
+   the alert voice and carries the server's own sentence. Honest by
+   construction: every state here is a step the orchestrator reported. */
+.hd-mc__chain {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--hd-scale));
+}
+.hd-mc__chain:empty { display: none; }
+.hd-mc__step {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--hd-scale));
+  min-height: calc(44px * var(--hd-scale));
+  padding: 0 calc(10px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-chip);
+  background: var(--hd-surface);
+  font-size: var(--hd-font-sm);
+  opacity: 0.45;
+  transition: opacity var(--hd-motion-slow) var(--hd-ease),
+              border-color var(--hd-motion-slow) var(--hd-ease);
+}
+.hd-mc__step[data-state='doing'],
+.hd-mc__step[data-state='done'],
+.hd-mc__step[data-state='fail'] { opacity: 1; }
+.hd-mc__step[data-state='doing'] { border-color: var(--hd-accent); }
+.hd-mc__step[data-state='done'] { border-color: var(--hd-ok); }
+.hd-mc__step[data-state='fail'] { border-color: var(--hd-alert); }
+/* The marker: a 24px ring; doing pulses an accent dot inside it, done shows
+   the ✓ in the ok voice, fail the ✕ in the alert voice. */
+.hd-mc__step-mk {
+  flex: none;
+  width: calc(24px * var(--hd-scale));
+  height: calc(24px * var(--hd-scale));
+  border: 2px solid var(--hd-border);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: calc(13px * var(--hd-scale) * var(--hd-text-scale, 1));
+  line-height: 1;
+}
+.hd-mc__step[data-state='done'] .hd-mc__step-mk { border-color: var(--hd-ok); color: var(--hd-ok); }
+.hd-mc__step[data-state='fail'] .hd-mc__step-mk {
+  border-color: var(--hd-alert);
+  color: var(--hd-alert);
+}
+.hd-mc__step[data-state='doing'] .hd-mc__step-mk { border-color: var(--hd-accent); }
+.hd-mc__step[data-state='doing'] .hd-mc__step-mk::after {
+  content: '';
+  width: calc(8px * var(--hd-scale));
+  height: calc(8px * var(--hd-scale));
+  border-radius: 50%;
+  background: var(--hd-accent);
+  animation: hd-mc-step-pulse 900ms ease-in-out infinite alternate;
+}
+@keyframes hd-mc-step-pulse {
+  from { opacity: 0.3; }
+  to { opacity: 1; }
+}
+[data-tier='low'] .hd-mc__step[data-state='doing'] .hd-mc__step-mk::after { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-mc__step[data-state='doing'] .hd-mc__step-mk::after { animation: none; }
+}
+.hd-mc__step-label { font-weight: 600; }
+.hd-mc__step-detail {
+  color: var(--hd-alert);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The browse tree: finger-height rows, drilled with a breadcrumb back. */
+.hd-mc__browse { flex: 1; min-height: 0; }
+.hd-mc__list { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
+.hd-mc__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hd-gap);
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(4px * var(--hd-scale));
+  border: none;
+  border-bottom: 1px solid var(--hd-border);
+  background: transparent;
+  color: var(--hd-text);
+  font: inherit;
+  text-align: left;
+}
+.hd-mc__row:active { background: var(--hd-surface-2); }
+.hd-mc__row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-mc__back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  border: none;
+  border-radius: var(--hd-radius-chip);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+}
+.hd-mc__back svg { transform: rotate(-90deg); }
+.hd-mc__hint { color: var(--hd-text-dim); padding: calc(8px * var(--hd-scale)) 0; }
+
+/* The "play on…" picker: a sheet over the card, not the page — picking a TV
+   is part of the card's flow, and a page-level dialog would fight the
+   screensaver and overlay hosts for z-order. */
+.hd-mc__picker {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--hd-scale));
+  padding: var(--hd-gap);
+  border-radius: var(--hd-radius) var(--hd-radius) 0 0;
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-border);
+  z-index: 3;
+}
+.hd-mc { position: relative; }
+.hd-mc__picker-title { font-weight: 600; }
+.hd-mc__target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hd-gap);
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(12px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-chip);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  text-align: left;
+}
+.hd-mc__target:active { background: var(--hd-accent-soft); }
+.hd-mc__target-state { color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
+.hd-mc__target--cancel { justify-content: center; background: transparent; }
+.hd-mc__row-more { display: flex; transform: rotate(-90deg); color: var(--hd-text-dim); }
+.hd-mc__row-play { display: flex; color: var(--hd-accent); }
+

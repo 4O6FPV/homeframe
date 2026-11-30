@@ -1,0 +1,69 @@
+[Unit]
+Description=hadash kiosk browser (Chromium, Wayland via cage)
+# Wants pulls the agent in; After deliberately does NOT name it. The installer
+# orders the *agent* after this unit ("the display exists before the agent
+# tries to talk to it"), so an After here closes an ordering cycle between the
+# pair — which systemd resolves at boot by silently deleting one job. The
+# kitchen booted to a dark wall twice on exactly this; the bedroom only ever
+# worked because systemd happened to pick the other victim.
+After=systemd-user-sessions.service
+Wants=hadash-agent.service
+
+[Service]
+Type=simple
+User=hadash
+Group=hadash
+SupplementaryGroups=video input render
+
+# systemd owns the runtime dir, uid rendered by install.sh. Two lessons paid
+# for on real walls: the uid was hardcoded from the first machine it was
+# written on (1001), so the kitchen's hadash user (999) had cage crash-looping
+# on a directory that named somebody else — and nothing at all *created* the
+# directory, so the bedroom only worked because someone once made it by hand
+# on a tmpfs that forgets at reboot.
+RuntimeDirectory=user/__KIOSK_UID__
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/user/__KIOSK_UID__
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+EnvironmentFile=/etc/hadash-kiosk.env
+
+# cage is a single-application Wayland compositor: it exists to run exactly one
+# fullscreen client, which is the entire requirement for FR-P-4. A full desktop
+# would add a session manager, a panel and a screensaver we would then have to
+# disable one at a time.
+ExecStart=/usr/bin/cage -d -- /usr/bin/chromium \
+  --kiosk \
+  --noerrdialogs \
+  --disable-infobars \
+  --disable-session-crashed-bubble \
+  --disable-features=TranslateUI \
+  --check-for-update-interval=31536000 \
+  --autoplay-policy=no-user-gesture-required \
+  --enable-features=VaapiVideoDecoder \
+  --ozone-platform=wayland \
+  --remote-debugging-port=9222 \
+  --remote-allow-origins=http://127.0.0.1:9222 \
+  --user-data-dir=/var/lib/hadash-kiosk \
+  $HADASH_KIOSK_FLAGS \
+  ${HADASH_PANEL_URL}
+
+# FR-P-5's crash half. The hang half is the agent's watchdog, which is the only
+# thing that can tell a frozen page from a healthy one.
+# Cage shrugs at SIGTERM; without a cap a restart waits out systemd's full
+# default stop timeout — measured at minutes on the bedroom — before the KILL.
+TimeoutStopSec=10
+Restart=always
+RestartSec=3
+
+# Chromium is the memory hog on a Pi; a leak should restart the browser rather
+# than invite the OOM killer to pick a victim at random.
+MemoryMax=1200M
+
+# journald's per-service rate limit. Chromium under a GPU wedge logs EGL
+# errors by the hundred per second (706 in the bedroom's 12-hour freeze), and
+# a journal that is all kiosk noise hides the agent's own verdict on it.
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=500
+
+[Install]
+WantedBy=multi-user.target

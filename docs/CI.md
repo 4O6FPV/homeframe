@@ -1,0 +1,248 @@
+# Local CI
+
+The full suites take a long time (the backend alone is minutes, vitest and
+Gradle more), and the build host is often also the house's own server. So a change
+runs **the tests it touches**, and the full suites run **once a night** when the
+host is quiet.
+
+## Per change: `scripts/ci.sh`
+
+```
+scripts/ci.sh                 # changes since the last deployed build
+scripts/ci.sh --base main     # changes since a ref
+scripts/ci.sh --plan          # print what would run and why; run nothing
+scripts/ci.sh --full          # every suite
+scripts/ci.sh --keep-going    # don't stop at the first red step
+```
+
+It takes `git diff BASE HEAD` plus anything uncommitted or untracked, maps each
+file to a test set (`scripts/ci_select.py`), prints the choice and the reason
+for each, runs the steps one at a time, and ends with `CI-GREEN <sha>` or
+`CI-RED <sha>`. A red run exits nonzero.
+
+The default base is the last deployed commit: the `deployed-sha` file the deploy
+writes into the state directory, then the commit tag of the image the running
+container uses. If neither is there, it uses `HEAD~1`.
+
+| Changed | Runs |
+|---|---|
+| `backend/homeframe/<module>` | backend and agent test files that import the module or name it in a string (`monkeypatch.setattr("homeframe.x.y", …)`), unit and integration. If none do, it runs the tests of the modules that import it, up to two levels up. Ruff runs on every changed `.py` file. |
+| a backend or agent test file | that file |
+| package data (`homeframe/pages/*`, fonts) | tests of the modules that read the file by name; the full suite if nothing names it |
+| `agent/hadash_agent/<module>` | the same import scan over the agent and backend tests |
+| `frontend/` sources | the full vitest suite (the invariant tests, such as component names, the design-rules ledger and the source scans, read the whole tree off disk, so `vitest related` cannot find them), `tsc --noEmit` only if a `.ts`/`.tsx` file changed, and eslint on the changed files that `npm run lint` covers |
+| `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDebugUnitTest` and `lintDebug` |
+| `tools/tvcrawl/`, `tools/uiqa/` (not their README) | that kit's stdlib unit tests, `python3 -m unittest discover -t . -s tools/<kit>/tests`, on the host |
+| `custom_components/`, `ha_tests/` | `scripts/test-ha-integration.sh` |
+| `image/` (the Pi image, the mini-PC installer, the Imager list), `.github/workflows/` (image/tests checks the image workflow) | `pytest image/tests` (step `image-tests`, in the backend's test venv): the build files' checks, no build |
+| the docs site: `mkdocs.yml`, `docs/`, `tools/mkdocs/`, the root `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | `mkdocs build --strict` (step `docs-site`, MkDocs from `docs/requirements.txt` in its own volume): a broken link or a nav entry with no page is red |
+| what a board draws (`frontend/src`, `frontend/runtime`, the crawl page and gate; not tests or docs) | the UI crawl gate's fast set (`scripts/uiqa-crawl.sh fast`). It also runs when that tree differs from the last committed tree the crawl passed on (`$HOMEFRAME_CI_STATE/uiqa-crawled-tree`), whatever the diff against the base: a merge whose own diff touched no board can still ship board code the crawl never passed together |
+| anything | `scripts/check-private.sh`, on every run |
+
+**Escalation to the full suite.** A change to a shared file runs that area's
+full suite. The list is `ESCALATE` in `scripts/ci_select.py`:
+
+- backend: `settings.py`, `context.py`, `app.py`, `homeframe/models/*` (the
+  shared schemas), `conftest.py`, the test doubles, `pyproject.toml` and
+  `requirements.lock`
+- frontend: `package.json`, the lockfile, the vite, vitest, tsconfig and eslint
+  configs, `test-setup.js`, `test-clock.js`, and the widget contract (`src/widgets/contract.js`)
+- Android: the root Gradle files and the toolchain image
+
+A deleted frontend source file also escalates, because its importers can't be
+found from the diff.
+
+Docs, deploy files and scripts run nothing except check-private. The output
+lists each of them as `not tested: …` so it's clear what was skipped.
+
+**Red means red.** vitest exits 1 when there is an unhandled error or rejection,
+even when every test passed. `ci.sh` reports that run as red and says why. It
+also checks the log, so a later vitest that exits 0 on unhandled errors still
+fails.
+
+**Twice, at two times.** The frontend tests run at a fixed clock and time
+zone (`frontend/test-clock.js`: Wednesday noon, UTC, unless
+`HOMEFRAME_TEST_CLOCK` / `HOMEFRAME_TEST_TZ` say otherwise), never the host's.
+The `vitest-clock` step then runs the same selection at 01:45 on the night
+Lord Howe Island's DST ends (`Australia/Lord_Howe`, +10:30/+11). A test that
+needs a time of day pins it (`pinClock(...)`, or fake timers and
+`vi.setSystemTime`); one that only passes at the default goes red there.
+
+**Result.** Each run writes `runs/<sha>.json` and `last.json` to
+`$HOMEFRAME_CI_STATE` (default `~/.local/state/homeframe-ci`). The record holds
+the sha, base, changed files, chosen sets, each step's status and time, the
+overall result, and `green_for_sha`. Each step's full log is in
+`logs/<sha>/`. A run with uncommitted changes is recorded, but it is never
+green for the sha, because the tests didn't run on that commit's tree.
+
+**In parallel.** The backend and agent suites run under pytest-xdist
+(`-n <workers> --dist worksteal`), and vitest forks that many workers. The
+worker count is the number of cores the run may use: `CI_CPUS` when it is
+capped (3 on the house server), every core on a runner. `CI_WORKERS` overrides
+it, and `CI_WORKERS=1` runs pytest in one process, as it did before. A test
+must be safe beside itself in another process: ports from the OS (`bind(0)`),
+files under `tmp_path`, no fixed paths outside it, and no reliance on another
+test having run first.
+
+**No test leaves the machine.** Both conftests (`backend/tests`, `agent/tests`)
+refuse any `connect` to an address off loopback (`ENETUNREACH`, at once), and
+the test that tried fails, naming the address. Every service a test talks to
+is a double on 127.0.0.1. Before this guard, two tablet tests port-scanned a
+made-up tablet's address from the house server, 31,000 connects per test.
+
+The UI crawl (`tools/uiqa/crawl/gate.py --jobs N`, `UIQA_JOBS`) crawls N
+boards at once, each in its own browser. A board's states stay in order in one
+process because they share its CDP port. The report keeps the serial order. A
+runner uses up to 4 jobs (two cores each); a local run uses 1, as before.
+`CI_UIQA_SET=fast|full|none` picks the crawl's set whatever the plan chose:
+`--full` with `CI_UIQA_SET=fast` runs every suite with the fast crawl. The full
+set is 26 board states, about ten minutes each.
+
+**Load.** When the steps run here, only one `ci.sh` runs at a time (`flock` on
+the state directory); a second run waits. Containers run at a reduced CPU
+weight (`CI_CPU_SHARES`, default 512), under `nice`, and capped at `CI_CPUS`
+cores (default 3; 0 lifts the cap).
+
+**Caches.** The backend test venv is in the `homeframe-ci-py312-xdist` volume and is
+reinstalled when `requirements.lock` (or the test extras in `ci.sh`) changes.
+Ruff is in `homeframe-ci-ruff`. `frontend/node_modules` gets `npm ci` when the
+lockfile hash changes. Gradle uses `homeframe-gradle-merge`, which
+`HOMEFRAME_CI_GRADLE_VOLUME` overrides. On a runner every volume but Gradle's
+is per lane (`homeframe-ci-py312-xdist-lane1`, ...), so two lanes on two lockfiles
+never reinstall a venv under each other.
+
+## Runner
+
+The steps can run on a separate CI host, so the house server does no test work.
+The plan, `check-private`, the locks and the record stay on the machine you run
+`ci.sh` on; only the steps move.
+
+```
+CI_RUNNER=user@host scripts/ci.sh   # on that host (an error if it does not answer)
+CI_RUNNER=local scripts/ci.sh       # here, capped, as before
+scripts/ci.sh                       # the host in ~/.config/homeframe-ci/runner
+                                    # when it answers, else here
+```
+
+`~/.config/homeframe-ci/runner` holds one `user@host` line (lines starting with
+`#` are comments). The runner needs docker, rsync and python3, and the user's
+ssh key.
+
+A remote run:
+
+1. takes a lane: `CI_RUNNER_LANES` (default 2) runs at once, one per lane, each
+   under a lock in the state directory here (`lane-<host>-<n>.lock`). The same
+   sha is tested once at a time (`sha-locks/<sha>`), since runs share
+   `logs/<sha>`.
+2. copies the tree to `~/ci/lanes/<n>/repo` on the runner: every tracked and
+   untracked, not ignored, file that exists (`git ls-files -co
+   --exclude-standard`), with rsync. No `.git`, no ignored files. Files the list
+   does not have are deleted there, except the lane's caches (`node_modules`,
+   Gradle's `.gradle` and `build`).
+3. runs `scripts/ci.sh --exec` there: the same steps, with no CPU cap, the
+   output streamed back. Each step's result comes back on a `::ci-step::` line.
+   A run that ends without its closing `::ci-done::` line (the connection
+   dropped, the runner crashed) is red, with a `runner` step marked as failed.
+4. copies the runner's logs, crawl screenshots included, into `logs/<sha>/`
+   here, and writes `runs/<sha>.json` and `last.json` here as a local run does.
+   The record says where the run happened in `runner` (`{host, lane,
+   sync_seconds}`, or null) and `workers`. The deploy gate reads the same
+   fields as before.
+
+When the client side ends early (^C), the lane's containers keep running.
+The next run in that lane removes them first (they carry the label
+`homeframe.ci.lane=<n>`).
+
+**What the runner holds.** The source tree, public images and caches: no
+secrets. `check-private` and its deny-list stay on the client, and no step reads
+a token or a password, because every service the tests talk to is a double in
+the repo. A runner set up as below refuses connections to the LANs at the firewall,
+so a test that tried to reach a real house would fail rather than reach it.
+
+### An example runner
+
+A small VM is enough: Debian 13 (the cloud image), 8 vCPU, 12 GB of memory and
+about 120 GB of disk. Give it a lower CPU weight than anything the house
+depends on (Home Assistant first), and a static address. Setup, all of it in
+the VM:
+
+- `docker.io`, `rsync`, `python3`, `git`, and a 4 GB swap file. Rotate Docker
+  logs (20 MB).
+- Pre-pull the CI images: `python:3.12-slim`, `python:3.11-slim-bookworm`,
+  `python:3.13-slim`, `python:3.13`, `node:22-bookworm`, the Playwright image,
+  `alpine`. `homeframe-android` builds there on the first Gradle step.
+- Egress: let the VM and its containers reach the internet (pip, npm, Maven,
+  Docker Hub) and your router's DNS, and refuse and log every other address in
+  192.168/16, 10/8, 100.64/10 and 169.254/16, so a test can never reach a real
+  house. Incoming ssh keeps working, since replies belong to an established
+  connection.
+- Refuse multicast and broadcast too (224.0.0.0/4, 255.255.255.255), and IPv6
+  to the LAN (fc00::/7, fe80::/10, ff00::/8, letting ICMPv6 through for
+  neighbour discovery). Without it, mDNS and SSDP answers leak back in: a
+  Home Assistant run on the runner for an install test (a nested VM on QEMU's
+  user network) "discovers" every device in the house, and IPv6 unique-local
+  addresses reach the LAN past the IPv4 rules.
+- Allow nested virtualisation (`/dev/kvm` in the VM) if you want to test the
+  add-on on a throwaway Home Assistant OS there (docs/LAUNCH.md, "Clean
+  install proof").
+
+## Deploy gate
+
+A deploy wrapper should refuse a commit unless `runs/<full sha>.json` has
+`result: green` and `dirty: false`. The run must also cover every change since
+the build that is running now: either `full: true`, or its `base` is an ancestor
+of the deployed commit. After each deploy and rollback, the wrapper writes the
+deployed commit to `deployed-sha`, which is the next run's base. Rollbacks are
+not gated. A `--force` override deploys anyway and prints a warning.
+
+## Nightly: `scripts/ci-nightly.sh`
+
+It runs `ci.sh --full --keep-going` under `nice -n 15 ionice -c3`, with the
+containers at the lowest CPU weight. It skips the run (`result: skipped`) when
+the 15-minute load average is above `HOMEFRAME_CI_MAX_LOAD`, which defaults to
+half the CPU count. `--force` runs it regardless. The result goes to
+`nightly.json` and the output to `nightly.log`, both in the state directory.
+
+The Homeframe backend has no authenticated endpoint that accepts a failure
+report from an outside process, so a red night is recorded only in
+`nightly.json`. To be told about it, set `HOMEFRAME_CI_NOTIFY` to a command; it
+runs with the status file's path when the result is red. Showing it in the admin
+would need a new endpoint: a write route on the integration API, authenticated
+with an API token, that records a "system" event the admin lists. That endpoint
+does not exist yet.
+
+Playwright (`npm run test:e2e`) is not part of either script. Run it on its own
+when you need it.
+
+A schedule is not installed by these scripts. On a host whose clock is UTC,
+03:00 local falls on a different UTC hour in summer and in winter. Use one cron
+line that fires at both UTC hours and runs only when it is 03:00 local. Replace
+`<Area/City>` and the two UTC hours with your own:
+
+```
+0 10,11 * * * [ "$(TZ=<Area/City> date +\%H)" = 03 ] && /path/to/checkout/scripts/ci-nightly.sh >/dev/null 2>&1
+```
+
+## On GitHub: `.github/workflows/ci.yml`
+
+Once the repository is on GitHub, every push (any branch) and every pull
+request runs every suite in full on GitHub's machines, so the full runs no
+longer need a local host:
+
+| Job | Runs |
+|---|---|
+| Backend tests | the whole backend pytest suite, on Python 3.12 and 3.13, from the locked dependency set |
+| Frontend | `vitest run`, `tsc --noEmit`, `npm run lint`, both builds and the bundle budget |
+| Agent tests | the Pi agent's pytest suite |
+| Root helper on Bookworm | `agent/tests/test_root_helper.py` on Python 3.11 and OpenSSL 3.0, what a Raspberry Pi OS Bookworm screen runs (also the local `pytest-bookworm` step) |
+| Home Assistant integration | `ha_tests/` under `pytest-homeassistant-custom-component` |
+| Home Assistant's own checks | `hassfest`, HACS's validation, the add-on linter |
+| TV and tablet apps | `testDebugUnitTest`, `lintDebug` and `assembleDebug` for `:app` and `:tablet` (debug APKs kept 7 days) |
+| Shell scripts | `bash -n` and `shellcheck -S warning` |
+| Workflow files | actionlint |
+| Docker image builds | `deploy/Dockerfile`, not pushed |
+| Private words | `scripts/check-private.sh`, with the `HOMEFRAME_PRIVATE_WORDS` secret |
+| Secret scan | gitleaks over the whole history |
+
+Playwright stays out of CI here too. A release (`v*` tag) runs
+`.github/workflows/release.yml` instead ([RELEASING.md](RELEASING.md)).

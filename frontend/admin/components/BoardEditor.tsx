@@ -1,0 +1,472 @@
+/**
+ * A window board's own settings — name, profile, theme, the Appearance sheet —
+ * and save / publish / history (FR-B-6), with validation and cost telemetry
+ * (FR-B-10). A drill-down from Boards that takes the whole page.
+ */
+
+import { THEMES, THEME_NAMES } from '../../src/core/theme.js';
+import { Appearance } from './Appearance';
+import { useCallback, useEffect, useState } from 'react';
+import { ApiError, api, type DashboardValidation, type VersionSummary } from '../api';
+import { confirmDialog } from './ui/confirm';
+import { Button, Input, Segmented, Select, Status } from './ui/ad';
+import { since } from './PanelHealth';
+import { DevicePreview, StageStrip, type Stage } from './ui/DevicePreview';
+import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { useEditor } from '../state/useEditor';
+import type { Dashboard, DeviceProfile } from '../types';
+import { isolate } from '../../src/core/format.js';
+
+
+/**
+ * The bar: three zones on one row at the small density (34px controls, so a
+ * laptop fits them) — identity, how you are looking at the board (the zone that
+ * scrolls), and the verbs.
+ */
+const BAR = 'flex min-h-15 flex-nowrap items-center gap-sm border-b border-rule bg-paper-2 px-lg py-xs max-[1000px]:px-md [&_.hda-btn]:whitespace-nowrap [&_.hda-btn--icon]:w-[34px] [&_.hda-select]:min-h-[34px] [&_.hda-select]:w-auto [&_.hda-select]:max-w-[18ch] [&_.hda-select]:text-sm max-[1400px]:[&_.hda-select]:max-w-[14ch] [&_.hda-segmented]:p-0.5 [&_.hda-segmented>button]:min-h-7 [&_.hda-segmented>button]:px-2.5';
+
+/** A note in the frame — validate's verdict, the history, what the board is: one line and a list. */
+const NOTE = 'mx-lg mt-xs mb-0 max-w-none items-start justify-between max-[1000px]:mx-md';
+/** Capped, so a board with forty dead entities cannot push the page off the screen. */
+const NOTE_BODY = 'grid max-h-[28vh] min-w-0 flex-[1_1_auto] gap-2xs overflow-auto [&>p]:m-0 [&>p]:flex [&>p]:flex-wrap [&>p]:items-baseline [&>p]:gap-x-sm';
+const NOTE_LIST = 'm-0 flex list-none flex-wrap gap-x-md gap-y-2xs p-0 text-sm';
+
+/**
+ * A window board's settings: name, profile, theme, the Appearance sheet, and
+ * save / publish / history. The window's own tiles, scenes and speakers are
+ * picked per room (Rooms & people → Rooms), which publishes through the same path.
+ */
+export function BoardEditor({
+  initial,
+  profiles,
+  onClose,
+}: {
+  initial: Dashboard;
+  profiles: DeviceProfile[];
+  onClose: () => void;
+}) {
+  const editor = useEditor(initial);
+  // A reload or a closed tab asks; so does "← Boards" (the badge saying
+  // "Unsaved" is not a guard).
+  const leave = useUnsavedGuard(editor.dirty, 'this board');
+  /** Which of save / publish / validate is in flight — each button's own label says so. */
+  const [busy, setBusy] = useState<'save' | 'publish' | 'validate' | null>(null);
+  const [stage, setStage] = useState<Stage>('day');
+  /** Bumped by each publish: the preview loads what the screens now show. */
+  const [published, setPublished] = useState(0);
+  /** The frame shows what the screens show, or this board's saved draft
+   *  (the runtime's `?draft=1`, for this tab only: no screen sees it). */
+  const [showing, setShowing] = useState<'live' | 'draft'>('live');
+  /** Bumped by each save of the draft: the draft frame reloads to show it. */
+  const [draftSaved, setDraftSaved] = useState(0);
+  const profile = profiles.find((candidate) => candidate.id === editor.dashboard.profile_id);
+  /** The one place the frame reports: dim for progress and success, alert for failure. */
+  const [status, setStatus] = useState<{ tone: 'busy' | 'ok' | 'error'; message: string } | null>(null);
+  const [validation, setValidation] = useState<DashboardValidation | null>(null);
+  const [versions, setVersions] = useState<VersionSummary[] | null>(null);
+
+  const save = useCallback(async () => {
+    // One save at a time: a second (⌘S twice, or ⌘S during Publish) would go
+    // out with the old revision and be refused as somebody else's edit.
+    if (busy) return;
+    setBusy('save');
+    setStatus({ tone: 'busy', message: 'Saving…' });
+    try {
+      const sent = editor.dashboard;
+      const saved = await api.saveDashboard(sent, sent.revision);
+      editor.markSaved(saved, sent);
+      setDraftSaved((n) => n + 1);
+      setStatus({ tone: 'ok', message: 'Saved' });
+    } catch (cause) {
+      // A 409 means someone else saved while this editor was working. Offer
+      // the only two honest choices — keep editing, or reload and lose local
+      // changes — rather than quietly clobbering their work.
+      if (cause instanceof ApiError && cause.status === 409) {
+        const reload = await confirmDialog({
+          title: cause.message,
+          body: 'Reload their version? Your unsaved changes will be lost.',
+          action: 'Reload',
+        });
+        if (reload) {
+          editor.replaceDocument(await api.getDashboard(editor.dashboard.id));
+          setStatus({ tone: 'ok', message: 'Reloaded' });
+        } else {
+          setStatus({ tone: 'error', message: 'Not saved — another editor changed this dashboard' });
+        }
+      } else {
+        setStatus({ tone: 'error', message: `Save failed: ${(cause as Error).message}` });
+      }
+    } finally {
+      setBusy(null);
+      setTimeout(() => setStatus(null), 5000);
+    }
+  }, [editor, busy]);
+
+  const publish = useCallback(async () => {
+    if (busy) return;
+    setBusy('publish');
+    setStatus({ tone: 'busy', message: 'Publishing…' });
+    try {
+      const sent = editor.dashboard;
+      const saved = await api.saveDashboard(sent, sent.revision);
+      editor.markSaved(saved, sent);
+      setDraftSaved((n) => n + 1);
+      let result;
+      try {
+        result = await api.publishDashboard(editor.dashboard.id);
+        setPublished((n) => n + 1);
+      } catch (refusal) {
+        // The server validates before publishing. A refusal lists why, and
+        // publishing anyway is a deliberate second click, not the default.
+        // The response body is FastAPI's `{ detail: { message, issues } }`.
+        const detail = refusal instanceof ApiError
+          ? (refusal.detail as { detail?: { issues?: { message: string }[] } } | undefined)?.detail
+          : undefined;
+        if (!(refusal instanceof ApiError) || refusal.status !== 422 || !detail?.issues) throw refusal;
+        const anyway = await confirmDialog({
+          title: 'This board has errors',
+          body: detail.issues.map((issue) => `• ${issue.message}`).join('\n')
+            + '\n\nPublish anyway? The walls will show these as broken tiles.',
+          action: 'Publish anyway',
+          tone: 'danger',
+        });
+        if (!anyway) {
+          setStatus({ tone: 'error', message: 'Not published — fix the errors above' });
+          return;
+        }
+        result = await api.publishDashboard(editor.dashboard.id, true);
+      }
+      setStatus({
+        tone: 'ok',
+        message: `Published v${result.version}`
+          + (result.watching ? ' — watching the walls; it rolls back if they fail to render it' : ''),
+      });
+      setVersions(null);
+    } catch (cause) {
+      setStatus({ tone: 'error', message: `Publish failed: ${(cause as Error).message}` });
+    } finally {
+      setBusy(null);
+      setTimeout(() => setStatus(null), 4000);
+    }
+  }, [editor, busy]);
+
+  const runValidation = useCallback(async () => {
+    // Validation validates the *server's* copy, so the draft is saved first —
+    // and the editor must adopt the revision that save produced. Without that
+    // the editor kept holding the old revision, and the next Save or Publish
+    // hit its own 409: "changed since you loaded it", where the other editor
+    // was this one, one button earlier.
+    if (busy) return;
+    setBusy('validate');
+    try {
+      const sent = editor.dashboard;
+      editor.markSaved(await api.saveDashboard(sent, sent.revision), sent);
+      setDraftSaved((n) => n + 1);
+      setValidation(await api.validate(editor.dashboard.id));
+    } catch (cause) {
+      setStatus({ tone: 'error', message: `Validate failed: ${(cause as Error).message}` });
+    } finally {
+      setBusy(null);
+    }
+  }, [editor, busy]);
+
+  // Keyboard: undo/redo and save (FR-B-1).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      // Never hijack typing in a form field.
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      const mod = event.metaKey || event.ctrlKey;
+
+      if (mod && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) editor.redo();
+        else editor.undo();
+      } else if (mod && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void save();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editor, save]);
+
+  return (
+    // Every row of the frame may be narrower than its content (min-w-0): a bar of
+    // controls has a min-content width wider than a laptop, which once pushed the
+    // whole page wider than the window and Publish past its edge.
+    <div className="grid h-full min-h-0 min-w-0 content-start overflow-auto bg-paper text-ink [&>*]:min-w-0">
+      {/* Two zones, in the order the questions are asked: what am I editing,
+          what am I doing. The row never wraps: Publish — the one irreversible
+          action here — stays at the end, beside nothing unrelated to it. */}
+      <header className={BAR}>
+        {/* The lead shrinks only to its own content — never under the controls beside it. */}
+        <div className="flex flex-[0_1_auto] items-center gap-xs">
+          <Button
+            variant="quiet"
+            size="sm"
+            onClick={() => void leave(onClose)}
+          >
+            ← Boards
+          </Button>
+
+          <Input
+            className="hda-input--title min-h-[34px] w-48 max-w-72 min-w-28 flex-[1_1_12rem] max-[1400px]:w-36 max-[1400px]:basis-36"
+            aria-label="Board name"
+            value={editor.dashboard.name}
+            onChange={(event) => editor.setMeta({ name: event.target.value })}
+          />
+        </div>
+
+        {/* The zone that gives: it scrolls (its children keep their size), with a fade
+            at the trailing edge that lands on empty space when there is room and on
+            the cut-off control when there is not. */}
+        <div className="flex min-w-0 flex-[1_1_auto] items-center gap-xs overflow-x-auto px-xs [scrollbar-width:none] [mask-image:linear-gradient(to_right,currentColor_calc(100%-22px),transparent)] [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
+          <Select
+            value={editor.dashboard.profile_id}
+            onChange={(event) => editor.setMeta({ profile_id: event.target.value })}
+            aria-label="Screen size"
+            title="Screen size"
+          >
+            {profiles.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.name} · {candidate.width}×{candidate.height}
+              </option>
+            ))}
+          </Select>
+
+          {/* NFR-9: a dashboard is what a room's panel shows, so its theme *is*
+              the per-room theme. `auto` follows the clock. */}
+          <Select
+            className="max-w-[12ch]!"
+            value={editor.dashboard.theme ?? 'auto'}
+            onChange={(event) => editor.setMeta({ theme: event.target.value })}
+            aria-label="Theme"
+            title="Theme"
+          >
+            {THEME_NAMES.map((name) => (
+              <option key={name} value={name}>
+                {(THEMES as Record<string, { label: string }>)[name]?.label ?? name}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className="ms-auto flex flex-none items-center gap-xs">
+          {status ? <Status status={status} className="min-h-0 whitespace-nowrap" /> : null}
+          {editor.dirty && !status ? <span className="text-sm whitespace-nowrap text-ink-2">Unsaved</span> : null}
+
+          {/* Icons, because the verbs are on the keyboard (Ctrl+Z) and the bar
+              has to stay one row on a laptop; the name is on the button for
+              anyone who cannot see the arrow. */}
+          <Button variant="quiet" size="sm" icon disabled={!editor.canUndo} onClick={editor.undo} aria-label="Undo" title="Undo (Ctrl+Z)">
+            <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M7 6 3.5 9.5 7 13" />
+              <path d="M3.5 9.5H12a4 4 0 0 1 0 8H9" />
+            </svg>
+          </Button>
+          <Button variant="quiet" size="sm" icon disabled={!editor.canRedo} onClick={editor.redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">
+            <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m13 6 3.5 3.5L13 13" />
+              <path d="M16.5 9.5H8a4 4 0 0 0 0 8h3" />
+            </svg>
+          </Button>
+          <Button
+            variant="quiet"
+            size="sm"
+            onClick={runValidation}
+            state={busy === 'validate' ? 'loading' : 'idle'}
+            disabled={busy !== null && busy !== 'validate'}
+          >
+            {busy === 'validate' ? 'Validating…' : 'Validate'}
+          </Button>
+          <Button
+            size="sm"
+            onClick={save}
+            state={busy === 'save' ? 'loading' : 'idle'}
+            disabled={busy !== null && busy !== 'save'}
+          >
+            {busy === 'save' ? 'Saving…' : 'Save'}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={publish}
+            state={busy === 'publish' ? 'loading' : 'idle'}
+            disabled={busy !== null && busy !== 'publish'}
+          >
+            {busy === 'publish' ? 'Publishing…' : 'Publish'}
+          </Button>
+          <Button
+            variant="quiet"
+            size="sm"
+            aria-pressed={versions !== null}
+            onClick={async () =>
+              setVersions(versions ? null : (await api.listVersions(editor.dashboard.id)).versions)
+            }
+          >
+            History
+          </Button>
+        </div>
+      </header>
+
+      {validation && (
+        <ValidationBar validation={validation} onDismiss={() => setValidation(null)} />
+      )}
+
+      {versions && (
+        <VersionBar
+          versions={versions}
+          onRollback={async (version) => {
+            // A rollback is a publish: the walls change. Asked, by version,
+            // and said plainly when it would also drop unsaved edits.
+            if (busy || !(await confirmDialog({
+              title: `Put v${version} back on the walls?`,
+              body: `Every screen showing ${isolate(editor.dashboard.name)} switches to v${version} now.`
+                + (editor.dirty ? ' Your unsaved changes here are dropped.' : ''),
+              action: `Roll back to v${version}`,
+            }))) return;
+            setBusy('publish');
+            setStatus({ tone: 'busy', message: `Rolling back to v${version}…` });
+            try {
+              await api.rollback(editor.dashboard.id, version);
+              editor.replaceDocument(await api.getDashboard(editor.dashboard.id));
+              setVersions(null);
+              setStatus({ tone: 'ok', message: `Rolled back to v${version}` });
+            } catch (cause) {
+              setStatus({ tone: 'error', message: `Roll back failed: ${(cause as Error).message}` });
+            } finally {
+              setBusy(null);
+            }
+          }}
+          onDismiss={() => setVersions(null)}
+        />
+      )}
+
+      {/* The board's settings beside the signature move (§10.3): the device
+          frame with the board as the screens show it now. */}
+      <main className="hda-split px-lg pt-md pb-xl max-[1000px]:px-md" aria-label="Board">
+        <div className="hda-split__main">
+          <p className={`hda-note ${NOTE}`}>
+            What the board shows (its tiles, scenes and speakers) is picked for its room under
+            Rooms → Tiles &amp; scenes. Everything else about this board is here.
+          </p>
+          <Appearance dashboard={editor.dashboard} onChange={(patch) => editor.setMeta(patch)} />
+        </div>
+        <aside className="hda-split__aside" aria-label="Preview">
+          <Segmented
+            label="Show"
+            value={showing}
+            options={[{ value: 'live', label: 'On the screens' }, { value: 'draft', label: 'Your draft' }]}
+            onChange={setShowing}
+          />
+          <DevicePreview
+            key={showing === 'draft' ? `draft-${draftSaved}` : `live-${published}`}
+            boardId={editor.dashboard.id}
+            kind="wall"
+            width={profile?.width}
+            height={profile?.height}
+            stage={stage}
+            title={showing === 'draft'
+              ? `${isolate(editor.dashboard.name)}, your saved draft`
+              : `${isolate(editor.dashboard.name)}, as the screens show it now`}
+            query={showing === 'draft' ? { draft: '1' } : undefined}
+          />
+          <StageStrip value={stage} onChange={setStage} label="Show it at" />
+          <p className="hda-apply">
+            {showing === 'draft'
+              ? editor.dirty
+                ? 'Your draft as last saved. Save to see your newest changes here. No screen shows it until you publish.'
+                : 'Your draft, here only. No screen shows it until you publish.'
+              : 'As the screens show it now. Publish to put your changes here and on the screens.'}
+          </p>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+// --- supporting UI ---------------------------------------------------------
+
+/**
+ * What validate found, as one line and a list — in the frame, not a box of its
+ * own. FR-B-10 cost telemetry rides on the same line so the weight of the board
+ * is read before it is published.
+ */
+function ValidationBar({
+  validation,
+  onDismiss,
+}: {
+  validation: DashboardValidation;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      className={`hda-note ${validation.ok ? 'hda-note--ok' : 'hda-note--alert'} ${NOTE}`}
+      role={validation.ok ? 'status' : 'alert'}
+    >
+      <div className={NOTE_BODY}>
+        <p>
+          <strong>{validation.ok ? 'No blocking problems' : 'Problems found'}</strong>
+          <span className="text-ink-2 tabular-nums">
+            {validation.widget_count} widgets · {validation.entity_count} entities ·{' '}
+            {validation.stream_count} live streams
+          </span>
+        </p>
+        {validation.issues.length > 0 && (
+          <ul className={NOTE_LIST}>
+            {validation.issues.map((issue, index) => (
+              <li key={index} className={issue.severity === 'error' ? 'text-alert' : issue.severity === 'warning' ? 'text-warn' : undefined}>
+                {issue.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <Button variant="quiet" size="tiny" onClick={onDismiss}>
+        Dismiss
+      </Button>
+    </div>
+  );
+}
+
+/** Published versions, newest first, each with its one verb. */
+function VersionBar({
+  versions,
+  onRollback,
+  onDismiss,
+}: {
+  versions: VersionSummary[];
+  onRollback: (version: number) => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className={`hda-note ${NOTE}`} role="region" aria-label="Published versions">
+      <div className={NOTE_BODY}>
+        <p>
+          <strong>Published versions</strong>
+          {versions.length === 0 && <span className="text-ink-2 tabular-nums">Never published</span>}
+        </p>
+        {versions.length > 0 && (
+          <ul className={`${NOTE_LIST} tabular-nums [&>li]:inline-flex [&>li]:items-center [&>li]:gap-2xs`}>
+            {versions.map((version) => (
+              <li key={version.version}>
+                <span>
+                  v{version.version} · {new Date(version.updated_at).toLocaleString()}
+                </span>
+                <Button variant="quiet" size="tiny" onClick={() => onRollback(version.version)}>
+                  Roll back
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <Button variant="quiet" size="tiny" onClick={onDismiss}>
+        Dismiss
+      </Button>
+    </div>
+  );
+}
+
+/** "Pi 15″ 1080p · 1920×1080", or the bare id when the profile is gone. */

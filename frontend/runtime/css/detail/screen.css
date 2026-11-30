@@ -1,0 +1,346 @@
+/* --- the detail screen ----------------------------------------------------
+ *
+ * The panel's third state. A screen rather than a sheet, because a sheet caps
+ * the height at half the display and puts the interesting controls under your
+ * own hand — and because a 400px ring only fits if it has the whole panel.
+ */
+.hd-detail {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-gap);
+  padding: calc(var(--hd-safe-top) + 18px) 18px 18px;
+  background:
+    radial-gradient(90% 70% at 6% -8%,
+      color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 18%, transparent), transparent 60%),
+    var(--hd-bg);
+  /* `backwards`, not `both`: its last frame is the screen's own style, and a
+     fill held after it finished kept an animation (and a transform) on the
+     whole screen for its life (L6, the crawl's ANIM-FILL-HELD). */
+  animation: hd-detail-in var(--hd-motion-base) var(--hd-ease) backwards;
+}
+@keyframes hd-detail-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Grown from the card that was touched, rather than arriving from nowhere.
+   A screen that expands out of the tile is the *same object*, larger — which
+   tells you where the back button will put you, and that is the whole job of
+   the transition. The custom properties are written by `motion.js`, which
+   leaves them unset when there is nothing to grow from or when this tier has
+   no transforms to spend; without them the plain fade above still applies. */
+.hd-detail[data-grown='true'] {
+  transform-origin: center;
+  animation-name: hd-detail-grow;
+  animation-duration: var(--hd-motion-base);
+}
+/* This one *does* scale, and that is a considered difference from the cards
+   above. A card is on a board you may already be reaching for, so shrinking it
+   mid-animation can shrink a target under your finger. A detail screen did not
+   exist a moment ago and its controls are the largest on the panel — nobody is
+   aiming at a 400px ring during the 220ms it takes to arrive. */
+@keyframes hd-detail-grow {
+  from {
+    opacity: 0;
+    transform: translate(var(--hd-from-x, 0), var(--hd-from-y, 0))
+               scale(var(--hd-from-scale, 0.985));
+  }
+  to { opacity: 1; transform: none; }
+}
+
+[data-tier='low'] .hd-detail { animation: none; }
+@media (prefers-reduced-motion: reduce) { .hd-detail { animation: none; } }
+
+.hd-detail__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hd-gap);
+  flex: none;
+  /* One row at the touch floor: Back · name · state chip · (actions) · close.
+     The frame every sheet shares, so the eye finds the name and the way out
+     in the same place on a thermostat, a group and a speaker. */
+  min-height: var(--hd-touch-min);
+  /* The corner close is absolute; the header leaves it its corner so the
+     action buttons never sit underneath it. */
+  padding-right: calc(var(--hd-touch-min) + 12px);
+}
+.hd-detail__title {
+  display: flex;
+  align-items: center;
+  gap: calc(14px * var(--hd-scale));
+  flex: 1;
+  min-width: 0;
+}
+.hd-detail__title h2 {
+  margin: 0;
+  font-size: calc(30px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  /* The name yields before the state chip does: a long friendly name
+     ellipsises on its one row rather than wrapping the header to two. */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The state chip: the header's own word for what the thing is doing —
+   "Locked", "Heat", "2 rooms" — in the domain's ink on a quiet wash, tabular
+   so "72.4 °F" and "71.9 °F" hold still between updates. Read, not pressed,
+   so it owes nothing to the touch floor. */
+.hd-detail__sub {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(32px * var(--hd-scale));
+  padding: 0 calc(12px * var(--hd-scale));
+  border: 1px solid color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 30%, transparent);
+  border-radius: var(--hd-radius-pill, 999px);
+  background: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 12%, var(--hd-surface));
+  color: var(--tile-hue-ink, var(--hd-text));
+  font-size: var(--hd-font);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A subtitle a live update has emptied leaves no gap of its own. */
+.hd-detail__sub:empty { display: none; }
+/* In a hand the row has no room for a 30px name beside the chip: the name
+   steps down and may take two lines rather than reading "Fron…". */
+@media (max-width: 600px) {
+  .hd-detail__title h2 {
+    font-size: calc(22px * var(--hd-scale) * var(--hd-text-scale, 1));
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.15;
+  }
+}
+/* The artifact's labelled pill — "← Back", or "← Kitchen Lights" naming the
+   level it returns to. It was an icon-only rotated chevron in a circle: a
+   glyph that said a direction but not a destination, next to a corner × that
+   claimed to close and performed back. One word fixes both halves — this one
+   says where it goes, and the × now genuinely closes. */
+.hd-detail__back {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(18px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  border: 1px solid var(--hd-border);
+  background: color-mix(in srgb, var(--hd-surface) 70%, transparent);
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8px * var(--hd-scale));
+  font: inherit;
+  font-size: var(--hd-font);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  flex: none;
+}
+.hd-detail__back-arrow { font-size: 1.1em; line-height: 1; }
+/* A parent named "Downstairs Hallway Ceiling Lights" must not push the title
+   off its own header. */
+.hd-detail__back-label {
+  max-width: calc(220px * var(--hd-scale));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-detail__actions { display: flex; gap: calc(var(--hd-gap) / 2); }
+/* The structurally independent way out (USER-REPORTED: the desk got stuck on
+   the music sheet and the light detail). The Back pill sits in the header's
+   flex flow, where mis-scaled content can crowd it; this control is
+   positioned against the fixed screen itself — the same corner, every
+   detail, whatever the body does. Room is reserved for the header's own
+   actions by keeping it above them in z but clear of the title line.
+   It says Close and it closes: the whole stack, out to the board. Back is
+   the pill's job, and one action never wears two mismatched affordances. */
+.hd-detail__close {
+  position: absolute;
+  top: calc(var(--hd-safe-top) + 10px);
+  right: calc(10px * var(--hd-scale));
+  z-index: 5;
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  border: 1px solid var(--hd-border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hd-surface) 82%, transparent);
+  color: var(--hd-text-dim);
+  font-size: calc(24px * var(--hd-scale) * var(--hd-text-scale, 1));
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.hd-detail__close:active { background: var(--hd-surface-2); }
+/* Scrolls when it must. At desk scale a composed detail (wheel + tabs +
+   swatches) can be taller than the panel, and a body that merely clipped put
+   controls below the fold with no way to reach them — content may never make
+   a screen's own controls unreachable. */
+.hd-detail__body { flex: 1; min-height: 0; display: flex; overflow-y: auto; }
+/* On the glass a scrollbar is noise — there is no pointer to grab it and the
+   list scrolls under a finger; the desk wore a 12px Windows-style bar down
+   the member list. Kiosk roots carry `data-device`; the builder's preview
+   and a laptop keep theirs. */
+:root[data-device] .hd-detail :is(.hd-detail__body, .hd-members, .hd-detail__context, .hd-speakers) {
+  scrollbar-width: none;
+}
+:root[data-device] .hd-detail :is(.hd-detail__body, .hd-members, .hd-detail__context, .hd-speakers)::-webkit-scrollbar { display: none; }
+
+/* One frame for every sheet: the thing on one side, its context on the other.
+ *
+ * The thing is what you came to touch — the dial, the setpoint, the art and
+ * transport, a sensor's figure — and the context is what explains it: the
+ * member rows, the colour panes, the rooms, the history. On wide glass (1100px
+ * and up, not held) they are two columns of one grid whose single row is the
+ * body's height, so each column can centre itself or scroll inside itself and
+ * the frame as a whole uses the wall: ~1500px centred, not a 760px strip
+ * pinned to the top of a 1920px panel (the sheet-*.png audit). Narrower, or
+ * in a hand, the columns stack with the thing first and the screen scrolls.
+ *
+ * Centred, deliberately. Stretching the children to full height was tried
+ * and looked worse: the dial still centres itself while the member list
+ * pins to the top of its column, so the two sides stop agreeing about where
+ * the screen is. The empty space above and below is the point — it is what
+ * makes the dial read as the subject. */
+.hd-detail__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(28px * var(--hd-scale));
+  align-items: center;
+  justify-items: stretch;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: calc(1500px * var(--hd-scale));
+  /* Shorter than the body, it centres on both axes (the auto margins absorb
+     the free space — the same rule `.hd-sheetbody` uses); taller, the autos
+     resolve to zero and the body scrolls. */
+  margin: auto;
+}
+@media (min-width: 1100px) {
+  .hd-detail:not([data-held='phone']) .hd-detail__split {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    /* The one row IS the body's height, so a column's `max-height: 100%`
+       means something and a fourteen-member list scrolls inside its column
+       rather than pushing the dial off the panel. */
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    gap: calc(48px * var(--hd-scale));
+    margin: 0 auto;
+  }
+  .hd-detail:not([data-held='phone']) .hd-detail__split > .hd-detail__section,
+  .hd-detail:not([data-held='phone']) .hd-detail__split > .hd-detail__stack,
+  .hd-detail:not([data-held='phone']) .hd-detail__split > .hd-detail__context {
+    /* The column bounds the side now; the readable-column cap below is for
+       the stacked composition, where nothing else does. */
+    max-width: none;
+    align-self: center;
+  }
+}
+.hd-detail__dial { position: relative; flex: none; display: grid; place-items: center; }
+/* Open · Stop · Close for a cover group — the travel verbs live behind the
+ * hold now that the card's face is three gestures with no chrome. Stop sits
+ * between the travel verbs (a wet-finger miss lands on the one command that
+ * cannot be the opposite of what was meant) and wears its own ring. */
+.hd-detail__travel {
+  display: flex;
+  gap: calc(10px * var(--hd-scale));
+  justify-content: center;
+  margin-top: calc(12px * var(--hd-scale));
+}
+.hd-detail__travel .hd-btn { min-height: var(--hd-touch-min); }
+.hd-btn--stop {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hd-alert) 55%, transparent);
+}
+/* The thing's column when it is not a dial: a stack, left edge shared with
+   the header's Back pill, the figure first and the controls under it. */
+.hd-detail__thing {
+  display: flex;
+  flex-direction: column;
+  gap: calc(20px * var(--hd-scale));
+  min-width: 0;
+}
+/* The context column: sections stacked, each its own labelled block; scrolls
+   inside itself on wide glass (the frame rule above caps it at the row). */
+.hd-detail__context {
+  display: flex;
+  flex-direction: column;
+  gap: calc(24px * var(--hd-scale));
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Bounded. A colour temperature track a metre wide is not more precise, it is
+   just further to reach — and it leaves the dial marooned at one edge of the
+   panel with the controls at the other. */
+.hd-detail__section {
+  flex: 1;
+  min-width: 0;
+  /* Never taller than the screen. A group with fourteen members scrolls
+     inside its own list rather than pushing the dial off the panel. */
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  /* A readable column for a list of controls beside a dial, which is what
+     every other detail screen puts here. */
+  max-width: calc(680px * var(--hd-scale));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Two sections sharing the column beside the dial (scenes over members). The
+   stack, not each section, holds the height cap: scenes keep their natural
+   height and the member list scrolls in whatever remains, so the last light
+   is reachable instead of clipped below the fold. */
+.hd-detail__stack {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  max-width: calc(680px * var(--hd-scale));
+  display: flex;
+  flex-direction: column;
+  gap: calc(18px * var(--hd-scale));
+}
+.hd-detail__stack .hd-detail__section {
+  flex: none;
+  max-width: none;
+  overflow-y: visible;
+  max-height: none;
+}
+.hd-detail__stack .hd-detail__section:last-child { flex: 1; min-height: 0; }
+/* The list scrolls, the "EACH ONE" label stays put above it. */
+.hd-detail__stack .hd-detail__section:last-child > .hd-members {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Search results are a grid, not a column, so the cap above is wrong for them:
+   it pinned 48 tracks into 680px of a 1920px panel and put the eighth below
+   the fold, on a screen with no scrollbar and a finger for a mouse. The face is
+   the same shape whichever surface it is mounted on, so it takes the width. */
+.hd-music .hd-detail__section,
+.hd-detail__body > .hd-musicface { max-width: none; width: 100%; }
+.hd-detail__label {
+  font-size: calc(11px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+}
+
+/* Seen on the touch (detail/screen.js pressFeedback): a state layer on the
+   ways out, a lift on everything else. UI-STANDARDS RESP-1, TCH-3. */
+.hd-detail__back.is-pressed, .hd-detail__close.is-pressed { background-color: var(--hd-press-layer, rgba(255, 255, 255, .3)); transition: none; }
+.hd-detail :is(button, input, textarea, [data-control]).is-pressed:not(.hd-detail__back):not(.hd-detail__close):not(:disabled) {
+  box-shadow: inset 0 0 0 100vmax var(--hd-press-lift, rgba(255, 255, 255, .14)); outline: 2px solid var(--hd-press-ring, rgba(255, 255, 255, .55)); outline-offset: -2px; transition: none;
+}

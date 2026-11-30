@@ -1,0 +1,50 @@
+/* --- dashboard backgrounds (FR-B-7, §6¾) --------------------------------- */
+
+/* The layer the picture is painted into: behind everything, and outside the
+   renderer's container so a re-mount cannot delete it. */
+.hd-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hd-background {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.hd-background--camera { width: 100%; height: 100%; object-fit: cover; }
+.hd-background.is-dimmed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, var(--hd-bg-dim, 0));
+}
+/* Widgets sit above the background layer. */
+.hd-canvas > .hd-surface { position: relative; z-index: 1; }
+
+
+/* An album (Phase 5): the photo on screen and the one fading in over it. */
+.hd-background--album { background: #0b0e14; }
+.hd-album__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+.hd-album__photo.is-in { opacity: 1; }
+/* The remembered photo at boot: already the picture on screen, so no fade. */
+.hd-album__photo.is-instant { transition: none; }
+/* Until the board paints, its ground is the remembered photo the page shell
+   set on <html> (api/runtime.py): nothing may cover it with the bare theme. */
+:root.hd-wall-boot body, :root.hd-wall-boot .hd-root, :root.hd-wall-boot .hd-canvas { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .hd-album__photo { transition: none; } }

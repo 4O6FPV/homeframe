@@ -1,0 +1,76 @@
+ /* Room to breathe, and room to be hit.
+ *
+ * The strip sat flush in the top-left corner with tabs gapped at half the
+ * grid gutter, which reads as something that ran out of space rather than
+ * something that was placed. A full gutter between them, a little inset from
+ * the edge, and centred in whatever height the chrome row was given. */
+.hd-tabs {
+  display: flex;
+  gap: var(--hd-gap);
+  align-items: center;
+  height: 100%;
+  padding-inline-start: calc(var(--hd-gap) / 2);
+}
+.hd-tabs__tab {
+  min-height: var(--hd-touch-min);
+  /* The shorthand FIRST: `font: inherit` resets size and weight, and it used
+     to sit after them — every pill quietly rendered at weight 400 while the
+     stylesheet said 600. */
+  font: inherit;
+  /* Wider than tall by a clear margin: a pill that is nearly circular reads as
+     a button for one thing, and these are names. */
+  padding: 0 calc(28px * var(--hd-scale));
+  font-size: var(--hd-font);
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-pill, 999px);
+  /* Opaque card, per the artifact's roomswitch — chrome is paper too. */
+  background: var(--hd-surface);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: inherit;
+  cursor: pointer;
+}
+.hd-tabs__tab.is-current {
+  /* The artifact's roomswitch: the selected pill is FILLED with the accent
+     and speaks the near-black accent ink — its aria-pressed rule sets
+     background var(--accent) with #16110a text. The previous surface+ink
+     treatment cited an artifact class (.tabs2 .on) the approved artifact does
+     not contain, and on tier-low panels the current tab was indistinguishable
+     from its idle neighbours (bug class #79, the invisible tab). A themed
+     accent rides the same --hd-accent-ink contract the dock play button
+     already holds: whoever retunes the accent owns both surfaces at once, and
+     design-rules.test.js computes the pair in both themes. */
+  background: var(--hd-accent);
+  border-color: var(--hd-accent);
+  color: var(--hd-accent-ink);
+}
+
+/* A held rail scrolls under the thumb; a wall's never moves.
+ *
+ * On a phone the plain flex row above is a lie of omission: five pages need
+ * ~594px of pills, the glass gives ~360, and the flex items cannot shrink
+ * below their own names — so Kitchen and Bedroom were laid out past the right
+ * edge with no way to reach them. `elementFromPoint` confirmed it: the rooms
+ * were unreachable, not merely cramped. On a wall the rail is sized to its
+ * board and the same overflow would be an authoring error the fit probes
+ * catch, so this is scoped to `data-held` and the wall's rail keeps the exact
+ * layout it has always had.
+ *
+ * The scrollbar is hidden because the affordance is the cut-off pill at the
+ * edge, exactly as every phone app does it; snap is `proximity`, not
+ * `mandatory`, so a thumb can rest mid-scroll without the rail fighting it.
+ * The widget scrolls the current pill into view after each render
+ * (`revealCurrentTab`), so a directive landing on an off-screen page never
+ * leaves the rail showing the wrong end. */
+.hd-canvas[data-held] .hd-tabs {
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.hd-canvas[data-held] .hd-tabs::-webkit-scrollbar { display: none; }
+.hd-canvas[data-held] .hd-tabs__tab {
+  flex: none;
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+

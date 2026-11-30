@@ -1,0 +1,276 @@
+/* The media tile is a size container so its faces can fit-or-shed by the box
+   they actually got (USER-REPORTED: the kitchen tile clipped its favorites
+   mid-chip; the desk's transport landed off-screen). Size containment is safe
+   here — the tile has no `position: fixed` descendant (the detail screen
+   mounts on the body). `overflow: hidden` is the seatbelt: whatever the shed
+   rules miss clips at the card edge instead of painting over the board. */
+.hd-tile--media { container: hd-tile hd-media-tile / size; }
+/* The media card's identity is one quiet row — small circle, name, state —
+   because the *dock* is the card's presence: on the artifact the art square
+   and the round play button are what you recognise, and a 96px icon column
+   above them buried the whole band below the fold on a two-row card. */
+.hd-tile--media .hd-tile__header {
+  flex-direction: row;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+}
+.hd-tile--media .hd-tile__icon {
+  width: calc(44px * var(--hd-scale));
+  height: calc(44px * var(--hd-scale));
+}
+.hd-tile--media .hd-tile__icon svg {
+  width: calc(24px * var(--hd-scale));
+  height: calc(24px * var(--hd-scale));
+}
+.hd-tile--media .hd-tile__name { font-size: var(--hd-font-name); }
+.hd-tile--media .hd-tile__value { font-size: var(--hd-font-sm); }
+/* The face is a column: the artifact's dock as one horizontal band, chip rows
+   stacked below it. The band is the contract; the rows are the negotiable. */
+.hd-media {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-gap);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+/* The dock (measured off the artifact's #d-pp bar): art left, words centre,
+   transport right — one band, never a portrait pile. */
+.hd-media__dock {
+  display: flex;
+  align-items: center;
+  gap: calc(14px * var(--hd-scale));
+  min-width: 0;
+}
+.hd-media__art {
+  /* The artifact dock's 44px art square, radius 10. */
+  width: calc(44px * var(--hd-scale));
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: calc(10px * var(--hd-scale));
+  background: var(--hd-surface-2) center / cover no-repeat;
+}
+/* An empty art slot is a grey rectangle, which reads as a failed image rather
+   than as "nothing is playing". The glyph says which. */
+.hd-media__art.is-empty {
+  opacity: 0.5;
+  display: grid;
+  place-items: center;
+  color: var(--hd-text-dim);
+}
+.hd-media__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.hd-media__title { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-media__artist {
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The transport holds the band's right end and never wraps — at a narrow
+   width the chips below fold instead (the artifact keeps its play button at
+   every width). */
+.hd-media__transport {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-left: auto;
+  gap: calc(var(--hd-gap) / 2);
+}
+
+/* The remote face for a player with real power states (a TV, not a speaker).
+   Off, the card offers one big honest affordance and its app shortcuts; the
+   transport controls of a screen that cannot play anything are hidden rather
+   than disabled. What remains sits at the FOOT of the card — the turn-on, the
+   app chips, the favorites, the search door — on the baseline the press
+   cards beside it set their names on, and the idle face takes the same rule.
+   They used to centre: the bedroom wall's tall media card floated its one
+   "Find music" chip mid-card with a void above and below, which is the one
+   place a control never goes (header top, action foot, the middle is honest
+   negative space). */
+.hd-tile--media.is-off .hd-media,
+.hd-tile--media.is-idle .hd-media {
+  gap: calc(14px * var(--hd-scale));
+}
+/* The first visible row takes the slack above it (an auto margin, not
+   flex-end — see `.hd-sensor`); the dock and progress line carry `hidden`
+   on these faces (widgets/tier1.js) so the chips are what anchors. */
+.hd-tile--media.is-off .hd-media > :not([hidden]),
+.hd-tile--media.is-idle .hd-media > :not([hidden]) { margin-top: auto; }
+.hd-tile--media.is-off .hd-media > :not([hidden]) ~ :not([hidden]),
+.hd-tile--media.is-idle .hd-media > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
+.hd-media__turnon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  border-radius: calc(14px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface-2);
+  /* A <button>: the UA's own ink unless told otherwise, which on the plum
+     paper painted "Turn on" in black on near-black (1.27:1, desk Office TV).
+     The light face hid it — black on light is fine by accident. */
+  color: var(--hd-text);
+  font-family: inherit;
+  font-size: var(--hd-font-lg);
+  font-weight: 600;
+  cursor: pointer;
+}
+.hd-media__turnon:active { background: var(--hd-accent-soft); }
+.hd-media__turnon:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+/* Off, the whole dock stands down — a band of art, title and transport for a
+   screen that cannot play anything — and so does the progress strip. Idle is
+   the same silence: the artifact's idle face is "one quiet Play… chip", so
+   the favorites and the search door speak and the transport does not. */
+.hd-tile--media.is-off .hd-media__dock,
+.hd-tile--media.is-off .hd-media__progress,
+.hd-tile--media.is-idle .hd-media__dock,
+.hd-tile--media.is-idle .hd-media__progress { display: none; }
+/* A card with no favorites authored, no app shortcuts and no Music Assistant
+   has an idle face with nothing to offer. It used to bring the empty-art
+   glyph back, centred — a ghost speaker mid-void. Empty is one quiet sentence
+   set where the value goes: the header's state line says "Nothing playing"
+   (widgets/tier1.js) and the body stays down. `is-blank` still marks the
+   card for anything that wants to know. */
+.hd-media__apps { display: flex; flex-wrap: wrap; gap: calc(8px * var(--hd-scale)); }
+.hd-media__apps .hd-btn { min-height: var(--hd-touch-min); }
+
+/* Fit-or-shed, by consequence (USER-REPORTED clipping). The dock is the
+   face's contract and always survives whole; the chip rows give way first —
+   first by folding their wrap into one scrollable row, then by leaving
+   entirely — and the art goes before any control does. Never a clipped
+   half-chip: a control cut in half advertises a tap it cannot honour. */
+@container hd-media-tile (max-height: 16em) {
+  .hd-media__favs,
+  .hd-media__apps {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* A scroll container's min-height resolves to 0, and the column was
+       quietly flattening the whole row — hold it at the touch floor. */
+    min-height: var(--hd-touch-min);
+    flex: none;
+  }
+  .hd-media__favs::-webkit-scrollbar,
+  .hd-media__apps::-webkit-scrollbar { display: none; }
+  .hd-media__favs .hd-fav,
+  .hd-media__apps .hd-btn { flex: none; }
+}
+/* A narrow card folds its chips the same way a short one does: the transport
+   keeps the band's right end, and the wrap that would have pushed it into a
+   portrait cram becomes one scrollable row instead. The art sheds before the
+   words do — a title crushed to nothing beside a decoration is the wrong
+   sacrifice. */
+@container hd-media-tile (max-width: 22em) {
+  /* Both forms, because `.is-empty` carries higher specificity than the
+     bare class and would otherwise win its `display: grid` back. */
+  .hd-media__art,
+  .hd-media__art.is-empty { display: none; }
+  .hd-media__favs,
+  .hd-media__apps {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-height: var(--hd-touch-min);
+    flex: none;
+  }
+  .hd-media__favs::-webkit-scrollbar,
+  .hd-media__apps::-webkit-scrollbar { display: none; }
+  .hd-media__favs .hd-fav,
+  .hd-media__apps .hd-btn { flex: none; }
+}
+@container hd-media-tile (max-height: 11em) {
+  .hd-media__art { display: none; }
+}
+@container hd-media-tile (max-height: 8.5em) {
+  .hd-media__favs,
+  .hd-media__apps { display: none; }
+}
+
+/* The idle face's favorite chips (v2 #2) — same strip grammar as the app
+   shortcuts beside them, pill-shaped because they start something rather than
+   switch to it. Touch floor guaranteed by .hd-btn; restated here so a future
+   .hd-fav divorce from .hd-btn cannot silently sink below it. */
+.hd-media__favs,
+.hd-mc__favs { display: flex; flex-wrap: wrap; gap: calc(8px * var(--hd-scale)); }
+.hd-fav {
+  min-height: var(--hd-touch-min);
+  border-radius: var(--hd-radius-pill, 999px);
+}
+.hd-fav svg { color: var(--tile-hue-ink, var(--hd-accent)); flex: none; }
+
+/* The visible door into music search (§01: search is the music face's front
+   door) — a labelled pill, not a hidden path. It survives every shed rung:
+   a card too short for chips can still *start* the flow, in the sheet. */
+.hd-media__search {
+  align-self: flex-start;
+  min-height: var(--hd-touch-min);
+  border-radius: var(--hd-radius-pill, 999px);
+}
+.hd-media__search svg { color: var(--tile-hue-ink, var(--hd-accent)); flex: none; }
+
+/* The artifact's now-playing idiom, on the card (#127): play/pause is a round
+   accent button — the one control you never hunt for — and progress is a thin
+   accent line, not a scrubber pretending to be one. */
+.hd-media__playpause.hd-iconbtn {
+  /* The artifact dock's 46px round accent button. */
+  width: calc(46px * var(--hd-scale));
+  height: calc(46px * var(--hd-scale));
+  min-width: 0;
+  border-radius: 50%;
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink, #16110a);
+  justify-content: center;
+}
+.hd-media__playpause.hd-iconbtn .hd-iconbtn__label { display: none; }
+/* The gliding line at the card's own foot — the artifact draws it at
+   `inset: auto 0 0 0`, 4px, accent on nothing: no pill, no track. The tile's
+   border-radius + overflow clip its corners for free. */
+.hd-media__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(4px * var(--hd-scale));
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hd-media__progress i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--hd-accent);
+  /* Scaled, not sized: a width transition lays the strip out on every frame,
+     a scaleX is the compositor's. Linear because the thing it depicts is
+     time. */
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 1s linear;
+}
+[data-tier='low'] .hd-media__progress i { transition: none; }
+/* The hidden attribute always wins. Any `display: flex`/`grid` on a class
+   silently defeats [hidden]'s UA default, and widgets toggle visibility with
+   the attribute everywhere — the cover strip, the select chips, the media
+   chips have each been bitten in turn. One rule ends the class of bug. */
+[hidden] { display: none !important; }
+
+/* Layout for `.hd-camera` is further down, with the transport ladder; this is
+   just the colour the "no stream" note inherits. Two `display` declarations
+   for the same element in two places is how the camera frame ended up 0px
+   wide once already. */
+.hd-camera { color: var(--hd-text-dim); }
+
+/* The poster still sits under the video and fades out rather than cutting, so
+   the handover from JPEG to stream is not a flicker. */
+.hd-camera__still {
+  transition: opacity 220ms ease;
+}
+

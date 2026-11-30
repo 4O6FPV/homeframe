@@ -1,0 +1,2161 @@
+# Homeframe feature registry: every feature, its tier, and what it needs.
+#
+# The single source of truth for the admin's Features area, Settings ->
+# Connections, the status endpoint and the feature gates (docs/ADMIN-UX-PLAN.md
+# §16.2). This file is data only; the loader and the detectors live with their
+# consumer. Human-readable catalog: docs/FEATURES.md. Help: docs/help/<article>.md.
+# Tests: backend/tests/unit/test_feature_registry.py.
+#
+# Schema `homeframe-features/v1`
+# ------------------------------
+# dependencies[]:
+#   id                     snake_case, stable (referenced by features and saved state)
+#   name                   what the household calls it
+#   kind                   homeassistant | ha_integration | service | hardware |
+#                          network | device_app | hook | sensor_role
+#   core                   true when every install has it (only Home Assistant
+#                          and what comes with it); core features may need only these
+#   what_it_is             one plain sentence
+#   why_you_might_want_it  one plain sentence: what it adds to Homeframe
+#   setup_link             the official docs (https://...), or help:<article>
+#                          when the thing is Homeframe's own
+#   help_article           docs/help/<help_article>.md
+#   detect                 how the server tells the four states apart:
+#     found                it exists (an integration or entity is there) -> else "missing"
+#     configured           Homeframe has what it needs to use it -> else "found, not set up"
+#     working              a live check passes -> else "set up, not working"
+#                          A stage left out passes when the one before it passes.
+#                          Each stage is a check: {method: <name>, ...params}.
+#                          Methods (the detector runtime implements each):
+#                            ha_connected, ha_version{min}, ha_integration{domain|domains},
+#                            ha_entity_domain{domain, min_count}, ha_device_class{domain,
+#                            device_classes}, ha_entity_pattern{pattern}, ha_service{domain,
+#                            service}, ha_event_seen{event}, service_record{record},
+#                            setting_set{keys|any_keys}, hook_set{hook}, url_reachable{key},
+#                            screen_kind{kind}, screen_reports{capability},
+#                            role_assigned{role}, frigate_config{path}, frigate_api{endpoint},
+#                            request_header{header}, proxy_seen{what}, server_check{check},
+#                            manual{ask},
+#                            any_of{checks}, all_of{checks}
+#                          `service_record` means the connection record Homeframe keeps
+#                          (configured = saved; working = its live probe, run on a slow
+#                          timer, never trusting the save-time `verified` flag alone).
+#   notes                  optional; for maintainers, never shown
+#
+# features[]:
+#   id, name               stable id; the household's name for it
+#   tier                   core (always on) | recommended (offered in Finish setting up)
+#                          | optional (off until someone turns it on)
+#   maturity               stable | beta (required on every feature; the loader
+#                          defaults a missing one to stable and rejects anything else).
+#                          stable = runs in real homes every day; beta = built and
+#                          unit-tested, but not yet run on a real device. The admin
+#                          shows a "Beta" badge with the note (docs/FEATURES.md,
+#                          "What beta means"). When only part of a feature is new
+#                          (one setting of the tablet app), the feature is beta and
+#                          the note names that part.
+#   maturity_note          required for beta, empty for stable: what is built and
+#                          tested, what has not run on a real device yet, what to
+#                          expect and how to report. Plain words, shown as-is.
+#   summary                one plain line
+#   devices                where it shows: wall, tablet, tv, phone, eink, speaker, admin
+#   enable                 {admin: where it is switched on, settings: [keys], notes}
+#   help_article           the article the feature page links to
+#   builds_on              optional: feature ids this one extends (turning it on offers them)
+#   legacy                 optional: true for an older way of doing something Homeframe
+#                          now does better; never switched on for a house that does not use it
+#   depends_on[]:
+#     id | any_of          a dependency id, or a list of which any one will do
+#     required             true = "needs" (unavailable without it);
+#                          false = "wants" (limited without it)
+#     adds                 for wants: what it adds, one line
+#     user_explanation     the badge sentence, plain, in the §10.1 voice
+#     when_missing         what the household sees when it is missing (the graceful
+#                          behaviour the build must keep or fix; see docs/FEATURES.md gaps)
+#     help_article         optional: a more specific article than the dependency's own
+#     detect               optional: a feature-specific check that replaces the
+#                          dependency's own (same stage shape)
+#   house_specific         optional: notes on behaviour still tuned to one household
+
+schema: homeframe-features/v1
+
+dependencies:
+
+  # --- Home Assistant and what comes with it -------------------------------
+
+  - id: home_assistant
+    name: Home Assistant
+    kind: homeassistant
+    core: true
+    what_it_is: The home automation system Homeframe shows and controls. Homeframe reads your rooms, devices and people from it.
+    why_you_might_want_it: Homeframe needs it. Every light, lock, speaker and sensor on a screen comes through Home Assistant.
+    setup_link: https://www.home-assistant.io/installation/
+    help_article: home-assistant
+    detect:
+      found: {method: setting_set, keys: [ha.url]}
+      configured: {method: ha_connected}
+      working: {method: ha_version, min: "2024.4"}
+    notes: >-
+      The server needs service responses (calendar.get_events, weather.get_forecasts,
+      todo.get_items), so 2024.4 is the practical floor; nothing enforces it today. The
+      HACS integration declares 2025.2.0 (hacs.json). The token should belong to an
+      administrator: the registry list commands need one.
+
+  - id: ha_areas
+    name: Rooms (Home Assistant areas)
+    kind: homeassistant
+    core: true
+    what_it_is: The areas you set up in Home Assistant. Each one becomes a room in Homeframe.
+    why_you_might_want_it: Rooms decide which board a screen shows, which lights its buttons control and where alerts appear.
+    setup_link: https://www.home-assistant.io/docs/organizing/areas/
+    help_article: rooms-and-areas
+    detect:
+      found: {method: ha_connected}
+      working: {method: server_check, check: rooms_synced_from_areas}
+
+  - id: ha_people
+    name: People (Home Assistant persons)
+    kind: homeassistant
+    core: true
+    what_it_is: The people in Home Assistant, each tracked home or away, usually by the Home Assistant app on their phone.
+    why_you_might_want_it: Homeframe greets people, shows each person's day and knows when the house is empty.
+    setup_link: https://www.home-assistant.io/integrations/person/
+    help_article: people
+    detect:
+      found: {method: ha_entity_domain, domain: person}
+      working: {method: role_assigned, role: person.home_away}
+
+  - id: ha_weather
+    name: A weather service in Home Assistant
+    kind: ha_integration
+    core: true
+    what_it_is: A weather entity in Home Assistant. New installs get one from Met.no, and others such as OpenWeatherMap work the same way.
+    why_you_might_want_it: The weather and forecast on screens, the morning brief and the e-ink displays.
+    setup_link: https://www.home-assistant.io/integrations/met/
+    help_article: weather
+    detect:
+      found: {method: ha_entity_domain, domain: weather}
+      working: {method: ha_service, domain: weather, service: get_forecasts}
+
+  - id: ha_calendar
+    name: Calendars in Home Assistant
+    kind: ha_integration
+    core: true
+    what_it_is: Any calendar Home Assistant can read, such as Google Calendar, CalDAV (iCloud, Nextcloud, Fastmail) or a local calendar.
+    why_you_might_want_it: Today's events on screens, each person's day in the morning brief, trip countdowns and adding events from a screen.
+    setup_link: https://www.home-assistant.io/integrations/calendar/
+    help_article: calendars
+    detect:
+      found: {method: ha_entity_domain, domain: calendar}
+      working: {method: ha_service, domain: calendar, service: get_events}
+
+  - id: ha_todo
+    name: To-do and shopping lists in Home Assistant
+    kind: ha_integration
+    core: true
+    what_it_is: A to-do list in Home Assistant, such as its built-in Shopping list, Local To-do, or a synced list from Google Tasks or Todoist.
+    why_you_might_want_it: A shopping list on the kitchen screen, and a meal plan's ingredients sent to it.
+    setup_link: https://www.home-assistant.io/integrations/todo/
+    help_article: todo-lists
+    detect:
+      found: {method: ha_entity_domain, domain: todo}
+
+  - id: ha_companion_app
+    name: Home Assistant app on phones
+    kind: ha_integration
+    core: false
+    what_it_is: The official Home Assistant app for iPhone and Android. It tracks whether you are home and receives notifications.
+    why_you_might_want_it: Alerts on your phone when you are away from the screens, and home/away tracking for each person.
+    setup_link: https://companion.home-assistant.io/
+    help_article: phone-notifications
+    detect:
+      found: {method: ha_integration, domain: mobile_app}
+      configured: {method: ha_service, domain: notify, service: "mobile_app_*"}
+
+  - id: homeframe_integration
+    name: Homeframe integration for Home Assistant
+    kind: ha_integration
+    core: false
+    what_it_is: Homeframe's own Home Assistant integration, installed from HACS. It gives your automations actions such as "show a camera on the screens".
+    why_you_might_want_it: Automations can raise alerts, show cameras, announce, leave notes and control the TVs, and each screen appears as a device.
+    setup_link: https://hacs.xyz/docs/use/
+    help_article: homeframe-integration
+    detect:
+      found: {method: ha_integration, domain: homeframe}
+      configured: {method: server_check, check: integration_token_issued}
+      working: {method: server_check, check: integration_called_recently}
+
+  - id: ha_hook_scripts
+    name: Your own Home Assistant scripts
+    kind: hook
+    core: false
+    what_it_is: Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what "Goodnight" does.
+    why_you_might_want_it: Keep your own routines, or add ones Homeframe cannot know, such as announcing a timer on your speakers.
+    setup_link: https://www.home-assistant.io/docs/scripts/
+    help_article: your-own-scripts
+    detect:
+      found: {method: ha_entity_domain, domain: script}
+      configured: {method: setting_set, any_keys: [ha_hooks.scripts]}
+
+  - id: ha_helpers
+    name: Timers and helpers in Home Assistant
+    kind: homeassistant
+    core: true
+    what_it_is: Small building blocks you create in Home Assistant, such as a timer, a date or an on/off switch.
+    why_you_might_want_it: The TV's one-press buttons, such as a 10-minute timer, "pets fed" or a Goodnight countdown, use these.
+    setup_link: https://www.home-assistant.io/docs/configuration/helpers/
+    help_article: home-assistant-helpers
+    detect:
+      found: {method: ha_entity_domain, domain: timer}
+
+  - id: ha_energy
+    name: Energy in Home Assistant
+    kind: homeassistant
+    core: false
+    what_it_is: Home Assistant's energy set-up, with your electricity meter and, if you have them, solar and gas.
+    why_you_might_want_it: Today's use and cost on a screen.
+    setup_link: https://www.home-assistant.io/docs/energy/
+    help_article: energy
+    detect:
+      found: {method: server_check, check: ha_energy_prefs_set}
+
+  # --- Things in rooms (through Home Assistant) ----------------------------
+
+  - id: covers
+    name: Blinds, shades and garage doors
+    kind: ha_integration
+    core: false
+    what_it_is: Motorised blinds, shades, curtains or a garage door that Home Assistant controls.
+    why_you_might_want_it: Open and close them from a screen, open the blinds with a wake-up alarm, and get an alert when the garage is left open.
+    setup_link: https://www.home-assistant.io/integrations/cover/
+    help_article: blinds-and-covers
+    detect:
+      found: {method: ha_entity_domain, domain: cover}
+
+  - id: climate
+    name: A thermostat
+    kind: ha_integration
+    core: false
+    what_it_is: A thermostat or air conditioner in Home Assistant, such as Ecobee, Nest, Honeywell or a smart AC.
+    why_you_might_want_it: See and change the temperature from a screen.
+    setup_link: https://www.home-assistant.io/integrations/climate/
+    help_article: thermostat
+    detect:
+      found: {method: ha_entity_domain, domain: climate}
+
+  - id: vacuum_integration
+    name: A robot vacuum
+    kind: ha_integration
+    core: false
+    what_it_is: A robot vacuum Home Assistant controls, such as Roomba, Roborock or Ecovacs.
+    why_you_might_want_it: Start, pause and send it home from a screen.
+    setup_link: https://www.home-assistant.io/integrations/vacuum/
+    help_article: vacuum
+    detect:
+      found: {method: ha_entity_domain, domain: vacuum}
+
+  - id: media_players
+    name: Speakers in Home Assistant
+    kind: ha_integration
+    core: false
+    what_it_is: Speakers Home Assistant can play to, such as Sonos, Google Cast or Music Assistant players.
+    why_you_might_want_it: Alarms that ring on a speaker, resume and pause buttons on the TVs, and now-playing on screens.
+    setup_link: https://www.home-assistant.io/integrations/media_player/
+    help_article: speakers
+    detect:
+      found: {method: ha_entity_domain, domain: media_player}
+
+  - id: sonos
+    name: Sonos
+    kind: ha_integration
+    core: false
+    what_it_is: Sonos speakers, added to Home Assistant with its Sonos integration.
+    why_you_might_want_it: Homeframe groups Sonos speakers natively when Music Assistant cannot, and recognises a Sonos soundbar's TV input.
+    setup_link: https://www.home-assistant.io/integrations/sonos/
+    help_article: sonos
+    detect:
+      found: {method: ha_integration, domain: sonos}
+
+  - id: universal_remote
+    name: A universal remote hub (Harmony or similar)
+    kind: ha_integration
+    core: false
+    what_it_is: A hub such as Logitech Harmony or Sofabaton that turns the TV, receiver and box on together, seen in Home Assistant as a remote.
+    why_you_might_want_it: Music mode and "Watch on TV" can switch the whole TV setup on with the right activity.
+    setup_link: https://www.home-assistant.io/integrations/remote/
+    help_article: universal-remotes
+    detect:
+      found: {method: ha_entity_domain, domain: remote}
+
+  - id: car_integration
+    name: A car integration
+    kind: ha_integration
+    core: false
+    what_it_is: Your car's Home Assistant integration, such as Tesla Fleet, Teslemetry, Kia/Hyundai, BMW or Volvo.
+    why_you_might_want_it: Battery, range and lock state on screens and on the TV's info panel.
+    setup_link: https://www.home-assistant.io/integrations/tesla_fleet/
+    help_article: car
+    detect:
+      found:
+        method: any_of
+        checks:
+          - method: ha_integration
+            domains: [tesla_fleet, teslemetry, tessie, tesla_custom, bmw_connected_drive, volvo, volvooncall, mercedes_me, kia_uvo, hyundai_kia_connect, rivian, polestar, subaru, mazda, toyota, ford, fordpass, nissan_leaf, renault, audi_connect]
+          # Any other integration's car: a device with a battery level and a range (ha/vehicles.py).
+          - {method: server_check, check: vehicle_found}
+      # A TV reads a car (its own, or the house's one car found for it), or a
+      # window board names one; with no car Homeframe can read, it is not set up.
+      configured: {method: setting_set, any_keys: [window.car.battery, tv.car]}
+    notes: ha/vehicles.py finds each car by device (car integrations, else a battery-level and a range sensor on one device); a TV is sent the one car a house has, and the TV editor offers a picker when there are several (GET /api/tv-hub/vehicles).
+
+  - id: travel_time
+    name: A travel-time sensor
+    kind: ha_integration
+    core: false
+    what_it_is: A sensor in Home Assistant that knows how long a drive takes, from Waze Travel Time or Google Maps Travel Time.
+    why_you_might_want_it: "\"Leave by 8:10\" in the morning brief and a commute tile on screens."
+    setup_link: https://www.home-assistant.io/integrations/waze_travel_time/
+    help_article: travel-time
+    detect:
+      found: {method: ha_integration, domains: [waze_travel_time, google_travel_time]}
+      configured: {method: role_assigned, role: person.brief.travel_time}
+
+  # --- Presence and sleep ---------------------------------------------------
+
+  - id: bermuda
+    name: Bermuda (Bluetooth room presence)
+    kind: ha_integration
+    core: false
+    what_it_is: A Home Assistant integration that works out which room a phone or watch is in from its Bluetooth signal.
+    why_you_might_want_it: Homeframe knows which room each person is in, so screens greet the right person and alerts find you.
+    setup_link: https://github.com/agittins/bermuda
+    help_article: bermuda
+    detect:
+      found: {method: ha_integration, domain: bermuda}
+      configured: {method: role_assigned, role: person.where.area_sensor}
+
+  - id: ble_proxies
+    name: Bluetooth proxies
+    kind: hardware
+    core: false
+    what_it_is: Small ESPHome boards (or Shelly devices) placed around the house that listen for Bluetooth and pass it to Home Assistant.
+    why_you_might_want_it: Bermuda needs at least one per room to tell rooms apart.
+    setup_link: https://esphome.io/components/bluetooth_proxy.html
+    help_article: bluetooth-proxies
+    detect:
+      found: {method: ha_integration, domain: esphome}
+      working: {method: server_check, check: bluetooth_scanners_in_two_areas}
+
+  - id: mmwave
+    name: Room presence sensors (mmWave)
+    kind: sensor_role
+    core: false
+    what_it_is: A radar sensor that notices people even when they sit still, such as Everything Presence One or Lite, Aqara FP2 or an LD2410 board.
+    why_you_might_want_it: Confirms who is really in a room, keeps a room occupied while you read, and helps tell when someone is asleep.
+    setup_link: https://everythingsmarthome.github.io/everything-presence-one/
+    help_article: occupancy-sensors
+    detect:
+      found: {method: ha_device_class, domain: binary_sensor, device_classes: [occupancy, presence, motion]}
+      configured: {method: role_assigned, role: room.occupancy_sources}
+
+  - id: bed_sensor
+    name: A bed or sleep sensor
+    kind: sensor_role
+    core: false
+    what_it_is: A sensor that knows when someone is in bed, such as a bed pressure strip, a sleep tracker's in-bed sensor, or a radar above the bed.
+    why_you_might_want_it: Screens go dark when you go to bed, the brief can say how you slept, and the intercom will not ring a sleeping room.
+    setup_link: https://www.home-assistant.io/integrations/binary_sensor/
+    help_article: sleep-sensors
+    detect:
+      found: {method: ha_device_class, domain: binary_sensor, device_classes: [occupancy, presence]}
+      configured: {method: role_assigned, role: room.sleep.bed_entities}
+
+  - id: sleep_duration_sensor
+    name: A sleep-duration sensor
+    kind: sensor_role
+    core: false
+    what_it_is: A sensor that reports how long someone slept, for example from a phone or watch app through Home Assistant.
+    why_you_might_want_it: "\"You slept 7 h 20 m\" in that person's morning brief."
+    setup_link: https://companion.home-assistant.io/docs/core/sensors/
+    help_article: sleep-sensors
+    detect:
+      configured: {method: role_assigned, role: person.brief.sleep_duration}
+
+  # --- Self-hosted services Homeframe talks to directly ---------------------
+
+  - id: mqtt_broker
+    name: MQTT broker
+    kind: service
+    core: false
+    what_it_is: A small message server, usually the Mosquitto add-on, that Home Assistant and other systems such as Frigate use to talk to each other.
+    why_you_might_want_it: Your screens appear in Home Assistant with their own switches and sensors, and camera rules, face greetings and presence sensors can work.
+    setup_link: https://www.home-assistant.io/integrations/mqtt/
+    help_article: mqtt
+    detect:
+      found: {method: ha_integration, domain: mqtt}
+      configured: {method: service_record, record: mqtt}
+      working: {method: server_check, check: mqtt_connected}
+
+  - id: frigate
+    name: Frigate
+    kind: service
+    core: false
+    what_it_is: A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.
+    why_you_might_want_it: Live cameras on screens and TVs, a camera popup when someone is at the door, and face greetings.
+    setup_link: https://docs.frigate.video/
+    help_article: frigate
+    detect:
+      found: {method: ha_integration, domain: frigate}
+      configured: {method: service_record, record: frigate}
+      working: {method: frigate_api, endpoint: /api/config}
+
+  - id: frigate_events_mqtt
+    name: Frigate events over MQTT
+    kind: service
+    core: false
+    what_it_is: Frigate sending what it sees (a person at the door, a face it knows) to your MQTT broker, which Homeframe listens to.
+    why_you_might_want_it: Camera popups, greetings by name and the face part of room presence all start from these messages.
+    setup_link: https://docs.frigate.video/integrations/mqtt/
+    help_article: frigate
+    detect:
+      found: {method: frigate_config, path: mqtt.enabled}
+      configured: {method: all_of, checks: [{method: service_record, record: mqtt}, {method: setting_set, keys: [mqtt.frigate_prefix]}]}
+      working: {method: server_check, check: frigate_mqtt_message_seen}
+    notes: The Frigate topic prefix is `frigate_prefix` on the MQTT connection (GET/POST/PATCH /api/setup/mqtt); PATCH changes it without the broker login.
+
+  - id: go2rtc
+    name: go2rtc (live camera streams)
+    kind: service
+    core: false
+    what_it_is: The streaming server built into Frigate (it can also run on its own) that turns camera feeds into smooth live video for browsers and TVs.
+    why_you_might_want_it: Live, smooth video instead of still pictures, and a tablet's own camera as a security camera.
+    setup_link: https://docs.frigate.video/configuration/live/
+    help_article: go2rtc
+    detect:
+      found: {method: frigate_config, path: go2rtc.streams}
+      working: {method: server_check, check: webrtc_negotiates}
+
+  - id: frigate_face_recognition
+    name: Frigate face recognition
+    kind: service
+    core: false
+    what_it_is: Frigate's face recognition, which learns the faces of people you add and labels them by name.
+    why_you_might_want_it: A screen says "Hello" to the person looking at it, and door popups skip people who live here.
+    setup_link: https://docs.frigate.video/configuration/face_recognition/
+    help_article: face-recognition
+    detect:
+      found: {method: frigate_config, path: face_recognition.enabled}
+      # Somebody is in Frigate's face library (the client reads GET /api/faces
+      # after each config read; Frigate's "train" folder does not count).
+      configured: {method: frigate_api, endpoint: /api/faces}
+      # A household person is one of those faces: their face name in People, or
+      # their person entity's name (person.alex is the face "alex").
+      working: {method: role_assigned, role: person.frigate_face_matched}
+
+  - id: frigate_plus
+    name: Frigate+ models
+    kind: service
+    core: false
+    what_it_is: A paid Frigate service that trains a detection model on your own cameras, and recognises extra things such as packages and delivery vans.
+    why_you_might_want_it: Fewer false popups, and "package at the door" alerts. Homeframe uses whatever labels Frigate reports.
+    setup_link: https://docs.frigate.video/plus/
+    help_article: frigate-plus
+    detect:
+      found: {method: frigate_config, path: model.path}
+      configured: {method: manual, ask: "Is Frigate using a Frigate+ model?"}
+
+  - id: llm_vision
+    name: LLM Vision
+    kind: ha_integration
+    core: false
+    what_it_is: A Home Assistant integration that sends a camera picture to an AI model you choose (local or cloud) and returns what it sees.
+    why_you_might_want_it: A camera rule can ask "is there really a person at the door?" before it interrupts anyone.
+    setup_link: https://llmvision.org/
+    help_article: llm-vision
+    detect:
+      found: {method: ha_integration, domain: llmvision}
+      configured: {method: ha_service, domain: llmvision, service: image_analyzer}
+
+  - id: music_assistant
+    name: Music Assistant
+    kind: service
+    core: false
+    what_it_is: A self-hosted music server that plays your Spotify, local files, radio and more on almost any speaker, and groups them.
+    why_you_might_want_it: Search and play music from a screen, and music mode, one queue across the whole house.
+    setup_link: https://www.music-assistant.io/installation/
+    help_article: music-assistant
+    detect:
+      configured: {method: service_record, record: music}
+      working: {method: server_check, check: music_assistant_players_all}
+    notes: Reached directly over its WebSocket; a token is required from 2.9. Tested 2.9 to 2.10.
+
+  - id: ha_music_assistant
+    name: Music Assistant in Home Assistant
+    kind: ha_integration
+    core: false
+    what_it_is: The Music Assistant integration in Home Assistant, which makes each Music Assistant player a Home Assistant speaker.
+    why_you_might_want_it: The TVs' music card searches and plays through it, Homeframe finds each speaker's room from it, and "move the music here" uses it.
+    setup_link: https://www.home-assistant.io/integrations/music_assistant/
+    help_article: music-assistant
+    detect:
+      found: {method: ha_integration, domain: music_assistant}
+
+  - id: plex
+    name: Plex Media Server
+    kind: service
+    core: false
+    what_it_is: A media server for your own films and TV shows.
+    why_you_might_want_it: The Plex rows on the TVs (New, Continue watching, This week, Watchlist, Leaving soon), the seasonal rows ("For Halloween"), and "Watch on TV" from a tablet.
+    setup_link: https://support.plex.tv/articles/200288896-basic-setup-wizard/
+    help_article: plex
+    detect:
+      configured: {method: setting_set, keys: [seasons.plex_url, plex.token]}
+      working: {method: server_check, check: plex_identity}
+
+  - id: ha_plex
+    name: Plex in Home Assistant
+    kind: ha_integration
+    core: false
+    what_it_is: Home Assistant's Plex integration, which shows your Plex players and lets automations play titles.
+    why_you_might_want_it: The media centre tile, and "Watch on TV" on a TV that does not run the Homeframe app.
+    setup_link: https://www.home-assistant.io/integrations/plex/
+    help_article: plex
+    detect:
+      found: {method: ha_integration, domain: plex}
+
+  - id: plex_publisher
+    name: A Plex rows publisher
+    kind: service
+    core: false
+    what_it_is: A small program of your own that sends Plex's New, Continue watching, Watchlist and Leaving soon lists to Homeframe. Optional - Homeframe builds the same rows from your Plex server.
+    why_you_might_want_it: Only if you already run one and want to keep its lists. While it sends them, Homeframe leaves the rows to it.
+    setup_link: help:plex-rows-publisher
+    help_article: plex-rows-publisher
+    detect:
+      configured: {method: server_check, check: integration_token_issued}
+      working: {method: server_check, check: plex_feed_rows_recent}
+
+  - id: overseerr
+    name: Seerr / Overseerr / Jellyseerr
+    kind: service
+    core: false
+    what_it_is: A request app for Plex or Jellyfin, where people ask for films and shows to be added.
+    why_you_might_want_it: Request a missing classic from the sofa, see what is coming soon, and search on the media centre tile.
+    setup_link: https://docs.seerr.dev/
+    help_article: overseerr
+    detect:
+      configured: {method: service_record, record: overseerr}
+      working: {method: server_check, check: overseerr_status}
+    notes: Today only checked when saved; the live probe is new work.
+
+  - id: immich
+    name: Immich
+    kind: service
+    core: false
+    what_it_is: A self-hosted photo library, like Google Photos on your own server.
+    why_you_might_want_it: Your own photos on resting screens, TV screensavers and photo frames, and "on this day" memories.
+    setup_link: https://immich.app/docs/install/requirements
+    help_article: immich
+    detect:
+      configured: {method: service_record, record: immich}
+      working: {method: server_check, check: immich_albums}
+
+  - id: mealie
+    name: Mealie
+    kind: service
+    core: false
+    what_it_is: A self-hosted recipe manager and meal planner.
+    why_you_might_want_it: Recipes on the kitchen screen, cook mode with timers, the week's meal plan, and its ingredients on your shopping list.
+    setup_link: https://docs.mealie.io/documentation/getting-started/installation/installation-checklist/
+    help_article: mealie
+    detect:
+      configured: {method: service_record, record: mealie}
+      working: {method: server_check, check: mealie_about}
+
+  # --- Voice ----------------------------------------------------------------
+
+  - id: assist_satellite
+    name: Voice assistant speakers
+    kind: ha_integration
+    core: false
+    what_it_is: Home Assistant voice speakers in your rooms, such as the Home Assistant Voice Preview Edition or an ESPHome satellite.
+    why_you_might_want_it: Search a TV by voice, hear intercom calls on a speaker, and talk back.
+    setup_link: https://www.home-assistant.io/voice_control/
+    help_article: voice-satellites
+    detect:
+      found: {method: ha_entity_domain, domain: assist_satellite}
+      configured: {method: server_check, check: satellite_has_area}
+
+  - id: voice_pipeline
+    name: Speech recognition and voice (Wyoming)
+    kind: service
+    core: false
+    what_it_is: The parts that turn speech into text and text into speech for Home Assistant's voice assistant, such as Whisper, Piper or Kokoro, connected over Wyoming.
+    why_you_might_want_it: Voice works without the cloud. A speech server that understands Homeframe's listen signal also stops a TV voice search sooner.
+    setup_link: https://www.home-assistant.io/voice_control/voice_remote_local_assistant/
+    help_article: voice-pipeline
+    detect:
+      found: {method: ha_integration, domain: wyoming}
+      configured: {method: setting_set, keys: [voice_search_stt]}
+
+  - id: esphome
+    name: ESPHome
+    kind: ha_integration
+    core: false
+    what_it_is: Home Assistant's integration for small home-made devices, which also lets a tablet act as a voice speaker and powers some e-ink displays.
+    why_you_might_want_it: A Homeframe tablet can be a voice assistant in its room, and ESPHome e-ink displays get their set-up from Homeframe.
+    setup_link: https://esphome.io/guides/getting_started_hassio.html
+    help_article: esphome
+    detect:
+      found: {method: ha_integration, domain: esphome}
+
+  # --- Network and access ----------------------------------------------------
+
+  - id: host_networking
+    name: Discovery on your network
+    kind: network
+    core: false
+    what_it_is: Homeframe announcing itself on your home network (mDNS), so Home Assistant, screens and TVs find it by name.
+    why_you_might_want_it: Screens keep working when the server's address changes, and Home Assistant finds Homeframe without typing an address.
+    setup_link: https://docs.docker.com/engine/network/drivers/host/
+    help_article: network-discovery
+    detect:
+      working: {method: server_check, check: mdns_announcing}
+
+  - id: speaker_address
+    name: An address speakers can reach
+    kind: network
+    core: false
+    what_it_is: The server's plain local address (for example its IP on your network) listed under Settings, so a speaker can fetch a sound from it.
+    why_you_might_want_it: Alarms ringing on speakers and intercom messages on voice speakers need it.
+    setup_link: help:speaker-address
+    help_article: speaker-address
+    detect:
+      configured: {method: server_check, check: allowed_hosts_has_ipv4}
+
+  - id: trusted_network
+    name: Your home network
+    kind: network
+    core: false
+    what_it_is: The address range of your home network, set in Homeframe, so it can tell someone at home from someone on the internet.
+    why_you_might_want_it: A guest board anyone at home can open without an account, and "at home" rules.
+    setup_link: help:home-network
+    help_article: home-network
+    detect:
+      configured: {method: setting_set, keys: [trusted_local_cidrs]}
+
+  - id: reverse_proxy
+    name: A reverse proxy for remote access
+    kind: network
+    core: false
+    what_it_is: A web server in front of Homeframe, such as Caddy (included), Nginx Proxy Manager or Traefik, or a tunnel such as Cloudflare Tunnel or Tailscale.
+    why_you_might_want_it: Open Homeframe on your phone away from home, safely.
+    setup_link: https://caddyserver.com/docs/quick-starts/reverse-proxy
+    help_article: remote-access
+    detect:
+      configured: {method: setting_set, keys: [trusted_proxy_ips]}
+      working: {method: proxy_seen, what: proxied}
+    notes: >-
+      Working = a request arrived from a trusted proxy's own socket in the last
+      week (core/forwarded.py ProxyEvidence). Never "not working" from inside:
+      the admin may be open on the LAN, straight to the port.
+
+  - id: tls_domain
+    name: A domain name and HTTPS
+    kind: network
+    core: false
+    what_it_is: A web address you own (or a free one from a tunnel service) with an HTTPS certificate.
+    why_you_might_want_it: Phones need HTTPS to use the microphone for the intercom, to keep you signed in safely, and to reach Homeframe from outside.
+    setup_link: https://letsencrypt.org/getting-started/
+    help_article: https-and-domain
+    detect:
+      configured: {method: server_check, check: public_address_set}
+      working:
+        method: any_of
+        checks:
+          - {method: server_check, check: served_over_https}
+          - {method: proxy_seen, what: https}
+    notes: >-
+      Inferred, never failed: this request over https (only a trusted proxy can
+      say so), or one through the proxy in the last week; configured = a domain
+      name among the allowed hosts. Neither seen reads "not checked".
+
+  - id: forward_auth
+    name: Single sign-on (Authelia, Authentik)
+    kind: network
+    core: false
+    what_it_is: A sign-in service that sits in your reverse proxy and signs people in once for all your home apps.
+    why_you_might_want_it: People already signed in to your proxy open Homeframe without a second password, and you can require two-factor sign-in from outside.
+    setup_link: https://www.authelia.com/integration/proxies/introduction/
+    help_article: single-sign-on
+    detect:
+      configured: {method: service_record, record: proxy_signin}
+      working: {method: proxy_seen, what: signed_in}
+    notes: >-
+      The identity header never reaches a handler (auth/proxy_signin.py strips
+      it), so the middleware notes a trusted proxy's assertion and this reads
+      that. Not seen in the last week reads "not checked", never "not working".
+
+  # --- Devices and apps -------------------------------------------------------
+
+  - id: raspberry_pi
+    name: A Raspberry Pi behind a screen
+    kind: hardware
+    core: false
+    what_it_is: A Raspberry Pi 5, 4 or 3 running Raspberry Pi OS Lite (64-bit), connected to a monitor or touchscreen.
+    why_you_might_want_it: A wall screen that really turns off, wakes on touch, recovers by itself and is managed from the admin.
+    setup_link: https://www.raspberrypi.com/software/
+    help_article: raspberry-pi
+    detect:
+      found: {method: screen_kind, kind: wall}
+      working: {method: screen_reports, capability: agent}
+
+  - id: android_tablet
+    name: An Android tablet (Android 11 or later)
+    kind: hardware
+    core: false
+    what_it_is: An Android tablet, kept plugged in, running the Homeframe tablet app.
+    why_you_might_want_it: Real screen-off and wake, wake on a face, battery care, an intercom, and optional voice and camera.
+    setup_link: https://developer.android.com/studio/debug/dev-options
+    help_article: android-tablet
+    detect:
+      found: {method: screen_kind, kind: tablet}
+      working: {method: screen_reports, capability: android_app}
+
+  - id: android_tv
+    name: An Android TV or Google TV box
+    kind: hardware
+    core: false
+    what_it_is: An Android TV or Google TV device with Android 11 or later, such as a Google TV Streamer, Chromecast with Google TV or NVIDIA Shield.
+    why_you_might_want_it: Homeframe's TV home screen with cameras, alerts, music, photos and your own buttons.
+    setup_link: https://support.google.com/googletv/
+    help_article: android-tv
+    detect:
+      found: {method: screen_kind, kind: tv}
+
+  - id: adb_debugging
+    name: Developer mode (wireless debugging)
+    kind: device_app
+    core: false
+    what_it_is: An Android setting that lets Homeframe install and update its app on a TV or tablet over your network.
+    why_you_might_want_it: Homeframe installs and updates its app for you, turns the TV off, and powers the TV remote on tablets.
+    setup_link: https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi
+    help_article: android-debugging
+    detect:
+      working: {method: server_check, check: adb_connected}
+
+  - id: hdmi_cec
+    name: HDMI-CEC on the TV
+    kind: hardware
+    core: false
+    what_it_is: A TV setting (called Anynet+, Bravia Sync, SimpLink and other names) that lets the box turn the TV on and off.
+    why_you_might_want_it: Turning the TV box off from Homeframe turns the TV off too, and Homeframe can tell whether the TV is on.
+    setup_link: https://support.google.com/chromecast/answer/7199917
+    help_article: hdmi-cec
+    detect:
+      configured: {method: manual, ask: "Is HDMI-CEC turned on in the TV's settings?"}
+      working: {method: screen_reports, capability: tv_screen_state}
+
+  - id: fully_kiosk
+    name: Fully Kiosk Browser (older tablets)
+    kind: device_app
+    core: false
+    what_it_is: A paid Android kiosk browser. Homeframe supported it before it had its own tablet app.
+    why_you_might_want_it: Only if a tablet cannot run the Homeframe app. Needs the Plus licence with Remote Administration on.
+    setup_link: https://www.fully-kiosk.com/en/#rest
+    help_article: fully-kiosk
+    detect:
+      found: {method: screen_reports, capability: fully}
+      working: {method: server_check, check: fully_device_info}
+
+  - id: smart_plug
+    name: A smart plug for the tablet's charger
+    kind: hardware
+    core: false
+    what_it_is: A smart plug in Home Assistant that the tablet's charger is plugged into.
+    why_you_might_want_it: Keeps a tablet that is always plugged in between about 40 and 80 percent, so its battery lasts.
+    setup_link: https://www.home-assistant.io/integrations/switch/
+    help_article: smart-plug
+    detect:
+      found: {method: ha_entity_domain, domain: switch}
+      configured: {method: setting_set, keys: [panel.battery_care.switch]}
+
+  - id: builtin_charge_limit
+    name: The tablet's own charge limit
+    kind: device_app
+    core: false
+    what_it_is: The charge limit built into some tablets, such as Samsung's "Protect battery", which Homeframe switches on for you.
+    why_you_might_want_it: Keeps a tablet that is always plugged in from sitting at 100 percent, with nothing extra to buy.
+    setup_link: help:smart-plug
+    help_article: smart-plug
+    detect:
+      found: {method: screen_kind, kind: tablet}
+      configured: {method: setting_set, keys: [panel.battery_care.builtin]}
+      working: {method: server_check, check: charge_limit_on}
+    notes: >-
+      Working = a tablet set to the built-in limit that the server found "on" over
+      ADB (panels/charge_limit.py); a brand it cannot set reads not working.
+
+  - id: eink_device
+    name: An e-ink display (TRMNL or ESPHome)
+    kind: hardware
+    core: false
+    what_it_is: A battery e-ink display running TRMNL firmware, or an ESPHome board such as the Seeed reTerminal E1001 or a Waveshare 7.5-inch panel.
+    why_you_might_want_it: A calm picture of the day that runs for weeks on a battery.
+    setup_link: https://docs.usetrmnl.com/go/diy/byos
+    help_article: eink-displays
+    detect:
+      found: {method: screen_kind, kind: eink}
+
+features:
+
+  # ==========================================================================
+  # Core: always on. Needs only Home Assistant.
+  # ==========================================================================
+
+  - id: boards
+    name: Boards on screens
+    tier: core
+    maturity: stable
+    summary: Each screen shows a board of its room's lights, blinds, speakers, scenes and sensors, which you can tap to control.
+    devices: [wall, tablet, phone, tv]
+    enable:
+      admin: "Boards; a screen's board comes from its room"
+    help_article: getting-started
+    depends_on:
+      - id: home_assistant
+        required: true
+        user_explanation: Boards show and control what Home Assistant knows.
+        when_missing: The setup wizard asks for Home Assistant first. If it disconnects later, screens keep the last board and show "Home Assistant not connected".
+      - id: ha_areas
+        required: true
+        user_explanation: Rooms come from your Home Assistant areas.
+        when_missing: With no areas, every device is in "No room" and starter boards are empty.
+
+  - id: rooms
+    name: Rooms
+    tier: core
+    maturity: stable
+    summary: Rooms come from Home Assistant's areas. A screen in a room shows that room's board and gets that room's alerts.
+    devices: [admin]
+    enable:
+      admin: "Household → Rooms"
+    help_article: rooms-and-areas
+    depends_on:
+      - id: ha_areas
+        required: true
+        user_explanation: Add areas in Home Assistant and assign your devices to them.
+        when_missing: Rooms list is empty; screens can still show a board you pick.
+
+  - id: phone_view
+    name: Homeframe on phones
+    tier: core
+    maturity: stable
+    summary: Each person signs in on their phone and gets their own home and away boards.
+    devices: [phone]
+    enable:
+      admin: "People → invite a person"
+    help_article: getting-started
+    depends_on:
+      - id: ha_people
+        required: false
+        adds: Switches between the home and away board as the person comes and goes.
+        user_explanation: Link the person to their Home Assistant person to switch boards when they leave.
+        when_missing: The phone always shows the home board.
+      - id: reverse_proxy
+        required: false
+        adds: Use it away from home.
+        user_explanation: To open Homeframe away from home, put it behind a reverse proxy or tunnel.
+        when_missing: Works on your home Wi-Fi only.
+        help_article: remote-access
+      - id: tls_domain
+        required: false
+        adds: HTTPS, which phones need for the intercom microphone and offline start-up.
+        user_explanation: Phones need HTTPS for the microphone.
+        when_missing: Over plain http the phone can listen to intercom calls but not talk.
+
+  - id: alerts
+    name: Alerts
+    tier: core
+    maturity: stable
+    summary: Screens show what needs attention, such as a door left unlocked, the garage open, a leak, smoke or a screen that went offline.
+    devices: [wall, tablet, tv, phone]
+    enable:
+      admin: "Alerts (built-in rules are on from the start)"
+    help_article: getting-started
+    depends_on:
+      - id: home_assistant
+        required: true
+        user_explanation: Alerts watch your Home Assistant locks, doors and sensors.
+        when_missing: No alerts are raised.
+      - id: ha_companion_app
+        required: false
+        adds: The same alert on your phone, cleared when someone deals with it on a screen.
+        user_explanation: Install the Home Assistant app on your phone to get alerts away from the screens.
+        when_missing: Alerts appear on screens only. A phone target that does not exist fails without telling you; the build should check it.
+      - id: homeframe_integration
+        required: false
+        adds: Your own automations can raise and clear alerts, with a camera and buttons.
+        user_explanation: Install the Homeframe integration to raise alerts from automations.
+        when_missing: Only Homeframe's own alert rules run.
+      - id: covers
+        required: false
+        adds: The "garage left open" alert, with a Close button.
+        user_explanation: Needs a garage door in Home Assistant.
+        when_missing: That built-in rule never fires.
+
+  - id: photos
+    name: Photos and resting screens
+    tier: core
+    maturity: stable
+    summary: When nobody is using a screen it shows photos, a clock or a calm picture, and TVs get a photo screensaver.
+    devices: [wall, tablet, tv]
+    enable:
+      admin: "Look → Resting screen; Pictures"
+    help_article: immich
+    depends_on:
+      - id: immich
+        required: false
+        adds: Your own albums and "on this day" memories.
+        user_explanation: Connect Immich to show your own photos.
+        when_missing: Screens show the bundled sample photos and anything uploaded in Pictures. If Immich is set up but down, TV config and the wall photo list fail today (see gaps).
+
+  - id: send_photo
+    name: Send a photo to a screen
+    tier: core
+    maturity: stable
+    summary: Send a photo from your phone to one screen or every screen.
+    devices: [phone, wall, tablet, tv]
+    enable:
+      admin: "People (each person can send from their phone)"
+    help_article: getting-started
+    depends_on: []
+
+  - id: notes
+    name: Family notes and messages
+    tier: core
+    maturity: stable
+    summary: A short note ("Pick up milk") shown quietly on screens and TVs until it expires.
+    devices: [wall, tablet, tv, eink, phone]
+    enable:
+      admin: "Household → Notes"
+    help_article: homeframe-integration
+    depends_on:
+      - id: homeframe_integration
+        required: false
+        adds: Automations and voice commands can leave notes.
+        user_explanation: Install the Homeframe integration to add notes from automations.
+        when_missing: Notes are added in the admin only.
+
+  - id: night_mode
+    name: Screens at night
+    tier: core
+    maturity: stable
+    summary: Screens dim at night and bedroom screens go fully dark, waking on a touch.
+    devices: [wall, tablet, tv]
+    enable:
+      admin: "Household → Bedtime; each screen's Night"
+    help_article: sleep-sensors
+    depends_on:
+      - id: bed_sensor
+        required: false
+        adds: Goes dark when the house is actually asleep, not at a fixed time.
+        user_explanation: Choose a sleep or bed sensor to follow the household instead of the clock.
+        when_missing: Night follows the clock.
+      - id: raspberry_pi
+        required: false
+        adds: Real backlight off instead of a black picture.
+        user_explanation: A Raspberry Pi screen can switch its backlight off.
+        when_missing: A plain browser screen shows black but stays lit.
+
+  - id: security_pin
+    name: PIN for locks, garage and alarm
+    tier: core
+    maturity: stable
+    summary: Unlocking, opening the garage or disarming from a screen asks for a PIN.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "your account → PIN; the board's action → Ask for PIN"
+    help_article: getting-started
+    depends_on: []
+
+  - id: backup
+    name: Backup and restore
+    tier: core
+    maturity: stable
+    summary: Export the whole setup to a file and restore it on a new server.
+    devices: [admin]
+    enable:
+      admin: "Settings → Backup"
+    help_article: getting-started
+    depends_on: []
+
+  # ==========================================================================
+  # Screens (device classes)
+  # ==========================================================================
+
+  - id: wall_screens
+    name: Raspberry Pi wall screens
+    tier: recommended
+    maturity: stable
+    summary: A Raspberry Pi behind a monitor or touchscreen becomes a wall screen that turns off, wakes on touch and is managed from the admin.
+    devices: [wall]
+    enable:
+      admin: "Screens → Add a screen → Raspberry Pi"
+    help_article: raspberry-pi
+    depends_on:
+      - id: raspberry_pi
+        required: true
+        user_explanation: Needs a Raspberry Pi 5, 4 or 3 with Raspberry Pi OS Lite (64-bit).
+        when_missing: Any computer with a browser can still be a plain screen, without screen-off or remote restart.
+      - id: mqtt_broker
+        required: false
+        adds: Each screen appears in Home Assistant with a screen switch, brightness and a touch sensor.
+        user_explanation: Connect an MQTT broker to control screens from Home Assistant.
+        when_missing: Screens work; Home Assistant cannot see or switch them (the Homeframe integration adds a basic online sensor).
+      - id: host_networking
+        required: false
+        adds: Screens find the server again if its address changes.
+        user_explanation: Run Homeframe with host networking so screens can find it.
+        when_missing: Screens use the address they were set up with.
+
+  - id: tablet_app
+    name: Homeframe tablet app
+    tier: recommended
+    maturity: beta
+    maturity_note: >-
+      The app itself runs every day on real tablets. Four newer parts are built
+      and unit-tested but have not yet run on a real tablet: waking when it sees
+      a face, the one-pixel shift that guards against burn-in, brightness that
+      follows the room, and the motion sensor read from the front camera. If one of them misbehaves (the screen
+      not waking, or waking when nobody is there), turn that part off on the
+      tablet's page under Screens, and tell us on GitHub which tablet it was.
+    summary: An Android tablet becomes a screen that turns off, wakes when you walk up or look at it, and looks after its battery.
+    devices: [tablet]
+    enable:
+      admin: "Screens → Add a screen → Android tablet"
+    help_article: android-tablet
+    depends_on:
+      - id: android_tablet
+        required: true
+        user_explanation: Needs an Android tablet with Android 11 or later.
+        when_missing: Older tablets and iPads can open Homeframe in a browser, without screen-off or wake.
+      - id: adb_debugging
+        required: true
+        user_explanation: Turn on Wireless debugging on the tablet so Homeframe can install its app.
+        when_missing: The installer cannot reach the tablet and says so.
+      - id: mqtt_broker
+        required: false
+        adds: The tablet's screen, battery and motion as Home Assistant entities.
+        user_explanation: Connect an MQTT broker to see the tablet in Home Assistant.
+        when_missing: The tablet works; Home Assistant does not see it.
+
+  - id: battery_care
+    name: Tablet battery care
+    tier: optional
+    maturity: stable
+    summary: Keeps an always-plugged-in tablet between about 40 and 80 percent and warns about heat or a failing battery.
+    devices: [tablet]
+    builds_on: [tablet_app]
+    enable:
+      admin: "Screens → the tablet → Battery care"
+    help_article: smart-plug
+    depends_on:
+      - any_of: [builtin_charge_limit, smart_plug]
+        required: true
+        user_explanation: Use the tablet's own charge limit (Samsung), or plug its charger into a smart plug.
+        when_missing: The tablet charges to 100 percent; Battery care says which of the two to set up.
+    house_specific: The built-in limit is Samsung-only; other tablets read "Not supported" (status feature.battery_care) with the smart-plug alternative.
+
+  - id: fully_kiosk_tablets
+    name: Fully Kiosk tablets (older)
+    tier: optional
+    maturity: stable
+    legacy: true
+    summary: Run a tablet with Fully Kiosk Browser instead of the Homeframe app.
+    devices: [tablet]
+    enable:
+      admin: "Screens → Add a screen → Fully Kiosk tablet"
+    help_article: fully-kiosk
+    depends_on:
+      - id: fully_kiosk
+        required: true
+        user_explanation: Needs Fully Kiosk Browser with the Plus licence and Remote Administration on, with a password.
+        when_missing: Test connection says Fully did not answer.
+
+  - id: tv_app
+    name: Homeframe on TVs
+    tier: recommended
+    maturity: stable
+    summary: A TV home screen with your apps, the weather, alerts, cameras, photos and the room's buttons, plus a sleep timer and "continue in another room".
+    devices: [tv]
+    enable:
+      admin: "Screens → Add a screen → TV"
+    help_article: android-tv
+    depends_on:
+      - id: android_tv
+        required: true
+        user_explanation: Needs an Android TV or Google TV box with Android 11 or later.
+        when_missing: The TV cannot run Homeframe. Fire TV is not supported.
+      - id: adb_debugging
+        required: true
+        user_explanation: Turn on developer mode and wireless debugging on the TV box so Homeframe can install its app.
+        when_missing: The installer says the TV did not answer.
+      - id: hdmi_cec
+        required: false
+        adds: Turning the box off turns the TV off too, and Homeframe knows whether the TV is on.
+        user_explanation: Turn on HDMI-CEC in the TV's settings.
+        when_missing: Only the box sleeps; the TV stays on.
+      - id: homeframe_integration
+        required: false
+        adds: An activity sensor per TV ("playing", "paused"), so automations can dim the lights when a film starts.
+        user_explanation: Install the Homeframe integration to use TV activity in automations.
+        when_missing: Automations can still listen for the homeframe_tv_activity event.
+
+  - id: tv_buttons
+    name: TV one-press buttons
+    tier: optional
+    maturity: stable
+    summary: Buttons on the TV home screen for the room's lights, a 10-minute timer, lock up, close the garage, Goodnight and your own scenes.
+    devices: [tv]
+    builds_on: [tv_app]
+    enable:
+      admin: "Screens → the TV → Buttons"
+    help_article: home-assistant-helpers
+    depends_on:
+      - id: ha_helpers
+        required: false
+        adds: The timer, "pets fed" and Goodnight countdown buttons.
+        user_explanation: Some buttons need a timer or helper in Home Assistant. Pick one for each.
+        when_missing: The button is hidden, or says "This TV has no timer set".
+      - id: ha_hook_scripts
+        required: false
+        adds: Your own script runs every button instead of the built-ins.
+        user_explanation: Name your own script to take over the buttons.
+        when_missing: The built-in buttons run.
+
+  - id: tv_remote
+    name: TV remote on tablets and phones
+    tier: optional
+    maturity: stable
+    summary: Control the room's TV from a tablet or phone, and open its apps.
+    devices: [tablet, phone]
+    builds_on: [tv_app]
+    enable:
+      admin: "on by default for rooms with a Homeframe TV"
+    help_article: android-debugging
+    depends_on:
+      - id: adb_debugging
+        required: true
+        user_explanation: Uses the same wireless debugging connection Homeframe set up on the TV.
+        when_missing: The remote says the TV's address is not known yet.
+
+  - id: eink_displays
+    name: E-ink displays
+    tier: optional
+    maturity: beta
+    maturity_note: >-
+      Homeframe draws the pictures and speaks both ways of connecting a display,
+      TRMNL's bring-your-own-server and ESPHome. Both are tested against their
+      protocols, but they have not yet run on a real display. Expect the first
+      setup to take some patience. If the display shows an error or a blank
+      picture, tell us on GitHub which display and firmware it is.
+    summary: A battery e-ink display shows the day (weather, calendar, who is home, open doors, the note) and refreshes a few times an hour.
+    devices: [eink]
+    enable:
+      admin: "Screens → Add a screen → E-ink"
+    help_article: eink-displays
+    depends_on:
+      - id: eink_device
+        required: true
+        user_explanation: Needs a TRMNL-firmware display or a supported ESPHome board.
+        when_missing: Nothing to set up.
+      - id: esphome
+        required: false
+        adds: Flash an ESPHome board with the configuration Homeframe writes for it.
+        user_explanation: ESPHome boards are flashed from Home Assistant's ESPHome add-on.
+        when_missing: TRMNL displays need no ESPHome.
+
+  - id: screens_in_home_assistant
+    name: Screens in Home Assistant
+    tier: recommended
+    maturity: stable
+    summary: Each screen appears in Home Assistant, so automations can turn it off, change brightness or wake it.
+    devices: [wall, tablet, tv]
+    enable:
+      admin: "Settings → Connections → MQTT broker, or the Homeframe integration"
+    help_article: mqtt
+    depends_on:
+      - any_of: [mqtt_broker, homeframe_integration]
+        required: true
+        user_explanation: Connect an MQTT broker for full control, or install the Homeframe integration for online and activity sensors.
+        when_missing: Home Assistant does not see the screens.
+
+  # ==========================================================================
+  # The day
+  # ==========================================================================
+
+  - id: weather
+    name: Weather
+    tier: recommended
+    maturity: stable
+    summary: The weather now and the forecast on screens, TVs and e-ink.
+    devices: [wall, tablet, tv, phone, eink]
+    enable:
+      admin: "Look → Weather (picks your weather entity)"
+    help_article: weather
+    depends_on:
+      - id: ha_weather
+        required: true
+        user_explanation: Needs a weather service in Home Assistant. New installs have Met.no.
+        when_missing: The weather tile and lines are left out. A forecast that fails keeps the last good one.
+
+  - id: calendar
+    name: Calendar
+    tier: recommended
+    maturity: stable
+    summary: Today's and the week's events from your calendars, on screens and phones.
+    devices: [wall, tablet, phone, eink, tv]
+    enable:
+      admin: "Boards → Calendar tile; People → each person's calendars"
+    help_article: calendars
+    depends_on:
+      - id: ha_calendar
+        required: true
+        user_explanation: Add your calendars to Home Assistant (Google, CalDAV or Local Calendar).
+        when_missing: The calendar tile says "No calendars selected".
+    house_specific: The window prefers calendars whose id starts with calendar.family.
+
+  - id: calendar_editing
+    name: Add and edit events on a screen
+    tier: optional
+    maturity: stable
+    summary: Add, move or delete calendar events from a wall screen or phone.
+    devices: [wall, tablet, phone]
+    builds_on: [calendar]
+    enable:
+      admin: "Boards → the board → Allow calendar edits"
+    help_article: calendars
+    depends_on:
+      - id: ha_calendar
+        required: true
+        user_explanation: Only calendars that allow changes in Home Assistant (Google, CalDAV, Local) can be edited.
+        when_missing: Read-only calendars show events without the edit buttons.
+
+  - id: todo_lists
+    name: Shopping and to-do lists
+    tier: recommended
+    maturity: stable
+    summary: The shopping list on the kitchen screen, with check-off and add.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Boards → To-do tile"
+    help_article: todo-lists
+    depends_on:
+      - id: ha_todo
+        required: true
+        user_explanation: Needs a to-do list in Home Assistant. The built-in Shopping list works.
+        when_missing: The menu leaves Shopping list out.
+
+  - id: morning_brief
+    name: Morning brief
+    tier: recommended
+    maturity: stable
+    summary: Each person's morning on the screen in the room they are in, with the weather, their first events, when to leave and how they slept.
+    devices: [wall, tablet, tv, phone]
+    builds_on: [weather, calendar]
+    enable:
+      admin: "Household → Morning brief; People → each person's brief"
+    help_article: getting-started
+    depends_on:
+      - id: home_assistant
+        required: true
+        user_explanation: The brief is built from what Home Assistant knows.
+        when_missing: No brief.
+      - id: ha_calendar
+        required: false
+        adds: The person's first events.
+        user_explanation: Pick each person's calendars.
+        when_missing: The events line is left out.
+      - id: ha_weather
+        required: false
+        adds: Weather now, high, low and rain.
+        user_explanation: Needs a weather service in Home Assistant.
+        when_missing: The weather line is left out.
+      - id: travel_time
+        required: false
+        adds: "\"Leave by\" for the first event with a place."
+        user_explanation: Add a travel-time sensor and pick it for the person.
+        when_missing: No leave-by line.
+      - id: sleep_duration_sensor
+        required: false
+        adds: How the person slept.
+        user_explanation: Pick a sleep-duration sensor for the person.
+        when_missing: No sleep line.
+      - id: bermuda
+        required: false
+        adds: The brief of whoever is in the room, instead of the whole house's.
+        user_explanation: With room presence, each room greets the people in it.
+        when_missing: Screens show the house's brief.
+        help_article: room-presence
+      - id: frigate_face_recognition
+        required: false
+        adds: A tablet that recognises your face shows only your brief.
+        user_explanation: With face recognition, the tablet narrows the brief to you.
+        when_missing: The brief covers everyone in the room.
+    house_specific: Today a separate spoken brief and a "good morning" voice command live in the house's own Home Assistant YAML; the admin plan (§16.1) moves them into Homeframe.
+
+  - id: trips
+    name: Trip countdown
+    tier: optional
+    maturity: stable
+    summary: "\"Lisbon in 4 days\" on screens and in the brief, from a travel calendar."
+    devices: [wall, tablet, tv, phone, eink]
+    enable:
+      admin: "Look → Trips (pick travel calendars)"
+    help_article: calendars
+    depends_on:
+      - id: ha_calendar
+        required: true
+        user_explanation: Pick the calendar your trips are on.
+        when_missing: No trip line.
+
+  - id: commute
+    name: Commute and leave-by
+    tier: optional
+    maturity: stable
+    summary: How long the drive takes now, on a tile and in the brief.
+    devices: [wall, tablet, tv, phone]
+    enable:
+      admin: "Boards → Commute tile"
+    help_article: travel-time
+    depends_on:
+      - id: travel_time
+        required: true
+        user_explanation: Add Waze or Google travel time in Home Assistant.
+        when_missing: The tile says "Add a travel-time sensor in Home Assistant".
+
+  - id: car
+    name: Car on the screens
+    tier: optional
+    maturity: stable
+    summary: The car's battery, range, charging and lock on screens and the TV.
+    devices: [wall, tablet, tv, phone]
+    enable:
+      admin: "Boards → Car tile; Screens → the TV → Car"
+    help_article: car
+    depends_on:
+      - id: car_integration
+        required: true
+        user_explanation: Add your car's integration to Home Assistant. Homeframe finds the car; with more than one, pick which in the TV's settings.
+        when_missing: No car tile.
+
+  # ==========================================================================
+  # The home
+  # ==========================================================================
+
+  - id: blinds
+    name: Blinds and garage
+    tier: optional
+    maturity: stable
+    summary: Open and close blinds, shades and the garage door from a screen, with safe limits for each.
+    devices: [wall, tablet, phone, tv]
+    enable:
+      admin: "on when the room has blinds; limits under Household → Blinds"
+    help_article: blinds-and-covers
+    depends_on:
+      - id: covers
+        required: true
+        user_explanation: Needs blinds or a garage door in Home Assistant, in a room.
+        when_missing: No blinds tile.
+    house_specific: A cover with "garage" in its id is only a suggestion for the TV's garage role now; the TV still never opens one, as a safety net.
+
+  - id: thermostat
+    name: Heating and cooling
+    tier: optional
+    maturity: stable
+    summary: See and set the temperature from a screen.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Boards → Climate tile"
+    help_article: thermostat
+    depends_on:
+      - id: climate
+        required: true
+        user_explanation: Needs a thermostat in Home Assistant.
+        when_missing: No climate tile.
+
+  - id: vacuum
+    name: Robot vacuum
+    tier: optional
+    maturity: stable
+    summary: Start, pause and send the vacuum home from a screen.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Boards → add the vacuum"
+    help_article: vacuum
+    depends_on:
+      - id: vacuum_integration
+        required: true
+        user_explanation: Needs a robot vacuum in Home Assistant.
+        when_missing: No vacuum tile.
+
+  - id: energy
+    name: Energy use
+    tier: optional
+    maturity: stable
+    summary: Today's electricity use and cost on a screen.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Boards → Energy tile"
+    help_article: energy
+    depends_on:
+      - id: ha_energy
+        required: true
+        user_explanation: Set up Home Assistant's energy dashboard first.
+        when_missing: The tile says "Energy data unavailable".
+
+  - id: rules
+    name: Rules
+    tier: recommended
+    maturity: stable
+    summary: Make screens react, for example wake the screen when someone walks in or switch the board when someone is home.
+    devices: [wall, tablet, tv, phone]
+    enable:
+      admin: "Rules"
+    help_article: getting-started
+    depends_on:
+      - id: home_assistant
+        required: true
+        user_explanation: Rules start from Home Assistant states.
+        when_missing: Rules do not run.
+      - id: mmwave
+        required: false
+        adds: '"When someone is in the room" rules that work while people sit still.'
+        user_explanation: Add presence sensors to rooms for reliable "in the room" rules.
+        when_missing: Rules use motion sensors and home/away only.
+
+  - id: guest_board
+    name: Guest board
+    tier: optional
+    maturity: stable
+    summary: Anyone on your home Wi-Fi can open a simple board without an account.
+    devices: [phone, tablet]
+    enable:
+      admin: "Household → Guests"
+    help_article: home-network
+    depends_on:
+      - id: trusted_network
+        required: true
+        user_explanation: Set your home network first, so Homeframe can tell a guest at home from someone on the internet.
+        when_missing: Nobody gets in without an account.
+
+  # ==========================================================================
+  # People and presence
+  # ==========================================================================
+
+  - id: room_presence
+    name: Where is everyone
+    tier: optional
+    maturity: stable
+    summary: Homeframe works out which room each person is in, so screens greet the right person and alerts reach you where you are.
+    devices: [wall, tablet, tv, phone, admin]
+    enable:
+      admin: "Household → Where is everyone; People → each person's watch or phone"
+    help_article: room-presence
+    depends_on:
+      - any_of: [bermuda, bed_sensor]
+        required: true
+        user_explanation: Needs each person's phone or watch room from Bermuda (or any sensor that reports a room), or at least a bed sensor.
+        when_missing: A person with nothing set is left out without a word; the build should say why.
+      - id: ble_proxies
+        required: false
+        adds: Bermuda can tell rooms apart.
+        user_explanation: Put a Bluetooth proxy in each room.
+        when_missing: Bermuda places everyone near the one receiver it has.
+      - id: mmwave
+        required: false
+        adds: Confirms a person really is in the room, so the room does not bounce.
+        user_explanation: Add a presence sensor to each room.
+        when_missing: Placement rests on Bluetooth alone and changes more often.
+      - id: frigate_face_recognition
+        required: false
+        adds: A recognised face puts a person in that camera's room.
+        user_explanation: Face recognition in Frigate adds another way to place people.
+        when_missing: No face lane.
+      - id: mqtt_broker
+        required: false
+        adds: Each person's room as a Home Assistant sensor, for your automations.
+        user_explanation: Connect an MQTT broker to publish rooms to Home Assistant.
+        when_missing: Rooms are used inside Homeframe only. The admin says "MQTT is not connected".
+
+  - id: sleep_detection
+    name: Sleep and occupancy
+    tier: optional
+    maturity: stable
+    summary: Knows when a room is occupied and when the people in it are asleep, so screens go dark, calls wait and the brief knows how you slept.
+    devices: [wall, tablet, tv, admin]
+    enable:
+      admin: "Household → Rooms → the room → Sleep"
+    help_article: sleep-sensors
+    depends_on:
+      - any_of: [bed_sensor, mmwave]
+        required: true
+        user_explanation: Needs a bed sensor or a presence sensor in the bedroom.
+        when_missing: The room has no sleep state.
+      - id: frigate
+        required: false
+        adds: Notices someone leaving the room on a camera.
+        user_explanation: A camera at the bedroom door helps tell getting up from turning over.
+        when_missing: Uses the room's sensors only.
+      - id: mqtt_broker
+        required: false
+        adds: Occupancy and sleep as Home Assistant sensors, for your automations.
+        user_explanation: Occupancy and sleep reach Home Assistant over MQTT.
+        when_missing: Homeframe uses the state itself (screens, intercom, where is everyone), but no Home Assistant sensors appear, and nothing says why.
+
+  - id: tablet_presence
+    name: People and pets seen by a tablet
+    tier: optional
+    maturity: beta
+    maturity_note: >-
+      Counting people and dogs on the tablet is built and unit-tested, but has
+      not yet run on a real tablet. Expect the counts to be rough at first,
+      especially in a dim room. Tell us on GitHub how close they are, with the
+      tablet's model.
+    summary: A Homeframe tablet counts people and dogs in front of it, on the tablet itself, and tells Home Assistant.
+    devices: [tablet]
+    builds_on: [tablet_app]
+    enable:
+      admin: "Screens → the tablet → Presence"
+    help_article: android-tablet
+    depends_on:
+      - id: mqtt_broker
+        required: true
+        user_explanation: The counts reach Home Assistant over MQTT.
+        when_missing: Counts are used by Homeframe only.
+
+  # ==========================================================================
+  # Cameras and security
+  # ==========================================================================
+
+  - id: cameras
+    name: Cameras on screens
+    tier: optional
+    maturity: stable
+    summary: Live cameras on screens, tablets, phones and TVs.
+    devices: [wall, tablet, phone, tv]
+    enable:
+      admin: "Settings → Connections → Frigate"
+    help_article: frigate
+    depends_on:
+      - id: frigate
+        required: true
+        user_explanation: Needs Frigate, connected under Settings → Connections.
+        when_missing: The camera tile says "Camera not found" today; it should say Frigate is not connected (see gaps).
+      - id: go2rtc
+        required: false
+        adds: Smooth live video instead of still pictures.
+        user_explanation: Live video comes from Frigate's go2rtc.
+        when_missing: Screens show snapshots or a slow picture.
+
+  - id: camera_popups
+    name: Camera popups
+    tier: optional
+    maturity: stable
+    summary: When a person or a package is at a camera, it pops up on the screens and TVs in rooms where someone is.
+    devices: [wall, tablet, tv, phone]
+    builds_on: [cameras]
+    enable:
+      admin: "Rules → \"Person at a camera\""
+    help_article: frigate
+    depends_on:
+      - id: frigate
+        required: true
+        user_explanation: Needs Frigate.
+        when_missing: The rule cannot be created.
+      - id: frigate_events_mqtt
+        required: true
+        user_explanation: Frigate and Homeframe must use the same MQTT broker; that is how Homeframe hears someone is there.
+        when_missing: The rule saves and its Test works, but it never fires. Nothing says MQTT is missing (see gaps).
+        help_article: mqtt
+      - id: mqtt_broker
+        required: true
+        user_explanation: Connect the MQTT broker Frigate uses.
+        when_missing: The rule never fires.
+      - id: mmwave
+        required: false
+        adds: Shows the popup only in rooms where someone is.
+        user_explanation: Rooms with presence sensors get the popup only when occupied.
+        when_missing: Uses screens that are on and people who are home.
+      - id: llm_vision
+        required: false
+        adds: An AI check that someone is really there before interrupting anyone.
+        user_explanation: Add LLM Vision in Home Assistant and pick its provider in the rule.
+        when_missing: Falls back to Frigate's stricter score; the reason shows in the rule's history.
+      - id: frigate_face_recognition
+        required: false
+        adds: Skips people who live here.
+        user_explanation: Turn on face recognition in Frigate and add the household's faces.
+        when_missing: Every person triggers the popup.
+      - id: frigate_plus
+        required: false
+        adds: Packages and fewer false alarms.
+        user_explanation: A Frigate+ model recognises packages.
+        when_missing: Package rules need a model that reports packages.
+      - id: ha_companion_app
+        required: false
+        adds: A phone notification with the picture.
+        user_explanation: Pick a phone in the rule.
+        when_missing: Screens only. A wrong phone target fails quietly.
+      - id: ha_hook_scripts
+        required: false
+        adds: A spoken announcement from your own script.
+        user_explanation: Pick your announcement script in the rule.
+        when_missing: No announcement.
+
+  - id: doorbell_from_automations
+    name: Show a camera from an automation
+    tier: optional
+    maturity: stable
+    summary: Your doorbell or any automation can put a camera on chosen screens and TVs.
+    devices: [wall, tablet, tv]
+    builds_on: [cameras]
+    enable:
+      admin: "Install the Homeframe integration in Home Assistant"
+    help_article: homeframe-integration
+    depends_on:
+      - id: homeframe_integration
+        required: true
+        user_explanation: Install the Homeframe integration to use homeframe.show_camera.
+        when_missing: The action is not available in Home Assistant.
+      - id: frigate
+        required: true
+        user_explanation: The camera comes from Frigate.
+        when_missing: The popup cannot show a picture.
+
+  - id: greeting_by_name
+    name: Greeting by name
+    tier: optional
+    maturity: stable
+    summary: A screen with a camera facing it says "Hello" to the person looking, with their next event, and shows their view for ten minutes.
+    devices: [tablet, wall]
+    enable:
+      admin: "Screens → the screen → Who's looking; People → face name"
+    help_article: face-recognition
+    depends_on:
+      - id: frigate_face_recognition
+        required: true
+        user_explanation: Needs Frigate face recognition, with the household's faces added in Frigate.
+        when_missing: Nothing happens and nothing says why (see gaps).
+      - id: frigate_events_mqtt
+        required: true
+        user_explanation: Frigate tells Homeframe about faces over MQTT.
+        when_missing: Nothing happens.
+      - id: go2rtc
+        required: false
+        adds: A Homeframe tablet's own front camera can be the face camera.
+        user_explanation: Send the tablet's camera to go2rtc, or use a room camera that faces the screen.
+        when_missing: Needs another camera facing the screen.
+
+  - id: tablet_camera
+    name: Tablet as a security camera
+    tier: optional
+    # Stable since 2026-11-30: "only when nobody is home" ran on a real tablet
+    # (Samsung Tab A11) through seven away windows over four days, with no
+    # stream while anyone was home (docs/FEATURES.md, Evidence).
+    maturity: stable
+    summary: A Homeframe tablet's front camera streams to Frigate, always or only when nobody is home.
+    devices: [tablet]
+    builds_on: [tablet_app]
+    enable:
+      admin: "Screens → the tablet → Camera"
+    help_article: go2rtc
+    depends_on:
+      - id: go2rtc
+        required: true
+        user_explanation: The tablet sends its camera to a go2rtc stream address you give it.
+        when_missing: The camera stays off and the tablet shows the reason.
+      - id: frigate
+        required: true
+        user_explanation: Add the stream to Frigate as a camera.
+        when_missing: The stream exists but nothing records it.
+      - id: ha_people
+        required: false
+        adds: '"Only when nobody is home" mode.'
+        user_explanation: Needs people in Home Assistant with home/away.
+        when_missing: Unknown presence keeps the camera off.
+
+  - id: intercom
+    name: Intercom
+    tier: optional
+    maturity: stable
+    summary: Call another room from a tablet or phone; on a voice speaker the message plays and you can reply.
+    devices: [tablet, phone, speaker]
+    enable:
+      admin: "Screens → the tablet → Intercom"
+    help_article: getting-started
+    depends_on:
+      - id: android_tablet
+        required: false
+        adds: Live two-way calls between tablets.
+        user_explanation: Live calls need the Homeframe tablet app (0.9 or later) or a phone over HTTPS.
+        when_missing: Only phones can call. Pi wall screens and TVs cannot take part.
+      - id: tls_domain
+        required: false
+        adds: Talking from a phone.
+        user_explanation: Phones need HTTPS to use the microphone.
+        when_missing: A phone can listen but not talk.
+      - id: assist_satellite
+        required: false
+        adds: Messages on voice speakers, walkie-talkie style.
+        user_explanation: Voice speakers in a room take part when they are in a Home Assistant area.
+        when_missing: Speakers are not listed.
+      - id: speaker_address
+        required: false
+        adds: Speakers can fetch the recorded message.
+        user_explanation: Add the server's local IP address under Settings → Network.
+        when_missing: Calling a speaker fails with "No address a speaker can fetch from".
+      - id: bed_sensor
+        required: false
+        adds: Calls wait while a room is asleep, unless urgent.
+        user_explanation: With sleep detection, a sleeping room is not rung.
+        when_missing: Every call rings.
+    house_specific: Starting a call by voice depends on a Home Assistant package that lives in one house's configuration, not in this repository.
+
+  # ==========================================================================
+  # Alarms and announcements
+  # ==========================================================================
+
+  - id: alarms
+    name: Wake-up alarms and sleep sounds
+    tier: recommended
+    maturity: stable
+    summary: Alarm clocks that ring on the bedroom screen, fade the lights up and open the blinds, plus sleep sounds at night.
+    devices: [tablet, wall, phone, speaker]
+    enable:
+      admin: "Household → Alarms"
+    help_article: speakers
+    depends_on:
+      - id: media_players
+        required: false
+        adds: The alarm rings on a speaker too.
+        user_explanation: Pick the speakers that ring it.
+        when_missing: Rings on screens only.
+      - id: speaker_address
+        required: false
+        adds: Speakers can fetch the alarm sound.
+        user_explanation: Add the server's local IP address under Settings → Network, or speakers stay silent.
+        when_missing: Speakers are skipped without a word today (see gaps).
+      - id: covers
+        required: false
+        adds: Opens the blinds as you wake.
+        user_explanation: Pick the bedroom's blinds.
+        when_missing: Blinds stay put.
+      - id: ha_people
+        required: false
+        adds: Skips the alarm when its person is away.
+        user_explanation: Link the alarm to a person.
+        when_missing: The alarm rings whether or not anyone is home.
+      - id: mqtt_broker
+        required: false
+        adds: Next alarm and sleep-sound controls as Home Assistant entities.
+        user_explanation: Connect an MQTT broker to see alarms in Home Assistant.
+        when_missing: Alarms work inside Homeframe only.
+    house_specific: The voice-alarm bridge mirrors one household's helper names.
+
+  - id: announcements
+    name: Announcements from automations
+    tier: optional
+    maturity: stable
+    summary: An automation puts a big message on every screen, with a chime on the TVs ("Dinner is ready").
+    devices: [wall, tablet, tv]
+    enable:
+      admin: "Install the Homeframe integration in Home Assistant"
+    help_article: homeframe-integration
+    depends_on:
+      - id: homeframe_integration
+        required: true
+        user_explanation: Install the Homeframe integration to use homeframe.announce.
+        when_missing: The action is not available in Home Assistant.
+
+  # ==========================================================================
+  # Music
+  # ==========================================================================
+
+  - id: music
+    name: Music on screens
+    tier: optional
+    maturity: stable
+    summary: Search your music, play it on a room's speaker and see what is playing.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Settings → Connections → Music Assistant"
+    help_article: music-assistant
+    depends_on:
+      - id: music_assistant
+        required: true
+        user_explanation: Needs Music Assistant, connected under Settings → Connections.
+        when_missing: The music search is hidden.
+
+  - id: music_mode
+    name: Whole-home music
+    tier: optional
+    maturity: stable
+    summary: One queue playing in any set of rooms, with each room's volume, and TVs that play along where there is no speaker.
+    devices: [wall, tablet, phone, tv]
+    builds_on: [music]
+    enable:
+      admin: "Household → Music (rooms, speakers, volumes)"
+    help_article: music-assistant
+    depends_on:
+      - id: music_assistant
+        required: true
+        user_explanation: Needs Music Assistant.
+        when_missing: Music mode is unavailable.
+      - id: ha_music_assistant
+        required: false
+        adds: Finds each speaker's room for you.
+        user_explanation: Add Music Assistant to Home Assistant too, and put its speakers in areas.
+        when_missing: Pick each room's speaker by hand.
+      - id: sonos
+        required: false
+        adds: Reliable grouping of Sonos speakers.
+        user_explanation: Add Sonos to Home Assistant if you have Sonos speakers.
+        when_missing: Grouping goes through Music Assistant only.
+      - id: universal_remote
+        required: false
+        adds: Turns a room's whole TV setup on for TV audio.
+        user_explanation: Pick the room's remote hub and activity.
+        when_missing: The TV box is woken over the network instead.
+
+  - id: tv_music
+    name: Music on the TV and "move it here"
+    tier: optional
+    maturity: stable
+    summary: The TV's music card shows what is playing, adds or removes this room's speaker, and moves the music to this room.
+    devices: [tv]
+    builds_on: [tv_app]
+    enable:
+      admin: "Screens → the TV → Speakers on the music card"
+    help_article: music-assistant
+    depends_on:
+      - id: ha_music_assistant
+        required: true
+        user_explanation: Needs Music Assistant added to Home Assistant.
+        when_missing: The TV's music library is left out; the card shows only what a speaker is playing.
+      - id: media_players
+        required: true
+        user_explanation: Pick the room's speakers.
+        when_missing: The card says "This TV has no speaker set".
+    house_specific: Music that follows you between rooms by itself is planned, not built; "move it here" is a button.
+
+  # ==========================================================================
+  # Films and TV
+  # ==========================================================================
+
+  - id: seasons
+    name: Seasonal rows on TVs
+    tier: optional
+    maturity: stable
+    summary: '"For Halloween" and "Christmas films" rows on the TVs, from your Plex library, while the season is on.'
+    devices: [tv]
+    builds_on: [tv_app]
+    enable:
+      admin: "Screens → Seasons (Plex address and token)"
+    help_article: plex
+    depends_on:
+      - id: plex
+        required: true
+        user_explanation: Needs your Plex server's address and token.
+        when_missing: No seasonal rows. A failed scan keeps the last good list.
+      - id: overseerr
+        required: false
+        adds: Classics you do not have appear as tiles you can request.
+        user_explanation: Connect Overseerr to request missing classics.
+        when_missing: The row shows only what is in Plex.
+    house_specific: Thanksgiving and Independence Day are offered only in the US (the seasons' region, else Home Assistant's country); the other built-ins' dates are defaults to move.
+
+  - id: plex_rows
+    name: Plex rows on TVs
+    tier: optional
+    maturity: stable
+    summary: New, Continue watching, This week, Watchlist and Leaving soon from Plex on the TV home screen.
+    devices: [tv]
+    builds_on: [tv_app]
+    enable:
+      admin: "Screens → the TV → Plex row (Plex itself: Connections → Plex)"
+    help_article: plex-rows-publisher
+    depends_on:
+      - id: plex
+        required: true
+        user_explanation: Homeframe builds the rows from your Plex server (its address and token, set once in Connections → Plex).
+        when_missing: The rows stay empty. Off by default.
+      - id: overseerr
+        required: false
+        adds: A Downloading tab with what Overseerr is fetching.
+        user_explanation: Connect Overseerr to see downloads.
+        when_missing: No Downloading tab.
+      - id: plex_publisher
+        required: false
+        adds: Your own publisher's lists instead of Homeframe's.
+        user_explanation: Keep a publisher you already run; Homeframe steps aside while it sends.
+        when_missing: Homeframe builds the rows.
+      - id: ha_hook_scripts
+        required: false
+        adds: Your own Plex search and Plex action scripts instead of Homeframe's.
+        user_explanation: Name your Plex search and Plex action scripts.
+        when_missing: Homeframe answers the TV's Plex search and Mark watched / Hide itself.
+
+  - id: requests
+    name: Requests and Coming soon
+    tier: optional
+    maturity: stable
+    summary: Request a film from the TV or a screen, and see what is on its way.
+    devices: [tv, wall, tablet, phone]
+    enable:
+      admin: "Settings → Connections → Overseerr; the TV → Coming soon"
+    help_article: overseerr
+    depends_on:
+      - id: overseerr
+        required: true
+        user_explanation: Needs Overseerr, Seerr or Jellyseerr.
+        when_missing: No request tiles and no Coming soon tab.
+
+  - id: watch_on_tv
+    name: Watch on TV
+    tier: optional
+    maturity: stable
+    summary: Pick a film on a tablet and it starts on the room's TV, turning the TV on first.
+    devices: [tablet, wall, phone, tv]
+    enable:
+      admin: "on for rooms with a Homeframe TV; other TVs under Advanced"
+    help_article: plex
+    depends_on:
+      - id: plex
+        required: true
+        user_explanation: Needs Plex connected under Screens → Seasons.
+        when_missing: The first step says "Plex is not set up on this server".
+      - id: adb_debugging
+        required: false
+        adds: Wakes a Homeframe TV.
+        user_explanation: Uses the TV's wireless debugging connection.
+        when_missing: The TV must already be on.
+      - id: universal_remote
+        required: false
+        adds: Turns the whole TV setup on.
+        user_explanation: Pick the room's remote hub.
+        when_missing: Only the box is woken.
+      - id: ha_plex
+        required: false
+        adds: TVs without the Homeframe app.
+        user_explanation: Add Plex to Home Assistant for other TVs.
+        when_missing: Only Homeframe TVs.
+    house_specific: Other TVs than Homeframe's cannot yet be set up in the admin; library names come from Plex when a room names none.
+
+  - id: media_center
+    name: Media centre tile
+    tier: optional
+    maturity: stable
+    summary: Recently added films and shows, with search and requests, on a screen.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Boards → Media centre tile"
+    help_article: overseerr
+    depends_on:
+      - id: ha_plex
+        required: true
+        user_explanation: Needs Plex in Home Assistant.
+        when_missing: The tile has nothing to show.
+      - id: overseerr
+        required: false
+        adds: Search and request.
+        user_explanation: Connect Overseerr for search and requests.
+        when_missing: Search is hidden.
+
+  # ==========================================================================
+  # Household
+  # ==========================================================================
+
+  - id: chores
+    name: Chores and rewards
+    tier: optional
+    maturity: stable
+    summary: Chores and routines for each person, with points that an adult approves.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Household → Chores"
+    help_article: getting-started
+    depends_on:
+      - id: ha_people
+        required: false
+        adds: Grown-ups come from Home Assistant's people.
+        user_explanation: People in Home Assistant appear here.
+        when_missing: Add people in Homeframe.
+      - id: mqtt_broker
+        required: false
+        adds: Points and chores due as Home Assistant sensors.
+        user_explanation: Connect an MQTT broker to use points in automations.
+        when_missing: Chores work inside Homeframe only.
+
+  - id: kids
+    name: Kids' profiles
+    tier: optional
+    maturity: stable
+    summary: Children get their own chores and points without a Home Assistant account; they tap their photo, and an adult approves with a PIN.
+    devices: [wall, tablet]
+    builds_on: [chores]
+    enable:
+      admin: "Household → Chores → Add a child"
+    help_article: getting-started
+    depends_on: []
+
+  - id: meal_plan
+    name: Meal plan
+    tier: optional
+    maturity: stable
+    summary: The week's meals on the screens and phones, tonight's dinner on the glance, and the ingredients sent to your shopping list.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Settings → Connections → Mealie"
+    help_article: mealie
+    depends_on:
+      - id: mealie
+        required: true
+        user_explanation: Needs Mealie, connected under Settings → Connections.
+        when_missing: Meals says "Connect Mealie in the admin".
+      - id: ha_todo
+        required: false
+        adds: Send the week's ingredients to your Home Assistant shopping list.
+        user_explanation: Pick the shopping list, or use Mealie's own.
+        when_missing: A missing list returns Home Assistant's own error today (see gaps).
+
+  - id: recipes
+    name: Recipes and cook mode
+    tier: optional
+    maturity: stable
+    summary: Look up a recipe on the kitchen screen and cook step by step with timers.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "Settings → Connections → Mealie"
+    help_article: mealie
+    depends_on:
+      - id: mealie
+        required: true
+        user_explanation: Needs Mealie.
+        when_missing: Recipes says "Mealie is not configured".
+      - id: ha_hook_scripts
+        required: false
+        adds: Announce a finished timer on your speakers.
+        user_explanation: Name your announcement script for cook timers.
+        when_missing: The screen chimes and shows an alert.
+
+  # ==========================================================================
+  # Voice
+  # ==========================================================================
+
+  - id: voice_search
+    name: Search by voice
+    tier: optional
+    maturity: stable
+    summary: Press the microphone on a TV or screen and the room's voice speaker listens for what to search.
+    devices: [tv, wall, tablet, phone]
+    enable:
+      admin: "on when the room has a voice speaker"
+    help_article: voice-satellites
+    depends_on:
+      - id: assist_satellite
+        required: true
+        user_explanation: Needs a Home Assistant voice speaker in the same room.
+        when_missing: The microphone button is hidden.
+      - id: voice_pipeline
+        required: false
+        adds: Stops listening as soon as you finish speaking.
+        user_explanation: A speech server that understands Homeframe's listen signal ends the search sooner.
+        when_missing: The speaker decides when you have finished.
+      - id: speaker_address
+        required: false
+        adds: Homeframe's own chime before listening.
+        user_explanation: Add the server's local IP address under Settings → Network.
+        when_missing: Uses Home Assistant's chime.
+
+  - id: tablet_voice
+    name: Tablet as a voice assistant
+    tier: optional
+    # Stable since 2026-11-30: thirteen wake-word sessions on a bedside Samsung
+    # Tab A11 over four nights, ten of them through Assist to a spoken reply
+    # (docs/FEATURES.md, Evidence).
+    maturity: stable
+    summary: A Homeframe tablet listens for a wake word and works as a Home Assistant voice speaker in its room.
+    devices: [tablet]
+    builds_on: [tablet_app]
+    enable:
+      admin: "Screens → the tablet → Voice"
+    help_article: esphome
+    depends_on:
+      - id: esphome
+        required: true
+        user_explanation: Home Assistant adds the tablet through its ESPHome integration.
+        when_missing: Home Assistant does not find the tablet.
+      - id: voice_pipeline
+        required: true
+        user_explanation: Needs a voice assistant pipeline in Home Assistant (local Whisper and Piper, or Home Assistant Cloud).
+        when_missing: The wake word works but nothing understands the request.
+
+  - id: your_own_scripts
+    name: Your own scripts
+    tier: optional
+    maturity: stable
+    summary: Swap Homeframe's built-in behaviour for your own Home Assistant scripts, one hook at a time.
+    devices: [admin]
+    enable:
+      admin: "Settings → Connections → Home Assistant → Your own scripts"
+    help_article: your-own-scripts
+    depends_on:
+      - id: ha_hook_scripts
+        required: true
+        user_explanation: Write the script in Home Assistant, then pick it here.
+        when_missing: Homeframe uses its built-in behaviour.
+
+  # ==========================================================================
+  # Access
+  # ==========================================================================
+
+  - id: remote_access
+    name: Use Homeframe away from home
+    tier: optional
+    maturity: stable
+    summary: Open your boards and the admin from anywhere, over HTTPS.
+    devices: [phone, admin]
+    enable:
+      admin: "Settings → Network"
+    help_article: remote-access
+    depends_on:
+      - id: reverse_proxy
+        required: true
+        user_explanation: Put Homeframe behind a reverse proxy or tunnel, and tell Homeframe its address.
+        when_missing: Homeframe works on your home network only.
+      - id: tls_domain
+        required: true
+        user_explanation: Use HTTPS with a domain name.
+        when_missing: Do not open Homeframe to the internet without HTTPS.
+      - id: forward_auth
+        required: false
+        adds: One sign-in for all your home apps, with two-factor.
+        user_explanation: Use Authelia or Authentik to sign people in.
+        when_missing: People sign in with their Homeframe password.
+
+  - id: network_discovery
+    name: Found on the network
+    tier: recommended
+    maturity: stable
+    summary: Home Assistant, screens and TVs find Homeframe by itself, and keep finding it after its address changes.
+    devices: [admin, wall, tv]
+    enable:
+      admin: "on with host networking or the add-on"
+    help_article: network-discovery
+    depends_on:
+      - id: host_networking
+        required: true
+        user_explanation: Run Homeframe with host networking (the add-on and the included compose file do).
+        when_missing: Type Homeframe's address where it is asked for.

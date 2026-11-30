@@ -1,0 +1,74 @@
+/* --- the sheet's control states --------------------------------------------
+ *
+ * Eight states on every control the sheets carry — default / hover / focus-
+ * visible / active / disabled / loading / error / success — touch and
+ * keyboard alike. Hover only where a pointer can hover (the walls cannot, and
+ * a sticky hover on glass is a control that looks pressed after the finger
+ * left). Focus rings are instant and the accent (never animated). Active is
+ * a wash change, not a transform, so the low tier needs no exemption here;
+ * the press dips live in the touch block above. Loading is `aria-busy` — set
+ * by the sheet's own service buttons for the life of the call — error and
+ * success are `data-result`, held for a beat after it answers. Tokens only. */
+.hd-detail :is(.hd-btn, .hd-pickchip, .hd-fx, .hd-entity__rangebtn, .hd-tabs2__tab,
+  .hd-transport__btn, .hd-room__name, .hd-member__name, .hd-member--scene,
+  .hd-detail__back, .hd-detail__close, .hd-swatch, .hd-entity__details > summary,
+  .hd-slider, .hd-ring, .hd-wheel):focus-visible {
+  outline: 2px solid var(--hd-accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .hd-detail :is(.hd-btn, .hd-pickchip, .hd-fx, .hd-entity__rangebtn, .hd-member--scene,
+    .hd-transport__btn, .hd-detail__back, .hd-detail__close):not([disabled]):not(.hd-btn--primary):not(.hd-btn--pri):not(.is-primary):hover {
+    background: color-mix(in srgb, var(--hd-text) 10%, var(--hd-surface-2));
+    border-color: color-mix(in srgb, var(--hd-text) 22%, transparent);
+  }
+  .hd-detail :is(.hd-btn--primary, .hd-btn--pri, .hd-transport__btn.is-primary):not([disabled]):hover {
+    background: color-mix(in srgb, var(--hd-text) 12%, var(--hd-accent));
+  }
+  .hd-detail :is(.hd-room__name, .hd-member__name):not([disabled]):hover,
+  .hd-detail .hd-tabs2__tab:not(.is-on):hover,
+  .hd-detail .hd-entity__details > summary:hover { color: var(--hd-text); }
+  .hd-detail .hd-swatch:hover { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--hd-text) 40%, transparent); }
+}
+.hd-detail :is(.hd-btn, .hd-pickchip, .hd-fx, .hd-entity__rangebtn, .hd-member--scene):not([disabled]):not(.hd-btn--primary):not(.hd-btn--pri):active {
+  background: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 30%, var(--hd-surface));
+}
+.hd-detail :is(.hd-btn--primary, .hd-btn--pri):not([disabled]):active {
+  background: color-mix(in srgb, var(--hd-text) 20%, var(--hd-accent));
+}
+.hd-detail :is(.hd-btn, .hd-pickchip, .hd-fx, .hd-entity__rangebtn, .hd-tabs2__tab,
+  .hd-transport__btn, .hd-room__name, .hd-member__name, .hd-member--scene, .hd-swatch):is([disabled], [aria-disabled='true']) {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The leader's own row is disabled-as-source, not disabled-as-broken: it
+   keeps its ink, it simply cannot be switched off. */
+.hd-detail .hd-room__name[disabled] { opacity: 1; }
+.hd-detail :is(.hd-btn, .hd-pickchip, .hd-fx, .hd-transport__btn)[aria-busy='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.hd-detail :is(.hd-btn, .hd-pickchip, .hd-fx, .hd-transport__btn)[data-result='error'] {
+  border-color: var(--hd-alert);
+  box-shadow: inset 0 0 0 1px var(--hd-alert);
+}
+.hd-detail :is(.hd-btn, .hd-pickchip, .hd-fx, .hd-transport__btn)[data-result='success'] {
+  border-color: var(--hd-ok);
+  box-shadow: inset 0 0 0 1px var(--hd-ok);
+}
+/* The slider's and the dial's own states: a disabled track is dim and not a
+   target; a track under a finger loses its glide (above); an errored commit
+   rings the track in the alert voice. */
+.hd-detail .hd-slider[data-result='error'] { box-shadow: inset 0 0 0 2px var(--hd-alert); }
+
+/* Bloom's light display figures, the sheet's own: the figure and the setpoint
+   join the clock and the sensor value (the face block near the top of this
+   file) — Geist at a thin stroke so the rose signal stays the loudest thing. */
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-entity__figure,
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-entity .hd-climate__target,
+:root:is([data-face='bloom'], [data-th-figures='themed']) .hd-ring__value {
+  font-family: var(--hd-font-display);
+  font-weight: var(--hd-display-weight, 300);
+  letter-spacing: var(--hd-display-tracking, -0.035em);
+}
+

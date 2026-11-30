@@ -1,0 +1,28 @@
+package app.homeframe.tv
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+
+/**
+ * The deploy step hands over room and credentials, so nobody types on a remote:
+ *   am start -n app.homeframe.tv/.ProvisionActivity --es room office --es hub_url ...
+ *     --es tv_token ... --es ha_url ... --es ha_token ...
+ * Tokens are stored encrypted and never logged.
+ */
+class ProvisionActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        intent.getStringExtra("room")?.let { Prefs.room = it }
+        intent.getStringExtra("hub_url")?.let { Prefs.hubUrl = it }
+        intent.getStringExtra("tv_token")?.let { Prefs.tvToken = it }
+        intent.getStringExtra("ha_url")?.let { Prefs.haUrl = it }
+        intent.getStringExtra("ha_token")?.let { Prefs.haToken = it }
+        intent.getStringExtra("keep_adb_wifi")?.let { Prefs.keepAdbWifi = it == "1" }
+        // Reconnect in place. Stopping the service here killed the app on every deploy: the
+        // fresh process had just asked for it (HomeframeApp), and a foreground service stopped
+        // before it declares itself is a crash (2026-10-28).
+        if (Prefs.provisioned) startForegroundService(Intent(this, HubService::class.java).setAction(HubService.RECONNECT))
+        finish()
+    }
+}

@@ -1,0 +1,36 @@
+# TLS for Homeframe — FR-SEC-4 ("reverse proxy or self-signed").
+#
+# Set HOMEFRAME_HOSTNAME in .env — there is no default. The old fallback
+# (a fixed `.local` name) named a host that did not exist here, so the profile came
+# up answering to a name nobody could reach and looked healthy doing it. An
+# unset value now fails the profile at start, which is the honest outcome.
+# Behind an existing reverse proxy (Nginx Proxy Manager, Traefik, ...) this
+# profile is not needed (docs/INSTALL.md, "HTTPS and reverse proxies"). Two modes for the LAN-only case:
+#
+#   * A real hostname you control DNS for → Caddy gets a Let's Encrypt cert
+#     automatically. Requires the host to be reachable on 80/443.
+#   * LAN-only (the common case here) → use `tls internal`, which makes Caddy
+#     issue its own cert from a local CA. Install that CA on each panel once:
+#         docker compose cp reverse-proxy:/data/caddy/pki/authorities/local/root.crt .
+#     Otherwise Chromium shows an interstitial the kiosk cannot dismiss.
+
+{$HOMEFRAME_HOSTNAME} {
+	# Comment this out if you are using a public hostname with real DNS.
+	tls internal
+
+	encode zstd gzip
+
+	# The runtime holds a long-lived WebSocket to the backend; Caddy proxies
+	# upgrades transparently, but the read timeout must not cut idle panels off.
+	reverse_proxy 127.0.0.1:{$HOMEFRAME_PORT:8080} {
+		flush_interval -1
+	}
+
+	header {
+		# The runtime renders HA-sourced strings; these are defence in depth
+		# behind the output sanitisation required by FR-SEC-6.
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+}

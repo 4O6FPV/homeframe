@@ -1,0 +1,22 @@
+# Nightly copy of the Homeframe data volume. Started by homeframe-backup.timer;
+# install both per docs/BACKUP-AND-RESTORE.md ("The volume copy"):
+#
+#   sudo install -m 0755 deploy/homeframe-backup.sh /usr/local/sbin/homeframe-backup
+#   sudo install -m 0644 deploy/homeframe-backup.service deploy/homeframe-backup.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now homeframe-backup.timer
+#
+# Run it once by hand first (`sudo systemctl start homeframe-backup.service`) and
+# read the journal line: it states the archive, its size and its entry count.
+
+[Unit]
+Description=Homeframe data volume backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homeframe-backup
+# Override in a drop-in if the volume or directory differ:
+#   Environment=HOMEFRAME_BACKUP_VOLUME=homeframe_homeframe-data
+#   Environment=HOMEFRAME_BACKUP_DIR=/var/backups/homeframe
+#   Environment=HOMEFRAME_BACKUP_KEEP_DAYS=14

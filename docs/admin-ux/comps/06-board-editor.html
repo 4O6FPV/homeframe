@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitchen board · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .ed-head { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; margin-bottom: var(--space-xs); }
+  .ed-head h1 { font-size: var(--text-xl); font-weight: 720; }
+  .ed-head .head__actions { margin-left: auto; align-items: center; }
+  .ed-sub { color: var(--color-ink-2); font-size: var(--text-sm); margin-bottom: var(--space-lg); }
+  .ed { display: grid; grid-template-columns: 17.5rem minmax(0, 1fr) 16.5rem; gap: var(--space-lg); align-items: start; }
+  .ed__col { display: flex; flex-direction: column; gap: var(--space-sm); }
+  .ed__stage { display: flex; flex-direction: column; gap: var(--space-sm); position: sticky; top: var(--space-lg); }
+  .ed__stage .dev { --dw: 100%; width: 100%; }
+  .ed__bar { display: flex; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; align-items: center; }
+  .tlist { margin: 0; padding: 4px; list-style: none; background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-sm); }
+  .trow { display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 6px; border-radius: 10px; min-height: 48px; cursor: pointer; }
+  .trow:hover { background: var(--color-paper-3); }
+  .trow[aria-current='true'] { background: var(--color-accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 50%, transparent); }
+  .grip { color: color-mix(in srgb, var(--color-ink) 35%, transparent); display: flex; cursor: grab; }
+  .tic { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--hue) 16%, transparent); color: var(--hue); flex: none; }
+  .trow__t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+  .trow__t b { font-weight: 620; font-size: var(--text-sm); }
+  .trow__t small { color: var(--color-ink-2); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trow__mv { display: flex; opacity: 0; }
+  .trow:hover .trow__mv, .trow[aria-current='true'] .trow__mv, .trow:focus-within .trow__mv { opacity: 1; }
+  .btn--xs { width: 28px; height: 28px; border-radius: 8px; }
+  .insp { background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-sm); padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-md); }
+  .insp h2 { font-size: var(--text-md); font-weight: 680; }
+  .insp .fl { font-weight: 650; font-size: var(--text-sm); margin-bottom: 6px; display: block; }
+  .insp .select { min-width: 0; width: 100%; }
+  .cks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ck { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--color-rule); font-size: var(--text-sm); font-weight: 600; }
+  .ck i.box { width: 18px; height: 18px; border-radius: 5px; border: 1.75px solid color-mix(in srgb, var(--color-ink) 35%, transparent); display: grid; place-items: center; color: var(--color-paper-2); flex: none; }
+  .ck[aria-checked='true'] i.box { background: var(--color-ink); border-color: var(--color-ink); }
+  .ck[aria-checked='false'] { color: var(--color-ink-2); }
+  .scenes-ed { display: flex; flex-wrap: wrap; gap: 6px; }
+  .saved-line { display: flex; gap: 6px; align-items: center; color: var(--color-ink-2); font-size: var(--text-sm); }
+  @media (max-width: 1279px) { .ed { grid-template-columns: 16rem minmax(0, 1fr); } .ed__insp { grid-column: 1 / -1; } }
+  @media (max-width: 767px) {
+    .ed { grid-template-columns: 1fr; } .ed__stage { position: static; order: -1; } .ed__insp { grid-column: auto; }
+    .trow__mv { opacity: 1; } .btn--xs { width: 44px; height: 44px; } .ed-head .head__actions { margin-left: 0; width: 100%; }
+  }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="design">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+
+  <a class="back" href="#"><i data-i="arrow-left" class="i--sm"></i>Boards</a>
+  <div class="ed-head">
+    <h1>Kitchen board</h1>
+    <span class="tag tag--accent">Draft, not on any screen yet</span>
+    <div class="head__actions">
+      <span class="saved-line"><i data-i="check" class="i--sm"></i>Draft saved</span>
+      <button class="btn" type="button"><i data-i="history" class="i--sm"></i>See history</button>
+      <button class="btn btn--primary" type="button">Publish to 2 screens</button>
+    </div>
+  </div>
+  <p class="ed-sub">Kitchen screen and Office tablet show this board.</p>
+  <nav class="tabs" aria-label="Kitchen board" style="margin-bottom:var(--space-lg)">
+    <a href="#" aria-current="page">Tiles and scenes</a><a href="#">Look</a><a href="#">At night</a><a href="#">Who sees it</a>
+  </nav>
+  <div class="ed">
+    <div class="ed__col">
+      <div class="section__head" style="margin:0"><h2 style="font-size:var(--text-base)">Tiles</h2><button class="btn btn--sm" type="button"><i data-i="plus" class="i--sm"></i>Add a tile</button></div>
+      <ul class="tlist"><li><div class="trow"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-light)"><i data-i="lightbulb" class="i--sm"></i></span>
+      <span class="trow__t"><b>Kitchen lights</b><small>The room’s main lights</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Kitchen lights up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Kitchen lights down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li><li><div class="trow" aria-current="true"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-camera)"><i data-i="camera" class="i--sm"></i></span>
+      <span class="trow__t"><b>Front door camera</b><small>Front door, Day and evening</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Front door camera up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Front door camera down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li><li><div class="trow"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-climate)"><i data-i="cloud-sun" class="i--sm"></i></span>
+      <span class="trow__t"><b>Outside</b><small>Home</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Outside up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Outside down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li><li><div class="trow"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-media)"><i data-i="calendar" class="i--sm"></i></span>
+      <span class="trow__t"><b>Calendar</b><small>Family, Sam</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Calendar up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Calendar down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li><li><div class="trow"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-climate)"><i data-i="timer" class="i--sm"></i></span>
+      <span class="trow__t"><b>Timer</b><small>Kitchen timer, Only while running</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Timer up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Timer down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li><li><div class="trow"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-presence)"><i data-i="user" class="i--sm"></i></span>
+      <span class="trow__t"><b>People</b><small>Alex, Sam</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move People up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move People down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li><li><div class="trow"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-presence)"><i data-i="list-checks" class="i--sm"></i></span>
+      <span class="trow__t"><b>Shopping list</b><small>Shopping list</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Shopping list up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Shopping list down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li><li><div class="trow"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-presence)"><i data-i="lock" class="i--sm"></i></span>
+      <span class="trow__t"><b>Doors</b><small>3 doors and gates</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Doors up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Doors down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li><li><div class="trow"><span class="grip" aria-hidden="true"><svg class="i i--sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="tic" style="--hue:var(--hue-media)"><i data-i="music" class="i--sm"></i></span>
+      <span class="trow__t"><b>Kitchen speaker</b><small>Kitchen speaker</small></span>
+      <span class="trow__mv"><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Kitchen speaker up"><i data-i="arrow-up" class="i--sm"></i></button><button class="btn btn--quiet btn--icon btn--xs" type="button" aria-label="Move Kitchen speaker down"><i data-i="arrow-down" class="i--sm"></i></button></span></div></li></ul>
+      <div class="section__head" style="margin:var(--space-sm) 0 0"><h2 style="font-size:var(--text-base)">Scene buttons</h2><button class="link" type="button">Change scenes</button></div>
+      <div class="scenes-ed"><span class="tag">Morning</span><span class="tag">Cooking</span><span class="tag">Dinner</span><span class="tag">Night light</span></div>
+      <p class="dim" style="font-size:var(--text-sm)">In the top bar, one tap from the resting screen.</p>
+    </div>
+
+    <div class="ed__stage">
+      <div class="ed__bar">
+        <div class="seg" role="group" aria-label="Preview on"><button type="button" aria-pressed="true">Kitchen screen</button><button type="button" aria-pressed="false">Office tablet</button><button type="button" aria-pressed="false">Phone size</button></div>
+        <button class="link" type="button">Preview on Kitchen screen for 5 min</button>
+      </div>
+      <figure class="dev dev--wall" id="pv" data-board="kitchen" data-pick="1" data-label="Kitchen board on Kitchen screen, front door camera selected"></figure>
+      <div class="stages" data-for="#pv" data-on="day"></div>
+    </div>
+
+    <div class="ed__insp">
+      <div class="insp" role="group" aria-labelledby="insp-t">
+        <h2 id="insp-t">Front door camera</h2>
+        <div><span class="fl">Camera</span><button class="select" type="button">Front door <i data-i="chevron-down" class="i--sm"></i></button></div>
+        <div><span class="fl">Show it</span>
+          <div class="cks">
+            <span class="ck" role="checkbox" aria-checked="true"><i class="box"><svg class="i i--sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></i>Day</span>
+            <span class="ck" role="checkbox" aria-checked="true"><i class="box"><svg class="i i--sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></i>Evening</span>
+            <span class="ck" role="checkbox" aria-checked="false"><i class="box"></i>Night</span>
+            <span class="ck" role="checkbox" aria-checked="false"><i class="box"></i>Resting</span>
+          </div>
+          <p class="fhelp">Hidden at night. Someone at the door still brings it up.</p></div>
+        <div><span class="fl">Size</span><div class="seg" role="group" aria-label="Tile size"><button type="button" aria-pressed="false">Small</button><button type="button" aria-pressed="true">Wide</button><button type="button" aria-pressed="false">Large</button></div></div>
+        <div style="border-top:1px solid var(--color-rule);padding-top:var(--space-sm)"><button class="btn btn--quiet btn--danger btn--sm" type="button">Remove this tile</button></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</main>
+</div>
+</body>
+</html>

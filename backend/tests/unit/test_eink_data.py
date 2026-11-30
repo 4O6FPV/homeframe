@@ -1,0 +1,189 @@
+"""What the e-ink face says, worked out from Home Assistant's states and events."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from types import SimpleNamespace
+
+import pytest
+
+from homeframe.eink.data import (
+    alerts_for,
+    doors_from,
+    events_from,
+    people_from,
+    states_from,
+    weather_from,
+)
+from homeframe.eink.face import Event, Person, State, Weather
+
+NOW = datetime(2026, 10, 31, 12, 0)
+
+
+def test_events_are_said_the_way_a_person_reads_them() -> None:
+    raw = [
+        {"summary": "Later", "start": "2026-11-02T08:15:00", "end": "2026-11-02T09:00:00"},
+        {"summary": "Swim", "start": "2026-10-31T15:30:00", "end": "2026-10-31T16:30:00"},
+        {"summary": "Bins", "start": "2026-11-01", "end": "2026-11-02"},
+        {"summary": "Over", "start": "2026-10-31T09:00:00", "end": "2026-10-31T10:00:00"},
+        {"summary": "Going on", "start": "2026-10-31T11:30:00", "end": "2026-10-31T13:00:00"},
+        {"summary": "Holiday", "start": "2026-10-30", "end": "2026-11-03"},
+        {"summary": "", "start": "2026-10-31T18:00:00", "end": "2026-10-31T19:00:00"},
+    ]
+    assert events_from(raw, NOW, hour12=True) == [
+        Event("Today", "Holiday"),
+        Event("Now", "Going on"),
+        Event("Today 3:30 pm", "Swim"),
+        Event("Today 6 pm", "Busy"),
+        Event("Tomorrow", "Bins"),
+        Event("Mon 8:15 am", "Later"),
+    ]
+    assert events_from(raw[1:2], NOW, hour12=False) == [Event("Today 15:30", "Swim")]
+
+
+def test_events_in_another_zone_are_shown_in_local_time() -> None:
+    # An offset-aware start lands in local time (the test's TZ is the process's).
+    aware = [{"summary": "Call", "start": "2026-10-31T23:00:00+00:00",
+              "end": "2026-10-31T23:30:00+00:00"}]
+    shown = events_from(aware, datetime(2026, 10, 30, 12, 0), hour12=False)
+    assert len(shown) == 1 and shown[0].title == "Call"
+
+
+def test_weather_with_todays_high_and_low() -> None:
+    states = {"weather.home": {"state": "partlycloudy", "attributes": {"temperature": 11.6}}}
+    assert weather_from(states, "weather.home", [{"temperature": 14.2, "templow": -0.4}]) == (
+        Weather("12°", "Partly cloudy", "partlycloudy", high="14°", low="0°")
+    )
+    assert weather_from(states, "weather.none", []) is None
+    gone = {"weather.home": {"state": "unavailable", "attributes": {}}}
+    assert weather_from(gone, "weather.home", []) is None
+
+
+def test_people_home_and_away() -> None:
+    states = {"person.alex": {"state": "home", "attributes": {"friendly_name": "Alex Doe"}},
+              "person.sam": {"state": "work", "attributes": {}}}
+    assert people_from(states, ["person.alex", "person.sam", "person.gone"]) == [
+        Person("Alex", True), Person("Sam", False)]
+
+
+def test_doors_say_what_wants_a_look_or_that_all_is_well() -> None:
+    states = {
+        "lock.front": {"state": "locked", "attributes": {"friendly_name": "Front door"}},
+        "cover.garage": {"state": "open", "attributes": {"friendly_name": "Garage"}},
+        "binary_sensor.gate": {"state": "off", "attributes": {"friendly_name": "Gate"}},
+    }
+    locks = {"entities": ["lock.front", "cover.garage", "binary_sensor.gate"]}
+    assert doors_from(states, locks) == [State("Garage", "Open", attention=True)]
+    states["cover.garage"]["state"] = "closed"
+    assert doors_from(states, locks) == [State("Doors & locks", "All secure")]
+    assert doors_from(states, None) == []
+
+
+def test_room_tiles_become_lines_with_problems_first() -> None:
+    states = {
+        "light.a": {"state": "on"}, "light.b": {"state": "off"},
+        "climate.hall": {"state": "heat", "attributes": {"current_temperature": 20.5}},
+        "lock.back": {"state": "unlocked", "attributes": {"friendly_name": "Back door"}},
+        "media_player.tv": {"state": "off"},
+    }
+    config = {
+        "locks": {"entities": ["lock.back"]},
+        "tiles": [
+            {"kind": "light", "label": "Kitchen lights", "entity": "light.a",
+             "entities": ["light.a", "light.b"]},
+            {"kind": "climate", "label": "Heat", "entity": "climate.hall"},
+            {"kind": "media", "label": "TV", "entity": "media_player.tv"},
+            {"kind": "camera", "camera": "porch"},
+        ],
+    }
+    assert states_from(states, config) == [
+        State("Back door", "Unlocked", attention=True),
+        State("Kitchen lights", "1 on"),
+        State("Heat", "20.5°"),
+    ]
+
+
+# --- the display's notes, one a day ------------------------------------------
+
+from datetime import date as _date  # noqa: E402
+
+from homeframe.eink.face import note_of_the_day  # noqa: E402
+from homeframe.eink.models import MAX_NOTE_LENGTH, MAX_NOTES, EinkDisplay  # noqa: E402
+
+
+def test_one_note_a_day_in_turn_and_the_same_all_day() -> None:
+    notes = ["one", "two", "three"]
+    day = _date(2026, 11, 1)
+    picked = [note_of_the_day(notes, None, _date.fromordinal(day.toordinal() + i))
+              for i in range(6)]
+    assert sorted(picked[:3]) == sorted(notes)  # each in turn
+    assert picked[:3] == picked[3:]  # and round again
+    assert note_of_the_day(notes, None, day) == note_of_the_day(list(notes), None, day)
+
+
+def test_the_override_wins_and_no_notes_is_no_band() -> None:
+    day = _date(2026, 11, 1)
+    assert note_of_the_day(["one"], "  just today ", day) == "just today"
+    assert note_of_the_day(["one"], "   ", day) == "one"
+    assert note_of_the_day([], None, day) is None
+    assert note_of_the_day(["  "], None, day) is None
+
+
+def _display(**extra) -> EinkDisplay:
+    return EinkDisplay(id="hall", name="Hall", protocol="esphome", model="reterminal_e1001",
+                       width=800, height=480, **extra)
+
+
+def test_notes_are_tidied_and_bounded() -> None:
+    display = _display(notes=["  a   note ", "", "another"], note_override="  ")
+    assert display.notes == ["a note", "another"]
+    assert display.note_override is None
+    assert _display().notes == [] and _display().note_override is None
+    with pytest.raises(ValueError):
+        _display(notes=["x"] * (MAX_NOTES + 1))
+    with pytest.raises(ValueError):
+        _display(notes=["x" * (MAX_NOTE_LENGTH + 1)])
+    with pytest.raises(ValueError):
+        _display(note_override="x" * (MAX_NOTE_LENGTH + 1))
+
+
+class _Watcher:
+    def __init__(self, current, upcoming) -> None:
+        self._current, self._upcoming = current, upcoming
+
+    def current(self):
+        return self._current
+
+    def upcoming(self):
+        return self._upcoming
+
+
+def test_a_displays_alerts_are_its_rooms_worst_first_then_the_ones_due() -> None:
+    watcher = _Watcher(
+        [
+            {"rule_id": "doors_unlocked", "entity_id": "lock.front", "text": "Front unlocked",
+             "severity": "warning"},
+            {"rule_id": "house:washer", "entity_id": "", "text": "Washer done",
+             "severity": "info", "rooms": ["laundry"]},
+            {"rule_id": "house:leak", "entity_id": "", "text": "Leak under the sink",
+             "severity": "critical", "rooms": ["Kitchen"]},
+        ],
+        [{"rule_id": "lock_jammed", "entity_id": "lock.back", "text": "Back jammed",
+          "severity": "critical", "due_in": 40}],
+    )
+    got = alerts_for(SimpleNamespace(alert_watcher=watcher), "kitchen")
+    assert [(a.title, a.severity, a.due_in) for a in got] == [
+        ("Leak under the sink", "critical", None),
+        ("Front unlocked", "warning", None),
+        ("Back jammed", "critical", 40),
+    ]
+    assert got[0].key == "house:leak|" and got[1].key == "doors_unlocked|lock.front"
+
+
+def test_an_alert_read_that_fails_is_no_alerts() -> None:
+    class Broken:
+        def current(self):
+            raise RuntimeError("boom")
+
+    assert alerts_for(SimpleNamespace(alert_watcher=Broken()), None) == []
+    assert alerts_for(SimpleNamespace(), None) == []

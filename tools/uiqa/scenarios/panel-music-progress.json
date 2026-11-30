@@ -1,0 +1,9 @@
+{
+  "name": "panel-music-progress",
+  "surface": "chromium",
+  "description": "A panel with something playing: read the progress bar's fill edge from the DOM on every animation frame for 10 s and judge it (backward steps, jumps, stalls). Read-only: nothing is tapped. The bar is the first of the selectors on screen: music mode's, then the speaker sheet's, then the now-playing dock's.",
+  "progress": {
+    "seconds": 10,
+    "selectors": [".hd-mm__fill", ".hd-win__np-progress i", ".hd-dock__bar i"]
+  }
+}

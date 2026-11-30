@@ -1,0 +1,23 @@
+<!doctype html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<!-- The shipped stylesheet, unmodified. A proof sheet styled by anything else
+     is a proof of nothing. -->
+<link rel="stylesheet" href="../../runtime/runtime.css">
+<style>
+  body { background: #0b0e13; margin: 0; padding: 8px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script type="module">
+  import { mountAll, sheetReady } from './short-cards.mjs';
+  // The cells restate the sheet's scale-derived tokens, so the sheet has to
+  // be there to read before anything mounts.
+  await sheetReady();
+  mountAll();
+  document.title = 'ready';
+</script>
+</body>
+</html>

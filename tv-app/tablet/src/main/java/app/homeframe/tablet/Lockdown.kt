@@ -1,0 +1,93 @@
+package app.homeframe.tablet
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.admin.DeviceAdminReceiver
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.util.Log
+
+/**
+ * Lockdown (docs/TABLET-APP.md): device owner when `dpm set-device-owner
+ * app.homeframe.tablet/.AdminReceiver` was run on a tablet with no accounts, else home
+ * app when the tablet's default home is us, else none.
+ */
+object Lockdown {
+    private const val TAG = "HfLockdown"
+    /** How long the hidden exit stands lockdown and the watchdog down. */
+    const val MAINTENANCE_MS = 15 * 60_000L
+
+    fun admin(ctx: Context) = ComponentName(ctx, AdminReceiver::class.java)
+    private fun dpm(ctx: Context) = ctx.getSystemService(DevicePolicyManager::class.java)
+
+    fun isDeviceOwner(ctx: Context): Boolean = dpm(ctx)?.isDeviceOwnerApp(ctx.packageName) == true
+
+    fun mode(ctx: Context): LockdownMode {
+        val home = ctx.packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY,
+        )?.activityInfo?.packageName
+        return Policy.lockdown(isDeviceOwner(ctx), home, ctx.packageName)
+    }
+
+    /**
+     * As device owner: allow lock task for us, make us the home app for good, no
+     * keyguard (a screen woken by the server must land on the panel, not a lock
+     * screen) and no status bar. Idempotent; called at every service start.
+     */
+    fun applyDeviceOwnerPolicy(ctx: Context) {
+        if (!isDeviceOwner(ctx)) return
+        val dpm = dpm(ctx) ?: return
+        val admin = admin(ctx)
+        runCatching {
+            dpm.setLockTaskPackages(admin, arrayOf(ctx.packageName))
+            val home = IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT)
+            }
+            dpm.addPersistentPreferredActivity(admin, home, ComponentName(ctx, KioskActivity::class.java))
+            dpm.setKeyguardDisabled(admin, true)
+            dpm.setStatusBarDisabled(admin, !Prefs.inMaintenance)
+        }.onFailure { Log.w(TAG, "device owner policy: ${it.message}") }
+    }
+
+    /**
+     * Lock task follows maintenance: on as device owner, off while the hidden exit's
+     * window is open. Called by the kiosk on every resume.
+     */
+    fun syncLockTask(activity: Activity) {
+        if (!isDeviceOwner(activity)) return
+        val am = activity.getSystemService(ActivityManager::class.java)
+        val locked = am?.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        runCatching {
+            if (Prefs.inMaintenance && locked) activity.stopLockTask()
+            else if (!Prefs.inMaintenance && !locked) activity.startLockTask()
+            dpm(activity)?.setStatusBarDisabled(admin(activity), !Prefs.inMaintenance)
+        }.onFailure { Log.w(TAG, "lock task: ${it.message}") }
+    }
+
+    /** The hidden exit (or ADB): lockdown and the watchdog stand down for [MAINTENANCE_MS]. */
+    fun beginMaintenance(ctx: Context) {
+        Prefs.init(ctx)
+        Prefs.maintenanceUntil = System.currentTimeMillis() + MAINTENANCE_MS
+        Log.i(TAG, "maintenance for ${MAINTENANCE_MS / 60_000} min")
+    }
+
+    /** Real screen-off: device owner only. False means the caller must fake it. */
+    fun lockNow(ctx: Context): Boolean {
+        if (!isDeviceOwner(ctx)) return false
+        return runCatching { dpm(ctx)?.lockNow(); true }.getOrDefault(false)
+    }
+
+    /**
+     * Seam: silent self-update as device owner (PackageInstaller session, no prompt).
+     * Not implemented; updates go over ADB from the server like the TV app's.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun selfUpdate(ctx: Context, apkUrl: String): Boolean = false
+}
+
+/** Makes `dpm set-device-owner app.homeframe.tablet/.AdminReceiver` possible. */
+class AdminReceiver : DeviceAdminReceiver()

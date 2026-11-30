@@ -1,0 +1,974 @@
+/* --- the window board's theme variants (ADMIN-UX-PLAN §16.4) ----------------
+ *
+ * pages/window.css draws the window as it always was: a photograph, light
+ * type, frosted tiles along the bottom. Its colours are --hd-win-* tokens
+ * whose root defaults are those literals (tokens/root.css), so with no theme
+ * nothing here applies and nothing moves. This file re-points them, keyed only
+ * on the data-th-* axes core/world.js writes (never on a theme's id):
+ *
+ *   any theme           the sheets, cards and overlays take the palette;
+ *   data-th-window      'photos' keeps the face over its pictures (Cinema's
+ *                       bundled picture where a board has none); 'theme' draws
+ *                       the face on the theme's own ground, ink and chrome;
+ *   and, on a 'theme' window: layout, clock, status, icons, viz, the night and
+ *   resting faces, the phone's cards.
+ *
+ * The palette block below is the same list in every scope: each base token
+ * re-pointed, then every translucent token (--hd-win-<base>-a<alpha>) remixed
+ * from its base, because a custom property resolves where it is declared and
+ * the root's rgba() would not follow its base. window-themes.test.js holds the
+ * list complete against tokens/root.css.
+ *
+ * Night: the theme's night palette is the `data-phase='night'` stage. A window
+ * asleep while the phase is not night keeps the warm night it always had (the
+ * day palette on a sleeping bedside would light the room), hence the
+ * `:is(:not(.hd-win-night), [data-phase='night'])` on every palette scope.
+ *
+ * Pi budgets: no new layers, no full-screen filter; the ground is painted on
+ * the window's existing ::before; glass (backdrop-filter) only under
+ * data-th-chrome='glass', which world.js never sets on the low tier. */
+
+/* ============================================================================
+ * 1. Any theme: sheets, cards and overlays wear the palette.
+ * ========================================================================== */
+:root[data-th-world]:not([data-th-sheets='window']):is(:not(.hd-win-night), [data-phase='night'])
+  :is(.hd-win__overlay, .hd-win__sheet, .hd-win__attn, .hd-win__note, .hd-win__greet, .hd-win__track, .hd-win__stage, .hd-intercom, .hd-voice, .hd-alarm-ring) {
+  /* palette (generated: every base, then its alphas) */
+  --hd-win-fg: var(--hd-text);
+  --hd-win-warm: var(--hd-accent);
+  --hd-win-glow: var(--hd-accent);
+  --hd-win-night-ink: var(--hd-text);
+  --hd-win-night-ink-strong: var(--hd-text);
+  --hd-win-night-sheet: var(--hd-surface);
+  --hd-win-night-track: var(--hd-surface);
+  --hd-win-night-shade: var(--hd-bg);
+  --hd-win-night-attention: var(--hd-alert);
+  --hd-win-night-attention-ink: var(--hd-alert-ink);
+  --hd-win-glass: var(--hd-surface);
+  --hd-win-glass-press: var(--hd-surface-2);
+  --hd-win-tile-press: var(--hd-surface-2);
+  --hd-win-ok: var(--hd-ok);
+  --hd-win-attention: var(--hd-alert);
+  --hd-win-attention-ink: var(--hd-alert-ink);
+  --hd-win-attention-press: color-mix(in srgb, var(--hd-alert) 80%, var(--hd-text));
+  --hd-win-media: var(--hue-media);
+  --hd-win-sheet: var(--hd-surface);
+  --hd-win-cover: var(--hue-cover);
+  --hd-win-cover-strong: var(--hue-cover);
+  --hd-win-unavailable: var(--hd-alert);
+  --hd-win-solid-ink: var(--hd-surface);
+  --hd-win-error: var(--hd-alert);
+  --hd-win-error-ink: var(--hd-alert-ink);
+  --hd-win-alert-line: var(--hd-alert);
+  --hd-win-critical: var(--hd-alert);
+  --hd-win-critical-text: var(--hd-alert);
+  --hd-win-wet: var(--hd-accent-text);
+  --hd-win-track: var(--hd-surface);
+  --hd-win-tv: var(--hd-surface-2);
+  --hd-win-stage: var(--hd-surface);
+  --hd-win-stage-line: var(--hd-border);
+  --hd-win-stage-key: var(--hd-surface-2);
+  --hd-win-stage-key-ok: var(--hd-surface-raised);
+  --hd-win-stage-in: color-mix(in srgb, var(--hue-media) 22%, var(--hd-surface));
+  --hd-win-stage-in-line: var(--hue-media);
+  --hd-win-stage-fill: var(--hd-text);
+  --hd-win-stage-tv: var(--hd-surface-2);
+  --hd-win-stage-tv-line: var(--hd-border);
+  --hd-win-stage-solid: var(--hd-text);
+  --hd-win-stage-press: var(--hd-surface-raised);
+  --hd-win-stage-press-line: var(--hd-text-dim);
+  --hd-win-stage-art: var(--hd-bg);
+  --hd-win-hosted-accent: var(--hd-text);
+  --hd-win-photo-mat: var(--hd-surface-2);
+  --hd-win-veil: color-mix(in srgb, var(--hd-bg) 30%, #06050c);
+  --hd-win-veil-strong: color-mix(in srgb, var(--hd-bg) 30%, #05040a);
+  --hd-win-chore-late: var(--hd-alert);
+  --hd-win-chore-done-ink: var(--hd-surface);
+  --hd-win-alarm-ring: var(--hd-text);
+  --hd-win-alarm-warm: var(--hd-accent-text);
+  --hd-win-alarm-ember: var(--hd-text-dim);
+  --hd-win-alarm-ground: var(--hd-bg);
+  --hd-win-alarm-ink: var(--hd-text);
+  --hd-win-alarm-glow: var(--hd-accent);
+  --hd-win-alarm-glow-ink: var(--hd-accent-ink);
+  --hd-win-phone-ground: var(--hd-bg);
+  --hd-win-phone-card: var(--hd-surface);
+  --hd-win-phone-press: var(--hd-surface-2);
+  --hd-win-phone-night-card: var(--hd-surface);
+  --hd-win-phone-night-press: var(--hd-surface-2);
+  --hd-win-music-ok: var(--hd-ok);
+  --hd-win-chrome-card: var(--hd-surface);
+  --hd-win-call-night-ink: var(--hd-text);
+  --hd-win-call-dim: var(--hd-text-dim);
+  --hd-win-call-hangup-press: var(--hd-surface);
+  --hd-win-voice-night: var(--hd-surface);
+  --hd-win-voice-warm: var(--hd-text);
+  --hd-win-voice-ember: var(--hd-text-dim);
+  --hd-win-alarm-ember-a45: color-mix(in srgb, var(--hd-win-alarm-ember) 45%, transparent);
+  --hd-win-alarm-glow-a92: color-mix(in srgb, var(--hd-win-alarm-glow) 92%, transparent);
+  --hd-win-alarm-ink-a30: color-mix(in srgb, var(--hd-win-alarm-ink) 30%, transparent);
+  --hd-win-alarm-ink-a35: color-mix(in srgb, var(--hd-win-alarm-ink) 35%, transparent);
+  --hd-win-alarm-ink-a70: color-mix(in srgb, var(--hd-win-alarm-ink) 70%, transparent);
+  --hd-win-alarm-ink-a75: color-mix(in srgb, var(--hd-win-alarm-ink) 75%, transparent);
+  --hd-win-alarm-ink-a80: color-mix(in srgb, var(--hd-win-alarm-ink) 80%, transparent);
+  --hd-win-alarm-ink-a96: color-mix(in srgb, var(--hd-win-alarm-ink) 96%, transparent);
+  --hd-win-alarm-ring-a55: color-mix(in srgb, var(--hd-win-alarm-ring) 55%, transparent);
+  --hd-win-alarm-ring-a78: color-mix(in srgb, var(--hd-win-alarm-ring) 78%, transparent);
+  --hd-win-alarm-warm-a45: color-mix(in srgb, var(--hd-win-alarm-warm) 45%, transparent);
+  --hd-win-alarm-warm-a70: color-mix(in srgb, var(--hd-win-alarm-warm) 70%, transparent);
+  --hd-win-alert-line-a15: color-mix(in srgb, var(--hd-win-alert-line) 15%, transparent);
+  --hd-win-alert-line-a45: color-mix(in srgb, var(--hd-win-alert-line) 45%, transparent);
+  --hd-win-alert-line-a60: color-mix(in srgb, var(--hd-win-alert-line) 60%, transparent);
+  --hd-win-attention-a92: color-mix(in srgb, var(--hd-win-attention) 92%, transparent);
+  --hd-win-call-night-ink-a95: color-mix(in srgb, var(--hd-win-call-night-ink) 95%, transparent);
+  --hd-win-chrome-card-a88: color-mix(in srgb, var(--hd-win-chrome-card) 88%, transparent);
+  --hd-win-chrome-card-a92: color-mix(in srgb, var(--hd-win-chrome-card) 92%, transparent);
+  --hd-win-cover-a55: color-mix(in srgb, var(--hd-win-cover) 55%, transparent);
+  --hd-win-cover-a90: color-mix(in srgb, var(--hd-win-cover) 90%, transparent);
+  --hd-win-cover-strong-a85: color-mix(in srgb, var(--hd-win-cover-strong) 85%, transparent);
+  --hd-win-cover-strong-a90: color-mix(in srgb, var(--hd-win-cover-strong) 90%, transparent);
+  --hd-win-critical-a70: color-mix(in srgb, var(--hd-win-critical) 70%, transparent);
+  --hd-win-fg-a10: color-mix(in srgb, var(--hd-win-fg) 10%, transparent);
+  --hd-win-fg-a12: color-mix(in srgb, var(--hd-win-fg) 12%, transparent);
+  --hd-win-fg-a14: color-mix(in srgb, var(--hd-win-fg) 14%, transparent);
+  --hd-win-fg-a16: color-mix(in srgb, var(--hd-win-fg) 16%, transparent);
+  --hd-win-fg-a18: color-mix(in srgb, var(--hd-win-fg) 18%, transparent);
+  --hd-win-fg-a20: color-mix(in srgb, var(--hd-win-fg) 20%, transparent);
+  --hd-win-fg-a22: color-mix(in srgb, var(--hd-win-fg) 22%, transparent);
+  --hd-win-fg-a24: color-mix(in srgb, var(--hd-win-fg) 24%, transparent);
+  --hd-win-fg-a25: color-mix(in srgb, var(--hd-win-fg) 25%, transparent);
+  --hd-win-fg-a26: color-mix(in srgb, var(--hd-win-fg) 26%, transparent);
+  --hd-win-fg-a28: color-mix(in srgb, var(--hd-win-fg) 28%, transparent);
+  --hd-win-fg-a30: color-mix(in srgb, var(--hd-win-fg) 30%, transparent);
+  --hd-win-fg-a34: color-mix(in srgb, var(--hd-win-fg) 34%, transparent);
+  --hd-win-fg-a35: color-mix(in srgb, var(--hd-win-fg) 35%, transparent);
+  --hd-win-fg-a45: color-mix(in srgb, var(--hd-win-fg) 45%, transparent);
+  --hd-win-fg-a5: color-mix(in srgb, var(--hd-win-fg) 5%, transparent);
+  --hd-win-fg-a50: color-mix(in srgb, var(--hd-win-fg) 50%, transparent);
+  --hd-win-fg-a55: color-mix(in srgb, var(--hd-win-fg) 55%, transparent);
+  --hd-win-fg-a6: color-mix(in srgb, var(--hd-win-fg) 6%, transparent);
+  --hd-win-fg-a60: color-mix(in srgb, var(--hd-win-fg) 60%, transparent);
+  --hd-win-fg-a62: color-mix(in srgb, var(--hd-win-fg) 62%, transparent);
+  --hd-win-fg-a65: color-mix(in srgb, var(--hd-win-fg) 65%, transparent);
+  --hd-win-fg-a66: color-mix(in srgb, var(--hd-win-fg) 66%, transparent);
+  --hd-win-fg-a68: color-mix(in srgb, var(--hd-win-fg) 68%, transparent);
+  --hd-win-fg-a7: color-mix(in srgb, var(--hd-win-fg) 7%, transparent);
+  --hd-win-fg-a70: color-mix(in srgb, var(--hd-win-fg) 70%, transparent);
+  --hd-win-fg-a72: color-mix(in srgb, var(--hd-win-fg) 72%, transparent);
+  --hd-win-fg-a75: color-mix(in srgb, var(--hd-win-fg) 75%, transparent);
+  --hd-win-fg-a78: color-mix(in srgb, var(--hd-win-fg) 78%, transparent);
+  --hd-win-fg-a8: color-mix(in srgb, var(--hd-win-fg) 8%, transparent);
+  --hd-win-fg-a80: color-mix(in srgb, var(--hd-win-fg) 80%, transparent);
+  --hd-win-fg-a82: color-mix(in srgb, var(--hd-win-fg) 82%, transparent);
+  --hd-win-fg-a85: color-mix(in srgb, var(--hd-win-fg) 85%, transparent);
+  --hd-win-fg-a86: color-mix(in srgb, var(--hd-win-fg) 86%, transparent);
+  --hd-win-fg-a88: color-mix(in srgb, var(--hd-win-fg) 88%, transparent);
+  --hd-win-fg-a9: color-mix(in srgb, var(--hd-win-fg) 9%, transparent);
+  --hd-win-fg-a90: color-mix(in srgb, var(--hd-win-fg) 90%, transparent);
+  --hd-win-fg-a94: color-mix(in srgb, var(--hd-win-fg) 94%, transparent);
+  --hd-win-fg-a95: color-mix(in srgb, var(--hd-win-fg) 95%, transparent);
+  --hd-win-fg-a96: color-mix(in srgb, var(--hd-win-fg) 96%, transparent);
+  --hd-win-glass-a70: color-mix(in srgb, var(--hd-win-glass) 70%, transparent);
+  --hd-win-glass-a72: color-mix(in srgb, var(--hd-win-glass) 72%, transparent);
+  --hd-win-glass-a86: color-mix(in srgb, var(--hd-win-glass) 86%, transparent);
+  --hd-win-glass-press-a80: color-mix(in srgb, var(--hd-win-glass-press) 80%, transparent);
+  --hd-win-glow-a14: color-mix(in srgb, var(--hd-win-glow) 14%, transparent);
+  --hd-win-glow-a16: color-mix(in srgb, var(--hd-win-glow) 16%, transparent);
+  --hd-win-glow-a22: color-mix(in srgb, var(--hd-win-glow) 22%, transparent);
+  --hd-win-glow-a35: color-mix(in srgb, var(--hd-win-glow) 35%, transparent);
+  --hd-win-glow-a45: color-mix(in srgb, var(--hd-win-glow) 45%, transparent);
+  --hd-win-glow-a50: color-mix(in srgb, var(--hd-win-glow) 50%, transparent);
+  --hd-win-glow-a55: color-mix(in srgb, var(--hd-win-glow) 55%, transparent);
+  --hd-win-glow-a60: color-mix(in srgb, var(--hd-win-glow) 60%, transparent);
+  --hd-win-glow-a65: color-mix(in srgb, var(--hd-win-glow) 65%, transparent);
+  --hd-win-glow-a7: color-mix(in srgb, var(--hd-win-glow) 7%, transparent);
+  --hd-win-glow-a75: color-mix(in srgb, var(--hd-win-glow) 75%, transparent);
+  --hd-win-glow-a8: color-mix(in srgb, var(--hd-win-glow) 8%, transparent);
+  --hd-win-media-a22: color-mix(in srgb, var(--hd-win-media) 22%, transparent);
+  --hd-win-media-a32: color-mix(in srgb, var(--hd-win-media) 32%, transparent);
+  --hd-win-media-a50: color-mix(in srgb, var(--hd-win-media) 50%, transparent);
+  --hd-win-night-attention-a50: color-mix(in srgb, var(--hd-win-night-attention) 50%, transparent);
+  --hd-win-night-attention-a80: color-mix(in srgb, var(--hd-win-night-attention) 80%, transparent);
+  --hd-win-night-ink-a50: color-mix(in srgb, var(--hd-win-night-ink) 50%, transparent);
+  --hd-win-night-ink-a55: color-mix(in srgb, var(--hd-win-night-ink) 55%, transparent);
+  --hd-win-night-ink-a60: color-mix(in srgb, var(--hd-win-night-ink) 60%, transparent);
+  --hd-win-night-ink-a70: color-mix(in srgb, var(--hd-win-night-ink) 70%, transparent);
+  --hd-win-night-ink-a82: color-mix(in srgb, var(--hd-win-night-ink) 82%, transparent);
+  --hd-win-night-ink-a85: color-mix(in srgb, var(--hd-win-night-ink) 85%, transparent);
+  --hd-win-night-ink-strong-a70: color-mix(in srgb, var(--hd-win-night-ink-strong) 70%, transparent);
+  --hd-win-night-ink-strong-a90: color-mix(in srgb, var(--hd-win-night-ink-strong) 90%, transparent);
+  --hd-win-night-ink-strong-a92: color-mix(in srgb, var(--hd-win-night-ink-strong) 92%, transparent);
+  --hd-win-night-ink-strong-a95: color-mix(in srgb, var(--hd-win-night-ink-strong) 95%, transparent);
+  --hd-win-night-shade-a55: color-mix(in srgb, var(--hd-win-night-shade) 55%, transparent);
+  --hd-win-night-sheet-a0: color-mix(in srgb, var(--hd-win-night-sheet) 0%, transparent);
+  --hd-win-night-track-a85: color-mix(in srgb, var(--hd-win-night-track) 85%, transparent);
+  --hd-win-phone-card-a97: color-mix(in srgb, var(--hd-win-phone-card) 97%, transparent);
+  --hd-win-sheet-a0: color-mix(in srgb, var(--hd-win-sheet) 0%, transparent);
+  --hd-win-sheet-a86: color-mix(in srgb, var(--hd-win-sheet) 86%, transparent);
+  --hd-win-sheet-a88: color-mix(in srgb, var(--hd-win-sheet) 88%, transparent);
+  --hd-win-tile-press-a86: color-mix(in srgb, var(--hd-win-tile-press) 86%, transparent);
+  --hd-win-track-a82: color-mix(in srgb, var(--hd-win-track) 82%, transparent);
+  --hd-win-tv-a45: color-mix(in srgb, var(--hd-win-tv) 45%, transparent);
+  --hd-win-unavailable-a85: color-mix(in srgb, var(--hd-win-unavailable) 85%, transparent);
+  --hd-win-veil-a45: color-mix(in srgb, var(--hd-win-veil) 45%, transparent);
+  --hd-win-veil-strong-a55: color-mix(in srgb, var(--hd-win-veil-strong) 55%, transparent);
+  --hd-win-voice-ember-a75: color-mix(in srgb, var(--hd-win-voice-ember) 75%, transparent);
+  --hd-win-voice-night-a90: color-mix(in srgb, var(--hd-win-voice-night) 90%, transparent);
+  --hd-win-voice-warm-a90: color-mix(in srgb, var(--hd-win-voice-warm) 90%, transparent);
+  --hd-win-warm-a18: color-mix(in srgb, var(--hd-win-warm) 18%, transparent);
+  --hd-win-warm-a25: color-mix(in srgb, var(--hd-win-warm) 25%, transparent);
+  --hd-win-warm-a32: color-mix(in srgb, var(--hd-win-warm) 32%, transparent);
+  --hd-win-warm-a70: color-mix(in srgb, var(--hd-win-warm) 70%, transparent);
+  --hd-win-wet-a85: color-mix(in srgb, var(--hd-win-wet) 85%, transparent);
+  color: var(--hd-text);
+}
+/* A hosted page (Meals, Recipes, Find music) took the window's own palette in
+   place of the board theme's (the old Bloom plum read as another product).
+   Under a theme the theme is the window's palette: back to it. */
+:root[data-th-world]:not([data-th-sheets='window']):is(:not(.hd-win-night), [data-phase='night']) .hd-win__sheet.is-wide {
+  --hd-accent: inherit; --hd-accent-soft: inherit; --hd-accent-ink: inherit;
+  --hd-surface: inherit; --hd-surface-2: inherit; --hd-surface-raised: inherit; --hd-border: inherit;
+  --tile-hue: var(--hd-accent);
+}
+/* A switch's knob is the card's own colour on the track (it was white on any
+   track: on a light theme, a dark knob of the ink). */
+:root[data-th-world]:not([data-th-sheets='window']):is(:not(.hd-win-night), [data-phase='night']) .hd-win__sheet .hd-win__switch::after,
+:root[data-th-window='theme']:is(:not(.hd-win-night), [data-phase='night']) .hd-win .hd-win__switch::after { background: var(--hd-surface); }
+:root[data-th-world]:not([data-th-sheets='window']):is(:not(.hd-win-night), [data-phase='night']) .hd-win__sheet .hd-win__chip.is-solid { color: var(--hd-surface); }
+/* A camera's name over its picture keeps the picture's ink; its type is the theme's. */
+:root[data-th-world]:not([data-th-sheets='window']) :is(.hd-win__camcell, .hd-detail--musicmode > .hd-detail__close) { font-family: inherit; }
+/* The stage is the theme's ground, not a blurred album: its art stays as a
+   faint wash under the surface. */
+:root[data-th-world]:not([data-th-sheets='window']) .hd-win__stage { background: var(--hd-bg); }
+:root[data-th-world]:not([data-th-sheets='window']) .hd-win__stage-art { opacity: .18; }
+/* Contrast (WCAG 1.4.3; the crawl's CONTRAST over every theme by day and at
+   night, tools/uiqa/crawl/gate.py THEMES). A sheet's secondary words (a row's
+   level, a caption, a group's label, a room's "Idle") were the ink at 60-66 %
+   over the card: 3.1-3.5:1 on every theme at night, where the night ink is at
+   most 70 % light, and under 4.5:1 on Linen, Paper, Playroom, Seasons and
+   Instrument by day. Under a theme they wear the theme's dim ink, which the
+   theme check holds at 4.5:1 on its card and its paper in every stage
+   (backend themes/contrast.py), custom themes included; "Not responding" wears
+   the alert whole (held at 4.5:1 on the card). Re-pointed on the words alone:
+   nothing else that mixes the ink moves. */
+:root[data-th-world]:not([data-th-sheets='window']):is(:not(.hd-win-night), [data-phase='night'])
+  :is(.hd-win__overlay, .hd-win__sheet, .hd-win__attn, .hd-win__stage)
+  :is(.hd-win__row-level, .hd-win__label, .hd-win__np-where, .hd-win__big-caption, .hd-win__room span),
+:root[data-th-window='theme']:is(:not(.hd-win-night), [data-phase='night']) .hd-win
+  :is(.hd-win__row-level, .hd-win__label, .hd-win__np-where, .hd-win__big-caption, .hd-win__room span) {
+  --hd-win-fg-a60: var(--hd-text-dim);
+  --hd-win-fg-a62: var(--hd-text-dim);
+  --hd-win-fg-a65: var(--hd-text-dim);
+  --hd-win-fg-a66: var(--hd-text-dim);
+  --hd-win-unavailable-a85: var(--hd-win-unavailable);
+}
+/* The House menu's entries and a sheet's controls take the theme's corners
+   only on a theme window; on the photo themes a sheet changes palette alone. */
+
+/* ============================================================================
+ * 2. data-th-window='photos': today's window over its pictures. Cinema's own
+ *    picture where the board has none (an album covers the canvas when it has).
+ *    world.js turns a photo surface solid on the low tier.
+ * ========================================================================== */
+:root[data-th-window='photos'][data-th-surface='photo'].hd-has-window .hd-canvas:not([data-background='album']) {
+  background: var(--hd-bg) url('../../themes/cinema-dusk.jpg') center / cover no-repeat;
+}
+/* A photo window on a solid ground with nothing behind it (a house with no
+   album yet, no background of its own): the face's words are a photograph's
+   light ink, and on a light theme's pale ground the clock, the date and the
+   faces were 1.1-1.2:1 (Artifact by day). It waits on a ground as dark as a
+   photo's shade, tinted with the theme's own, until a picture comes. */
+:root[data-th-window='photos'][data-th-surface='solid'].hd-has-window .hd-canvas:not([data-background]) {
+  background: color-mix(in oklab, var(--hd-bg) 14%, #0b0d10);
+}
+
+/* ============================================================================
+ * 3. data-th-window='theme': the face on the theme's ground.
+ * ========================================================================== */
+:root[data-th-window='theme']:is(:not(.hd-win-night), [data-phase='night']) .hd-win {
+  /* palette (generated: every base, then its alphas) */
+  --hd-win-fg: var(--hd-text);
+  --hd-win-warm: var(--hd-accent);
+  --hd-win-glow: var(--hd-accent);
+  --hd-win-night-ink: var(--hd-text);
+  --hd-win-night-ink-strong: var(--hd-text);
+  --hd-win-night-sheet: var(--hd-surface);
+  --hd-win-night-track: var(--hd-surface);
+  --hd-win-night-shade: var(--hd-bg);
+  --hd-win-night-attention: var(--hd-alert);
+  --hd-win-night-attention-ink: var(--hd-alert-ink);
+  --hd-win-glass: var(--hd-surface);
+  --hd-win-glass-press: var(--hd-surface-2);
+  --hd-win-tile-press: var(--hd-surface-2);
+  --hd-win-ok: var(--hd-ok);
+  --hd-win-attention: var(--hd-alert);
+  --hd-win-attention-ink: var(--hd-alert-ink);
+  --hd-win-attention-press: color-mix(in srgb, var(--hd-alert) 80%, var(--hd-text));
+  --hd-win-media: var(--hue-media);
+  --hd-win-sheet: var(--hd-surface);
+  --hd-win-cover: var(--hue-cover);
+  --hd-win-cover-strong: var(--hue-cover);
+  --hd-win-unavailable: var(--hd-alert);
+  --hd-win-solid-ink: var(--hd-surface);
+  --hd-win-error: var(--hd-alert);
+  --hd-win-error-ink: var(--hd-alert-ink);
+  --hd-win-alert-line: var(--hd-alert);
+  --hd-win-critical: var(--hd-alert);
+  --hd-win-critical-text: var(--hd-alert);
+  --hd-win-wet: var(--hd-accent-text);
+  --hd-win-track: var(--hd-surface);
+  --hd-win-tv: var(--hd-surface-2);
+  --hd-win-stage: var(--hd-surface);
+  --hd-win-stage-line: var(--hd-border);
+  --hd-win-stage-key: var(--hd-surface-2);
+  --hd-win-stage-key-ok: var(--hd-surface-raised);
+  --hd-win-stage-in: color-mix(in srgb, var(--hue-media) 22%, var(--hd-surface));
+  --hd-win-stage-in-line: var(--hue-media);
+  --hd-win-stage-fill: var(--hd-text);
+  --hd-win-stage-tv: var(--hd-surface-2);
+  --hd-win-stage-tv-line: var(--hd-border);
+  --hd-win-stage-solid: var(--hd-text);
+  --hd-win-stage-press: var(--hd-surface-raised);
+  --hd-win-stage-press-line: var(--hd-text-dim);
+  --hd-win-stage-art: var(--hd-bg);
+  --hd-win-hosted-accent: var(--hd-text);
+  --hd-win-photo-mat: var(--hd-surface-2);
+  --hd-win-veil: color-mix(in srgb, var(--hd-bg) 30%, #06050c);
+  --hd-win-veil-strong: color-mix(in srgb, var(--hd-bg) 30%, #05040a);
+  --hd-win-chore-late: var(--hd-alert);
+  --hd-win-chore-done-ink: var(--hd-surface);
+  --hd-win-alarm-ring: var(--hd-text);
+  --hd-win-alarm-warm: var(--hd-accent-text);
+  --hd-win-alarm-ember: var(--hd-text-dim);
+  --hd-win-alarm-ground: var(--hd-bg);
+  --hd-win-alarm-ink: var(--hd-text);
+  --hd-win-alarm-glow: var(--hd-accent);
+  --hd-win-alarm-glow-ink: var(--hd-accent-ink);
+  --hd-win-phone-ground: var(--hd-bg);
+  --hd-win-phone-card: var(--hd-surface);
+  --hd-win-phone-press: var(--hd-surface-2);
+  --hd-win-phone-night-card: var(--hd-surface);
+  --hd-win-phone-night-press: var(--hd-surface-2);
+  --hd-win-music-ok: var(--hd-ok);
+  --hd-win-chrome-card: var(--hd-surface);
+  --hd-win-call-night-ink: var(--hd-text);
+  --hd-win-call-dim: var(--hd-text-dim);
+  --hd-win-call-hangup-press: var(--hd-surface);
+  --hd-win-voice-night: var(--hd-surface);
+  --hd-win-voice-warm: var(--hd-text);
+  --hd-win-voice-ember: var(--hd-text-dim);
+  --hd-win-alarm-ember-a45: color-mix(in srgb, var(--hd-win-alarm-ember) 45%, transparent);
+  --hd-win-alarm-glow-a92: color-mix(in srgb, var(--hd-win-alarm-glow) 92%, transparent);
+  --hd-win-alarm-ink-a30: color-mix(in srgb, var(--hd-win-alarm-ink) 30%, transparent);
+  --hd-win-alarm-ink-a35: color-mix(in srgb, var(--hd-win-alarm-ink) 35%, transparent);
+  --hd-win-alarm-ink-a70: color-mix(in srgb, var(--hd-win-alarm-ink) 70%, transparent);
+  --hd-win-alarm-ink-a75: color-mix(in srgb, var(--hd-win-alarm-ink) 75%, transparent);
+  --hd-win-alarm-ink-a80: color-mix(in srgb, var(--hd-win-alarm-ink) 80%, transparent);
+  --hd-win-alarm-ink-a96: color-mix(in srgb, var(--hd-win-alarm-ink) 96%, transparent);
+  --hd-win-alarm-ring-a55: color-mix(in srgb, var(--hd-win-alarm-ring) 55%, transparent);
+  --hd-win-alarm-ring-a78: color-mix(in srgb, var(--hd-win-alarm-ring) 78%, transparent);
+  --hd-win-alarm-warm-a45: color-mix(in srgb, var(--hd-win-alarm-warm) 45%, transparent);
+  --hd-win-alarm-warm-a70: color-mix(in srgb, var(--hd-win-alarm-warm) 70%, transparent);
+  --hd-win-alert-line-a15: color-mix(in srgb, var(--hd-win-alert-line) 15%, transparent);
+  --hd-win-alert-line-a45: color-mix(in srgb, var(--hd-win-alert-line) 45%, transparent);
+  --hd-win-alert-line-a60: color-mix(in srgb, var(--hd-win-alert-line) 60%, transparent);
+  --hd-win-attention-a92: color-mix(in srgb, var(--hd-win-attention) 92%, transparent);
+  --hd-win-call-night-ink-a95: color-mix(in srgb, var(--hd-win-call-night-ink) 95%, transparent);
+  --hd-win-chrome-card-a88: color-mix(in srgb, var(--hd-win-chrome-card) 88%, transparent);
+  --hd-win-chrome-card-a92: color-mix(in srgb, var(--hd-win-chrome-card) 92%, transparent);
+  --hd-win-cover-a55: color-mix(in srgb, var(--hd-win-cover) 55%, transparent);
+  --hd-win-cover-a90: color-mix(in srgb, var(--hd-win-cover) 90%, transparent);
+  --hd-win-cover-strong-a85: color-mix(in srgb, var(--hd-win-cover-strong) 85%, transparent);
+  --hd-win-cover-strong-a90: color-mix(in srgb, var(--hd-win-cover-strong) 90%, transparent);
+  --hd-win-critical-a70: color-mix(in srgb, var(--hd-win-critical) 70%, transparent);
+  --hd-win-fg-a10: color-mix(in srgb, var(--hd-win-fg) 10%, transparent);
+  --hd-win-fg-a12: color-mix(in srgb, var(--hd-win-fg) 12%, transparent);
+  --hd-win-fg-a14: color-mix(in srgb, var(--hd-win-fg) 14%, transparent);
+  --hd-win-fg-a16: color-mix(in srgb, var(--hd-win-fg) 16%, transparent);
+  --hd-win-fg-a18: color-mix(in srgb, var(--hd-win-fg) 18%, transparent);
+  --hd-win-fg-a20: color-mix(in srgb, var(--hd-win-fg) 20%, transparent);
+  --hd-win-fg-a22: color-mix(in srgb, var(--hd-win-fg) 22%, transparent);
+  --hd-win-fg-a24: color-mix(in srgb, var(--hd-win-fg) 24%, transparent);
+  --hd-win-fg-a25: color-mix(in srgb, var(--hd-win-fg) 25%, transparent);
+  --hd-win-fg-a26: color-mix(in srgb, var(--hd-win-fg) 26%, transparent);
+  --hd-win-fg-a28: color-mix(in srgb, var(--hd-win-fg) 28%, transparent);
+  --hd-win-fg-a30: color-mix(in srgb, var(--hd-win-fg) 30%, transparent);
+  --hd-win-fg-a34: color-mix(in srgb, var(--hd-win-fg) 34%, transparent);
+  --hd-win-fg-a35: color-mix(in srgb, var(--hd-win-fg) 35%, transparent);
+  --hd-win-fg-a45: color-mix(in srgb, var(--hd-win-fg) 45%, transparent);
+  --hd-win-fg-a5: color-mix(in srgb, var(--hd-win-fg) 5%, transparent);
+  --hd-win-fg-a50: color-mix(in srgb, var(--hd-win-fg) 50%, transparent);
+  --hd-win-fg-a55: color-mix(in srgb, var(--hd-win-fg) 55%, transparent);
+  --hd-win-fg-a6: color-mix(in srgb, var(--hd-win-fg) 6%, transparent);
+  --hd-win-fg-a60: color-mix(in srgb, var(--hd-win-fg) 60%, transparent);
+  --hd-win-fg-a62: color-mix(in srgb, var(--hd-win-fg) 62%, transparent);
+  --hd-win-fg-a65: color-mix(in srgb, var(--hd-win-fg) 65%, transparent);
+  --hd-win-fg-a66: color-mix(in srgb, var(--hd-win-fg) 66%, transparent);
+  --hd-win-fg-a68: color-mix(in srgb, var(--hd-win-fg) 68%, transparent);
+  --hd-win-fg-a7: color-mix(in srgb, var(--hd-win-fg) 7%, transparent);
+  --hd-win-fg-a70: color-mix(in srgb, var(--hd-win-fg) 70%, transparent);
+  --hd-win-fg-a72: color-mix(in srgb, var(--hd-win-fg) 72%, transparent);
+  --hd-win-fg-a75: color-mix(in srgb, var(--hd-win-fg) 75%, transparent);
+  --hd-win-fg-a78: color-mix(in srgb, var(--hd-win-fg) 78%, transparent);
+  --hd-win-fg-a8: color-mix(in srgb, var(--hd-win-fg) 8%, transparent);
+  --hd-win-fg-a80: color-mix(in srgb, var(--hd-win-fg) 80%, transparent);
+  --hd-win-fg-a82: color-mix(in srgb, var(--hd-win-fg) 82%, transparent);
+  --hd-win-fg-a85: color-mix(in srgb, var(--hd-win-fg) 85%, transparent);
+  --hd-win-fg-a86: color-mix(in srgb, var(--hd-win-fg) 86%, transparent);
+  --hd-win-fg-a88: color-mix(in srgb, var(--hd-win-fg) 88%, transparent);
+  --hd-win-fg-a9: color-mix(in srgb, var(--hd-win-fg) 9%, transparent);
+  --hd-win-fg-a90: color-mix(in srgb, var(--hd-win-fg) 90%, transparent);
+  --hd-win-fg-a94: color-mix(in srgb, var(--hd-win-fg) 94%, transparent);
+  --hd-win-fg-a95: color-mix(in srgb, var(--hd-win-fg) 95%, transparent);
+  --hd-win-fg-a96: color-mix(in srgb, var(--hd-win-fg) 96%, transparent);
+  --hd-win-glass-a70: color-mix(in srgb, var(--hd-win-glass) 70%, transparent);
+  --hd-win-glass-a72: color-mix(in srgb, var(--hd-win-glass) 72%, transparent);
+  --hd-win-glass-a86: color-mix(in srgb, var(--hd-win-glass) 86%, transparent);
+  --hd-win-glass-press-a80: color-mix(in srgb, var(--hd-win-glass-press) 80%, transparent);
+  --hd-win-glow-a14: color-mix(in srgb, var(--hd-win-glow) 14%, transparent);
+  --hd-win-glow-a16: color-mix(in srgb, var(--hd-win-glow) 16%, transparent);
+  --hd-win-glow-a22: color-mix(in srgb, var(--hd-win-glow) 22%, transparent);
+  --hd-win-glow-a35: color-mix(in srgb, var(--hd-win-glow) 35%, transparent);
+  --hd-win-glow-a45: color-mix(in srgb, var(--hd-win-glow) 45%, transparent);
+  --hd-win-glow-a50: color-mix(in srgb, var(--hd-win-glow) 50%, transparent);
+  --hd-win-glow-a55: color-mix(in srgb, var(--hd-win-glow) 55%, transparent);
+  --hd-win-glow-a60: color-mix(in srgb, var(--hd-win-glow) 60%, transparent);
+  --hd-win-glow-a65: color-mix(in srgb, var(--hd-win-glow) 65%, transparent);
+  --hd-win-glow-a7: color-mix(in srgb, var(--hd-win-glow) 7%, transparent);
+  --hd-win-glow-a75: color-mix(in srgb, var(--hd-win-glow) 75%, transparent);
+  --hd-win-glow-a8: color-mix(in srgb, var(--hd-win-glow) 8%, transparent);
+  --hd-win-media-a22: color-mix(in srgb, var(--hd-win-media) 22%, transparent);
+  --hd-win-media-a32: color-mix(in srgb, var(--hd-win-media) 32%, transparent);
+  --hd-win-media-a50: color-mix(in srgb, var(--hd-win-media) 50%, transparent);
+  --hd-win-night-attention-a50: color-mix(in srgb, var(--hd-win-night-attention) 50%, transparent);
+  --hd-win-night-attention-a80: color-mix(in srgb, var(--hd-win-night-attention) 80%, transparent);
+  --hd-win-night-ink-a50: color-mix(in srgb, var(--hd-win-night-ink) 50%, transparent);
+  --hd-win-night-ink-a55: color-mix(in srgb, var(--hd-win-night-ink) 55%, transparent);
+  --hd-win-night-ink-a60: color-mix(in srgb, var(--hd-win-night-ink) 60%, transparent);
+  --hd-win-night-ink-a70: color-mix(in srgb, var(--hd-win-night-ink) 70%, transparent);
+  --hd-win-night-ink-a82: color-mix(in srgb, var(--hd-win-night-ink) 82%, transparent);
+  --hd-win-night-ink-a85: color-mix(in srgb, var(--hd-win-night-ink) 85%, transparent);
+  --hd-win-night-ink-strong-a70: color-mix(in srgb, var(--hd-win-night-ink-strong) 70%, transparent);
+  --hd-win-night-ink-strong-a90: color-mix(in srgb, var(--hd-win-night-ink-strong) 90%, transparent);
+  --hd-win-night-ink-strong-a92: color-mix(in srgb, var(--hd-win-night-ink-strong) 92%, transparent);
+  --hd-win-night-ink-strong-a95: color-mix(in srgb, var(--hd-win-night-ink-strong) 95%, transparent);
+  --hd-win-night-shade-a55: color-mix(in srgb, var(--hd-win-night-shade) 55%, transparent);
+  --hd-win-night-sheet-a0: color-mix(in srgb, var(--hd-win-night-sheet) 0%, transparent);
+  --hd-win-night-track-a85: color-mix(in srgb, var(--hd-win-night-track) 85%, transparent);
+  --hd-win-phone-card-a97: color-mix(in srgb, var(--hd-win-phone-card) 97%, transparent);
+  --hd-win-sheet-a0: color-mix(in srgb, var(--hd-win-sheet) 0%, transparent);
+  --hd-win-sheet-a86: color-mix(in srgb, var(--hd-win-sheet) 86%, transparent);
+  --hd-win-sheet-a88: color-mix(in srgb, var(--hd-win-sheet) 88%, transparent);
+  --hd-win-tile-press-a86: color-mix(in srgb, var(--hd-win-tile-press) 86%, transparent);
+  --hd-win-track-a82: color-mix(in srgb, var(--hd-win-track) 82%, transparent);
+  --hd-win-tv-a45: color-mix(in srgb, var(--hd-win-tv) 45%, transparent);
+  --hd-win-unavailable-a85: color-mix(in srgb, var(--hd-win-unavailable) 85%, transparent);
+  --hd-win-veil-a45: color-mix(in srgb, var(--hd-win-veil) 45%, transparent);
+  --hd-win-veil-strong-a55: color-mix(in srgb, var(--hd-win-veil-strong) 55%, transparent);
+  --hd-win-voice-ember-a75: color-mix(in srgb, var(--hd-win-voice-ember) 75%, transparent);
+  --hd-win-voice-night-a90: color-mix(in srgb, var(--hd-win-voice-night) 90%, transparent);
+  --hd-win-voice-warm-a90: color-mix(in srgb, var(--hd-win-voice-warm) 90%, transparent);
+  --hd-win-warm-a18: color-mix(in srgb, var(--hd-win-warm) 18%, transparent);
+  --hd-win-warm-a25: color-mix(in srgb, var(--hd-win-warm) 25%, transparent);
+  --hd-win-warm-a32: color-mix(in srgb, var(--hd-win-warm) 32%, transparent);
+  --hd-win-warm-a70: color-mix(in srgb, var(--hd-win-warm) 70%, transparent);
+  --hd-win-wet-a85: color-mix(in srgb, var(--hd-win-wet) 85%, transparent);
+  --hd-win-r-tile: var(--hd-radius-lg);
+  --hd-win-r-sheet: var(--hd-radius-lg);
+  --hd-win-r-panel: var(--hd-radius);
+  --hd-win-r-frame: var(--hd-radius);
+  --hd-win-r-card: var(--hd-radius-row);
+  --hd-win-r-art: var(--hd-radius-sm);
+  --hd-win-r-press: var(--hd-radius-chip);
+  --hd-win-r-pill: calc(var(--hd-radius-chip) * 3);
+  --hd-win-r-3px: var(--hd-radius-chip); --hd-win-r-6px: var(--hd-radius-chip); --hd-win-r-8px: var(--hd-radius-chip);
+  --hd-win-r-12px: var(--hd-radius-row); --hd-win-r-14px: var(--hd-radius-row);
+  --hd-win-r-0_55em: var(--hd-radius-chip); --hd-win-r-0_8em: var(--hd-radius-sm); --hd-win-r-0_9em: var(--hd-radius-row);
+  --hd-win-r-1em: var(--hd-radius); --hd-win-r-1_1em: var(--hd-radius); --hd-win-r-1_4em: var(--hd-radius-lg); --hd-win-r-2em: var(--hd-radius-lg);
+  --hd-win-time-weight: var(--hd-display-weight);
+  --hd-win-time-tracking: var(--hd-display-tracking);
+  --hd-win-night-ground: var(--hd-bg);
+  --hd-win-rest-ground: var(--hd-bg);
+  color: var(--hd-text);
+  font-weight: var(--hd-body-weight, 400);
+}
+/* No photograph while awake: the theme's ground. A resting face that shows
+   pictures (data-th-rest-face='photo') still has them at rest. */
+:root[data-th-window='theme']:not(.hd-rest-photo) .hd-backdrop { display: none; }
+:root[data-th-window='theme'].hd-has-window .hd-canvas,
+:root[data-th-window='theme'].hd-has-window body { background: var(--hd-bg); }
+:root[data-th-window='theme'] { --hd-wall-shade: 0; }
+
+/* The ground, on the window's own full-bleed ::before (no new layer). */
+:root[data-th-window='theme'] .hd-win::before { background: var(--hd-bg); }
+:root[data-th-window='theme'][data-th-surface='gradient'] .hd-win::before {
+  background: radial-gradient(120% 95% at 8% 0%, var(--th-field-1, var(--hd-bg-accent)), var(--th-field-2, var(--hd-bg)) 72%), var(--hd-bg);
+}
+/* Linen: a fine weave of the ink at 3-4 %, nothing that reads as a picture. */
+:root[data-th-window='theme'][data-th-surface='texture'] .hd-win::before {
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--hd-text) 4%, transparent) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--hd-text) 3%, transparent) 0 1px, transparent 1px 4px),
+    var(--hd-bg);
+}
+/* Seasons: the horizon's hills at the foot: two far ridges (--th-art-1, -2) and
+   the near field (--th-art-3), low enough to stay under the tiles. */
+:root[data-th-window='theme'][data-th-surface='ambient'] .hd-win::before {
+  background:
+    radial-gradient(120% 22% at 40% 118%, var(--th-art-3, var(--hd-bg-accent)) 0 99.4%, transparent 100%),
+    radial-gradient(70% 30% at 88% 108%, var(--th-art-2, var(--hd-bg-accent)) 0 99.4%, transparent 100%),
+    radial-gradient(80% 34% at 14% 110%, var(--th-art-1, var(--hd-bg-accent)) 0 99.4%, transparent 100%),
+    radial-gradient(60% 30% at 55% 112%, var(--th-art-2, var(--hd-bg-accent)) 0 99.4%, transparent 100%),
+    var(--hd-bg);
+}
+/* The words sit on the ground, not over a picture: no shade, no glow. */
+:root[data-th-window='theme'] .hd-win__glance,
+:root[data-th-window='theme'] .hd-win__hours { text-shadow: none; }
+:root[data-th-window='theme'] .hd-win__glance::before { display: none; }
+:root[data-th-window='theme'] .hd-win__time { font-family: var(--hd-font-display); font-variant-numeric: lining-nums tabular-nums; }
+:root[data-th-window='theme'] .hd-win__time small,
+:root[data-th-window='theme'] .hd-win__date,
+:root[data-th-window='theme'] .hd-win__hour span { color: var(--hd-text-dim); }
+:root[data-th-window='theme'] .hd-win__time small { font-family: var(--hd-font-family); }
+:root[data-th-window='theme'] .hd-win__lines,
+:root[data-th-window='theme'] .hd-win__hours { color: var(--hd-text); }
+:root[data-th-window='theme'] .hd-win__hour small { color: var(--hd-accent-text); }
+:root[data-th-window='theme'] .hd-win__line svg { color: var(--hd-text-dim); opacity: 1; }
+:root[data-th-window='theme'] .hd-win__section-title,
+:root[data-th-window='theme'] .hd-win__np-title,
+:root[data-th-window='theme'] .hd-win__big-value,
+:root[data-th-window='theme'] .hd-win__wx-temp { font-family: var(--hd-font-display); }
+
+/* --- tiles: the theme's card ----------------------------------------------- */
+:root[data-th-window='theme'] .hd-win__tile { --tile-hue: var(--hd-text-dim); }
+:root[data-th-window='theme'] .hd-win__tile--light { --tile-hue: var(--hue-light); }
+:root[data-th-window='theme'] :is(.hd-win__tile--media, .hd-win__tile--speaker, .hd-win__tile--tv) { --tile-hue: var(--hue-media); }
+:root[data-th-window='theme'] :is(.hd-win__tile--cover, .hd-win__tile--blinds) { --tile-hue: var(--hue-cover); }
+:root[data-th-window='theme'] :is(.hd-win__tile--climate, .hd-win__tile--timer, .hd-win__tile--fan) { --tile-hue: var(--hue-climate); }
+:root[data-th-window='theme'] :is(.hd-win__tile--people, .hd-win__tile--person) { --tile-hue: var(--hue-presence); }
+:root[data-th-window='theme'] .hd-win__tile {
+  background-color: color-mix(in srgb, var(--tile-hue) var(--th-tint, 0%), var(--hd-surface));
+  background-image: none;
+  border: var(--th-bw, 1px) solid var(--hd-border);
+  border-radius: var(--hd-win-r-tile);
+  color: var(--hd-text);
+}
+:root[data-th-window='theme'] .hd-win__tile-label { color: var(--hd-text); font-weight: var(--hd-name-weight, 500); }
+:root[data-th-window='theme'] .hd-win__tile-label svg { color: var(--tile-hue); }
+:root[data-th-window='theme'] .hd-win__tile-value { font-family: var(--hd-font-display); font-weight: var(--hd-display-weight); letter-spacing: var(--hd-display-tracking); }
+:root[data-th-window='theme'][data-th-value-text='dim'] .hd-win__tile-value { color: var(--hd-text-dim); }
+:root[data-th-window='theme'][data-th-value-text='hue'] .hd-win__tile.is-on .hd-win__tile-value { color: color-mix(in srgb, var(--tile-hue) 70%, var(--hd-text)); }
+:root[data-th-window='theme'] .hd-win__tile-value small { color: var(--hd-text-dim); }
+/* At night a lit tile's tint is outside the theme check (contrast.py judges
+   the tinted tile by day only): the dim ink on it was 3.0:1 (Playroom's 78 %)
+   and 4.1:1 (Mono's unit). Its value and unit take the ink. */
+:root[data-th-window='theme'][data-phase='night'][data-th-value-text='dim'] .hd-win__tile.is-on:not(.is-attention) .hd-win__tile-value,
+:root[data-th-window='theme'][data-phase='night'] .hd-win__tile.is-on:not(.is-attention) .hd-win__tile-value small { color: var(--hd-text); }
+:root[data-th-window='theme'] .hd-win__tile.is-on {
+  background-color: color-mix(in srgb, var(--tile-hue) max(14%, var(--th-tint, 0%)), var(--hd-surface));
+  background-image: none;
+}
+:root[data-th-window='theme'] .hd-win__tile.is-on .hd-win__tile-label svg { color: var(--tile-hue); }
+:root[data-th-window='theme'] .hd-win__tile-bar { background: var(--tile-hue); border-radius: 0 var(--hd-win-r-pill) var(--hd-win-r-pill) 0; }
+:root[data-th-window='theme'] .hd-win__tile:active,
+:root[data-th-window='theme'] .hd-win__tile.is-pressed { background-color: var(--hd-surface-2); border-color: var(--hd-text-dim); }
+:root[data-th-window='theme'] .hd-win__tile:focus-visible { outline-color: var(--hd-accent); }
+/* A camera tile is its picture: the theme's corner and edge, the picture's ink. */
+:root[data-th-window='theme'] .hd-win__tile--camera { background-color: var(--hd-surface-2); background-size: cover; color: var(--hd-on-media); }
+:root[data-th-window='theme'] .hd-win__tile--camera .hd-win__tile-label { color: var(--hd-on-media); background: var(--hd-scrim-strong); }
+:root[data-th-window='theme'] .hd-win__tile--camera .hd-win__tile-label svg { color: var(--hd-on-media); }
+:root[data-th-window='theme'] .hd-win__stale { background: var(--hd-alert); color: var(--hd-alert-ink); border-radius: var(--hd-win-r-pill); }
+
+/* The top bar's controls: the pill, the faces and the menu. */
+:root[data-th-window='theme'] :is(.hd-win__pill, .hd-win__more) {
+  background: var(--hd-surface); color: var(--hd-text);
+  border: var(--th-bw, 1px) solid var(--hd-border); border-radius: var(--hd-win-r-pill);
+}
+:root[data-th-window='theme'] .hd-win__more { border-radius: 50%; }
+:root[data-th-window='theme'] .hd-win__facecircle { background-color: var(--hd-surface-2); border-color: var(--hd-border); color: var(--hd-text); }
+:root[data-th-window='theme'] .hd-win__face.is-home .hd-win__facecircle { border-color: var(--hd-ok); }
+:root[data-th-window='theme'] .hd-win__pill.is-ok svg { color: var(--hd-ok); }
+:root[data-th-window='theme'] .hd-win__pill.is-attention { background: var(--hd-alert); color: var(--hd-alert-ink); border-color: transparent; }
+:root[data-th-window='theme'] .hd-win__pill.is-attention.is-pressed { background-color: color-mix(in srgb, var(--hd-alert) 80%, var(--hd-text)); }
+
+/* --- chrome: the tiles' and the strip's card -------------------------------- */
+:root[data-th-window='theme'][data-th-chrome='flat'] .hd-win__tile { border-color: transparent; }
+:root[data-th-window='theme'][data-th-chrome='outlined'] :is(.hd-win__tile, .hd-win__pill, .hd-win__more) { border: var(--th-bw, 1px) solid var(--th-rule, var(--hd-border)); }
+:root[data-th-window='theme'][data-th-chrome='raised'] .hd-win__tile {
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 45%, transparent),
+    0 1px 2px color-mix(in srgb, var(--hd-text) 10%, transparent),
+    0 10px 22px -12px color-mix(in srgb, var(--hd-text) 34%, transparent);
+}
+:root[data-th-window='theme'][data-th-chrome='paper'] .hd-win__tile {
+  border-color: transparent;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hd-text) 9%, transparent), 0 4px 10px -5px color-mix(in srgb, var(--hd-text) 26%, transparent);
+}
+:root[data-th-window='theme'][data-th-chrome='glass']:not([data-tier='low']) .hd-win__tile {
+  background-color: color-mix(in srgb, var(--hd-surface) 78%, transparent);
+  border-color: color-mix(in srgb, var(--hd-text) 12%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15); backdrop-filter: blur(22px) saturate(1.15);
+}
+/* Borderless (Paper): columns under a ruled head, no box at all. */
+:root[data-th-window='theme'][data-th-chrome='borderless'] .hd-win__tile:not(.hd-win__tile--camera) {
+  background-color: transparent; border: 0; border-top: 1.5px solid var(--hd-text);
+  border-radius: 0; padding-inline: 0;
+}
+:root[data-th-window='theme'][data-th-chrome='borderless'] .hd-win__tile.is-on:not(.hd-win__tile--camera) { background-color: transparent; }
+:root[data-th-window='theme'][data-th-chrome='borderless'] .hd-win__tile-bar { left: 0; border-radius: 0; }
+:root[data-th-window='theme'][data-th-chrome='borderless'] :is(.hd-win__pill, .hd-win__more) { background: transparent; }
+
+/* --- icons ------------------------------------------------------------------ */
+:root[data-th-window='theme'][data-th-icon-weight='light'] .hd-win svg path[stroke] { stroke-width: 1.35; }
+:root[data-th-window='theme'][data-th-icon-weight='regular'] .hd-win svg path[stroke] { stroke-width: 1.9; }
+:root[data-th-window='theme'][data-th-icon-weight='bold'] .hd-win svg path[stroke] { stroke-width: 2.5; }
+:root[data-th-window='theme'][data-th-icons='duotone'] .hd-win svg path[stroke] { fill: color-mix(in srgb, currentColor 24%, transparent); }
+/* A disc behind a tile's icon: a soft tint of its hue, or (filled) the hue
+   itself with the glyph in the theme's glyph ink. */
+:root[data-th-window='theme'][data-th-icon-disc='1'] .hd-win__tile:not(.hd-win__tile--camera) .hd-win__tile-label svg {
+  box-sizing: content-box; width: 1.05em; height: 1.05em; padding: .42em; border-radius: 50%;
+  background: color-mix(in srgb, var(--tile-hue) 18%, var(--hd-surface));
+}
+:root[data-th-window='theme'][data-th-icons='filled'][data-th-icon-disc='1'] .hd-win__tile:not(.hd-win__tile--camera) .hd-win__tile-label svg {
+  background: var(--tile-hue); color: var(--th-glyph, var(--hd-surface));
+}
+
+/* --- status: how the thing that needs you is marked -------------------------
+   pill (above) fills the alert pill. dot and underline mark it in the words;
+   field fills it with the strong colour. Locks are calm: a locked door is the
+   resting state (is-ok); only an open or unlocked door or an alert is marked.
+   Every state still says its word: the colour is never the only sign. */
+:root[data-th-window='theme']:is([data-th-status='dot'], [data-th-status='underline']) .hd-win__pill {
+  background: transparent; border-color: transparent; padding-inline: .4em;
+}
+:root[data-th-window='theme'][data-th-status='dot'] .hd-win__pill svg { display: none; }
+:root[data-th-window='theme'][data-th-status='dot'] .hd-win__pill::before {
+  content: ''; flex: none; width: .55em; height: .55em; border-radius: 50%; background: var(--hd-ok);
+}
+:root[data-th-window='theme'][data-th-status='dot'] .hd-win__pill.is-attention { background: transparent; color: var(--hd-alert); }
+:root[data-th-window='theme'][data-th-status='dot'] .hd-win__pill.is-attention::before { background: var(--hd-alert); }
+:root[data-th-window='theme'][data-th-status='underline'] .hd-win__pill.is-attention {
+  background: transparent; color: var(--hd-alert);
+  text-decoration: underline 2.5px; text-underline-offset: .45em;
+}
+:root[data-th-window='theme'][data-th-status='underline'] .hd-win__pill.is-attention svg { color: var(--hd-alert); }
+:root[data-th-window='theme'][data-th-status='field'] .hd-win__pill.is-ok { background: transparent; border-color: var(--hd-border); }
+:root[data-th-window='theme'][data-th-status='field'] .hd-win__pill.is-attention { background: var(--hd-alert); color: var(--hd-alert-ink); }
+/* A tile that needs you (an alert on its thing, a ringing timer) takes the field. */
+:root[data-th-window='theme'][data-th-status='field'] .hd-win__tile.is-attention { background-color: var(--hd-accent); color: var(--hd-accent-ink); border-color: transparent; }
+:root[data-th-window='theme'][data-th-status='field'] .hd-win__tile.is-attention :is(.hd-win__tile-label, .hd-win__tile-label svg, .hd-win__tile-value small) { color: var(--hd-accent-ink); }
+
+/* --- the level a tile shows: bars (today), rings, numeric, dials ------------ */
+:root[data-th-window='theme']:is([data-th-viz='rings'], [data-th-viz='dials']) .hd-win__tile.has-level .hd-win__viz { display: block; }
+:root[data-th-window='theme']:is([data-th-viz='rings'], [data-th-viz='dials'], [data-th-viz='numeric']) .hd-win__tile-bar { display: none; }
+.hd-win__viz { position: absolute; pointer-events: none; fill: none; }
+.hd-win__ring-track { stroke: var(--hd-surface-2); stroke-width: 9; }
+.hd-win__ring-arc {
+  stroke: var(--tile-hue, var(--hd-accent)); stroke-width: 9; stroke-linecap: round;
+  stroke-dasharray: 100 100; stroke-dashoffset: calc(100 - var(--hd-win-level, 0) * 100);
+  transform: rotate(-90deg); transform-origin: 50px 50px;
+}
+.hd-win__gauge-tick { stroke: var(--hd-text); stroke-width: 1.6; stroke-linecap: round; }
+.hd-win__gauge-needle {
+  stroke: var(--hd-accent); stroke-width: 3.2; stroke-linecap: round;
+  transform: rotate(calc(var(--hd-win-level, 0) * 180deg - 90deg)); transform-origin: 50px 52px;
+}
+.hd-win__gauge-hub { fill: var(--hd-text); }
+:root[data-th-viz='rings'] .hd-win__viz { top: .7em; right: .7em; width: 2.9em; height: 2.9em; }
+:root[data-th-viz='rings'] .hd-win__gauge,
+:root[data-th-viz='dials'] .hd-win__ring { display: none; }
+:root[data-th-viz='dials'] .hd-win__viz { right: .6em; bottom: -.4em; width: 4.6em; height: 4.6em; }
+:root[data-th-viz='numeric'] .hd-win__tile-value { font-size: calc(2.3em / var(--hd-text-scale, 1)); }
+
+/* --- the glance: data-th-clock ------------------------------------------------ */
+.hd-win__dial { flex: none; overflow: visible; }
+.hd-win__dial-face { fill: var(--hd-surface); stroke: var(--hd-text); stroke-width: 2.6; }
+.hd-win__dial-tick { stroke: var(--hd-text); stroke-width: 2.6; stroke-linecap: round; }
+.hd-win__dial-minute { stroke: var(--hd-text-dim); stroke-width: .9; display: none; }
+.hd-win__dial-num { fill: var(--hd-text); font: 600 11px var(--hd-font-display); text-anchor: middle; dominant-baseline: central; }
+.hd-win__dial-hour, .hd-win__dial-min { stroke: var(--hd-text); stroke-linecap: round; transform-origin: 50px 50px; }
+.hd-win__dial-hour { stroke-width: 5; transform: rotate(var(--hd-win-hour, 0turn)); }
+.hd-win__dial-min { stroke-width: 3.4; transform: rotate(var(--hd-win-minute, 0turn)); }
+.hd-win__dial-hub { fill: var(--hd-accent); }
+:root[data-th-window='theme']:is([data-th-clock='analog'], [data-th-clock='instrument']) .hd-win__dial { display: block; }
+/* analog (Playroom): a readable dial, the time in words beside it, the next thing. */
+:root[data-th-window='theme'][data-th-clock='analog'] .hd-win__time { display: none; }
+:root[data-th-window='theme'][data-th-clock='analog'] .hd-win__date { font-size: 1.35em; font-weight: 700; color: var(--hd-text); }
+:root[data-th-window='theme'][data-th-clock='analog'] .hd-win__line:first-child { font-size: 1.15em; font-weight: 500; }
+/* instrument: a minute track and one accent needle (the minute hand), the
+   figures beside it. */
+:root[data-th-window='theme'][data-th-clock='instrument'] .hd-win__dial-num { display: none; }
+:root[data-th-window='theme'][data-th-clock='instrument'] .hd-win__dial-minute { display: inline; }
+:root[data-th-window='theme'][data-th-clock='instrument'] .hd-win__dial-face { fill: var(--hd-surface-2); stroke-width: 2; }
+:root[data-th-window='theme'][data-th-clock='instrument'] .hd-win__dial-min { stroke: var(--hd-accent); stroke-width: 2.4; }
+:root[data-th-window='theme'][data-th-clock='instrument'] .hd-win__dial-hub { fill: var(--hd-text); }
+:root[data-th-window='theme'][data-th-clock='instrument'] .hd-win__time { font-family: var(--hd-mono); font-weight: 400; letter-spacing: -.02em; }
+/* editorial (Paper): the day as a front page: a serif headline, the one line. */
+:root[data-th-window='theme'][data-th-clock='editorial'] .hd-win__date {
+  font-family: var(--hd-font-display); font-weight: 500; font-size: 1.9em; line-height: 1.1;
+  letter-spacing: -.01em; color: var(--hd-text); margin-top: .35em; text-wrap: balance;
+}
+:root[data-th-window='theme'][data-th-clock='editorial'] .hd-win__line:not(:first-child),
+:root[data-th-window='theme'][data-th-clock='editorial'] .hd-win__hours { display: none; }
+:root[data-th-window='theme'][data-th-clock='editorial'] .hd-win__lines { color: var(--hd-text-dim); }
+:root[data-th-window='theme'][data-th-clock='editorial'] .hd-win__line svg { display: none; }
+/* minimal: the time and the date, no box and nothing else. */
+:root[data-th-window='theme'][data-th-clock='minimal'] .hd-win__hours,
+:root[data-th-window='theme'][data-th-clock='minimal'] .hd-win__line:not(:first-child) { display: none; }
+
+/* --- layout presets (data-th-layout) -------------------------------------------
+   shelf: today's arrangement (the glance at the top, one row of tiles).
+   hero: the glance takes a left column; the tiles fill a grid on the right.
+   grid / dense / roomy: a header strip, the tiles in 3 / 4 / 2 columns. */
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) {
+  display: grid; justify-content: stretch; align-content: stretch;
+}
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__tiles {
+  grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); min-height: 0;
+}
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__tile { min-height: 0; }
+
+/* hero */
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) {
+  grid-template-columns: minmax(0, 37%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: calc(var(--hd-win-h) * .04); row-gap: calc(var(--hd-win-h) * .025);
+}
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) > .hd-win__top { display: contents; }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__glance {
+  grid-column: 1; grid-row: 1 / span 2; align-self: center; min-width: 0;
+}
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__quiet { grid-column: 2; grid-row: 1; justify-self: end; position: relative; }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) > .hd-win__tiles {
+  grid-column: 2; grid-row: 2; grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__time { font-size: min(calc(7.4em / var(--hd-text-scale, 1)), calc(37vw / 3.1)); }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__dial { width: min(100%, calc(var(--hd-win-h) * .42)); height: auto; margin-bottom: .6em; }
+:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='analog'] .hd-win:not(.hd-win--phone) .hd-win__glance { text-align: center; display: flex; flex-direction: column; align-items: center; }
+:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='editorial'] .hd-win:not(.hd-win--phone) .hd-win__glance {
+  align-self: start; border-top: 1.5px solid var(--hd-text); padding-top: .6em;
+}
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__hours { flex-wrap: wrap; row-gap: .6em; }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__glance > * { max-width: 100%; }
+:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='analog'] .hd-win:not(.hd-win--phone) .hd-win__alarm-row { justify-content: center; }
+
+/* the header strip (grid, dense, roomy) */
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) {
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  row-gap: calc(var(--hd-win-h) * .025);
+}
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top {
+  align-items: center; padding: .55em .7em .55em 1em; border-radius: var(--hd-win-r-tile);
+  background: var(--th-band, var(--hd-surface)); color: var(--th-band-ink, var(--hd-text));
+  border: var(--th-bw, 1px) solid var(--hd-border);
+}
+:root[data-th-window='theme'][data-th-chrome='outlined']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top { border-color: var(--th-rule, var(--hd-border)); }
+:root[data-th-window='theme']:is([data-th-chrome='raised'], [data-th-chrome='paper'], [data-th-chrome='flat']):is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top {
+  border-color: transparent;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--hd-text) 10%, transparent), 0 10px 22px -14px color-mix(in srgb, var(--hd-text) 30%, transparent);
+}
+:root[data-th-window='theme'][data-th-chrome='flat']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top { box-shadow: none; }
+/* minimal: no box (Mono's strip is its rule, not a card). */
+:root[data-th-window='theme'][data-th-clock='minimal']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top {
+  background: transparent; border: 0; border-bottom: var(--th-bw, 1px) solid var(--th-rule, var(--hd-border)); border-radius: 0; box-shadow: none; padding-inline: .2em;
+}
+/* Linen's oak band: the header on --th-band, the words in --th-band-ink. */
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top :is(.hd-win__date, .hd-win__time small, .hd-win__lines) {
+  color: color-mix(in srgb, var(--th-band-ink, var(--hd-text)) 78%, var(--th-band, var(--hd-surface)));
+}
+/* At night the band's ink is at most 70 % light, and its 78 % was 4.0:1 on
+   Linen's band and 4.3-4.5:1 on Mono's, Instrument's and Seasons' cards: the
+   words take the band's ink whole (held at 4.5:1 on the band, contrast.py). */
+:root[data-th-window='theme'][data-phase='night']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top :is(.hd-win__date, .hd-win__time small, .hd-win__lines) {
+  color: var(--th-band-ink, var(--hd-text));
+}
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__glance {
+  display: flex; align-items: center; gap: .9em; min-width: 0; overflow: hidden; white-space: nowrap;
+}
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__time { font-size: calc(3.1em / var(--hd-text-scale, 1)); line-height: 1; letter-spacing: var(--hd-display-tracking); }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__date { margin: 0; font-size: 1em; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__lines { margin: 0; display: flex; gap: 1.2em; font-size: 1em; min-width: 0; overflow: hidden; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__line { flex: none; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__line:nth-child(n+3),
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__hours { display: none; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__dial { width: 2.9em; height: 2.9em; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy'])[data-th-clock='analog'] .hd-win:not(.hd-win--phone) .hd-win__date { font-size: 1.05em; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy'])[data-th-clock='editorial'] .hd-win:not(.hd-win--phone) .hd-win__date { font-size: 1.4em; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__quiet { flex: none; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__pill { background: transparent; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__pill.is-attention { background: var(--hd-alert); }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']):is([data-th-status='dot'], [data-th-status='underline']) .hd-win:not(.hd-win--phone) .hd-win__pill.is-attention { background: transparent; }
+
+:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55em; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile { padding: .7em .8em; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile-value { font-size: 1.7em; }
+:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1em; }
+:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone) .hd-win__tile { padding: 1.2em 1.4em; }
+:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone) .hd-win__tile-value { font-size: 2.6em; }
+/* Five tiles in an even grid: the last one spans what is left of its row. */
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(odd) { grid-column: span 2; }
+:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(3n+2) { grid-column: span 2; }
+:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(3n+1) { grid-column: span 3; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(4n+1) { grid-column: span 4; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(4n+2) { grid-column: span 3; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(4n+3) { grid-column: span 2; }
+
+/* Upright (a tablet held so, a narrow bedside): the hero stacks, the strip wraps. */
+@media (orientation: portrait) {
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__glance { grid-column: 1; grid-row: 2; }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__quiet { grid-column: 1; grid-row: 1; }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-column: 1; grid-row: 3; }
+  :root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Three across an upright 601 px glass cut every tile's name ("Kitcher"): two, as dense. */
+  :root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* and the last tile's span is counted in twos, not threes or fours */
+  /* (:nth-child(n) only lifts these over the landscape spans' own specificity) */
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense']) .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(even):nth-child(n) { grid-column: auto; }
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense']) .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(odd):nth-child(n) { grid-column: span 2; }
+}
+/* A short glass (the desk's 720, the bedside's 601): the strip and the tiles tighten. */
+@media (max-height: 760px) {
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__time { font-size: calc(2.5em / var(--hd-text-scale, 1)); }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__time { font-size: min(calc(5.6em / var(--hd-text-scale, 1)), calc(37vw / 3.1)); }
+}
+
+/* --- the bedside's alarm row and the window's own pages on a theme window ---- */
+/* The strip layouts (grid, dense, roomy) fold the glance into one nowrap line that
+   clips what does not fit: on a bedside face that clipped the alarm row (the line
+   and its Alarms, Sleep and Volume buttons) off the right of the glass. A bedside
+   strip is two lines instead: the time, the day and the facts on the first; the
+   alarm row, whole, on its own line under them. The tiles take what is left. */
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__glance {
+  flex-wrap: wrap; row-gap: .15em; overflow: visible;
+}
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row {
+  order: 9; flex: 1 0 100%; width: auto; max-width: 100%; margin-top: 0; flex-wrap: nowrap; min-width: 0;
+}
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.15em;
+}
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row > :not(.hd-win__alarm) { flex: none; }
+/* The hero's glance is a column (37 % of the glass): the row, sized to one line
+   beside a full-width clock, ran across the gutter onto the tiles. There the
+   line takes its own row and the buttons share the one under it. */
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row {
+  flex-wrap: wrap; width: auto; max-width: 100%;
+}
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row > .hd-win__alarm { flex-basis: 100%; white-space: normal; }
+@media (orientation: portrait) {
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row { flex-wrap: wrap; }
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row > .hd-win__alarm { flex-basis: 100%; }
+}
+:root[data-th-window='theme'] .hd-win__chip { border-radius: var(--hd-win-r-pill); }
+:root[data-th-window='theme'] .hd-win__house > .hd-win__chip { border-radius: var(--hd-radius); }
+:root[data-th-window='theme'] .hd-win__sheet { border-color: var(--hd-border); }
+:root[data-th-window='theme'][data-th-chrome='outlined'] .hd-win__sheet { border: var(--th-bw, 1px) solid var(--th-rule, var(--hd-border)); }
+
+/* ============================================================================
+ * 4. Night and the resting face on a theme window.
+ *    dimmed  the board, in the night palette (the default above);
+ *    clock   the glance alone, larger, the tiles and the corner gone;
+ *    ambient the clock over the theme's art (the ground above, dimmed);
+ *    framed  (Night Hotel) the clock in a turndown card with three facts.
+ *    Night ink is the night stage's --hd-text (<= 70 % lightness).
+ * ========================================================================== */
+:root[data-th-window='theme'][data-phase='night'] .hd-win.is-night::before { opacity: .9; }
+:root[data-th-window='theme'][data-phase='night'] .hd-win.is-night .hd-win__tile { background-color: var(--hd-surface); }
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night :is(.hd-win__tiles, .hd-win__quiet) { display: none; }
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night:not(.hd-win--phone) {
+  display: flex; flex-direction: column; justify-content: center;
+}
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night:not(.hd-win--phone) > .hd-win__top {
+  display: flex; background: transparent; border: 0; box-shadow: none; padding: 0 4%;
+}
+/* The night clock: the figures, the day, and three facts in words; a dial
+   (analog, instrument) beside them. */
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night:not(.hd-win--phone) .hd-win__glance {
+  display: grid; grid-template-columns: auto; justify-items: start; align-items: center; align-content: center;
+  column-gap: 1.4em; white-space: normal; overflow: visible; margin: 0 auto;
+}
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']):is([data-th-clock='analog'], [data-th-clock='instrument']) .hd-win.is-night:not(.hd-win--phone) .hd-win__glance { grid-template-columns: auto auto; }
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night:not(.hd-win--phone) .hd-win__dial {
+  grid-row: 1 / span 4; width: min(46vh, 30vw); height: auto;
+}
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night .hd-win__time { display: block; font-size: min(9em, 20vw); border: 0; }
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']):is([data-th-clock='analog'], [data-th-clock='instrument']) .hd-win.is-night .hd-win__time { font-size: min(6em, 14vw); }
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night .hd-win__date { font-size: 1.4em; color: var(--hd-text-dim); font-family: var(--hd-font-family); font-weight: 400; margin-top: .3em; }
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night .hd-win__hours { display: none; }
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night .hd-win__lines {
+  display: flex; flex-wrap: wrap; gap: .6em; margin-top: 1.1em; font-size: .95em; color: var(--hd-text);
+}
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night .hd-win__line {
+  display: flex; padding: .35em .9em; border: 1px solid var(--hd-border); border-radius: var(--hd-win-r-pill);
+}
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night .hd-win__line:nth-child(n+4),
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night .hd-win__line svg { display: none; }
+:root[data-th-window='theme'][data-phase='night']:is([data-th-night-face='clock'], [data-th-night-face='ambient']) .hd-win.is-night .hd-win__glance { border-top: 0; padding-top: 0; }
+:root[data-th-window='theme'][data-phase='night'][data-th-night-face='clock'] .hd-win.is-night::before { background: var(--hd-bg); }
+/* The framed turndown card: the clock, the day, three facts. */
+:root[data-th-window='theme'][data-phase='night'][data-th-night-framed='1'] .hd-win.is-night:not(.hd-win--phone) > .hd-win__top { justify-content: center; }
+:root[data-th-window='theme'][data-phase='night'][data-th-night-framed='1'] .hd-win.is-night:not(.hd-win--phone) .hd-win__glance {
+  text-align: center; padding: 1.6em 2.6em 1.5em; max-width: 100%;
+  border: var(--th-bw, 1px) solid var(--th-rule, var(--hd-border)); border-radius: var(--hd-radius);
+}
+:root[data-th-window='theme'][data-phase='night'][data-th-night-framed='1'] .hd-win.is-night .hd-win__glance { justify-items: center; }
+:root[data-th-window='theme'][data-phase='night'][data-th-night-framed='1'] .hd-win.is-night .hd-win__lines { justify-content: center; gap: .6em 1.6em; }
+:root[data-th-window='theme'][data-phase='night'][data-th-night-framed='1'] .hd-win.is-night .hd-win__line { border: 0; padding: 0; }
+:root[data-th-window='theme'][data-phase='night'][data-th-night-framed='1'] .hd-win.is-night .hd-win__line:nth-child(n+4),
+:root[data-th-window='theme'][data-phase='night'][data-th-night-framed='1'] .hd-win.is-night .hd-win__line svg { display: none; }
+:root[data-th-window='theme'][data-phase='night'][data-th-night-framed='1'] .hd-win.is-night .hd-win__time small { display: none; }
+
+/* At rest: the controls fade as always; the ground stays the theme's. A
+   clock-only resting face centres the glance and drops the day's extras. */
+:root[data-th-window='theme'].hd-rest-window:not(.hd-rest-photo),
+:root[data-th-window='theme'].hd-rest-window:not(.hd-rest-photo) body,
+:root[data-th-window='theme'].hd-rest-window:not(.hd-rest-photo) .hd-canvas { background: var(--hd-bg); }
+:root[data-th-window='theme'][data-th-rest-face='clock'].hd-rest-window .hd-win .hd-win__hours { opacity: 0; }
+
+/* ============================================================================
+ * 5. The phone on a theme window: its cards in the theme's chrome; Linen's
+ *    band becomes the greeting header; a roomy board is one column of rows.
+ * ========================================================================== */
+:root[data-th-window='theme'] .hd-win--phone .hd-ph__card {
+  background: var(--hd-surface); border: var(--th-bw, 1px) solid var(--hd-border); border-radius: var(--hd-radius-lg); color: var(--hd-text);
+}
+:root[data-th-window='theme'][data-th-chrome='borderless'] .hd-win--phone .hd-ph__card {
+  background: transparent; border: 0; border-top: 1.5px solid var(--hd-text); border-radius: 0;
+}
+:root[data-th-window='theme']:is([data-th-chrome='raised'], [data-th-chrome='paper']) .hd-win--phone .hd-ph__card {
+  border-color: transparent; box-shadow: 0 1px 2px color-mix(in srgb, var(--hd-text) 10%, transparent), 0 8px 18px -12px color-mix(in srgb, var(--hd-text) 30%, transparent);
+}
+:root[data-th-window='theme'] .hd-win--phone .hd-ph__title { color: var(--hd-text-dim); }
+:root[data-th-window='theme'] .hd-win--phone :is(.hd-ph__who, .hd-ph__lines, .hd-ph__room-sub) { color: var(--hd-text-dim); }
+:root[data-th-window='theme'] .hd-win--phone .hd-ph__room.is-on .hd-ph__room-name { color: var(--hd-accent-text); }
+:root[data-th-window='theme'] .hd-win--phone .hd-ph__status.hd-ph__card {
+  background: var(--th-band, var(--hd-surface)); color: var(--th-band-ink, var(--hd-text));
+}
+:root[data-th-window='theme'] .hd-win--phone .hd-ph__status :is(.hd-ph__who, .hd-ph__lines) {
+  color: color-mix(in srgb, var(--th-band-ink, var(--hd-text)) 78%, var(--th-band, var(--hd-surface)));
+}
+/* At night, as the wall's band (above): the band's ink whole. */
+:root[data-th-window='theme'][data-phase='night'] .hd-win--phone .hd-ph__status :is(.hd-ph__who, .hd-ph__lines) {
+  color: var(--th-band-ink, var(--hd-text));
+}
+:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win--phone .hd-ph__grid { grid-template-columns: minmax(0, 1fr); }
+:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win--phone .hd-ph__tile { min-height: 0; flex-direction: row; align-items: center; }
+:root[data-th-window='theme'] .hd-win--phone .hd-ph__tile { border-radius: var(--hd-radius); }
+
+/* ============================================================================
+ * 6. Motion: minimal never slides a sheet or a page in, it only fades. The
+ *    durations stay the window's own; reduced motion and the low tier already
+ *    take all of it away (pages/window.css, tokens/tiers.css).
+ * ========================================================================== */
+:root[data-th-motion='minimal'] .hd-win__sheet,
+:root[data-th-motion='minimal'] .hd-win__attn,
+:root[data-th-motion='minimal'] .hd-win__note,
+:root[data-th-motion='minimal'] .hd-win__greet { animation-name: hd-win-fade; }
+:root[data-th-motion='minimal'] .hd-win__overlay.is-page.is-off > .hd-win__sheet,
+:root[data-th-motion='minimal'] .hd-win__overlay.is-parked.is-page > .hd-win__sheet { transform: none; }
+@starting-style {
+  :root[data-th-motion='minimal'] .hd-win__overlay.is-page.is-entering > .hd-win__sheet { transform: none; opacity: 0; }
+}
+:root[data-th-motion='snappy'] .hd-win__sheet { animation-duration: var(--hd-motion-fast, .14s); }

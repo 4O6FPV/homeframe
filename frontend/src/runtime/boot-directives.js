@@ -1,0 +1,271 @@
+/**
+ * Reactive directives (runtime/index.js, `bootRuntime`; FR-R-1/2/5):
+ * the overlay host and what the server tells the panel to do.
+ */
+
+import { onAlarms, setAlarms } from '../core/alarms.js';
+import { setSleepSound } from '../core/sleep-sound.js';
+import { setIntercomCall } from '../core/intercom.js';
+import { createCriticalWake, onAlerts, setAlerts } from '../core/alerts.js';
+import { offerAttention } from '../core/attention.js';
+import { createTimerChime } from '../core/chime.js';
+import { setCook } from '../core/cook.js';
+import { setMusicMode } from '../core/music-mode.js';
+import { whenFreeToGreet, whenFreeToShow } from '../core/greet.js';
+import { setHaConnected } from '../core/health.js';
+import { setNotes } from '../core/notes.js';
+import { resolve as resolveWidget } from '../widgets/registry.js';
+import { createAlarmRing } from './alarm-ring.js';
+import { OverlayHost } from './overlays.js';
+import { showIdentify } from './identify.js';
+import { withBase } from '../core/base.js';
+
+/** Builds the overlay host and subscribes to directives, from the boot's shared `rt` (runtime/index.js). */
+export function wireDirectives(rt) {
+  const { mountPoint, renderer, connection, whenFree, dashboardId, navigateTo, notify, reroute, screensaver, reloader, activity, api, panelId } = rt;
+
+  // --- reactive directives (§6½, FR-R-1/2/5) ------------------------------
+
+  const overlays = new OverlayHost(mountPoint, {
+    renderWidget: (instance, context) => {
+      const { widget } = resolveWidget(instance.type ?? 'entity');
+      return widget.render({
+        ...context,
+        config: instance.config ?? {},
+        actions: instance.actions ?? {},
+        widgetId: `overlay-${instance.type ?? 'widget'}`,
+        state: connection.states[instance.config?.entity_id] ?? null,
+        states: connection.states,
+      });
+    },
+    context: () => renderer.makeContext
+      ? renderer.makeContext({ id: 'overlay', type: 'entity', config: {} }, null, connection.states)
+      : {},
+  });
+
+  // A cook timer that goes off rings on every screen that shows its alert
+  // (core/chime.js); the card itself is the window's attention card.
+  onAlerts(createTimerChime());
+  // A critical alert wakes a resting or night screen, as an alarm does (UC-27).
+  onAlerts(createCriticalWake(() => {
+    activity?.touch?.();
+    if (screensaver?.active) screensaver.exit({ via: 'alert' });
+    connection.noteActivity?.();
+  }));
+
+  // An alarm ringing on this panel (runtime/alarm-ring.js): over everything,
+  // the saver included, and the glass woken for it — the saver off, and the
+  // server told somebody is here so its idle rule does not darken it again.
+  const alarmRing = createAlarmRing({
+    panelId,
+    api,
+    notify,
+    wake: () => {
+      activity?.touch?.();
+      if (screensaver?.active) screensaver.exit({ via: 'alarm' });
+      connection.noteActivity?.();
+    },
+  });
+  onAlarms(alarmRing.update);
+  // The cold load, as the alerts' and the notes' are: what rings before the first push.
+  api?.alarmsState?.().then((body) => setAlarms(body)).catch(() => {});
+
+  /* Music mode on (re)connect: the server sends the session only while one
+   * is on, so silence after a reconnect could be a session that ended while
+   * this screen was away. One read, taken as the truth. */
+  connection.on('hello', () => {
+    api?.musicMode?.().then((body) => setMusicMode(body, Date.now(), { fresh: true })).catch(() => {});
+  });
+
+  // A rest waiting for a gesture to end; a wake before it lands cancels it.
+  let cancelRest = null;
+  connection.on('directive', (directive) => {
+    if (directive.type === 'screensaver' && (directive.state === 'off' || directive.state === false)) {
+      cancelRest?.();
+      cancelRest = null;
+    }
+    switch (directive.type) {
+      case 'switch_dashboard':
+        // A context switch must be flicker-free (§6½). Same dashboard means
+        // just a page change; a different one is a navigation.
+        whenFree('switch', directive, () => {
+          if (directive.dashboard_id && directive.dashboard_id !== dashboardId) {
+            window.location.assign(withBase(
+              `/dashboards/${encodeURIComponent(directive.dashboard_id)}` +
+                (directive.page_id ? `?page=${encodeURIComponent(directive.page_id)}` : ''),
+            ));
+          } else if (directive.page_id) {
+            navigateTo(directive.page_id);
+          }
+        });
+        break;
+
+      case 'switch_page':
+        if (directive.page_id) whenFree('switch', directive, () => navigateTo(directive.page_id));
+        break;
+
+      case 'popup_widget':
+        if (!offerAttention(directive)) overlays.showPopup(directive);
+        break;
+
+      case 'show_button':
+        overlays.showButton(directive, (activated) =>
+          overlays.showPopup({ ...activated, type: 'popup_widget' }),
+        );
+        break;
+
+      case 'dismiss_overlay':
+        offerAttention({ type: 'dismiss_overlay' });
+        overlays.dismiss();
+        break;
+
+      case 'identify':
+        // "Which screen is this?" from the admin: its name and room, full screen.
+        showIdentify(directive, {
+          wake: () => {
+            activity?.touch?.();
+            if (screensaver?.active) screensaver.exit({ via: 'identify' });
+          },
+        });
+        break;
+
+      case 'toast':
+        // A window board shows it in its own language (pages/window.js).
+        if (!offerAttention(directive)) notify(directive.message ?? '', directive.tone ?? 'info');
+        break;
+
+      case 'greet':
+        // Somebody Frigate recognised at this screen (backend rules/looking.py):
+        // the window's greeting card, once nobody is mid-way through a sheet.
+        // Only a window face shows one; elsewhere it passes unseen.
+        whenFreeToGreet(activity, directive, (greeting) => offerAttention(greeting));
+        break;
+
+      case 'photo':
+        // A photo somebody sent from their phone (backend pictures/send.py):
+        // the window's attention card with the picture. It waits behind an
+        // open sheet or a finger on the glass, as a greeting does, and one
+        // that waited out its own time is not shown late. Elsewhere, a line.
+        whenFreeToShow(activity, 'photo', directive, (photo) => {
+          if (!offerAttention(photo)) notify(photo.message || photo.title || 'A photo was sent to the screens', 'info');
+        });
+        break;
+
+      case 'cook':
+        // Steps ticked and timers started on any screen (backend cook/service.py):
+        // an open recipe repaints from it (pages/cook.js).
+        setCook(directive);
+        break;
+
+      case 'music_mode':
+        // The house's music session changed (docs/MUSIC-MODE.md), or this is
+        // the state sent on connect. State only: a panel, tablet or phone is
+        // never moved into music mode by a push — it is opt-in here, and
+        // only a TV is opened (by its own directive).
+        // An "ended" push is taken whatever its stamp: pushes come in the
+        // server's order, and a screen left showing a session that is over
+        // is the one thing worse than a moment of a stale one.
+        setMusicMode(directive.state, Date.now(), { fresh: directive.state?.active === false });
+        break;
+
+      case 'alarms':
+        // Alarms set, changed, ringing, snoozed or dismissed on any screen
+        // (backend alarms service): the bedside face, its sheet and the
+        // ringing view all follow it (core/alarms.js).
+        setAlarms(directive);
+        break;
+
+      case 'intercom':
+        // A call to or from this screen rang, connected or ended (backend
+        // intercom/calls.py): the ring card and the red bar follow it.
+        setIntercomCall(directive.call);
+        break;
+
+      case 'sleep_sound':
+        // This screen's sleep sound started, stopped or ran out (backend
+        // alarms/sleep_sounds.py): the bedside face's button and sheet follow it.
+        setSleepSound(directive);
+        break;
+
+      case 'notes':
+        // A family note added or removed (backend tv/notes.py).
+        setNotes(directive.notes);
+        break;
+
+      case 'alerts':
+        // Pushed rather than polled. A poll interval is a delay between a
+        // smoke alarm and the wall, and it is the one alert where that is not
+        // acceptable.
+        setAlerts(directive.alerts);
+        break;
+
+      case 'reassign':
+        if (directive.dashboard_id && directive.dashboard_id !== dashboardId) {
+          whenFree('reassign', directive, () => {
+            window.location.assign(withBase(`/dashboards/${encodeURIComponent(directive.dashboard_id)}`));
+          });
+        }
+        break;
+
+      case 'preview':
+        // The admin's test of a face this screen shows only at some hours
+        // (api/admin_test.py): the window board takes it (pages/window.js).
+        window.dispatchEvent(new CustomEvent('homeframe-preview', { detail: directive }));
+        break;
+
+      case 'presence_reroute':
+        // A person the resolver consults moved (#75's live half). Unlike
+        // `reassign`, the destination is not taken from the directive: the
+        // server's `/panel` 303 is the one authority on where a signed-in
+        // phone belongs, and the id rides along only so a page already
+        // showing the answer can drop it (rules/presence_switch.py).
+        reroute.onDirective(directive);
+        break;
+
+      case 'screensaver':
+        // The Pi agent drives the backlight; this drives the page. Both are
+        // needed: a dark backlight over a live dashboard still burns CPU, and a
+        // black div over a lit backlight is the wallpanel behaviour FR-P-2
+        // exists to replace.
+        if (directive.state === 'off' || directive.state === false) {
+          screensaver.exit({ via: 'directive' });
+        }
+        else {
+          /* Never between a finger's down and up, nor mid-slide: the rest
+           * lands a frame after the gesture (core/surface-manager.js). It
+           * used to take the glass while a finger was on a sheet's row, and
+           * the lift landed on the resting face. */
+          cancelRest?.();
+          cancelRest = rt.surfaces?.afterGesture
+            ? rt.surfaces.afterGesture(() => {
+              cancelRest = null;
+              screensaver.enter({ mode: directive.mode, appearance: directive.appearance });
+            })
+            : (screensaver.enter({ mode: directive.mode, appearance: directive.appearance }), null);
+        }
+        break;
+
+      case 'ha_status':
+        // Pushed on both edges, because neither is derivable here. A house
+        // that has stopped answering produces no state batches at all, so
+        // waiting for the next one would mean waiting forever.
+        setHaConnected(directive.connected);
+        // Kept with the connection too: the next status event re-sends it, and
+        // the hello's old value then flipped the strip back (a flap).
+        connection.haConnected = Boolean(directive.connected);
+        break;
+
+      case 'reload':
+        // A text-size change: the new step goes into the cache the reload
+        // boots from, so its first paint is not the old size.
+        if (directive.text_size) connection.rememberTextSize?.(directive.text_size);
+        reloader.schedule('directive');
+        break;
+
+      default:
+        break;
+    }
+  });
+
+  Object.assign(rt, { overlays, alarmRing });
+}

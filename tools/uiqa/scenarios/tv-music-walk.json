@@ -1,0 +1,19 @@
+{
+  "name": "tv-music-walk",
+  "surface": "android",
+  "description": "Homeframe TV: from Home (focus on the Now playing card), OK opens Music; walk the Music rail with the D-pad (Down through every row, then back Up), Back to Home. Arrows only inside Music: nothing is played, paused or changed.",
+  "capture": {"mode": "screenrecord", "size": "1280x720"},
+  "analysis": {"budget_settle_ms": 500},
+  "steps": [
+    {"expect": {"activity": "app.homeframe.tv"}, "on_fail": "skip", "label": "Homeframe in front"},
+    {"key": "OK", "label": "open Music", "after_ms": 2000, "budget": {"settle_ms": 300}},
+    {"key": "DOWN", "label": "rail: row 2", "after_ms": 1200},
+    {"key": "DOWN", "label": "rail: row 3", "after_ms": 1200},
+    {"key": "DOWN", "label": "rail: row 4", "after_ms": 1200},
+    {"key": "UP", "label": "rail: back up", "after_ms": 1200},
+    {"key": "UP", "label": "rail: back up", "after_ms": 1200},
+    {"key": "UP", "label": "rail: row 1", "after_ms": 1200},
+    {"key": "BACK", "label": "Back to Home", "after_ms": 1800, "budget": {"settle_ms": 400}},
+    {"expect": {"like_start": true, "max_diff": 25}, "label": "Home again (looks like the start)"}
+  ]
+}

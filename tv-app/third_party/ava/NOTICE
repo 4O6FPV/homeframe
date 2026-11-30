@@ -1,0 +1,59 @@
+Homeframe for tablets: the Home Assistant voice satellite
+==========================================================
+
+Homeframe is licensed under Apache-2.0 (LICENSE at the repository root). The tablet app's voice
+satellite contains code and data from the projects below, under their own licences.
+
+Ava (Android Voice Assistant)
+  https://github.com/brownard/Ava, at commit 2c76f51
+  Copyright 2025 Brownard
+  Apache License, Version 2.0 (the LICENSE file beside this one)
+  Ported, with changes noted at the top of each file:
+    tv-app/esphomeproto/            ESPHome API protobuf definitions (api.proto,
+                                    api_options.proto, from ESPHome; see below) and
+                                    the plaintext framing
+    tv-app/microfeatures/           the microWakeWord audio front end over JNI
+    tv-app/tablet/src/main/java/app/homeframe/tablet/voice/
+                                    the ESPHome device, server, voice assistant,
+                                    pipeline, announcements, timers, media player,
+                                    wake word detector, microphone and mDNS
+    tv-app/tablet/src/test/java/app/homeframe/tablet/voice/
+                                    tests and stubs adapted from Ava's
+
+ESPHome native API protobuf definitions (inside tv-app/esphomeproto/src/main/proto)
+  Taken from aioesphomeapi (https://github.com/esphome/aioesphomeapi,
+  aioesphomeapi/api.proto and api_options.proto, main branch, 2026-11-03),
+  MIT License, Copyright (c) 2018 Otto Winter; unchanged but for the Java package
+  options and `void` renamed `voidMsg` (Kotlin cannot name a class void). The removed password login (messages 3 and 4) is gone from the parsers.
+
+TensorFlow Lite Micro microfrontend (tv-app/microfeatures/src/main/cpp/tensorflow)
+  Copyright 2018 The TensorFlow Authors
+  Apache License, Version 2.0 (headers in each file)
+
+KISS FFT (tv-app/microfeatures/src/main/cpp/kissfft)
+  Copyright (c) 2003-2010, Mark Borgerding
+  BSD 3-Clause (the notice in each file)
+
+Wake word models (tv-app/tablet/src/main/assets/wakeWords, stopWords)
+  Kevin Ahrendt's microWakeWord models, Apache License, Version 2.0, checked
+  2026-11-03 against their sources by SHA-256:
+    okay_nabu.tflite/.json  github.com/kahrendt/microWakeWord, release
+                            okay_nabu_20241226.3 (the multilingual model the
+                            Home Assistant Voice PE ships)
+                            d89128c4d16a72de429119fb2254ce46649553c2a24f5dd840175c80d7b9d094
+    stop.tflite/.json       github.com/kahrendt/microWakeWord, release "stop"
+                            (the Voice PE's stop word)
+                            b5a18c4ad681a89950dfade31011e1631bdcb333e93c84519a1a63ff4f071146
+    hey_jarvis.tflite/.json github.com/esphome/micro-wake-word-models, models/v2
+                            21a7976add39ee24ec96c63d96b7aaa18e24d1d9824b963e451da8feb4b78b77
+    hey_mycroft.tflite/.json github.com/esphome/micro-wake-word-models, models/v2
+                            c2a9b6ed51182db72e014781d5a4ece1929dc232a40b5b4be384f0295f0e1571
+    alexa.tflite/.json      github.com/esphome/micro-wake-word-models, models/v2
+                            9011a8155b04de858c48038529235cbc0e42e9fca05a55bf588cb80a653a723b
+  Both repositories are Apache-2.0 (their LICENSE files).
+
+Sounds (tv-app/tablet/src/main/assets/sounds)
+  Home Assistant Voice Preview Edition Sounds
+  (https://github.com/esphome/home-assistant-voice-pe/tree/dev/sounds)
+  © 2024 Clayton Charles Tapp (https://www.cctaudio.com/), Creative Commons
+  Attribution 4.0 International; as bundled in Ava. See sounds/LICENSE.md.

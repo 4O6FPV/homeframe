@@ -1,0 +1,40 @@
+/* --- tight: the same design with less room to put it in --------------------
+ *
+ * The artifact carries `tight: true` on the desk and on nothing else, and it
+ * is not a rounding — it restates the tile padding, the tile gap and the icon
+ * circle, and it is why a 7-inch panel holds four real cards instead of four
+ * cramped ones. Ours drew every card with the wall's spacing on a screen with
+ * 45% of the wall's glass, which is a large part of "the desk does not look
+ * like the artifact".
+ *
+ * Tokens rather than restated rules: the tile reads its padding, gap and
+ * circle from custom properties, so this block is three declarations and
+ * everything downstream — the absolutely-positioned corner affordances, the
+ * shed ladder's own icon override — follows without being told twice.
+ *
+ * The attribute is published by the renderer from `width / scale`, because
+ * that is what tightness is about: the room the layout has. See
+ * `_applyProfile`.
+ *
+ * NOT narrowed here: the touch floor. The artifact's tight mode drops tabs to
+ * 38px and chips to 40px, and ours must not, because our minimum is a
+ * *physical* 9mm derived from the panel's diagonal (#100) rather than a pixel
+ * count chosen by eye. On this desk that is a 112px control at ~315 PPI —
+ * larger than the artifact's, deliberately, and the artifact's own note agrees
+ * ("its touch floor is physical"). A design can be tighter; a target cannot be
+ * smaller than a finger. */
+.hd-canvas[data-tight] {
+  --hd-tile-pad: calc(11px * var(--hd-scale));
+  --hd-tile-pad-x: calc(12px * var(--hd-scale));
+  --hd-tile-gap: calc(6px * var(--hd-scale));
+}
+/* A flat 46px circle with a 24px glyph — the artifact's `.screen.tight .tile
+   .ic`. Flat rather than clamped: the resting clamp sizes the circle by the
+   card's width, and on a panel this size that is the measurement that produced
+   a 211px circle in a 123px content box. There is no width here at which a
+   bigger circle is the right answer. */
+.hd-canvas[data-tight] .hd-tile {
+  --hd-tile-icon: calc(46px * var(--hd-scale));
+  --hd-tile-icon-glyph: calc(24px * var(--hd-scale));
+}
+

@@ -1,0 +1,6 @@
+[Unit]
+Description=Power-cycle the panel's screen from its USB port
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hadash-screen-cycle

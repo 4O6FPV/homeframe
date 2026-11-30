@@ -1,0 +1,233 @@
+/*
+ * Features, dependency states and the help sheet (ADMIN-UX-PLAN §16.2).
+ *
+ * Status is a word with a dot (§10.3), never colour alone: the same dot the
+ * chips draw, in the screens' state colours, the word in ink mixed toward the
+ * hue for AA (the chip recipe in primitives.css). Red is only for "Not
+ * working": something that was set up and has broken.
+ */
+
+/* --- the status word ---------------------------------------------------------- */
+.hda-depstate {
+  --_dot: var(--color-ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.hda-depstate::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--_dot); flex: none; }
+.hda-depstate--ok { --_dot: var(--color-ok); color: color-mix(in srgb, var(--color-ok) 70%, var(--color-ink)); }
+.hda-depstate--warn { --_dot: var(--color-warn); color: color-mix(in srgb, var(--color-warn) 70%, var(--color-ink)); }
+.hda-depstate--alert { --_dot: var(--color-alert); color: color-mix(in srgb, var(--color-alert) 70%, var(--color-ink)); }
+.hda-depstate--alert::before { border-radius: 2px; }
+
+/* --- the switch (the comps' toggle) -------------------------------------------
+   The button is the target (44px on a phone or touch screen); the track and
+   the knob are drawn inside it, so the look stays the comps' 44×26. */
+.hda-switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+.hda-switch::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 2px;
+  width: 44px;
+  height: 26px;
+  transform: translateY(-50%);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-3);
+  box-sizing: border-box;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+.hda-switch::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: var(--color-paper-2);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink) 30%, transparent);
+  transition: transform var(--dur-short) var(--ease-out);
+}
+.hda-switch[aria-checked='true']::before { background: var(--color-ok); border-color: transparent; }
+.hda-switch[aria-checked='true']::after { transform: translateX(18px); }
+.hda-switch:focus-visible { outline: none; }
+.hda-switch:focus-visible::before { box-shadow: var(--ring-offset); }
+.hda-switch:disabled { cursor: progress; opacity: 0.6; }
+@media (pointer: coarse), (max-width: 767px) { .hda-switch { height: 44px; } }
+
+/* --- the catalog ------------------------------------------------------------------ */
+.hda-feature__tools-wrap { display: grid; gap: var(--space-sm); }
+.hda-feature__tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.hda-feature__search { max-width: 20rem; }
+.hda-features { list-style: none; margin: 0; padding: 0; display: grid; }
+.hda-feature { border-bottom: 1px solid var(--color-rule); }
+.hda-feature:last-child { border-bottom: 0; }
+.hda-feature__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) 0;
+  min-height: 56px;
+}
+.hda-feature__lead { display: grid; gap: 2px; min-width: 0; }
+.hda-feature__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.hda-feature__name { font-weight: 650; }
+/* "Beta": a word in a quiet outlined pill, never colour alone; a button that
+   opens its note. The button is the target and the pill is drawn inside it, so
+   on a phone or touch screen the target meets the 44px floor (negative margins
+   keep the name's line from growing) while the pill stays small. */
+.hda-beta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.hda-beta__pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-2);
+}
+.hda-beta[aria-expanded='true'] { color: var(--color-ink); }
+.hda-beta[aria-expanded='true'] .hda-beta__pill { background: var(--color-paper-3); }
+.hda-beta:focus-visible { outline: none; }
+.hda-beta:focus-visible .hda-beta__pill { box-shadow: var(--ring-offset); }
+@media (pointer: coarse), (max-width: 767px) { .hda-beta { min-height: 44px; margin-block: -10px; } }
+.hda-beta-note { margin: var(--space-xs) 0 0; font-size: var(--text-sm); color: var(--color-ink-2); max-width: var(--measure); }
+.hda-beta-note[hidden] { display: none; }
+.hda-feature__summary { font-size: var(--text-sm); color: var(--color-ink-2); max-width: var(--measure); }
+.hda-feature__always { font-size: var(--text-sm); color: var(--color-ink-2); white-space: nowrap; }
+.hda-feature__needs { display: grid; gap: var(--space-sm); padding: 0 0 var(--space-md); max-width: var(--measure); }
+.hda-feature__needs h3 { margin: var(--space-xs) 0 0; font-size: var(--text-sm); font-weight: 650; }
+.hda-feature__needs ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.hda-feature__where { margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); }
+@media (max-width: 720px) {
+  .hda-feature__row { grid-template-columns: minmax(0, 1fr) auto; }
+  .hda-feature__row > .hda-depstate { grid-column: 1; grid-row: 2; }
+  .hda-feature__row > .hda-btn { grid-column: 1; grid-row: 3; justify-self: start; }
+  .hda-feature__row > :last-child { grid-column: 2; grid-row: 1; }
+}
+
+/* One line of "What you need". */
+.hda-need { display: grid; gap: 2px; }
+.hda-need__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.hda-need__optional { font-size: var(--text-xs); color: var(--color-ink-2); }
+.hda-need__text { margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); }
+
+/* --- the help sheet ------------------------------------------------------------------ */
+.hda-help-link { font-size: inherit; color: var(--color-accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.hda-help__body a { color: var(--color-accent-text); }
+.hda-help__table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.hda-help__table th, .hda-help__table td { padding: 6px 8px; border-bottom: 1px solid var(--color-rule); text-align: left; vertical-align: top; }
+.hda-help__table th { font-weight: 650; }
+/* A link that stands on its own line is a target, not running text. */
+.hda-need > .hda-help-link { justify-self: start; }
+@media (pointer: coarse), (max-width: 767px) { .hda-need > .hda-help-link { display: inline-flex; align-items: center; min-height: 44px; } }
+.hda-sheet__scrim { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--color-scrim); }
+.hda-sheet {
+  position: fixed;
+  z-index: var(--z-modal);
+  inset: 0 0 0 auto;
+  width: min(100%, 34rem);
+  display: grid;
+  align-content: start;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-paper-2);
+  border-left: 1px solid var(--color-rule);
+  color: var(--color-ink);
+  animation: hda-sheet-in var(--dur-short) var(--ease-out);
+}
+@keyframes hda-sheet-in { from { transform: translateX(24px); opacity: 0; } }
+.hda-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.hda-sheet__title { margin: 0; font-size: var(--text-lg); font-weight: 700; letter-spacing: var(--tracking-display); }
+.hda-sheet__title:focus { outline: none; }
+.hda-help__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.hda-help__list button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hda-help__list button:hover { background: var(--color-paper-3); }
+.hda-help__list button:focus-visible { outline: none; box-shadow: var(--ring); }
+.hda-help__list button span { font-size: var(--text-sm); color: var(--color-ink-2); }
+.hda-help__none, .hda-help__error { margin: 0; color: var(--color-ink-2); font-size: var(--text-sm); }
+.hda-help__body { display: grid; gap: var(--space-sm); max-width: var(--measure); line-height: var(--leading-body); }
+.hda-help__body h3 { margin: var(--space-sm) 0 0; font-size: var(--text-md); }
+.hda-help__body h4 { margin: var(--space-xs) 0 0; font-size: var(--text-base); }
+.hda-help__body p, .hda-help__body ul, .hda-help__body ol { margin: 0; }
+.hda-help__body ul, .hda-help__body ol { padding-left: 1.25em; display: grid; gap: var(--space-2xs); }
+.hda-help__code { font-family: var(--font-mono); font-size: 0.92em; padding: 1px 4px; border-radius: 4px; background: var(--color-paper-3); overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .hda-sheet { width: 100%; border-left: 0; padding: var(--space-md); }
+}
+@media (prefers-reduced-motion: reduce) { .hda-sheet { animation: none; } }
+
+/* --- Settings → Connections, by dependency ------------------------------------------ */
+.hda-deps { list-style: none; margin: 0; padding: 0; display: grid; }
+.hda-dep {
+  display: grid;
+  grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.hda-dep:last-child { border-bottom: 0; }
+.hda-dep__lead { display: grid; gap: 2px; }
+.hda-dep__used { margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); }
+.hda-dep__act { display: flex; align-items: center; gap: var(--space-sm); justify-self: end; }
+.hda-dep__where { font-size: var(--text-sm); color: var(--color-ink-2); }
+@media (pointer: coarse), (max-width: 767px) { .hda-dep__act .hda-help-link { display: inline-flex; align-items: center; min-height: 44px; } }
+@media (max-width: 720px) {
+  .hda-dep { grid-template-columns: minmax(0, 1fr); }
+  .hda-dep__act { justify-self: start; }
+}
+
+/* --- turning a feature on: what it needs, set up in place ----------------------------- */
+.hda-walk { display: grid; gap: var(--space-md); padding: var(--space-md); margin-bottom: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius); background: var(--color-paper-2); }
+.hda-walk > h3 { margin: 0; font-size: var(--text-md); }
+.hda-walk__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-lg); counter-reset: walk; }
+.hda-walk__step { display: grid; gap: var(--space-xs); }
+.hda-walk__step > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); font-weight: 650; }
+.hda-walk__step > header::before { counter-increment: walk; content: counter(walk) '.'; color: var(--color-ink-2); }
+.hda-walk__done { margin: 0; font-weight: 600; }

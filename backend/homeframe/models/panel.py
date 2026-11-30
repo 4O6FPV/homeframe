@@ -1,0 +1,1061 @@
+"""Panel registry — FR-SEC-2, FR-P-6.
+
+A panel is a physical screen. The registry is what lets the promise
+hold — "reassign which dashboard it shows, see heartbeat/online status, and
+reassign remotely (no keyboard on the Pi)".
+
+Two fields carry most of the weight:
+
+- **`token_hash`.** The device token is shown *once*, at provisioning, and only
+  its hash is stored. That means a leaked `panels/` directory does not yield
+  working panel credentials, and it means we cannot re-display a token later —
+  a deliberate trade, since re-provisioning is cheap and a recoverable
+  credential is a permanently exposed one.
+- **`dashboard_id` is the screen's own pick, and optional.** Without one the
+  screen shows its room's board (`Room.board_id`); a rule's `switch_dashboard`
+  is a passing directive, never stored, so there is nothing to "fall back" from
+  (the old `default_dashboard_id` is folded in by rules/board_migrate.py).
+"""
+
+from __future__ import annotations
+
+import re
+import secrets
+from dataclasses import dataclass
+from datetime import UTC, datetime, time, timedelta
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from homeframe.ha.entity_ids import validate_entity_ids
+from homeframe.models.profile import PerformanceTier
+from homeframe.models.text_size import TextSize
+
+PANEL_COLLECTION = "panels"
+ROOM_COLLECTION = "rooms"
+PANEL_SCHEMA_VERSION = 1
+
+ID_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+
+# A panel is considered offline once it has missed several heartbeats. Long
+# enough that a brief network blip does not flap the admin display.
+OFFLINE_AFTER_SECONDS = 90.0
+HEARTBEAT_INTERVAL_SECONDS = 30.0
+
+# 32 bytes of urlsafe randomness: the token lives in a kiosk URL and in the
+# panel's local storage, so it must survive being long-lived.
+TOKEN_BYTES = 32
+
+
+def utcnow_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+class PanelHealth(BaseModel):
+    """What the panel reports about itself ("panel heartbeat can
+    report memory/FPS health")."""
+
+    memory_mb: float | None = None
+    fps: float | None = None
+    reported_at: str | None = None
+    # Which agent is on the machine.
+    #
+    # Reported on every heartbeat since the agent was written and thrown away
+    # here, so the admin could not tell an install from an upgrade — and an
+    # upgrade and a fresh install are different operations, one of which
+    # rewrites the kiosk unit on a working panel. It also answers "did that
+    # deploy actually land", which otherwise needs an SSH session.
+    agent_version: str | None = None
+    # Whether the browser is answering on its DevTools port. `None` from an
+    # agent too old to say, which must not be read as "broken".
+    cdp_ok: bool | None = None
+    # Whether software can actually power the display, from the agent's own
+    # verified attempts. `False` = "off" is black pixels over a lit backlight.
+    power_ok: bool | None = None
+    # The glass check — the subject every field above misses. The desk sat on
+    # its near-black night face all day with power_ok, cdp_ok and screen_state
+    # all honestly green. page_painting is the agent's paint-probe verdict on
+    # whether the page's main thread is demonstrably advancing frames; `None`
+    # means "could not be probed", never "broken". screensaver_shown is the
+    # resting face the runtime says it is showing (same vocabulary as the
+    # runtime's `shown` heartbeat; "awake" when no resting face is up).
+    page_painting: bool | None = None
+    screensaver_shown: str | None = None
+    # The agent's recovery ladder ran out: browser on the GPU-off path,
+    # reboots spaced two hours apart, until an admin clears it.
+    safe_mode: bool | None = None
+    # How many times the agent has found the display powered down without
+    # asking for it and put it back — a running total, so the server can
+    # tell "the same fault, reported again" from "it happened again", and
+    # warn only on the second. Carried forward across reports that omit it.
+    display_recoveries: int | None = None
+    # Free space on the device's root filesystem, in MB (newer agents). A
+    # full card is a kiosk that cannot write its profile and an agent that
+    # cannot write its state, and nothing said so (resilience drill
+    # 2026-11-30). `None`: not said.
+    disk_free_mb: float | None = None
+
+
+class FullyDeviceHealth(BaseModel):
+    """What an Android tablet says about itself — the only vocabulary it has.
+
+    `PanelHealth` above is written for a Pi: an agent measures frames, memory
+    and its own DevTools port and reports them. A Fully Kiosk tablet has no
+    agent and cannot measure any of that, so every one of those fields is null
+    for a tablet forever — and a row of nulls beside a `screen_connected` that
+    can only ever be false reads as a dead panel. It was read that way: a tablet
+    with its screen on, the right page loaded and a heartbeat seconds old sat in
+    the admin as "No screen", at danger, for as long as anybody cared to look.
+
+    What a tablet *can* say is what `getDeviceInfo` says, so those are its
+    rungs, kept separately rather than squeezed into the agent's fields. Each
+    one is three-valued on purpose: `None` means the device did not say, which
+    is neither healthy nor broken, and rendering it as either is how a health
+    display stops being believed.
+
+    No URL is ever recorded here. Both `startUrl` and `currentPage` carry the
+    panel's device token, and this record is served to the admin — so the
+    question "is the tablet showing our panel?" is answered as a boolean by the
+    only code that may hold both URLs.
+    """
+
+    # When this was written, whether or not the device answered.
+    reported_at: str | None = None
+    # Identity, which does not change between polls and is therefore kept even
+    # when the tablet stops answering: "which device is this" stays true.
+    device_name: str | None = None
+    app_version: str | None = None
+    # Everything below is what was true at `reported_at`. On a poll that could
+    # not reach the device these all go back to `None` rather than standing:
+    # a tablet that has not answered for an hour is a tablet whose screen we
+    # know nothing about, and saying "screen on" from a stale reading is the
+    # exact dishonesty this record exists to avoid.
+    battery_level: int | None = None
+    plugged_in: bool | None = None
+    screen_on: bool | None = None
+    # Fully's own app in the foreground. False means something else is on the
+    # glass, whatever page Fully is holding behind it.
+    foreground: bool | None = None
+    # Whether the page on the glass is our panel. `None` when the device did
+    # not say — real tablets return an empty `currentPage` while showing the
+    # right page perfectly well.
+    page_ok: bool | None = None
+    # Why the last poll failed, in the words the operator needs, cleared the
+    # moment one succeeds. A tablet that is broken must say which rung broke;
+    # "unhealthy" on its own sends nobody anywhere.
+    unreachable: str | None = None
+
+
+AgentPlatform = Literal["pi", "android"]
+Lockdown = Literal["device_owner", "home_app", "none"]
+# How a wall tablet's battery is kept off 100% (panels/battery.py,
+# panels/charge_limit.py): the tablet's own charge limit switched on over ADB,
+# a smart plug on its charger, or nothing at all.
+BatteryCareMode = Literal["builtin", "smart_plug", "off"]
+# Whether the tablet's own charge limit is on, as the server last found it
+# over ADB; `unsupported` is a brand whose limit we do not know how to set.
+ChargeLimitState = Literal["on", "off", "unsupported", "error"]
+
+
+class AndroidHealth(BaseModel):
+    """What the Homeframe tablet app says about its tablet (docs/TABLET-APP.md).
+
+    The app speaks the Pi agent's protocol, so `health` above carries what the
+    two share — screen state, version, touch, the paint probe. These are the
+    rungs only a tablet has: a battery that lives on a charger for years, and
+    how firmly the app holds the glass. Beside `health` rather than in it, for
+    the reason `fully_health` is: `record_heartbeat` rebuilds `PanelHealth`
+    from every report, and this record is written by the same report but only
+    when the app sends it.
+
+    Three-valued like `FullyDeviceHealth`: `None` is "the app did not say",
+    never healthy and never broken.
+    """
+
+    reported_at: str | None = None
+    platform: AgentPlatform = "android"
+    # Percent, as the battery manager reports it.
+    battery: int | None = Field(default=None, ge=0, le=100)
+    plugged: bool | None = None
+    battery_temp_c: float | None = Field(default=None, ge=-40, le=120)
+    # Android's BatteryManager words, lowercased: "good", "overheat", "dead",
+    # "over_voltage", "cold", "failure", "unknown". Anything but "good" is a
+    # battery somebody should look at (panels/battery.py).
+    battery_health: str | None = Field(default=None, max_length=32)
+    # How firmly the app holds the glass: device owner (lock task), the home
+    # app (immersive, the status bar can still come down), or neither.
+    lockdown: Lockdown | None = None
+    # The app is what is on the glass. False means something else came to
+    # the front, which in home-app lockdown the app puts right by itself.
+    app_foreground: bool | None = None
+    # The security-camera stream (`Panel.camera_stream`): whether the app is
+    # pushing the front camera to its RTSP server right now, and, when it is
+    # not but should be, why — a short phrase the app chose ("too hot",
+    # "unplugged", "server refused"), never the stream's URL.
+    camera_streaming: bool | None = None
+    camera_error: str | None = Field(default=None, max_length=120)
+    # Motion the app reads off camera frames it is already taking (face wake,
+    # the stream) or, with `CameraStream.motion_sensor`, its own: `None`
+    # while it has no frames to read. `motion_source` says whose frames:
+    # `stream`, `face_wake` or `motion_sensor`.
+    motion: bool | None = None
+    motion_source: str | None = Field(default=None, max_length=16)
+    # Charging right now, from Android's battery status (charging or full).
+    # Plugged in but not charging is what a tablet holding at its charge
+    # limit says, and also what a failing charger says (panels/battery.py).
+    charging: bool | None = None
+    # Tablet display care (`Panel.tablet_display`): face wake's state — `off`,
+    # `idle` (the screen is in use, so it is not looking), `watching` (its own
+    # low-rate camera), `watching_stream` (frames from the security-camera
+    # stream) or why it cannot look — the room's light in lux, and what auto
+    # brightness put on the glass under the server's `brightness`.
+    face_wake: str | None = Field(default=None, max_length=64)
+    light_lux: float | None = Field(default=None, ge=0, le=200_000)
+    glass_brightness: int | None = Field(default=None, ge=0, le=100)
+    # The tablet's media stream, 0..100: replies, sleep sounds, the page's sounds.
+    media_volume: int | None = Field(default=None, ge=0, le=100)
+    # Its call stream, 0..100: a live intercom call (app >=0.10.0).
+    call_volume: int | None = Field(default=None, ge=0, le=100)
+    # The app can hold an intercom call (app ≥0.9.0, intercom/calls.py).
+    intercom: bool | None = None
+    # The tablet's own charge limit as the server last found it over ADB
+    # (panels/charge_limit.py). The server's findings, not the app's: a report
+    # carries them forward rather than blanking them (storage/panels.py).
+    # `manufacturer` is `ro.product.manufacturer`, lowercased.
+    charge_limit: ChargeLimitState | None = None
+    manufacturer: str | None = Field(default=None, max_length=64)
+    charge_limit_checked_at: str | None = None
+    # Whether this server last reached the tablet over ADB, and when it looked
+    # (panels/android.py check_adb): the admin's word on whether an install,
+    # a grant or a test pass can reach it, before anyone needs one.
+    adb_reachable: bool | None = None
+    adb_checked_at: str | None = None
+
+
+# The tablet's front camera pushed to an RTSP server (go2rtc), which Frigate
+# then takes as one more camera (panels/tablet_camera.py). The publish URL is
+# not here: it may carry a user and password, so it lives in the encrypted
+# secret store under `tablet.<id>.camera_url`, like the exit PIN.
+CAMERA_RESOLUTION = r"^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$"
+
+
+# When the tablet's camera streams: never, always, or only while every
+# household person is known to be out (panels/tablet_presence.py).
+CameraMode = Literal["off", "always", "away"]
+
+
+class CameraStream(BaseModel):
+    # `enabled` is what it always was, "the camera is on in some mode", kept
+    # for an app or a client that predates `mode`; `mode` decides. A record
+    # without `mode` is from before it, when on was `always`.
+    enabled: bool = False
+    mode: CameraMode = "off"
+    # The front camera opened for motion alone, when neither the stream nor
+    # face wake has it open. Off by default: otherwise motion is only read
+    # from frames the camera is already taking.
+    motion_sensor: bool = False
+    # A camera that runs all day warms a tablet; on battery it would also
+    # empty it. Unplugged, the stream stops unless this is turned off.
+    only_when_plugged: bool = True
+    resolution: str = Field(default="1280x720", pattern=CAMERA_RESOLUTION)
+    fps: int = Field(default=5, ge=1, le=30)
+    bitrate_kbps: int = Field(default=1200, ge=100, le=8000)
+
+    @field_validator("resolution")
+    @classmethod
+    def _sane_size(cls, value: str) -> str:
+        width, height = (int(side) for side in value.split("x"))
+        if not (160 <= width <= 1920 and 120 <= height <= 1920):
+            raise ValueError("resolution is between 160x120 and 1920x1920")
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _mode_from_enabled(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("mode") is None:
+            data = {**data, "mode": "always" if data.get("enabled") else "off"}
+        return data
+
+    @model_validator(mode="after")
+    def _enabled_from_mode(self) -> CameraStream:
+        self.enabled = self.mode != "off"
+        return self
+
+    def size(self) -> tuple[int, int]:
+        width, height = self.resolution.split("x")
+        return int(width), int(height)
+
+
+# --- Tablet display care (docs/TABLET-APP.md) ---
+class TabletDisplay(BaseModel):
+    """What the tablet app does for its own glass, on the tablet, per tablet.
+
+    Served to the app as `display` in its agent config (api/agent.py), edited
+    on the screen's console (`PUT /api/panels/{id}/android/display`). All on
+    by default: none of them sends anything off the tablet.
+    """
+
+    # The front camera looks for a face while the screen rests (on-device
+    # detection; no frame stored or sent). Woken as a proximity wake is.
+    face_wake: bool = True
+    # Brightness follows the room's light sensor, never above the server's
+    # brightness (day level, or the night dim), and the night face stays dim.
+    auto_brightness: bool = True
+    # Burn-in care: the page moves one pixel every `burn_in_minutes`, at most
+    # `burn_in_px` from where it belongs, while nobody is touching it.
+    burn_in_shift: bool = True
+    burn_in_minutes: int = Field(default=3, ge=1, le=60)
+    burn_in_px: int = Field(default=4, ge=1, le=12)
+    # Which way up the screen is held: "auto" turns with the tablet; the rest
+    # fix it, for a stand or a case ("_reverse" is the same, upside down).
+    orientation: Literal[
+        "auto", "landscape", "landscape_reverse", "portrait", "portrait_reverse"
+    ] = "auto"
+# --- end Tablet display care ---
+
+
+# --- Tablet voice satellite (docs/TABLET-APP.md) ---
+# A wake word's id, as the app's bundled model is named ("okay_nabu").
+WAKE_WORD = r"^[a-z0-9_]{1,64}$"
+# An ESPHome device name: lowercase letters, digits and hyphens, at most 31.
+ESPHOME_NAME = r"^[a-z0-9][a-z0-9-]{0,30}$"
+
+
+class TabletVoice(BaseModel):
+    """The tablet as a Home Assistant voice satellite, on the tablet, per tablet.
+
+    Served to the app as `voice` in its agent config (api/agent.py), edited
+    on the screen's console (`PUT /api/panels/{id}/android/voice`). Off by
+    default: on, the tablet listens for the wake word itself and sends
+    nothing until it hears it, then streams the speech to Assist over the
+    ESPHome protocol.
+    """
+
+    enabled: bool = False
+    # The wake words the app listens for (its bundled models); the second is
+    # optional, and is never the first again.
+    wake_word: str = Field(default="okay_nabu", pattern=WAKE_WORD)
+    second_wake_word: str | None = Field(default="hey_jarvis", pattern=WAKE_WORD)
+    # The ESPHome device name the tablet advertises; None is
+    # `homeframe-<panel id>` (`device_name`).
+    name: str | None = Field(default=None, pattern=ESPHOME_NAME)
+
+    @model_validator(mode="after")
+    def _two_different_words(self) -> TabletVoice:
+        if self.second_wake_word is not None and self.second_wake_word == self.wake_word:
+            raise ValueError("The second wake word must differ from the first")
+        return self
+
+    def device_name(self, panel_id: str) -> str:
+        """The name the tablet advertises: `name`, else `homeframe-<panel id>`."""
+        if self.name:
+            return self.name
+        return f"homeframe-{panel_id.replace('_', '-')}".lower()[:31]
+# --- end Tablet voice satellite ---
+
+
+# --- Tablet sound levels (docs/TABLET-APP.md) ---
+class TabletVolume(BaseModel):
+    """How loud each kind of sound is on this tablet, 0..100 each; None is not
+    set yet (the app leaves that sound as it was).
+
+    Served to the app as `volume` in its agent config (api/agent.py) and with
+    each `volume` directive; set from the screen's Volume sheet or the console
+    (`PUT /api/panels/{id}/android/volume`). The media stream is the louder of
+    `replies` and `announcements` (`master`), and the app turns the quieter one
+    down under it; sleep sounds keep their own level, under that stream.
+    """
+
+    # Assist's spoken replies, and the wake/timer sounds with them.
+    replies: int | None = Field(default=None, ge=0, le=100)
+    # Home Assistant announcements, its media player, intercom messages.
+    announcements: int | None = Field(default=None, ge=0, le=100)
+    # A live intercom call (Android's call stream).
+    calls: int | None = Field(default=None, ge=0, le=100)
+    # The level an alarm for this screen gets when it is set without one
+    # (alarms/service.py `with_defaults`); an alarm's own volume wins.
+    alarms: int | None = Field(default=None, ge=0, le=100)
+
+    def master(self) -> int | None:
+        """The media stream's level: the louder of replies and announcements."""
+        levels = [v for v in (self.replies, self.announcements) if v is not None]
+        return max(levels) if levels else None
+
+
+VOLUME_KINDS = ("replies", "announcements", "calls", "alarms")
+# --- end Tablet sound levels ---
+
+
+# A Home Assistant switch the server turns on and off to keep a tablet's
+# battery in its middle band (panels/battery.py). Only a switch: this is a
+# smart plug, and nothing else is ever called through this field.
+# (The rest of HA's rule, no leading/trailing/doubled underscores, is the
+# validator's: pydantic's regex engine has no look-around.)
+CHARGER_SWITCH = r"^switch\.[a-z0-9_]+$"
+
+# Where a tablet's ADB answers once paired: "host:port" (panels/android.py).
+ADB_ADDRESS = r"^[A-Za-z0-9.-]{1,64}:[0-9]{1,5}$"
+
+
+# What drives the glass. `agent` is a Pi running our native screen agent, which
+# holds a WebSocket and does its own reporting; `fully` is an Android tablet
+# running Fully Kiosk Browser, which has no agent at all — the *server* drives
+# its screen over Fully's local REST API and polls it for health. One record
+# shape for both, because everything the household cares about (room, dashboard,
+# screen policy, health) is identical; only the transport differs.
+#
+# The Homeframe tablet app is an `agent`: it speaks the Pi agent's protocol and
+# says `platform: "android"` in its report (`AndroidHealth`).
+PanelKind = Literal["agent", "fully"]
+
+
+# `ambient` is the resting state a panel actually wears — time, weather, who is
+# home, and anything wrong — as against `clock`, which is a clock on black, and
+# `black`, which is the page switched off behind a lit backlight.
+# `night` is the bedroom answer and `dim` is its blunter cousin. `dim` keeps
+# the dashboard and lowers the backlight, which is still cameras and graphs and
+# six domain colours at eight per cent. `night` replaces the page with a
+# near-black face: the time, and three or four outlined things you can press
+# without looking. Everything below applies to both.
+#
+# `dim` is the bedroom answer, and it is not the same as any of the others.
+# `off` is unusable at 3am — you cannot see whether you left the garage open
+# without waking the panel and being blinded by it. `black` and `clock` show
+# nothing you can press. `dim` leaves the dashboard exactly where it was and
+# drops the backlight, so a glance is enough and a tap works first time.
+#
+# `photos` turns the idle panel into a picture frame: the family album,
+# full-bleed, on a slow rotation, with a small clock in a corner. An idle mode
+# rather than a night one by intent — it is what a hallway or kitchen panel
+# wears in the daytime, not what a bedroom wears at 2am.
+ScreenMode = Literal["ambient", "clock", "black", "dim", "night", "off", "photos"]
+
+
+class ScreenPolicy(BaseModel):
+    """Per-panel screen behaviour — the settings that differ room to room.
+
+    A kitchen panel and a bedroom panel want opposite things from the same
+    hardware and the same code: the kitchen shows a clock after a long idle and
+    wakes when someone walks in, the bedroom goes genuinely dark at night and
+    wakes only on a deliberate tap. Encoding that as *rules* would work, but it
+    makes a per-room preference into an authoring exercise; it belongs on the
+    panel, next to which room the panel is in.
+
+    Times are local "HH:MM" strings rather than UTC instants, because "10pm" is
+    what someone means and it should not move twice a year.
+    """
+
+    # 0 disables idle behaviour entirely.
+    idle_seconds: int = Field(default=0, ge=0, le=86_400)
+    # Ambient by default: a wall panel spends most of its life idle, and what
+    # it looks like idle is what the product looks like.
+    idle_mode: ScreenMode = "ambient"
+    # What palette the resting screen wears. `dark` regardless of the panel's
+    # theme — the default, by direct instruction ("idle seems like always
+    # darker makes sense"): a resting screen is a screen at rest, and a bright
+    # rectangle on a wall is not rest. `auto` follows the panel's theme and
+    # phase (the artifact's per-theme rest tokens); `light` forces the light
+    # face.
+    idle_appearance: Literal["dark", "auto", "light"] = "dark"
+
+    # Both or neither. A window that wraps midnight is the normal case.
+    night_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    night_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    night_mode: ScreenMode = "off"
+    # How dim `dim` is, as a percentage of the backlight. Low enough not to
+    # light a dark room, high enough to read across one — 10 is a glow, 30 is
+    # a lamp. Only consulted for `dim`.
+    night_brightness: int = Field(default=12, ge=1, le=100)
+    # What the backlight should return to when dim ends, when nothing better
+    # is known. The bridge learns the real answer from the device itself and
+    # that learning always wins — this is the fallback for the one blind
+    # spot: a backend restarted mid-dim, facing a tablet wearing the night
+    # level, with no memory of what it wore before. `None` keeps the old
+    # behaviour (restore to full).
+    day_brightness: int | None = Field(default=None, ge=1, le=100)
+    # How long the panel waits inside the night window before it sleeps.
+    #
+    # Night used to outrank idle outright — "a bedroom panel at 2am is dark
+    # whether or not somebody touched it a minute ago". True at 2am and wrong
+    # at 11pm, when you are awake, watching television, and the panel has just
+    # replaced itself with a sleeping face while your hand is on it.
+    #
+    # So the night window changes *how fast* it sleeps, not whether it can be
+    # used. A touch brings back the dashboard — dark and desaturated, because
+    # it is night — and a minute later it settles back to the face.
+    night_idle_seconds: int = Field(default=60, ge=0, le=3600)
+    # Night as the house knows it, not as the clock guesses it.
+    #
+    # Home Assistant already decides whether the household is asleep — the
+    # bedroom's sleep state machine, `input_select.sleep_state` (awake /
+    # watching / drowsy / asleep) — and the panels ignored it: five places
+    # each decided "night" on their own (the plan's Phase 2 finding). With an
+    # entity here, its states in `night_states` are night, early bedtime and
+    # all, and a state in `wake_states` that *changed inside the window*
+    # (somebody got up at six) is day. Anything else inside the window is the
+    # window's call: `watching` at 23:00 is somebody in bed with the TV on,
+    # not somebody up, and sleep detection that missed bedtime leaves
+    # sleep_state reading the `awake` it was set to that morning.
+    night_follows: str | None = Field(default=None, max_length=255)
+    night_states: list[str] = Field(
+        default_factory=lambda: ["asleep"], max_length=8
+    )
+    wake_states: list[str] = Field(
+        default_factory=lambda: ["awake"], max_length=8
+    )
+
+    # Presence entities that wake the panel — an mmWave sensor sees someone
+    # walk in before they reach the glass, which is the difference between a
+    # panel that is useful on arrival and one you have to prod first.
+    wake_on: list[str] = Field(default_factory=list, max_length=8)
+    # Motion waking a *bedroom* panel at 3am is exactly wrong, so presence-wake
+    # is opt-out per window rather than global.
+    wake_on_during_night: bool = False
+    # Keep the screen up for as long as `wake_on` says somebody is there.
+    #
+    # USER-REPORTED: "we don't want tablets to sleep if there is motion, or
+    # make that configurable from the admin side."
+    #
+    # Presence-wake alone is EDGE-triggered — it fires when a sensor goes to
+    # `on` and never again. Stand still in the kitchen reading a recipe and the
+    # sensor stays `on`, no change is emitted, nothing refreshes the activity
+    # clock, and the panel idles out from under you. Walking about keeps it lit
+    # only because walking about keeps re-triggering the sensor.
+    #
+    # With this on, the idle clock is also held down while any `wake_on` entity
+    # reads `on`, so a still person counts as a present one. When they leave,
+    # the sensor clears and the normal `idle_seconds` countdown starts from
+    # that moment rather than from the last twitch.
+    #
+    # Off by default because it is a real behaviour change for every existing
+    # panel, and because a sensor stuck `on` would otherwise pin a screen at
+    # full brightness forever with nothing in the UI explaining why. Night is
+    # unaffected: this defers to `wake_on_during_night` exactly as waking does.
+    stay_awake_while_present: bool = False
+
+    @field_validator("wake_on")
+    @classmethod
+    def _wake_entities_are_real_ids(cls, wake_on: list[str]) -> list[str]:
+        # One malformed id here used to poison the shared `subscribe_entities`
+        # for every panel; refusing it at the boundary is the cheap half of
+        # the guard (the state store filters what still reaches it).
+        return validate_entity_ids(wake_on)
+
+    @field_validator("night_follows")
+    @classmethod
+    def _night_entity_is_a_real_id(cls, entity_id: str | None) -> str | None:
+        if not entity_id:
+            return None
+        return validate_entity_ids([entity_id])[0]
+
+    @model_validator(mode="after")
+    def _night_window_is_complete(self) -> ScreenPolicy:
+        if bool(self.night_start) != bool(self.night_end):
+            raise ValueError("night_start and night_end must be set together")
+        return self
+
+    @property
+    def has_night_window(self) -> bool:
+        return bool(self.night_start and self.night_end)
+
+    def is_night(self, now: time) -> bool:
+        """Whether `now` falls in the night window, wrapping midnight."""
+        if not self.has_night_window:
+            return False
+        start = _parse_hhmm(self.night_start)
+        end = _parse_hhmm(self.night_end)
+        if start is None or end is None:
+            return False
+        if start <= end:
+            return start <= now < end
+        # Wraps midnight: 22:00 -> 07:00.
+        return now >= start or now < end
+
+    def window_opened(self, now: datetime) -> datetime | None:
+        """When the night window `now` sits in opened, or None outside it."""
+        if not self.is_night(now.timetz().replace(tzinfo=None)):
+            return None
+        start = _parse_hhmm(self.night_start)
+        opened = now.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
+        # Past midnight in a wrapping window: it opened yesterday evening.
+        return opened if opened <= now else opened - timedelta(days=1)
+
+
+def _parse_hhmm(value: str | None) -> time | None:
+    if not value:
+        return None
+    try:
+        hour, minute = (int(part) for part in value.split(":", 1))
+    except ValueError:
+        return None
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return time(hour, minute)
+
+
+# --- Who's looking (rules/looking.py) ---------------------------------------
+# Kept in one block, apart from the tablet's own fields, so it merges cleanly.
+
+# A Frigate camera name: what Frigate's config keys a camera by.
+FRIGATE_CAMERA = r"^[A-Za-z0-9_-]{1,64}$"
+
+
+class LookingPolicy(BaseModel):
+    """Who is looking at this screen, from Frigate's face recognition.
+
+    `face_camera` is the Frigate camera whose recognised faces count as "at
+    this screen": a tablet's own stream, or a room camera facing a wall
+    panel. Unset (or `enabled` off), nobody is recognised here. A recognition
+    at or above `min_score` wakes the screen and greets the person, at most
+    once per `cooldown_minutes` per person, and makes them the screen's viewer
+    for a while, so board rules naming them apply.
+    """
+
+    enabled: bool = False
+    face_camera: str | None = Field(default=None, pattern=FRIGATE_CAMERA)
+    min_score: float = Field(default=0.85, ge=0.5, le=1.0)
+    cooldown_minutes: int = Field(default=10, ge=1, le=240)
+
+    @property
+    def active(self) -> bool:
+        return self.enabled and bool(self.face_camera)
+
+
+def looking_of(panel: Any) -> LookingPolicy:
+    """The panel's policy, whatever shape a `model_construct` record left it in."""
+    raw = getattr(panel, "looking", None)
+    if isinstance(raw, LookingPolicy):
+        return raw
+    try:
+        return LookingPolicy.model_validate(raw or {})
+    except ValueError:
+        return LookingPolicy()
+
+
+# --- end Who's looking --------------------------------------------------------
+
+
+class KioskTopology(BaseModel):
+    """How this panel's browser is supervised — the recovery decision (#130).
+
+    Defaults are the fleet standard (the managed cage unit every panel runs
+    since the kitchen migration); a desktop-mode install records its own shape
+    at provision time. Served to the agent so 'how do we restart the browser'
+    is decided here, once, rather than in a file on each machine — the same
+    contract as poll_seconds and the browser flags. The agent's file values
+    remain its offline fallback.
+    """
+
+    service: str = Field(default="hadash-kiosk.service", max_length=128)
+    user_service: bool = False
+    restart: str = Field(default="unit", max_length=32)
+
+
+# A sysfs USB device path below a hub: bus-port, then .port per hub level.
+SCREEN_USB_PORT = r"^[0-9]+-[0-9]+(\.[0-9]+)+$"
+
+
+class Panel(BaseModel):
+    id: str = Field(pattern=ID_PATTERN)
+    name: str = Field(min_length=1, max_length=128)
+    room_id: str | None = Field(default=None, max_length=64)
+    dashboard_id: str | None = Field(default=None, max_length=64)
+
+    # `agent` unless said otherwise, so every record written before tablets
+    # existed keeps meaning what it meant.
+    kind: PanelKind = "agent"
+    # Where Fully Kiosk's admin API answers, for `kind == "fully"` only —
+    # "host" or "host:port" (2323 when unsaid). The admin *password* is
+    # deliberately not here: it lives in the encrypted secret store under
+    # `fully.<id>.password`, same rule as the Frigate credentials.
+    fully_host: str | None = Field(default=None, max_length=128)
+    # The USB port a Pi panel's screen is powered from, as sysfs names it
+    # ("1-1.2": hub 1-1, port 2), for the admin's Restart screen
+    # (panels/remote.py). Unset on screens with their own power.
+    screen_usb_port: str | None = Field(default=None, pattern=SCREEN_USB_PORT)
+    # Restart that screen each time it comes out of rest (rules/screen.py), for
+    # a monitor whose controller hangs on the way back: the desk's 7" went
+    # black with its port powered, its touch alive and the page drawing, and
+    # only a power cut brought it back. Needs `screen_usb_port`.
+    screen_restart_on_wake: bool = False
+    # An intercom call to this screen connects after its chime, without
+    # Answer (intercom/calls.py). Off unless the household turns it on; the
+    # red on-call bar shows either way.
+    intercom_auto_answer: bool = False
+    # Larger text (models/text_size.py): how big this screen draws its words.
+    # A person's own step wins on a screen that is theirs (a signed-in phone).
+    text_size: TextSize = "standard"
+
+    # Only the hash is persisted; the token itself is shown once at creation.
+    token_hash: str | None = None
+    token_created_at: str | None = None
+
+    last_seen: str | None = None
+    # The two liveness subjects, split. `last_seen` used to be written by
+    # whoever called `record_heartbeat` — the agent, the Fully bridge, *and*
+    # the dashboard page's own heartbeat — so any browser holding the panel
+    # token kept a dead panel looking alive: the bedroom Pi was off the network
+    # for five days with a minutes-old `last_seen`, refreshed by a browser
+    # somewhere that still had its URL. `agent_last_seen` is written only by
+    # the machine's keeper (the Pi agent, or the Fully bridge standing in as a
+    # tablet's agent); `browser_last_seen` is the page saying hello, which is
+    # evidence about a browser and nothing else.
+    agent_last_seen: str | None = None
+    browser_last_seen: str | None = None
+    # The page's own user agent, said once per connection: which engine is
+    # actually drawing this panel (a tablet's WebView lags its Android).
+    browser_ua: str | None = Field(default=None, max_length=300)
+    # How far the page's clock is from the server's, in seconds (core/connection.js,
+    # from each pong's `now`): a Pi has no clock of its own, and one that boots without
+    # NTP shows the wrong time on the wall with nothing else noticing. None: not said.
+    browser_clock_skew_s: int | None = None
+    health: PanelHealth = Field(default_factory=PanelHealth)
+    # The tablet's own report, for `kind == "fully"` only; `None` on a Pi and
+    # on a tablet nobody has polled yet.
+    #
+    # Beside `health` rather than inside it, because `record_heartbeat` builds a
+    # fresh `PanelHealth` out of the agent's fields on every report — a device
+    # reading nested in there would be erased by the next heartbeat from any
+    # source, which is a subtle way of making a health display lie.
+    fully_health: FullyDeviceHealth | None = None
+    # The tablet app's own report (`AndroidHealth`); `None` on a Pi, whose
+    # agent sends no platform, and on a Fully tablet.
+    android: AndroidHealth | None = None
+    # Where the tablet's ADB answered at setup ("host:port"), for installing
+    # and updating the app (panels/android.py). Not a credential: the server's
+    # ADB key is what the tablet trusts.
+    adb_address: str | None = Field(default=None, pattern=ADB_ADDRESS)
+    # Battery care. A tablet that sits at 100% on a charger for two years
+    # swells; one held near 80 does not. `builtin` switches on the tablet's
+    # own charge limit over ADB (panels/charge_limit.py), `smart_plug` keeps
+    # the charge in a band with the plug below, `off` does neither. A record
+    # from before the choice is `smart_plug` if it has a plug, else `builtin`.
+    battery_care: BatteryCareMode = "builtin"
+    # Smart plug mode (panels/battery.py): the plug the tablet's charger is
+    # on, and the band its charge is kept in — off at `charge_high`, on at
+    # `charge_low`.
+    charger_switch: str | None = Field(default=None, pattern=CHARGER_SWITCH, max_length=255)
+    charge_low: int = Field(default=40, ge=5, le=90)
+    charge_high: int = Field(default=80, ge=15, le=100)
+    # The security-camera stream's settings (`CameraStream`); its URL is a
+    # secret (panels/tablet_camera.py). Off until somebody turns it on.
+    camera_stream: CameraStream = Field(default_factory=CameraStream)
+    # --- Tablet display care: face wake, auto brightness, burn-in shift ---
+    tablet_display: TabletDisplay = Field(default_factory=TabletDisplay)
+    # --- Tablet voice satellite: wake words, the ESPHome name ---
+    tablet_voice: TabletVoice = Field(default_factory=TabletVoice)
+    # --- Tablet sound levels: replies, announcements, calls, alarms ---
+    tablet_volume: TabletVolume = Field(default_factory=TabletVolume)
+    # MQTT topic prefix the Pi's screen agent publishes under (FR-P-1).
+    mqtt_prefix: str | None = Field(default=None, max_length=128)
+    screen_state: str | None = Field(default=None, max_length=32)
+    screen: ScreenPolicy = Field(default_factory=ScreenPolicy)
+    # The screensaver profile this wall uses (models/screensaver.py); None is the
+    # default. Its idle fields in `screen` are written from the profile.
+    screensaver_id: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    kiosk: KioskTopology = Field(default_factory=KioskTopology)
+    # What this *machine* can afford to render, as opposed to what its screen
+    # is shaped like.
+    #
+    # The tier lived only on the device profile, which describes a screen —
+    # 1920x1080 at 315 PPI — and says nothing about the board driving it. Two
+    # panels can share a profile and be a Pi 5 and a Pi 3. The desk kiosk is
+    # exactly that: a `tablet`-class profile, which resolves to `standard`,
+    # on a Pi 3 with 856MB that needs `low`.
+    #
+    # The probe already works this out from the model and the RAM, and had
+    # nowhere to put the answer. Set at install time; `auto` means fall back to
+    # the profile, so panels nobody has probed behave as before.
+    performance_tier: PerformanceTier = "auto"
+
+    # --- Who's looking (rules/looking.py) ---
+    looking: LookingPolicy = Field(default_factory=LookingPolicy)
+    # --- end Who's looking ---
+
+    #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
+    #: edit sent from an older one is refused rather than saved over this.
+    revision: int = Field(default=0, ge=0)
+    schema_version: int = PANEL_SCHEMA_VERSION
+
+    @model_validator(mode="before")
+    @classmethod
+    def _battery_care_from_the_plug(cls, data: Any) -> Any:
+        # A record written before the choice: a tablet with a plug was being
+        # cared for by it, and goes on being so.
+        if isinstance(data, dict) and "battery_care" not in data:
+            mode = "smart_plug" if data.get("charger_switch") else "builtin"
+            return {**data, "battery_care": mode}
+        return data
+
+    @field_validator("charger_switch")
+    @classmethod
+    def _charger_is_a_real_id(cls, entity_id: str | None) -> str | None:
+        if not entity_id:
+            return None
+        return validate_entity_ids([entity_id])[0]
+
+    @model_validator(mode="after")
+    def _charge_band_has_room(self) -> Panel:
+        # The band is the hysteresis: a plug switched off at 80 and on at 78
+        # would click every few minutes for the life of the tablet.
+        if self.charge_high - self.charge_low < 10:
+            raise ValueError("charge_high must be at least 10 above charge_low")
+        return self
+
+    @property
+    def platform(self) -> str | None:
+        """`pi` or `android` for an agent panel, `None` for a Fully tablet.
+
+        An agent that never said (every Pi agent so far) is a Pi.
+        """
+        if self.kind != "agent":
+            return None
+        android = self.android
+        # A record loaded via model_construct carries a plain dict here.
+        said = android.get("platform") if isinstance(android, dict) else getattr(
+            android, "platform", None
+        )
+        return "android" if said == "android" else "pi"
+
+    def to_record(self) -> dict[str, Any]:
+        return self.model_dump(mode="json")
+
+    def public(self) -> dict[str, Any]:
+        """Shape the admin UI receives. Never includes the token or its hash."""
+        return {
+            "id": self.id,
+            "revision": self.revision,
+            "name": self.name,
+            "kind": self.kind,
+            "fully_host": self.fully_host,
+            "screen_usb_port": self.screen_usb_port,
+            "screen_restart_on_wake": self.screen_restart_on_wake,
+            "intercom_auto_answer": self.intercom_auto_answer,
+            "text_size": self.text_size,
+            "room_id": self.room_id,
+            "dashboard_id": self.dashboard_id,
+            # The motion tier the install recorded (or "auto"): the Device tab
+            # and the support table say it, and it was stored but never shown.
+            "performance_tier": self.performance_tier,
+            "has_token": self.token_hash is not None,
+            "token_created_at": self.token_created_at,
+            "last_seen": self.last_seen,
+            # Both subjects, separately, so the admin can say "the browser is
+            # here but the agent has been silent since Tuesday" — the exact
+            # sentence the merged timestamp made unsayable.
+            "agent_last_seen": self.agent_last_seen,
+            "browser_last_seen": self.browser_last_seen,
+            "browser_ua": self.browser_ua,
+            "browser_clock_skew_s": self.browser_clock_skew_s,
+            "online": self.is_online,
+            "health": self.health.model_dump(mode="json"),
+            # The tablet's rungs, in the tablet's words. Null for a Pi panel,
+            # which has an agent to speak for it. Same model_construct
+            # defensiveness as `screen` below.
+            "fully_health": (
+                None
+                if self.fully_health is None
+                else (
+                    self.fully_health.model_dump(mode="json")
+                    if hasattr(self.fully_health, "model_dump")
+                    else dict(self.fully_health)
+                )
+            ),
+            # What runs the agent, and the tablet app's own rungs: battery,
+            # lockdown, whether it holds the glass. Null on a Pi.
+            "platform": self.platform,
+            "android": (
+                None
+                if self.android is None
+                else (
+                    self.android.model_dump(mode="json")
+                    if hasattr(self.android, "model_dump")
+                    else dict(self.android)
+                )
+            ),
+            "adb_address": self.adb_address,
+            "battery_care": self.battery_care,
+            "charger_switch": self.charger_switch,
+            "charge_low": self.charge_low,
+            "charge_high": self.charge_high,
+            # The camera stream's settings, never its URL (a secret): the
+            # admin's listing adds the URL masked (panels/tablet_camera.py).
+            "camera_stream": (
+                self.camera_stream.model_dump(mode="json")
+                if hasattr(self.camera_stream, "model_dump")
+                else dict(self.camera_stream)
+            ),
+            # --- Tablet display care ---
+            "tablet_display": (
+                self.tablet_display.model_dump(mode="json")
+                if hasattr(self.tablet_display, "model_dump")
+                else dict(self.tablet_display)
+            ),
+            # --- Tablet voice satellite ---
+            "tablet_voice": (
+                self.tablet_voice.model_dump(mode="json")
+                if hasattr(self.tablet_voice, "model_dump")
+                else dict(self.tablet_voice)
+            ),
+            # --- Tablet sound levels ---
+            "tablet_volume": (
+                self.tablet_volume.model_dump(mode="json")
+                if hasattr(self.tablet_volume, "model_dump")
+                else dict(self.tablet_volume)
+            ),
+            "mqtt_prefix": self.mqtt_prefix,
+            "screen_state": self.screen_state,
+            # The screen policy, so the admin can EDIT it (#123). It was
+            # settable over PATCH since the model existed and readable nowhere,
+            # which made "change the timeout" an exercise in editing JSON.
+            #
+            # A record loaded via model_construct carries this as a plain dict
+            # — validation was skipped, so the nested model never came to be.
+            # Both shapes serve identically.
+            "screen": (
+                self.screen.model_dump(mode="json")
+                if hasattr(self.screen, "model_dump")
+                else dict(self.screen)
+            ),
+            # --- Who's looking (rules/looking.py) ---
+            "looking": looking_of(self).model_dump(mode="json"),
+            # --- end Who's looking ---
+            # The recovery topology (#130), read-only in the admin: it is a
+            # fact recorded at install time, not a setting to fiddle.
+            "kiosk": (
+                self.kiosk.model_dump(mode="json")
+                if hasattr(self.kiosk, "model_dump")
+                else dict(self.kiosk)
+            ),
+        }
+
+    @property
+    def liveness_seen(self) -> str | None:
+        """The timestamp liveness is judged by: the machine's keeper, never
+        the page.
+
+        For an `agent` panel that is the Pi agent's report; for a `fully`
+        panel it is the bridge's poll, which records under the same subject
+        because the bridge *is* that tablet's agent — one derivation, correct
+        for both kinds. Records written before the split have only the merged
+        `last_seen`; falling back to it is safe now because browser heartbeats
+        no longer refresh it, so a dead panel's legacy value ages out instead
+        of being kept fresh by a surviving page.
+        """
+        return self.agent_last_seen or self.last_seen
+
+    @property
+    def liveness_age_seconds(self) -> float | None:
+        """Seconds since the keeper last reported, `None` for never."""
+        stamp = self.liveness_seen
+        if not stamp:
+            return None
+        try:
+            seen = datetime.fromisoformat(stamp)
+        except ValueError:
+            return None
+        return (datetime.now(UTC) - seen).total_seconds()
+
+    @property
+    def is_online(self) -> bool:
+        """FR-P-6: admin shows each panel online/offline.
+
+        Judged by `liveness_seen`, deliberately not by any browser evidence:
+        the kitchen's kiosk browser kept heartbeating for three days after its
+        agent died, and the admin showed the panel online the whole time.
+        """
+        age = self.liveness_age_seconds
+        return age is not None and age < OFFLINE_AFTER_SECONDS
+
+
+class Room(BaseModel):
+    """Rooms exist so a reactive rule can target "whichever panel is in the
+    occupied room" (FR-R-3) rather than a specific panel id."""
+
+    id: str = Field(pattern=ID_PATTERN)
+    name: str = Field(min_length=1, max_length=128)
+    # Entities whose "on" state means someone is in this room.
+    occupancy_sources: list[str] = Field(default_factory=list, max_length=32)
+    # The board this room's screens show unless one picks its own
+    # (rules/presence.py, the one rule). Usually built by the room window.
+    board_id: str | None = Field(default=None, max_length=64, pattern=ID_PATTERN)
+    # Where is everyone (where/model.py). The floor ("1", "2", "upstairs"):
+    # rooms that share one share a floor, and a move between floors wants
+    # more evidence. Unset: no floor, never a floor change.
+    floor: str | None = Field(default=None, max_length=32)
+    # Frigate cameras that look into this room: a face one of them recognises
+    # puts that person here.
+    cameras: list[str] = Field(default_factory=list, max_length=16)
+    #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
+    #: edit sent from an older one is refused rather than saved over this.
+    revision: int = Field(default=0, ge=0)
+    schema_version: int = PANEL_SCHEMA_VERSION
+
+    @field_validator("occupancy_sources")
+    @classmethod
+    def _sources_are_real_ids(cls, sources: list[str]) -> list[str]:
+        return validate_entity_ids(sources)
+
+    @field_validator("floor", mode="before")
+    @classmethod
+    def _floor_text(cls, value: Any) -> str | None:
+        if value is None or isinstance(value, bool):
+            return None
+        text = str(value).strip()
+        return text or None
+
+    @field_validator("cameras")
+    @classmethod
+    def _camera_names(cls, cameras: list[str]) -> list[str]:
+        for camera in cameras:
+            if not re.fullmatch(FRIGATE_CAMERA, camera):
+                raise ValueError(f"{camera!r} is not a Frigate camera name")
+        return list(dict.fromkeys(cameras))
+
+    def to_record(self) -> dict[str, Any]:
+        return self.model_dump(mode="json")
+
+
+@dataclass(frozen=True)
+class IssuedToken:
+    """A freshly minted token: the plaintext exists only in this object."""
+
+    token: str
+    hash: str
+
+
+def issue_token() -> IssuedToken:
+    from homeframe.auth.tokens import hash_token
+
+    token = secrets.token_urlsafe(TOKEN_BYTES)
+    # A plain digest, deliberately. 32 random urlsafe bytes need no KDF — a
+    # KDF slows down guessing a low-entropy secret, and this one cannot be
+    # guessed. The Argon2 verify it replaced was a 44 ms / 64 MiB lever
+    # reachable, unauthenticated, by anyone who could reach the port: one
+    # verify per presented token per panel, on the event loop.
+    return IssuedToken(token=token, hash=hash_token(token))
+
+
+# Below this a screen's disk is said to be full (status_text, the agent report's
+# warning): Chromium's profile and the journal need room to write.
+DISK_LOW_MB = 200
+
+
+def status_text(panel: Panel, *, browser_attached: bool | None) -> str:
+    """One phrase for whether this panel's glass is right, worst first.
+
+    For Home Assistant (sensor.<panel>_status) and the morning check-in: the
+    admin's pill says the same thing in more words.
+    """
+    health = panel.health
+    if health.safe_mode:
+        return "safe mode"
+    if health.page_painting is False:
+        return "page frozen"
+    if health.disk_free_mb is not None and health.disk_free_mb < DISK_LOW_MB:
+        return "disk full"
+    if browser_attached is False:
+        return "no browser"
+    if health.power_ok is False:
+        return "no power control"
+    return "ok"

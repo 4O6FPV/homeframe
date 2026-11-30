@@ -1,0 +1,262 @@
+/* --- meals: the week's meal plan (pages/meals.js) -------------------------- */
+
+/* Tonight's dinner leads as a photograph — the question at five o'clock — and
+   the week follows as seven days, every one present. The surfaces, radii and
+   eyebrow type are the Recipes page's; an opened meal IS the Recipes page's
+   view (`.hd-recipe`), so the fold below 720px is named here as well. */
+.hd-mealshost { container-name: hd-tile hd-recipewin; }
+
+.hd-meals { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.hd-meals__week,
+.hd-meals__planner {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-gap);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hd-meals__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--hd-gap);
+  flex: none;
+}
+.hd-meals__titles { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.hd-meals__eyebrow {
+  font-size: calc(11.5px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+}
+.hd-meals__range {
+  font-size: calc(26px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+/* Never wider than the head: in a narrow sheet (an upright tablet's Meals) the
+   row was 625 px in 555 and "Add to shopping list" was cut at its right edge.
+   The buttons wrap to a second row instead. */
+.hd-meals__tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8px * var(--hd-scale)); flex: none; max-width: 100%; }
+.hd-meals__shop { display: inline-flex; align-items: center; gap: calc(8px * var(--hd-scale)); }
+.hd-meals__note {
+  margin: 0;
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+}
+.hd-meals__note:empty { display: none; }
+
+/* --- tonight --------------------------------------------------------------- */
+
+.hd-meals__hero {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: calc(4px * var(--hd-scale));
+  width: 100%;
+  min-height: calc(170px * var(--hd-scale));
+  padding: calc(16px * var(--hd-scale));
+  border-radius: var(--hd-radius-lg);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface-2);
+  overflow: hidden;
+  color: var(--hd-win-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hd-meals__hero:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-meals__heroimg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
+}
+/* The same scrim as the recipe's own head: the title is on the photograph. */
+.hd-meals__hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top,
+    var(--hd-win-photo-scrim-a88) 0%, var(--hd-win-photo-scrim-a40) 55%, var(--hd-win-photo-scrim-a20) 100%);
+}
+.hd-meals__hero > :not(.hd-meals__heroimg) { position: relative; z-index: 1; }
+.hd-meals__hero > .hd-meals__eyebrow { color: var(--hd-win-fg-a82); }
+.hd-meals__heroname {
+  /* The display figure (tile/figure.css): its 40px ceiling, sized to the card. */
+  --hd-figure: calc(40px * var(--hd-scale));
+  --hd-figure-fit: clamp(calc(22px * var(--hd-scale)), 5cqw, calc(40px * var(--hd-scale)));
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  text-shadow: 0 1px 3px var(--hd-win-shadow-a45);
+}
+.hd-meals__herometa { font-size: var(--hd-font-sm); color: var(--hd-win-fg-a82); }
+
+/* No photograph, or nothing planned: an ordinary surface in the page's ink. */
+.hd-meals__hero.is-blank,
+.hd-meals__hero.is-empty { color: var(--hd-text); background: var(--hd-surface); }
+.hd-meals__hero.is-empty { cursor: default; }
+.hd-meals__hero.is-blank::after,
+.hd-meals__hero.is-empty::after,
+.hd-meals__hero.is-blank .hd-meals__heroimg { display: none; }
+.hd-meals__hero.is-blank .hd-meals__heroname,
+.hd-meals__hero.is-empty .hd-meals__heroname { text-shadow: none; }
+.hd-meals__hero.is-blank > .hd-meals__eyebrow,
+.hd-meals__hero.is-empty > .hd-meals__eyebrow,
+.hd-meals__hero.is-blank .hd-meals__herometa { color: var(--hd-text-dim); }
+.hd-meals__heroactions { display: flex; flex-wrap: wrap; gap: calc(8px * var(--hd-scale)); margin-top: calc(8px * var(--hd-scale)); }
+
+/* --- the days -------------------------------------------------------------- */
+
+/* Seven columns on a wide wall (auto-fit: the seven share the width, no empty
+   eighth track at the end of the kitchen's row), wrapping to two or one on a phone. */
+.hd-meals__days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(190px * var(--hd-scale)), 1fr));
+  gap: var(--hd-gap);
+  align-content: start;
+}
+.hd-meals__day {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--hd-scale));
+  min-width: 0;
+  padding: calc(12px * var(--hd-scale));
+  border-radius: var(--hd-radius-lg);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface);
+}
+.hd-meals__day.is-today { border-color: var(--hd-accent); }
+.hd-meals__day.is-past { opacity: 0.6; }
+.hd-meals__dayname {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(6px * var(--hd-scale));
+  margin: 0;
+  font-size: var(--hd-font-name);
+  font-weight: 700;
+}
+.hd-meals__dayname small { font-size: var(--hd-font-sm); font-weight: 600; color: var(--hd-text-dim); }
+
+.hd-meals__meal { display: flex; align-items: center; gap: calc(4px * var(--hd-scale)); min-width: 0; }
+.hd-meals__mealopen,
+.hd-meals__result {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+  min-width: 0;
+  min-height: var(--hd-touch-min);
+  padding: calc(4px * var(--hd-scale));
+  border: 0;
+  border-radius: var(--hd-radius-row);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hd-meals__mealopen:focus-visible,
+.hd-meals__result:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-meals__thumb {
+  flex: none;
+  width: calc(44px * var(--hd-scale));
+  height: calc(44px * var(--hd-scale));
+  border-radius: var(--hd-radius-sm);
+  background: var(--hd-surface);
+  overflow: hidden;
+}
+.hd-meals__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hd-meals__mealtext { display: flex; flex-direction: column; min-width: 0; }
+.hd-meals__slot { font-size: var(--hd-font-sm); color: var(--hd-text-dim); }
+.hd-meals__mealname {
+  font-weight: 650;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.hd-meals__change { flex: none; }
+
+.hd-meals__add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  margin-top: auto;
+  border: 1px dashed var(--hd-border);
+  border-radius: var(--hd-radius-row);
+  background: none;
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/* --- the planner ----------------------------------------------------------- */
+
+.hd-meals__planhead { display: flex; align-items: center; gap: var(--hd-gap); flex: none; }
+.hd-meals__back {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(16px * var(--hd-scale)) 0 calc(10px * var(--hd-scale));
+  border-radius: var(--hd-radius-chip);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+.hd-meals__plantitle { font-size: var(--hd-font-lg); font-weight: 750; min-width: 0; }
+.hd-meals__slots,
+.hd-meals__planactions { display: flex; flex-wrap: wrap; gap: calc(8px * var(--hd-scale)); flex: none; }
+.hd-meals__slotchip {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(16px * var(--hd-scale));
+  border-radius: var(--hd-radius-chip);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface);
+  color: var(--hd-text);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.hd-meals__slotchip.is-on {
+  background: var(--hd-accent);
+  border-color: var(--hd-accent);
+  color: var(--hd-accent-ink);
+}
+.hd-meals__suggestion:empty { display: none; }
+.hd-meals__suggested { display: flex; flex-direction: column; gap: calc(8px * var(--hd-scale)); }
+.hd-meals__results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(260px * var(--hd-scale)), 1fr));
+  gap: calc(8px * var(--hd-scale));
+  align-content: start;
+}
+
+/* The recipe book, opened from the meal plan's "Recipes" (pages/recipes.js). */
+.hd-meals__recipes { display: inline-flex; align-items: center; gap: calc(8px * var(--hd-scale)); }
+.hd-meals__book { flex: 1; min-width: 0; min-height: 0; display: flex; }

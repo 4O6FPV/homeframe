@@ -1,0 +1,73 @@
+/*
+ * The chore chart (src/pages/window-chores.js), inside a window sheet.
+ *
+ * Big rows for small fingers: every chore and step is a whole-row button at
+ * least a finger and a half tall. Done is calm — the ring fills and the words
+ * dim — with one short fade and no confetti. The low tier gets no transition
+ * at all (DESIGN-LANGUAGE "Tiers are designs"), and nothing here blurs.
+ */
+
+.hd-chores { display: grid; gap: 1.1em; min-width: 0; }
+
+/* Whose chart: a face per person, the chosen one lit. */
+.hd-chores__people { display: flex; flex-wrap: wrap; gap: .6em; }
+.hd-chores__person {
+  display: flex; align-items: center; gap: .6em; min-height: max(3.4em, var(--hd-touch-min, 48px));
+  padding: .3em 1em .3em .35em; border-radius: var(--hd-win-r-pill); border: 1px solid var(--hd-win-fg-a16);
+  background: var(--hd-win-fg-a6); color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.hd-chores__person .hd-win__facecircle { width: 2.6em; height: 2.6em; flex: none; }
+.hd-chores__person.is-chosen { background: var(--hd-win-warm-a18); border-color: var(--hd-win-warm-a70); }
+.hd-chores__who { display: grid; line-height: 1.15; }
+.hd-chores__who span { color: var(--hd-win-fg-a62); font-size: .8em; }
+
+.hd-chores__body { display: grid; gap: .8em; min-width: 0; }
+.hd-chores__empty { margin: 0; padding: 1em 0; color: var(--hd-win-fg-a62); }
+.hd-chores__total { display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
+.hd-chores__points { font-size: 2.4em; line-height: 1; letter-spacing: -.02em; color: var(--hd-win-warm); }
+.hd-chores__cheer { margin-left: .6em; color: var(--hd-win-ok); }
+
+.hd-chores__list { display: flex; flex-direction: column; gap: .35em; }
+.hd-chores__item {
+  display: flex; align-items: center; gap: .8em; width: 100%;
+  min-height: max(3.2em, calc(var(--hd-touch-min, 48px) * 1.25)); padding: .35em .9em;
+  border-radius: var(--hd-win-r-1em); border: 1px solid var(--hd-win-fg-a12); background: var(--hd-win-fg-a5);
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.hd-chores__item .hd-win__row-name { font-size: 1.1em; }
+.hd-chores__item.is-late:not(.is-done) .hd-win__row-level { color: var(--hd-win-chore-late); }
+.hd-chores__item.is-later:not(.is-done) { opacity: .7; }
+.hd-chores__item.is-pending { opacity: .75; }
+.hd-chores__num { color: var(--hd-win-fg-a50); min-width: 1.2em; }
+
+/* The ring, and the tick it becomes. */
+.hd-chores__tick {
+  position: relative; flex: none; width: 1.7em; height: 1.7em; border-radius: 50%;
+  border: 2px solid var(--hd-win-fg-a45); transition: background-color .2s ease-out, border-color .2s ease-out;
+}
+.hd-chores__tick::after {
+  content: ''; position: absolute; left: .52em; top: .24em; width: .4em; height: .8em;
+  border: solid var(--hd-win-chore-done-ink); border-width: 0 .17em .17em 0; transform: rotate(45deg); opacity: 0;
+  transition: opacity .2s ease-out;
+}
+.hd-chores__item.is-done .hd-chores__tick { background: var(--hd-win-ok); border-color: var(--hd-win-ok); }
+.hd-chores__item.is-done .hd-chores__tick::after { opacity: 1; }
+.hd-chores__item.is-done .hd-win__row-name { color: var(--hd-win-fg-a55); }
+.hd-chores__routine { display: grid; gap: .4em; }
+.hd-chores__routine.is-done > .hd-win__label { color: var(--hd-win-ok); }
+
+.hd-chores__reward.is-short { opacity: .5; }
+.hd-chores__reward.is-armed { background: var(--hd-win-warm-a25); border-color: var(--hd-win-warm-a70); }
+
+/* The grown-up's PIN, typed in the sheet. */
+.hd-chores__pin { display: grid; gap: .8em; justify-items: center; }
+.hd-chores__pin.is-pending { opacity: .6; pointer-events: none; }
+.hd-chores__pin-dots { min-height: 1.4em; font-size: 1.6em; letter-spacing: .4em; }
+.hd-chores__keys { display: grid; grid-template-columns: repeat(3, max(4.2em, calc(var(--hd-touch-min, 48px) * 1.4))); gap: .6em; }
+.hd-chores__keys .hd-win__chip { min-height: max(3.4em, calc(var(--hd-touch-min, 48px) * 1.2)); font-size: 1.15em; padding: 0; }
+
+.hd-win.is-night .hd-chores__points { color: var(--hd-win-glow); }
+.hd-win.is-night .hd-chores__item.is-done .hd-chores__tick { background: var(--hd-win-glow-a75); border-color: transparent; }
+
+[data-tier='low'] .hd-chores__tick,
+[data-tier='low'] .hd-chores__tick::after { transition: none; }

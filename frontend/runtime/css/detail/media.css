@@ -1,0 +1,172 @@
+/* --- media detail: now playing, and which rooms -------------------------- */
+
+.hd-detail__dial--wide { align-items: stretch; }
+.hd-now {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14px * var(--hd-scale));
+  width: calc(400px * var(--hd-scale));
+}
+.hd-art {
+  width: calc(400px * var(--hd-scale));
+  height: calc(400px * var(--hd-scale));
+  border-radius: var(--hd-radius);
+  object-fit: cover;
+  display: block;
+}
+.hd-art--blank {
+  display: grid;
+  place-items: center;
+  color: var(--hd-text-dim);
+  background: color-mix(in srgb, var(--hd-surface) 80%, transparent);
+}
+.hd-now__text { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.hd-now__text b {
+  font-size: calc(24px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  /* Track titles are long and a wall panel is read at a distance; two lines is
+     the most that stays scannable. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hd-now__text span {
+  font-size: var(--hd-font);
+  color: var(--hd-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-scrub {
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--hd-text) 12%, transparent);
+  overflow: hidden;
+}
+.hd-scrub i { display: block; height: 100%; background: var(--tile-hue, var(--hd-accent)); }
+.hd-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.hd-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(24px * var(--hd-scale));
+}
+.hd-transport__btn {
+  width: calc(60px * var(--hd-scale));
+  height: calc(60px * var(--hd-scale));
+  border-radius: 50%;
+  border: 1px solid var(--hd-border);
+  background: color-mix(in srgb, var(--hd-surface) 70%, transparent);
+  color: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.hd-transport__btn.is-primary {
+  /* The artifact's `.pri`: 78px. */
+  width: calc(78px * var(--hd-scale));
+  height: calc(78px * var(--hd-scale));
+  background: var(--tile-hue, var(--hd-accent));
+  border-color: transparent;
+  /* A solid domain hue underneath, and the accent is the one that white fails
+     on (3.35 against the amber) — the same reason `--hd-accent-ink` exists. */
+  color: var(--hd-accent-ink);
+}
+/* Disabled, not hidden: a player that cannot skip still has a place where skip
+   would be, so the row of controls does not shuffle between tracks. */
+.hd-transport__btn[disabled] { opacity: 0.35; cursor: default; }
+
+/* The speakers a track can play in. Named for what it holds rather than for
+   the rooms they happen to be in — `.hd-rooms` is the room rail, and one
+   name for two components is how a rail ends up stacked vertically inside a
+   40px strip with everything but the first pill clipped. */
+.hd-speakers {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) / 2);
+  /* The member list's own container rule: rows fold to two lines in a
+     narrow column. */
+  container: hd-speakers / inline-size;
+}
+.hd-room {
+  /* The member-row grammar: name column at one left edge, the volume bar,
+     the level as a tabular figure at the right — labelled, because two bars
+     at 40% and 45% are the same bar from across the room. */
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) calc(56px * var(--hd-scale));
+  align-items: center;
+  gap: calc(14px * var(--hd-scale));
+  padding: calc(10px * var(--hd-scale)) calc(14px * var(--hd-scale));
+  border-radius: var(--hd-radius-sm);
+  background: color-mix(in srgb, var(--hd-surface) 66%, transparent);
+  border: 1px solid var(--hd-border);
+}
+.hd-room.is-on {
+  background: color-mix(in srgb, var(--tile-hue) 12%, var(--hd-surface));
+  border-color: color-mix(in srgb, var(--tile-hue) 30%, transparent);
+}
+.hd-room.is-unavailable { opacity: 0.55; }
+.hd-room__name {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  min-width: 0;
+  min-height: var(--hd-touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hd-room__name[disabled] { cursor: default; }
+.hd-room__icon {
+  width: calc(38px * var(--hd-scale));
+  height: calc(38px * var(--hd-scale));
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tile-hue) 16%, transparent);
+  color: var(--tile-hue);
+}
+.hd-room.is-on .hd-room__icon { background: color-mix(in srgb, var(--tile-hue) 30%, transparent); }
+.hd-room__text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1; }
+/* One line each: a speaker named "Living Room Speaker" ellipsises rather than
+   wrapping its row to three lines beside a one-line bar. */
+.hd-room__text b,
+.hd-room__text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-room__text b { font-weight: 700; }
+.hd-room__text span { font-size: var(--hd-font-sm); color: var(--hd-text-dim); }
+.hd-room__volume {
+  min-width: 0;
+  /* A drag target stands on the touch floor; it was 36px. */
+  height: var(--hd-touch-min);
+  border-radius: calc(12px * var(--hd-scale));
+}
+.hd-room__level {
+  font-size: var(--hd-font);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--hd-text-dim);
+}
+.hd-room.is-on .hd-room__level { color: var(--hd-text); }
+@container hd-speakers (max-width: 40em) {
+  .hd-room {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: calc(8px * var(--hd-scale)) calc(12px * var(--hd-scale));
+  }
+  .hd-room__volume { grid-column: 1 / -1; grid-row: 2; }
+}
+.hd-room__volume .hd-slider__fill { background: var(--tile-hue, var(--hd-accent)); }
+.hd-detail__note { color: var(--hd-text-dim); margin: 0; }
+

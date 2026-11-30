@@ -1,0 +1,53 @@
+/* --- the safety strip (glance) -------------------------------------------
+ *
+ * The artifact's Locks and Doors card, which the boards had been rendering as
+ * an `entity-group` — the wrong shape entirely. A group tile is one subject
+ * with a roster under it; this is a labelled row of independent things, each
+ * with its own glyph, name and word. On a wall the question is "which one is
+ * open", and this is the card that answers it without being read.
+ *
+ * Transcribed from docs/north-star/v2-prototype.html rather than approximated:
+ * every size here is the prototype's, times `--hd-scale`.
+ */
+.hd-tile--glance { padding: calc(10px * var(--hd-scale)); }
+.hd-glance {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.hd-glance__head {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8px * var(--hd-scale));
+  flex: none;
+  margin-bottom: calc(6px * var(--hd-scale));
+}
+/* One row of glass has no room to be introduced.
+ *
+ * Below the `card` cliff the head costs exactly the row it exists to
+ * introduce, and every item already names itself. By rung rather than by
+ * measurement: the rung is a property of the box the packer drew, identical
+ * in both dock states by construction, where a measured stand-down hid the
+ * head on the tablet and the phone and showed it at the desk and in the
+ * kitchen on the same `strip` rung — the face flip V19 named on three pages.
+ * `display: none`, not `[hidden]`: `[hidden]` is the WIDGET's intent and this
+ * is the composition's. */
+.hd-tile--glance[data-rung='strip'] .hd-glance__head { display: none; }
+
+.hd-glance__title {
+  font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+}
+/* "tap to act" / "reads only" — the §3 contract on the face, so a door that
+   cannot be closed says so before anybody reaches for it. */
+.hd-glance__kind {
+  font-size: calc(11px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--hd-text-dim);
+  opacity: 0.7;
+  margin-inline-start: auto;
+}
+

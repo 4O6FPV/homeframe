@@ -1,0 +1,63 @@
+# hadash screen agent — /etc/hadash-agent.toml
+#
+# Two values. Everything else — which dashboard, when the screen sleeps, what
+# the screensaver shows, which entities wake it — comes from the server, so
+# deploying a second panel is this same file with a different token.
+#
+# Contains this panel's device token, so it is mode 0600.
+
+[server]
+url = "https://hadash.example.lan"
+device_token = "CHANGE-ME"
+# Written by install.sh, or paste the output of
+# `docker exec hadash-backend python -m hadash.adminctl discovery-secret`.
+# Without it the agent never adopts a server found over mDNS: a host that
+# cannot prove this secret is not our server, however healthy it looks.
+# discovery_secret = "..."
+
+# --- everything below is optional -------------------------------------------
+
+# log_level = "INFO"      # fallback only — the server's tier tuning wins when reachable
+
+# cache_dir — leave unset. The unit sandbox (ProtectSystem=strict) can only
+# write /var/lib/hadash-agent, its StateDirectory; anywhere else is silently
+# unwritable and the offline policy cache dies. The agent warns about an
+# override and falls back to the state directory, and install.sh removes one.
+
+[kiosk]
+# The unit running Chromium. `user_service` matters: a browser belongs to a
+# desktop session, so a --user unit is the normal case.
+service = "kiosk.service"
+user_service = true
+cdp_port = 9222
+
+# How the watchdog recovers a browser it has decided is hung.
+#
+#   "unit"   — restart `service` above. Right whenever a systemd unit owns the
+#              browser, which is most boards.
+#   "signal" — kill the browser and leave it to whatever supervises it. Use this
+#              where the browser IS the X client (a tty1 autologin running
+#              startx, with the relaunch loop inside .xinitrc): there is no unit
+#              to restart, and killing X to fix a hung page would take the
+#              display down with it.
+#
+# Getting this wrong is quiet. `systemctl restart` against a unit that has been
+# disabled fails in a way that reads, in the journal, almost exactly like it
+# worked — so the watchdog reports having recovered a panel that is still hung.
+restart = "unit"
+
+[screen]
+# Leave empty to auto-detect. Detection is capability-based (INPUT_PROP_DIRECT,
+# BTN_TOUCH, ABS_MT_POSITION_X), so a touchscreen whose name says nothing about
+# touch — "ILITEK ILITEK-TP", for instance — is still found.
+touch_devices = []
+
+# Only for HDMI panels where the probe picks the wrong tool. The agent tries
+# xset, then wlopm, then vcgencmd, and verifies each against the kernel's DRM
+# state rather than trusting an exit code.
+# dpms_command = ["wlopm", "--{state}", "HDMI-A-1"]
+
+# For a monitor powered from the Pi's USB, the port it is on is set in the
+# admin (the panel's settings → Screen's USB port) for "Restart screen". This
+# is only the fallback for a server too old to send it.
+# usb_port = "1-1.2"

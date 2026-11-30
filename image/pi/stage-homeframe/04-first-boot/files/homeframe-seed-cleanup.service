@@ -1,0 +1,22 @@
+# Installed by the Homeframe image (image/pi/stage-homeframe/04-first-boot).
+# After the first start that cloud-init finished, take Imager's secrets off the
+# boot partition (anyone who takes the card out can read it) and stop
+# cloud-init for good. Waits for the next start when it is not safe yet.
+#
+# Wanted by cloud-init.target, not multi-user.target: cloud-final.service is
+# After=multi-user.target, so a multi-user.target unit ordered after it would
+# be an ordering cycle. cloud-init's generator pulls cloud-init.target in on
+# every start while cloud-init is enabled, which is exactly when this is needed.
+[Unit]
+Description=Homeframe: Imager's first-start files off the boot partition
+After=cloud-final.service NetworkManager.service
+RequiresMountsFor=/boot/firmware
+ConditionPathExists=!/etc/cloud/cloud-init.disabled
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/homeframe-image/seed-cleanup
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=cloud-init.target

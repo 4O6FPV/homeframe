@@ -1,0 +1,247 @@
+{
+  "name": "music-mode-fake",
+  "description": "Music mode on a QA build's pretend session (HF_MUSIC_FAKE=1; nothing reaches the server or a speaker): the stage's rows (Down goes straight down and Up undoes it), the Rooms panel opens and Back lands on its button, the search keyboard takes one Back per level, End music mode's confirm starts on Keep playing, Back leaves to Home. Fast presses right after opening (Right x5, Left x4, Down then Up) catch a landing on the wrong row (one 0.16.7 run ended a Right walk on Rooms & volume); a failed step carries the app's HFStage log.",
+  "start": [
+    {
+      "key": "HOME",
+      "wait_ms": 1500
+    },
+    {
+      "music_fake": true,
+      "wait_ms": 3000
+    }
+  ],
+  "finish": [
+    {
+      "music_fake": false,
+      "wait_ms": 1500
+    },
+    {
+      "key": "HOME",
+      "wait_ms": 1500
+    }
+  ],
+  "walk": [
+    {
+      "save": "toggle"
+    },
+    {
+      "label": "Right x5 at once, just after opening",
+      "keys": [
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT",
+        "RIGHT"
+      ],
+      "after_ms": 1200,
+      "expect": {
+        "label": "Volume"
+      }
+    },
+    {
+      "label": "Left x4 at once, back to play/pause",
+      "keys": [
+        "LEFT",
+        "LEFT",
+        "LEFT",
+        "LEFT"
+      ],
+      "after_ms": 1200,
+      "expect": {
+        "same_as": "toggle"
+      }
+    },
+    {
+      "label": "Down then Up at once: back on play/pause",
+      "keys": [
+        "DOWN",
+        "UP"
+      ],
+      "after_ms": 1200,
+      "expect": {
+        "same_as": "toggle"
+      }
+    },
+    {
+      "label": "Down from play/pause",
+      "key": "DOWN",
+      "expect": {
+        "label": "End music mode"
+      }
+    },
+    {
+      "label": "Up undoes it",
+      "key": "UP",
+      "expect": {
+        "same_as": "toggle"
+      }
+    },
+    {
+      "label": "Right along the top row",
+      "key": "RIGHT",
+      "repeat": 6,
+      "gap_ms": 300,
+      "expect": {
+        "label": "Volume"
+      },
+      "save_as": "volume"
+    },
+    {
+      "label": "Down from Volume",
+      "key": "DOWN",
+      "expect": {
+        "label": "End music mode"
+      }
+    },
+    {
+      "label": "Up back to Volume",
+      "key": "UP",
+      "expect": {
+        "same_as": "volume"
+      }
+    },
+    {
+      "label": "Volume: arrows only move",
+      "key": "LEFT",
+      "expect": {
+        "label": "Repeat"
+      }
+    },
+    {
+      "label": "To the bottom row",
+      "key": "DOWN"
+    },
+    {
+      "label": "Left to Rooms & volume",
+      "key": "LEFT",
+      "repeat": 3,
+      "gap_ms": 300,
+      "expect": {
+        "label": "Rooms & volume"
+      },
+      "save_as": "rooms"
+    },
+    {
+      "label": "Open Rooms",
+      "ok": "Rooms & volume",
+      "after_ms": 1200,
+      "expect": {
+        "label": "All"
+      }
+    },
+    {
+      "label": "Down the rooms",
+      "key": "DOWN"
+    },
+    {
+      "label": "Left stays in the panel",
+      "key": "LEFT",
+      "repeat": 3,
+      "gap_ms": 200,
+      "expect": {
+        "not_same_as": "rooms"
+      }
+    },
+    {
+      "label": "Back closes it, on its button",
+      "key": "BACK",
+      "after_ms": 1000,
+      "expect": {
+        "same_as": "rooms"
+      }
+    },
+    {
+      "label": "Right to Search",
+      "key": "RIGHT",
+      "repeat": 2,
+      "gap_ms": 300,
+      "expect": {
+        "label": "Search"
+      },
+      "save_as": "search"
+    },
+    {
+      "label": "Open the search panel",
+      "ok": "Search",
+      "after_ms": 1200,
+      "expect": {
+        "label": "Search music"
+      },
+      "save_as": "box"
+    },
+    {
+      "label": "OK types",
+      "ok": "Search music",
+      "after_ms": 1500,
+      "expect": {
+        "label": "Type or use"
+      }
+    },
+    {
+      "label": "Back closes the keyboard and typing",
+      "key": "BACK",
+      "after_ms": 1500,
+      "expect": {
+        "same_as": "box"
+      }
+    },
+    {
+      "label": "Back closes the panel",
+      "key": "BACK",
+      "after_ms": 1000,
+      "expect": {
+        "same_as": "search"
+      }
+    },
+    {
+      "label": "Right to End",
+      "key": "RIGHT",
+      "expect": {
+        "label": "End music mode"
+      },
+      "save_as": "end"
+    },
+    {
+      "label": "End asks first, on Keep playing",
+      "ok": "End music mode",
+      "after_ms": 1000,
+      "expect": {
+        "label": "Keep playing"
+      }
+    },
+    {
+      "label": "Back keeps playing",
+      "key": "BACK",
+      "after_ms": 1000,
+      "expect": {
+        "same_as": "end"
+      }
+    },
+    {
+      "label": "Back leaves to Home",
+      "key": "BACK",
+      "after_ms": 1200,
+      "expect": {
+        "activity": "HomeActivity"
+      }
+    }
+  ],
+  "latency": {
+    "keys": [
+      "RIGHT",
+      "LEFT",
+      "DOWN",
+      "UP",
+      "RIGHT",
+      "RIGHT",
+      "DOWN",
+      "UP"
+    ],
+    "budget": {
+      "median_ms": 60,
+      "p95_ms": 120,
+      "max_no_change": 1
+    }
+  }
+}

@@ -1,0 +1,144 @@
+/* --- members -------------------------------------------------------------- */
+
+.hd-members {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) / 2);
+  overflow-y: auto;
+  max-height: calc(100vh - 220px);
+  /* A size container, so the rows can answer the column they are in — a
+     wall's 660px column carries a row on one line; the desk's 560px at scale
+     1.47, or a phone's, folds it to two. */
+  container: hd-members / inline-size;
+}
+.hd-member {
+  /* Three shared columns: name at one left edge, the level bar, the state
+     word at the right in tabular figures. The name column is a fixed width
+     so every bar in the list starts on the same line and every state ends
+     on the same one. */
+  display: grid;
+  /* `minmax(0, Nfr)` on both flexible tracks: with no content minimum the
+     shares resolve identically on every row of one list, so the bars and
+     the states line up without a fixed name width that truncates "Kitchen
+     Above Cabinets 1" to "Kitchen…". The hint column is `auto`, and every
+     row in a group has it or none does. */
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) calc(136px * var(--hd-scale)) auto;
+  align-items: center;
+  gap: calc(14px * var(--hd-scale));
+  padding: calc(10px * var(--hd-scale)) calc(14px * var(--hd-scale));
+  border-radius: var(--hd-radius-sm);
+  background: color-mix(in srgb, var(--hd-surface) 66%, transparent);
+  border: 1px solid var(--hd-border);
+  /* A member turning on from another panel eases its wash in — the same event
+     the board tiles carry with their ::before glow. The dot below already
+     fades; without this the row's fill and edge snapped a beat ahead of it.
+     Paint on a handful of rows behind an overlay that is only up on a
+     deliberate press: no layout property, guarded for the low tier and
+     reduced motion just below. */
+  transition: background-color var(--hd-motion-base) var(--hd-ease),
+              border-color var(--hd-motion-base) var(--hd-ease);
+}
+.hd-member.is-on {
+  background: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 12%, var(--hd-surface));
+  border-color: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 28%, transparent);
+}
+[data-tier='low'] .hd-member { transition: none; }
+@media (prefers-reduced-motion: reduce) { .hd-member { transition: none; } }
+.hd-member.is-unavailable { opacity: 0.55; }
+.hd-member__name {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  min-width: 0;
+  min-height: var(--hd-touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* The artifact's row grammar opens with a 12px state dot — the column of dots
+   is what makes the sheet scannable as states before any word is read. Off is
+   a hollow neutral; on takes the domain hue. */
+.hd-member__dot {
+  width: calc(12px * var(--hd-scale));
+  height: calc(12px * var(--hd-scale));
+  border-radius: 50%;
+  flex: none;
+  background: color-mix(in srgb, var(--hd-text) 16%, transparent);
+  transition: background-color var(--hd-motion-fast) var(--hd-ease);
+}
+.hd-member.is-on .hd-member__dot {
+  background: var(--tile-hue, var(--hd-accent));
+}
+.hd-member__icon {
+  width: calc(38px * var(--hd-scale));
+  height: calc(38px * var(--hd-scale));
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 16%, transparent);
+  color: var(--tile-hue, var(--hd-accent));
+}
+.hd-member.is-on .hd-member__icon {
+  background: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 30%, transparent);
+}
+.hd-member__text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1; }
+.hd-member__text b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-member__state {
+  font-size: var(--hd-font);
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-member.is-on .hd-member__state { color: var(--hd-text); }
+/* Narrower than ~40em (em against the body's scaled font, so the threshold
+   scales with the glass) the columns do not fit one line: name, state and
+   hint share the first line, the bar takes the second at full width. */
+@container hd-members (max-width: 40em) {
+  .hd-member {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: calc(8px * var(--hd-scale)) calc(12px * var(--hd-scale));
+  }
+  .hd-member__slider { grid-column: 1 / -1; grid-row: 2; }
+  .hd-member__state { text-align: right; }
+}
+/* The artifact's "hold" hint pill: the one thing on a row that says a deeper
+   screen exists. Quiet — a hairline pill in dim ink — because it is a lesson,
+   not a control; the whole name is the target that teaches it. */
+.hd-member__hint {
+  flex: none;
+  padding: calc(2px * var(--hd-scale)) calc(8px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-pill, 999px);
+  font-size: var(--hd-font-sm);
+  font-weight: 600;
+  color: var(--hd-text-dim);
+  letter-spacing: 0.02em;
+}
+.hd-member__slider {
+  flex: 1;
+  min-width: 0;
+  /* The touch floor: one slider per member in the group hold-sheet, each was
+     100x40 — 4px under the finger minimum. The sheet is body-appended outside
+     `.hd-canvas` (no `data-held` to scope by), and a 40px drag target is short
+     on any surface, so the 44px token is correct everywhere and no board face
+     renders it. */
+  height: var(--hd-touch-min);
+  border-radius: calc(12px * var(--hd-scale));
+}
+/* The domain's colour, not the accent. Six purple blinds with six blue level
+   bars is two colour systems arguing on one screen, and the bar is the thing
+   your eye actually tracks down the list. The one thing that outranks the
+   domain is the light itself: a member showing a colour wears it, same rule
+   as the board's segments. */
+.hd-member__slider .hd-slider__fill {
+  background: var(--member-color, var(--tile-hue, var(--hd-accent)));
+}
+

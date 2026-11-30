@@ -1,0 +1,75 @@
+/* --- the eight states of a tile control -------------------------------------
+ *
+ * Default, hover, focus-visible, active, disabled, loading, error, success —
+ * on every chip, strip button, preset, turn-on and field a tile carries.
+ * A control that lacks any one of them is a control that sometimes looks
+ * un-pressed after a press, or pressable when it is not. The first four were
+ * already here (the dip is in the touch block below; the ring above); these
+ * are the other four, read off the attributes `trackPress` (widgets/base.js)
+ * writes around a service call. Hover is gated on a pointer that can hover —
+ * the glass never does, the admin's preview and a laptop do — so a wall
+ * panel's last touch never leaves a chip lit.
+ */
+@media (hover: hover) {
+  /* A lift, not a new colour: these controls wear a dozen backgrounds (the
+     strip's tinted primary, the chips' hue wash, the surface-2 pill) and a
+     single hover fill would overwrite every one of them — brightness keeps
+     each control's own tone and says "you are over this". */
+  .hd-btn:not(:disabled):hover,
+  .hd-iconbtn:not(:disabled):hover,
+  .hd-timer__preset:not(:disabled):hover,
+  .hd-media__turnon:not(:disabled):hover {
+    filter: brightness(1.12);
+  }
+}
+/* Disabled: visibly inert, and it does not dip. */
+.hd-btn:disabled,
+.hd-iconbtn:disabled,
+.hd-timer__preset:disabled,
+.hd-media__turnon:disabled,
+.hd-input:disabled,
+.hd-select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.hd-btn:disabled:active,
+.hd-iconbtn:disabled:active,
+.hd-timer__preset:disabled:active,
+.hd-media__turnon:disabled:active { transform: none; }
+/* Loading: the round trip is on. The control holds at its pressed tone and
+   takes no second tap — a chip pressed twice on a slow evening started two
+   timers — and the change arriving over the socket is what lifts it. */
+.hd-btn[aria-busy='true'],
+.hd-iconbtn[aria-busy='true'],
+.hd-timer__preset[aria-busy='true'],
+.hd-media__turnon[aria-busy='true'],
+.hd-input[aria-busy='true'],
+.hd-select[aria-busy='true'] {
+  opacity: 0.72;
+  pointer-events: none;
+}
+/* Success and error: how it ended, for a moment, on the thing that fired —
+   the ok ring fades with the control's own box-shadow transition (the
+   buttons and presets name theirs in the touch block below); the alert ring
+   stays a beat longer beside the toast the widget already raises. */
+.hd-media__turnon, .hd-input, .hd-select {
+  transition: box-shadow var(--hd-motion-base) var(--hd-ease),
+              opacity var(--hd-motion-fast) var(--hd-ease);
+}
+.hd-btn[data-result='ok'],
+.hd-iconbtn[data-result='ok'],
+.hd-timer__preset[data-result='ok'],
+.hd-media__turnon[data-result='ok'],
+.hd-input[data-result='ok'],
+.hd-select[data-result='ok'] {
+  box-shadow: inset 0 0 0 calc(2px * var(--hd-scale)) var(--hd-ok);
+}
+.hd-btn[data-result='error'],
+.hd-iconbtn[data-result='error'],
+.hd-timer__preset[data-result='error'],
+.hd-media__turnon[data-result='error'],
+.hd-input[data-result='error'],
+.hd-select[data-result='error'] {
+  box-shadow: inset 0 0 0 calc(2px * var(--hd-scale)) var(--hd-alert);
+}
+

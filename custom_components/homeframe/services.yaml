@@ -1,0 +1,258 @@
+alert:
+  fields:
+    key:
+      required: true
+      example: washer_done
+      selector:
+        text:
+    title:
+      example: The washer is done
+      selector:
+        text:
+    message:
+      example: Move it to the dryer
+      selector:
+        text:
+          multiline: true
+    severity:
+      default: info
+      selector:
+        select:
+          translation_key: severity
+          options:
+            - info
+            - warn
+            - alert
+            - critical
+    kind:
+      default: info
+      example: laundry
+      selector:
+        text:
+    rooms:
+      selector:
+        area:
+          multiple: true
+    camera:
+      selector:
+        entity:
+          filter:
+            domain: camera
+    seconds:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 604800
+          unit_of_measurement: s
+          mode: box
+    actions:
+      example: '[{"label": "Snooze", "service": "script.snooze_washer"}]'
+      selector:
+        object:
+    notify:
+      example: notify.mobile_app_phone
+      selector:
+        text:
+          multiple: true
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe
+
+clear_alert:
+  fields:
+    key:
+      required: true
+      example: washer_done
+      selector:
+        text:
+    notify:
+      example: notify.mobile_app_phone
+      selector:
+        text:
+          multiple: true
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe
+
+show_camera:
+  fields:
+    camera:
+      required: true
+      selector:
+        entity:
+          filter:
+            domain: camera
+    title:
+      example: Someone is at the door
+      selector:
+        text:
+    seconds:
+      default: 60
+      selector:
+        number:
+          min: 5
+          max: 3600
+          unit_of_measurement: s
+          mode: box
+    rooms:
+      selector:
+        area:
+          multiple: true
+    screens:
+      selector:
+        device:
+          multiple: true
+          filter:
+            integration: homeframe
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe
+
+display:
+  fields:
+    what:
+      required: true
+      default: message
+      selector:
+        select:
+          translation_key: what
+          options:
+            - camera
+            - message
+            - page
+            - clear
+    camera:
+      selector:
+        entity:
+          filter:
+            domain: camera
+    title:
+      selector:
+        text:
+    message:
+      selector:
+        text:
+          multiline: true
+    page:
+      example: cameras
+      selector:
+        text:
+    seconds:
+      default: 60
+      selector:
+        number:
+          min: 5
+          max: 3600
+          unit_of_measurement: s
+          mode: box
+    rooms:
+      selector:
+        area:
+          multiple: true
+    screens:
+      selector:
+        device:
+          multiple: true
+          filter:
+            integration: homeframe
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe
+
+announce:
+  fields:
+    message:
+      required: true
+      example: Dinner is ready
+      selector:
+        text:
+    title:
+      selector:
+        text:
+    seconds:
+      default: 60
+      selector:
+        number:
+          min: 10
+          max: 600
+          unit_of_measurement: s
+          mode: box
+    chime:
+      default: true
+      selector:
+        boolean:
+    rooms:
+      selector:
+        area:
+          multiple: true
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe
+
+note:
+  fields:
+    text:
+      required: true
+      example: Pick up milk
+      selector:
+        text:
+    hours:
+      default: 24
+      selector:
+        number:
+          min: 0
+          max: 720
+          unit_of_measurement: h
+          mode: box
+    rooms:
+      selector:
+        area:
+          multiple: true
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe
+
+tv_command:
+  fields:
+    command:
+      required: true
+      selector:
+        select:
+          translation_key: tv_command
+          options:
+            - go_home
+            - show_weather
+            - show_morning
+            - show_night
+            - show_cameras
+            - show_camera
+            - start_screensaver
+            - next_wallpaper
+            - open_app
+            - search
+            - play_plex
+    data:
+      example: '{"minutes": 30}'
+      selector:
+        object:
+    rooms:
+      selector:
+        area:
+          multiple: true
+    screens:
+      selector:
+        device:
+          multiple: true
+          filter:
+            integration: homeframe
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe

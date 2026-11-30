@@ -1,0 +1,310 @@
+/* --- page transitions -----------------------------------------------------
+ *
+ * A page that cuts is the most consistent "prototype" signal a UI gives:
+ * nothing in the physical world replaces itself instantly, so the eye has to
+ * re-find every tile from scratch on every tab press.
+ *
+ * The new page slides in from the direction you moved, which is what lets you
+ * keep your place — pressing a tab to the right brings the page in from the
+ * right. Deliberately *not* a cross-fade of two pages: that needs both mounted
+ * at once, which on a panel with six camera tiles means twelve of them
+ * decoding for the length of the animation.
+ *
+ * Transform and opacity only, and short enough that a slow tap never sees the
+ * end of it.
+ */
+/* The directional page slide used to live here and is deliberately gone.
+ *
+ * `hd-page-in` translated the whole surface 18px sideways on every page change.
+ * Measured on the kitchen wall it moved the chrome too — clock strip and tabs —
+ * over 230ms per tab tap, and it is what three separate reports of "flashing",
+ * "resizes or moves" and "jitters" were describing. 18px is too small to read
+ * as travel and too large to go unnoticed, so it registers as the board being
+ * unstable rather than as motion with a meaning.
+ *
+ * The renderer no longer stamps `data-enter` and no longer computes a
+ * direction. A page change is a straight cut; the card entrance below still
+ * carries an arriving board. Do not reintroduce this without measuring a tab
+ * tap on glass — see e2e/jitter-trace.mjs, which reports direction changes
+ * rather than summed travel precisely so this is visible. */
+
+/* The tab you pressed acknowledges the press before the page arrives — the
+   gap between touching and seeing anything is what makes a panel feel slow,
+   and it is almost always shorter than it feels. */
+.hd-tabs__tab { transition: background-color var(--hd-motion-fast) var(--hd-ease),
+                            color var(--hd-motion-fast) var(--hd-ease); }
+.hd-tabs__tab:active { transform: scale(0.97); }
+
+/* The cards assemble rather than blinking into place.
+ *
+ * The delay is per-card and comes from `motion.js`, which caps how far it
+ * counts: on a twenty-card board a flat per-index delay puts the last card
+ * half a second behind the first, which stops reading as choreography and
+ * starts reading as slow. Past the cap the rest share the final delay and
+ * arrive together — by then the eye has stopped tracking individual cards.
+ *
+ * Unset is the safe default: a card with no `--hd-enter-delay` starts at once,
+ * so a tier with no stagger needs no rule of its own. */
+.hd-widget {
+  animation: hd-card-in var(--hd-motion-base) var(--hd-ease) both;
+  animation-delay: var(--hd-enter-delay, 0ms);
+}
+/* A page change is not an arrival.
+ *
+ * The renderer marks every surface after the first with this, and it turns the
+ * whole entrance off: no card rise, no page slide, no stagger. Measured cause
+ * of "it's not smooth and normal" — see the note in renderer.js. */
+.hd-surface--instant,
+.hd-surface--instant .hd-widget {
+  animation: none;
+}
+/* The chips earn an entrance when they APPEAR — not when the page beneath them
+   changes. The strip is rebuilt on every tab tap, so `hd-summary-in` replayed
+   on each one: caught running three at a time in the same trace as the page
+   slide. `.hd-widget` above does not reach them, they are inside it. */
+.hd-surface--instant .hd-summary__chip {
+  animation: none;
+}
+
+@keyframes hd-card-in {
+  /* Rise and fade, deliberately without a scale.
+     Scaling a card by 0.985 also scales the controls inside it, and a 44px
+     touch target measures 43px for the length of the animation — which the
+     touch-target check caught, correctly. The rise carries the effect on its
+     own; the scale was costing a guarantee to buy very little. */
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Opacity only. A Pi Zero compositing twenty simultaneous transforms drops
+   frames, and a dropped frame on a wall panel reads as a broken screen rather
+   than as a cheap one. */
+[data-tier='low'] .hd-widget { animation-name: hd-card-fade; }
+@keyframes hd-card-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* A finished entrance is DISOWNED, not merely finished.
+ *
+ * `fill: both` keeps a finished animation's last keyframe applied forever,
+ * and a retained `transform: none` keyframe still computes to an identity
+ * matrix — which makes the element a containing block for `position: fixed`
+ * descendants. The expanded camera (fixed, inset 0) was thereby confined to
+ * its own grid cell: `inset: 0` filled the wrapper, not the viewport, and a
+ * 4K stream software-decoded into a 468px box. The renderer stamps
+ * `hd-widget--settled` (and drops `data-enter` from the surface) on
+ * `animationend`, and these rules remove the finished animation entirely so
+ * no ancestor of a fixed tile retains a transform. Regression-pinned in
+ * design-rules.test.js — do not remove either rule without moving the
+ * containment guarantee somewhere else. */
+.hd-widget--settled { animation: none; }
+
+/* The belt to the renderer's braces: while an overlay owns the screen, no
+   entrance animation on the overlay's ancestor chain may hold a transform,
+   even if an animationend was missed (display:none race, a mid-entrance
+   expand). Opacity and position are at their resting values by then, so
+   dropping the animation is invisible. */
+.hd-root[data-overlay] .hd-surface,
+.hd-root[data-overlay] .hd-widget {
+  animation: none;
+}
+.hd-root[data-overlay] .hd-canvas {
+  transform: none;
+}
+
+[data-tier='low'] .hd-surface[data-enter],
+[data-tier='low'] .hd-tabs__tab { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-surface[data-enter] { animation: none; }
+  /* Not merely instant: a card that animates its opacity from 0 over 0.01ms
+     still starts invisible, and on a slow first paint that is a flash of an
+     empty board. */
+  .hd-widget { animation: none; }
+}
+
+/* --- values that travel ---------------------------------------------------
+ *
+ * The numbers are tweened in JS (`core/tween.js`); these are the shapes that
+ * have to arrive with them. A brightness figure that counts up while the fill
+ * behind it jumps is worse than neither moving — the two disagree for a third
+ * of a second, and the eye goes straight to the disagreement.
+ *
+ * Same duration and curve as the tween, on geometry only.
+ */
+
+/* Height, because these three are vertical meters — and NOT
+ * `.hd-group__fill`, which is a horizontal one with its own width rule.
+ *
+ * Found by tools/css-conflicts.mjs, which exists to catch exactly this — two
+ * rules setting one property, source order deciding, and nothing saying so. */
+.hd-light__fill,
+.hd-cover__level {
+  transition: height var(--hd-motion-slow) var(--hd-ease);
+}
+/* Under a finger nothing should lag: the fill *is* the feedback, and a
+   transition here turns a drag into a rubber band. */
+.hd-tile.is-held .hd-light__fill,
+.hd-tile.is-held .hd-cover__level { transition: none; }
+
+.hd-gauge__value { transition: d var(--hd-motion-slow) var(--hd-ease); }
+.hd-slider__fill { transition: width var(--hd-motion-base) var(--hd-ease); }
+.hd-slider.is-dragging .hd-slider__fill { transition: none; }
+
+[data-tier='low'] .hd-light__fill,
+[data-tier='low'] .hd-cover__level,
+[data-tier='low'] .hd-gauge__value,
+[data-tier='low'] .hd-slider__fill { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hd-light__fill,
+  .hd-cover__level,
+  .hd-gauge__value,
+  .hd-slider__fill { transition: none; }
+}
+
+/* --- touch that feels like touch ------------------------------------------
+ *
+ * A tile changed its background on press and nothing else. On a screen with no
+ * cursor, no hover and no click, that is the entire feedback channel — and a
+ * flat colour swap across 400px reads as "something happened somewhere" rather
+ * than "you pressed this".
+ *
+ * A small scale is the whole trick: it is the one signal unambiguously *about
+ * the thing under your finger*, it costs nothing on the compositor, and at 1.5%
+ * it is felt rather than seen.
+ */
+.hd-tile {
+  transition: background-color var(--hd-motion-fast) var(--hd-ease),
+              border-color var(--hd-motion-fast) var(--hd-ease),
+              box-shadow var(--hd-motion-base) var(--hd-ease),
+              transform var(--hd-motion-fast) var(--hd-ease);
+}
+.hd-tile:active,
+.hd-tile.is-pressed { transform: scale(0.97); }
+/* A tile that reports does not press.
+ *
+ * USER-REPORTED: "you shouldnt click a front door open/close that makes no
+ * sense it should just status report". `base.js` already withholds the role
+ * and the tap for a domain with no service behind it; this is the half you can
+ * see. Without it the card still sank 3% under a finger and still wore a
+ * pointer cursor — an invitation the panel could not honour, which reads as a
+ * dead control rather than a deliberate one. The card keeps its hue and its
+ * red "Open"; it simply stops claiming to be a button. */
+.hd-tile[data-report='true'] { cursor: default; }
+.hd-tile[data-report='true']:active,
+.hd-tile[data-report='true'].is-pressed { transform: none; }
+/* Not the ones whose body owns the controls: scaling the whole card because
+   you pressed one button inside it says the card was pressed, which it was
+   not — and on a cover tile that is three buttons saying the wrong thing.
+   The header *is* the activator on those cards, so it presses instead:
+   feedback lands on the thing that fired. */
+.hd-tile--has-controls:active { transform: none; }
+.hd-tile--has-controls .hd-tile__header[role='button']:active { transform: scale(0.97); }
+.hd-tile--has-controls .hd-btn:active,
+.hd-tile--has-controls .hd-iconbtn:active { transform: scale(0.94); }
+
+.hd-btn, .hd-iconbtn {
+  transition: background-color var(--hd-motion-fast) var(--hd-ease),
+              transform var(--hd-motion-fast) var(--hd-ease),
+              box-shadow var(--hd-motion-base) var(--hd-ease),
+              opacity var(--hd-motion-fast) var(--hd-ease);
+}
+
+/* The stragglers (#113): every control a finger lands on gives the same
+   mechanical dip, or the panel feels inconsistent in the hand — a button that
+   does not move after ten that do reads as a button that did not fire.
+   (A control whose resting transform is part of its layout has to restate
+   it, because `transform` replaces rather than composes; the dock handle was
+   the one that did, and it is gone with the pill — D1.) */
+.hd-transport__btn,
+.hd-dock__play,
+.hd-detail__back { transition: transform var(--hd-motion-fast) var(--hd-ease); }
+.hd-transport__btn:not([disabled]):active { transform: scale(0.94); }
+.hd-dock__play:active { transform: scale(0.92); }
+.hd-detail__back:active { transform: scale(0.96); }
+/* The last straggler: the member name in the group hold-sheet is a button —
+   tap toggles that member — and it alone acknowledged nothing under a finger.
+   The same felt dip every other control gives, compositor-only, restating no
+   resting transform because the name carries none. */
+.hd-member__name { transition: transform var(--hd-motion-fast) var(--hd-ease); }
+.hd-member__name:active { transform: scale(0.97); }
+
+[data-tier='low'] .hd-tile,
+[data-tier='low'] .hd-btn,
+[data-tier='low'] .hd-iconbtn,
+[data-tier='low'] .hd-transport__btn,
+[data-tier='low'] .hd-dock__play,
+[data-tier='low'] .hd-detail__back,
+[data-tier='low'] .hd-member__name { transition: none; }
+[data-tier='low'] .hd-tile:active,
+[data-tier='low'] .hd-tile.is-pressed,
+[data-tier='low'] .hd-transport__btn:active,
+[data-tier='low'] .hd-dock__play:active { transform: none; }
+[data-tier='low'] .hd-detail__back:active { transform: none; }
+[data-tier='low'] .hd-member__name:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-tile:active, .hd-tile.is-pressed, .hd-btn:active, .hd-iconbtn:active,
+  .hd-transport__btn:active, .hd-dock__play:active {
+    transform: none;
+  }
+  .hd-detail__back:active { transform: none; }
+  .hd-member__name:active { transform: none; }
+}
+
+/* --- a light coming on ----------------------------------------------------
+ *
+ * The most common state change in the house, and it happened silently: the
+ * tile was one colour and then it was another. A glow blooming outwards is
+ * what makes it read as the light *turning on* rather than as the tile being
+ * repainted — and this is the change you most often catch out of the corner of
+ * your eye, from the doorway, having flipped a switch in another room.
+ */
+/* No glow keyframes any more: the turn-on event is carried by the ::before
+   hue wash fading in over --hd-motion-slow (see the tile block) — the same
+   information, on the compositor, with no drop shadow (v2 shadows.note). */
+
+/* --- a state told by its glyph --------------------------------------------
+ *
+ * On the icon-first cards the glyph *is* the state — the padlock opens, the
+ * garage door rises (DESIGN-LANGUAGE "the state lives in the glyph"). When it
+ * swapped in one frame the change was easy to miss and impossible to read as
+ * an event. The new glyph blooming up in place says "this just changed", and
+ * the direction of the new drawing says which way.
+ *
+ * `data-swap` is written by base.js only on a *swap* — never on first paint,
+ * which is the board arriving rather than anything changing — and only when
+ * `motionProfile()` has transforms to spend, so the low tier and reduced
+ * motion never even stamp the attribute. The animation targets the <svg>
+ * because a swap inserts a fresh one, which is what makes it one-shot. */
+.hd-tile__icon[data-swap] svg {
+  /* The artifact's glyph bloom: 260ms from scale(.8) (tile_anatomy.
+     glyph_bloom) — a settle, not a pop. */
+  animation: hd-glyph-in 260ms var(--hd-ease) both;
+}
+@keyframes hd-glyph-in {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: none; }
+}
+/* Belt to the JS braces: even a stale attribute animates nothing here. */
+[data-tier='low'] .hd-tile__icon[data-swap] svg { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-tile__icon[data-swap] svg { animation: none; }
+}
+
+/* A phone moving between a person's home and away boards (runtime/reroute.js)
+ * is a same-origin navigation through `/panel`. Without this it is a cut
+ * through whatever the browser paints between documents; with it, one
+ * cross-fade (UC-05, RESP-7, MOT-1: the browser animates the opacity of two
+ * snapshots). Phone widths only: a wall's navigations stay cuts until they
+ * are measured on its own hardware, and a browser without cross-document
+ * view transitions simply keeps the cut. */
+@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+
+
+/* A picture placed before it is decoded stays clear until it is
+ * (core/picture-bg.js revealWhenDecoded): whole or not at all, never drawn in
+ * over a few frames (UI-STANDARDS MOT-9). Its box is laid out all along. */
+img.hd-decoding { opacity: 0; }

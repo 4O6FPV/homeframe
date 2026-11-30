@@ -1,0 +1,282 @@
+/**
+ * The intercom on the glass (core/intercom.js, backend intercom/calls.py).
+ *
+ * - Ringing here: a card, "Bedside is calling", with Answer and Decline, and a
+ *   chime until it is answered or runs out.
+ * - Calling, on a call, sending a message: the red bar along the top, which
+ *   says with whom and for how long, with Hang up (and Mute on a phone). The
+ *   bar is the promise: no microphone is open here without it.
+ * - A walkie-talkie message to a room's speaker: a card, "Speak your message",
+ *   with Send and Cancel. A tablet app records it; a phone's browser does.
+ * - Over: a line for a few seconds ("Kitchen didn't answer"), or the reply.
+ *
+ * The bar and the notes sit in the shared presence layer (runtime/presence.js),
+ * in the face's free space, with the edge light red while it rings or talks;
+ * the two cards stay in the middle of the glass, where a hand goes to answer.
+ * Over every sheet and the resting face, under a ringing alarm. A tablet's
+ * audio is the app's own; on a phone it is the browser's (intercom-audio.js).
+ */
+
+import { el, setText } from '../core/dom.js';
+import {
+  callLine, getIntercom, isActive, onIntercom, setIntercomCall, setIntercomOverview,
+} from '../core/intercom.js';
+import { getSurfaceManager, LAYER } from '../core/surface-manager.js';
+import { recordMessage, startCallAudio } from './intercom-audio.js';
+
+const NOTE_MS = 6_000;
+const REPLY_MS = 15_000;
+const CHIME_EVERY_MS = 3_000;
+const REFRESH_MS = 5 * 60_000;
+
+/** A two-note chime on the page's own audio, quiet and short. */
+function chime(win) {
+  try {
+    const AudioCtx = win.AudioContext ?? win.webkitAudioContext;
+    if (!AudioCtx) return;
+    const audio = chime.ctx ?? (chime.ctx = new AudioCtx());
+    const at = audio.currentTime;
+    [[660, 0], [880, 0.22]].forEach(([freq, delay]) => {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, at + delay);
+      gain.gain.exponentialRampToValueAtTime(0.25, at + delay + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + delay + 0.35);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(at + delay);
+      osc.stop(at + delay + 0.4);
+    });
+  } catch { /* no audio is no chime */ }
+}
+
+function button(text, onClick, extra = '') {
+  return el('button', {
+    class: ['hd-intercom__btn', extra || null],
+    attrs: { type: 'button', 'data-control': '' },
+    text,
+    on: { click: onClick },
+  });
+}
+
+/** A call ringing here: over alerts and popups, under a critical alert, a cook timer and an alarm. */
+export const CARD_PRIORITY = LAYER.alert + 5;
+
+export function createIntercom({
+  host = document.body, api = null, win = window, notify = null, presence = null, manager = getSurfaceManager(),
+} = {}) {
+  const line = el('span', { class: 'hd-intercom__line' });
+  const actions = el('div', { class: 'hd-intercom__actions' });
+  const root = el('div', {
+    class: 'hd-intercom',
+    attrs: { role: 'status', 'aria-live': 'assertive' },
+    children: [el('span', { class: 'hd-intercom__dot', attrs: { 'aria-hidden': 'true' } }), line, actions],
+  });
+  root.hidden = true;
+  host.appendChild(root);
+  // The bar in the presence layer; a card (ringing here, speak your message) on the host.
+  const isCard = () => root.classList.contains('is-card');
+  if (presence) presence.add(root, 30, (n) => !n.hidden && !isCard());
+  /* The card (ringing here, speak your message) asks the arbiter for the front
+   * (core/surface-manager.js) like every other thing that covers the glass: an
+   * alarm or a critical alert raised while it rings covers it (hidden, inert)
+   * and hands it back; a sheet or page under it is covered rather than taking
+   * a tap meant for Answer. It used to draw itself over everything. */
+  let card = null;
+  function cover(covered) {
+    root.style.visibility = covered ? 'hidden' : '';
+    if (covered) root.setAttribute('inert', '');
+    else root.removeAttribute('inert');
+  }
+  function syncCard() {
+    const want = !root.hidden && isCard();
+    if (want && !card && manager?.request) {
+      card = manager.request({
+        key: 'intercom-card',
+        priority: CARD_PRIORITY,
+        show: () => cover(false),
+        resume: () => cover(false),
+        suspend: () => cover(true),
+        onEnd: () => { card = null; cover(false); },
+      });
+      cover(!card.front);
+    } else if (!want && card) {
+      const h = card;
+      card = null;
+      h.end();
+      cover(false);
+    }
+  }
+  function lay() {
+    syncCard();
+    if (!presence) return;
+    const { call } = getIntercom();
+    const live = call && !root.hidden;
+    presence.setLight('intercom', !live ? 'idle' : call.state === 'ringing' ? 'ringing'
+      : ['live', 'sending', 'waiting', 'recording'].includes(call.state) ? 'call' : 'idle');
+    presence.update();
+    if (isCard() && root.parentNode !== host) host.appendChild(root);
+  }
+
+  let shownId = null;
+  let hideTimer = null;
+  let chimeTimer = null;
+  let clockTimer = null;
+  let audio = null;
+  let recording = null;
+  let muted = false;
+
+  const said = (error) => {
+    const text = error?.detail?.error ?? error?.message ?? 'That did not go through';
+    if (notify) notify(text, 'warning');
+  };
+  async function act(call, action) {
+    try {
+      setIntercomCall(await api.intercomAction(call.id, action));
+    } catch (error) {
+      said(error);
+    }
+  }
+
+  function stopChime() {
+    clearInterval(chimeTimer);
+    chimeTimer = null;
+  }
+
+  function stopAudio() {
+    audio?.close();
+    audio = null;
+    recording?.cancel();
+    recording = null;
+    muted = false;
+  }
+
+  async function startBrowserAudio(call) {
+    if (audio || getIntercom().audio !== 'browser') return;
+    audio = { close() {} };
+    try {
+      audio = await startCallAudio(call.id, { win, onError: said });
+      if (!isActive(getIntercom().call)) stopAudio();
+    } catch (error) {
+      audio = null;
+      said(error);
+    }
+  }
+
+  async function sendMessage(call) {
+    if (getIntercom().audio === 'browser') {
+      const taken = recording;
+      recording = null;
+      if (!taken) return;
+      try {
+        setIntercomCall(await api.intercomClip(call.id, taken.stop()));
+      } catch (error) {
+        said(error);
+      }
+      return;
+    }
+    // A tablet: the app is recording, and uploads when told the message is done.
+    act(call, 'send');
+  }
+
+  // Ended calls whose note has had its time: every refresh repaints the last
+  // call, and an ended one said "Message not sent" again each time (2026-11-03).
+  const noted = new Set();
+
+  function paint() {
+    const { call } = getIntercom();
+    clearTimeout(hideTimer);
+    if (call?.state === 'ended' && noted.has(call.id)) {
+      root.hidden = true;
+      lay();
+      return;
+    }
+    if (!call) {
+      root.hidden = true;
+      stopChime();
+      stopAudio();
+      lay();
+      return;
+    }
+    shownId = call.id;
+    root.dataset.state = call.state;
+    root.dataset.role = call.role;
+    root.classList.toggle('is-card', (call.state === 'ringing' && call.role === 'callee') || call.state === 'recording');
+    root.classList.toggle('is-urgent', Boolean(call.urgent));
+    setText(line, callLine(call));
+    const buttons = [];
+    if (call.state === 'ringing' && call.role === 'callee') {
+      buttons.push(button('Answer', () => act(call, 'answer'), 'is-answer'),
+        button('Decline', () => act(call, 'decline')));
+      if (!chimeTimer) {
+        chime(win);
+        chimeTimer = setInterval(() => chime(win), CHIME_EVERY_MS);
+      }
+    } else {
+      stopChime();
+    }
+    if (call.state === 'live' && call.role === 'callee' && call.auto && !root.dataset.chimed) {
+      // Answered by itself: the chime still says somebody is here.
+      chime(win);
+      root.dataset.chimed = call.id;
+    }
+    if (call.state === 'live') {
+      startBrowserAudio(call);
+      if (getIntercom().audio === 'browser' && audio && !audio.listenOnly) {
+        buttons.push(button(muted ? 'Unmute' : 'Mute', () => { muted = !muted; audio?.mute?.(muted); paint(); }));
+      }
+    }
+    if (call.state === 'recording' && call.role === 'caller') {
+      if (getIntercom().audio === 'browser' && !recording) {
+        recordMessage({ win }).then((r) => { recording = r; }, said);
+      }
+      buttons.push(button('Send', () => sendMessage(call), 'is-answer'),
+        button('Cancel', () => act(call, 'hangup')));
+    } else if (['ringing', 'live', 'sending', 'waiting'].includes(call.state) && !(call.state === 'ringing' && call.role === 'callee')) {
+      buttons.push(button(call.state === 'waiting' ? 'Done' : 'Hang up', () => act(call, 'hangup'), 'is-hangup'));
+    }
+    actions.replaceChildren(...buttons);
+    root.hidden = false;
+    lay();
+    clearInterval(clockTimer);
+    clockTimer = call.state === 'live' ? setInterval(() => setText(line, callLine(getIntercom().call)), 1000) : null;
+    if (call.state === 'ended') {
+      stopAudio();
+      const id = call.id;
+      hideTimer = setTimeout(() => {
+        noted.add(id);
+        if (shownId === id && !isActive(getIntercom().call)) root.hidden = true;
+        lay();
+      }, call.reply ? REPLY_MS : NOTE_MS);
+      if (call.reply && getIntercom().audio === 'browser' && win.speechSynthesis) {
+        try { win.speechSynthesis.speak(new win.SpeechSynthesisUtterance(call.reply)); } catch { /* text is shown */ }
+      }
+    }
+  }
+
+  const unlisten = onIntercom(paint);
+  const refresh = () => api?.intercom?.().then(setIntercomOverview, () => {});
+  refresh();
+  // Once more soon after: a page that loads before the tablet app has said it
+  // can talk asks too early and kept no Intercom entry for five minutes.
+  const soonTimer = setTimeout(refresh, 30_000);
+  const refreshTimer = setInterval(refresh, REFRESH_MS);
+
+  return {
+    root,
+    paint,
+    destroy() {
+      unlisten();
+      clearInterval(refreshTimer);
+      clearTimeout(soonTimer);
+      clearInterval(clockTimer);
+      clearTimeout(hideTimer);
+      stopChime();
+      stopAudio();
+      root.remove();
+      card?.end();
+      card = null;
+      presence?.setLight('intercom', 'idle');
+    },
+  };
+}

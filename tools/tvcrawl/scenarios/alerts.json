@@ -1,0 +1,176 @@
+{
+ "name": "alerts",
+ "description": "A TEST chip arriving mid-navigation, through the admin's test trigger (POST /api/admin/test/tv; the target needs tv_id and command_cmd). While keys are being pressed the chip appears and the highlight stays with the keys; once the remote is still (1.5 s) the newest chip takes it, by design (OK then does the chip's obvious thing, not the tile's); Back puts the chip away and the highlight goes back to where it was, the screen at rest. Over Settings (Home covered) a chip never takes the highlight. Over an app it shows as an overlay; Back dismisses it and stays in the app. OK is pressed only on YouTube; nothing on a chip is ever pressed.",
+ "start": [
+  {
+   "test_chip": {
+    "clear": true
+   }
+  },
+  {
+   "key": "HOME",
+   "wait_ms": 2500
+  }
+ ],
+ "finish": [
+  {
+   "key": "HOME",
+   "wait_ms": 1500
+  }
+ ],
+ "walk": [
+  {
+   "label": "Home at rest",
+   "key": "HOME",
+   "after_ms": 2500,
+   "expect": {
+    "label": "YouTube",
+    "settled": true
+   },
+   "save_as": "yt"
+  },
+  {
+   "label": "Up to a poster",
+   "key": "UP",
+   "after_ms": 1500,
+   "expect": {
+    "not_same_as": "yt"
+   },
+   "save_as": "poster",
+   "save_look": "poster"
+  },
+  {
+   "label": "A chip arrives while keys are pressed (Right/Left 0.8 s apart): it waits until the remote is still",
+   "test_chip": {
+    "kind": "info",
+    "seconds": 120
+   },
+   "while_sofabaton": [
+    "RIGHT",
+    "LEFT",
+    "RIGHT",
+    "LEFT",
+    "RIGHT",
+    "LEFT",
+    "RIGHT",
+    "LEFT"
+   ],
+   "chip_after_ms": 3500,
+   "after_ms": 2500,
+   "expect": {
+    "focus": false,
+    "chip_waits_ms": 1400
+   }
+  },
+  {
+   "label": "Still remote: the newest chip has the highlight",
+   "after_ms": 500,
+   "expect": {
+    "label": "OK"
+   }
+  },
+  {
+   "label": "Back puts it away, highlight back on the poster",
+   "key": "BACK",
+   "after_ms": 2000,
+   "expect": {
+    "same_as": "poster",
+    "settled": true
+   }
+  },
+  {
+   "label": "Settings over Home",
+   "screen": "settings",
+   "after_ms": 2000,
+   "expect": {
+    "label": "Layout"
+   },
+   "save_as": "layout"
+  },
+  {
+   "label": "A chip arrives under Settings: Settings keeps the highlight",
+   "test_chip": {
+    "kind": "timer",
+    "seconds": 120
+   },
+   "after_ms": 4000,
+   "expect": {
+    "same_as": "layout"
+   }
+  },
+  {
+   "label": "Back to Home",
+   "key": "BACK",
+   "after_ms": 2000,
+   "expect": {
+    "settled": true
+   }
+  },
+  {
+   "label": "Clear",
+   "test_chip": {
+    "clear": true
+   },
+   "after_ms": 2500,
+   "expect": {
+    "settled": true
+   }
+  },
+  {
+   "label": "Home",
+   "key": "HOME",
+   "after_ms": 2000,
+   "expect": {
+    "same_as": "yt"
+   }
+  },
+  {
+   "label": "OK opens YouTube",
+   "ok": "YouTube",
+   "after_ms": 8000,
+   "expect": {
+    "focus": false,
+    "activity": "youtube"
+   }
+  },
+  {
+   "label": "A chip over YouTube",
+   "test_chip": {
+    "kind": "info",
+    "seconds": 60
+   },
+   "after_ms": 4000,
+   "expect": {
+    "focus": false,
+    "activity": "youtube"
+   }
+  },
+  {
+   "label": "Back puts the chip away and stays in YouTube",
+   "key": "BACK",
+   "after_ms": 2000,
+   "expect": {
+    "focus": false,
+    "activity": "youtube"
+   }
+  },
+  {
+   "label": "Back out of YouTube to Home",
+   "back_out": 8,
+   "gap_ms": 1500,
+   "after_ms": 3000,
+   "expect": {
+    "same_as": "yt",
+    "activity": "HomeActivity",
+    "settled": true
+   }
+  },
+  {
+   "label": "Clear",
+   "test_chip": {
+    "clear": true
+   },
+   "after_ms": 1500
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+# Reviewed exceptions to the licence policy (scripts/third-party-notices.py
+# --check): shipped items whose licence is not on the allowed list, each with
+# the reason it is acceptable or the decision it is waiting on. docs/LICENSING.md
+# explains each one. An exception whose item is gone fails the check, so this
+# list cannot go stale.
+#
+# ecosystem is npm | pip | gradle, or the inventory kind (font, media, model,
+# vendored, image); name is exactly as THIRD_PARTY_NOTICES.md lists it.
+
+[[exception]]
+ecosystem = "pip"
+name = "asyncssh"
+reason = "EPL-2.0 OR GPL-2.0-or-later: taken under EPL-2.0, a weak, file-level copyleft. Used unmodified as a separate Python package (its source ships in the image as .py files), which EPL-2.0 permits inside an MIT or Apache-2.0 project. Modifying asyncssh itself would mean publishing those changes."
+
+[[exception]]
+ecosystem = "pip"
+name = "zeroconf"
+reason = "LGPL-2.1-or-later: imported unmodified as a separate Python package, which the LGPL permits from any licence. Its source ships in the image and a user can replace it (pip install another version), as the LGPL requires. Modifying zeroconf itself would mean publishing those changes."
+
+[[exception]]
+ecosystem = "image"
+name = "Debian packages in the server image (python:3.13-slim base, ffmpeg, curl, adb)"
+reason = "Separate programs aggregated in a container image: they do not affect Homeframe's licence. The GPL source obligation for the image is met by pointing at Debian's sources for the exact package versions (docs/LICENSING.md, M1)."
+
+[[exception]]
+ecosystem = "image"
+name = "Raspberry Pi OS Lite (pi-gen), Raspberry Pi firmware"
+reason = "An operating system image we redistribute: GPL source obligations apply (docs/LICENSING.md, H2). Not released yet; the image release must ship the source offer first."
+
+[[exception]]
+ecosystem = "image"
+name = "Debian 13 netinst installer"
+reason = "An operating system image we redistribute: GPL source obligations apply (docs/LICENSING.md, H2). Not released yet; the ISO release must ship the source offer first."

@@ -1,0 +1,148 @@
+/* --- tiles that are all header ------------------------------------------- */
+/*
+ * A binary sensor, a plain switch and a non-prominent sensor render nothing but
+ * their header. That is right at two rows and looks abandoned at five — a 6x5
+ * tile holding "Kitchen / On" in its top-left corner, with 200px of empty
+ * surface under it, was the single most "unfinished" thing on the panel.
+ *
+ * The fix is the tile promoting itself rather than the operator having to
+ * choose a "big" variant: past ~190px the header *becomes* the composition —
+ * icon up top, identity and state set at display size along the bottom. A
+ * container query rather than a config flag because the right answer depends
+ * on the box that was drawn, which is not something anyone should have to
+ * restate in JSON.
+ *
+ * `container-type: size` lands on these three classes specifically and not on
+ * the shared `.hd-widget` wrapper, because size containment implies layout
+ * containment, and that would make the tile a containing block for
+ * `position: fixed` — trapping the expanded camera inside its own 6-column
+ * tile instead of letting it take the viewport.
+ */
+.hd-tile--entity,
+.hd-tile--toggle,
+.hd-tile--chip,
+.hd-tile--button,
+/* The v2 compact conversions: todo, fan and number are all-header tiles now
+   (their depth lives in the sheet), so they need the same container — off
+   the list, their icon's cqw clamp resolved against the *viewport* and every
+   one of them wore the 96px ceiling circle over a clipped name. */
+.hd-tile--todo,
+.hd-tile--number,
+/* Lights were missing, and they are the most common tile in a house and the
+   one with the largest value on it. Without the container the composition
+   below never fires, so at a tall-but-narrow card the name and the brightness
+   share one row with nothing reserving space between them — "Office Under
+   Desk" ran underneath "14%". Reported from the desk panel as the percentages
+   overlapping the icons. */
+.hd-tile--light,
+.hd-tile--sensor { container: hd-tile hd-tile-v1 / size; }
+/* People gets its own container name, because the question it answers is a
+   different one: not "is there room for a composition" but "does this card
+   run tall or wide". See the row/column switch below. */
+.hd-tile--people { container: hd-tile hd-people-tile / size; }
+/* Weather was never a container, and its own stylesheet had been written as if
+ * it were: the headline figure is capped at `min(52px, 22cqh, 20cqw)`, copied
+ * from the artifact where every `.tile` is `container-type: size`. With no
+ * container on this side those two caps resolved against the small viewport —
+ * 22cqh of 1080 is 237px — so the cap that exists to shrink the number on a
+ * short card never once fired. Its own name rather than `hd-tile`, because the
+ * hero-header composition above is for a tile whose body is a value, and this
+ * card's body is two columns and a forecast. */
+.hd-tile--weather { container: hd-tile hd-weather-tile / size; }
+/* A prominent sensor already puts its value in the body at display size, so it
+   has a composition and does not want this one. It opts out by NOT taking the
+   legacy name — the hero query below matches `hd-tile-v1` and passes it by.
+   (It answers to `hd-tile`, as every tile now does, and `hd-tile` is queried
+   by nothing: the four old `hd-tile` queries were renamed `hd-tile-v1` when
+   the universal name arrived, and they retire per batch.)
+   It must stay a size container: dropping containment entirely (the previous
+   `container-type: normal`) also broke cq-unit resolution, so
+   the value's 26cqh cap fell back to the viewport and the desk's power card
+   wore an 88px number that pushed its companion line off the panel. */
+.hd-tile--sensor.is-prominent { container: hd-tile hd-sensor-prominent / size; }
+
+/* `em`, not `px`, so the threshold scales with everything it is deciding
+ * about. A container query cannot read a custom property, and a raw pixel
+ * threshold stopped being right the moment `--hd-scale` started working: at
+ * 2.2 the tile's own padding is 44px top and bottom, so a 219px card has
+ * 131px of content and never reached 190 — while the icon, the name and the
+ * value inside it had all grown and needed *more* room than before. The
+ * result was the row layout at a size only the column layout fits, so the
+ * brightness printed straight through the name.
+ *
+ * 10em against the tile's scaled font is ~150px at scale 1 — near the 190px
+ * border-box it replaces — and grows with the type it is protecting. */
+@container hd-tile-v1 (min-height: 10em) {
+  /* Two classes deep on purpose: `.hd-tile--has-controls .hd-tile__header`
+     centres its children, and a container query carries no specificity of its
+     own, so a one-class selector here would lose to it on every lock tile. */
+  .hd-tile .hd-tile__header {
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--hd-gap);
+  }
+  .hd-tile__labels { width: 100%; }
+  .hd-tile__icon {
+    width: calc(64px * var(--hd-scale));
+    height: calc(64px * var(--hd-scale));
+    border-radius: calc(20px * var(--hd-scale));
+  }
+  .hd-tile__icon svg {
+    width: calc(34px * var(--hd-scale));
+    height: calc(34px * var(--hd-scale));
+  }
+  /* The *name* keeps the artifact's step even here.
+   *
+   * A tall card earns a bigger icon and a display-size state; it does not earn
+   * a bigger name. This rule set it to `--hd-font-lg` (22px), which on the
+   * kitchen wall left the Shopping card announcing "Shopping" in 34px while
+   * every other card on the board said its name at 13.5 — the one thing still
+   * shouting after the resting sizes were brought back to the artifact's. The
+   * name is a label in every composition; what changes with the card is how
+   * loudly the *value* speaks. */
+  /* The state at display size — but sized by what kind of thing it is.
+   *
+   * A measurement is a number you came to *read*, and it earns 40px. A binary
+   * state is a fact you came to *check*, and at 40px the kitchen occupancy
+   * sensor became the loudest thing on the page announcing that nothing was
+   * happening. A page where everything shouts has no entry point, and the
+   * thing shouting loudest should not be the thing that matters least. */
+  .hd-tile__value {
+    font-size: var(--hd-font-lg);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+  .hd-tile[data-value='number'] .hd-tile__value {
+    /* No size promotion any more — a number rides the same line, at the same
+       size, as every other value in the tall composition. The old rule set
+       every numeric state at --hd-font-xl (40px), a poster dominating a card
+       whose job is a glance; the artifact's stat tiles keep their value at
+       the state-line scale in hue/dim ink. Only the *type treatment* stays:
+       a measurement reads as a light display figure, not a bold label. */
+    font-weight: 300;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  /* The icon carries a binary state better than the word does — it is already
+     lit or not — so the word can step back and let it. */
+  .hd-tile[data-value='binary'] .hd-tile__value { color: var(--hd-text-dim); }
+  .hd-tile[data-value='binary'].is-on .hd-tile__value {
+    color: var(--tile-hue-ink);
+    font-weight: 650;
+  }
+  /* The big value already carries the state; repeating the tint at 40px is
+     shouting. Keep the weight low and let the icon halo do the signalling. */
+  .hd-tile.is-on .hd-tile__value { font-weight: 300; }
+
+  /* A button wears the press-card composition like every tile beside it —
+     icon top-left, label at the foot on the row's shared baseline. It used
+     to centre its icon and label on the argument that it has no state to
+     anchor, which put the one centred card in a row of corner-anchored ones
+     (the Hallmark pass's gallery row: Fan, Vacuum, Entity at the foot,
+     Button floating mid-card). A scene or script is a press card; it says
+     its name where the lock says "Locked". */
+}
+

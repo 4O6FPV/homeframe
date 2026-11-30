@@ -1,0 +1,24 @@
+# gitleaks configuration: the default rules, plus the test fixtures that are
+# shaped like credentials on purpose and are not credentials.
+#
+# Each entry is one exact fake value, not a file or a directory: a real token
+# pasted into a test file must still be found.
+
+title = "Homeframe"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credentials used by the test suites"
+regexTarget = "match"
+regexes = [
+  # backend/tests/unit/test_secrets.py: a JWT-shaped stand-in for an HA token.
+  '''eyJhbGciOiJIUzI1NiJ9\.super-secret-long-lived-token\.signature''',
+  # backend/tests/doubles/mock_ha.py and frontend/e2e/fixtures/server.mjs.
+  '''valid-long-lived-token''',
+  # backend/tests/doubles/mock_overseerr.py.
+  '''MTY-not-a-real-overseerr-key''',
+  # backend/tests/integration/test_scale_and_backup.py.
+  '''mealie-secret-token''',
+]

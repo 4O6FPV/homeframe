@@ -1,0 +1,24 @@
+{
+  "name": "pseudo",
+  "description": "The TV app in Android's en-XA pseudo-locale (docs/TRANSLATING.md): every strings.xml sentence on screen comes out accented and bracketed, so plain English on screen is a sentence still written in code, and a clipped bracket is one a longer language will cut. Needs a debug or qa build (isPseudoLocalesEnabled) and Android 13+ per-app locales (a Google TV Streamer; on a Shield set the language in Settings). Home and the screens a server opens; the run's result.json lists, per screen, what came from strings.xml and what is still plain. Screens are opened by command, never by OK; the finish puts the app back to the system's language.",
+  "start": [
+    {"locale": "en-XA", "wait_ms": 1500},
+    {"key": "HOME", "wait_ms": 2500}
+  ],
+  "finish": [
+    {"locale": "", "wait_ms": 1500},
+    {"key": "HOME", "wait_ms": 1500}
+  ],
+  "walk": [
+    {"label": "Home: strings.xml shows pseudo", "pseudo_check": "required"},
+    {"label": "Settings", "screen": "settings", "after_ms": 2000, "expect": {"focus": false}},
+    {"label": "Settings words", "pseudo_check": true},
+    {"label": "Back home", "key": "HOME", "after_ms": 2000},
+    {"label": "Weather", "screen": "weather", "after_ms": 2000, "expect": {"focus": false}},
+    {"label": "Weather words", "pseudo_check": true},
+    {"label": "Back home", "key": "HOME", "after_ms": 2000},
+    {"label": "Search", "screen": "search", "after_ms": 2000, "expect": {"focus": false}},
+    {"label": "Search words", "pseudo_check": true},
+    {"label": "Back home", "key": "HOME", "after_ms": 2000}
+  ]
+}

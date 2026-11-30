@@ -1,0 +1,11 @@
+{
+  "scanned": "2026-08-19",
+  "font_stack": "Plus Jakarta Sans (vendored variable, runtime/fonts/plus-jakarta-sans-latin.woff2, runtime/css/tokens/fonts.css @font-face L11); mono = ui-monospace stack (--hd-mono)",
+  "palette": "hex custom properties at runtime/css/tokens/root.css :root L33-181 + dark L224; admin --ui-* layer at admin/styles.css L83-164",
+  "motion": "motion-cut (no framer-motion/gsap/motion); hand-rolled src/core/motion.js + tween.js; easing cubic-bezier(.2,.7,.3,1)",
+  "spacing": "runtime: --hd-gap/--hd-tile-pad etc.; admin: Tailwind v4 default scale (no extend); no named 4pt scale",
+  "framework": "Vite 6; panel = vanilla JS (no framework, by rule); admin = React 19 + Tailwind v4 + radix/shadcn + gridstack",
+  "design_md": "frontend/design.md (Hallmark, created 2026-08-19); ../DESIGN-LANGUAGE.md (the panel artifact authority)",
+  "preserve": ["font stack", "house palette", "runtime.css import in admin", "radii tiers", "easing"],
+  "introduce": ["Hallmark token layer (admin/tokens.css)", "ad-* admin namespace", "shell (N13 + tabs)", "8-state controls", "slop gates"]
+}

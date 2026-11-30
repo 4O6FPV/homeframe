@@ -1,0 +1,156 @@
+/**
+ * The bedside face (window config `face: "bedside"`; the bedside board
+ * template, backend core/board_templates.py): the window's glance as a
+ * bedside clock.
+ *
+ * The time very large in tabular figures, so the digits do not shuffle as
+ * the minutes turn, and under it the next alarm on this screen ("Alarm 6:30
+ * AM · Work", "No alarm", "Alarm skipped"). A tap on that line, or on the
+ * Alarms button beside it, opens the Alarms sheet (window-alarms.js). The
+ * room's tiles stay below as the bedroom board has them.
+ *
+ * At night (the window's own night: the sleep entity, else the clock window)
+ * the face is the window's warm dark, with the clock in a deep red: the colour
+ * that disturbs dark-adapted eyes least, and the one a bedside clock is
+ * expected to be (runtime/css/pages/alarms.css).
+ *
+ * Day and night, the album behind it differs: by day the pictures show as on
+ * any window board; at night, awake, they stay but dimmed far down (the root's
+ * `hd-bedside` class, held while a bedside face is mounted, lets alarms.css
+ * lift the window's night "no photo" to a faint one), so the red clock leads
+ * and the panel does not light the room. At rest at night it is all dark.
+ *
+ * Not a runtime of its own: rest, the saver, the sheets and the kept pages are
+ * the window's, unchanged; this only adds to the glance.
+ */
+
+import { alarmById, getAlarms, localTime, nextUpcoming, onAlarms, rawNextOccurrence, ringsOn, serverNow } from '../core/alarms.js';
+import { el, setText } from '../core/dom.js';
+import { formatTime, isolate } from '../core/format.js';
+import { getSleepSound, onSleepSound, setSleepSound } from '../core/sleep-sound.js';
+import { alarmsSheet } from './window-alarms.js';
+import { sleepSheet } from './window-sleep.js';
+import { hasVolume, volumeSheet } from './window-volume.js';
+import { chip } from './window-parts.js';
+
+const DAY = 24 * 3600 * 1000;
+
+/**
+ * The bedside faces mounted now. Counted, not toggled: the renderer mounts a
+ * republished window before it destroys the old one (as pages/window.js keeps
+ * its night windows).
+ */
+const bedsides = new Set();
+function markRoot(doc) {
+  doc.documentElement?.classList.toggle('hd-bedside', bedsides.size > 0);
+}
+
+/** "6:30 AM", or "Wed 6:30 AM" when it is more than a day away. */
+function whenText(date, now) {
+  const time = formatTime(date);
+  if (date - now < DAY) return time;
+  return `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+
+/**
+ * The next-alarm line for this panel: `{ text, kind }`, kind one of
+ * `next`, `snoozed`, `skipped`, `none`. Pure, for the tests.
+ */
+export function nextAlarmLine(state, panelId, now = new Date()) {
+  const here = (entry) => !panelId || ringsOn(entry, panelId);
+  const snoozed = state.ringing.find((ring) => here(ring) && Number(ring.snoozed_until) > serverNow(now.getTime()));
+  if (snoozed) {
+    const until = new Date(localTime(snoozed.snoozed_until));
+    return { text: `Snoozed until ${formatTime(until)}`, kind: 'snoozed' };
+  }
+  const next = nextUpcoming(panelId, state);
+  const nextAt = next ? new Date(localTime(next.at)) : null;
+  // An alarm whose next occurrence is skipped: said when that skipped one
+  // would have come first, so "No alarm" is never shown over a skipped morning.
+  const skipped = state.alarms
+    .filter((alarm) => alarm.enabled !== false && alarm.skip_next && here(alarm))
+    .map((alarm) => rawNextOccurrence(alarm, now))
+    .filter(Boolean)
+    .sort((a, b) => a - b)[0];
+  if (skipped && (!nextAt || skipped < nextAt)) {
+    return { text: nextAt ? `Alarm skipped · next ${whenText(nextAt, now)}` : 'Alarm skipped', kind: 'skipped' };
+  }
+  if (!next) return { text: 'No alarm', kind: 'none' };
+  const label = alarmById(next.alarm_id, state)?.label;
+  return { text: [`Alarm ${whenText(nextAt, now)}`, isolate(label)].filter(Boolean).join(' · '), kind: 'next' };
+}
+
+/** The bedside part of a window face: `w` is the face's shared state (pages/window.js). */
+export function installBedside(w) {
+  if (w.config.face !== 'bedside') {
+    Object.assign(w, { paintAlarm: () => {}, releaseBedside: () => {} });
+    return;
+  }
+  const { root, timeNode, dateNode } = w;
+  root.classList.add('hd-win--bedside');
+  const doc = root.ownerDocument ?? document;
+  bedsides.add(root);
+  markRoot(doc);
+
+  const lineText = el('span');
+  const line = el('button', {
+    class: 'hd-win__alarm',
+    attrs: { type: 'button', 'data-control': '' },
+    children: [lineText],
+    on: { click: () => openAlarms() },
+  });
+  const button = chip('Alarms', () => openAlarms(), { iconName: 'clockOutline' });
+  button.classList.add('hd-win__alarms-btn');
+  // Beside it, the sleep sounds: what the button says is what is playing.
+  const sleepButton = chip('Sleep sounds', () => w.openBuilt(sleepSheet(w)), { iconName: 'sleep' });
+  sleepButton.classList.add('hd-win__alarms-btn', 'hd-win__sleep-btn');
+  const sleepText = sleepButton.querySelector('span');
+  const paintSleep = (state) => {
+    sleepButton.classList.toggle('is-solid', Boolean(state.playing));
+    setText(sleepText, state.playing ? 'Sleep sound on' : 'Sleep sounds');
+  };
+  const stopSleep = onSleepSound(paintSleep);
+  paintSleep(getSleepSound());
+  // What it is playing now, for a page that loaded after it started.
+  if (w.live.panelId) w.live.api?.sleepSound?.(w.live.panelId).then(setSleepSound, () => {});
+  // And the tablet's volume, on a screen that has one (a Pi's answer is a 409).
+  let volumeNow = null;
+  // Round, an icon only: with its words the row wrapped on the bedside tablet and
+  // pushed the tiles off the bottom of the glass (2026-11-03).
+  const openVolume = () => w.openBuilt(volumeSheet(w, { levels: volumeNow, onChange: (l) => { volumeNow = l; } }));
+  const volumeButton = chip('', openVolume, { iconName: 'volumeHigh', label: 'Volume' });
+  volumeButton.classList.add('hd-win__alarms-btn');
+  volumeButton.hidden = true;
+  if (w.live.panelId) {
+    w.live.api?.volume?.(w.live.panelId).then((reply) => {
+      volumeNow = reply?.levels ?? null;
+      volumeButton.hidden = !hasVolume(reply);
+    }, () => {});
+  }
+  const row = el('div', { class: 'hd-win__alarm-row', children: [line, button, sleepButton, volumeButton] });
+  // Straight under the time, above the date: the line a bedside clock is read for.
+  const time = timeNode.parentNode;
+  time.parentNode.insertBefore(row, dateNode);
+
+  function paintAlarm() {
+    const { text, kind } = nextAlarmLine(getAlarms(), w.live.panelId ?? null);
+    if (!w.changed('alarm', `${kind}|${text}`)) return;
+    setText(lineText, text);
+    line.dataset.kind = kind;
+    line.setAttribute('aria-label', `${text}. Open the alarms`);
+  }
+
+  function openAlarms() {
+    w.openBuilt(alarmsSheet(w));
+  }
+
+  const stop = onAlarms(paintAlarm);
+  paintAlarm();
+  const release = () => {
+    stop();
+    stopSleep();
+    bedsides.delete(root);
+    markRoot(doc);
+  };
+  Object.assign(w, { paintAlarm, openAlarms, releaseBedside: release });
+}

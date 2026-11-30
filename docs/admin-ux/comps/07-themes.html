@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Themes · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: var(--space-md); }
+  .tc { display: flex; flex-direction: column; background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius); overflow: hidden; }
+  .tc__art { position: relative; height: 190px; display: flex; align-items: center; justify-content: center; background: var(--color-paper-3); border-bottom: 1px solid var(--color-rule); }
+  .tc__night { position: absolute; right: 22px; bottom: 16px; }
+  .tc__art .dev--tablet { margin-right: 44px; }
+  .tc__body { padding: var(--space-md) var(--space-md) 0; flex: 1; }
+  .tc__body h2 { font-size: var(--text-md); font-weight: 680; }
+  .tc__body p { color: var(--color-ink-2); font-size: var(--text-sm); margin-top: 2px; }
+  .tc__tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: var(--space-sm); }
+  .tc__acts { display: flex; gap: var(--space-xs); padding: var(--space-md); }
+  .tc__acts .btn:last-child { margin-left: auto; }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="design">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+
+  <header class="head"><div class="head__text"><h1>Design</h1></div></header>
+  <nav class="tabs" aria-label="Design"><a href="#">Boards</a><a href="#">Templates</a><a href="07-themes.html" aria-current="page">Themes</a><a href="#">Pictures</a></nav>
+  <div class="section__head" style="margin-bottom:var(--space-lg)">
+    <p class="dim" style="max-width:var(--measure)">How screens look. Every screen wears the house theme unless you choose another for it.</p>
+    <span style="margin-left:auto;display:flex;gap:var(--space-xs);flex-wrap:wrap"><a class="btn" href="08-import.html"><i data-i="upload" class="i--sm"></i>Import a theme</a><button class="btn btn--primary" type="button"><i data-i="plus" class="i--sm"></i>New theme</button></span>
+  </div>
+  <div class="tgrid">
+    <article class="tc"><div class="tc__art"><figure class="dev dev--tablet" data-w="200" data-board="kitchen" data-theme="" aria-hidden="true"></figure><figure class="dev dev--phone tc__night" data-w="62" data-stage="night" data-theme="" aria-hidden="true"></figure></div>
+      <div class="tc__body"><h2>Artifact</h2><p>Cool paper, dark ink and an amber accent.</p><div class="tc__tags"><span class="tag tag--accent">House theme</span><span class="tag">6 screens</span></div></div>
+      <div class="tc__acts"><a class="btn btn--sm" href="07b-theme-editor.html" aria-label="Edit Artifact">Edit</a><button class="btn btn--sm btn--icon" type="button" aria-label="More for Artifact"><i data-i="ellipsis" class="i--sm"></i></button></div></article>
+    <article class="tc"><div class="tc__art"><figure class="dev dev--tablet" data-w="200" data-board="kitchen" data-theme="calm" aria-hidden="true"></figure><figure class="dev dev--phone tc__night" data-w="62" data-stage="night" data-theme="calm" aria-hidden="true"></figure></div>
+      <div class="tc__body"><h2>Calm</h2><p>Soft paper, slate ink and a sage accent.</p><div class="tc__tags"><span class="tag">Bedside tablet</span><span class="tag">Imported</span></div></div>
+      <div class="tc__acts"><a class="btn btn--sm" href="07b-theme-editor.html" aria-label="Edit Calm">Edit</a><button class="btn btn--sm" type="button" aria-label="Use Artifact for the house">Use for the house</button><button class="btn btn--sm btn--icon" type="button" aria-label="More for Calm"><i data-i="ellipsis" class="i--sm"></i></button></div></article>
+    <article class="tc"><div class="tc__art"><figure class="dev dev--tablet" data-w="200" data-board="kitchen" data-theme="bloom" aria-hidden="true"></figure><figure class="dev dev--phone tc__night" data-w="62" data-stage="night" data-theme="bloom" aria-hidden="true"></figure></div>
+      <div class="tc__body"><h2>Bloom</h2><p>Plum-black all day with a rose accent.</p><div class="tc__tags"><span class="tag">Built in</span><span class="tag">No screens</span></div></div>
+      <div class="tc__acts"><a class="btn btn--sm" href="07b-theme-editor.html" aria-label="Edit Bloom">Edit</a><button class="btn btn--sm" type="button" aria-label="Use Bloom for the house">Use for the house</button><button class="btn btn--sm btn--icon" type="button" aria-label="More for Bloom"><i data-i="ellipsis" class="i--sm"></i></button></div></article>
+    <article class="tc"><div class="tc__art"><figure class="dev dev--tablet" data-w="200" data-board="kitchen" data-theme="bright" aria-hidden="true"></figure><figure class="dev dev--phone tc__night" data-w="62" data-stage="night" data-theme="bright" aria-hidden="true"></figure></div>
+      <div class="tc__body"><h2>Bright</h2><p>High colour and large type for a kids’ room.</p><div class="tc__tags"><span class="tag">No screens</span></div></div>
+      <div class="tc__acts"><a class="btn btn--sm" href="07b-theme-editor.html" aria-label="Edit Bright">Edit</a><button class="btn btn--sm" type="button" aria-label="Use Bright for the house">Use for the house</button><button class="btn btn--sm btn--icon" type="button" aria-label="More for Bright"><i data-i="ellipsis" class="i--sm"></i></button></div></article>
+    <article class="tc"><div class="tc__art"><figure class="dev dev--eink" data-w="190" aria-hidden="true"></figure></div>
+      <div class="tc__body"><h2>Paper</h2><p>Two inks for e-ink displays.</p><div class="tc__tags"><span class="tag">Entryway display</span><span class="tag">Built in</span></div></div>
+      <div class="tc__acts"><a class="btn btn--sm" href="07b-theme-editor.html" aria-label="Edit Paper">Edit</a><button class="btn btn--sm btn--icon" type="button" aria-label="More for Paper"><i data-i="ellipsis" class="i--sm"></i></button></div></article>
+  </div>
+
+</div>
+</main>
+</div>
+</body>
+</html>

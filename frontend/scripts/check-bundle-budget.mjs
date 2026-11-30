@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+/**
+ * Runtime bundle budget — NFR-2, M1 exit gate.
+ *
+ * "Runtime bundle (excl. camera streams) <= a defined budget (target <= 300 KB
+ * gzip); builder assets are **not** shipped to runtime."
+ *
+ * This runs as part of `npm run build` and exits non-zero over budget, so the
+ * limit is enforced by the build rather than by remembering to look. Two
+ * checks, because the requirement has two halves:
+ *
+ *   1. Total gzipped JS + CSS must fit the budget.
+ *   2. No framework may appear in the runtime output at all. A gradual creep
+ *      toward 300 KB is visible; `import React` sneaking into a shared widget
+ *      module is not, and it is the specific failure §13.1 warns about.
+ */
+
+import { gzipSync } from 'node:zlib';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve, extname } from 'node:path';
+
+const OUT_DIR = resolve(import.meta.dirname, '../../backend/homeframe/web/runtime');
+const BUDGET_BYTES = 300 * 1024;
+
+// Substrings that must never appear in the runtime bundle. If one does, a
+// builder-only dependency has leaked across the §13.1 boundary.
+const FORBIDDEN = [
+  { needle: 'react-dom', label: 'React DOM' },
+  { needle: 'React.createElement', label: 'React' },
+  { needle: 'jsxRuntime', label: 'React JSX runtime' },
+  { needle: 'gridstack', label: 'Gridstack (builder-only)' },
+  { needle: 'flowbite-react', label: 'Flowbite React (builder-only)' },
+];
+
+function walk(dir) {
+  let files = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) files = files.concat(walk(full));
+    else files.push(full);
+  }
+  return files;
+}
+
+function kb(bytes) {
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+let files;
+try {
+  files = walk(OUT_DIR);
+} catch {
+  console.error(`Bundle budget: no build output at ${OUT_DIR}. Run the build first.`);
+  process.exit(1);
+}
+
+// Source maps ship for debugging but are not parsed by the browser on load,
+// so they are excluded from the budget the panel actually pays.
+const counted = files.filter((f) => ['.js', '.css'].includes(extname(f)));
+
+let total = 0;
+const rows = [];
+for (const file of counted) {
+  const raw = readFileSync(file);
+  const gzipped = gzipSync(raw).length;
+  total += gzipped;
+  rows.push({ file: file.replace(OUT_DIR + '/', ''), raw: raw.length, gzipped });
+}
+
+const failures = [];
+for (const file of counted.filter((f) => extname(f) === '.js')) {
+  const contents = readFileSync(file, 'utf8');
+  for (const { needle, label } of FORBIDDEN) {
+    if (contents.includes(needle)) {
+      failures.push(`${label} found in runtime bundle (${file}) — builder assets must not ship to panels`);
+    }
+  }
+}
+
+rows.sort((a, b) => b.gzipped - a.gzipped);
+console.log('\nRuntime bundle (NFR-2)');
+console.log('─'.repeat(58));
+for (const row of rows) {
+  console.log(`  ${row.file.padEnd(34)} ${kb(row.raw).padStart(9)} → ${kb(row.gzipped).padStart(9)} gz`);
+}
+console.log('─'.repeat(58));
+console.log(`  ${'TOTAL (gzip)'.padEnd(34)} ${''.padStart(9)}   ${kb(total).padStart(9)}`);
+console.log(`  ${'BUDGET'.padEnd(34)} ${''.padStart(9)}   ${kb(BUDGET_BYTES).padStart(9)}`);
+console.log(`  ${'HEADROOM'.padEnd(34)} ${''.padStart(9)}   ${kb(BUDGET_BYTES - total).padStart(9)}\n`);
+
+if (total > BUDGET_BYTES) {
+  failures.push(`Runtime bundle is ${kb(total)} gzipped, over the ${kb(BUDGET_BYTES)} budget`);
+}
+
+if (failures.length) {
+  console.error('BUNDLE BUDGET FAILED');
+  for (const failure of failures) console.error(`  ✗ ${failure}`);
+  process.exit(1);
+}
+
+console.log(`✓ Runtime bundle within budget (${((total / BUDGET_BYTES) * 100).toFixed(1)}% used)\n`);

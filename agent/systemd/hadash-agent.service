@@ -1,0 +1,104 @@
+[Unit]
+Description=hadash screen agent (backlight, brightness, touch-wake over MQTT)
+Documentation=https://github.com/homeframe/homeframe
+# Wants= rather than Requires=: the agent's whole job is to keep working when
+# the network or the broker is down, so a missing network must not stop it.
+Wants=network-online.target
+After=network-online.target
+
+# Both filled in by the installer, because the right answer depends on who owns
+# the display — see the two topologies in install.sh.
+#
+# They have to agree. A unit ordered after graphical.target but wanted by
+# multi-user.target is a dependency cycle (graphical.target is itself
+# After=multi-user.target), and systemd resolves a cycle by silently deleting a
+# job:
+#
+#     multi-user.target: Found ordering cycle on hadash-agent.service/start
+#     multi-user.target: Job hadash-agent.service/start deleted to break …
+#
+# The unit then reads as `enabled` and `inactive (dead)` with no journal entries
+# at all. Found by rebooting the kitchen panel: the dashboard came back and the
+# agent did not, so the screen could not be turned off from HA, touch-wake was
+# gone, and nothing anywhere said why. Neither `systemd-analyze verify` nor
+# starting the unit by hand reveals it: the transaction that contains the cycle
+# is only computed at boot.
+After=__ORDER_AFTER__
+
+[Service]
+# notify + a watchdog, because Restart= only covers a process that exits. The
+# kitchen agent sat wedged-but-running for three days — a tick blocked in a
+# subprocess, zero journal lines — while systemd showed `active (running)`.
+# The agent sends READY=1 at startup (before its first, possibly blocking,
+# server sync) and WATCHDOG=1 after every completed pass; a pass that wedges
+# stops the petting and systemd kills and restarts the agent inside two
+# minutes instead of never.
+Type=notify
+WatchdogSec=120
+# A stop job with no bound can hang the whole shutdown transaction — the
+# kitchen's Aug 12 nightly reboot stalled mid-shutdown for 3.4 days. The
+# agent's stop is an Event.set plus at most one tick draining; fifteen
+# seconds is generous.
+TimeoutStopSec=15
+# The interpreter lives with the install, not with the user. These were one
+# token until a desktop-mode install pointed ExecStart at
+# /home/<user>/venv/bin/python — which the installer never creates, so the
+# unit restart-looped on a fresh machine. They are only ever the same path
+# in `own` mode, where the service user's home *is* the prefix.
+ExecStart=__AGENT_VENV__/bin/python -m hadash_agent /etc/hadash-agent.toml
+# The X session's own environment. Without XAUTHORITY the agent can reach the
+# display but not authenticate to it, and every DPMS call fails silently.
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=__AGENT_HOME__/.Xauthority
+Environment=XDG_RUNTIME_DIR=/run/user/__AGENT_UID__
+Restart=always
+RestartSec=5
+# Exit 78 is EX_CONFIG — a bad config file. Restarting on that spins forever and
+# buries the error in a wall of identical journal entries.
+SuccessExitStatus=78
+RestartPreventExitStatus=78
+
+# Runs as the desktop user, not a dedicated one. The agent needs that user's X
+# session to drive DPMS (DISPLAY and XAUTHORITY belong to it) and needs to
+# restart the kiosk's --user unit; a separate account would have neither. The
+# video group is for /sys/class/backlight and input for /dev/input.
+#
+# The installer substitutes the real user — this is not a template unit, so
+# `%i` would not expand and systemd would refuse to start it.
+User=__AGENT_USER__
+Group=__AGENT_USER__
+SupplementaryGroups=video input
+
+# The config file holds the MQTT password and the panel's device token.
+UMask=0077
+
+NoNewPrivileges=true
+# /run/hadash, owned by the agent: where the kiosk restart request lands.
+# sudo can never work under NoNewPrivileges, so the request-file is the one
+# mechanism the sandbox permits — see hadash-kiosk-restart.path.
+# Preserve, not PreserveMode: the misspelt key shipped for months and systemd
+# ignores unknown keys with one boot-time journal line nobody read, so
+# /run/hadash was silently swept on every agent stop.
+RuntimeDirectory=hadash
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+PrivateTmp=true
+ProtectKernelTunables=false
+ReadWritePaths=/sys/class/backlight
+# Creates /var/lib/hadash-agent owned by User=, and — the part that matters —
+# punches it through ProtectSystem=strict.
+#
+# Without this the agent logged `policy_cache_write_failed … Read-only file
+# system` once per fetch and carried on, so the cache the whole design rests on
+# had never worked on any panel: the point of caching the policy is that a
+# bedroom panel still goes dark at 22:00 through a server reboot, and every one
+# of them would instead have woken up with no idea when night was. A warning
+# that something *optional* failed, on a path where nothing optional was
+# happening.
+StateDirectory=hadash-agent
+StateDirectoryMode=0700
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=128M
+
+[Install]
+WantedBy=__WANTED_BY__

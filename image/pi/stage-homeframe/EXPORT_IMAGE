@@ -1,0 +1,3 @@
+# The only image this build exports (build.sh puts SKIP_IMAGES in stage2).
+# No suffix: the file is ${IMG_FILENAME}.img, homeframe-pi-arm64.img.
+IMG_SUFFIX=""

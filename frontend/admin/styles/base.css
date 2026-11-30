@@ -1,0 +1,129 @@
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench / Long Document · theme: House (custom, studied from the approved artifact) · nav: N13 inline ⌘K pill over section tabs · footer: Ft2 inline single line · design-system: design.md · designed-as-app */
+
+/*
+ * Base — the document, the type, focus, and motion discipline.
+ *
+ * The admin wears the wall's own face. `runtime.css` already declared the
+ * `@font-face` for Plus Jakarta Sans and set `html, body` to the panel's font
+ * and ground; this file restates the body at the admin's density (16px, the
+ * reading floor) and adds what a document-shaped app needs that a wall does
+ * not: a measure, heading rhythm, selection, and a scrollbar that does not
+ * fight the paper.
+ */
+
+html {
+  overflow-x: clip;
+  scrollbar-gutter: stable;
+}
+
+html, body, #admin-root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow-x: clip;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font: var(--text-base) / var(--leading-body) var(--font-body);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The builder canvas renders real tiles, and the runtime sets `cursor: none`
+   only under `[data-device]`, so the bench keeps its pointer. Nothing here. */
+
+::selection {
+  background: var(--color-accent-soft);
+}
+
+/* --- headings: roman, tight, weight does the work ---------------------------- */
+.hda-h1, .hda-h2, .hda-h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: normal;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.hda-h1 { font-size: var(--text-display); font-weight: 700; }
+.hda-h2 { font-size: var(--text-md); font-weight: 650; }
+.hda-h3 { font-size: var(--text-base); font-weight: 650; }
+
+/* The wall's cap label: 12px / 750 / tracked / uppercase. A label, never copy. */
+.hda-cap {
+  font-size: var(--text-cap);
+  font-weight: 750;
+  letter-spacing: var(--tracking-cap-wide);
+  text-transform: uppercase;
+  color: var(--color-ink-2);
+}
+
+.hda-dim { color: var(--color-ink-2); }
+.hda-small { font-size: var(--text-sm); }
+
+/* An identifier is code — entity ids, panel ids, widget types, addresses.
+   Reading them as prose is how `scene` became `scenes`. */
+.hda-id {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--color-ink-2);
+}
+.hda-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* --- focus: instant, ringed, never animated ----------------------------------- */
+/* `:where` keeps this at zero specificity beyond the pseudo-class, so any
+   primitive that draws its own ring (inputs, buttons, tabs, chips — all
+   `box-shadow: var(--ring)`) wins on file order and never doubles up. */
+:where(.hda-shell, .hda-dialog__scrim, .hda-palette__scrim) :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* --- motion: transform + opacity only, and only when asked -------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .hda-shell *,
+  .hda-shell *::before,
+  .hda-shell *::after {
+    transition-duration: 120ms !important;
+    animation-duration: 120ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* --- utilities the markup leans on ------------------------------------------- */
+.hda-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.hda-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.hda-grow { flex: 1 1 auto; min-width: 0; }
+.hda-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); min-width: 0; }
+.hda-stack--tight { gap: var(--space-xs); }
+.hda-stack--loose { gap: var(--space-lg); }
+
+[hidden] { display: none !important; }
+
+/* A slider's drawn track stays thin; its hit area is a finger's height. */
+input[type='range'] { min-height: 32px; }

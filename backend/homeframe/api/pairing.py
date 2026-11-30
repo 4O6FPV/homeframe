@@ -1,0 +1,361 @@
+"""Pairing a screen by code (panels/pairing.py) — the device's three calls and the admin's two.
+
+The device, unauthenticated (it has nothing yet):
+
+  GET  /pair               the page a browser shows the code on (homeframe/pages/pair.*)
+  POST /api/pair/start     {kind, label?} → {pair_id, secret, code, expires_in}
+  POST /api/pair/wait      {pair_id, secret} → held up to 25 s;
+                           {status: waiting | expired | paired, …}
+  POST /api/pair/cancel    {pair_id, secret}
+
+The admin:
+
+  POST /api/pair/lookup    {code} → what is showing it (kind, its own label, its address)
+  POST /api/pair/claim     {code, existing? | id, name, room_id, dashboard_id} → who it became
+
+`paired` carries the key exactly once. A browser gets it as the panel cookie,
+set on that response, and is sent to `/panel` — the key is never in the
+page, the address bar or a response body it can see. An app (`agent`,
+`tablet`, `tv`) gets it in the body of its own wait, which only the holder of
+the start's secret can make. The secret and the key travel in POST bodies,
+never in a URL, so neither reaches an access log. docs/ADD-A-SCREEN.md says
+what each app sends.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import secrets
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from homeframe.api.pages import page_html
+from homeframe.api.panels import PANEL_TOKEN_COOKIE
+from homeframe.auth.csrf import CSRF_COOKIE_NAME, generate_token
+from homeframe.auth.deps import _client_ip, get_context, require_admin
+from homeframe.auth.router import secure_cookies
+from homeframe.auth.users import User
+from homeframe.core.context import AppContext
+from homeframe.core.discovery import discovery_secret
+from homeframe.core.errors import Conflict
+from homeframe.core.logging import get_logger
+from homeframe.models.panel import ID_PATTERN, ScreenPolicy
+from homeframe.panels import registry, setupkey
+from homeframe.panels.pairing import PairingError, Pending, shown
+from homeframe.provision.updatekey import public_pem
+from homeframe.rules.presence import classify_network
+
+log = get_logger(__name__)
+
+router = APIRouter(tags=["pairing"])
+
+
+class SetupOffer(BaseModel):
+    """A screen from an image: its setup key's nonce and commitment (hex)."""
+
+    nonce: str = Field(min_length=32, max_length=32)
+    commit: str = Field(min_length=64, max_length=64)
+    #: The address the screen dialled to reach this server.
+    url: str = Field(min_length=1, max_length=200)
+    #: The screen's own IPv4 address on its route to `url` ("" when unknown).
+    src: str = Field(default="", max_length=15)
+
+
+class StartRequest(BaseModel):
+    kind: str = Field(default="browser", max_length=16)
+    # What the device calls itself ("Chrome on Linux", "SM-T220"); shown to
+    # the admin beside the code, as the device's own words.
+    label: str | None = Field(default=None, max_length=200)
+    setup: SetupOffer | None = None
+
+
+class DeviceRequest(BaseModel):
+    pair_id: str = Field(min_length=1, max_length=64)
+    secret: str = Field(min_length=1, max_length=128)
+    #: A Pi: whether its kiosk is showing the code (adopt.py).
+    shown: bool | None = None
+
+
+class LookupRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=16)
+
+
+class ClaimRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=16)
+    # An existing screen (or TV) this device replaces: it gets a new key and
+    # whatever showed it before stops.
+    existing: str | None = Field(default=None, pattern=ID_PATTERN)
+    # Or a new one.
+    id: str | None = Field(default=None, pattern=ID_PATTERN)
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    room_id: str | None = Field(default=None, max_length=64)
+    dashboard_id: str | None = Field(default=None, max_length=64)
+    #: What a screen from an image shows under its code (panels/setupkey.py).
+    setup_key: str | None = Field(default=None, max_length=16)
+    #: The admin saw that the screen reached this server through another
+    #: address (lookup's `relayed`) and says it is theirs.
+    confirm_address: bool = False
+
+
+def _refuse(exc: PairingError) -> HTTPException:
+    headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+    return HTTPException(status_code=exc.status, detail=str(exc), headers=headers)
+
+
+def _no_store(response: Any) -> Any:
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# --- the device ------------------------------------------------------------------
+
+
+@router.get("/pair", response_class=HTMLResponse, include_in_schema=False)
+def pair_page() -> HTMLResponse:
+    """The page a new screen opens. Holds nothing: the code arrives by fetch."""
+    return _no_store(HTMLResponse(page_html("pair.html")))
+
+
+@router.post("/api/pair/start")
+def start(
+    body: StartRequest, request: Request, ctx: AppContext = Depends(get_context)
+) -> JSONResponse:
+    ip = _client_ip(request)
+    # Over the internet nobody is standing at the screen: a code is for the
+    # house's own network (Setup → Network's trusted networks, when set).
+    if classify_network(ip, ctx.settings.trusted_local_networks) == "remote":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Pair a screen from the home network.")
+    try:
+        offer = (
+            (body.setup.nonce, body.setup.commit, body.setup.url, body.setup.src)
+            if body.setup
+            else None
+        )
+        pending, secret = ctx.pairing.start(body.kind, body.label, ip, setup=offer)
+    except PairingError as exc:
+        raise _refuse(exc) from exc
+    answer = {
+        "pair_id": pending.id,
+        "secret": secret,
+        "code": shown(pending.code),
+        "expires_in": round(pending.expires - pending.created),
+    }
+    if pending.setup_commit:
+        # A screen from a Homeframe image: what it says it found. Its key
+        # comes only with the adoption, tagged with its setup key.
+        answer["server_name"] = (request.url.hostname or "")[:63]
+    return _no_store(JSONResponse(answer))
+
+
+@router.post("/api/pair/wait")
+async def wait(
+    body: DeviceRequest, request: Request, ctx: AppContext = Depends(get_context)
+) -> JSONResponse:
+    result = await ctx.pairing.wait(body.pair_id, body.secret, shown=body.shown)
+    if result["status"] != "paired":
+        return _no_store(JSONResponse(result))
+    if result.get("kind") == "browser":
+        # The key goes straight into the cookie the wall's pages read, on this
+        # very response; the page only learns where to go.
+        token = result.pop("token")
+        response = JSONResponse(
+            {"status": "paired", "panel_id": result["panel_id"], "next": "/panel"}
+        )
+        secure = secure_cookies(request, ctx.settings)
+        response.set_cookie(
+            PANEL_TOKEN_COOKIE, token, max_age=10 * 365 * 24 * 3600, httponly=True,
+            samesite="lax", secure=secure, path="/",
+        )
+        if not request.cookies.get(CSRF_COOKIE_NAME):
+            response.set_cookie(
+                CSRF_COOKIE_NAME, generate_token(), max_age=10 * 365 * 24 * 3600,
+                httponly=False, samesite="lax", secure=secure, path="/",
+            )
+        return _no_store(response)
+    return _no_store(JSONResponse(result))
+
+
+@router.post("/api/pair/cancel")
+def cancel(body: DeviceRequest, ctx: AppContext = Depends(get_context)) -> dict:
+    ctx.pairing.cancel(body.pair_id, body.secret)
+    return {"ok": True}
+
+
+# --- the admin -------------------------------------------------------------------
+
+
+def _who(admin: User, request: Request) -> str:
+    return f"{admin.id}:{_client_ip(request)}"
+
+
+@router.post("/api/pair/lookup")
+def lookup(
+    body: LookupRequest,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """What is showing this code, before anything is bound to it."""
+    try:
+        pending = ctx.pairing.find(body.code, _who(admin, request))
+    except PairingError as exc:
+        _audit_failure(ctx, admin, request, exc)
+        raise _refuse(exc) from exc
+    # `setup_key: true`: a screen from an image, and Adopt asks for its key;
+    # `screen_url`: the address it reached this server at, for the admin to see.
+    return pending.public(ctx.pairing.now())
+
+
+@router.post("/api/pair/claim")
+async def claim(
+    body: ClaimRequest,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Bind the code to a screen and hand the device its key."""
+    try:
+        pending = ctx.pairing.begin_claim(body.code, _who(admin, request))
+    except PairingError as exc:
+        _audit_failure(ctx, admin, request, exc)
+        raise _refuse(exc) from exc
+    derived = None
+    if pending.public(0).get("relayed") and not body.confirm_address:
+        ctx.pairing.abandon_claim(pending)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This screen reached Homeframe through another address. Check the address, "
+            "and confirm it is your Homeframe before adopting it.",
+        )
+    if pending.setup_commit and pending.setup_nonce:
+        # Slow on purpose (scrypt): off the event loop.
+        try:
+            derived = await asyncio.to_thread(
+                setupkey.check,
+                body.setup_key,
+                pending.setup_nonce,
+                pending.setup_commit,
+                pending.setup_url or "",
+                pending.setup_src or "",
+            )
+        except BaseException:
+            ctx.pairing.abandon_claim(pending)
+            raise
+        if derived is None:
+            exc = ctx.pairing.wrong_setup_key(pending, _who(admin, request))
+            ctx.audit.record(
+                actor=admin.id,
+                action="pair.claim",
+                outcome=f"failed {exc.status}",
+                detail={"why": "wrong setup key"},
+                request=request,
+            )
+            raise _refuse(exc)
+    try:
+        if pending.kind == "tv":
+            bound, delivery = await _bind_tv(ctx, body)
+        else:
+            bound, delivery = _bind_panel(ctx, body, pending, admin, request)
+        if derived is not None:
+            # The screen pins this key only with this tag: proof that whoever
+            # adopted it saw its setup key.
+            pem = public_pem(ctx.secrets).decode()
+            delivery["update_key"] = pem
+            delivery["pin_tag"] = setupkey.pin_tag(derived, pem, pending.setup_url or "")
+            # The key and the proof the server knows the screen go in plain;
+            # the token and the discovery secret only sealed.
+            hidden = {k: delivery.pop(k) for k in ("token", "discovery_secret") if k in delivery}
+            delivery["sealed"] = setupkey.seal(
+                derived, json.dumps(hidden).encode(), secrets.token_bytes(16)
+            )
+    except BaseException:
+        # Nothing was bound: the code stays live for another try.
+        ctx.pairing.abandon_claim(pending)
+        raise
+    ctx.pairing.complete(pending, delivery=delivery, bound=bound)
+    ctx.audit.record(
+        actor=admin.id,
+        action="pair.claim",
+        target=bound["id"],
+        detail={
+            "kind": pending.kind,
+            "device": pending.label,
+            "address": pending.ip,
+            "new": bound["new"],
+        },
+        request=request,
+    )
+    return {"ok": True, "kind": pending.kind, **bound}
+
+
+def _audit_failure(ctx: AppContext, admin: User, request: Request, exc: PairingError) -> None:
+    ctx.audit.record(
+        actor=admin.id,
+        action="pair.claim",
+        outcome=f"failed {exc.status}",
+        detail={"why": "rate limited" if exc.status == 429 else "no such code"},
+        request=request,
+    )
+
+
+def _bind_panel(
+    ctx: AppContext, body: ClaimRequest, pending: Pending, admin: User, request: Request
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    if body.existing:
+        panel = ctx.panels.get(body.existing)
+        if panel is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such screen")
+        if panel.kind == "fully":
+            raise Conflict(
+                "That screen is a Fully Kiosk tablet: its address is kept by Fully. "
+                "Pair this device as a new screen, or switch the tablet to the Homeframe app."
+            )
+        panel, token = ctx.panels.rotate_token(panel.id)
+        new = False
+    else:
+        if not body.id or not body.name:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the new screen an id and a name."
+            )
+        panel, token = registry.create(
+            ctx,
+            panel_id=body.id,
+            name=body.name,
+            room_id=body.room_id or None,
+            dashboard_id=body.dashboard_id or None,
+            performance_tier="auto",
+            screen=ScreenPolicy(),
+            actor=admin.id,
+            request=request,
+        )
+        new = True
+    delivery: dict[str, Any] = {"kind": pending.kind, "panel_id": panel.id, "token": token}
+    if pending.kind in ("agent", "tablet"):
+        # What the installer and the ADB guide hand an app beside its key: the
+        # proof it asks of a server it finds on the network (core/discovery.py).
+        delivery["discovery_secret"] = discovery_secret(ctx.secrets)
+    return {"id": panel.id, "name": panel.name, "new": new}, delivery
+
+
+async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+    from homeframe.tv import deploy, tvs
+
+    if body.existing:
+        tv = tvs._tv(body.existing)
+        token = await deploy.rotate_token(body.existing)
+        tv_id, name, room, new = body.existing, tv["name"], tv["room"], False
+    else:
+        if not body.id or not body.name or not body.room_id:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the TV an id, a name and its room."
+            )
+        token = await tvs.create(body.id, body.room_id, body.name)
+        tv_id, name, room, new = body.id, body.name, body.room_id, True
+    return (
+        {"id": tv_id, "name": name, "new": new},
+        {"kind": "tv", "tv_id": tv_id, "room": room, "token": token},
+    )

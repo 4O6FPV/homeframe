@@ -1,0 +1,387 @@
+/* --- the night face -------------------------------------------------------
+ *
+ * Beyond dark. Not a dimmed dashboard — a dashboard at eight per cent still
+ * has cameras, graphs and six domain colours in it, all of which are light in
+ * a dark room and none of which anybody wants at three in the morning.
+ *
+ * So: near-black, no fills, and a handful of outlined targets along the bottom
+ * where a hand naturally lands and where a sleeve is least likely to brush
+ * one. Everything here is stroke rather than surface, which is what keeps the
+ * emitted light down while leaving the shapes findable.
+ */
+/* Deliberately not `--scr-bg`: the night face is the sleeping screen, and it
+   stays near-black even where the household has chosen a light resting screen.
+   A "light night face" is a contradiction — the whole point is that nothing on
+   it is bright enough to wake the second person in the room. */
+.hd-screensaver--night { background: var(--hd-win-face-black); align-items: stretch; }
+
+.hd-night {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  /* The screensaver layer centres its child, which left four buttons huddled
+     in the middle of a 1920px panel with "All off" wrapping onto two lines.
+     They are meant to span the bottom edge, where a hand lands. */
+  width: 100%;
+  padding: calc(60px * var(--hd-scale)) calc(48px * var(--hd-scale));
+}
+
+/* Big enough to read across a room without glasses, dim enough not to be the
+   brightest thing in it. Weight 200, not 400: a thin stroke at this size emits
+   a fraction of the light and reads just as clearly. */
+.hd-night__time {
+  /* Clamped, which `calc(120px * var(--hd-scale))` was not. On the desk panel
+     — 7 inches at scale 2.2 — that is 264px of clock on a 1080px-tall screen,
+     and on a 5in 800x480 satellite it overruns the width before the meridiem
+     is drawn. The artifact writes `clamp(64px, 14vw, 120px)`: a floor so a
+     small panel still reads across a room, a viewport-relative middle so the
+     clock is a proportion of the glass rather than a count of pixels, and a
+     ceiling so a big wall does not become a billboard. The scale still moves
+     the floor and ceiling, because that is the panel's own type size. */
+  font-size: clamp(
+    calc(64px * var(--hd-scale)),
+    14vw,
+    calc(120px * var(--hd-scale))
+  );
+  font-weight: 200;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  /* The artifact's night ink — warm at ~70% luminance, never a white. */
+  color: var(--hd-night-ink, var(--hd-win-face-night-ink));
+}
+
+.hd-night__row {
+  display: flex;
+  gap: calc(18px * var(--hd-scale));
+}
+
+.hd-night__btn {
+  flex: 1;
+  /* 96px: this is pressed by somebody half asleep, in the dark, without
+     looking. The 44px minimum is for people who can see what they are aiming
+     at. */
+  min-height: calc(96px * var(--hd-scale));
+  padding: 0 calc(20px * var(--hd-scale));
+  font: inherit;
+  font-size: calc(22px * var(--hd-scale) * var(--hd-text-scale, 1));
+  /* One line, always. A label that wraps in the dark is a label you re-read. */
+  white-space: nowrap;
+  /* The artifact's .nightbtn: warm outlined PILLS (radii.pill 999px names the
+     nightbtn), transparent ground — border rgba(185,171,149,.35), ink the
+     night warm grey a step under the clock so the time stays the loudest
+     thing on a sleeping screen. */
+  color: color-mix(in srgb, var(--hd-night-ink, var(--hd-win-face-night-ink)) 88%, transparent);
+  background: none;
+  border: 1px solid color-mix(in srgb, var(--hd-night-ink, var(--hd-win-face-night-ink)) 35%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+/* Feedback has to exist — in the dark, with no other light, a button that does
+   not visibly respond reads as a button that did not work. */
+.hd-night__btn:active {
+  color: color-mix(in srgb, var(--hd-night-ink, var(--hd-win-face-night-ink)) 85%, var(--hd-win-fg));
+  border-color: color-mix(in srgb, var(--hd-night-ink, var(--hd-win-face-night-ink)) 65%, transparent);
+}
+.hd-night__btn:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--hd-night-ink, var(--hd-win-face-night-ink)) 70%, transparent);
+  outline-offset: 3px;
+}
+
+/* --- evening ---------------------------------------------------------------
+ *
+ * The artifact's phase board: "the whole surface warms and dims". Its rules —
+ * a paper mixed 88% toward the climate ember #d95f2b, and a saturate(.85)
+ * brightness(.92) step on the content — translated to house tokens. theme.js
+ * stamps data-phase='evening' (paletteForPhase renders it on the dark
+ * palette), and until this block nothing consumed it: evening was
+ * indistinguishable from generic dark.
+ *
+ * Scoped on the phase alone, like the night block below, so the token layer
+ * never depends on the theme attribute agreeing. A modifier on dark, not a
+ * third palette — same doctrine as night.
+ */
+:root[data-phase='evening'] {
+  /* 88% of the dark paper toward the artifact's ember: the warm ground is
+     what says "evening" from across the room before any tile is read. */
+  --hd-bg: color-mix(in srgb, var(--hd-win-face-ground) 88%, var(--hd-win-face-alert));
+  --hd-bg-accent: color-mix(in srgb, var(--hd-win-face-ground) 90%, var(--hd-win-face-alert));
+}
+/* The artifact dims the whole .inner; here the step lands per tile — a filter
+   on a shared canvas wrapper would become the containing block for the
+   expanded camera's position:fixed and trap it in its cell (the same reason
+   the night block scopes its filter this way). */
+:root[data-phase='evening'] .hd-tile {
+  filter: saturate(0.85) brightness(0.92);
+}
+/* Cameras stay themselves, exactly as at night: if you are looking at the
+   driveway you want the driveway, not a warmed and dimmed version of it —
+   and the expanded camera must never sit inside a filtered ancestor. */
+:root[data-phase='evening'] .hd-tile--camera { filter: none; }
+/* Not on the low tier. The window face is one `.hd-tile` (`.hd-wincard`) the
+   size of the glass, so this step filtered the whole screen: a filtered
+   render pass the desk Pi 3's software compositor redrew whole for every
+   frame anything moved, 116-126 ms of its ~125 ms draws (viz
+   SoftwareRenderer::DoDrawQuad, CDP traces, 2026-11-28) and every press
+   showed ~140 ms after the touch. `evening` is every dark hour of a board
+   that has no night phase, so it was most of the desk's day. */
+:root[data-tier='low'][data-phase='evening'] .hd-tile { filter: none; }
+
+/* --- night, awake ---------------------------------------------------------
+ *
+ * The middle state, between a normal panel and the sleeping face.
+ *
+ * A bedroom at eleven at night wants the dashboard it always had, only
+ * quieter: the TV controls still readable, the colours pulled most of the way
+ * to grey, and nothing emitting more light than it has to. Not the sleeping
+ * face — that replaces the page and is for a glance at 3am. This is for being
+ * awake and using it.
+ *
+ * A modifier on the dark palette rather than a third theme, so every rule
+ * written since keeps working and there is no second variant to drift.
+ */
+:root[data-night='true'] {
+  /* The artifact's shared night ground (--scr-bg, declared once, both
+     themes): #05070c, not flat black — and the block is scoped on data-night
+     alone for the same reason, so a panel pinned to the light theme still
+     reaches the night tokens when data-night flips. */
+  --hd-bg: var(--hd-win-face-black);
+  --hd-bg-accent: var(--hd-win-face-ground-2);
+  --hd-surface: var(--hd-win-face-ground-3);
+  --hd-surface-2: var(--hd-win-face-card);
+  --hd-surface-raised: var(--hd-win-face-card-2);
+  /* Warm, not white. The approved artifact calls this screen "warm, dim, and
+     almost empty", and warm is the part that was missing: night ran at 72% cool
+     white, which reads as a dimmed day screen rather than a different one.
+     Warm ink also carries less blue at the hour where blue matters most.
+
+     `--hd-night-ink` is the house's own setting, from the admin. It was already
+     being written to the document by `applyHousePalette` and read by nothing at
+     all — so the setting existed, appeared to work, and did nothing. The literal
+     is the artifact's value, and stands in only for a panel whose appearance
+     never arrived. */
+  --hd-text: var(--hd-night-ink, var(--hd-win-face-night-ink));
+  /* Opaque, per the artifact's --scr-dim — an alpha mix composites with
+     whatever sits underneath and lands a different colour on every surface.
+     #707a86 rather than the artifact's #6a7480: the spec value measures
+     4.24:1 on the #05070c ground and the contrast floor wins (deviation
+     recorded in DESIGN-LANGUAGE.md); this is the nearest passing step. */
+  --hd-text-dim: var(--hd-win-face-dim-2);
+  /* The ambient colour fields go out entirely. They are the nicest thing about
+     the board by day and a wash of coloured light at night. */
+  --hd-tile-glass: 62%;
+}
+
+/* Domain hue is *information* — which of these is a light and which is a lock
+   — so it is muted rather than removed. Enough to tell them apart at a glance,
+   not enough to be colour in a dark room. */
+:root[data-night='true'] .hd-tile {
+  filter: saturate(0.35) brightness(0.85);
+  border-color: var(--hd-win-fg-a8);
+}
+/* Except the camera, which stays itself. If you have gone looking for the
+   driveway at two in the morning you want to see the driveway, and a
+   desaturated night image is unreadable — that is the one place a bright
+   rectangle is the point.
+
+   This exception spent its whole life not matching. A comment was pasted into
+   the middle of the selector list, leaving the second entry reading
+   `:root[data-night] :root[data-night] .hd-tile--camera` — a `:root` nested
+   inside a `:root`, which no document can satisfy. The rule looked right in the
+   file and applied to nothing; see e2e/night-camera.mjs.
+
+   The list also carried `.hd-alerts__row.is-critical`, to keep a smoke alarm
+   coloured. Dropped rather than repaired: the class was renamed to
+   `.hd-alerts__item` long ago, and alerts are not tiles — they never get the
+   night filter, so there is nothing to make an exception to. Were they ever
+   nested inside one, this could not rescue them anyway; `filter` on an ancestor
+   rasterises its whole subtree and a child cannot opt out. */
+:root[data-night='true'] .hd-tile--camera { filter: none; }
+
+/* The way out of a full-screen camera.
+ *
+ * Hidden until expanded, because a close button on a tile in a grid is a
+ * control for a state the tile is not in. Tapping the picture already
+ * collapses it — but on a touchscreen filled edge to edge with a driveway
+ * nothing says so, and the event strip along the bottom deliberately swallows
+ * taps, so a third of the screen does not respond at all.
+ *
+ * Sized to the touch minimum like everything else, and placed clear of the
+ * safe area so it is not under a bezel on a panel that has one. */
+.hd-camera__close { display: none; }
+.hd-tile--camera.is-expanded .hd-camera__close {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: calc(var(--hd-safe-top, 0px) + var(--hd-gap));
+  right: calc(var(--hd-safe-right, 0px) + var(--hd-gap));
+  z-index: 2;
+  min-width: var(--hd-touch-min);
+  min-height: var(--hd-touch-min);
+  border: none;
+  border-radius: 999px;
+  /* Its own dark ground rather than the theme's: it sits on a camera image,
+     which may be any colour at all, and a surface token would vanish against
+     a bright driveway at noon. */
+  background: var(--hd-scrim-strong);
+  color: var(--hd-on-media);
+  font-size: calc(28px * var(--hd-scale) * var(--hd-text-scale, 1));
+  line-height: 1;
+  cursor: pointer;
+}
+.hd-camera__close:focus-visible {
+  outline: 2px solid var(--hd-on-media);
+  outline-offset: 2px;
+}
+
+/* A panel whose runtime could not start.
+ *
+ * Not a toast and not the status pill: those are chrome the runtime draws, and
+ * the whole point of this state is that the runtime is not running. It is the
+ * only thing on the screen, so it is centred and readable across a room —
+ * somebody walking past should be able to tell a broken panel from a dark one
+ * without touching it. */
+.hd-bootfail {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  /* Literal rather than tokenised: a bundle broken early enough to land here may
+   * be one that never applied the palette, and a message nobody can read is the
+   * same as no message. */
+  background: var(--hd-win-face-ground);
+  color: var(--hd-win-face-ink);
+  font-size: 20px;
+  line-height: 1.5;
+  z-index: 10000;
+}
+
+.hd-bootfail b {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.hd-bootfail span {
+  max-width: 40ch;
+  color: var(--hd-win-face-night-ink);
+  font-size: 16px;
+}
+
+/* The now-playing dock at 2am.
+ *
+ * Everything else on the night screen is warm and near-black, and the dock sat
+ * across the bottom of it as a saturated magenta pill with a white glyph —
+ * measurably the brightest thing on a screen whose entire purpose is to be dim.
+ * The night rule desaturates `.hd-tile`, and the dock is chrome rather than a
+ * tile, so it was never covered.
+ *
+ * It keeps its shape and its position, because the point of a dock is that it is
+ * always in the same place. Only its colour stands down: the progress line goes
+ * to ink so it reads as a measure rather than a light, and the art dims below.
+ *
+ * There is deliberately no night rule for `.hd-dock__play` any more. The one
+ * that stood here darkened the old accent slab — and at (0,3,0) it outranked
+ * the transport's quiet fill (0,2,0), so retiring the slab by day resurrected
+ * it at night: one accent-coloured button among four grey siblings, on exactly
+ * the screen built to be dim. The transport's text-mix fill already follows
+ * the night palette through `--hd-text`, so night has nothing left to say. */
+:root[data-night='true'] .hd-dock__bar i {
+  background: color-mix(in srgb, var(--hd-text) 55%, transparent);
+}
+
+/* Album art is a photograph, and a bright square is a bright square whatever is
+   in it. Dimmed rather than removed: it is how you tell at a glance which of six
+   speakers you are looking at. */
+:root[data-night='true'] .hd-dock__art {
+  filter: saturate(0.5) brightness(0.6);
+}
+
+/* Enlarging a camera, and giving the screen back.
+ *
+ * It used to be instant: `position: fixed` with no transition, so a tap replaced
+ * the whole screen in one frame. On a page of six cameras that is disorienting —
+ * nothing connects the driveway now filling the wall to the tile that was
+ * touched, and the way back is equally abrupt.
+ *
+ * The same shared-element idiom as the detail screen, from the same
+ * `--hd-from-*` properties written by `motion.js`, so there is one mechanism for
+ * "this grew out of that" rather than two. Without those properties — a tier with
+ * no transforms to spend, or a tile with no measurable box — the cross-fade below
+ * still applies, which is the honest degradation rather than nothing at all. */
+.hd-tile--camera.is-expanded {
+  animation: hd-camera-expand var(--hd-motion-base) var(--hd-ease) both;
+}
+
+.hd-tile--camera.is-expanded[data-grown='true'] {
+  transform-origin: center;
+  animation-name: hd-camera-grow;
+}
+
+@keyframes hd-camera-expand {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes hd-camera-grow {
+  from {
+    opacity: 0.4;
+    transform: translate(var(--hd-from-x, 0), var(--hd-from-y, 0))
+               scale(var(--hd-from-scale, 0.985));
+  }
+  to { opacity: 1; transform: none; }
+}
+
+/* Collapsing is a decision already made, so it takes `--hd-motion-exit` rather
+ * than the full arrival. The tile is back in the grid the moment the class comes
+ * off — this only animates what is left of the old full-screen paint, which is
+ * why it is opacity and nothing else. */
+.hd-tile--camera:not(.is-expanded) .hd-camera__video,
+.hd-tile--camera:not(.is-expanded) .hd-camera__still {
+  transition: opacity var(--hd-motion-exit) var(--hd-ease);
+}
+
+/* Neither tier nor preference gets a transform it cannot afford. The blanket
+   `prefers-reduced-motion` rule collapses durations, not animations, so an
+   animation with `both` fill would still hold its `from` keyframe. */
+[data-tier='low'] .hd-tile--camera.is-expanded { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-tile--camera.is-expanded { animation: none; }
+}
+
+/* The night clock — the artifact's `.nightbig`, on the real board.
+ *
+ * "Night is a different screen: a large soft clock, no whites above about 70%
+ * luminance." The spec is concrete — 190px, weight 150, letter-spacing -.06em,
+ * line-height .85, `#b9ab95` — and until now the night screen showed the *day*
+ * clock: 56px, weight 250, in a card stretched with empty space. It was the
+ * listed known gap: a large clock's worth of dead space and no large clock.
+ *
+ * Sized through the tile's own container (the clock already declares one), so
+ * the design size is a cap rather than an assertion: 190px where the card can
+ * show it, and exactly as much as fits where it cannot. The height term stops it
+ * clipping in a short card; the width term stops "10:42 pm" running out of a
+ * narrow one.
+ *
+ * Weight 200 rather than the artifact's 150: the embedded face is variable from
+ * 200, and asking for 150 silently clamps anyway — better to write the value
+ * that is actually rendered. The ink is the house's own night token, which is
+ * `#b9ab95` unless the admin has warmed it further. */
+:root[data-night='true'] .hd-clock__time {
+  font-size: min(190px, 72cqh, 24cqw);
+  font-weight: 200;
+  letter-spacing: -0.06em;
+  line-height: 0.85;
+  color: var(--hd-night-ink, var(--hd-win-face-night-ink));
+}
+
+/* The date under it stays small and dim — `.nightbig span`, 22px. */
+:root[data-night='true'] .hd-clock__date {
+  font-size: 22px;
+  color: var(--hd-text-dim);
+}
+

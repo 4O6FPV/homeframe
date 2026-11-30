@@ -1,0 +1,26 @@
+[Unit]
+Description=Nightly reboot — a fresh GPU is the only restart these Pis honour
+# 2026-08-09: the first 04:30 kiosk *restart* walked into the documented EGL
+# crash-loop (bedroom dark 12 hours, 706 EGL errors; kitchen wobbled for
+# hours). The cure for every GPU wedge on this fleet has always been a full
+# reboot, so the nightly maintenance IS one — and so is the agent's escalation
+# channel: hadash-kiosk-restart.path routes the request file here too. This
+# unit lived only as hand-edits on the Pis until install.sh re-ran and quietly
+# reverted it to the crash-looping `systemctl restart hadash-kiosk`; the repo
+# copy is now the canonical one. Same guard as before: no Persistent catch-up,
+# so a missed 04:30 never reboots a wall at 9am.
+
+[Service]
+Type=oneshot
+# An uptime floor, not a wall-clock check. On an RTC-less Pi recovering from
+# downtime, NTP's first sync can jump the clock across 04:30 and fire the
+# timer seconds after power-on — the kitchen rebooted itself 45s into its own
+# recovery on exactly that, and had the surprise reboot hung (the very bug the
+# nightly reboot works around) the recovery would have failed again.
+# Persistent=false only guards catch-up across downtime, not a live jump. The
+# same floor caps the agent's escalation: a structurally broken kiosk cannot
+# reboot-loop the wall faster than once per ten minutes. The $$ is systemd's
+# escape for a literal $ — Exec lines get systemd's own variable expansion
+# before the shell ever sees them.
+ExecCondition=/bin/sh -c 'read up _ < /proc/uptime; [ "$${up%.*}" -ge 600 ]'
+ExecStart=/usr/bin/systemctl reboot

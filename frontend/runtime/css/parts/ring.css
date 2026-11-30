@@ -1,0 +1,43 @@
+/* --- the parts: ring -----------------------------------------------------
+
+   An SVG stroke, not a conic gradient: the gradient only transitions with a
+   registered custom property, it costs more on the Pi 5s, and design-rules
+   already pins the stroke treatment. The geometry is the thermostat's and
+   lives in the part; what is here is the box, the colour and the glide. */
+
+[data-part='ring'] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 1;
+}
+
+[data-part='ring'] svg {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+
+[data-part='ring'] circle {
+  stroke-width: var(--hd-dial-rim);
+}
+
+[data-part='ring'] .hd-dial__track {
+  stroke: color-mix(in srgb, var(--hd-text) 12%, transparent);
+}
+
+[data-part='ring'] .hd-dial__fill {
+  stroke: var(--hd-accent);
+  transition: stroke-dasharray 260ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms linear;
+}
+
+[data-part='ring'] .hd-dial__caption {
+  position: absolute;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-tier='low'] [data-part='ring'] .hd-dial__fill { transition: none; }
+
+/* D6, as above: the dial must be still under a saver. */
+.hd-root[data-saver] [data-part='ring'] .hd-dial__fill { transition: none; }

@@ -1,0 +1,188 @@
+/* --- the media tab's left card: somewhere to start ------------------------
+ *
+ * The artifact's `.mw-hero` in its idle form: an eyebrow naming the room and
+ * its silence, an invitation at display size, and five one-tap starts. The
+ * washes are indexed rather than derived from the artwork so the same playlist
+ * keeps the same colour between repaints — a tile that changes colour when the
+ * library refreshes is a tile you cannot learn the position of.
+ */
+.hd-musicstart {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(14px * var(--hd-scale));
+  min-width: 0;
+  min-height: 0;
+  padding: calc(18px * var(--hd-scale));
+  border-radius: var(--hd-radius-lg);
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-border);
+  overflow: hidden;
+}
+.hd-musicstart__eyebrow {
+  font-size: calc(11.5px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+  flex: none;
+}
+.hd-musicstart__title {
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  flex: none;
+  /* The one place a display size is right: this is the card's whole sentence,
+     not a label on something else. */
+  font-size: clamp(calc(22px * var(--hd-scale)), 3.2cqw, calc(40px * var(--hd-scale)));
+}
+.hd-musicstart__favs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(10px * var(--hd-scale));
+  align-content: flex-start;
+  min-height: 0;
+  overflow: hidden;
+  /* Take the rest of the card, rather than one row of it.
+   *
+   * MEASURED on the kitchen wall: the card stood 928px tall and this shelf was
+   * 121px of it — a single row of shortcuts with roughly 700px of nothing
+   * underneath. Sampling the card found 92% of its area hit nothing
+   * interactive, and the user reported it as "I can't tap any of the media":
+   * the touch stack was perfect, there was simply nothing under the finger.
+   *
+   * `0 1 auto` is why. The shelf sized itself to its content and the card kept
+   * its grid height, so the difference became dead glass. Growing it is only
+   * half the fix — `fitFavourites` in music.js then draws as many whole rows of
+   * shortcuts as the measured box holds. */
+  flex: 1 1 auto;
+}
+.hd-musicstart__fav {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--hd-scale));
+  flex: 0 1 calc(96px * var(--hd-scale));
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The shortcuts before the library has answered.
+ *
+ * Same ink as the recipe placeholders on purpose — a panel should have one idea
+ * of "not yet", not one per page. Measured on the glass: the Media page used to
+ * arrive empty and fill 180ms later, which is three distinct pictures for a
+ * change that needs two.
+ *
+ * `pointer-events: none` because a placeholder that swallows the tap that lands
+ * on it while the real tile is arriving is worse than the wait. */
+.hd-musicstart__fav--waiting {
+  pointer-events: none;
+  cursor: default;
+}
+.hd-musicstart__fav--waiting .hd-musicstart__art {
+  background-color: color-mix(in srgb, var(--hd-text) 6%, transparent);
+}
+.hd-musicstart__fav--waiting .hd-musicstart__n {
+  /* A name-shaped bar rather than empty space, so the row keeps its height and
+     nothing below it moves when the real names arrive. */
+  height: 1em;
+  border-radius: calc(3px * var(--hd-scale));
+  background: color-mix(in srgb, var(--hd-text) 6%, transparent);
+}
+.hd-musicstart__fav:active { transform: scale(0.96); }
+.hd-musicstart__fav:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+/* The shortcut answers where it was pressed, the way a result row does.
+ *
+ * A tile that looked untouched after a tap invited the same tap again, and
+ * with no in-flight guard the second tap restarted the playlist. So the tile
+ * wears the round trip on its own artwork: Starting…, then Playing, or what
+ * went wrong — the same three tones the row's "Play" affordance uses
+ * (`.hd-result[data-state]`), on a wash so the words read on any cover. */
+.hd-musicstart__fav[data-state] .hd-musicstart__art::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 3px 0;
+  font-size: var(--hd-font-xs, 12px);
+  font-weight: 650;
+  text-align: center;
+  text-shadow: none;
+  background: color-mix(in srgb, var(--hd-surface) 85%, transparent);
+}
+.hd-musicstart__fav[data-state='busy'] .hd-musicstart__art::after {
+  content: 'Starting…';
+  color: var(--hd-text-dim);
+}
+.hd-musicstart__fav[data-state='ok'] .hd-musicstart__art::after {
+  content: 'Playing';
+  color: var(--hd-ok, var(--hd-accent));
+}
+.hd-musicstart__fav[data-state='error'] .hd-musicstart__art::after {
+  content: 'Could not play';
+  color: var(--hd-alert);
+}
+.hd-musicstart__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: var(--hd-radius-sm);
+  background-size: cover;
+  background-position: center;
+  color: var(--hd-win-fg);
+  /* The glyph has to read on whatever artwork lands behind it. */
+  text-shadow: 0 1px 4px rgb(0 0 0 / 60%);
+}
+/* The wash is a COLOUR, not an image, and that is the whole point.
+ *
+ * It used to be `background-image: linear-gradient(...)`, and the widget sets
+ * an inline `background-image: url(...)` when a playlist has artwork. Inline
+ * wins, so the gradient was not behind the picture — it was replaced by it. A
+ * cover that 404s then left nothing at all: on the tablet, "500 Random tracks"
+ * and "All favorited tracks" were a bare play triangle floating on the
+ * background, while the same two playlists on the shelf beside them showed
+ * their stand-in tiles correctly.
+ *
+ * `background-color` and `background-image` are different properties, so the
+ * picture now sits ON the wash instead of instead of it, and a picture that
+ * never arrives reveals what was always underneath. */
+.hd-musicstart__art[data-wash='0'] { background-color: var(--hd-win-app-amber); }
+.hd-musicstart__art[data-wash='1'] { background-color: var(--hd-win-app-blue); }
+.hd-musicstart__art[data-wash='2'] { background-color: var(--hd-win-app-green); }
+.hd-musicstart__art[data-wash='3'] { background-color: var(--hd-win-app-violet); }
+.hd-musicstart__art[data-wash='4'] { background-color: var(--hd-win-app-red); }
+/* The stand-in letter, behind the play glyph rather than beside it: the tile is
+   `place-items: center` so both land in the same cell, and the letter is the
+   backdrop the triangle sits on. Removed outright once a cover is proven to
+   load, so this is only ever what you see when there is no artwork. */
+.hd-musicstart__initial {
+  grid-area: 1 / 1;
+  font-size: calc(28px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  opacity: 0.55;
+}
+.hd-musicstart__art > svg { grid-area: 1 / 1; }
+.hd-musicstart__n {
+  /* The tile's width, not the name's: the tile aligns its children to the
+     start, so a long name was its own width and ran over the next tile's
+     ("500 Random tracks (from library)", a phone, 2026-11-27). */
+  align-self: stretch;
+  min-width: 0;
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+

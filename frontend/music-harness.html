@@ -1,0 +1,309 @@
+<!doctype html>
+<html data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="./runtime/runtime.css">
+<style>
+  body { background: var(--hd-bg, #0b0e13); color: var(--hd-text); margin: 0; padding: 20px; font-family: var(--hd-font-family); }
+  /* One page-sized cell, the way a Media tab hands the widget the whole board. */
+  #page { width: 1060px; height: 620px; display: grid; padding: 14px; box-sizing: border-box; }
+  #dockstage { width: 1060px; height: 120px; position: relative; margin-top: 24px; }
+  #dockstage .hd-dockwrap { position: absolute; }
+  /* Music mode pair: two "panels" side by side, one mock server between them. */
+  body.is-pair { padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: 100vh; }
+  body.is-pair iframe { width: 100%; height: 100%; border: 0; }
+  body.is-mm { padding: 0; }
+  #harness-toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5000;
+    padding: 10px 16px; border-radius: 999px; background: var(--hd-surface-2); color: var(--hd-text); }
+  #harness-toast:empty { display: none; }
+</style>
+</head>
+<body>
+<!--
+  The music face, the dock and music mode, with no backend.
+
+  music-harness.html                  the face and the dock (the original harness);
+                                      a session is running, so the dock carries
+                                      "Music mode · 2 rooms" and the face its button
+  ?mm=playing                         music mode, full screen, a session running
+  ?mm=paused | ?mm=lyrics | ?mm=start the same paused, with synced lyrics, or not started
+  &pane=search|playlists|rooms|lyrics the panel tab to open
+  &tier=high|standard|low             the performance tier (data-tier, core/tier.js)
+  &held=phone|tablet                  a held device (data-held, runtime/renderer.js)
+  &fail=1                             the first request fails (to see a rollback)
+  ?pair=1&mm=playing                  two screens on one mock server: a tap on one
+                                      shows on the other within a push
+  ?sheet=media                        the window board's speaker sheet (a "Kitchen
+                                      speaker" tile's), with Find music behind it and
+                                      the panel's own on-screen keyboard (&osk=0 to
+                                      leave it off); &session=1 with music mode on
+  ?w=1880&h=960                       the face's page at another size: this one is a
+                                      kitchen-class 1920x1080 panel's Media tab, with a
+                                      search showing every filter chip (the
+                                      2026-11-26 overlap, kept as a view)
+  Size the window to the surface: 1920x1080 / 1280x800 wall and tablet, 800x480
+  small panel, 390x844 phone. Covers go through /api/media/cover, which a
+  plain dev server does not have: route it in the browser driving the shots
+  (any image will do) or they show as the coloured stand-ins.
+-->
+<div id="harness-toast" role="status"></div>
+<script type="module">
+import { setMusicMode } from './src/core/music-mode.js';
+import { createMockMusicServer } from './src/pages/music-mode/mock.js';
+
+const params = new URLSearchParams(location.search);
+const toast = document.getElementById('harness-toast');
+const notify = (message) => {
+  toast.textContent = message;
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => { toast.textContent = ''; }, 3000);
+};
+
+const tier = params.get('tier');
+if (tier) document.documentElement.dataset.tier = tier;
+const held = params.get('held');
+if (held) {
+  const canvas = document.createElement('div');
+  canvas.className = 'hd-canvas';
+  canvas.dataset.held = held;
+  canvas.hidden = true;
+  document.body.append(canvas);
+}
+
+/* One server per harness. In a pair, the parent owns it and both frames
+ * talk to it, so they see the same pushes the way two panels would. */
+const mm = params.get('mm');
+let server = params.get('child') ? window.parent.__mmServer : null;
+if (!server) {
+  server = createMockMusicServer({ latency: 140 });
+  if (params.get('sheet')) {
+    if (params.get('session')) server.seed({ rooms: ['kitchen', 'living_room'] });
+  } else if (mm && mm !== 'start') server.seed({ paused: mm === 'paused', lyrics: true });
+  else if (!mm) server.seed({ rooms: ['kitchen', 'living_room'] });
+  window.__mmServer = server;
+}
+if (params.get('fail')) server.failNext();
+/* &prodlike=1: pushes as production sends them while music plays (mock.js
+ * `prodlike`), and on the speaker sheet Home Assistant's position re-reported
+ * the same way: what the progress-smoothness run (tools/uiqa) measures. */
+if (params.get('prodlike') && !params.get('child')) server.prodlike();
+
+if (params.get('pair')) {
+  document.body.classList.add('is-pair');
+  const child = new URLSearchParams(params);
+  child.delete('pair');
+  child.set('child', '1');
+  for (let i = 0; i < 2; i += 1) {
+    const frame = document.createElement('iframe');
+    frame.src = `./music-harness.html?${child}`;
+    frame.title = `Screen ${i + 1}`;
+    document.body.append(frame);
+  }
+  window.__ready = true;
+} else if (params.get('sheet')) {
+  /* The window board's sheets as the kitchen shows them: the speaker sheet,
+   * and Find music (the music face in the wide frame) behind its chip. */
+  document.body.classList.add('is-mm');
+  document.body.style.height = '100vh';
+  server.subscribe((state) => setMusicMode(state));
+  const { mediaSheet } = await import('./src/pages/window-media.js');
+  const { sheetFrame, section: partSection } = await import('./src/pages/window-parts.js');
+  const { attachAutoKeyboard } = await import('./src/core/keyboard.js');
+  const { default: musicWidget } = await import('./src/pages/music.js');
+  if (params.get('osk') !== '0') attachAutoKeyboard(document);
+  const K = 'media_player.kitchen';
+  const LR = 'media_player.living_room';
+  const SPEAKERS = [K, LR, 'media_player.office', 'media_player.bedroom'];
+  const now = new Date(Date.now() - 64_000).toISOString();
+  const states = {
+    [K]: { state: 'playing', attributes: { friendly_name: 'Kitchen speaker', volume_level: 0.32, media_title: 'Paper Planes at Dusk', media_artist: 'Juniper Avenue', media_album_name: 'Low Sun', media_duration: 186, media_position: 20, media_position_updated_at: now, group_members: [K, LR] } },
+    [LR]: { state: 'playing', attributes: { friendly_name: 'Living Room', volume_level: 0.3, media_title: 'Paper Planes at Dusk', group_members: [K, LR] } },
+    'media_player.office': { state: 'idle', attributes: { friendly_name: 'Office', volume_level: 0.28 } },
+    'media_player.bedroom': { state: 'idle', attributes: { friendly_name: 'Bedroom speaker', volume_level: 0.18 } },
+  };
+  const api = {
+    ...server.api,
+    musicStatus: async () => ({ available: true }),
+    musicPlayers: async () => ({ players: [
+      { id: 'ma-kitchen', name: 'Kitchen', available: true, playing: true },
+      { id: 'ma-living', name: 'Living Room', available: true, playing: true },
+      { id: 'ma-office', name: 'Office', available: true, playing: false },
+    ] }),
+    musicPlay: async () => ({ ok: true }),
+  };
+  const win = document.createElement('div');
+  win.className = 'hd-win';
+  win.style.height = '100vh';
+  win.style.boxSizing = 'border-box';
+  document.body.append(win);
+  const calls = [];
+  window.__calls = calls;
+  const live = { states, api, notify, callService: async (d, s, o) => { calls.push([d, s, o]); return {}; } };
+  let current = null;
+  const close = () => { current?.remove(); current = null; window.__sheet = null; };
+  const openMedia = () => {
+    close();
+    const music = mediaSheet(live, K, SPEAKERS, { onFind: () => openFind() });
+    const { overlay } = sheetFrame({ children: [music.root], onClose: close, extraClass: 'is-media' });
+    win.append(overlay);
+    music.paint(states);
+    overlay.__paint = (next) => music.paint(next);
+    current = overlay;
+    window.__sheet = 'media';
+  };
+  const openFind = () => {
+    close();
+    const ctx = { ...live, config: {}, actions: {}, mode: 'runtime', dashboard: { media_players: [K, LR] }, pageId: null, widgetId: null };
+    const node = musicWidget.render(ctx);
+    node.classList.add('hd-win__findmusic');
+    const { overlay } = sheetFrame({
+      children: [partSection({ title: 'Find music', icon: 'search', children: [node] })],
+      onClose: close, onBack: openMedia, extraClass: 'is-wide',
+    });
+    win.append(overlay);
+    current = overlay;
+    window.__sheet = 'find';
+  };
+  window.__openFind = openFind;
+  window.__openMedia = openMedia;
+  if (params.get('find')) openFind(); else openMedia();
+  if (params.get('prodlike')) {
+    // Home Assistant batches: the speaker re-reports where it is (whole seconds).
+    const t0 = Date.now() - 64_000 + 20_000;
+    const batch = () => {
+      const truth = (Date.now() - t0) / 1000;
+      const a = states[K].attributes;
+      states[K] = { ...states[K], attributes: { ...a, media_position: Math.floor(truth),
+        media_position_updated_at: new Date().toISOString(), volume_level: Math.round(20 + Math.random() * 20) / 100 } };
+      if (window.__sheet === 'media') current?.__paint?.(states);
+      setTimeout(batch, 400 + Math.random() * 2600);
+    };
+    setTimeout(batch, 400);
+  }
+  setTimeout(() => { window.__ready = true; }, 900);
+} else if (mm) {
+  document.body.classList.add('is-mm');
+  server.subscribe((state) => setMusicMode(state));
+  const { openMusicMode } = await import('./src/pages/music-mode/index.js');
+  const screen = openMusicMode({ api: server.api, notify }, { preferRooms: ['Kitchen'] });
+  window.__screen = screen;
+  const pane = params.get('pane');
+  if (pane) {
+    await new Promise((r) => setTimeout(r, 400));
+    const tab = [...document.querySelectorAll('.hd-mm__tab')].find((t) => t.getAttribute('aria-controls') === `hd-mm-pane-${pane === 'queue' ? 'queue' : pane}`);
+    tab?.click();
+    if (pane === 'search') {
+      const field = document.querySelector('.hd-mm__search .hd-search__field');
+      field.value = 'harbour';
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+  }
+  setTimeout(() => { window.__ready = true; }, 900);
+} else {
+  // The original harness: the face and the dock — with a session running.
+  server.subscribe((state) => setMusicMode(state));
+  const page = document.createElement('div');
+  page.id = 'page';
+  if (params.get('w')) page.style.width = `${Number(params.get('w'))}px`;
+  if (params.get('h')) page.style.height = `${Number(params.get('h'))}px`;
+  const stage = document.createElement('div');
+  stage.id = 'dockstage';
+  stage.className = 'hd-root';
+  document.body.append(page, stage);
+
+  const { default: musicWidget } = await import('./src/pages/music.js');
+  const { createNowPlaying } = await import('./src/runtime/nowplaying.js');
+  const { openMusicMode } = await import('./src/pages/music-mode/index.js');
+
+  const PLAYERS = [
+    { id: 'ma-kitchen', name: 'Kitchen', available: true, playing: false },
+    { id: 'ma-living', name: 'Living Room', available: true, playing: true },
+    { id: 'ma-office', name: 'Office', available: true, playing: false },
+    { id: 'ma-bedroom', name: 'Bedroom', available: true, playing: false },
+  ];
+  const RESULTS = {
+    results: {
+      albums: [
+        { uri: 'sp://a/1', name: 'Heavy Weather', kind: 'album', artist: 'Weather Report', image: null },
+        { uri: 'sp://a/2', name: 'Mysterious Traveller', kind: 'album', artist: 'Weather Report', image: null },
+      ],
+      tracks: [
+        { uri: 'sp://t/1', name: 'Birdland', kind: 'track', artist: 'Weather Report', album: 'Heavy Weather', image: null },
+        { uri: 'sp://t/2', name: 'A Remark You Made', kind: 'track', artist: 'Weather Report', album: 'Heavy Weather', image: null },
+        { uri: 'sp://t/3', name: 'Teen Town', kind: 'track', artist: 'Weather Report', album: 'Heavy Weather', image: null },
+      ],
+      artists: [{ uri: 'sp://r/1', name: 'Weather Report', kind: 'artist', image: null }],
+      playlists: [
+        { uri: 'sp://p/1', name: 'Fusion Essentials', kind: 'playlist', image: null },
+        { uri: 'sp://p/2', name: 'Jazz Rock Classics', kind: 'playlist', image: null },
+      ],
+      radio: [{ uri: 'sp://x/1', name: 'Fusion Radio', kind: 'radio', image: null }],
+      podcasts: [{ uri: 'sp://c/1', name: 'Jazz Talk', kind: 'podcast', image: null }],
+      audiobooks: [{ uri: 'sp://b/1', name: 'A Jazz Story', kind: 'audiobook', image: null }],
+    },
+  };
+  const dashboard = {
+    media_players: ['media_player.kitchen', 'media_player.living_room'],
+    pages: [{ id: 'media', widgets: [{ id: 'w1', type: 'music' }] }],
+  };
+  const states = {
+    'media_player.kitchen': { state: 'idle', attributes: { friendly_name: 'Kitchen speaker' } },
+    'media_player.living_room': { state: 'playing', attributes: { friendly_name: 'Living Room' } },
+    'media_player.office_sonos': { state: 'idle', attributes: { friendly_name: 'Office Sonos' } },
+    'media_player.bedroom': { state: 'idle', attributes: { friendly_name: 'Bedroom speaker' } },
+  };
+  const api = {
+    ...server.api,
+    musicStatus: async () => ({ available: true }),
+    musicPlayers: async () => ({ players: PLAYERS }),
+    musicSearch: async () => RESULTS,
+    musicPlay: async () => ({ ok: true }),
+  };
+  const ctx = {
+    config: {}, actions: {}, mode: 'runtime',
+    dashboard, states, pageId: 'media', widgetId: 'w1',
+    callService: async () => ({}),
+    notify,
+    api,
+  };
+
+  const card = musicWidget.render(ctx);
+  page.append(card);
+
+  // A typed query with results on screen, which is the artifact's §01 state.
+  await new Promise((r) => setTimeout(r, 30));
+  const field = card.querySelector('.hd-search__field');
+  field.value = 'weather report';
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+
+  // The dock, playing and grouped — and in music mode, so it offers the way in.
+  const dock = createNowPlaying({
+    root: stage,
+    callService: async () => ({}),
+    onOpen: () => {},
+    onOpenMusicMode: () => openMusicMode({ api, notify }),
+    notify: () => {},
+    preferredPlayers: () => ['media_player.kitchen'],
+    storage: null,
+  });
+  stage.append(dock.root);
+  dock.update({
+    'media_player.kitchen': {
+      state: 'playing',
+      attributes: {
+        friendly_name: 'Kitchen speaker',
+        media_title: 'Birdland',
+        media_artist: 'Weather Report',
+        media_duration: 340,
+        media_position: 96,
+        group_members: ['media_player.kitchen', 'media_player.living_room'],
+      },
+    },
+    'media_player.living_room': { state: 'playing', attributes: { friendly_name: 'Living Room' } },
+  });
+  window.__ready = true;
+}
+</script>
+</body>
+</html>

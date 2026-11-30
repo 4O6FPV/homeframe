@@ -1,0 +1,160 @@
+/* Hallmark · genre: modern-minimal · macrostructure: Workbench / Long Document · theme: House (custom, studied from the approved artifact) · nav: N13 inline ⌘K pill over section tabs · footer: Ft2 inline single line · design-system: design.md · designed-as-app */
+
+/*
+ * The admin's token layer — one identity, two densities.
+ *
+ * Everything the admin paints with is declared here, and almost all of it is
+ * an alias of the runtime's own `--hd-*` token (runtime.css is imported by
+ * styles.css, so those are live on the same document). Aliasing rather than
+ * copying is the point: when the house palette moves, the admin moves with
+ * it, and the "blue admin beside an amber panel" drift cannot come back one
+ * layer up. Where a value is the admin's own (type scale, spacing scale,
+ * z-index ladder, accent-as-text on light) it is declared once, here, and
+ * nowhere else. `design.md` is the prose version of this file.
+ *
+ * Naming follows Hallmark's token vocabulary (`--color-*`, `--font-*`,
+ * `--text-*`, `--space-*`, `--dur-*`, `--ease-*`, `--radius-*`, `--z-*`) so the
+ * system is portable. The older `--ui-*` names survive at the bottom as
+ * aliases for rules that have not been migrated; new rules use the
+ * Hallmark names.
+ */
+
+:root {
+  /* --- colour · aliases of the panel's palette ---------------------------- */
+  --color-paper: var(--hd-bg);
+  --color-paper-2: var(--hd-surface);
+  --color-paper-3: var(--hd-surface-2);
+  --color-paper-raised: var(--hd-surface-raised);
+  --color-ink: var(--hd-text);
+  --color-ink-2: var(--hd-text-dim);
+  --color-rule: var(--hd-border);
+  --color-accent: var(--hd-accent);
+  --color-accent-ink: var(--hd-accent-ink);
+  --color-accent-soft: var(--hd-accent-soft);
+  --color-ok: var(--hd-ok);
+  --color-alert: var(--hd-alert);
+  --color-alert-ink: var(--hd-alert-ink);
+  --color-scrim: var(--hd-scrim);
+  --color-focus: var(--hd-accent);
+  /* Accent as 14–16px *text*. On light paper the raw accent is 3.26:1 on the
+     card and fails AA; this is the deepened step (6.4:1). On dark the accent
+     itself reads at 8.4:1, so the dark block below points it back at the
+     accent. A rule that says `color: var(--color-accent-text)` keeps working
+     when the theme flips. */
+  --color-accent-text: #8a5209;
+  /* Warning is a step short of alert and it cannot be amber — amber is the
+     accent, which means "you can act on this", not "this is the state of the
+     world". Chosen against the 14% wash of itself a chip fills with. */
+  --color-warn: #8c4a1f;
+  --color-warn-wash: color-mix(in srgb, var(--color-warn) 14%, transparent);
+  --color-ok-wash: color-mix(in srgb, var(--color-ok) 14%, transparent);
+  --color-alert-wash: color-mix(in srgb, var(--color-alert) 14%, transparent);
+  /* The rail's ground: a slightly warmer second neutral than the page (§10.3). */
+  --color-rail: oklch(93.6% 0.009 78);
+  --color-rail-hover: oklch(90.5% 0.011 78);
+  /* The device frame's bezel (components/ui/DevicePreview.tsx). */
+  --color-bezel: #121418;
+  --color-bezel-edge: rgba(255, 255, 255, 0.06);
+
+  /* --- type ----------------------------------------------------------------- */
+  --font-display: var(--hd-font-family);
+  --font-body: var(--hd-font-family);
+  --font-mono: var(--hd-mono);
+  /* 1.25 on a 16px body. `--text-sm` sits off the ratio for table meta;
+     `--text-cap` is the panel's cap label and the only thing under 14px. */
+  --text-cap: 0.75rem;
+  --text-xs: 0.8rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-md: 1.25rem;
+  --text-lg: 1.5625rem;
+  --text-xl: 1.9531rem;
+  --text-2xl: 2.4414rem;
+  --text-display: clamp(1.75rem, 1.2rem + 1.6vw, 2.4rem);
+  --leading-body: 1.55;
+  --leading-tight: 1.15;
+  --tracking-display: -0.02em;
+  --tracking-cap: 0.08em;
+  --tracking-cap-wide: 0.14em;
+
+  /* --- space · 4pt ----------------------------------------------------------- */
+  --space-3xs: 0.125rem;
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.5rem;
+  --space-2xl: 4rem;
+  --space-3xl: 6rem;
+  --measure: 65ch;
+  --content-max: 76rem;
+
+  /* --- radii · the panel's tiers, unscaled for the bench --------------------- */
+  --radius-lg: 18px;
+  --radius: 16px;
+  --radius-sm: 14px;
+  --radius-row: 12px;
+  --radius-chip: 10px;
+  --radius-pill: 999px;
+
+  /* --- motion ----------------------------------------------------------------- */
+  --ease-out: var(--hd-ease);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* --- control metrics ---------------------------------------------------------- */
+  --control-h: 40px;
+  --control-h-sm: 30px;
+  --control-pad-x: 14px;
+  --ring: 0 0 0 2px var(--color-focus);
+  --ring-offset: 0 0 0 2px var(--color-paper), 0 0 0 4px var(--color-focus);
+
+  /* --- z ladder · six levels, named ------------------------------------------ */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
+
+/* Dark: the accent reads as text on its own. Everything else already followed
+   the runtime's dark block through the aliases above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-accent-text: var(--hd-accent);
+    --color-warn: #e7a35f;
+    --color-rail: oklch(17.2% 0.008 70);
+    --color-rail-hover: oklch(21.5% 0.01 70);
+  }
+}
+:root[data-theme='dark'] {
+  --color-accent-text: var(--hd-accent);
+  --color-warn: #e7a35f;
+  --color-rail: oklch(17.2% 0.008 70);
+  --color-rail-hover: oklch(21.5% 0.01 70);
+}
+
+/* --- legacy aliases · `--ui-*` → the Hallmark layer -------------------------
+ * Rules not yet migrated to `ad-*` keep resolving. New rules do not use these. */
+:root {
+  --ui-bg: var(--color-paper);
+  --ui-panel: var(--color-paper-2);
+  --ui-panel-2: var(--color-paper-3);
+  --ui-line: var(--color-rule);
+  --ui-text: var(--color-ink);
+  --ui-dim: var(--color-ink-2);
+  --ui-accent: var(--color-accent);
+  --ui-accent-solid: var(--color-accent);
+  --ui-accent-ink: var(--color-accent-ink);
+  --ui-accent-text: var(--color-accent-text);
+  --ui-danger: var(--color-alert);
+  --ui-ok: var(--color-ok);
+  --ui-warn: var(--color-warn);
+  --ui-mono: var(--font-mono);
+}

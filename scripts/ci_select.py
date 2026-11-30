@@ -1,0 +1,650 @@
+#!/usr/bin/env python3
+"""Map a list of changed files to the test sets `scripts/ci.sh` runs.
+
+    git diff --name-only BASE HEAD | scripts/ci_select.py [--full] [--format sh|json]
+
+Reads changed paths (repo-relative, one per line) on stdin and prints a plan:
+what runs and why each file chose it. `--format sh` prints shell assignments
+(arrays quoted with shlex) for ci.sh to `eval`; `--format json` the same as
+JSON; both also print the human-readable reasons, as `CI_WHY` lines in sh form.
+
+The rules, by area. When in doubt it escalates to the area's full suite: a
+test not running is worse than one running for nothing.
+
+backend (python, package `homeframe`, tests in backend/tests) and
+agent (package `hadash_agent`, tests in agent/tests):
+  * a changed module M: every test file of either area that imports M or names
+    it in a string (`monkeypatch.setattr("homeframe.x.y.z", ...)`). A package's
+    `__init__.py` counts as the package, so tests of anything under it run.
+  * if nothing references M directly, the tests of the modules that import M,
+    one and then two levels up the import graph.
+  * a changed test file: that file. Another file under tests/ (conftest,
+    doubles, helpers): the full suite of that area.
+  * a non-Python file inside the package (pages/*, fonts): tests referencing
+    the package directory it sits in.
+  * ruff over every changed .py file that still exists.
+frontend:
+  * the full vitest suite when any source file changed (the invariant tests
+    read the tree off disk, which `vitest related` cannot see), `tsc --noEmit`
+    only when a .ts/.tsx file changed, and eslint over changed files that
+    `npm run lint` covers (src/, runtime/, e2e/; the admin is tsc's job).
+uiqa crawl (tools/uiqa/crawl, scripts/uiqa-crawl.sh): the UI regression gate,
+  its fast set (two boards, two levels deep), when what a board draws or does may
+  have changed: frontend source or CSS other than tests, the crawl page, the gate
+  itself. `--full` (on demand, before a release or after a big UI change) runs
+  its full set (every board and tier, frames judged).
+tv-app/app, tv-app/tablet: that Gradle module's debug unit tests and lint.
+custom_components/, ha_tests/: the HA integration suite (it is small).
+docs site (mkdocs.yml, docs/, tools/mkdocs/, the root CONTRIBUTING, SECURITY and
+  CODE_OF_CONDUCT it includes): `mkdocs build --strict`, so a broken link is red.
+tools/<suite>/ (tvcrawl, uiqa: the device test kits): that kit's unit tests
+  (stdlib unittest, on the host, seconds). Their README.md files are docs.
+image/ (the Pi image and the mini-PC installer) and .github/workflows/ (the
+  image build workflow they check): `pytest image/tests` (no build, seconds).
+check-private: always.
+
+ESCALATE (below) lists the shared files that send an area to its full suite.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import ast
+import fnmatch
+import json
+import re
+import shlex
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Shared files: a change sends the named areas to their full suites.
+# Patterns are fnmatch globs over repo-relative paths (`*` crosses `/`).
+ESCALATE: list[tuple[str, tuple[str, ...], str]] = [
+    # backend: shared wiring, configuration, schemas, test scaffolding, deps
+    ("backend/pyproject.toml", ("backend", "agent"), "python project/pytest/ruff config"),
+    ("backend/requirements.lock", ("backend",), "backend lockfile"),
+    ("backend/homeframe/__init__.py", ("backend",), "the package root"),
+    ("backend/homeframe/core/settings.py", ("backend",), "settings.py"),
+    ("backend/homeframe/core/context.py", ("backend",), "the app context every route shares"),
+    ("backend/homeframe/app.py", ("backend",), "the app factory every integration test builds"),
+    ("backend/homeframe/models/*", ("backend",), "shared schema (pydantic models)"),
+    ("backend/tests/conftest.py", ("backend",), "conftest"),
+    ("backend/tests/doubles/*", ("backend",), "shared test doubles"),
+    # agent
+    ("agent/pyproject.toml", ("agent",), "agent project/pytest config"),
+    ("agent/tests/conftest.py", ("agent",), "conftest"),
+    # frontend: deps, build/test/lint/type config, the widget contract
+    ("frontend/package.json", ("frontend",), "package.json"),
+    ("frontend/package-lock.json", ("frontend",), "lockfile"),
+    ("frontend/vitest.config.js", ("frontend",), "vitest config"),
+    ("frontend/vite.config.js", ("frontend",), "vite build config"),
+    ("frontend/vite.admin.config.js", ("frontend",), "vite admin build config"),
+    ("frontend/tsconfig.json", ("frontend",), "tsconfig"),
+    ("frontend/eslint.config.js", ("frontend",), "eslint config"),
+    ("frontend/test-setup.js", ("frontend",), "vitest setup file"),
+    ("frontend/test-clock.js", ("frontend",), "the suite's test clock"),
+    ("frontend/src/widgets/contract.js", ("frontend",), "the shared widget contract"),
+    # Android: the Gradle build shared by both modules
+    ("tv-app/build.gradle.kts", ("tv", "tablet"), "Gradle build config"),
+    ("tv-app/settings.gradle.kts", ("tv", "tablet"), "Gradle settings"),
+    ("tv-app/gradle.properties", ("tv", "tablet"), "Gradle properties"),
+    ("tv-app/gradle/*", ("tv", "tablet"), "Gradle wrapper/catalog"),
+    ("tv-app/build-env/*", ("tv", "tablet"), "Android toolchain image"),
+]
+
+PY_AREAS = {
+    "backend": {"src": "backend", "pkg": "homeframe", "tests": "backend/tests"},
+    "agent": {"src": "agent", "pkg": "hadash_agent", "tests": "agent/tests"},
+}
+PKG_AREA = {cfg["pkg"]: area for area, cfg in PY_AREAS.items()}
+REF_RE = re.compile(r"\b(?:" + "|".join(PKG_AREA) + r")(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
+
+FE_SRC_DIRS = ("frontend/src/", "frontend/admin/", "frontend/runtime/", "frontend/tools/")
+FE_LINT_DIRS = ("frontend/src/", "frontend/runtime/", "frontend/e2e/")
+FE_CODE_EXT = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
+GENERIC_STEMS = {"index", "__init__", "main", "utils", "types", "config", "readme", "app",
+                 "style", "styles", "test", "conftest", "setup", "constants"}
+
+# Changed paths that no suite covers, said once so nobody assumes otherwise.
+# Repo tools with their own stdlib unit tests (tools/<name>/tests), run on the host.
+TOOL_SUITES = ("tvcrawl", "uiqa", "licences")
+
+# What the docs site is built from (mkdocs.yml): a change rebuilds it, strict.
+DOCS_SITE = ("mkdocs.yml", "docs/*", "tools/mkdocs/*", "CONTRIBUTING.md", "SECURITY.md",
+             "CODE_OF_CONDUCT.md")
+
+# The device images' build files, and the workflows that build them (image/tests
+# reads .github/workflows): a change runs `pytest image/tests`.
+IMAGE_FILES = ("image/*", ".github/workflows/*")
+
+
+def is_image_trigger(path: str) -> bool:
+    return any(match(path, p) for p in IMAGE_FILES) and not path.endswith(".md")
+
+
+UNTESTED = [
+    ("*.md", "documentation"),
+    ("docs/*", "documentation: only the docs site build reads it"),
+    ("mkdocs.yml", "docs site config: the docs-site step builds it"),
+    ("tools/mkdocs/*", "docs site hooks: the docs-site step builds with them"),
+    ("deploy/*", "image/deploy config: exercised by the build, not by ci.sh"),
+    ("docker-compose.yml", "compose file"),
+    ("addon/*", "HA add-on packaging"),
+    ("examples/*", "examples"),
+    ("scripts/*", "repo scripts"),
+    ("tv-app/scripts/*", "build scripts"),
+    ("frontend/e2e/*", "Playwright specs (not run by ci.sh; lint only)"),
+    ("tv-apk/*", "build output"),
+    ("tablet-apk/*", "build output"),
+    (".github/*", "hosted CI config"),
+]
+
+
+def match(path: str, pattern: str) -> bool:
+    return fnmatch.fnmatchcase(path, pattern)
+
+
+# --- the python import index -------------------------------------------------
+
+
+def module_of(path: str) -> tuple[str, str] | None:
+    """`backend/homeframe/tv/store.py` -> ("backend", "homeframe.tv.store")."""
+    for area, cfg in PY_AREAS.items():
+        prefix = f"{cfg['src']}/{cfg['pkg']}/"
+        if path.startswith(prefix):
+            rel = path[len(cfg["src"]) + 1:]
+            if rel.endswith(".py"):
+                parts = rel[:-3].split("/")
+                if parts[-1] == "__init__":
+                    parts = parts[:-1]
+            else:  # a data file: the package directory it sits in
+                parts = rel.split("/")[:-1]
+            return area, ".".join(parts)
+    return None
+
+
+def _parse(path: Path) -> tuple[ast.AST | None, str]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None, ""
+    try:
+        return ast.parse(text), text
+    except SyntaxError:
+        return None, text
+
+
+def imports_of(tree: ast.AST | None, this_module: str = "", is_pkg: bool = False) -> set[str]:
+    """Dotted names a file imports, `from a import b` giving both a and a.b."""
+    out: set[str] = set()
+    if tree is None:
+        return out
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                pkg = this_module.split(".") if is_pkg else this_module.split(".")[:-1]
+                pkg = pkg[: len(pkg) - (node.level - 1)] if node.level > 1 else pkg
+                base = ".".join([*pkg, base] if base else pkg)
+            if base:
+                out.add(base)
+                out.update(f"{base}.{a.name}" for a in node.names if a.name != "*")
+    return out
+
+
+class Index:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.test_refs: dict[str, set[str]] = {}  # test file -> referenced dotted names
+        self.test_text: dict[str, str] = {}
+        self.test_area: dict[str, str] = {}
+        self.importers: dict[str, set[str]] = defaultdict(set)  # module -> modules importing it
+        self.mod_text: dict[str, str] = {}
+        for area, cfg in PY_AREAS.items():
+            tdir = root / cfg["tests"]
+            for f in sorted(tdir.rglob("test_*.py")) if tdir.is_dir() else []:
+                rel = f.relative_to(root).as_posix()
+                tree, text = _parse(f)
+                refs = {r for r in imports_of(tree) if r.split(".")[0] in PKG_AREA}
+                refs.update(REF_RE.findall(text))
+                self.test_refs[rel] = refs
+                self.test_text[rel] = text
+                self.test_area[rel] = area
+            pdir = root / cfg["src"] / cfg["pkg"]
+            for f in sorted(pdir.rglob("*.py")) if pdir.is_dir() else []:
+                rel = f.relative_to(root).as_posix()
+                found = module_of(rel)
+                if not found:
+                    continue
+                mod = found[1]
+                tree, text = _parse(f)
+                self.mod_text[mod] = text
+                for imp in imports_of(tree, mod, f.name == "__init__.py"):
+                    if imp.split(".")[0] in PKG_AREA and imp != mod:
+                        self.importers[imp].add(mod)
+
+    def tests_referencing(self, mod: str) -> list[str]:
+        dotted = mod + "."
+        return sorted(t for t, refs in self.test_refs.items()
+                      if any(r == mod or r.startswith(dotted) for r in refs))
+
+    def tests_mentioning(self, needle: str) -> list[str]:
+        return sorted(t for t, text in self.test_text.items() if needle in text)
+
+    def modules_mentioning(self, needle: str) -> list[str]:
+        return sorted(m for m, text in self.mod_text.items() if needle in text)
+
+    def importers_of(self, mod: str) -> set[str]:
+        out: set[str] = set()
+        for imp, users in self.importers.items():
+            if imp == mod or imp.startswith(mod + "."):
+                out |= users
+        return out - {mod}
+
+
+# --- the plan -----------------------------------------------------------------
+
+
+class Plan:
+    def __init__(self) -> None:
+        self.full: dict[str, list[str]] = defaultdict(list)  # area -> reasons
+        self.py_tests: dict[str, dict[str, list[str]]] = {a: {} for a in PY_AREAS}
+        self.ruff: list[str] = []
+        self.fe_related: list[str] = []
+        self.fe_lint: list[str] = []
+        self.fe_tsc: list[str] = []
+        self.fe_why: list[str] = []
+        self.android: dict[str, list[str]] = {"tv": [], "tablet": []}
+        self.ha: list[str] = []
+        self.docs: list[str] = []
+        self.image: list[str] = []
+        self.tools: set[str] = set()
+        self.uiqa: list[str] = []
+        self.untested: list[str] = []
+        self.notes: list[str] = []
+
+    def add_test(self, test: str, area: str, why: str) -> None:
+        self.py_tests[area].setdefault(test, []).append(why)
+
+
+# The UI crawl gate's own files, and what a board draws or does.
+UIQA_FILES = ("frontend/vite.crawl.config.mjs", "scripts/uiqa-crawl.sh")
+
+
+def is_uiqa_trigger(path: str) -> bool:
+    if path.startswith(("tools/uiqa/crawl/", "frontend/crawl/")) or path in UIQA_FILES:
+        return True
+    if not path.startswith(("frontend/src/", "frontend/runtime/")) or path.endswith(".md"):
+        return False
+    if path.endswith((".test.js", ".test.mjs")) or "/__snapshots__/" in path:
+        return False
+    return path.endswith((".js", ".mjs", ".css", ".html"))
+
+
+CSS_READERS = re.compile(r"readRuntimeCss|readFileSync\([^)]*\.css|\.css['\"`]\s*\)")
+
+
+@functools.lru_cache(maxsize=4)
+def css_reading_tests(root: Path) -> tuple[str, ...]:
+    """Frontend test files that read a stylesheet from disk (not by import)."""
+    out = []
+    for base in ("frontend/src", "frontend/runtime", "frontend/tools"):
+        for f in sorted((root / base).rglob("*.test.*js")):
+            if "node_modules" in f.parts:
+                continue
+            try:
+                if CSS_READERS.search(f.read_text(encoding="utf-8", errors="ignore")):
+                    out.append(str(f.relative_to(root)))
+            except OSError:
+                continue
+    return tuple(out)
+
+
+# What can change the third-party licences: the notices tooling, the dependency
+# lockfiles and Gradle builds, and any font, sound, image or model file.
+LICENCE_FILES = ("scripts/third-party-notices.py", "frontend/package-lock.json",
+                 "backend/requirements.lock", "LICENSE",
+                 # the apps' own notices (third-party-notices.py apps)
+                 "tv-app/app/src/main/assets/licences.json", "tv-app/tablet/src/main/assets/licences.json")
+LICENCE_ASSETS = (".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".flac", ".mp3",
+                  ".tflite", ".onnx", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico")
+
+
+def is_licence_trigger(path: str) -> bool:
+    return (path in LICENCE_FILES or path.startswith("licensing/")
+            or path.endswith(".gradle.kts") or path.lower().endswith(LICENCE_ASSETS))
+
+
+def build(changed: list[str], root: Path, full: bool) -> Plan:
+    plan = Plan()
+    if full:
+        for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image"):
+            plan.full[area].append("--full")
+        plan.tools = set(TOOL_SUITES)
+        plan.ruff = []  # full ruff runs over the whole python tree (see ci.sh)
+        return plan
+
+    index: Index | None = None
+
+    def idx() -> Index:
+        nonlocal index
+        if index is None:
+            index = Index(root)
+        return index
+
+    for path in changed:
+        exists = (root / path).exists()
+        if any(match(path, p) for p in DOCS_SITE):
+            plan.docs.append(path)
+        if is_licence_trigger(path):
+            plan.tools.add("licences")   # third-party licences: inventory and policy (docs/LICENSING.md)
+        if is_uiqa_trigger(path):
+            plan.uiqa.append(path)
+        if is_image_trigger(path):
+            plan.image.append(path)
+            # Backend tests that read the file by name too (test_ha_addon.py: release.yml).
+            _mention(plan, idx, path)
+            continue
+        if path.startswith(("tools/uiqa/crawl/", "frontend/crawl/")) or path in UIQA_FILES:
+            if path.startswith("tools/uiqa/crawl/"):
+                plan.tools.add("uiqa")      # the kit's own unit tests (tests/test_crawl_gate.py) too
+            continue
+        escalated = False
+        for pattern, areas, why in ESCALATE:
+            if match(path, pattern):
+                for area in areas:
+                    plan.full[area].append(f"{path} ({why})")
+                escalated = True
+        if escalated:
+            if path.endswith(".py") and exists:
+                plan.ruff.append(path)
+            continue
+
+        # ---- python: backend + agent
+        py_area = next((a for a, c in PY_AREAS.items() if path.startswith(c["src"] + "/")), None)
+        if py_area:
+            cfg = PY_AREAS[py_area]
+            if path.endswith(".py") and exists:
+                plan.ruff.append(path)
+            if path.startswith(cfg["tests"] + "/"):
+                name = path.rsplit("/", 1)[-1]
+                if name.startswith("test_") and name.endswith(".py"):
+                    if exists:
+                        plan.add_test(path, py_area, "changed test file")
+                    else:
+                        plan.notes.append(f"{path}: deleted test file")
+                elif path.endswith(".py"):
+                    plan.full[py_area].append(f"{path} (shared test helper)")
+                else:  # data under tests/ (golden images, fixtures)
+                    sub = path[len(cfg["tests"]) + 1:].split("/")[0]
+                    hits = idx().tests_mentioning(sub) or idx().tests_mentioning(Path(path).name)
+                    if hits:
+                        for t in hits:
+                            plan.add_test(t, idx().test_area[t], f"mentions {sub}")
+                    else:
+                        plan.full[py_area].append(f"{path} (test data nobody names)")
+                continue
+            found = module_of(path)
+            if found and not path.endswith(".py"):
+                # A file the package ships (pages/*, fonts): the modules that
+                # open it by name, then their tests; else the package's tests.
+                name = Path(path).name
+                folder = Path(path).parent.name
+                users = (idx().modules_mentioning(name)
+                         or idx().modules_mentioning(f'"{folder}"')
+                         or idx().modules_mentioning(f"'{folder}'") or [found[1]])
+                hits = {t: m for m in users for t in idx().tests_referencing(m)}
+                for t, m in sorted(hits.items()):
+                    plan.add_test(t, idx().test_area[t], f"imports {m}, which reads {name}")
+                before = sum(len(v) for v in plan.py_tests.values())
+                _mention(plan, idx, path)
+                if not hits and sum(len(v) for v in plan.py_tests.values()) == before:
+                    plan.full[py_area].append(f"{path} (package data no test or module names)")
+                continue
+            if found:
+                _, mod = found
+                direct = idx().tests_referencing(mod)
+                for t in direct:
+                    plan.add_test(t, idx().test_area[t], f"imports {mod}")
+                if not direct:
+                    frontier, seen, level = {mod}, {mod}, 0
+                    while frontier and level < 2:
+                        level += 1
+                        nxt: set[str] = set()
+                        for m in frontier:
+                            nxt |= idx().importers_of(m)
+                        nxt -= seen
+                        seen |= nxt
+                        hits = {t: m for m in sorted(nxt) for t in idx().tests_referencing(m)}
+                        if hits:
+                            for t, m in sorted(hits.items()):
+                                plan.add_test(t, idx().test_area[t],
+                                              f"imports {m}, which imports {mod}"
+                                              + (" (2 levels)" if level == 2 else ""))
+                            break
+                        frontier = nxt
+                    else:
+                        plan.notes.append(f"{path}: no test imports {mod} or its importers")
+                continue
+            if path.startswith(cfg["src"] + "/") and not path.endswith(".md"):
+                # agent/install.sh, agent/systemd/*, agent/kiosk/*: tests that name it
+                hits = idx().tests_mentioning(Path(path).name)
+                for t in hits:
+                    plan.add_test(t, idx().test_area[t], f"mentions {Path(path).name}")
+                if not hits:
+                    plan.untested.append(f"{path} (no test names it)")
+                continue
+
+        # ---- frontend
+        if path.startswith("frontend/"):
+            if path.startswith(FE_SRC_DIRS) and not path.endswith(".md"):
+                if exists:
+                    plan.fe_related.append(path)
+                else:
+                    plan.fe_why.append(f"{path} deleted: running the full vitest suite")
+                    plan.full["frontend"].append(f"{path} (deleted source: importers unknown)")
+                # A stylesheet is read by its tests through the file system
+                # (tools/runtime-css.mjs, readFileSync), which `vitest related`
+                # cannot see from an import graph: name them. A cq font-size the
+                # design-rules ledger did not know shipped to production
+                # (2026-11-28) because nothing ran the test that reads it.
+                if path.endswith(".css"):
+                    for test in css_reading_tests(root):
+                        plan.fe_related.append(test)
+                    plan.fe_why.append(f"{path}: the tests that read the stylesheets from disk too")
+            if path.endswith((".ts", ".tsx")):
+                plan.fe_tsc.append(path)
+            if path.startswith(FE_LINT_DIRS) and path.endswith((".js", ".jsx", ".mjs", ".cjs")) and exists:
+                plan.fe_lint.append(path)
+            if not path.startswith(FE_SRC_DIRS) and not path.startswith(FE_LINT_DIRS):
+                if path.startswith("frontend/scripts/"):
+                    plan.untested.append(f"{path} (build script)")
+                elif not path.endswith(".md"):
+                    plan.untested.append(f"{path} (not under a tested frontend dir)")
+                else:
+                    plan.untested.append(f"{path} (documentation)")
+            elif path.startswith("frontend/e2e/"):
+                plan.untested.append(f"{path} (Playwright spec: lint only)")
+            # backend tests that read a built/served frontend file by name
+            _mention(plan, idx, path)
+            continue
+
+        # ---- android
+        if path.startswith("tv-app/app/"):
+            plan.android["tv"].append(path)
+            continue
+        if path.startswith("tv-app/tablet/"):
+            plan.android["tablet"].append(path)
+            continue
+
+        # ---- repo tools with unit tests
+        parts = path.split("/")
+        if len(parts) > 2 and parts[0] == "tools" and parts[1] in TOOL_SUITES and not path.endswith(".md"):
+            plan.tools.add(parts[1])
+            continue
+
+        # ---- HA integration
+        if path.startswith(("custom_components/", "ha_tests/")) or path == "hacs.json":
+            plan.ha.append(path)
+            continue
+
+        for pattern, why in UNTESTED:
+            if match(path, pattern):
+                plan.untested.append(f"{path} ({why})")
+                break
+        else:
+            plan.untested.append(f"{path} (no rule: nothing runs for it)")
+        _mention(plan, idx, path)
+
+    return plan
+
+
+def _mention(plan: Plan, idx, path: str) -> None:
+    """Python tests that read a non-python file by name (served pages, the
+    endpoint contract's examples). Docs are skipped: tests cite them in prose."""
+    p = Path(path)
+    if path.endswith((".md", ".py")) or not (idx().root / path).exists():
+        return
+    if p.stem.lower() in GENERIC_STEMS or len(p.stem) < 6:
+        needle = "/".join(p.parts[-2:])  # e.g. "pages/login.html"
+    else:
+        needle = p.name
+    for t in idx().tests_mentioning(needle):
+        plan.add_test(t, idx().test_area[t], f"mentions {needle}")
+
+
+# --- output -------------------------------------------------------------------
+
+
+def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
+    why: list[str] = [f"changed files: {len(changed)}"]
+    data: dict = {"changed": changed}
+    for area in PY_AREAS:
+        if plan.full.get(area):
+            data[f"{area}_mode"] = "full"
+            data[f"{area}_tests"] = []
+            why.append(f"{area}: FULL suite, because " + "; ".join(sorted(set(plan.full[area]))))
+        elif plan.py_tests[area]:
+            data[f"{area}_mode"] = "targeted"
+            data[f"{area}_tests"] = sorted(plan.py_tests[area])
+            why.append(f"{area}: {len(plan.py_tests[area])} test file(s)")
+            for t, reasons in sorted(plan.py_tests[area].items()):
+                r = sorted(set(reasons))
+                more = f" (+{len(r) - 3} more)" if len(r) > 3 else ""
+                why.append(f"  {t}  <- {'; '.join(r[:3])}{more}")
+        else:
+            data[f"{area}_mode"] = "none"
+            data[f"{area}_tests"] = []
+    full_py = bool(plan.full.get("backend") or plan.full.get("agent"))
+    data["ruff_mode"] = "full" if (full_py and "--full" in plan.full.get("backend", [])) else (
+        "targeted" if plan.ruff else "none")
+    data["ruff_files"] = sorted(set(plan.ruff))
+    if data["ruff_mode"] == "targeted":
+        why.append(f"ruff: {len(data['ruff_files'])} changed .py file(s)")
+
+    if plan.full.get("frontend"):
+        data.update(fe_mode="full", fe_related=[], fe_tsc="1", fe_lint_mode="full", fe_lint=[])
+        why.append("frontend: FULL vitest + tsc + lint, because "
+                   + "; ".join(sorted(set(plan.full["frontend"]))))
+    else:
+        # Any frontend source change runs the whole vitest suite. The invariant
+        # tests (component-names, the design-rules ledger, the source scans) read
+        # the tree off disk, so `vitest related` cannot find them from an import
+        # graph, and a collision two merges built shipped past a targeted run
+        # (hd-win__empty, 2026-11-30). On a CI runner the full suite takes under
+        # a minute. "targeted" (vitest related) stays in ci.sh for a plan that asks.
+        data["fe_mode"] = "full" if plan.fe_related else "none"
+        data["fe_related"] = sorted(set(plan.fe_related))
+        data["fe_tsc"] = "1" if plan.fe_tsc else ""
+        data["fe_lint"] = sorted(set(plan.fe_lint))
+        data["fe_lint_mode"] = "targeted" if plan.fe_lint else "none"
+        if plan.fe_related:
+            why.append(f"frontend: FULL vitest ({len(data['fe_related'])} source file(s) changed; "
+                       "the invariant tests read the whole tree)")
+        if plan.fe_tsc:
+            why.append(f"frontend: tsc, because .ts/.tsx changed ({', '.join(sorted(set(plan.fe_tsc))[:3])})")
+        elif plan.fe_related:
+            why.append("frontend: tsc skipped (no .ts/.tsx changed)")
+        if plan.fe_lint:
+            why.append(f"frontend: eslint over {len(data['fe_lint'])} file(s)")
+    why.extend(f"frontend: {w}" for w in plan.fe_why)
+
+    for mod in ("tv", "tablet"):
+        if plan.full.get(mod):
+            data[f"{mod}_mode"] = "full"
+            why.append(f"{mod} app: unit tests + lint, because " + "; ".join(sorted(set(plan.full[mod]))))
+        elif plan.android[mod]:
+            data[f"{mod}_mode"] = "targeted"
+            why.append(f"{mod} app: unit tests + lint ({len(plan.android[mod])} changed file(s))")
+        else:
+            data[f"{mod}_mode"] = "none"
+    if plan.full.get("ha") or plan.ha:
+        data["ha_mode"] = "full"
+        why.append(f"ha integration: its suite ({len(plan.ha) or 'full'} changed file(s))"
+                   if plan.ha else "ha integration: its suite (--full)")
+    else:
+        data["ha_mode"] = "none"
+    if plan.full.get("docs") or plan.docs:
+        data["docs_mode"] = "full"
+        why.append(f"docs site: mkdocs build --strict ({len(plan.docs)} changed file(s))"
+                   if plan.docs else "docs site: mkdocs build --strict (--full)")
+    else:
+        data["docs_mode"] = "none"
+    if plan.full.get("image") or plan.image:
+        data["image_mode"] = "full"
+        why.append(f"image: pytest image/tests ({len(plan.image)} changed file(s))"
+                   if plan.image else "image: pytest image/tests (--full)")
+    else:
+        data["image_mode"] = "none"
+    data["tools_suites"] = sorted(plan.tools)
+    if plan.tools:
+        why.append(f"tools: unit tests of {', '.join(sorted(plan.tools))}")
+    if plan.full.get("uiqa"):
+        data["uiqa_mode"] = "full"
+        why.append("uiqa crawl: FULL set (every board and tier, frames judged)")
+    elif plan.uiqa:
+        data["uiqa_mode"] = "fast"
+        why.append(f"uiqa crawl: fast set ({len(plan.uiqa)} file(s) a board draws with)")
+    else:
+        data["uiqa_mode"] = "none"
+    why.append("check-private: always")
+    for u in plan.untested:
+        why.append(f"not tested: {u}")
+    for n in plan.notes:
+        why.append(f"note: {n}")
+    return data, why
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--full", action="store_true")
+    ap.add_argument("--format", choices=("sh", "json"), default="json")
+    ap.add_argument("--root", default=str(ROOT))
+    args = ap.parse_args()
+    root = Path(args.root).resolve()
+    changed = sorted({line.strip() for line in sys.stdin if line.strip()})
+    plan = build(changed, root, args.full)
+    data, why = render(plan, changed)
+    if args.format == "json":
+        print(json.dumps({**data, "why": why}, indent=2))
+        return 0
+    for key, value in data.items():
+        if key == "changed":
+            continue
+        name = "CI_" + key.upper()
+        if isinstance(value, list):
+            print(f"{name}=({' '.join(shlex.quote(v) for v in value)})")
+        else:
+            print(f"{name}={shlex.quote(str(value))}")
+    print(f"CI_WHY=({' '.join(shlex.quote(w) for w in why)})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,77 @@
+"""Constants for the Homeframe integration."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Final
+
+DOMAIN: Final = "homeframe"
+
+CONF_TOKEN: Final = "token"  # noqa: S105 - the config key, not a credential
+
+# How often the screens are polled for their devices and the online sensors.
+SCAN_INTERVAL: Final = timedelta(seconds=30)
+
+# The version of Homeframe's integration API this integration speaks.
+API_PATH: Final = "/api/integration/v1"
+
+# The kinds of screen Homeframe reports, as a device model.
+KIND_MODEL: Final = {
+    "wall": "Wall screen",
+    "tablet": "Tablet",
+    "tv": "TV",
+}
+
+SERVICE_ALERT: Final = "alert"
+SERVICE_CLEAR_ALERT: Final = "clear_alert"
+SERVICE_SHOW_CAMERA: Final = "show_camera"
+SERVICE_DISPLAY: Final = "display"
+SERVICE_ANNOUNCE: Final = "announce"
+SERVICE_NOTE: Final = "note"
+SERVICE_TV_COMMAND: Final = "tv_command"
+
+ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
+ATTR_KEY: Final = "key"
+ATTR_TITLE: Final = "title"
+ATTR_MESSAGE: Final = "message"
+ATTR_SEVERITY: Final = "severity"
+ATTR_KIND: Final = "kind"
+ATTR_ROOMS: Final = "rooms"
+ATTR_SCREENS: Final = "screens"
+ATTR_CAMERA: Final = "camera"
+ATTR_SECONDS: Final = "seconds"
+ATTR_ACTIONS: Final = "actions"
+ATTR_NOTIFY: Final = "notify"
+ATTR_WHAT: Final = "what"
+ATTR_PAGE: Final = "page"
+ATTR_CHIME: Final = "chime"
+ATTR_TEXT: Final = "text"
+ATTR_HOURS: Final = "hours"
+ATTR_COMMAND: Final = "command"
+ATTR_DATA: Final = "data"
+
+SEVERITIES: Final = ["info", "warn", "alert", "critical"]
+DISPLAY_KINDS: Final = ["camera", "message", "page", "clear"]
+# The TV app's commands Homeframe forwards (backend api/integration.py TV_COMMANDS).
+TV_COMMANDS: Final = [
+    "go_home",
+    "show_weather",
+    "show_morning",
+    "show_night",
+    "show_cameras",
+    "show_camera",
+    "start_screensaver",
+    "next_wallpaper",
+    "open_app",
+    "search",
+    "play_plex",
+]
+
+# Events Homeframe fires on Home Assistant's bus over its own connection.
+# A TV's activity changed (tv, room, state, app, title, ...; server = the
+# server's unique id): the TV's Activity sensor follows it at once.
+EVENT_TV_ACTIVITY: Final = "homeframe_tv_activity"
+# An alert was dismissed on a screen (key, by): its phone notifications go.
+EVENT_ALERT_DISMISSED: Final = "homeframe_alert_dismissed"
+# What a TV's Activity sensor can say.
+TV_ACTIVITY_STATES: Final = ["home", "screensaver", "playing", "paused", "idle"]

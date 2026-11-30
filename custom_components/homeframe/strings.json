@@ -1,0 +1,372 @@
+{
+  "config": {
+    "flow_title": "Homeframe ({url})",
+    "step": {
+      "user": {
+        "title": "Connect to Homeframe",
+        "description": "Make an API token in Homeframe's admin: Settings → Connections → Home Assistant integration → New token. It is shown once; paste it here.",
+        "data": {
+          "url": "Homeframe address",
+          "token": "API token"
+        },
+        "data_description": {
+          "url": "Where Homeframe's admin opens, without /admin, for example http://homeframe.local:8080.",
+          "token": "Starts with hfm_."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Homeframe found",
+        "description": "Homeframe is at {url}. Make an API token in its admin (Settings → Connections → Home Assistant integration → New token) and paste it here.",
+        "data": {
+          "token": "API token"
+        }
+      },
+      "reauth_confirm": {
+        "title": "New Homeframe token",
+        "description": "Homeframe at {url} refused the token: it was revoked or replaced. Make a new one in Homeframe's admin and paste it here.",
+        "data": {
+          "token": "API token"
+        }
+      },
+      "hassio_confirm": {
+        "title": "Homeframe add-on",
+        "description": "The Homeframe add-on is running at {url}. Connect it to Home Assistant, so automations can put alerts, cameras, notes and announcements on the screens?"
+      }
+    },
+    "error": {
+      "cannot_connect": "Homeframe did not answer at that address.",
+      "invalid_auth": "Homeframe refused that token.",
+      "unknown": "Homeframe answered something unexpected."
+    },
+    "abort": {
+      "already_configured": "This Homeframe is already connected.",
+      "already_in_progress": "This Homeframe is already being set up.",
+      "reauth_successful": "The new token works.",
+      "wrong_server": "That token belongs to a different Homeframe server.",
+      "invalid_auth": "Homeframe refused the add-on's token. Restart the Homeframe add-on, and it offers a new one.",
+      "cannot_connect": "Home Assistant could not reach Homeframe.",
+      "unknown": "Homeframe gave an answer Home Assistant did not expect."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      }
+    },
+    "sensor": {
+      "screen": {
+        "name": "Screen"
+      },
+      "activity": {
+        "name": "Activity",
+        "state": {
+          "home": "Home screen",
+          "screensaver": "Screensaver",
+          "playing": "Playing",
+          "paused": "Paused",
+          "idle": "Idle"
+        },
+        "state_attributes": {
+          "app": {
+            "name": "App"
+          },
+          "app_name": {
+            "name": "App name"
+          },
+          "title": {
+            "name": "Title"
+          },
+          "subtitle": {
+            "name": "Subtitle"
+          },
+          "media_state": {
+            "name": "Media state"
+          },
+          "display": {
+            "name": "TV set"
+          },
+          "home_visible": {
+            "name": "Home screen showing"
+          },
+          "awake": {
+            "name": "Awake"
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "No Homeframe server is connected and loaded."
+    },
+    "which_server": {
+      "message": "More than one Homeframe server is connected: choose one with config_entry_id."
+    },
+    "not_a_screen": {
+      "message": "{device} is not a Homeframe screen."
+    },
+    "request_failed": {
+      "message": "Homeframe refused the request: {error}"
+    },
+    "need_camera": {
+      "message": "Choose a camera to show."
+    },
+    "need_page": {
+      "message": "Name the page to show."
+    }
+  },
+  "selector": {
+    "severity": {
+      "options": {
+        "info": "Info",
+        "warn": "Warning",
+        "alert": "Alert",
+        "critical": "Critical"
+      }
+    },
+    "what": {
+      "options": {
+        "camera": "A camera",
+        "message": "A message",
+        "page": "A page",
+        "clear": "Take it down"
+      }
+    },
+    "tv_command": {
+      "options": {
+        "go_home": "Home screen",
+        "show_weather": "Weather",
+        "show_morning": "Morning screen",
+        "show_night": "Night screen",
+        "show_cameras": "Cameras",
+        "show_camera": "One camera",
+        "start_screensaver": "Slideshow",
+        "next_wallpaper": "Next background",
+        "open_app": "Open an app",
+        "search": "Search",
+        "play_plex": "Play from Plex"
+      }
+    }
+  },
+  "services": {
+    "alert": {
+      "name": "Raise an alert",
+      "description": "Raises an alert by key on the wall screens, tablets and TVs (replaces script.house_alert). Raising the same key again updates it; clear it with Clear an alert.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "Names the alert, so it can be updated and cleared."
+        },
+        "title": {
+          "name": "Title",
+          "description": "The alert's headline. The key when empty."
+        },
+        "message": {
+          "name": "Message",
+          "description": "A line under the title."
+        },
+        "severity": {
+          "name": "Severity",
+          "description": "How loudly it is shown."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "What sort of alert, for its icon on the TVs (laundry, door, timer...)."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "Only the screens in these areas. Every screen when empty."
+        },
+        "camera": {
+          "name": "Camera",
+          "description": "A camera to open from the alert."
+        },
+        "seconds": {
+          "name": "Seconds",
+          "description": "Clears itself after this long. 0 keeps it until cleared."
+        },
+        "actions": {
+          "name": "Actions",
+          "description": "Up to four buttons on the TVs' alert: a list of label, service and data."
+        },
+        "notify": {
+          "name": "Notify",
+          "description": "Notify services to send it to as well (phones), tagged with the key so clearing the alert removes it."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    },
+    "clear_alert": {
+      "name": "Clear an alert",
+      "description": "Clears an alert by key from every screen.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "The key it was raised with."
+        },
+        "notify": {
+          "name": "Notify",
+          "description": "Notify services whose notification for this key should be removed."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    },
+    "show_camera": {
+      "name": "Show a camera",
+      "description": "Puts a camera over whatever is on, on the screens in some rooms, some screens, or every screen.",
+      "fields": {
+        "camera": {
+          "name": "Camera",
+          "description": "The camera, as Homeframe names it (the entity's object id)."
+        },
+        "title": {
+          "name": "Title",
+          "description": "A line shown with it."
+        },
+        "seconds": {
+          "name": "Seconds",
+          "description": "How long it stays up."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "The screens in these areas."
+        },
+        "screens": {
+          "name": "Screens",
+          "description": "These screens. With no rooms and no screens: every screen."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    },
+    "display": {
+      "name": "Display",
+      "description": "Shows a camera, a message or a page on screens, or takes it down (replaces script.display).",
+      "fields": {
+        "what": {
+          "name": "What",
+          "description": "A camera, a message, a page, or take down what is shown."
+        },
+        "camera": {
+          "name": "Camera",
+          "description": "For a camera."
+        },
+        "title": {
+          "name": "Title",
+          "description": "For a message."
+        },
+        "message": {
+          "name": "Message",
+          "description": "For a message."
+        },
+        "page": {
+          "name": "Page",
+          "description": "For a page: a page id of the screen's board, or on TVs home, weather, morning, night or cameras."
+        },
+        "seconds": {
+          "name": "Seconds",
+          "description": "How long it stays up."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "The screens in these areas."
+        },
+        "screens": {
+          "name": "Screens",
+          "description": "These screens. With no rooms and no screens: every screen."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    },
+    "announce": {
+      "name": "Announce",
+      "description": "An announcement over whatever is on, with a soft chime on the TVs; it clears itself.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "What to announce."
+        },
+        "title": {
+          "name": "Title",
+          "description": "A headline above it."
+        },
+        "seconds": {
+          "name": "Seconds",
+          "description": "How long it stays up."
+        },
+        "chime": {
+          "name": "Chime",
+          "description": "Play the TVs' chime."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "Only the screens in these areas. Every screen when empty."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    },
+    "note": {
+      "name": "Leave a note",
+      "description": "A family note, shown quietly on every screen in its rooms until it expires.",
+      "fields": {
+        "text": {
+          "name": "Text",
+          "description": "The note."
+        },
+        "hours": {
+          "name": "Hours",
+          "description": "How long it is shown. 0 keeps it until removed in Homeframe's admin."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "Only the screens in these areas. Every screen when empty."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    },
+    "tv_command": {
+      "name": "TV command",
+      "description": "Tell the Homeframe TVs to do something: go home, show the morning or night screen, the cameras, a slideshow, open an app...",
+      "fields": {
+        "command": {
+          "name": "Command",
+          "description": "What the TVs do."
+        },
+        "data": {
+          "name": "Data",
+          "description": "What the command needs, for example {\"package\": \"com.plexapp.android\"} for Open an app, {\"camera\": \"front_door\"} for One camera, {\"minutes\": 30} for the night screen, {\"query\": \"dune\"} for Search."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "Only the TVs in these areas. Every TV when empty."
+        },
+        "screens": {
+          "name": "Screens",
+          "description": "Only these TVs."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    }
+  }
+}

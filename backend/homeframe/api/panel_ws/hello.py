@@ -1,0 +1,179 @@
+"""The `hello` frame a panel receives on connect, and what goes into it."""
+
+from __future__ import annotations
+
+from homeframe.api.runtime import build_id
+from homeframe.core.logging import get_logger
+from homeframe.core.screensavers import board_for_wall
+from homeframe.models.person import person_id_for
+from homeframe.models.tiers import capabilities_for
+
+log = get_logger(__name__)
+
+
+class HelloMixin:
+    """`PanelConnection`'s opening frames: the board, its profile, its rooms.
+
+    Mixed into `PanelConnection`, which owns every attribute used here.
+    """
+
+    def _area_map(self) -> dict[str, dict[str, str | None]]:
+        """`entity_id -> {area_id, area_name}` for this panel's own entities."""
+        snapshot = self._ctx.registry.snapshot
+        rooms: dict[str, dict[str, str | None]] = {}
+        for entity_id in self._entity_ids:
+            info = snapshot.entities.get(entity_id)
+            if info is None or not info.area_id:
+                continue
+            rooms[entity_id] = {
+                "area_id": info.area_id,
+                "area_name": info.area_name or info.area_id,
+            }
+        return rooms
+
+    def _night_window(self) -> dict | None:
+        """The panel's own deep-night window, as `{start, end}` in HH:MM."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        screen = getattr(panel, "screen", None)
+        start = getattr(screen, "night_start", None)
+        end = getattr(screen, "night_end", None)
+        # The model refuses one without the other, so it is both or neither — but a
+        # record predating that rule could be half set, and half a window is not a
+        # window.
+        if not start or not end:
+            return None
+        return {"start": start, "end": end}
+
+    def _text_size(self) -> dict[str, str | None]:
+        """Larger text (models/text_size.py): the screen's step, and the
+        person's own where this screen is theirs (a signed-in phone or
+        browser); the runtime picks the person's first."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        person = None
+        user_id = getattr(self, "_viewer_user", None)
+        account = self._ctx.users.get(user_id) if user_id else None
+        if account is not None and account.person_entity_id:
+            record = self._ctx.people.get(person_id_for(account.person_entity_id))
+            person = record.text_size if record is not None else None
+        return {"screen": getattr(panel, "text_size", None) or "standard", "person": person}
+
+    def _resolved_tier(self, profile) -> str:
+        """What this panel can render, machine first and screen second."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        own = getattr(panel, "performance_tier", "auto") if panel else "auto"
+        return own if own != "auto" else profile.resolved_tier
+
+    def _screensaver(self):
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        return self._ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
+
+    async def _send_hello(self) -> None:
+        profile = self._ctx.profiles.get(self._dashboard.profile_id)
+        await self._send(
+            {
+                "type": "hello",
+                # A window board's photos are this wall's screensaver photos.
+                "dashboard": board_for_wall(self._dashboard.to_record(), self._screensaver()),
+                # `resolved_tier` alongside the raw field: the panel needs the
+                # answer, not the `auto` that produced it.
+                #
+                # The *panel's* tier wins where it has one. A profile describes
+                # a screen and a tier describes the board driving it, and those
+                # are not the same fact: the desk kiosk is a `tablet`-shaped
+                # profile, which resolves to `standard`, on a Pi 3 that needs
+                # `low`. The panel's own answer comes from the probe at install
+                # time; `auto` falls back to the profile, so anything nobody
+                # has probed behaves exactly as before.
+                "profile": (
+                    {**profile.model_dump(mode="json"),
+                     "resolved_tier": self._resolved_tier(profile),
+                     # Derived here rather than in the panel, so one definition
+                     # of "9mm of glass" serves the runtime, the builder preview
+                     # and anything else that needs to know how big a control
+                     # has to be on this particular screen.
+                     "ppi": profile.ppi,
+                     "touch_min_px": profile.touch_min_px}
+                    if profile
+                    else None
+                ),
+                # The bundle the server is serving right now. The panel compares
+                # it across reconnects and reloads itself when it changes, so a
+                # deploy reaches the wall without anyone republishing a dashboard
+                # or power-cycling a panel.
+                "build": build_id(self._ctx.settings),
+                # The room this panel is in, so a room-targeted house alert is
+                # shown where HA asked for it and nowhere else (alerts.js).
+                "room_id": self._room_id(),
+                # House-wide appearance: the clock format, the accent, the night
+                # palette. Sent with `hello` rather than fetched separately so a
+                # panel cannot paint a frame before it knows how to write the time
+                # — the 16:32/3:17 PM split was exactly that kind of gap.
+                # With it, the theme this screen wears (its own, its room's or
+                # the house's), compiled: tokens per stage and the variants.
+                "appearance": {
+                    **self._ctx.appearance.get().model_dump(mode="json"),
+                    "theme": self._theme(),
+                },
+                # What this board may attempt, from the one table on the server.
+                #
+                # The tier already decided how *rich* the panel looks; this is the
+                # other half — how many live streams it may open, which transports
+                # to try, and which priority bands fit. Sent rather than compiled
+                # in, so raising the ladder is one edit here and not a visit to
+                # three machines. See ENDPOINT-CONTRACT.md.
+                "capabilities": capabilities_for(
+                    self._resolved_tier(profile)
+                ).model_dump(mode="json"),
+                # When this panel considers it deep night, so the runtime's phase
+                # resolver and the agent's screen schedule cannot disagree.
+                #
+                # Taken from the panel's own screen policy rather than a second
+                # setting: it already says when the room is asleep (the desk is
+                # 22:00-07:00), and two windows would drift the first time somebody
+                # edited one. Absent where a panel has no night schedule, in which
+                # case a board that enables `night` simply never reaches it.
+                "night_window": self._night_window(),
+                # Larger text: the screen's step and its person's (text-size.js).
+                "text_size": self._text_size(),
+                "page_id": self._page_id,
+                "ha_connected": self._ctx.ha.is_connected,
+                # Which room each of this panel's entities is in.
+                #
+                # Sent because the panel cannot work it out: an entity's area is
+                # inherited from its device, and the panel only ever sees state.
+                # Without it the room rail has nothing to group by and the
+                # auto-list widget's area filter — FR-W-12 — silently matched
+                # nothing, which is what it had been doing, because the runtime
+                # initialised its registry to an empty object and never filled
+                # it in.
+                #
+                # Scoped to the entities this panel already holds, so it is a
+                # few dozen rows rather than a copy of the registry.
+                "areas": self._area_map(),
+            }
+        )
+        # Initial snapshot so the panel can render immediately rather than
+        # waiting for the first change of each entity.
+        await self._send(
+            {
+                "type": "states",
+                "states": self._ctx.states.get_many(self._entity_ids),
+            }
+        )
+
+    def _theme(self) -> dict | None:
+        """The compiled theme this screen wears; None (the stylesheet's own
+        look) rather than no hello at all when it cannot be made."""
+        try:
+            return self._ctx.themes.for_panel(
+                panel_id=self._panel_id, room_id=self._room_id()
+            )
+        except Exception:  # noqa: BLE001
+            log.exception("hello_theme_failed", panel=self._panel_id)
+            return None
+
+    def _room_id(self) -> str | None:
+        if not self._panel_id:
+            return None
+        panel = self._ctx.panels.get(self._panel_id)
+        return panel.room_id if panel else None

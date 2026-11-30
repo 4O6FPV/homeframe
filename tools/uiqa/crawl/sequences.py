@@ -1,0 +1,315 @@
+"""Scripted rapid sequences: the re-entry a crawl never makes.
+
+The crawl presses one control and waits over a second; a wall is pressed twice
+in 80 ms and reopened while it still fades. Each sequence here is a few taps at
+fixed gaps (by selector, on the glass as it is at that moment) or, where the
+race is a few milliseconds wide, clicks scheduled inside the page; then the
+glass settles and two things are judged:
+
+  where   the screen it ends on (engine SIG's title), when the sequence says
+  inv     the invariants (invariants.js), the between-settles watch included
+
+Every sequence starts from the board (Crawl.close_all) and goes back there.
+"""
+from __future__ import annotations
+
+import json
+import time
+
+# The top layer's own controls: not parked, not closing, not under another page.
+TOP = ".hd-win__overlay:not(.is-parked):not(.is-closing):not(.is-under):not(.is-covered) > .hd-win__sheet"
+MORE = ".hd-win__more"
+CLOSE = f"{TOP} > .hd-win__close"
+BACK = f"{TOP} > .hd-win__back"
+
+
+def entry(key: str) -> str:
+    return f"{TOP} [data-entry='{key}']"
+
+
+# Where a selector's element is, if it is on the glass and the top thing under its centre.
+AT = r"""((sel) => {
+  const hidden = (e) => e.closest('[hidden], [inert], .is-parked, .is-closing');
+  for (const e of document.querySelectorAll(sel)) {
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || hidden(e)) continue;
+    const x = r.x + r.width / 2, y = r.y + r.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    if (hit && (e.contains(hit) || hit.contains(e))) return [x, y];
+  }
+  return null;
+})(%s)"""
+
+
+def _title(sig: str) -> str:
+    """'House#2' -> 'House'; 'board' stays."""
+    return sig.split(" / ")[-1].split("#")[0]
+
+
+# name -> (prelude, steps, expect): a prelude is settled taps (selector, wait s);
+# a step is (selector | ("same",), wait ms after it); `expect` is the title the
+# glass ends on. ("same",) taps where the previous step tapped: a double tap's
+# second half, landing on whatever has appeared there by then.
+# The gaps respect two deliberate guards of the arbiter (core/surface-manager.js):
+# a second tap within 400 ms and 40 px of the last is the same tap again (the
+# House page's Close sits where ⋮ was), and a tap made on a layer while it moves
+# is swallowed (a push 280 ms, a Back 100 ms). So re-entry is timed just past
+# them: Close 450 ms after ⋮, a reopen 105 ms after Back, inside the 120 ms
+# before the Back's own clean-up runs (window-nav.js POP_MS + 20).
+#
+# The reopen's touch must come down after the Back's 100 ms and its click (on
+# the lift) land before 120 ms: a 20 ms window in emulation (wider on a loaded
+# Pi, whose timers run late). A step is (selector, ms after it[, hold s]); the
+# sweep tries the window at 4 ms steps, each from a fresh prelude.
+def _back_reopen(key, title):
+    pre = [(MORE, 1.0), (entry(key), 1.4)]
+    seqs = {
+        f"back-reopen:{key}": (pre, [(BACK, 100, 0.005), (entry(key), 0, 0.005)], title),
+        f"back-reopen-back:{key}": (pre, [(BACK, 100, 0.005), (entry(key), 330, 0.005), (BACK, 0)], "House"),
+    }
+    # The same race to the millisecond: clicks scheduled in the page (CLICKS),
+    # past the tap guard (a script's click is not a finger's), at each point of
+    # the Back's 120 ms clean-up. What it tests is the page's own timers.
+    for gap in (60, 90, 110):
+        seqs[f"back-reopen-timed:{key}@{gap}"] = (pre, {"clicks": [(BACK, 0), (entry(key), gap)]}, title)
+    return seqs
+
+
+# Clicks at exact offsets, each on the selector's element as it is at that moment.
+CLICKS = r"""((plan) => {
+  const hidden = (e) => e.closest('[hidden], [inert], .is-parked, .is-closing');
+  const t0 = performance.now();
+  window.__seqClicks = [];
+  for (const [sel, at] of plan) setTimeout(() => {
+    const e = [...document.querySelectorAll(sel)].find((x) => !hidden(x) && x.getBoundingClientRect().width);
+    window.__seqClicks.push([sel.slice(-30), Math.round(performance.now() - t0), Boolean(e)]);
+    e?.click();
+  }, at);
+  return true;
+})(%s)"""
+
+
+# In the page, as a step or a prelude entry: ("js", code, wait) -- wait in ms
+# for a step, in s for a prelude entry.
+def js(code, wait):
+    return ("js", code, wait)
+
+
+TOP_BODY = f"document.querySelector({json.dumps(TOP)})"
+# The crawl's own scroll, marked so the frame watch (glitches.js SCROLL-JUMP)
+# does not count it as a jump.
+def scroll_to(y):
+    return f"window.__hfScrollBy = performance.now(); {TOP_BODY}.scrollTop = {y}"
+
+
+# Music mode built ahead on a press (frontend pages/music-mode/intent.js,
+# screen.js): a finger still on its entry for 50 ms builds the screen parked
+# and inert; the click shows THAT screen; a drag, a cancel or a lift with no
+# click lets it go. A step ("press", sel, hold s, dy px, cancel) holds a finger
+# on sel, then drags it dy px (0: none) and lifts it (or the browser cancels it).
+def press(sel, hold, dy=0, cancel=False, wait=0):
+    return ("press", sel, hold, dy, cancel, wait)
+
+
+# Judged in the page after the glass settles: the sentences returned are failures.
+MM_OPEN = r"""(() => { const all = [...document.querySelectorAll('.hd-detail--musicmode')]; const out = [];
+  if (all.length !== 1) out.push(`${all.length} music mode screens in the document`);
+  for (const d of all) { if (d.matches('.is-parked, [inert]')) out.push(`music mode shown ${d.className} inert=${d.hasAttribute('inert')}`);
+    if (+getComputedStyle(d).opacity < 0.99) out.push(`music mode at opacity ${getComputedStyle(d).opacity}`);
+    if (!d.querySelector('.hd-mm__player, .hd-mm__start')) out.push('music mode shown half built'); }
+  return out; })()"""
+MM_GONE = r"""(() => { const all = [...document.querySelectorAll('.hd-detail')]; const out = [];
+  if (all.length) out.push(`${all.length} screen(s) left in the document: ${all.map((d) => d.className).join(' | ')}`);
+  if (document.documentElement.classList.contains('hd-has-detail')) out.push('hd-has-detail left on');
+  return out; })()"""
+MM_SEQUENCES = {
+    # Press, still, lift: the open is the screen built on the press.
+    "mm-press-open": ([(MORE, 1.0)], [press(entry("music-mode"), 0.12, wait=900)], {"probe": MM_OPEN}),
+    # Press, still (built), then a scroll: nothing left anywhere, the menu where it was.
+    "mm-press-scroll": ([(MORE, 1.0)], [press(entry("music-mode"), 0.12, dy=-200, wait=700)], {"where": "House", "probe": MM_GONE}),
+    # Press, still, then the browser takes the touch (a pan): let go.
+    "mm-press-cancel": ([(MORE, 1.0)], [press(entry("music-mode"), 0.12, cancel=True, wait=700)], {"where": "House", "probe": MM_GONE}),
+    # A drag that starts before the hold: nothing was ever built.
+    "mm-drag-early": ([(MORE, 1.0)], [press(entry("music-mode"), 0.02, dy=-200, wait=700)], {"where": "House", "probe": MM_GONE}),
+    # Scrolled away, then tapped: the kept build is shown, whole.
+    "mm-scroll-then-tap": ([(MORE, 1.0)], [press(entry("music-mode"), 0.12, dy=-200, wait=300),
+                                           press(entry("music-mode"), 0.1, wait=900)], {"probe": MM_OPEN}),
+    # A tap too quick to build ahead (and a key's click): opened in the tap, as before.
+    "mm-quick-tap": ([(MORE, 1.0)], [press(entry("music-mode"), 0.01, wait=900)], {"probe": MM_OPEN}),
+}
+
+SEQUENCES = {
+    **MM_SEQUENCES,
+    "house-reentry": ([], [(MORE, 450), (CLOSE, 80), (MORE, 0)], "House"),
+    # The palette switched by a state batch while the menu slides in and while
+    # it fades out (window.js applyNight: it waits for the layers to land).
+    "night-midslide": ([], [(MORE, 60), js("__hf.setNight(true)", 700), (CLOSE, 40),
+                           js("__hf.setNight(false)", 700), (MORE, 0)], "House"),
+    # Pictures that arrive late (gate.py /__slow/): the greeting's face and a
+    # photo sent from a phone, never drawn before they are decoded (MOT-9).
+    "greet-photo": ([], [js("__hf.greet()", 1500), js("document.querySelector('.hd-win__greet')?.click()", 0)], "board"),
+    "photo-card": ([], [js("__hf.photo()", 1500)], None),
+    "more-double": ([], [(MORE, 60), (("same",), 0)], "House"),
+    **_back_reopen("recipes", "Recipes"),
+    **_back_reopen("meals", "Meals"),
+    **_back_reopen("music", "Find music"),
+}
+FAST = ["house-reentry", "more-double", "back-reopen:recipes", "back-reopen-back:recipes",
+        *[f"back-reopen-timed:{k}@{g}" for k in ("recipes", "meals", "music") for g in (60, 90, 110)],
+        "night-midslide", "greet-photo", "photo-card", *MM_SEQUENCES]
+
+# A phone's pages scroll their whole sheet: a page left scrolled, pushed over
+# and Back again before the push landed comes back where it was left, not where
+# it was the time before (window-nav.js: the scroll is the DOM's, never a
+# stale copy put back).
+PHONE_SEQUENCES = {
+    "scroll-fast-back": (
+        [(MORE, 1.0), (entry("cameras"), 1.4), js(scroll_to(40), 0.2), (f"{TOP} .hd-win__camcell", 1.2),
+         (BACK, 0.8), js(scroll_to(0), 0.8)],
+        {"clicks": [(f"{TOP} .hd-win__camcell", 0), (BACK, 150)]}, "Cameras"),
+}
+SEQUENCES.update(PHONE_SEQUENCES)
+
+# A heavy page's first-ever open (the harness's `?cold=1`: nothing built
+# ahead): it slides in whole, never an empty placeholder swapped for the page
+# under the eye (window-open.js openUnbuilt).
+COLD_SEQUENCES = {f"cold-open:{k}": ([(MORE, 1.0)], [(entry(k), 1200)], t)
+                  for k, t in (("recipes", "Recipes"), ("meals", "Meals"), ("watch", "Watch something"), ("music", "Find music"))}
+# A sheet taller than the glass (the harness's `?locks=30`: thirty doors) grows
+# into a page as it opens, before its first frame is drawn, never drawn as a
+# sheet and then jumping to a page's size (window-nav.js afterMount).
+COLD_SEQUENCES["doors-grow"] = ([], [(".hd-win__pill", 800)], None)
+SEQUENCES.update(COLD_SEQUENCES)
+
+# The device's own keyboard (an Android user agent in the gate, the tablets
+# and the phones): the page's Back with a field typing puts the keyboard away and the
+# page stays; a second Back leaves (window-nav.js back, living room tablet
+# 2026-11-28). From the media stage, out to the board first.
+# A board without Recipes (the bedside, the desk) types in Find music's search
+# instead: the first of the two on its menu ("pick"), and once Back is judged
+# against the page that was open ("=").
+NATIVE_SEQUENCES = {
+    "native-keys-back": (
+        [("opt", ".hd-win__stage > .hd-win__close", 1.0), (MORE, 1.0), ("pick", [entry("recipes"), entry("music")], 1.4),
+         (f"{TOP} .hd-search__field", 0.8)],
+        [(BACK, 700)], "="),
+    "native-keys-back-twice": (
+        [("opt", ".hd-win__stage > .hd-win__close", 1.0), (MORE, 1.0), ("pick", [entry("recipes"), entry("music")], 1.4),
+         (f"{TOP} .hd-search__field", 0.8)],
+        [(BACK, 700), (BACK, 0)], "House"),
+}
+SEQUENCES.update(NATIVE_SEQUENCES)
+PHONE_FAST = [*PHONE_SEQUENCES, "mm-press-open", "mm-press-scroll", "mm-scroll-then-tap"]
+
+
+def run_one(crawl, name: str) -> dict:
+    pre, steps, expect = SEQUENCES[name]
+    probe = None
+    if isinstance(expect, dict):
+        probe = expect.get("probe")
+        expect = expect.get("where")
+    out = {"name": name, "skipped": None, "where": None, "expect": expect, "inv": [], "probe": []}
+    if not crawl.close_all():
+        out["skipped"] = "could not get back to the board"
+        return out
+    crawl.check()  # settle, and empty the watch of whatever came before
+    for item in pre:
+        if item[0] == "js":
+            crawl.ev(item[1])
+            time.sleep(item[2])
+            continue
+        if item[0] == "pick":
+            # The first of these on the glass; none of them is a skip.
+            at = next((a for a in (crawl.ev(AT % json.dumps(sel)) for sel in item[1]) if a), None)
+            if not at:
+                out["skipped"] = f"prelude: none of {item[1]} on the glass"
+                return out
+            crawl.tap(*at)
+            time.sleep(item[2])
+            continue
+        if item[0] == "opt":
+            # Tapped only when it is there (the media stage, already dismissed or not).
+            at = crawl.ev(AT % json.dumps(item[1]))
+            if at:
+                crawl.tap(*at)
+                time.sleep(item[2])
+            continue
+        sel, wait = item
+        at = crawl.ev(AT % json.dumps(sel))
+        if not at:
+            out["skipped"] = f"prelude: {sel} not on the glass"
+            return out
+        crawl.tap(*at)
+        time.sleep(wait)
+    last = None
+    if expect == "=":
+        # Judged against where the prelude left it: the steps must not leave.
+        expect = out["expect"] = _title(crawl.sig())
+    if isinstance(steps, dict):
+        plan = steps["clicks"]
+        crawl.ev(CLICKS % json.dumps(plan))
+        time.sleep(max(ms for _, ms in plan) / 1000 + 0.05)
+        out["clicks"] = crawl.ev("window.__seqClicks")
+        steps = []
+    for step in steps:
+        if step[0] == "js":
+            crawl.ev(step[1])
+            time.sleep(step[2] / 1000)
+            continue
+        if step[0] == "press":
+            _, sel, hold, dy, cancel, wait = step
+            at = crawl.ev(AT % json.dumps(sel))
+            if not at:
+                out["skipped"] = f"{sel} not on the glass"
+                break
+            _press(crawl, at, hold, dy, cancel)
+            last = at
+            time.sleep(wait / 1000)
+            continue
+        sel, wait_ms, hold = (*step, 0.03)[:3]
+        at = last if sel == ("same",) else crawl.ev(AT % json.dumps(sel))
+        if not at:
+            out["skipped"] = f"{sel} not on the glass"
+            break
+        crawl.tap(*at, hold=hold)
+        last = at
+        time.sleep(wait_ms / 1000)
+    time.sleep(0.6)  # every close timer (170 ms) and slide (280 ms) has run
+    out["inv"] = crawl.check()
+    out["where"] = _title(crawl.sig())
+    if probe and not out["skipped"]:
+        out["probe"] = crawl.ev(probe) or []
+    crawl.close_all()
+    return out
+
+
+def _press(crawl, at, hold, dy, cancel):
+    """A finger down at `at`, still for `hold` s, then dragged `dy` px over ~250 ms and lifted (or cancelled)."""
+    x, y = at
+    call = crawl.c.call
+    call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    time.sleep(hold)
+    n = 12 if dy else 0
+    for i in range(1, n + 1):
+        time.sleep(0.02)
+        call("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y + dy * i / n}]})
+    call("Input.dispatchTouchEvent", {"type": "touchCancel" if cancel else "touchEnd", "touchPoints": []})
+
+
+def run(crawl, names) -> list[dict]:
+    return [run_one(crawl, n) for n in names if n in SEQUENCES]
+
+
+def judge(results: list[dict]) -> list[str]:
+    fails = []
+    for r in results:
+        if r.get("skipped"):
+            fails.append(f"SEQ {r['name']}: skipped ({r['skipped']})")
+            continue
+        if r["expect"] and r["where"] != r["expect"]:
+            fails.append(f"SEQ {r['name']}: ended on {r['where']}, not {r['expect']}")
+        for v in r.get("probe") or []:
+            fails.append(f"SEQ {r['name']}: {v}")
+        for v in r.get("inv") or []:
+            fails.append(f"INV seq {r['name']}: {v[0]} {v[1]}")
+    return fails

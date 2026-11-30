@@ -1,0 +1,359 @@
+/* --- the phone's rung ------------------------------------------------------
+ *
+ * `data-held='phone'` — published by the renderer from the same `scrolls()`
+ * predicate that decides a board may scroll, never on a wall. The desk's
+ * `data-tight` above is "the wall's furniture with less glass"; this is the
+ * artifact's `.screen.tight` tile grammar for a screen in a hand, and the two
+ * are deliberately separate attributes so a 393px board cannot inherit the
+ * desk's compromises by being narrow.
+ *
+ * Why it exists: measured on a 393×852 render, a glance row came out 94.6px
+ * where the artifact authors 71 — a third taller — and the difference was the
+ * resting paddings, not the content: 14px tile pad against the artifact's 11,
+ * a 48px chip floor against its 40, a 46px icon circle against its 40. Stacked
+ * over eight rows that is the entire reason the Away board scrolled 151px past
+ * a screen it was authored to fit.
+ *
+ * The touch floor is not narrowed. The icon circle is a graphic inside a
+ * header that is itself the target (the desk draws a 46px circle under a
+ * 112px floor for the same reason); the glance chips ARE targets, so they
+ * keep `--hd-touch-min` as their floor and land at 44 against the artifact's
+ * 40 — tighter than before, never smaller than a finger. */
+.hd-canvas[data-held='phone'] {
+  --hd-tile-pad: calc(11px * var(--hd-scale));
+  --hd-tile-pad-x: calc(12px * var(--hd-scale));
+  --hd-tile-gap: calc(5px * var(--hd-scale));
+}
+/* The artifact's `.screen .tile.is-tight > .ic`: 40px circle, 22px glyph. */
+.hd-canvas[data-held='phone'] .hd-tile {
+  --hd-tile-icon: calc(40px * var(--hd-scale));
+  --hd-tile-icon-glyph: calc(22px * var(--hd-scale));
+}
+/* The phone also clamps names to one line, as the artifact's tight rung does —
+   that rule lives beside the shed's own clamp, after the base name block. */
+/* The glance strip at the artifact's `.is-tight.glance` sizes: 7px card pad,
+   the smaller chip pad, the 28px badge — with the chip's height stopping at
+   the touch floor rather than the artifact's 40. */
+/* The block axis takes 8, the inline axis keeps the artifact's 7 (D24).
+ *
+ * Padding is explicitly not composition (`src/core/fit.js`), so it is the one
+ * lever a widget owns that moves `hEm` without moving anything the board or
+ * the author can see — and one pixel per side is what `phone/away` needed:
+ * p_locks and p_doors measured 8.313em in BOTH dock states, 0.688 from the
+ * 9em cliff and under V19b's 0.75 margin. At 8px of block padding the content
+ * is 131px, 8.188em, margin 0.813. The inline axis is untouched, so the
+ * artifact's measured 7px inset survives literally on the axis the artifact
+ * specifies. The other phone glance cards move away from their nearest cliff
+ * too: `phone-home/house` h_locks and h_doors go 3.375 -> 3.250em. */
+.hd-canvas[data-held='phone'] .hd-tile--glance {
+  padding-inline: calc(7px * var(--hd-scale));
+  padding-block: calc(8px * var(--hd-scale));
+}
+.hd-canvas[data-held='phone'] .hd-glance__head { margin-bottom: calc(3px * var(--hd-scale)); }
+/* Both spans in the head, not just the title: the head is a baseline row, so
+   the taller line box wins, and "tap to act" at the body's inherited 1.55 was
+   quietly setting the row's height over the tightened title. */
+.hd-canvas[data-held='phone'] .hd-glance__title,
+.hd-canvas[data-held='phone'] .hd-glance__kind { line-height: 1.2; }
+.hd-canvas[data-held='phone'] .hd-glance__item {
+  min-height: max(calc(40px * var(--hd-scale)), var(--hd-touch-min));
+  padding:
+    calc(4px * var(--hd-scale))
+    min(calc(8px * var(--hd-scale)), calc(var(--hd-glance-room) * 0.08));
+}
+.hd-canvas[data-held='phone'] .hd-glance__ic {
+  width: min(calc(28px * var(--hd-scale)), calc(var(--hd-glance-room) * 0.29));
+  height: min(calc(28px * var(--hd-scale)), calc(var(--hd-glance-room) * 0.29));
+}
+
+/* The domain wash lives on its own layer so turning on can *fade* it in.
+ *
+ * A gradient in the `background` shorthand snaps — background-image does not
+ * interpolate — so the light coming on repainted the card in one frame while
+ * everything beside it (border, shadow, icon halo) eased. Opacity on a
+ * dedicated layer is the compositor-friendly way to fade a gradient, and it
+ * buys the exit for free: a light going off lets go of its colour rather
+ * than dropping it. */
+.hd-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(130% 90% at 14% 0%,
+    color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 20%, transparent), transparent 76%);
+  opacity: 0;
+  transition: opacity var(--hd-motion-slow) var(--hd-ease);
+  pointer-events: none;
+}
+.hd-tile.is-on::before { opacity: 1; }
+/* Low tier gets no wash layer at all — its on-state is the flat `--tile-soft`
+   ground (see the low-tier block), and a multi-stop gradient is per-pixel
+   work that tier cannot afford, moving or not. */
+[data-tier='low'] .hd-tile::before { content: none; }
+
+.hd-tile:focus-visible,
+.hd-tile__header[role='button']:focus-visible {
+  outline: 2px solid var(--hd-accent);
+  outline-offset: 2px;
+}
+
+/* When the body owns the controls the tile itself is not clickable, so it must
+   not claim to be. */
+.hd-tile--has-controls { cursor: default; }
+/* Except the group tile: its whole surface tap-toggles the members (the
+   artifact's Level 0), so the card is genuinely clickable even though its
+   header holds the icon toggle or the cover quick cluster. */
+.hd-tile--group.hd-tile--has-controls { cursor: pointer; }
+.hd-tile--has-controls .hd-tile__header {
+  cursor: pointer;
+  border-radius: var(--hd-radius);
+  /* Promoting the header to the activator also makes it a touch target, and a
+     target has to be big enough to hit — it was 38px tall as a plain label.
+     The children stay start-aligned: in the icon-top column, `center` would
+     centre the glyph and labels horizontally, which no tile's composition is
+     (the button tile used to, and was the odd card out in every row). */
+  min-height: var(--hd-touch-min);
+}
+.hd-tile.is-held { background: var(--hd-surface-2); }
+
+/* "On" is a lit state, not a tinted one. A flat wash of the accent reads as a
+   selection highlight; a warm gradient plus a matching shadow reads as a light
+   that is actually on, from across a room. */
+/* On is where the colour goes.
+ *
+ * A stronger wash than before, because it is now the *only* place the domain's
+ * hue reaches the card — and it has to do the work the permanent tint used to
+ * do badly. Six lit tiles should read as six things that are on, which they
+ * cannot if every tile is tinted all the time. */
+.hd-tile.is-on {
+  /* The hue gradient itself is the ::before wash above, so it can fade rather
+     than snap; the card stays opaque paper and only the border takes the hue
+     — depth is borders and washes, never a glow (v2 shadows.note). */
+  border-color: color-mix(in srgb, var(--tile-hue) 34%, transparent);
+}
+.hd-tile.is-optimistic { opacity: 0.82; }
+.hd-tile.is-error { border-color: var(--hd-alert); }
+.hd-tile.is-pressed { background: var(--hd-accent-soft); }
+
+.hd-tile.is-unavailable { opacity: 0.55; cursor: default; }
+.hd-tile.is-unavailable .hd-tile__value { font-style: italic; }
+
+.hd-tile--broken,
+.hd-tile--unconfigured {
+  border-style: dashed;
+  cursor: default;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: var(--hd-text-dim);
+}
+
+.hd-widget--substituted { outline: 1px dashed var(--hd-accent); outline-offset: -1px; }
+
+/* Names the mistake on the tile.
+ *
+ * The dashed outline above was the only signal that a board had asked for a
+ * widget type that does not exist, and at wall distance it is not a signal at
+ * all. `hd-widget` is the positioned grid cell, so this can sit in its corner
+ * without the widget underneath having to know about it. */
+/* Scoped to wrappers that actually carry a badge, not all of them.
+ *
+ * `position: relative` on a `.hd-widget` turns it into a stacking context, and
+ * every wrapper carries an inline `z-index` from its authored `z`. That would
+ * trap the expanded camera's z-index 950 inside a context whose own index is 0,
+ * and the dock at 500 would paint over a fullscreen camera — which is exactly
+ * the reported symptom, so this must not become the general case for the sake of
+ * a badge that appears only on a misspelled type. */
+/* A class stamped by the renderer, not :has(): the kiosk Chromium drops
+ * selectors it does not know, and when this one dropped the badge would
+ * resolve against the transformed canvas and print over the board's top-left
+ * tile. Same pattern as the camera's hd-widget--raised. */
+.hd-widget.hd-widget--flagged { position: relative; }
+.hd-widget__unknown {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  max-width: 100%;
+  padding: calc(3px * var(--hd-scale)) calc(7px * var(--hd-scale));
+  border-radius: 0 0 var(--hd-radius-sm) 0;
+  background: var(--hd-alert);
+  /* The ink that clears an alert fill in BOTH themes: the dark theme's alert is
+     a pale red where white fails outright. `#fff` here was right in one theme
+     and unreadable in the other. */
+  color: var(--hd-alert-ink);
+  font-size: var(--hd-font-sm);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* It reports; it does not intercept. A misspelled type must not also make the
+     tile underneath unusable. */
+  pointer-events: none;
+}
+
+/* The artifact's resting anatomy: an icon-top COLUMN — glyph above name above
+ * value (tile_anatomy.container: flex-direction column, gap 8px; hero markup
+ * ic → b → val). The shipped icon-left row put the identity in the top-left
+ * corner of a card and left the middle empty; the column is the single most
+ * visible piece of the v2 tile grammar. The tall container query below keeps
+ * the second density (bigger icon, display-size value, space-between) — same
+ * column, more room. */
+.hd-tile__header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(8px * var(--hd-scale));
+}
+.hd-tile__labels { min-width: 0; }
+/* Where the labels block is itself the tap target (a tile whose header holds
+ * real controls narrows the accessible role to it — base.js), it must clear
+ * the touch minimum like every other control: on the desk's entity-group
+ * tiles it measured 83px against a 112px floor. The content stays centred in
+ * the taller hit box, so nothing moves visually. */
+.hd-tile__labels[role='button'] {
+  min-height: var(--hd-touch-min);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* The icon is the thing you recognise from across the room, so it gets a
+   surface of its own rather than floating as a grey glyph. */
+/* A circle, not a rounded square.
+ *
+ * The filled circular glyph is the smart-home idiom — it is what a Nest Hub, a
+ * HomePod screen and the Apple Home grid all use — and it is a better shape for
+ * the job: a circle reads as a *control* at a glance where a rounded square
+ * reads as an app icon. It is also where the domain's colour lives now that
+ * the card itself stays neutral until something happens. */
+.hd-tile__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  /* The artifact's 44px circle on a 150px card is ~29% of the tile. The
+     floor stays 54px — the circle is a tap target on group tiles and the
+     touch minimum outranks the diagram (recorded deviation).
+   *
+   * Through a variable so the fit pass can step it down: the clamp sizes the
+   * circle by the card's *width*, and a card can be wide and short. On the
+   * desk's 945x185 weather card that read 211px of circle in 123px of content
+   * box — the widest single contributor to the twenty measured spills. CSS
+   * cannot see the other axis without a size container, so the shed ladder
+   * below overrides this from JavaScript, which can. */
+  width: var(--hd-tile-icon);
+  height: var(--hd-tile-icon);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tile-hue) 14%, var(--hd-surface-2));
+  color: color-mix(in srgb, var(--tile-hue) 68%, var(--hd-text-dim));
+  transition: background-color var(--hd-motion-base) var(--hd-ease),
+              color var(--hd-motion-base) var(--hd-ease);
+}
+.hd-tile__icon svg {
+  width: var(--hd-tile-icon-glyph);
+  height: var(--hd-tile-icon-glyph);
+}
+/* A lit tile's icon gets a hairline hue ring — a ring, not a glow: the v2
+   artifact carries depth with borders and washes, never drop shadows. */
+.hd-tile.is-on .hd-tile__icon {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tile-hue) 30%, transparent);
+}
+/* The artifact's wash, and as close to its glyph as this house's accent allows.
+ *
+ * The two are coupled, which is why the gap sat open. An icon glyph is a
+ * *graphic* — WCAG SC 1.4.11, 3:1 — not text, so the ink recipe the small type
+ * needs (88% toward the text colour, to clear 4.5:1) was never the right
+ * instrument here; it was borrowed, and it came with a 26% wash to sit on.
+ * Measured across all six domain hues in both themes:
+ *
+ *   artifact: pure hue on a 15% wash   min 3.03  ✓
+ *   ours was: 88%-toward-text on 26%   min 3.22  ✓
+ *   hybrid:   pure hue on a 26% wash   min 2.66  ✗
+ *
+ * So half-changing this fails, which is the trap. The wash moves to the
+ * artifact's 15%.
+ *
+ * The glyph stops one step short of pure, and the reason is not the artifact's
+ * palette but ours: `--tile-hue` falls back to `--hd-accent` for every tile
+ * with no domain hue — scenes, scripts, buttons — and this house's day accent
+ * is a pale amber (#c97a10) that measures 2.78 as pure ink on its own 15%
+ * circle. The six domain hues all clear it; the accent does not, and it is
+ * house-configurable, so no palette fix reaches it. At 92% the difference from
+ * pure hue is not visible and the worst case is 3.16. */
+.hd-tile.is-on .hd-tile__icon {
+  background: color-mix(in srgb, var(--tile-hue) 15%, transparent);
+  color: color-mix(in srgb, var(--tile-hue) 92%, var(--hd-text));
+}
+.hd-tile.is-unavailable .hd-tile__icon {
+  background: var(--hd-surface-2);
+  color: var(--hd-text-dim);
+  /* The night screen's own treatment (see [data-night] .hd-tile): an entity
+     the house cannot speak for is desaturated, not decorated — the drained
+     glyph is what says "offline" before any text resolves. */
+  filter: saturate(0.35) brightness(0.85);
+}
+
+.hd-tile__name {
+  font-weight: 650;
+  /* 13.5px, at every card size. Fixed, not fluid.
+   *
+   * This used to read `clamp(13.5px, 8.5cqw, 26px)` on the argument that "the
+   * design is the *proportion* — name ≈ 9% of tile width — and a 470px
+   * production tile wearing 13.5px reads sparse and weak". Reasonable, and
+   * measurably not what was signed off: the prototype was measured on cards
+   * from 206px to 705px wide, on three devices, and every single one holds
+   * 13.5px. It does not scale with the card at all.
+   *
+   * The consequence was not subtle. 8.5cqw passes the 26px cap at a 306px
+   * card, so *every* card on the two walls, and most on the desk, rendered at
+   * the cap — roughly double the artifact — which is a large part of why the
+   * boards read as a scaled-up version of the design rather than the design.
+   * It never showed up in a probe because it was a deliberate, documented
+   * departure rather than a bug.
+   *
+   * Keeping the size fixed is also what makes a board read as one surface: at
+   * 9% of the card, a name's importance was set by how much room its widget
+   * happened to be given, so the biggest word on the House tab was whichever
+   * card was widest rather than whichever mattered. */
+  font-size: var(--hd-font-name);
+  /* 1.25, and no tracking.
+   *
+   * Measured against the prototype: its tile name is `letter-spacing: normal`
+   * at `line-height: 1.25`, ours was -0.01em at the body's inherited 1.55 —
+   * a name 24% taller than the artifact's with its letters pulled together.
+   * Both were invisible one at a time and together they are why a two-line
+   * name sat lower and looser on our cards than on the design. */
+  line-height: 1.25;
+  /* Two lines before the ellipsis. One line turned every third name on a
+     narrow card into a guessing game — "Garage Door L…" and "Front Door S…"
+     side by side — when the second line was sitting right there empty. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.hd-tile__value {
+  color: var(--hd-text-dim);
+  /* 12.5px, at every card size — same story as the name above. The state line
+     is *prominent* in the artifact because of its weight and its colour when
+     the thing is on, not because it grows with the card. */
+  font-size: var(--hd-font-sm);
+  /* 1.3, the artifact's own step, against the body's inherited 1.55. */
+  line-height: 1.3;
+  /* Tabular figures so a changing number does not shuffle the text beside it
+     — a temperature that jitters horizontally is surprisingly distracting on
+     a screen you glance at. */
+  font-variant-numeric: tabular-nums;
+}
+.hd-tile.is-on .hd-tile__value {
+  /* The ink variant, not the raw hue: at 12px the pale light-theme hues mixed
+     with dim ink sat at ~4:1 on the card (the blinds tile was the measured
+     case). */
+  color: var(--tile-hue-ink);
+  /* 650, the artifact's value_on weight. */
+  font-weight: 650;
+}
+

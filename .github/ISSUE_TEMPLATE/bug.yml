@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in Homeframe does not work as described.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Before you post screenshots or logs, remove anything private:
+        names, addresses, calendars, camera images, tokens. Security problems go to
+        SECURITY.md, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. In the admin, open Screens → …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Homeframe version
+      description: Shown in the admin's footer (for example 0.1.0).
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Homeframe is installed
+      options:
+        - Home Assistant add-on
+        - Docker Compose
+        - Demo image
+        - From source
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where the problem shows
+      multiple: true
+      options:
+        - The admin (/admin)
+        - Raspberry Pi wall screen
+        - Mini PC / x86 screen
+        - Tablet (Homeframe tablet app)
+        - Tablet or phone in a browser
+        - Android TV / Google TV app
+        - E-ink display
+        - Home Assistant integration (HACS)
+        - Installing or updating
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS
+      description: For a screen problem, for example "Raspberry Pi 4, Raspberry Pi OS Bookworm" or "Chromecast with Google TV, Android 12".
+  - type: input
+    id: ha
+    attributes:
+      label: Home Assistant version
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The server log (docker logs homeframe, or the add-on's Log tab) around the time it happened. Remove anything private.
+      render: text

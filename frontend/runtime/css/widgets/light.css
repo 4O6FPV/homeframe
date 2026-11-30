@@ -1,0 +1,66 @@
+/* --- light --------------------------------------------------------------- */
+
+/* The light tile: the header stays top-left where every tile's identity lives,
+   and the brightness owns the rest. A large tile showing only a name in one
+   corner and a percentage in the other is mostly empty — the fill is what
+   makes the whole surface carry information. */
+.hd-tile--light { justify-content: space-between; }
+
+/* On a phone a room light is a compact glance, not a wall's full-height drag
+   surface. `space-between` spreads the icon to the top and the label to the
+   bottom, which on a held board's 1x2 tile leaves a hollow middle that reads as
+   unfinished (owner-reported). Held-scoped: group the icon and label at the top
+   with a small gap so the tile reads intentional; walls keep the drag
+   composition byte-for-byte. */
+.hd-canvas[data-held] .hd-tile--light {
+  justify-content: flex-start;
+  gap: calc(6px * var(--hd-scale));
+}
+
+/* A drag hint along the base, so "you can drag this" is discoverable without a
+   gesture nobody knows about. Gated on `.has-drag`, which the widget stamps only
+   when drag-to-dim is actually armed (widgets/light.js): a face that cannot be
+   dragged must not advertise that it can (RUNTIME-FIX #9). On a wall a light
+   with the default config is armed and stamped, so the hint renders exactly as
+   before; it disappears only where drag-to-dim is off, which on the walls'
+   boards is nowhere. */
+.hd-tile--light.has-drag .hd-light__body::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px * var(--hd-scale));
+  transform: translateX(-50%);
+  width: calc(44px * var(--hd-scale));
+  height: calc(4px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  background: color-mix(in srgb, var(--hd-text) 16%, transparent);
+  opacity: 0.7;
+}
+.hd-tile--light.has-drag.is-on .hd-light__body::after {
+  background: color-mix(in srgb, var(--tile-hue) 45%, transparent);
+}
+/* Where an author opts drag-to-dim back on for a held board, the tile claims
+   only the horizontal axis, so the JS dim and the browser's vertical pan never
+   race (RUNTIME-FIX #2). Held-scoped: a wall tile keeps `touch-action` exactly
+   as it was, byte for byte. */
+.hd-canvas[data-held] .hd-tile--light.has-drag { touch-action: pan-x; }
+.hd-light__body { position: absolute; inset: 0; pointer-events: none; }
+
+/* The brightness fill is the tile's main visual: it is what tells you the
+   level at a glance, so it reads as a warm wash rising from the base rather
+   than a faint tint. */
+.hd-light__fill {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--tile-hue) 42%, transparent),
+    color-mix(in srgb, var(--tile-hue) 10%, transparent) 65%,
+    transparent
+  );
+}
+/* No poster percent any more. The brightness speaks from the state line —
+   "On · 70%" in hue ink, the artifact's own lights tile — and the fill wash
+   carries the level for the across-the-room glance. The 40px corner number
+   was the loudest voice on every board saying the least important thing. */
+

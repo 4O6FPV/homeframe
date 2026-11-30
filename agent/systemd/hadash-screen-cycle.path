@@ -1,0 +1,12 @@
+# The admin's "Restart screen" (agent screen_cycle.py): the agent writes the
+# screen's USB port here and root cycles its power. Same pattern as the kiosk
+# restart: no privileges in the agent, no sudoers.
+[Unit]
+Description=Watch for a screen power-cycle request from the hadash agent
+
+[Path]
+PathModified=/run/hadash/screen-cycle
+Unit=hadash-screen-cycle.service
+
+[Install]
+WantedBy=multi-user.target

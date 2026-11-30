@@ -1,0 +1,46 @@
+# The exact set the running container was tested with — `pip freeze` from
+# the server container on 2026-09-15 (Python 3.13.15, image built 2026-08-19 from
+# 979c261). The Dockerfile installs this file and then the package with
+# `--no-deps`, so a build resolves to these versions and not to whatever pip
+# finds on the day; a floor bumped in pyproject.toml without regenerating
+# this file fails the build (`--no-deps` will not satisfy the new floor), which
+# is the honest outcome.
+#
+# Regenerate from a container you have verified, never from a dev venv:
+#     docker exec homeframe pip freeze | grep -v '^homeframe @' > backend/requirements.lock
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.14.2
+argon2-cffi-bindings==25.1.0
+argon2-cffi==25.1.0
+asyncssh==2.24.0
+certifi==2026.7.22
+cffi==2.1.1
+click==8.4.2
+cryptography==50.0.0
+fastapi==0.141.1
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.8.0
+httpx==0.28.1
+idna==3.19
+ifaddr==0.2.0
+itsdangerous==2.2.0
+paho-mqtt==2.1.0
+pillow==11.0.0
+pycparser==3.0
+pydantic-settings==2.15.0
+pydantic==2.13.4
+pydantic_core==2.46.4
+python-dotenv==1.2.3
+python-multipart==0.0.32
+PyYAML==6.0.3
+starlette==1.6.0
+structlog==26.1.0
+typing-inspection==0.4.4
+typing_extensions==4.16.0
+uvicorn==0.52.4
+uvloop==0.22.1
+watchfiles==1.2.0
+websockets==17.0.1
+zeroconf==0.148.0

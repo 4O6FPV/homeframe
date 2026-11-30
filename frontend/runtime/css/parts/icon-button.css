@@ -1,0 +1,127 @@
+/* --- the parts: icon button ----------------------------------------------
+
+   The rule this part exists for: the glyph is a FRACTION OF ITS CONTROL BOX.
+
+   `core/dom.js icon()` writes width/height in raw pixels, and only the
+   thermostat ever sized `.hd-iconbtn svg` — which is why the same transport
+   button reads 54.5% of its box on the kitchen wall and 32.4% on the desk,
+   where --hd-scale is 1.4667 and the button grew while the glyph did not.
+   The part builds its svg with neither attribute, so these rules are the only
+   thing sizing it; on SVG2 width/height are presentation attributes and an
+   inline-size would beat them anyway, but a part that relied on that would be
+   one Chromium release from the old bug.
+
+   Scoped to [data-part='icon-button'], which nothing in the tree carries yet,
+   so no live button can be touched by anything below. */
+
+[data-part='icon-button'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: var(--hd-control);
+  block-size: var(--hd-control);
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The shape, qualified so the part owns it TODAY.
+
+   The part keeps the class `hd-iconbtn` on purpose, and this group is
+   imported before the widgets, so at equal specificity `buttons.css`'s
+   `.hd-iconbtn { border-radius: var(--hd-radius-row); border: 1px solid …;
+   background: var(--hd-surface-2) }` wins on source order. Declared at
+   (0,1,0) these three properties were therefore inert — and would all have
+   woken at once the day batch 1b retires buttons.css, turning every migrated
+   button in the house into a borderless pill with nothing measuring it.
+
+   (0,2,0) instead: the part's own shape is what it renders now and what it
+   will still render after that file is deleted, so the retirement cannot
+   change a pixel. e2e/parts.spec.mjs measures the border, the radius and the
+   variant backgrounds at both densities, which is what makes that a fact
+   rather than a comment. The cost, stated plainly: a consumer switching over
+   in batch 1b changes its shape at the swap — visibly, in that commit, under
+   that measurement — rather than silently later. It is not a selector
+   buttons.css declares, so `KNOWN_FIGHTS` stays empty. */
+.hd-iconbtn[data-part='icon-button'] {
+  border: 0;
+  border-radius: var(--hd-radius-pill, 999px);
+  background: none;
+}
+
+[data-part='icon-button'][data-size='sm'] { --hd-control: var(--hd-control-sm); }
+[data-part='icon-button'][data-size='md'] { --hd-control: var(--hd-control-md); }
+[data-part='icon-button'][data-size='lg'] {
+  --hd-control: var(--hd-control-lg);
+  /* The thermostat's wide box: a 0.52 glyph in a 78px control is a dinner
+     plate. 0.38 is what that card already proved, preserved exactly. */
+  --hd-glyph-ratio: 0.38;
+}
+
+[data-part='icon-button'] svg {
+  /* A fraction of --hd-control, NOT `calc(ratio * 100%)`.
+
+     A percentage would resolve against the button's CONTENT box, and this
+     group is imported before the widgets, so `buttons.css`'s
+     `.hd-iconbtn { border: 1px solid }` wins on source order at equal
+     specificity and takes two pixels out of that box. Two fixed pixels out
+     of a box that scales is precisely the disease: measured on the glass,
+     the percentage form reads 0.500 on the wall and 0.506 on the desk —
+     the same drift, one order of magnitude smaller, and still drift.
+
+     Sizing from the token makes the glyph a fraction of the control box
+     itself, so no border, padding or box-sizing another sheet declares can
+     move it. e2e/parts.spec.mjs measures the ratio against the button's
+     border box at both densities and requires them equal. */
+  inline-size: calc(var(--hd-glyph-ratio) * var(--hd-control));
+  block-size: calc(var(--hd-glyph-ratio) * var(--hd-control));
+  /* The box is square and so is the viewBox; without this a non-square box
+     would letterbox the glyph instead of scaling it. */
+  display: block;
+  flex: none;
+}
+
+/* The three variants. Quiet is the default and the one the transport wears.
+   They sit after the shape rule at the same (0,2,0), so the background below
+   is the one that lands. */
+[data-part='icon-button'][data-variant='quiet'] {
+  background: color-mix(in srgb, var(--hd-text) 8%, transparent);
+}
+[data-part='icon-button'][data-variant='accent'] {
+  background: var(--hd-accent);
+  /* The house's ink for text on the accent, the token `.hd-btn--primary`
+     already uses (buttons.css:21). It was `var(--hd-on-accent, #fff)`, a
+     token this tree has never declared, so every accent button would have
+     rendered white on #eda63f — about 2.1:1, against 9:1 for this. A
+     fallback to a colour nobody chose is how a part ships a contrast bug
+     that no test can see; parts.spec.mjs now measures this one. */
+  color: var(--hd-accent-ink);
+}
+[data-part='icon-button'][data-variant='hue'] {
+  background: color-mix(in srgb, var(--hd-hue, var(--hd-accent)) 18%, transparent);
+  color: var(--hd-hue, var(--hd-accent));
+}
+
+/* The name is always in the DOM and usually hidden: a row of anonymous glyphs
+   is readable once learnt and opaque before that, so where a button has room
+   for its name it should say it — and whether it has room is a question about
+   the strip, not the button.
+
+   `display: block` is part of the treatment, not decoration: buttons.css sets
+   `.hd-iconbtn__label { display: none }`, and a visually-hidden block that
+   never gets a box hides by somebody else's rule rather than its own. The
+   part is domain-neutral or it is not. Out of flow, one pixel, clipped — the
+   button's box is unchanged either way, and parts.spec.mjs measures that. */
+[data-part='icon-button'] .hd-iconbtn__label {
+  display: block;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-part='icon-button'][disabled] { opacity: 0.4; cursor: default; }

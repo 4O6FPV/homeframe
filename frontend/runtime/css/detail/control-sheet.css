@@ -1,0 +1,80 @@
+/* --- the control sheet ---------------------------------------------------
+ *
+ * A detail screen now (core/sheet.js), not a bottom sheet: `.hd-sheet` is a
+ * marker class on the screen root, and everything structural — the surface,
+ * the header, the Back pill, the corner close, the scroll — comes from
+ * `.hd-detail`. The 78vh panel with its own grip and its own × is gone, and
+ * with it the rule that opening a second sheet destroyed the first.
+ *
+ * Only the body's own stacking belongs here. */
+
+.hd-sheetbody {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap));
+  /* So a scrolling child (the to-do list, a long category) can shrink inside
+     the screen's own scroll rather than pushing past it. */
+  min-height: 0;
+  width: 100%;
+}
+/* These bodies are lists and forms, not compositions: a single readable
+   column, centred, rather than a full 15-inch line of one-line rows. The
+   auto margins do the centring, so the screen's own body rule is left
+   entirely alone.
+ *
+ * USER-REPORTED, and the reason all four margins are auto rather than two:
+ * "shouldnt our more screen like for lights or timers etc center and use the
+ * space better instead of being shoved up into the corner". A six-row list on
+ * a 1080px wall panel was pinned to the top edge with 700px of nothing under
+ * it, because horizontal centring was the only centring anyone had asked for.
+ * Auto margins on a flex item absorb free space on *both* axes and outrank
+ * `align-items`, so this centres in the screen — and when the content is
+ * taller than the screen the autos resolve to zero and the body scrolls
+ * exactly as it did before. Nothing is capped and nothing can be cut off. */
+.hd-sheet .hd-sheetbody { max-width: min(720px, 100%); margin: auto; }
+/* The controls these sheets carry are the thing itself — a fan's six speeds,
+   a number's slider — so they stand at the sheet's own sizes: a 60px track
+   for a bare slider, 60px preset buttons with readable figures, the timer's
+   exact field and Start at the same height. The floor stays
+   `--hd-touch-min`; the tile rules for the same classes are untouched. */
+.hd-sheet .hd-sheetbody > .hd-slider--horizontal {
+  height: max(calc(60px * var(--hd-scale)), var(--hd-touch-min));
+  border-radius: calc(16px * var(--hd-scale));
+}
+.hd-sheet .hd-sheetbody > .hd-slider .hd-slider__fill {
+  border-radius: calc(16px * var(--hd-scale));
+  background: var(--tile-hue, var(--hd-accent));
+}
+.hd-sheet .hd-sheetbody .hd-domain__presets .hd-btn,
+.hd-sheet .hd-sheetbody .hd-timerset__presets .hd-btn,
+.hd-sheet .hd-sheetbody .hd-timerset__transport .hd-btn {
+  min-height: max(calc(60px * var(--hd-scale)), var(--hd-touch-min));
+  font-size: var(--hd-font-lg);
+  font-weight: 650;
+}
+
+.hd-group-row {
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(14px * var(--hd-scale));
+  border: 1px solid transparent;
+  border-radius: var(--hd-radius-row);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hd-group-row.is-on {
+  /* The member speaks its group's domain hue, not a house-wide amber: the v2
+     on-state voice is always var(--hue) (tile_anatomy.state_wash). */
+  background: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 16%, var(--hd-surface-2));
+  border-color: color-mix(in srgb, var(--tile-hue, var(--hd-accent)) 34%, transparent);
+}
+.hd-group-row__icon { display: grid; place-items: center; color: var(--hd-text-dim); flex: none; }
+.hd-group-row.is-on .hd-group-row__icon { color: var(--tile-hue-ink, var(--hd-accent)); }
+.hd-group-row__name { flex: 1; font-weight: 600; }
+.hd-group-row__state { color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
+

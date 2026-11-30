@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitchen screen · Homeframe</title>
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/fonts.css">
+<link rel="stylesheet" href="../../../frontend/runtime/css/tokens/root.css">
+<link rel="stylesheet" href="../../../frontend/admin/tokens.css">
+<link rel="stylesheet" href="comp.css">
+<link rel="stylesheet" href="device.css">
+<style>
+  .obj-head { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; margin-bottom: var(--space-lg); }
+  .obj-head h1 { font-size: var(--text-display); font-weight: 720; display: flex; align-items: center; gap: 6px; }
+  .obj-head .status { font-size: 0.9375rem; }
+  .obj-head .status small { color: var(--color-ink-2); font-weight: 500; font-size: inherit; }
+  .obj-head .head__actions { margin-left: auto; }
+  .kind { color: var(--color-ink-2); font-size: var(--text-sm); margin: -16px 0 var(--space-lg); }
+  .quick { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
+  .split { grid-template-columns: minmax(0, 1fr) minmax(24rem, 34rem); gap: var(--space-xl); }
+  .split__aside .dev { --dw: 100%; width: 100%; }
+  @media (max-width: 1099px) { .split { grid-template-columns: 1fr; } }
+  .aside-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+  .groupttl { font-size: var(--text-md); font-weight: 680; margin: var(--space-xl) 0 var(--space-sm); }
+  .groupttl:first-child { margin-top: 0; }
+  .form { background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-sm); padding: var(--space-lg); }
+  @media (max-width: 767px) {
+    .obj-head h1 { font-size: 1.75rem; }
+    .obj-head .head__actions { margin-left: 0; width: 100%; }
+    .form { padding: var(--space-md); }
+  }
+</style>
+<script src="icons.js"></script>
+<script src="kit.js"></script>
+</head>
+<body data-nav="screens">
+<div class="app">
+<main class="main" id="main">
+<div class="page">
+  <a class="back" href="02-screens.html"><i data-i="arrow-left" class="i--sm"></i>Screens</a>
+  <div class="obj-head">
+    <h1>Kitchen screen <button class="btn btn--quiet btn--icon" type="button" aria-label="Rename Kitchen screen"><i data-i="pencil" class="i--sm"></i></button></h1>
+    <span class="status status--ok">Working <small>checked in a moment ago</small></span>
+    <div class="head__actions">
+      <button class="btn" type="button"><i data-i="locate" class="i--sm"></i>Identify</button>
+      <button class="btn btn--icon" type="button" aria-label="More for Kitchen screen"><i data-i="ellipsis"></i></button>
+    </div>
+  </div>
+  <p class="kind">Wall screen on a Raspberry Pi, 1920 × 1080</p>
+
+  <nav class="tabs" aria-label="Kitchen screen">
+    <a href="#" aria-current="page">Overview</a>
+    <a href="#">Shows</a>
+    <a href="#">Look</a>
+    <a href="#">When it rests</a>
+    <a href="#">Device</a>
+    <a href="#" class="tabs__adv">Diagnostics</a>
+  </nav>
+
+  <div class="split">
+    <div>
+      <div class="form" role="group" aria-label="Kitchen screen settings">
+        <div class="frow">
+          <label for="room">Room</label>
+          <div><div class="control"><button class="select" id="room" type="button">Kitchen <i data-i="chevron-down" class="i--sm"></i></button><span class="saved" role="status"><i data-i="check" class="i--sm"></i>Saved</span></div></div>
+        </div>
+        <div class="frow">
+          <span class="flabel">Shows</span>
+          <div>
+            <div class="control"><button class="select" type="button"><span>Kitchen board</span><i data-i="chevron-down" class="i--sm"></i></button>
+              <a class="link" href="06-board-editor.html">Edit Kitchen board</a></div>
+            <p class="from"><i data-i="door-open" class="i--sm"></i>From the room. Every screen in Kitchen shows it unless you pick another.</p>
+          </div>
+        </div>
+        <div class="frow">
+          <span class="flabel">Theme</span>
+          <div>
+            <div class="control"><button class="select" type="button"><span>Artifact</span><i data-i="chevron-down" class="i--sm"></i></button></div>
+            <p class="from"><i data-i="house" class="i--sm"></i>The house theme</p>
+          </div>
+        </div>
+        <div class="frow">
+          <span class="flabel">When it rests</span>
+          <div>
+            <div class="control"><button class="select" type="button">Family photos <i data-i="chevron-down" class="i--sm"></i></button></div>
+            <p class="fhelp">After 2 minutes with nobody in the kitchen.</p>
+          </div>
+        </div>
+        <div class="frow">
+          <span class="flabel">At night</span>
+          <div>
+            <div class="control"><button class="select" type="button"><span>Like the house</span><i data-i="chevron-down" class="i--sm"></i></button></div>
+            <p class="fhelp">Goes dark when the house is asleep, usually from 22:30. <a href="#">Use a different signal for this screen</a></p>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="groupttl">Do something now</h2>
+      <div class="quick">
+        <button class="btn" type="button"><i data-i="sun" class="i--sm"></i>Wake it</button>
+        <button class="btn" type="button"><i data-i="moon" class="i--sm"></i>Put it to sleep</button>
+        <button class="btn" type="button"><i data-i="message-square" class="i--sm"></i>Show a message</button>
+        <button class="btn" type="button"><i data-i="refresh-cw" class="i--sm"></i>Restart the app</button>
+      </div>
+    </div>
+
+    <aside class="split__aside" aria-label="Preview">
+      <figure class="dev dev--wall" id="pv" data-board="kitchen" data-label="Kitchen screen, showing Kitchen board"></figure>
+      <div class="stages" data-for="#pv" data-on="day"></div>
+      <div class="aside-foot">
+        <div class="apply" role="status">
+          <span class="apply__line"><i data-i="check" class="i--sm"></i>Applied on Kitchen screen, 2 s ago</span>
+        </div>
+        <button class="link" type="button">Open full size</button>
+      </div>
+    </aside>
+  </div>
+</div>
+</main>
+<div class="toast" role="status" aria-live="polite">Kitchen screen is in Kitchen now and shows Kitchen board. <button class="btn btn--sm" type="button">Undo</button></div>
+</div>
+</body>
+</html>

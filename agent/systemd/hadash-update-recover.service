@@ -1,0 +1,25 @@
+[Unit]
+Description=Finish (or undo) a Homeframe agent update that a power cut stopped
+
+[Service]
+# Started at boot and left to run: it waits up to 3 minutes for the new
+# version's health beacon, so it must neither hold up the boot (exec, not
+# oneshot) nor be ordered after the agent (a cycle in desktop mode, where the
+# agent comes after graphical.target).
+Type=exec
+ExecStart=/usr/lib/hadash-agent/hadash-helper recover
+TimeoutStartSec=10min
+UMask=0022
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/hadash-agent /usr/lib/hadash-agent /etc/systemd/system /var/lib/hadash-update -/usr/lib/hadash-kiosk -/run/hadash
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

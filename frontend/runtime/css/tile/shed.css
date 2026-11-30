@@ -1,0 +1,95 @@
+/* --- the shed ladder ------------------------------------------------------
+ *
+ * `data-shed` is written by the fit pass (src/core/fit.js, applied in
+ * src/widgets/base.js) and by nothing else. It is the *measured* answer to a
+ * question the stylesheet cannot ask: "does this card's content actually fit
+ * the box the packer drew?"
+ *
+ * The circle and the type used to be fluid with the card's WIDTH — `26cqw`,
+ * `8.5cqw`, `7.5cqw` — and this rung existed largely to undo that: a 945x185
+ * card at the desk's 2.2 scale wore a 211px circle and a 57px name inside
+ * 123px of content box, so `tight` stepped them back down to their fixed
+ * sizes. They are fixed at rest now (the prototype holds 13.5px on cards from
+ * 206px to 705px wide; see `.hd-tile__name`), which removes the largest single
+ * source of the overflow census this ladder was built for — the sizes were
+ * causing the spills the shedding then had to survive.
+ *
+ * The rung stays, because it still does the rest of its job: a card can be too
+ * short for its content at any type size, and `tight` is where the header
+ * stops being a composition and becomes a label.
+ *
+ * So the ladder is: the resting design, then `tight` (the header gives up its
+ * gap and its second density), then
+ * `minimal` — the smallest honest form, name and state on one row, which is
+ * what a card renders instead of ever showing you a sliced one.
+ *
+ * There is no rung below `minimal`. If that does not fit either, the card is
+ * smaller than a line of text and the board has a layout problem the widget
+ * cannot solve by hiding more of itself. */
+.hd-tile[data-shed='tight'] {
+  /* No longer fluid: at this point the card has told us the fluid answer was
+     too big for the axis it could not see. `minimal` sets its own circle
+     below (the touch minimum) — naming it here too made the two declarations
+     fight and left source order deciding. */
+  --hd-tile-icon: calc(54px * var(--hd-scale));
+}
+/* The floor of each clamp above, not a new number: `tight` is the fluid
+   sizing giving up, and what it gives up to is the size the design already
+   calls artifact-verbatim for a small card. */
+.hd-tile[data-shed='tight'] .hd-tile__name,
+.hd-tile[data-shed='minimal'] .hd-tile__name { font-size: var(--hd-font-name); }
+.hd-tile[data-shed='tight'] .hd-tile__value,
+.hd-tile[data-shed='minimal'] .hd-tile__value { font-size: var(--hd-font-sm); }
+.hd-tile[data-shed='tight'] .hd-tile__icon svg,
+.hd-tile[data-shed='minimal'] .hd-tile__icon svg {
+  width: calc(28px * var(--hd-scale));
+  height: calc(28px * var(--hd-scale));
+}
+
+/* The smallest honest form: a row, not a column — identity beside state, the
+   way a list item reads. Everything below the header is gone by now (the fit
+   pass hides the body), so the header is the card. */
+.hd-tile[data-shed='minimal'] {
+  --hd-tile-icon: var(--hd-touch-min);
+  justify-content: center;
+}
+.hd-tile[data-shed='minimal'] .hd-tile__header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 1;
+  min-height: 0;
+  gap: calc(10px * var(--hd-scale));
+}
+.hd-tile[data-shed='minimal'] .hd-tile__labels {
+  /* The labels are the accessible activator on tiles whose header holds a
+     control, and they carry the touch floor for it. Filling the header is a
+     bigger target than the 9mm block was, so the floor is met by stretching
+     rather than by reserving — which is the only way it can be met at all on
+     a card this short. */
+  flex: 1;
+  min-height: 0;
+  width: auto;
+}
+.hd-tile[data-shed='minimal'] .hd-tile__name {
+  /* One line. The second exists so "Garage Door L…" and "Front Door S…" are
+     not a guessing game side by side; on a card this short it is the line
+     that leaves no room for the state, and a name you can read beside no
+     state at all is the worse trade. */
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+/* The phone rung (see the `data-held='phone'` block) makes the same trade on
+   every tile: the artifact's `.screen .tile.is-tight .txt .nm` clamps to one
+   line, and the second line is the row of height its glance rows do not pay. */
+.hd-canvas[data-held='phone'] .hd-tile__name {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+/* An icon this card cannot afford. Kept when it is a *control* — the Hue-idiom
+   tiles toggle from the circle, and a hidden circle is a hidden function — and
+   dropped when it is only a glyph. */
+.hd-tile[data-shed='minimal']:not(.hd-tile--has-controls) .hd-tile__icon {
+  --hd-tile-icon: calc(34px * var(--hd-scale));
+}
+

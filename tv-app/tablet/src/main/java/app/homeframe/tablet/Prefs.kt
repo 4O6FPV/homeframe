@@ -1,0 +1,93 @@
+package app.homeframe.tablet
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * What provisioning hands over, plus the last served config. App-private storage:
+ * nothing else on the tablet can read it, and nothing here is ever logged.
+ */
+object Prefs {
+    private lateinit var p: SharedPreferences
+
+    fun init(ctx: Context) {
+        if (!::p.isInitialized) p = ctx.applicationContext.getSharedPreferences("homeframe_tablet", Context.MODE_PRIVATE)
+    }
+
+    /** The current server address; discovery moves it when the server's address changes. */
+    var serverUrl: String
+        get() = p.getString("server_url", "") ?: ""
+        set(v) = p.edit().putString("server_url", v.trimEnd('/')).apply()
+    /** The address provisioning gave: where to go back to when an adopted one rejects the token. */
+    var homeUrl: String
+        get() = p.getString("home_url", "") ?: ""
+        set(v) = p.edit().putString("home_url", v.trimEnd('/')).apply()
+    var panelToken: String
+        get() = p.getString("panel_token", "") ?: ""
+        set(v) = p.edit().putString("panel_token", v).apply()
+    var discoverySecret: String
+        get() = p.getString("discovery_secret", "") ?: ""
+        set(v) = p.edit().putString("discovery_secret", v).apply()
+    var panelId: String
+        get() = p.getString("panel_id", "") ?: ""
+        set(v) = p.edit().putString("panel_id", v).apply()
+    /** A PIN given at provisioning; the served `exit_pin` wins when there is one. */
+    var exitPin: String
+        get() = p.getString("exit_pin", "") ?: ""
+        set(v) = p.edit().putString("exit_pin", v).apply()
+    var kioskPath: String
+        get() = p.getString("kiosk_path", "/panel") ?: "/panel"
+        set(v) = p.edit().putString("kiosk_path", v).apply()
+    /** Until when the hidden exit has lockdown and the watchdog stood down (epoch ms). */
+    var maintenanceUntil: Long
+        get() = p.getLong("maintenance_until", 0)
+        set(v) = p.edit().putLong("maintenance_until", v).apply()
+
+    /** The last `alarms` block served, so a reboot without network still has its rings (AlarmScheduler). */
+    var alarms: String
+        get() = p.getString("alarms", "") ?: ""
+        set(v) = p.edit().putString("alarms", v).apply()
+    /** The rings set in AlarmManager now (JSON), so a removed one can be taken out after a restart. */
+    var alarmsScheduled: String
+        get() = p.getString("alarms_scheduled", "") ?: ""
+        set(v) = p.edit().putString("alarms_scheduled", v).apply()
+    /** Snoozes pressed here that the server may not know of yet (JSON rings). */
+    var alarmSnoozes: String
+        get() = p.getString("alarm_snoozes", "") ?: ""
+        set(v) = p.edit().putString("alarm_snoozes", v).apply()
+    /** Rings that already went off (`id@at`), so a stale list never rings one twice. */
+    var alarmsFired: Set<String>
+        get() = p.getStringSet("alarms_fired", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("alarms_fired", v).apply()
+    /** Snooze and Dismiss presses not yet taken by the server (AlarmQueue JSON). */
+    var alarmQueue: String
+        get() = p.getString("alarm_queue", "") ?: ""
+        set(v) = p.edit().putString("alarm_queue", v).apply()
+
+    // --- the voice satellite (voice/VoiceSatellite.kt) ---
+    /** The satellite's MAC, made up once: Home Assistant knows the device by it. */
+    var voiceMac: String
+        get() = p.getString("voice_mac", "") ?: ""
+        set(v) = p.edit().putString("voice_mac", v).apply()
+    /** The wake words listening now (comma-separated ids). */
+    var voiceWakeWords: String
+        get() = p.getString("voice_wake_words", "") ?: ""
+        set(v) = p.edit().putString("voice_wake_words", v).apply()
+    /** The server's wake words when [voiceWakeWords] was last decided (WakeWordPolicy). */
+    var voiceServedWakeWords: String
+        get() = p.getString("voice_served_wake_words", "") ?: ""
+        set(v) = p.edit().putString("voice_served_wake_words", v).apply()
+    var voiceMicMuted: Boolean
+        get() = p.getBoolean("voice_mic_muted", false)
+        set(v) = p.edit().putBoolean("voice_mic_muted", v).apply()
+    /** The ADB trial switch, heard only while the server says nothing of voice (VoiceConfig.effective). */
+    var voiceTrial: Boolean
+        get() = p.getBoolean("voice_trial", false)
+        set(v) = p.edit().putBoolean("voice_trial", v).apply()
+    var voiceWakeSound: Boolean
+        get() = p.getBoolean("voice_wake_sound", true)
+        set(v) = p.edit().putBoolean("voice_wake_sound", v).apply()
+
+    val provisioned get() = serverUrl.isNotEmpty() && panelToken.isNotEmpty()
+    val inMaintenance get() = System.currentTimeMillis() < maintenanceUntil
+}

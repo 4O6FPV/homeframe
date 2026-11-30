@@ -1,0 +1,58 @@
+/* --- energy card --------------------------------------------
+ *
+ * Today and this week, each with its cost underneath where one is honestly
+ * derivable, and the shape of the day as hourly bars. The caption is the
+ * card's honesty line: not configured, nothing recorded, or no price data.
+ */
+.hd-tile--energy { --tile-hue: var(--hue-light); }
+.hd-energy {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--hd-scale));
+  flex: 1;
+  min-height: 0;
+}
+.hd-energy__stats {
+  display: flex;
+  gap: calc(16px * var(--hd-scale));
+}
+.hd-energy__stat { flex: 1; min-width: 0; }
+.hd-energy__label {
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.hd-energy__figure {
+  font-size: var(--hd-font-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hd-energy__cost {
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.hd-energy__bars {
+  flex: 1;
+  min-height: calc(18px * var(--hd-scale));
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.hd-energy__bar {
+  flex: 1;
+  min-width: 1px;
+  background: var(--tile-hue);
+  opacity: 0.75;
+  border-radius: 1px;
+}
+.hd-energy__caption {
+  flex: none;
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+

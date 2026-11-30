@@ -1,0 +1,91 @@
+/* ==========================================================================
+ * Widgets that had no styling at all
+ *
+ * A widget gallery — one tile of every registered type, on real entities —
+ * found roughly a third of the catalogue rendering into unstyled containers.
+ * `gauge` drew an SVG with no stroke and no size, so it was a blank card. `map`
+ * was a bare `<ul>`. Every input widget showed the browser's own controls: a
+ * 1998 dropdown and a grey `Add` button on a panel that had otherwise been
+ * tuned to the pixel.
+ *
+ * They were invisible because the kitchen dashboard happens to use twelve of
+ * them. Nothing was broken in the JS; the CSS simply stopped at the widgets
+ * anyone had put on a screen. Everything below is that gap closed, in the same
+ * language as the tiles that did get styled: one number set large, supporting
+ * text dim, controls at least 44px, colour carrying the domain.
+ * ========================================================================== */
+
+/* --- gauge ---------------------------------------------------------------- */
+
+.hd-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  /* The box the readout is capped against. Safe to contain: `flex: 1` is
+     `1 1 0%`, so this box's height is the flex line's answer and never its
+     content's, and the svg inside takes 100% of it. Measured before and
+     after on kitchen/away, where the arc is the only thing containment could
+     have broken: `path.hd-gauge__track` is 227.13 x 113.56 with the bar up
+     and 262.69 x 131.34 with it gone, both ways. */
+  container-type: size;
+}
+/* The SVG is a 100x60 viewBox: a half-dial that has to keep its proportions
+   whatever the tile is, so it takes the height and derives its width. */
+.hd-gauge__svg {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+.hd-gauge__track {
+  /* Distinct from the fill by *value*, not only by hue: a sensor's domain
+     colour is a muted slate, so a track tinted the same way made a half-full
+     gauge look like one continuous stroke. */
+  stroke: color-mix(in srgb, var(--hd-text) 12%, transparent);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.hd-gauge__value {
+  stroke: color-mix(in srgb, var(--tile-hue) 80%, var(--hd-text));
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+[data-tier='low'] .hd-gauge__value { transition: none; }
+/* Sits inside the arc rather than under it — the dial's whole point is that
+   the number and its position in the range are one glance, not two. */
+.hd-gauge__readout {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* Inside the arc, not on its baseline. At 8% the digits sat exactly on the
+     line the arc starts and ends on and read as colliding with it. */
+  bottom: 13%;
+  text-align: center;
+  /* The artifact's stat scale (26px / 300) — the arc is the display here;
+     the number captions it rather than shouting over it. The size itself is
+     `.hd-figure`'s one rule now; this is only the ceiling and the fit.
+
+     30cqh of .hd-gauge, and it is inert on every dial the matrix paints.
+     `arcPath` draws a 180-degree arc of radius 40 about (50,55) in a
+     `0 0 100 60` viewBox with an 8-unit stroke, so the inner apex sits at
+     y = 19, 31.7% of the drawn height from the top, and this box's bottom is
+     pinned at 13% from the body's foot: a 30cqh line box is wholly inside
+     the arc's clear area. On kitchen/away the body is 170.34px with the bar
+     up and 197.02px with it gone, so the cap is 51.1px and 59.1px against a
+     26px number and the readout reads 26.00px in both states, before this
+     change and after it. The cap starts to act below roughly an 87px body,
+     which no board has — and which the short-card census now does. */
+  --hd-figure: calc(26px * var(--hd-scale));
+  --hd-figure-fit: 30cqh;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--tile-hue) 70%, var(--hd-text));
+  pointer-events: none;
+}
+

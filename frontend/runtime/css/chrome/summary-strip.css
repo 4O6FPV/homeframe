@@ -1,0 +1,453 @@
+/* --- the summary strip -----------------------------------------------------
+ *
+ * Sits in the chrome next to the tabs, so it is read on the way to something
+ * else rather than looked at deliberately. Right-aligned for the same reason a
+ * clock is: the eye starts at the tabs, and the strip is what it passes on the
+ * way back.
+ */
+.hd-summary {
+  display: flex;
+  /* Column, because the band may carry a second row of scene chips beneath the
+     clock line. With no scenes there is exactly one child and this behaves as
+     the single flex row it always was. */
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(var(--hd-gap) / 2);
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  /* The artifact's clockchrome is a *card* — background var(--card), 1px
+     var(--line), radius 14, padding 10px 14px — not a bare strip floating on
+     the paper. Chrome is paper too. The vertical padding is 5px, not the
+     artifact's 10: its 10px wrapped a 34px clock (54px of rhythm), and the
+     house's recorded 44px display clock spends that height itself — 44+10
+     lands the same total without clipping in a short chrome band. */
+  padding: calc(5px * var(--hd-scale)) calc(14px * var(--hd-scale));
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-sm);
+  container-type: inline-size;
+  container-name: hd-summary;
+}
+/* The clock line itself: everything that used to be the strip's only row. */
+.hd-summary__bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--hd-gap) / 2);
+  min-width: 0;
+  overflow: hidden;
+}
+/* The scene row — the artifact's `.chips` under the clockchrome, "one touch
+ * from rest". These are the only *controls* in the band, so they carry the
+ * panel's own touch minimum rather than the chips' glance height: an exception
+ * chip is read, a scene chip is pressed, and the two must not be the same size
+ * however alike they look. The band takes a second row to pay for it — see
+ * `chromeStripRows`.
+ *
+ * Scrolls rather than wraps: a band whose height is a property of the profile
+ * cannot grow a third row because somebody added a fifth scene. */
+.hd-summary__scenes {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hd-gap) / 2);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hd-summary__scenes::-webkit-scrollbar { display: none; }
+.hd-summary__scene {
+  flex: none;
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(18px * var(--hd-scale));
+  /* 999px, the house's pill radius — the artifact's `.bigchip`. */
+  border-radius: var(--hd-radius-pill, 999px);
+  border: 1px solid var(--hd-border);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: calc(15px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hd-summary__scene:active { transform: scale(0.96); }
+.hd-summary__scene:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+
+/* The clockchrome's context span: "Wed, Jul 30 · 78° clear" — dim, beside the
+   clock, quieter than everything else in the strip. The chips keep the right
+   edge through the live wrapper's auto margin below, so clock and context sit
+   together at the start the way the artifact draws them. */
+.hd-summary__context {
+  flex: none;
+  align-self: center;
+  padding-left: calc(12px * var(--hd-scale));
+  font-size: calc(14px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--hd-text-dim);
+  white-space: nowrap;
+}
+.hd-summary__context:empty { display: none; }
+/* The chrome clock — the glance layer's anchor, same position in every phase.
+ *
+ * An awake kitchen mid-cook had no time on it anywhere; the largest text on
+ * screen was a weather temperature. 44px at weight 250 is the strip's own
+ * height spent on the most-glanced datum in the house, at the left edge the
+ * eye starts from, and the strip's spare width pays for it — the exception
+ * chips keep the right edge they always had. */
+.hd-summary__clock {
+  flex: none;
+  /* Capped against the strip's own row, not just scaled.
+   *
+   * `44px * scale` alone assumes every profile gives the strip a row tall
+   * enough to hold it, and the Living Room tablet does not: its grid row is
+   * 48 x 1.5 = 72px, the strip spends 20px of that on padding, and a 66px
+   * clock does not fit in 52px. It spilled, the strip clipped it, and the tab
+   * row underneath drew over the overflow — "5:29 PM" sliced top and bottom.
+   *
+   * The desk survives the same authoring because its row is 44 x 2.2 = 97px.
+   * So this is not a scale that is wrong, it is a size with no ceiling — and
+   * "cap, never clip" is the convention every other clock here already
+   * follows (the ambient face, the photo frame, the night screen).
+   *
+   * `min()` can only ever reduce, so no profile that fits today can start
+   * clipping because of this. */
+  font-size: min(calc(44px * var(--hd-scale)), 4.2vh);
+  font-weight: 250;
+  letter-spacing: -0.025em;
+  /* Tall enough to hold its own glyphs.
+   *
+   * At `1` the element's box is exactly 1em while the face's content box is
+   * about 1.12em, so the clock overflows itself by ~12% at any size. That was
+   * true before the chrome track was fixed too, but it could not be seen or
+   * repaired then: the band was an evenly divided row 19px short of its
+   * contents, and this is worth 3px. Fixing the track first is what made this
+   * the remaining cause rather than a guess — measured on the tablet as
+   * "needs 27, has 24" once the band stopped being the problem.
+   *
+   * 1.28, and the two earlier numbers here were both measured wrong.
+   *
+   * 1.12 and then 1.2 were taken from the height of the CLOCK — a flex item, so
+   * a block box, whose height IS its line-height. Measuring it therefore only
+   * ever reported the value already set, which is why each attempt looked
+   * right and left the glyphs still proud of the strip.
+   *
+   * The number that matters belongs to the inline span holding the digits, and
+   * an inline box is the face's ascent+descent rather than the line box. Probed
+   * across five sizes in Plus Jakarta Sans at weight 250:
+   *
+   *   30px -> 38   40px -> 51   44px -> 56   50px -> 63   66px -> 84
+   *
+   * a ratio of 1.26-1.275. So at 1.2 the span stood 3.2px taller than the line
+   * box at 44px and the strip's `overflow: hidden` cut 2px off the top —
+   * measured on the kitchen and bedroom walls, and reported by board-fit on 13
+   * boards. 1.28 clears the worst of the five. Still a fact about the face
+   * rather than a taste, but this time about the right box. */
+  line-height: 1.28;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A narrow strip cannot pay for the display clock — the desk's 627px strip
+   held a 213px clock and clipped its one exception chip mid-word. The em
+   threshold is deliberate (content-guarding, like the tile ones): it resolves
+   against the strip's own scaled font, so every profile compares its strip to
+   its own type, not to another panel's pixels. After the base rule, so the
+   equal-specificity cascade lets the narrow face win when it applies. */
+@container hd-summary (max-width: 34em) {
+  .hd-summary__clock {
+    font-size: calc(24px * var(--hd-scale) * var(--hd-text-scale, 1));
+    font-weight: 400;
+  }
+  /* A narrow strip spends its width on the chips; the context span is the
+     first thing to go. */
+  .hd-summary__context { display: none; }
+  /* Except on a held device, where this strip is the phone's ONE weather: the
+     boards carry no weather tile (complaint 3), so a narrow held strip keeps
+     the conditions and drops the *date* — the phone's own status bar already
+     neighbours the date, and "do I need a coat" is the second most-glanced
+     datum after the time (status.js paintContext). Scoped to data-held, so a
+     narrow WALL strip still drops the whole context, byte for byte
+     (RUNTIME-FIX #6). Higher specificity than the bare rule above, so it wins
+     inside this same query regardless of order. */
+  .hd-canvas[data-held] .hd-summary__context { display: inline; }
+  .hd-canvas[data-held] .hd-summary__context-date,
+  .hd-canvas[data-held] .hd-summary__context-sep { display: none; }
+}
+/* "6:42" is the datum; "PM" is its qualifier, set small and dim the way the
+   night clock sets its own meridiem. */
+.hd-summary__clock-suffix {
+  font-size: 0.38em;
+  font-weight: 550;
+  letter-spacing: 0.06em;
+  color: var(--hd-text-dim);
+}
+/* Floored at 10px on held devices only: a phone's narrow strip steps the
+   clock down to 24px, and 0.38em of that is a 9px meridiem — below the size
+   anything is expected to be read at. The floor first shipped unscoped with a
+   claim that every wall clears it already; false — the clock is also capped
+   in vh, and an 800x480 wall (the small-5in profile) computes 7.66px where
+   the floor prints 10. That is a wall-render change no design rule asked for,
+   so the floor lives under `data-held` like every other phone rule and the
+   walls keep the bare em, byte for byte. */
+.hd-canvas[data-held] .hd-summary__clock-suffix { font-size: max(0.38em, 10px); }
+/* The live region holds only what changes on its own — the clock sits outside
+   it so a screen reader is not told the time every minute. */
+.hd-summary__live {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--hd-gap) / 2);
+  min-width: 0;
+  overflow: hidden;
+  /* The artifact's `.exc { margin-left: auto }`: the exception cluster keeps
+     the right edge, the clock and its context anchor the left. */
+  margin-left: auto;
+}
+.hd-summary__chips {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hd-gap) / 2);
+  min-width: 0;
+}
+.hd-summary__chip {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: calc(9px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(16px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  border: 1px solid transparent;
+  font: inherit;
+  /* Glance-layer type, sized for its stated reading distance. These chips are
+     the one layer that must interrupt from across a room, and at the board's
+     15px they were ~2.6mm tall at the kitchen's PPI — arm's-length type doing
+     the 3-metre job. 19px at 650 within the same 52px chip height. */
+  font-size: calc(19px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  /* The chips are the only thing on the panel that appears and disappears on
+     its own, so they are also the only thing that earns an entrance. */
+  animation: hd-summary-in var(--hd-motion-base) var(--hd-ease) both;
+}
+/* A chip you cannot press does not get a touch target.
+ *
+ * The rule was already written down, three hundred lines up: "an exception chip
+ * is read, a scene chip is pressed, and the two must not be the same size
+ * however alike they look." #145 split them in the markup — an actionable chip
+ * is a <button>, a report chip is a <span role="status"> — and then both kept
+ * the base rule's `min-height: var(--hd-touch-min)`.
+ *
+ * That floor is a promise about fingers, and on a report chip there is no
+ * finger. Worse, it is the panel's *physical* touch minimum, so it grows with
+ * the device: on the living-room tablet it is 79px, inside a chrome band 43px
+ * tall, and "DOOR OPEN" was sliced through the middle on every board that
+ * showed one. Measured before: strip content box 26px, chip 79px.
+ *
+ * So a report chip is sized by its own type, like the label it is, and keeps
+ * the padding that makes it a chip. The pressable ones are untouched — they
+ * still carry the full floor, which is the whole point of telling them apart. */
+.hd-summary__chip--report {
+  min-height: 0;
+  padding-block: calc(4px * var(--hd-scale));
+  cursor: default;
+}
+/* Two tones, not seven. A chip is either something you should probably deal
+   with or something that is merely happening, and giving each category its own
+   colour would turn the strip into a paint chart with no hierarchy left. */
+.hd-summary__chip--active {
+  background: color-mix(in srgb, var(--hd-surface) 72%, transparent);
+  border-color: color-mix(in srgb, var(--hd-text) 8%, transparent);
+  color: var(--hd-text);
+}
+/* The artifact's exception chip (.exc): a 14% alert wash on the card, a full
+   alert border and alert ink — unambiguously the alert voice, nowhere near
+   the amber accent it used to share a family with. The ink is 92% alert
+   nudged toward the text rather than the raw token: raw #b4402c measures
+   4.49:1 on its own light-theme wash — under the 4.5 floor by a hair — and
+   the contrast floor wins (recorded in DESIGN-LANGUAGE.md); at 92% the hue
+   is indistinguishable at arm's length and clears both themes. */
+.hd-summary__chip--alert {
+  background: color-mix(in srgb, var(--hd-alert) 14%, var(--hd-surface));
+  border-color: var(--hd-alert);
+  color: color-mix(in srgb, var(--hd-alert) 92%, var(--hd-text));
+}
+/* The one exception to two tones, and it earns itself: smoke and a lamp left on
+   are not the same news, and the alert chip is the only chip that can be
+   carrying either. Critical fills solid — colour rather than a word, because a
+   strip is read in passing and a fill is recognised before a label is read. */
+.hd-summary__chip--alert.is-critical {
+  background: var(--hd-alert);
+  border-color: var(--hd-alert);
+  color: var(--hd-alert-ink);
+}
+/* A chip that somehow still exceeds its row ellipsises inside its own border
+   instead of being hard-cut by the container's overflow: a chip sliced
+   mid-word reads as a rendering fault, and a fact silently clipped is the
+   strip lying. The fold (status.js planChipRow) is the real mechanism — this
+   is the seatbelt for the one repaint between a resize and the re-fold. */
+.hd-summary__chip { max-width: 100%; min-width: 0; }
+.hd-summary__chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The measuring pass (status.js `fitChips`) takes every chip out of the flex
+   squeeze for one synchronous layout. Measured inside the squeeze, a 107px
+   chip reported 34px, the plan "fit" one chip beside the fold, and the phone's
+   strip read `▷ ! ⌄ +4 mo` with the fold cut off the end. No frame paints
+   between the class going on and coming off. */
+.hd-summary__chips.is-measuring > * { flex: none; max-width: none; }
+
+/* Two kinds of chip, and you can tell them apart without touching one.
+ *
+ * A chip that goes somewhere carries a chevron and a solid edge; a chip that
+ * only reports carries neither. "clicking 7 lights on should take us to a
+ * light area etc ... DOOR OPEN isnt actionable it just is an alert."
+ *
+ * The report keeps its full colour and weight — it is often the most urgent
+ * thing on the strip — and loses only the pointer, the press and the ring.
+ * Making it a disabled button instead (the previous answer) greyed the most
+ * important item on the panel and still announced a control that was not
+ * there. */
+.hd-summary__chip-go { display: inline-flex; opacity: 0.55; margin-inline-start: -2px; }
+/* The bar is folded away behind this chip (D1): the chevron points UP,
+   because the bar is below and the tap brings it up. No transition — the
+   chip repaints on the dock edge, and a rotation animating out of a repaint
+   is a frame nobody asked for; the transform itself is compositor-only. */
+.hd-summary__chip[data-dock='folded'] .hd-summary__chip-go {
+  transform: rotate(-90deg);
+  opacity: 0.85;
+}
+.hd-summary__chip--report {
+  cursor: default;
+  border-color: transparent;
+}
+.hd-summary__chip--report:active { transform: none; }
+/* The fold chip appears as part of a re-fold, not as news — no entrance. */
+.hd-summary__chip--more { animation: none; }
+
+/* The photo chip: who is home, as a face on the strip (the D grammar).
+ * The presence ring is the people card's recipe at chip scale; away wears
+ * the dimmed portrait, exactly like the roster. The label is the first
+ * name — the face carries the rest. */
+.hd-summary__chip--person {
+  padding-inline-start: calc(8px * var(--hd-scale));
+  /* Explicit, because the base .hd-summary__chip declares no background and
+     every other chip gets one from its tone modifier — a bare <button> here
+     rendered the UA's white buttonface on the dark strip. */
+  background: color-mix(in srgb, var(--hd-surface) 72%, transparent);
+  border-color: color-mix(in srgb, var(--hd-text) 8%, transparent);
+  color: var(--hd-text);
+}
+.hd-summary__chip-photo {
+  flex: none;
+  width: calc(30px * var(--hd-scale));
+  height: calc(30px * var(--hd-scale));
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--hue-presence) 14%, transparent);
+  box-shadow: 0 0 0 calc(2px * var(--hd-scale)) var(--hue-presence);
+}
+.hd-summary__chip-photo.is-away {
+  box-shadow: 0 0 0 calc(2px * var(--hd-scale)) color-mix(in srgb, var(--hd-text) 18%, transparent);
+}
+.hd-summary__chip-photo.is-away img { opacity: 0.72; }
+.hd-summary__chip-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hd-summary__chip-initials {
+  font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 700;
+  color: color-mix(in srgb, var(--hue-presence) 60%, var(--hd-text));
+}
+/* The folded household: up to three faces overlapped, then the count. */
+.hd-summary__chip-stack { display: flex; flex: none; }
+.hd-summary__chip-stack .hd-summary__chip-photo {
+  box-shadow: 0 0 0 calc(2px * var(--hd-scale)) var(--hd-surface);
+}
+.hd-summary__chip-stack .hd-summary__chip-photo + .hd-summary__chip-photo {
+  margin-inline-start: calc(-10px * var(--hd-scale));
+}
+.hd-summary__chip-icon { display: grid; place-items: center; opacity: 0.85; }
+/* The alert icon carries the colour the text mixes away. The chip's ink sits
+   at 72% toward the text so 19px words hold AA; the glyph beside them is what
+   reads first from across the room, so it keeps a stronger cut of the alert
+   hue — the same mix-toward-text recipe, hue-dominant. */
+.hd-summary__chip--alert .hd-summary__chip-icon {
+  opacity: 1;
+  color: var(--hd-alert);
+}
+.hd-summary__chip--alert.is-critical .hd-summary__chip-icon {
+  color: var(--hd-alert-ink);
+}
+.hd-summary__chip:active { transform: scale(0.96); }
+.hd-summary__quiet {
+  color: var(--hd-text-dim);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  padding-right: calc(6px * var(--hd-scale));
+}
+@keyframes hd-summary-in {
+  from { opacity: 0; transform: translateY(calc(-4px * var(--hd-scale))); }
+  to { opacity: 1; transform: none; }
+}
+[data-tier='low'] .hd-summary__chip { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-summary__chip { animation: none; }
+}
+
+.hd-summary-sheet { display: flex; flex-direction: column; gap: 4px; }
+.hd-summary-sheet__all {
+  margin-top: var(--hd-gap);
+  min-height: var(--hd-touch-min);
+  border-radius: var(--hd-radius-sm);
+  border: none;
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+/* What the alert chip expands to. A row per alert, each one a way into the
+   entity behind it rather than a restatement of the chip. */
+.hd-summary-sheet__alert {
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(12px * var(--hd-scale));
+  border-radius: var(--hd-radius-sm);
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--hd-alert) 12%, var(--hd-surface-2));
+  /* Hue-dominant ink mix, on the alert token: body-size text needs the mix
+     (raw alert on the tinted row sits near the 4.5 line); the mix measures
+     6.5+ in both themes. */
+  color: color-mix(in srgb, var(--hd-alert) 72%, var(--hd-text));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* A row that only states a fact. The alert rows above are buttons into the
+   entity behind them; there is nothing behind a dark panel to open. Not greyed
+   and not `disabled` — see openPanelHealthSheet. */
+.hd-summary-sheet__alert--report { cursor: default; }
+.hd-summary-sheet__alert svg { flex: none; }
+.hd-summary-sheet__alert.is-critical {
+  background: color-mix(in srgb, var(--hd-alert) 16%, var(--hd-surface-2));
+  border-color: var(--hd-alert);
+  color: color-mix(in srgb, var(--hd-alert) 72%, var(--hd-text));
+}
+.hd-summary-sheet__alert.is-info { color: var(--hd-text-dim); background: var(--hd-surface-2); }
+/* The duration qualifies the fact, so it is set quieter than the fact and
+   pushed to the end of the row rather than given a line of its own. */
+.hd-summary-sheet__age {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 0.82em;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+

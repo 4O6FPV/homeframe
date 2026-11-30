@@ -1,0 +1,13 @@
+/* --- template -------------------------------------------------------------- */
+
+/* A rendered value is a stat: it sits at the foot-left under the header, on
+   the baseline the cards beside it set their state on — not mid-left in the
+   body, which at wall size read as a sentence adrift in a box. */
+.hd-template { display: flex; flex-direction: column; align-items: stretch; flex: 1; min-height: 0; overflow: hidden; }
+.hd-template__output { margin-top: auto; }
+.hd-template__output {
+  font-size: var(--hd-font-lg);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+

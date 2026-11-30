@@ -1,0 +1,513 @@
+/* --- the board's variants (ADMIN-UX-PLAN §16.4) --------------------------------
+ *
+ * The tile, the widgets, the header strip, the scene chips and the tabs of a
+ * GRID board (`.hd-canvas--grid`), each axis written once and selected only by
+ * the `data-th-*` attributes core/world.js puts on the root. No rule names a
+ * theme: a new theme is values, never CSS. With no theme none of these
+ * attributes exist and nothing below matches, so the board is as it was by
+ * construction; the parts the variants draw (parts/viz.js, dial.js,
+ * clock-face.js and the weather sparkline) are hidden until a variant shows
+ * them.
+ *
+ * Scoped to the grid board: the window (pages/window.css) is its own board
+ * and wears its own variants. What a grid board shares with every screen (the
+ * detail screens, the dock, the sliders) takes the theme through its tokens
+ * only (palette, radii, type), at the bottom of this file.
+ *
+ * Budgets (BRIEF): backdrop-filter only under data-th-chrome='glass', which
+ * core/world.js never sets on the low tier; no filter on anything full-glass;
+ * the ambient art is gradients and one SVG, no blur.
+ */
+
+/* --- the parts the variants show: hidden unless one does ------------------- */
+.hd-viz, .hd-summary__face, .hd-clock__face, .hd-weather__spark { display: none; }
+
+/* --- radii and type every theme gets --------------------------------------- */
+/* Pills square off with the theme's corners (a 0-radius theme's chips are
+   tabs, not capsules); any rounding at all keeps the capsule. */
+:root[data-th-world] { --hd-radius-pill: calc(var(--hd-radius) * 999); }
+/* The figures in the theme's display face (bloom-type.css carries the rest). */
+:root[data-th-world] .hd-canvas--grid :is(.hd-summary__clock, .hd-clock__time, .hd-viz__num, .hd-timer__countdown) {
+  font-family: var(--hd-font-display);
+  font-weight: var(--hd-display-weight, 600);
+  letter-spacing: var(--hd-display-tracking, -0.02em);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* --- chrome: the card every tile and the header strip are drawn on --------- */
+/* The tile tint: the domain's hue mixed into the card at --th-tint. */
+:root[data-th-world] .hd-canvas--grid {
+  --g-card: color-mix(in oklab, var(--tile-hue, var(--hd-accent)) var(--th-tint, 0%), var(--hd-surface));
+}
+:root[data-th-world] .hd-canvas--grid :is(.hd-tile, .hd-summary) {
+  background-color: color-mix(in oklab, var(--tile-hue, var(--hd-accent)) var(--th-tint, 0%), var(--hd-surface));
+}
+:root[data-th-world] .hd-canvas--grid .hd-summary { background-color: var(--th-band, var(--hd-surface)); }
+/* flat: a filled card, no edge. */
+:root[data-th-chrome='flat'] .hd-canvas--grid :is(.hd-tile, .hd-summary) { border-color: transparent; }
+/* outlined: the theme's rule, at the theme's weight. */
+:root[data-th-chrome='outlined'] .hd-canvas--grid :is(.hd-tile, .hd-summary) {
+  border: var(--th-bw, 1px) solid var(--th-rule, var(--hd-border));
+}
+/* raised: a soft offset shadow and a light top edge; no outline. */
+:root[data-th-chrome='raised'] .hd-canvas--grid :is(.hd-tile, .hd-summary) {
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--hd-surface-raised) 60%, transparent),
+    0 1px 2px color-mix(in oklab, var(--hd-text) 10%, transparent),
+    0 10px 22px -12px color-mix(in oklab, var(--hd-text) 34%, transparent);
+}
+/* glass: a translucent card over the ground (never on the low tier: world.js). */
+:root[data-th-chrome='glass'] .hd-canvas--grid :is(.hd-tile:not(.hd-tile--camera), .hd-summary) {
+  background-color: color-mix(in oklab, var(--hd-surface) 78%, transparent);
+  border: 1px solid color-mix(in oklab, var(--hd-text) 12%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  backdrop-filter: blur(22px) saturate(1.15);
+}
+/* paper: a card resting on the ground — a hairline under it, a short shadow. */
+:root[data-th-chrome='paper'] .hd-canvas--grid :is(.hd-tile, .hd-summary) {
+  border-color: transparent;
+  box-shadow:
+    0 1px 0 color-mix(in oklab, var(--hd-text) 9%, transparent),
+    0 4px 10px -5px color-mix(in oklab, var(--hd-text) 26%, transparent);
+}
+/* borderless: no box at all, a rule above each head. */
+:root[data-th-chrome='borderless'] .hd-canvas--grid :is(.hd-tile:not(.hd-tile--camera), .hd-summary) {
+  background: transparent;
+  border: 0;
+  border-top: 1.5px solid var(--hd-text);
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+  box-shadow: none;
+}
+:root[data-th-chrome='borderless'] .hd-canvas--grid .hd-tile::before { content: none; }
+:root[data-th-chrome='borderless'] .hd-canvas--grid :is(.hd-glance__item, .hd-weather__period, .hd-people__person) {
+  border-radius: 0;
+}
+/* A themed header ground (Linen's oak band): its own ink, its own chips. */
+:root[data-th-world] .hd-canvas--grid .hd-summary { color: var(--th-band-ink, var(--hd-text)); }
+:root[data-th-world] .hd-canvas--grid .hd-summary :is(.hd-summary__context, .hd-summary__clock-suffix) {
+  color: color-mix(in oklab, var(--th-band-ink, var(--hd-text-dim)) 78%, var(--th-band, var(--hd-surface)));
+}
+/* At night the dim ink at 78 % was 3.2:1 on the card (Playroom; every theme's
+   night ink is at most 70 % light): the band's ink, or the dim ink, whole
+   (both held at 4.5:1 by the theme check, contrast.py). */
+:root[data-th-world][data-phase='night'] .hd-canvas--grid .hd-summary :is(.hd-summary__context, .hd-summary__clock-suffix) {
+  color: var(--th-band-ink, var(--hd-text-dim));
+}
+
+/* --- surface: the ground under the board ----------------------------------- */
+/* gradient is tokens/bloom.css (the two field washes). */
+:root[data-th-surface='texture'] .hd-canvas--grid {
+  background:
+    repeating-linear-gradient(0deg, color-mix(in oklab, var(--hd-text) 4%, transparent) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, color-mix(in oklab, var(--hd-text) 3%, transparent) 0 1px, transparent 1px 4px),
+    var(--hd-bg);
+}
+/* photo-led: the theme's picture, under a scrim the ink is measured against. */
+:root[data-th-surface='photo'] .hd-canvas--grid {
+  background:
+    linear-gradient(180deg,
+      color-mix(in oklab, var(--hd-bg) 30%, transparent) 0%, transparent 22%, transparent 42%,
+      color-mix(in oklab, var(--hd-bg) 88%, transparent) 78%),
+    var(--th-photo-img, none) center / cover no-repeat,
+    var(--hd-bg);
+}
+/* ambient art: Bloom's two soft shapes behind the board ... */
+:root[data-th-surface='ambient'][data-th-art='bloom'] .hd-canvas--grid {
+  background:
+    radial-gradient(42% 46% at 18% 8%, var(--th-art-1, transparent), transparent 70%),
+    radial-gradient(38% 42% at 86% 92%, var(--th-art-2, transparent), transparent 70%),
+    var(--hd-bg);
+}
+/* ... or Seasons' horizon: three hills at the foot, the board leaving them a band. */
+:root[data-th-art='horizon'] .hd-canvas--grid { position: relative; }
+:root[data-th-art='horizon'] .hd-canvas--grid .hd-grid-art {
+  display: block;
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 26%;
+  z-index: 0;
+  pointer-events: none;
+}
+:root[data-th-art='horizon'] .hd-grid-art svg { width: 100%; height: 100%; display: block; }
+:root[data-th-art='horizon'] .hd-grid-art__h3 { fill: var(--th-art-3, transparent); }
+:root[data-th-art='horizon'] .hd-grid-art__h2 { fill: var(--th-art-2, transparent); }
+:root[data-th-art='horizon'] .hd-grid-art__h1 { fill: var(--th-art-1, transparent); }
+:root[data-th-art='horizon'] .hd-canvas--grid:not([data-held]) .hd-grid-board { padding-bottom: calc(44px * var(--hd-scale)); }
+
+/* --- icons ------------------------------------------------------------------ */
+/* The stroke weight (regular is the house's own 1.8). */
+:root[data-th-icon-weight='light'] .hd-canvas--grid path[stroke-width='1.8'] { stroke-width: 1.35; }
+:root[data-th-icon-weight='bold'] .hd-canvas--grid path[stroke-width='1.8'] { stroke-width: 2.5; }
+/* duotone: the line over a quarter-strength fill of itself. */
+:root[data-th-icons='duotone'] .hd-canvas--grid :is(.hd-tile__icon, .hd-summary, .hd-glance__ic) path[stroke='currentColor'] {
+  fill: color-mix(in srgb, currentColor 24%, transparent);
+}
+/* filled: the glyph in --th-glyph on a disc of the domain's hue. */
+:root[data-th-icons='filled'] .hd-canvas--grid .hd-tile__icon {
+  background: var(--tile-hue, var(--hd-text));
+  color: var(--th-glyph, var(--hd-surface));
+}
+/* no disc: the glyph alone, at the head of the card. */
+:root[data-th-icon-disc='0'] .hd-canvas--grid .hd-tile__icon {
+  background: transparent;
+  box-shadow: none;
+  width: auto;
+  justify-content: start;
+  place-items: center start;
+  color: color-mix(in srgb, var(--tile-hue) 68%, var(--hd-text));
+}
+:root[data-th-icon-disc='0'][data-th-icons='filled'] .hd-canvas--grid .hd-tile__icon { color: var(--tile-hue); }
+
+/* --- value text: the state line under the name ------------------------------ */
+:root[data-th-value-text='hue'] .hd-canvas--grid .hd-tile__value { color: var(--tile-hue-ink); }
+:root[data-th-value-text='dim'] .hd-canvas--grid .hd-tile__value { color: var(--hd-text-dim); }
+
+/* --- status language: pills (the default), dots, underlines, fields -------- */
+/* Every language says the word; the open door also carries a filled mark. */
+:root[data-th-world] .hd-canvas--grid .hd-glance__item.is-open .hd-glance__s::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.08em;
+}
+:root[data-th-world] .hd-canvas--grid .hd-glance__item.is-open {
+  --hd-glance-hue: var(--hd-alert);
+  background: color-mix(in oklab, var(--hd-alert) 10%, var(--hd-surface));
+}
+:root[data-th-world] .hd-canvas--grid .hd-glance__item.is-open .hd-glance__s { color: color-mix(in srgb, var(--hd-alert) 92%, var(--hd-text)); }
+/* A locked door is the resting state: calm, the house's neutral row (the
+   widget writes its tone inline, so the calm is said on the parts). */
+:root[data-th-world] .hd-canvas--grid .hd-glance__item:not(.is-open) {
+  background: color-mix(in oklab, var(--hd-text-dim) 8%, var(--hd-surface));
+  border-color: var(--hd-border);
+  box-shadow: none;
+}
+:root[data-th-world] .hd-canvas--grid .hd-glance__item:not(.is-open) .hd-glance__ic {
+  background: color-mix(in oklab, var(--hd-text-dim) 14%, transparent);
+  color: var(--hd-text-dim);
+  box-shadow: none;
+}
+:root[data-th-world] .hd-canvas--grid .hd-glance__item:not(.is-open) .hd-glance__s { color: var(--hd-text-dim); }
+/* The active scene and the current tab take the accent in every language. */
+:root[data-th-world] .hd-canvas--grid .hd-summary__scene.is-active,
+:root[data-th-world] .hd-canvas--grid .hd-summary__scene[aria-pressed='true'] {
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+  border-color: transparent;
+}
+
+/* dot: no boxes; a dot of the accent marks what is on, of the alert what is wrong. */
+:root[data-th-status='dot'] .hd-canvas--grid :is(.hd-summary__chip, .hd-summary__scene, .hd-tabs__tab) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding-left: calc(10px * var(--hd-scale));
+  padding-right: calc(10px * var(--hd-scale));
+  color: var(--hd-text-dim);
+}
+:root[data-th-status='dot'] .hd-canvas--grid :is(.hd-summary__chip, .hd-summary__scene.is-active, .hd-tabs__tab.is-current) { color: var(--hd-text); }
+:root[data-th-status='dot'] .hd-canvas--grid :is(.hd-summary__chip--active, .hd-summary__chip--alert, .hd-tabs__tab.is-current, .hd-summary__scene.is-active)::before {
+  content: '';
+  display: inline-block;
+  width: calc(10px * var(--hd-scale));
+  height: calc(10px * var(--hd-scale));
+  margin-right: calc(8px * var(--hd-scale));
+  border-radius: 50%;
+  background: var(--hd-accent);
+  flex: none;
+  vertical-align: 0.05em;
+}
+:root[data-th-status='dot'] .hd-canvas--grid .hd-summary__chip--alert::before { background: var(--hd-alert); }
+:root[data-th-status='dot'] .hd-canvas--grid .hd-summary__chip--alert { color: color-mix(in srgb, var(--hd-alert) 92%, var(--hd-text)); }
+:root[data-th-status='dot'] .hd-canvas--grid .hd-summary__chip .hd-summary__chip-icon { display: none; }
+
+/* underline: the words alone; what is current or wrong is underlined. */
+:root[data-th-status='underline'] .hd-canvas--grid :is(.hd-summary__chip, .hd-summary__scene, .hd-tabs__tab) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding-left: calc(2px * var(--hd-scale));
+  padding-right: calc(2px * var(--hd-scale));
+  margin-right: calc(12px * var(--hd-scale));
+  color: var(--hd-text-dim);
+}
+:root[data-th-status='underline'] .hd-canvas--grid .hd-summary__chip { color: var(--hd-text); }
+:root[data-th-status='underline'] .hd-canvas--grid .hd-summary__chip--alert {
+  color: color-mix(in srgb, var(--hd-alert) 92%, var(--hd-text));
+  text-decoration: underline 2.5px;
+  text-underline-offset: 7px;
+}
+:root[data-th-status='underline'] .hd-canvas--grid :is(.hd-tabs__tab.is-current, .hd-summary__scene.is-active) {
+  color: var(--hd-text);
+  text-decoration: underline 2.5px var(--hd-accent);
+  text-underline-offset: 8px;
+}
+
+/* field: what needs you fills. The alert chip with the alert colour; a tile
+   with something open with the accent — except doors: LOCKS STAY CALM, only
+   the open or unlocked one takes the strong colour. */
+:root[data-th-status='field'] .hd-canvas--grid .hd-summary__chip--alert {
+  background: var(--hd-alert);
+  color: var(--hd-alert-ink);
+  border-color: transparent;
+}
+:root[data-th-status='field'] .hd-canvas--grid .hd-glance__item.is-open {
+  background: var(--hd-alert);
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--hd-alert-ink);
+}
+:root[data-th-status='field'] .hd-canvas--grid .hd-glance__item.is-open :is(.hd-glance__s, .hd-glance__n, .hd-glance__ic) {
+  color: var(--hd-alert-ink);
+  font-weight: 700;
+}
+:root[data-th-status='field'] .hd-canvas--grid .hd-tile.is-needs {
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+  border-color: transparent;
+}
+:root[data-th-status='field'] .hd-canvas--grid .hd-tile[data-domain='lock']:is([data-state='unlocked'], [data-state='open'], [data-state='jammed']) {
+  background: var(--hd-alert);
+  color: var(--hd-alert-ink);
+  border-color: transparent;
+}
+:root[data-th-status='field'] .hd-canvas--grid .hd-tile[data-domain='lock']:is([data-state='unlocked'], [data-state='open'], [data-state='jammed']) :is(.hd-tile__name, .hd-tile__value) {
+  color: var(--hd-alert-ink);
+}
+
+/* --- clock and header faces ------------------------------------------------- */
+.hd-clockface__rim { fill: var(--hd-surface); stroke: var(--hd-text); stroke-width: 3; }
+.hd-clockface__tick { stroke: var(--hd-text); stroke-width: 1.5; stroke-linecap: round; }
+.hd-clockface__tick.is-major { stroke-width: 3; }
+.hd-clockface__hour { stroke: var(--hd-text); stroke-width: 5; stroke-linecap: round; }
+.hd-clockface__minute { stroke: var(--hd-text); stroke-width: 3; stroke-linecap: round; }
+.hd-clockface__hub { fill: var(--hd-accent); }
+/* minimal: no card, the time and the line beside it on the ground. */
+:root[data-th-clock='minimal'] .hd-canvas--grid .hd-summary {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding-left: calc(4px * var(--hd-scale));
+  padding-right: calc(4px * var(--hd-scale));
+}
+/* editorial: a large set time in the display face over a rule. */
+:root[data-th-clock='editorial'] .hd-canvas--grid .hd-summary {
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid var(--hd-text);
+  border-radius: 0;
+  box-shadow: none;
+  padding-left: calc(2px * var(--hd-scale));
+  padding-right: calc(2px * var(--hd-scale));
+}
+:root[data-th-clock='editorial'] .hd-canvas--grid .hd-summary__clock { font-size: calc(56px * var(--hd-scale)); line-height: 0.95; }
+:root[data-th-clock='editorial'] .hd-canvas--grid .hd-summary__context {
+  font-family: var(--hd-font-display);
+  font-size: calc(20px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--hd-text);
+}
+/* analog and instrument: the hands beside the digits (instrument), or in place
+   of them (analog). */
+:root:is([data-th-clock='analog'], [data-th-clock='instrument']) .hd-canvas--grid .hd-summary__face {
+  display: block;
+  flex: none;
+  width: calc(54px * var(--hd-scale));
+  height: calc(54px * var(--hd-scale));
+}
+:root[data-th-clock='instrument'] .hd-clockface__rim { fill: var(--hd-surface-2); stroke-width: 2; }
+:root[data-th-clock='analog'] .hd-canvas--grid .hd-summary__clock { display: none; }
+
+/* The face of a hero or shelf layout (the clock tile): the theme's clock. */
+.hd-grid > [data-face] .hd-clock { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: calc(12px * var(--hd-scale)); }
+.hd-grid > [data-face] .hd-clock__time { font-size: calc(120px * var(--th-type-scale, 1) * var(--hd-scale)); line-height: 0.9; }
+.hd-grid > [data-face] .hd-clock__date { font-size: calc(22px * var(--hd-scale) * var(--hd-text-scale, 1)); font-weight: 600; color: var(--hd-text); }
+:root[data-th-clock='editorial'] .hd-grid > [data-face] .hd-clock {
+  justify-content: flex-start;
+  border-top: 1.5px solid var(--hd-text);
+  padding-top: calc(16px * var(--hd-scale));
+}
+:root[data-th-clock='editorial'] .hd-grid > [data-face] .hd-clock__date {
+  font-family: var(--hd-font-display);
+  font-weight: 500;
+  font-size: calc(34px * var(--hd-scale));
+  line-height: 1.08;
+}
+:root:is([data-th-clock='analog'], [data-th-clock='instrument']) .hd-grid > [data-face] .hd-clock { align-items: center; text-align: center; }
+:root:is([data-th-clock='analog'], [data-th-clock='instrument']) .hd-grid > [data-face] .hd-clock__face {
+  display: block;
+  width: min(100%, calc(250px * var(--hd-scale)));
+  aspect-ratio: 1;
+  height: auto;
+}
+:root[data-th-clock='analog'] .hd-grid > [data-face] .hd-clock__time { display: none; }
+
+/* --- data-viz: one fraction, four drawings ---------------------------------- */
+/* rings: a ring at the card's top corner, the number in it. */
+:root[data-th-viz='rings'] .hd-canvas--grid .hd-viz:not([hidden]) {
+  display: block;
+  position: absolute;
+  top: var(--hd-tile-pad);
+  right: var(--hd-tile-pad-x);
+  width: calc(64px * var(--hd-scale));
+}
+:root[data-th-viz='rings'] .hd-canvas--grid .hd-viz > :not(.hd-viz__ring) { display: none; }
+:root[data-th-viz='rings'] .hd-canvas--grid .hd-tile--group > .hd-tile__hint { display: none; }
+:root[data-th-viz='rings'] .hd-canvas--grid .hd-tile--media > .hd-viz:not([hidden]) { top: auto; bottom: var(--hd-tile-pad); }
+:root[data-th-viz='rings'] .hd-canvas--grid .hd-viz__ring .hd-dial__fill { stroke: var(--tile-hue, var(--hd-accent)); }
+:root[data-th-viz='rings'] .hd-canvas--grid .hd-viz__ring .hd-dial__track { stroke: var(--hd-surface-2); }
+:root[data-th-viz='rings'] .hd-canvas--grid .hd-viz__ring .hd-dial__caption {
+  font-weight: 700;
+  font-size: calc(19px * var(--hd-scale) * var(--hd-text-scale, 1));
+}
+/* numeric: the figure alone, set large where the bar was. */
+:root[data-th-viz='numeric'] .hd-canvas--grid .hd-viz:not([hidden]),
+:root[data-th-viz='dials'] .hd-canvas--grid .hd-viz:not([hidden]) {
+  display: block;
+  position: absolute;
+  right: var(--hd-tile-pad-x);
+  bottom: var(--hd-tile-pad);
+}
+/* A tile whose foot is controls (the timer's transport) keeps it at the top. */
+:root:is([data-th-viz='numeric'], [data-th-viz='dials']) .hd-canvas--grid .hd-viz--top:not([hidden]) {
+  bottom: auto;
+  top: var(--hd-tile-pad);
+}
+:root[data-th-viz='numeric'] .hd-canvas--grid .hd-viz > :not(.hd-viz__numeric) { display: none; }
+.hd-viz__numeric { font-size: calc(38px * var(--hd-scale)); line-height: 1; }
+.hd-viz__unit {
+  font-size: calc(15px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--hd-text-dim);
+  font-family: var(--hd-font-family);
+  letter-spacing: 0;
+  margin-left: 0.25em;
+}
+/* dials: the 180-degree ticked scale with the accent needle. */
+:root[data-th-viz='dials'] .hd-canvas--grid .hd-viz:not([hidden]) { width: calc(112px * var(--hd-scale)); }
+:root[data-th-viz='dials'] .hd-canvas--grid .hd-viz > :not(.hd-viz__dial) { display: none; }
+.hd-gaugedial { display: block; width: 100%; height: auto; overflow: visible; }
+.hd-gaugedial__tick { stroke: var(--hd-text); stroke-width: 1.5; stroke-linecap: round; }
+.hd-gaugedial__tick.is-major { stroke-width: 2.5; }
+.hd-gaugedial__needle { stroke: var(--hd-accent); stroke-width: 3.5; stroke-linecap: round; }
+.hd-gaugedial__hub { fill: var(--hd-text); }
+.hd-gaugedial__label { fill: var(--hd-text-dim); font: 600 10px var(--hd-font-display); }
+.hd-gaugedial__label.is-end { text-anchor: end; }
+.hd-gaugedial.is-unknown .hd-gaugedial__needle { opacity: 0; }
+/* The bars stand down where another drawing carries the number. */
+:root:is([data-th-viz='rings'], [data-th-viz='numeric'], [data-th-viz='dials']) .hd-canvas--grid :is(.hd-group__track, .hd-media__progress) { display: none; }
+:root:is([data-th-viz='rings'], [data-th-viz='numeric'], [data-th-viz='dials']) .hd-canvas--grid .hd-group__figure { display: none; }
+/* Sparklines on: the week's highs under the forecast. */
+:root[data-th-spark='1'] .hd-canvas--grid .hd-weather__spark { display: block; height: calc(22px * var(--hd-scale)); flex: none; }
+:root[data-th-spark='1'] .hd-weather__spark .hd-spark { width: 100%; height: 100%; display: block; }
+:root[data-th-spark='1'] .hd-weather__spark .hd-spark__line { stroke: var(--tile-hue-ink, var(--hd-accent)); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+:root[data-th-spark='1'] .hd-weather__spark .hd-spark__area { fill: color-mix(in srgb, var(--tile-hue-ink, var(--hd-accent)) 12%, transparent); }
+:root[data-th-spark='1'] .hd-weather__spark .hd-spark__grid { display: none; }
+
+/* --- layout presets: the rhythm of the grid --------------------------------- */
+/* dense: eight columns, tighter gaps and pads, every tile on. */
+:root[data-th-layout='dense'] .hd-canvas--grid { --hd-gap: calc(7px * var(--hd-scale)); }
+:root[data-th-layout='dense'] .hd-canvas--grid .hd-grid { --hd-grid-cols: 8; }
+:root[data-th-layout='dense'] .hd-canvas--grid .hd-grid > .hd-widget[data-in~='dense'] { display: flex; }
+:root[data-th-layout='dense'] .hd-canvas--grid .hd-grid > .hd-widget:not([data-in~='dense']) { display: none; }
+:root[data-th-layout='dense'] .hd-canvas--grid .hd-tile { --hd-tile-pad: calc(10px * var(--hd-scale)); --hd-tile-gap: calc(4px * var(--hd-scale)); }
+/* roomy: six larger tiles, two rows of three. */
+:root[data-th-layout='roomy'] .hd-canvas--grid { --hd-gap: calc(14px * var(--hd-scale)); }
+:root[data-th-layout='roomy'] .hd-canvas--grid .hd-grid { --hd-grid-rows: 2; }
+:root[data-th-layout='roomy'] .hd-canvas--grid .hd-grid > .hd-widget[data-in~='roomy'] { display: flex; }
+:root[data-th-layout='roomy'] .hd-canvas--grid .hd-grid > .hd-widget:not([data-in~='roomy']) { display: none; }
+:root[data-th-layout='roomy'] .hd-canvas--grid .hd-tile { --hd-tile-pad: calc(18px * var(--hd-scale)); --hd-tile-icon: calc(48px * var(--hd-scale)); }
+/* hero: the face takes a column (a third of the glass; more of a wide TV). */
+:root[data-th-layout='hero'] .hd-canvas--grid .hd-grid > .hd-widget[data-in~='hero'] { display: flex; }
+:root[data-th-layout='hero'] .hd-canvas--grid .hd-grid > .hd-widget:not([data-in~='hero']) { display: none; }
+:root[data-th-layout='hero'] .hd-canvas--grid .hd-grid > [data-face] { grid-column: 1 / span 2; grid-row: 1 / -1; }
+:root[data-th-layout='hero'] .hd-canvas--grid .hd-grid-board__chrome .hd-summary__clock,
+:root[data-th-layout='hero'] .hd-canvas--grid .hd-grid-board__chrome .hd-summary__face { display: none; }
+/* shelf: the picture first, one row of house tiles at the foot. */
+:root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid {
+  --hd-grid-cols: 5;
+  grid-template-rows: minmax(0, 1fr) calc(190px * var(--hd-scale));
+}
+:root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid > .hd-widget[data-in~='shelf'] { display: flex; grid-column: span 1; }
+:root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid > .hd-widget:not([data-in~='shelf']) { display: none; }
+:root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid > .hd-widget[data-face] { grid-column: 1 / -1; align-items: flex-end; }
+:root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid > [data-face] .hd-clock__time { font-size: calc(96px * var(--th-type-scale, 1) * var(--hd-scale)); white-space: nowrap; }
+:root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid > [data-face] .hd-clock { justify-content: flex-end; }
+:root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid-board__chrome :is(.hd-summary__clock, .hd-summary__context, .hd-summary__face) { display: none; }
+:root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid-board__chrome .hd-widget[data-chrome='tabs'] { display: none; }
+/* 16:10 and squarer glass: the hero's face narrows rather than the tiles. */
+@media (max-aspect-ratio: 16 / 10) {
+  :root[data-th-layout='hero'] .hd-canvas--grid .hd-grid > [data-face] .hd-clock__time { font-size: calc(96px * var(--hd-scale)); }
+  :root[data-th-layout='shelf'] .hd-canvas--grid .hd-grid { grid-template-rows: minmax(0, 1fr) calc(170px * var(--hd-scale)); }
+}
+
+/* --- devices ------------------------------------------------------------------ */
+/* A TV: ten-foot type (the theme's tv type scale) and a focus ring you can see
+   from the sofa. */
+:root[data-th-device='tv'] .hd-canvas--grid { --hd-scale: var(--th-type-scale, 1.25); }
+:root[data-th-device='tv'] .hd-canvas--grid :focus-visible {
+  outline: max(3px, calc(3px * var(--hd-scale))) solid var(--hd-accent);
+  outline-offset: 3px;
+}
+/* A phone: the preset's choice of tiles, two columns (devices.phone.columns),
+   the face on top for hero and shelf. */
+:root[data-th-device='phone'] .hd-canvas--grid .hd-grid > .hd-widget { grid-column: span 1; grid-row: auto; }
+:root[data-th-device='phone'] .hd-canvas--grid .hd-grid > [data-face] { grid-column: 1 / -1; }
+:root[data-th-device='phone'] .hd-canvas--grid .hd-grid { grid-template-rows: none; }
+:root[data-th-device='phone'][data-th-layout='shelf'] .hd-canvas--grid .hd-grid { grid-auto-rows: calc(150px * var(--hd-scale)); }
+
+/* --- the surfaces the window opens: detail screens, sheets, the dock --------
+ * These are on real glass, so a variant reaches them only where the three
+ * migration themes (Artifact, Bloom, Cinema) hold the house's own value and a
+ * migrated house is unchanged: the icon weight (all three 'regular'), the
+ * outlined rule (Artifact's rule is the house's border), and the raised,
+ * paper and borderless chrome (none of the three). Flat, glass, duotone, no
+ * disc and the status languages stay on the grid board, where Bloom and Cinema
+ * choose them; the palette, radii and type reach these surfaces through the
+ * tokens as everywhere. */
+:root[data-th-icon-weight='light'] :is(.hd-detail, .hd-dock, .hd-tabs, .hd-rooms, .hd-scenes) path[stroke-width='1.8'] { stroke-width: 1.35; }
+:root[data-th-icon-weight='bold'] :is(.hd-detail, .hd-dock, .hd-tabs, .hd-rooms, .hd-scenes) path[stroke-width='1.8'] { stroke-width: 2.5; }
+/* The controls and rows of a detail screen, and the chrome's pills. */
+:root[data-th-chrome='outlined'] :is(.hd-detail__back, .hd-detail__close, .hd-entity__rangebtn, .hd-pickchip, .hd-member,
+  .hd-transport__btn, .hd-room, .hd-fx, .hd-dock__start, .hd-tabs__tab, .hd-scene) {
+  border-color: var(--th-rule, var(--hd-border));
+  border-width: var(--th-bw, 1px);
+}
+:root[data-th-chrome='raised'] :is(.hd-member, .hd-room, .hd-fx, .hd-pickchip, .hd-entity__rangebtn) {
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--hd-surface-raised) 60%, transparent),
+    0 1px 2px color-mix(in oklab, var(--hd-text) 10%, transparent),
+    0 6px 14px -8px color-mix(in oklab, var(--hd-text) 30%, transparent);
+}
+:root[data-th-chrome='paper'] :is(.hd-member, .hd-room, .hd-fx, .hd-pickchip, .hd-entity__rangebtn) {
+  border-color: transparent;
+  box-shadow:
+    0 1px 0 color-mix(in oklab, var(--hd-text) 9%, transparent),
+    0 3px 8px -5px color-mix(in oklab, var(--hd-text) 26%, transparent);
+}
+/* borderless: rows are a rule under the words, not boxes. */
+:root[data-th-chrome='borderless'] :is(.hd-member, .hd-room) {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--th-rule, var(--hd-border));
+  border-radius: 0;
+}
+/* A TV's focus ring: visible from the sofa on every surface it can reach. */
+:root[data-th-device='tv'] :is(.hd-detail, .hd-dock, .hd-tabs, .hd-rooms) :focus-visible {
+  outline: 3px solid var(--hd-accent);
+  outline-offset: 3px;
+}
+
+/* --- what every screen shares: the detail screens, the dock, the sliders ----
+ * Only through tokens: the palette and type are already the theme's
+ * (world.js), and the radii follow --hd-radius*; the pill radius above squares
+ * off with them. The press layers stay their own (detail/screen.css). */
+:root[data-th-world] { --hd-radius-dock-btn: var(--hd-radius-row); }

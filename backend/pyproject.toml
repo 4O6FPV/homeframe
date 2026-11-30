@@ -1,0 +1,122 @@
+[project]
+name = "homeframe"
+version = "0.1.0"
+description = "Self-hosted HA-driven dashboard system — builder + lightweight runtime"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "httpx>=0.27",
+    "websockets>=13.0",
+    "cryptography>=43.0",
+    "argon2-cffi>=23.1",
+    "itsdangerous>=2.2",
+    "structlog>=24.4",
+    "python-multipart>=0.0.12",
+    # The single broker connection every panel rides on (FR-P-1). Declared
+    # rather than merely installed: it worked locally for a week because it was
+    # in the dev venv, and failed the first time the image was built.
+    "paho-mqtt>=2.0",
+    # Provisioning a panel over SSH. Pure Python and async, so it fits the
+    # request path rather than needing a thread per install — and declared
+    # here rather than merely installed, which is the mistake paho made.
+    "asyncssh>=2.14",
+    # Announcing the server on the LAN (homeframe/announce.py) so screens find it
+    # after its address changes. A long-running responder, unlike the one-off
+    # HA lookup in ha/discovery.py, which is why this one is a library.
+    "zeroconf>=0.148",
+    # The TVs' wallpapers: uploads resized once to 4k and hd WebP (homeframe/tv),
+    # the version the old TV hub ran.
+    "pillow>=11.0",
+    # The feature registry (homeframe/features/registry.yaml), read once with
+    # safe_load. Declared: the image installs the package with --no-deps.
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "ruff>=0.7",
+    "bandit>=1.7",
+]
+
+[build-system]
+requires = ["setuptools>=77"]  # PEP 639 licence string
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["homeframe*"]
+
+# The pages served before any bundle (homeframe/api/pages.py): markup, styles and
+# scripts, shipped inside the package.
+[tool.setuptools.package-data]
+homeframe = ["pages/*"]
+# The e-ink renderer's typeface (eink/render.py).
+"homeframe.eink" = ["fonts/*"]
+# The alarms' sounds and their licences (alarms/sounds.py).
+"homeframe.alarms" = ["sounds/*", "sounds/recorded/*"]
+# The feature registry (homeframe/features/registry.py).
+"homeframe.features" = ["*.yaml"]
+# The built-in album's sample scenes (pictures/library.py, scripts/make_sample_photos.py).
+"homeframe.pictures" = ["samples/*"]
+# The shipped themes (themes/store.py, shipped()): without them a built image has
+# no theme at all, and the server fails adopting the house theme on start.
+"homeframe.themes" = ["catalog/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q --strict-markers"
+markers = [
+    "adversarial: hostile-pass tests (malformed data, auth bypass, resource exhaustion)",
+]
+
+[tool.coverage.run]
+source = ["homeframe"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
+# B104 binding to 0.0.0.0: intentional and container-internal — the process
+#      binds inside the container; what the host exposes is compose/proxy config.
+# B105 "hardcoded password": flags our secret-store *key names* (`ha.token`),
+#      which are identifiers, not credentials. The values live encrypted.
+# B311 `random`: used only for reconnect-backoff jitter, which is a thundering-
+#      herd mitigation, not a security control. All security randomness goes
+#      through `secrets` (session keys, CSRF tokens).
+skips = ["B104", "B105", "B311"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+# `Depends(...)` in a default is how FastAPI declares dependencies; B008 does
+# not apply. Same for Query/Header/Cookie/Body/Form/File/Path/Security.
+#
+# `File` was the one sibling missing from this list, which is why the only two
+# B008s left in the tree were both `File(...)` — the rule was never wrong about
+# the pattern, the list was just incomplete.
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Header",
+    "fastapi.Cookie",
+    "fastapi.Body",
+    "fastapi.Form",
+    "fastapi.File",
+    "fastapi.Path",
+    "fastapi.Security",
+]
