@@ -158,7 +158,8 @@ async def test_plex_follows_a_same_host_redirect_with_its_token(location):
     assert hosts(seen) == ["plex.lan", "plex.lan"]
     assert seen[1][1]["x-plex-token"] == "secret-token"
     if location.startswith("https"):
-        assert seen[1][0].startswith("https://plex.lan:32400/")
+        followed = httpx.URL(seen[1][0])
+        assert (followed.scheme, followed.host, followed.port) == ("https", "plex.lan", 32400)
 
 
 # --- Overseerr (X-Api-Key) and Frigate (basic auth) ------------------------------------
