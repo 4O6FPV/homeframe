@@ -23,6 +23,7 @@ here fails a test rather than silently talking past a tablet.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -52,15 +53,39 @@ class FullyError(Exception):
     """
 
 
+#: A host name, an IPv4 address or an IPv6 one (with its %zone): nothing else.
+_HOST = re.compile(r"[A-Za-z0-9.\-:%_]{1,253}")
+NOT_AN_ADDRESS = "Not a tablet address: give a host name or IP, and a port if not 2323"
+
+
 def normalize_host(host: str) -> str:
-    """`192.0.2.40` → `http://192.0.2.40:2323`; explicit ports win."""
-    host = host.strip().rstrip("/")
-    if "://" not in host:
-        host = f"http://{host}"
-    scheme, _, rest = host.partition("://")
-    if ":" not in rest:
-        host = f"{scheme}://{rest}:{DEFAULT_PORT}"
-    return host
+    """`192.0.2.40` → `http://192.0.2.40:2323`; explicit ports win.
+
+    Where a tablet's admin API is, and nothing else: http or https, a host and a
+    port. A path, a query, a user name or another scheme is refused
+    (`FullyError`), so the address an admin types can only ever name a device to
+    talk to, never a URL on it (every request is the base plus `/?cmd=`).
+    """
+    raw = host.strip().rstrip("/")
+    if "://" not in raw:
+        raw = f"http://{raw}"
+    try:
+        parts = urlsplit(raw)
+        port = parts.port
+    except ValueError:
+        raise FullyError(NOT_AN_ADDRESS) from None
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or "@" in parts.netloc
+        or not _HOST.fullmatch(parts.hostname)
+        or parts.path
+        or parts.query
+        or parts.fragment
+    ):
+        raise FullyError(NOT_AN_ADDRESS)
+    name = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+    return f"{parts.scheme}://{name}:{DEFAULT_PORT if port is None else port}"
 
 
 class FullyClient:
@@ -77,7 +102,7 @@ class FullyClient:
     async def _cmd(self, cmd: str, **params: Any) -> dict[str, Any]:
         query = {"cmd": cmd, "type": "json", "password": self._password, **params}
         try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
+            async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=False) as client:
                 response = await client.get(self._base + "/", params=query)
         except httpx.HTTPError as exc:
             # The class name, not str(exc): httpx error text can include the
@@ -114,7 +139,7 @@ class FullyClient:
         """
         query = {"cmd": "getScreenshot", "password": self._password}
         try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
+            async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=False) as client:
                 response = await client.get(self._base + "/", params=query)
         except httpx.HTTPError as exc:
             raise FullyError(

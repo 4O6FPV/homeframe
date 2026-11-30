@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from typing import Annotated
 
+from pydantic import AfterValidator, BaseModel, Field, field_validator
+
+from homeframe.fully.client import FullyError, normalize_host
 from homeframe.ha.entity_ids import validate_entity_ids
 from homeframe.models.panel import (
     CHARGER_SWITCH,
@@ -37,6 +40,21 @@ class CreatePanelRequest(BaseModel):
     screen: ScreenPolicy = Field(default_factory=ScreenPolicy)
 
 
+def _tablet_address(value: str) -> str:
+    """A Fully tablet's address as typed: refused here (a 422) unless it is only
+    a host and port (fully/client.py `normalize_host`)."""
+    try:
+        normalize_host(value)
+    except FullyError as exc:
+        raise ValueError(str(exc)) from None
+    return value
+
+
+TabletAddress = Annotated[
+    str, Field(min_length=1, max_length=128), AfterValidator(_tablet_address)
+]
+
+
 class UpdatePanelRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=128)
     screen: ScreenPolicy | None = None
@@ -51,7 +69,7 @@ class UpdatePanelRequest(BaseModel):
     # Android settings screen, and neither should mean delete-and-re-register.
     # The password is write-only — it goes to the secret store, never into the
     # record and never back out of any endpoint.
-    fully_host: str | None = Field(default=None, max_length=128)
+    fully_host: TabletAddress | None = None
     fully_password: str | None = Field(default=None, min_length=1, max_length=256)
     # Pi panels only: the screen's USB port for Restart screen; null clears it.
     screen_usb_port: str | None = Field(default=None, pattern=SCREEN_USB_PORT)
@@ -80,10 +98,11 @@ class HeartbeatRequest(BaseModel):
     screen_state: str | None = Field(default=None, max_length=32)
 
 
+
 class FullyTestRequest(BaseModel):
     """Reach a tablet before registering it — the probe-before-install rule."""
 
-    host: str = Field(min_length=1, max_length=128)
+    host: TabletAddress
     # Write-only, used for the length of one request. Fully passwords are set
     # by a person in an Android settings screen, so no minimum is imposed here
     # beyond "present".
@@ -100,7 +119,7 @@ class CreateFullyRequest(BaseModel):
 
     id: str = Field(pattern=ID_PATTERN)
     name: str = Field(min_length=1, max_length=128)
-    host: str = Field(min_length=1, max_length=128)
+    host: TabletAddress
     password: str = Field(min_length=1, max_length=256)
     room_id: str | None = Field(default=None, max_length=64)
     dashboard_id: str | None = Field(default=None, max_length=64)

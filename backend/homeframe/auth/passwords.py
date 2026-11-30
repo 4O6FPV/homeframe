@@ -16,7 +16,10 @@ _hasher = PasswordHasher()
 # CPU-exhaustion vector by hashing a 10 MB "password" (resource
 # exhaustion). Argon2 cost is fixed, but the pre-hash copy is not free.
 MAX_PASSWORD_BYTES = 1024
-MIN_PASSWORD_LENGTH = 12
+#: The fewest characters a password may have: the one number every place that
+#: sets a password checks (auth/router.py, adminctl.py) and says.
+MIN_LENGTH = 12
+MIN_PASSWORD_LENGTH = MIN_LENGTH
 
 
 class PasswordError(ValueError):

@@ -37,6 +37,23 @@ class PlexError(RuntimeError):
         self.code = code
 
 
+#: What the admin is told for each code. A PlexError's own message can carry the
+#: HTTP library's text (an address, a socket error): that goes to the log, and a
+#: person reads one of these.
+SAID = {
+    "not_configured": "Plex is not set up",
+    "unreachable": "Could not reach Plex. Check the address, and that Plex is running.",
+    "invalid_token": "Plex refused the token",
+    "upstream": "Plex answered with an error",
+    "bad_response": "Plex did not answer as expected",
+}
+
+
+def said(code: str) -> str:
+    """The sentence for a PlexError's code (SAID), for a person to read."""
+    return SAID.get(code, "Plex did not answer")
+
+
 def _same(title: str) -> str:
     return " ".join(title.casefold().split())
 

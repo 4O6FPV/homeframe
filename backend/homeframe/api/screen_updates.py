@@ -46,6 +46,7 @@ from pydantic import BaseModel
 from homeframe.auth.deps import _client_ip, get_context, require_admin
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
+from homeframe.core.safepath import PathEscape, inside
 from homeframe.core.screen_url import screen_base
 from homeframe.provision.bundle import bootstrap, bundle, one_line
 from homeframe.provision.testbuild import TEST_VERSION, TestBuildError, read_stamp, stamp
@@ -234,7 +235,7 @@ def _keep_sent(ctx: AppContext, version: str, data: bytes, signature: bytes, kin
     (tmp / "meta.json").write_text(
         json.dumps({"version": version, "kind": kind, "expires": expires})
     )
-    target = sent / version
+    target = Path(inside(sent, version))  # a stamped version: checked, never a path
     if target.exists():
         shutil.rmtree(target, ignore_errors=True)
     os.replace(tmp, target)
@@ -243,9 +244,12 @@ def _keep_sent(ctx: AppContext, version: str, data: bytes, signature: bytes, kin
 def _serve_test(ctx: AppContext, version: str, name: str, media_type: str) -> Response:
     if software_of(ctx).test_builds_until() is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Test builds are off.")
-    if not TEST_VERSION.fullmatch(version):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such test build.")
-    path = _sent(ctx) / version / name
+    try:
+        if not TEST_VERSION.fullmatch(version):
+            raise PathEscape(version)
+        path = Path(inside(_sent(ctx), version, name))
+    except PathEscape:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such test build.") from None
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No test build has been sent.")
     return Response(path.read_bytes(), media_type=media_type, headers=_NO_STORE)

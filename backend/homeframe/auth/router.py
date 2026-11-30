@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, generate_token
 from homeframe.auth.deps import _client_ip, current_user, get_context, require_csrf
-from homeframe.auth.passwords import PasswordError
+from homeframe.auth.passwords import MIN_LENGTH, PasswordError
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
@@ -31,10 +31,11 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
-# Twelve, not eight. This guards a house — the locks, the garage door and
-# every camera in it — from anything that reaches the admin's port, and the
-# only person who ever types it is the one who owns the house.
-MIN_PASSWORD_LENGTH = 12
+# Twelve, not eight (auth/passwords.py MIN_LENGTH). This guards a house — the
+# locks, the garage door and every camera in it — from anything that reaches
+# the admin's port, and the only person who ever types it is the one who owns
+# the house.
+MIN_PASSWORD_LENGTH = MIN_LENGTH
 
 
 class PasswordChangeRequest(BaseModel):

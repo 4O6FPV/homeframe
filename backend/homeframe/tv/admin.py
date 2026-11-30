@@ -25,16 +25,19 @@ from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import get_context, require_admin
 from homeframe.core.context import AppContext
+from homeframe.core.logging import get_logger
 from homeframe.core.screen_url import screen_host
 from homeframe.models.dashboard import ID_PATTERN
 from homeframe.pictures import library
-from homeframe.seasons.plex import PlexError
+from homeframe.seasons.plex import PlexError, said
 from homeframe.tv import deploy, devices, health, notes, pictures, tvs
 from homeframe.tv.deploy import resume_idle_updates as resume_idle_updates
 from homeframe.tv.devices import REMOTE_KEYS as REMOTE_KEYS
 from homeframe.tv.devices import AdbTarget
 from homeframe.tv.tvs import bind as bind
 from homeframe.tv.tvs import push_config as push_config
+
+log = get_logger(__name__)
 
 router = APIRouter(prefix="/api/tv-hub", tags=["tv"], dependencies=[Depends(require_admin)])
 
@@ -475,7 +478,8 @@ async def put_seasons_plex(
     try:
         server = await ctx.seasons.library.identity()
     except PlexError as exc:
-        return {"ok": False, "error": str(exc), **_seasons(ctx)}
+        log.info("plex_link_failed", code=exc.code, error=str(exc))
+        return {"ok": False, "error": said(exc.code), **_seasons(ctx)}
     scan = await ctx.seasons.refresh()
     await ctx.seasons.changed(tvs.push_all)
     return {"ok": scan["ok"], "error": scan["error"], "server": server, **_seasons(ctx)}

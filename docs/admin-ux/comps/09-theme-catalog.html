@@ -133,15 +133,20 @@
     if (axis === 'surface') return v === 'photo' ? 'photo-led' : NAMES[v] || v;
     return NAMES[v] || v;
   }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  // Text and attribute values both: the solo view takes them from the address.
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
   function fig(w, cls, opts) {
-    return '<figure class="dev ' + cls + '" data-world="' + w.id + '" data-w="' + (opts.w || 320) + '" data-stage="' + (opts.stage || 'day') + '"' +
-      (opts.tier ? ' data-tier="' + opts.tier + '"' : '') + ' data-board="kitchen" role="img" aria-label="' + esc(opts.label) + '"></figure>';
+    return '<figure class="dev ' + esc(cls) + '" data-world="' + esc(w.id) + '" data-w="' + esc(opts.w || 320) + '" data-stage="' + esc(opts.stage || 'day') + '"' +
+      (opts.tier ? ' data-tier="' + esc(opts.tier) + '"' : '') + ' data-board="kitchen" role="img" aria-label="' + esc(opts.label) + '"></figure>';
   }
 
   var q = new URLSearchParams(location.search);
   if (q.get('solo')) {
     var w = W[q.get('solo')], dev = q.get('dev') || 'wall', st = q.get('stage') || 'day';
+    if (!w || !Object.prototype.hasOwnProperty.call(W, q.get('solo'))) return;
     document.body.classList.add('solo');
     var cls = dev === 'tv' ? 'dev--tv' : dev === 'phone' ? 'dev--phone' : 'dev--wall dev--1610';
     var width = dev === 'phone' ? 430 : 1360;

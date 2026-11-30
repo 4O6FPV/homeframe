@@ -197,6 +197,28 @@ def test_normalize_host_defaults_scheme_and_port() -> None:
     assert normalize_host("192.0.2.40") == "http://192.0.2.40:2323"
     assert normalize_host("192.0.2.40:9999") == "http://192.0.2.40:9999"
     assert normalize_host("http://tablet.lan:2323/") == "http://tablet.lan:2323"
+    assert normalize_host("https://[fd00::40]") == "https://[fd00::40]:2323"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "file:///etc/passwd",
+        "gopher://tablet.lan",
+        "http://tablet.lan/admin",
+        "http://tablet.lan:2323/?cmd=x",
+        "http://user:pw@tablet.lan",
+        "tablet.lan#frag",
+        "http://:2323",
+        "http://tablet.lan:99999",
+        "http://a b",
+    ],
+)
+def test_normalize_host_takes_only_a_scheme_host_and_port(host: str) -> None:
+    # The address names a device; every request is its base plus `/?cmd=`, so
+    # a path, a query, credentials or another scheme can never ride along.
+    with pytest.raises(FullyError):
+        normalize_host(host)
 
 
 def test_brightness_conversions_round_trip_sensibly() -> None:

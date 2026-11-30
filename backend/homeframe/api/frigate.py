@@ -171,7 +171,10 @@ async def list_cameras(
     try:
         cameras = await ctx.frigate.cameras()
     except FrigateError as exc:
-        return {"configured": True, "cameras": [], "error": str(exc)}
+        # Frigate's own wording (and the HTTP library's, with an address in it)
+        # goes to the log; a panel only needs to know the cameras are not there.
+        log.info("frigate_cameras_unavailable", error=str(exc))
+        return {"configured": True, "cameras": [], "error": "Frigate did not answer"}
     names = ctx.frigate_config.camera_names()
     return {
         "configured": True,

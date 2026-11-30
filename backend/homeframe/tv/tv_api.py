@@ -517,8 +517,8 @@ async def image(
 @router.get("/icon/{package}")
 async def icon(package: str, t: str | None = None, x_device_token: str | None = Header(None)):
     tv_for_token(x_device_token or t)
-    path = os.path.join(icons.icon_dir(), f"{os.path.basename(package)}.png")
-    if not os.path.exists(path):
+    path = icons.icon_path(package)
+    if not (path and os.path.exists(path)):
         raise HTTPException(404)
     return FileResponse(path, headers={"Cache-Control": "public, max-age=3600"})
 

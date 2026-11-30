@@ -24,6 +24,7 @@ from homeframe.auth.csrf import CSRF_HEADER_NAME
 from homeframe.auth.router import secure_cookies
 from homeframe.core.settings import Settings
 from tests.doubles.boards import lights, window_pages
+from tests.doubles.html_scripts import scripts
 
 USERNAME = "admin"
 PASSWORD = "correct-horse-battery-staple"
@@ -293,7 +294,7 @@ def test_the_login_page_runs_no_inline_script(app: FastAPI) -> None:
     assert "frame-ancestors 'none'" in csp
     assert response.headers["referrer-policy"] == "same-origin"
 
-    assert re.findall(r"<script[^>]*>", response.text) == ['<script src="/pages/login.js" defer>']
+    assert scripts(response.text) == [{"src": "/pages/login.js", "defer": None, "#text": ""}]
     assert "<style" not in response.text
     assert "/api/auth/login" in client.get("/pages/login.js").text
 

@@ -68,6 +68,30 @@ NO_SERVER_CODES = frozenset({
 })
 
 
+#: What the admin is told, by MusicError code, when a save could not prove the
+#: connection. The error's own message can carry Music Assistant's or the socket
+#: library's text, which a person is not shown.
+SAID = {
+    "not_configured": "Music Assistant is not configured",
+    "bad_config": "The Music Assistant address must start with http:// or https://",
+    "not_connected": "Could not reach Music Assistant",
+    "timeout": "Music Assistant took too long to answer",
+    "invalid_token": "Music Assistant rejected the token",
+    "auth_required": "Music Assistant needs a token",
+    "provider_auth": "A music service needs signing in again in Music Assistant",
+    "rejected": "Music Assistant refused the request",
+}
+
+
+def said(code: str) -> tuple[str, str]:
+    """(code, sentence) for a MusicError's code: a known code and its SAID
+    sentence, or a general one. Both come from the table, never the error."""
+    for known, sentence in SAID.items():
+        if known == code:
+            return known, sentence
+    return "music_error", "Music Assistant did not answer"
+
+
 class MusicError(Exception):
     """Music Assistant could not answer. Carries something a panel can show."""
 

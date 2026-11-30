@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from homeframe.ha.errors import HANotConnected
 from homeframe.models.appearance import Appearance
 from homeframe.trips import model
 from homeframe.trips.service import TripService
@@ -269,7 +270,7 @@ def _service(now: datetime, events=CALENDAR, **settings):
     async def fetch(calendars, start, end):
         reads.append(list(calendars))
         if failing["now"]:
-            raise RuntimeError("Home Assistant is not connected")
+            raise HANotConnected("not connected: http://ha.lan:8123 refused")
         return [{**e, "calendar": "calendar.travel"} for e in events]
 
     ctx = SimpleNamespace(appearance=_Appearance(**settings))
@@ -312,8 +313,17 @@ async def test_a_failed_read_keeps_the_last_good_one() -> None:
     await world.service.refresh()
     world.failing["now"] = True
     await world.service.refresh()
+    # A sentence for the admin, never the exception's own text.
     assert world.service.error == "Home Assistant is not connected"
     assert world.service.current()["text"] == "Vietnam in 4 days"
+
+
+def test_an_unread_reason_is_a_sentence_never_the_exception_text() -> None:
+    from homeframe.trips.service import _why_unread
+
+    why = _why_unread(OSError("[Errno 111] connect to 10.0.0.5:8123 refused"))
+    assert why == "The trip calendars could not be read"
+    assert _why_unread(TimeoutError()) == "Home Assistant took too long to answer"
 
 
 async def test_the_screens_are_told_when_the_line_changes() -> None:

@@ -29,9 +29,21 @@ from homeframe.core.calendar_filter import shown
 from homeframe.core.calendar_read import get_events
 from homeframe.core.logging import get_logger
 from homeframe.core.timezone import start_of_day
+from homeframe.ha.errors import HAError, HANotConnected
 from homeframe.trips import model
 
 log = get_logger(__name__)
+
+
+def _why_unread(exc: BaseException) -> str:
+    """A sentence for the admin on why the trip calendars were not read."""
+    if isinstance(exc, TimeoutError):
+        return "Home Assistant took too long to answer"
+    if isinstance(exc, HANotConnected):
+        return "Home Assistant is not connected"
+    if isinstance(exc, HAError):
+        return "Home Assistant could not read the trip calendars"
+    return "The trip calendars could not be read"
 
 #: How often the calendars are read again.
 REFRESH_SECONDS = 30 * 60
@@ -113,8 +125,10 @@ class TripService:
                     READ_TIMEOUT,
                 )
             except Exception as exc:  # noqa: BLE001 - keep the last good read
-                self.error = str(exc) or type(exc).__name__
-                log.info("trips_read_failed", error=self.error)
+                # The admin reads `error`; the exception's own text (a library's,
+                # with addresses in it) goes to the log only.
+                self.error = _why_unread(exc)
+                log.info("trips_read_failed", error=str(exc) or type(exc).__name__)
                 return
             self._events, self.error = list(events), None
             self._read_for, self._read_at = (tuple(calendars), horizon), time.monotonic()

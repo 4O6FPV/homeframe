@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from homeframe.api.runtime import runtime_available
 from tests.conftest import AdminClient
 from tests.doubles.boards import lights, window_board
+from tests.doubles.html_scripts import scripts
 
 
 @pytest.fixture(autouse=True)
@@ -108,7 +109,10 @@ def test_the_shell_starts_on_the_boards_last_photo_from_a_script_file(
     assert response.status_code == 200
     boot = re.search(r'<script src="(/pages/wall-boot\.js\?v=[^"]+)"></script>', response.text)
     assert boot is not None
-    assert not re.search(r"<script(?![^>]*\b(src|type=\"application/json\"))[^>]*>", response.text)
+    # Every script is a file from this origin or JSON data: none runs inline.
+    assert all(
+        tag.get("src") or tag.get("type") == "application/json" for tag in scripts(response.text)
+    )
     config = re.search(
         r'<script type="application/json" id="hd-config">(.*?)</script>', response.text
     )

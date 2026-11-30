@@ -65,6 +65,15 @@ def _tablet(host="192.0.2.197:2323", kind="fully"):
     return Panel(id="livingroomtab", kind=kind, fully_host=host)
 
 
+def test_an_ipv6_lease_is_a_bracketed_host_the_client_accepts() -> None:
+    from homeframe.fully.client import normalize_host
+
+    ctx, _store = _ctx()
+    candidate = follow.candidate_for(ctx, _tablet(), "fd00::58")
+    assert candidate == "[fd00::58]:2323"
+    assert normalize_host(candidate) == "http://[fd00::58]:2323"
+
+
 def test_a_new_lease_is_followed_once_the_tablet_answers_there() -> None:
     ctx, store = _ctx()
     candidate = follow.candidate_for(ctx, _tablet(), "192.0.2.88")

@@ -200,6 +200,22 @@ What changes with **Apache-2.0**:
   the pull request; an exception goes in `licensing/allowlist.toml` with the
   reason, and gets a line in [Flagged items](#flagged-items).
 
+### Code copied into the repo and code scanning
+
+GitHub's code scanning (CodeQL) reads every file in the repository, including
+third-party code we carry as source. What we copy is kept to what is built:
+
+- **KISS FFT** (`tv-app/microfeatures/src/main/cpp/kissfft`): only the files
+  the tablet app's CMake build compiles (`kiss_fft.c`, `tools/kiss_fftr.c` and
+  their headers). Upstream's other tools (`psdpng.c`, `kiss_fftndr.c`,
+  `fftutil.c` and the rest) were never compiled and were removed; take them from
+  upstream if they are ever needed.
+- **websocket-client** (`agent/hadash_agent/_vendor/websocket`): the release
+  wheel, byte for byte (its hash is in `_vendor/__init__.py`), so it is not
+  patched here. An alert in it is fixed upstream and arrives with the next
+  vendored release; one that cannot happen in the agent (its trace logging is
+  never switched on) is dismissed with that reason.
+
 ## Changing the project licence
 
 `LICENSE` is the source of truth. The notices generator reads its first line,

@@ -271,10 +271,12 @@ async def install(
             job.state = "failed"
             job.error = str(exc)
             job.code = exc.code
-        except Exception as exc:  # noqa: BLE001 — a job must always end in a state
+        except Exception:  # noqa: BLE001 — a job must always end in a state
             log.exception("install_crashed", host=body.host, panel=body.panel_id)
             job.state = "failed"
-            job.error = f"The install stopped unexpectedly: {exc}"
+            # What broke is in the log above; the exception's own text (a
+            # library's, with hosts and paths in it) is not for the page.
+            job.error = "The install stopped unexpectedly. The server's log has the details."
             job.code = "crashed"
         finally:
             _tasks.pop(body.panel_id, None)

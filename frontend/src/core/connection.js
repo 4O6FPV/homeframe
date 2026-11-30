@@ -513,8 +513,9 @@ export class PanelConnection {
       }
 
       case 'template_result': {
+        // The server names the widget; only a handler a widget registered runs.
         const handler = this._templateHandlers.get(message.widget_id);
-        if (handler) handler({ result: message.result, error: message.error });
+        if (typeof handler === 'function') handler({ result: message.result, error: message.error });
         break;
       }
 

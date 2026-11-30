@@ -9,7 +9,6 @@ nothing the admin typed or a terminal printed survives.
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -18,6 +17,7 @@ from fastapi import FastAPI
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
 from tests.conftest import ADMIN_USER, AdminClient, without_session
 from tests.doubles.boards import window_pages
+from tests.doubles.html_scripts import scripts
 
 VIEWER = "phone1"
 VIEWER_NAME = "Sam"
@@ -117,7 +117,7 @@ def test_the_page_greets_by_name_with_no_inline_script(
     assert response.headers["cache-control"] == "no-store"
     # The form's script is a file from this origin, which script-src 'self'
     # admits; nothing inline needs a nonce or 'unsafe-inline'.
-    assert re.findall(r"<script[^>]*>", response.text) == ['<script src="/pages/enroll.js" defer>']
+    assert scripts(response.text) == [{"src": "/pages/enroll.js", "defer": None, "#text": ""}]
     assert script.status_code == 200 and "/api/auth/enroll" in script.text
     assert "__NAME__" not in response.text
 

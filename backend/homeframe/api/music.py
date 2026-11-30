@@ -20,7 +20,7 @@ from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
-from homeframe.music.client import RESULT_KINDS, MusicError
+from homeframe.music.client import RESULT_KINDS, MusicError, said
 
 log = get_logger(__name__)
 
@@ -117,7 +117,8 @@ async def save_config(
         log.warning("music_config_unverified", code=exc.code)
         # Kept, not discarded: the URL is probably right and the server is
         # probably starting. Throwing it away would make the admin retype it.
-        return {**ctx.music_config.to_public(), "error": str(exc), "code": exc.code}
+        code, sentence = said(exc.code)
+        return {**ctx.music_config.to_public(), "error": sentence, "code": code}
 
     ctx.music_config.save(payload.base_url, verified=True)
     log.info("music_configured", base_url=payload.base_url)

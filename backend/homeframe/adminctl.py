@@ -55,7 +55,7 @@ import secrets
 import sys
 from dataclasses import replace
 
-from homeframe.auth.router import MIN_PASSWORD_LENGTH
+from homeframe.auth.passwords import MIN_LENGTH
 from homeframe.core.context import AppContext
 from homeframe.core.discovery import discovery_secret
 from homeframe.core.settings import Settings
@@ -107,13 +107,15 @@ def _reset(ctx: AppContext, user_id: str, password: str | None) -> int:
         print("Run `list` to see what exists.", file=sys.stderr)
         return 1
 
-    generated = password is None
     # A generated password is long and random rather than memorable: it is
-    # meant to be used once, immediately, and replaced.
-    new_password = password or secrets.token_urlsafe(18)
-    if len(new_password) < MIN_PASSWORD_LENGTH:
+    # meant to be used once, immediately, and replaced. Only that one is ever
+    # printed (to the terminal of whoever ran this); one typed on the command
+    # line is never echoed back.
+    generated = secrets.token_urlsafe(18) if password is None else None
+    new_password = password or generated or ""
+    if len(new_password) < MIN_LENGTH:
         print(
-            f"Too short — {MIN_PASSWORD_LENGTH} characters minimum.",
+            f"Too short — {MIN_LENGTH} characters minimum.",
             file=sys.stderr,
         )
         return 1
@@ -125,7 +127,7 @@ def _reset(ctx: AppContext, user_id: str, password: str | None) -> int:
 
     print(f"Password reset for {user_id!r}. Every session has been signed out.")
     if generated:
-        print(f"\n    username: {user_id}\n    password: {new_password}\n")
+        print(f"\n    username: {user_id}\n    password: {generated}\n")
         print("Use it once — the admin will ask for a new one straight away.")
     return 0
 
@@ -169,10 +171,10 @@ def _create_viewer(
     if dashboard is not None and not _require_published(ctx, dashboard):
         return 1
 
-    generated = password is None
-    new_password = password or secrets.token_urlsafe(18)
-    if len(new_password) < MIN_PASSWORD_LENGTH:
-        print(f"Too short — {MIN_PASSWORD_LENGTH} characters minimum.", file=sys.stderr)
+    generated = secrets.token_urlsafe(18) if password is None else None
+    new_password = password or generated or ""
+    if len(new_password) < MIN_LENGTH:
+        print(f"Too short — {MIN_LENGTH} characters minimum.", file=sys.stderr)
         return 1
 
     # Always `role: viewer`, same as the HTTP API: a second admin is a
@@ -193,7 +195,7 @@ def _create_viewer(
     board = f", entry board {dashboard!r}" if dashboard else ""
     print(f"Viewer {user.id!r} created{linked}{board}.")
     if generated:
-        print(f"\n    username: {user_id}\n    password: {new_password}\n")
+        print(f"\n    username: {user_id}\n    password: {generated}\n")
     print("On the phone: sign in at /login and it lands on /panel.")
     return 0
 

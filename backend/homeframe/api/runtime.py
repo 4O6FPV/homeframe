@@ -315,7 +315,8 @@ def serve_runtime(
     )
     # Existence is checked here so a mistyped URL is a 404 rather than an empty
     # dashboard that looks broken.
-    if not draft and ctx.dashboards.get_published(dashboard_id) is None:
+    published = ctx.dashboards.get_published(dashboard_id)
+    if not draft and published is None:
         if "text/html" in (request.headers.get("accept") or ""):
             return _missing_board_page()
         raise HTTPException(
@@ -332,9 +333,11 @@ def serve_runtime(
     # actually authenticated is minted: a stale URL token beside a working
     # cookie must not overwrite the cookie with the dead one.
     query_token = request.query_params.get("token")
-    if panel is not None and query_token:
+    if panel is not None and query_token and published is not None:
+        # The stored board's own id, not the one in the request: the place this
+        # sends the browser is always one of this server's boards.
         response = RedirectResponse(
-            f"/dashboards/{quote(dashboard_id, safe='')}",
+            f"/dashboards/{quote(published.id, safe='')}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
         response.headers["Cache-Control"] = "no-store"

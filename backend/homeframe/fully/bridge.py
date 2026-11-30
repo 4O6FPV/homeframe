@@ -239,7 +239,13 @@ class FullyBridge:
             # once per poll rather than failing silently forever.
             log.warning("fully_password_missing", panel=panel.id)
             return None
-        return self._client_factory(panel.fully_host, password)
+        try:
+            return self._client_factory(panel.fully_host, password)
+        except FullyError:
+            # A stored address from before addresses were checked, that is not
+            # only a host and port: never asked; re-adding the tablet fixes it.
+            log.warning("fully_address_refused", panel=panel.id)
+            return None
 
     def store_credentials(self, panel_id: str, *, password: str, start_url: str) -> None:
         self._secrets.set(password_key(panel_id), password)

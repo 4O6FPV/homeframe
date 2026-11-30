@@ -2297,7 +2297,7 @@ describe('the composite family after the Hallmark pass (2026-08-19)', () => {
     for (const control of ['.hd-glance__item', '.hd-scene', '.hd-camera__event', '.hd-alerts__item', '.hd-autolist__item', '.hd-map__person', '.hd-cal__event', '.hd-floorplan__element', '.hd-room-pill']) {
       expect(bare, `${control} focus`).toContain(`${control}:focus-visible`);
       expect(bare, `${control} active`).toContain(`${control}:active`);
-      expect(bare, `${control} hover`).toMatch(new RegExp(`@media \\(hover: hover\\) \\{[^}]*${control.replace(/[.]/g, '\\.')}[^{]*:hover`));
+      expect(bare, `${control} hover`).toMatch(new RegExp(`@media \\(hover: hover\\) \\{[^}]*${control.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^{]*:hover`));
     }
     expect(bare).toContain(".hd-glance__item[aria-busy='true']");
     expect(bare).toContain('.hd-glance__item.is-error');

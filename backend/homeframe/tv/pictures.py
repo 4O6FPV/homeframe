@@ -116,8 +116,6 @@ def immich_status() -> dict[str, Any]:
 
 
 # -- icons -----------------------------------------------------------------------
-def _icon_path(package: str) -> str:
-    return os.path.join(icons.icon_dir(), f"{os.path.basename(package)}.png")
 
 
 async def save_icon(package: str, data: bytes) -> None:
@@ -146,13 +144,15 @@ def list_icons() -> dict[str, Any]:
 
 
 def icon_file(package: str) -> str | None:
-    path = _icon_path(package)
-    return path if os.path.exists(path) else None
+    path = icons.icon_path(package)
+    return path if path and os.path.exists(path) else None
 
 
 async def delete_icon(package: str) -> None:
+    path = icons.icon_path(package)
     try:
-        os.remove(_icon_path(package))
+        if path:
+            os.remove(path)
     except OSError:
         pass
     db.x("delete from icons where package = ?", package)

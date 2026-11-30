@@ -25,6 +25,13 @@ log = get_logger(__name__)
 
 router = APIRouter(prefix="/api/ha", tags=["home-assistant"])
 
+# What a panel is told when Home Assistant refuses one of the reads below (no
+# recorder, no energy dashboard, an HA too old for the command). HA's own words
+# go to the log: an answer carries a fixed sentence, never an exception's text.
+HISTORY_UNAVAILABLE = "Home Assistant has no history for this (is its recorder on?)"
+LOGBOOK_UNAVAILABLE = "Home Assistant's logbook is not available"
+ENERGY_UNAVAILABLE = "Home Assistant's energy dashboard is not available"
+
 # The picker paginates; an unbounded limit would let one request serialise all
 # 2,199 entities repeatedly (resource exhaustion).
 MAX_SEARCH_LIMIT = 500
@@ -292,7 +299,7 @@ async def entity_history(
         # A missing recorder is a configuration state, not a server fault:
         # report it so the dialog can say so instead of showing a broken graph.
         log.info("history_unavailable", entity_id=entity_id, error=str(exc))
-        return {"entity_id": entity_id, "history": [], "error": str(exc)}
+        return {"entity_id": entity_id, "history": [], "error": HISTORY_UNAVAILABLE}
 
     raw = result.get(entity_id, []) if isinstance(result, dict) else []
     history = downsample_history(raw, points)
@@ -369,7 +376,7 @@ async def entity_statistics(
         # states rather than server faults, and the widget can still draw
         # history instead of an error box.
         log.info("statistics_unavailable", entity_id=entity_id, error=str(exc))
-        return {"entity_id": entity_id, "statistics": [], "error": str(exc)}
+        return {"entity_id": entity_id, "statistics": [], "error": HISTORY_UNAVAILABLE}
 
     rows = result.get(entity_id, []) if isinstance(result, dict) else []
     return {
@@ -492,7 +499,7 @@ async def energy_summary(
         # That is a configuration state, and the one the card's empty state is
         # for — not a fault.
         log.info("energy_prefs_unavailable", error=str(exc))
-        return {"configured": False, "reason": str(exc)}
+        return {"configured": False, "reason": ENERGY_UNAVAILABLE}
 
     flows = [
         flow for flow in _grid_flows(prefs) if _valid_statistic_id(flow.get("stat_energy_from"))
@@ -523,7 +530,7 @@ async def energy_summary(
         ) from exc
     except HAError as exc:
         log.info("energy_statistics_unavailable", error=str(exc))
-        return {"configured": True, "reason": str(exc), "consumption": None, "cost": None,
+        return {"configured": True, "reason": ENERGY_UNAVAILABLE, "consumption": None, "cost": None,
                 "solar": None, "today_hours": []}
 
     week_totals = {sid: _total_change(week_rows.get(sid)) for sid in all_ids}
@@ -665,7 +672,7 @@ async def entity_logbook(
         ) from exc
     except HAError as exc:
         log.info("logbook_unavailable", entity_id=entity_id, error=str(exc))
-        return {"entity_id": entity_id, "entries": [], "error": str(exc)}
+        return {"entity_id": entity_id, "entries": [], "error": LOGBOOK_UNAVAILABLE}
 
     return {
         "entity_id": entity_id,

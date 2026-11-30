@@ -58,7 +58,9 @@ def candidate_for(ctx: AppContext, panel: Panel, seen_from: str | None) -> str |
     host, port = _split(panel.fully_host)
     if host == seen_from:
         return None
-    candidate = f"{seen_from}:{port}" if port else seen_from
+    # An IPv6 address is bracketed, so it reads as a host and not host:port.
+    named = f"[{seen_from}]" if address.version == 6 else seen_from
+    candidate = f"{named}:{port}" if port else named
     refused_at = _refused.get((panel.id, candidate))
     if refused_at is not None and time.monotonic() - refused_at < RETRY_SECONDS:
         return None

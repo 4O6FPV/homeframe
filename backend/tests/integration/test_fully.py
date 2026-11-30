@@ -142,6 +142,18 @@ def test_test_connection_is_honest_about_a_wrong_password(admin_client, device) 
     assert "refused" in body["error"]
 
 
+def test_a_tablet_address_with_a_path_is_refused_before_any_request(admin_client) -> None:
+    for path in ("/api/panels/fully/test", "/api/panels/fully"):
+        response = admin_client.post(
+            path,
+            json={"id": "hall", "name": "Hall", "host": "http://192.0.2.9/x?y", "password": "x"},
+        )
+        assert response.status_code == 422
+    # Nor stored by an edit: the tablet would go quiet instead of saying why.
+    response = admin_client.patch("/api/panels/hall", json={"fully_host": "http://192.0.2.9/x?y"})
+    assert response.status_code == 422
+
+
 # --- heartbeat and health ---------------------------------------------------
 
 

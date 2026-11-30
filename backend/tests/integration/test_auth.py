@@ -430,8 +430,10 @@ def test_the_page_cannot_be_turned_into_an_open_redirect(client: TestClient) -> 
     # here, land on somebody else's site", which is the classic phish.
     assert client.get("/login?next=https://evil.example/").status_code == 200
     script = client.get("/pages/login.js").text
-    assert "next.charAt(0) !== '/'" in script
-    assert "next.charAt(1) === '/'" in script
+    # Resolved as the browser will and kept only on this origin; the cases
+    # (`//`, `/\\`, `/<tab>/`, `javascript:`) run in frontend/src/core/login-page.test.js.
+    assert "url.origin === location.origin" in script
+    assert "location.assign(location.origin + landing(" in script
 
 
 def test_someone_already_signed_in_is_not_shown_the_form(client: TestClient) -> None:

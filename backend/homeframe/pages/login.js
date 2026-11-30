@@ -1,10 +1,21 @@
 var form = document.getElementById('f');
 var err = document.getElementById('err');
 var go = document.getElementById('go');
-var next = new URLSearchParams(location.search).get('next') || '';
 // Same-origin paths only. `next` is attacker-supplied and a bare assign()
 // would turn this page into an open redirect — sign in here, land there.
-if (next && (next.charAt(0) !== '/' || next.charAt(1) === '/')) next = '';
+// Checking its first characters was not enough: a browser reads `/\host`
+// and `/<tab>/host` as `//host`. So it is resolved the way the browser will
+// resolve it, kept only if that lands on this origin, and reduced to its path.
+function samePath(raw) {
+  if (!raw || raw.charAt(0) !== '/') return '';
+  try {
+    var url = new URL(raw, location.origin);
+    return url.origin === location.origin ? url.pathname + url.search + url.hash : '';
+  } catch (e) {
+    return '';
+  }
+}
+var next = samePath(new URLSearchParams(location.search).get('next'));
 
 // Where an explicit `next` did not say, the entry board decides, then the
 // role. The default used to be /admin unconditionally (a viewer landed on
@@ -42,7 +53,8 @@ form.addEventListener('submit', function (event) {
   }).then(function (response) {
     if (response.ok) {
       return response.json().catch(function () { return {}; }).then(function (body) {
-        location.assign(landing(body.user));
+        // This origin, then a path: never anywhere else, never a script URL.
+        location.assign(location.origin + landing(body.user));
       });
     }
     return response.json().catch(function () { return {}; }).then(function (body) {

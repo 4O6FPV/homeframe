@@ -28,6 +28,7 @@ from PIL import Image, ImageOps
 
 from homeframe.core.env import getenv
 from homeframe.core.logging import get_logger
+from homeframe.core.safepath import PathEscape, inside
 from homeframe.tv import store as db
 
 log = get_logger(__name__)
@@ -197,8 +198,8 @@ def copy_image(image_id: str, album_id: str) -> str:
 def delete_image(image_id: str) -> None:
     for name in SIZES:
         try:
-            os.remove(os.path.join(img_dir(), f"{image_id}-{name}.webp"))
-        except OSError:
+            os.remove(inside(img_dir(), f"{image_id}-{name}.webp"))
+        except (OSError, PathEscape):  # gone already, or not a picture's name
             pass
     db.x("delete from images where id = ?", image_id)
 
@@ -275,7 +276,10 @@ async def _album_assets(album_id: str) -> list[str] | None:
 async def immich_image(asset_id: str) -> str | None:
     """Path of a cached preview-size rendition of an Immich photo."""
     os.makedirs(cache_dir(), exist_ok=True)
-    path = os.path.join(cache_dir(), f"immich-{asset_id}.jpg")
+    try:
+        path = inside(cache_dir(), f"immich-{os.path.basename(asset_id)}.jpg")
+    except PathEscape:
+        return None
     if os.path.exists(path):
         return path
     if not (immich_url() and _immich_key()):
@@ -447,17 +451,20 @@ def _immich_is_down() -> bool:
 def image_path_sync(kind: str, ref: str, size: str) -> str | None:
     """The file behind an upload ("u") or bundled ("b") ref, or None."""
     ref = os.path.basename(ref)
-    if kind == "u":
-        return os.path.join(img_dir(), f"{ref}-{'4k' if size == '4k' else 'hd'}.webp")
-    if kind == "b":
-        return os.path.join(bundled_source(), ref)
+    try:
+        if kind == "u":
+            return inside(img_dir(), f"{ref}-{'4k' if size == '4k' else 'hd'}.webp")
+        if kind == "b":
+            return inside(bundled_source(), ref)
+    except PathEscape:  # ".." and the like: no such picture
+        return None
     return None
 
 
 def sd_rendition(source: str, key: str) -> str:
     """`source` at most SD_WIDTH wide, as a cached WebP (made once; remade if
     the source is newer). Seconds of CPU at worst, so callers use a thread."""
-    out = os.path.join(cache_dir(), f"sd-{key}.webp")
+    out = inside(cache_dir(), f"sd-{os.path.basename(key)}.webp")
     if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(source):
         return out
     os.makedirs(cache_dir(), exist_ok=True)
