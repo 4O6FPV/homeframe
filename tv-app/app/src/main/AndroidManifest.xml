@@ -28,7 +28,8 @@
     <application
         android:name=".HomeframeApp"
         android:label="Homeframe"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:theme="@style/Theme.Homeframe"
         android:usesCleartextTraffic="true"

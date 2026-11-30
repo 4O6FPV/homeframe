@@ -26,6 +26,19 @@ PAGES_DIR = Path(__file__).resolve().parent.parent / "pages"
 router = APIRouter(tags=["pages"], include_in_schema=False)
 
 
+def icon_links(prefix: str = "") -> str:
+    """The tab icon, home-screen icon and web manifest, rooted where the page
+    is served (Home Assistant's ingress prefix, or nothing). The files live
+    beside these pages (favicon.svg, favicon-32.png, apple-touch-icon.png,
+    manifest.json), so they are public and there before any bundle is."""
+    return (
+        f'<link rel="icon" href="{prefix}/pages/favicon.svg" type="image/svg+xml">'
+        f'<link rel="icon" href="{prefix}/pages/favicon-32.png" sizes="32x32" type="image/png">'
+        f'<link rel="apple-touch-icon" href="{prefix}/pages/apple-touch-icon.png">'
+        f'<link rel="manifest" href="{prefix}/pages/manifest.json">'
+    )
+
+
 @lru_cache
 def page_html(name: str) -> str:
     return (PAGES_DIR / name).read_text(encoding="utf-8")

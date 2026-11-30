@@ -29,7 +29,7 @@ class HubService : LifecycleService() {
     private fun goForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("hub", "Homeframe connection", NotificationManager.IMPORTANCE_MIN))
-        val n = Notification.Builder(this, "hub").setContentTitle("Homeframe").setSmallIcon(R.drawable.ic_launcher).build()
+        val n = Notification.Builder(this, "hub").setContentTitle("Homeframe").setSmallIcon(R.drawable.ic_notification).build()
         // the typed call is for 14+, where the manifest's specialUse type is checked against it
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, n)

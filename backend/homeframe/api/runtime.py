@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from homeframe.api.pages import page_html
+from homeframe.api.pages import icon_links, page_html
 from homeframe.api.panels import PANEL_TOKEN_COOKIE, _authenticate_panel
 from homeframe.api.service_worker import service_worker_source
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, generate_token
@@ -72,12 +72,18 @@ def build_id(settings: Settings) -> str:
         return ""
 
 
+_EMPTY_ICON = re.compile(r'<link rel="?icon"? href="?data:,"?\s*/?>')
+
+
 def root_assets(html: str, prefix: str = "") -> str:
     """The shell's asset paths, rooted where it is served. The build emits
     them relative (`./assets/…`, vite `base`), so the same bundle works under
     Home Assistant's ingress prefix (auth/ingress.py), which is also named for
     the page's own scripts (frontend/src/core/base.js)."""
     html = html.replace('"./assets/', f'"{prefix}/assets/')
+    # The source declares an empty icon so a dev server never asks for
+    # /favicon.ico; served, it gets the real one (a phone's home screen uses it).
+    html = _EMPTY_ICON.sub(lambda _: icon_links(prefix), html, count=1)
     if prefix:
         html = html.replace("<head>", f'<head><meta name="hf-base" content="{prefix}">', 1)
     return html

@@ -23,6 +23,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
+from homeframe.api.pages import icon_links
 from homeframe.auth.deps import current_user, get_context
 from homeframe.auth.ingress import ingress_path
 from homeframe.auth.users import User
@@ -123,11 +124,12 @@ def serve_admin(
 
 
 def shell_for(html: str, prefix: str) -> str:
-    """The admin's shell for the path it is opened under: its assets rooted
-    there, and the prefix named for the app (frontend/admin/lib/base.ts).
+    """The admin's shell for the path it is opened under: its assets and icons
+    rooted there, and the prefix named for the app (frontend/admin/lib/base.ts).
     The build emits asset paths relative (`./admin-assets/…`, vite `base`),
     which would break under `/admin/<anything>`; they are rooted here."""
     html = html.replace('"./admin-assets/', f'"{prefix}/admin-assets/')
+    html = html.replace("</head>", icon_links(prefix) + "</head>", 1)
     if prefix:
         meta = f'<meta name="hf-base" content="{prefix}">'
         html = html.replace("<head>", f"<head>{meta}", 1)

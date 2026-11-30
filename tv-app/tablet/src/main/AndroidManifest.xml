@@ -56,7 +56,8 @@
 
     <application
         android:label="Homeframe"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.HomeframeTablet"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true"

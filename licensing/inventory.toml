@@ -158,18 +158,18 @@ where = "TV app"
 paths = ["tv-app/app/src/main/assets/meteocons/*"]
 
 [[item]]
-name = "Homeframe integration icon"
+name = "Homeframe mark and wordmark (icons, favicons, lockups)"
 kind = "media"
 licence = "LicenseRef-Project"
-where = "Home Assistant integration"
-paths = ["custom_components/homeframe/brand/*", "addon/icon.png", "addon/logo.png"]
-
-[[item]]
-name = "Homeframe install image icon (Raspberry Pi Imager list)"
-kind = "media"
-licence = "LicenseRef-Project"
-where = "Raspberry Pi image release files"
-paths = ["image/imager/homeframe-icon.svg"]
+where = "Home Assistant integration and add-on, Raspberry Pi image release files, the server's pages, the docs site and README"
+paths = [
+  "custom_components/homeframe/brand/*", "addon/icon.png", "addon/logo.png",
+  "image/imager/homeframe-icon.svg",
+  "backend/homeframe/pages/favicon.svg", "backend/homeframe/pages/favicon-32.png",
+  "backend/homeframe/pages/apple-touch-icon.png", "backend/homeframe/pages/icon-*.png",
+  "docs/brand/*",
+]
+notes = "The wordmark is Geist (SIL OFL 1.1) set in outlines; the outlines are part of the mark."
 
 [[item]]
 name = "Documentation screenshots and design comps (demo data)"

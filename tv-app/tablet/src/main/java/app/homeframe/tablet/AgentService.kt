@@ -110,7 +110,7 @@ class AgentService : LifecycleService() {
     private fun goForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("agent", "Homeframe connection", NotificationManager.IMPORTANCE_MIN))
-        notification = Notification.Builder(this, "agent").setContentTitle("Homeframe").setSmallIcon(R.drawable.ic_launcher).build()
+        notification = Notification.Builder(this, "agent").setContentTitle("Homeframe").setSmallIcon(R.drawable.ic_notification).build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {

@@ -50,6 +50,8 @@ validation:
 theme:
   name: material
   language: en
+  logo: brand/mark-dark.svg
+  favicon: brand/favicon.svg
   features:
     - navigation.tabs
     - navigation.sections
