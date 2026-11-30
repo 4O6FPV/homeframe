@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from websockets.asyncio.client import ClientConnection, connect
+from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import (
     ConnectionClosed,
     InvalidHandshake,
@@ -44,6 +44,10 @@ from websockets.exceptions import (
 )
 
 from homeframe.core.logging import get_logger
+
+# The token goes in the first message: a handshake redirected to another host
+# would hand it over, so redirects are followed on the same host only.
+from homeframe.core.redirects import same_host_connect as connect
 from homeframe.ha.errors import (
     HAAuthError,
     HACommandError,

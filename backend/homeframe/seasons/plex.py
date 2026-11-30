@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 
 from homeframe.core.logging import get_logger
+from homeframe.core.redirects import same_host_redirects
 from homeframe.seasons.matching import has_word
 
 log = get_logger(__name__)
@@ -133,6 +134,8 @@ class PlexLibrary:
             base_url=base,
             timeout=self._timeout,
             follow_redirects=True,
+            # The token is a header httpx would carry to another host.
+            event_hooks=same_host_redirects(),
             transport=self._transport,
             headers={
                 "X-Plex-Token": token,

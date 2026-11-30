@@ -26,6 +26,7 @@ from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import WebSocketException
 
 from homeframe.core.logging import get_logger
+from homeframe.core.redirects import same_host_redirects
 from homeframe.frigate.config import Camera, FrigateConfigStore, parse_cameras
 
 log = get_logger(__name__)
@@ -117,6 +118,9 @@ class FrigateClient:
                     timeout=self._timeout,
                     auth=self._auth(),
                     follow_redirects=True,
+                    # httpx already drops BasicAuth off-origin; one rule for every
+                    # credentialed client (and no https -> http hop) all the same.
+                    event_hooks=same_host_redirects(),
                 ) as client:
                     response = await client.request(method, url, **kwargs)
             except httpx.HTTPError as exc:

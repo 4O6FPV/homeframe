@@ -32,6 +32,7 @@ from urllib.parse import quote
 import httpx
 
 from homeframe.core.logging import get_logger
+from homeframe.core.redirects import same_host_redirects
 from homeframe.overseerr.config import OverseerrConfigStore
 
 log = get_logger(__name__)
@@ -153,7 +154,12 @@ class OverseerrClient:
         url = f"{self._base_url()}{path}"
         headers = {"X-Api-Key": self._config.get_api_key() or ""}
         try:
-            async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=True) as client:
+            async with httpx.AsyncClient(
+                timeout=self._timeout,
+                follow_redirects=True,
+                # X-Api-Key is a header httpx would carry to another host.
+                event_hooks=same_host_redirects(),
+            ) as client:
                 response = await client.request(method, url, headers=headers, **kwargs)
         except httpx.HTTPError as exc:
             raise OverseerrError(

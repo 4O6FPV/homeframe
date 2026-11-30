@@ -218,9 +218,11 @@ class MusicAssistant:
 
     @staticmethod
     async def _default_connect(url: str):
-        import websockets
+        # The token is the first command: a handshake redirected to another
+        # host would hand it over, so redirects are followed on the same host only.
+        from homeframe.core.redirects import same_host_connect
 
-        return await websockets.connect(url, open_timeout=CONNECT_TIMEOUT)
+        return await same_host_connect(url, open_timeout=CONNECT_TIMEOUT)
 
     def _socket_url(self, base_url: str) -> str:
         url = base_url.rstrip("/")
