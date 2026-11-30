@@ -10,7 +10,7 @@
           "token": "API token"
         },
         "data_description": {
-          "url": "Where Homeframe's admin opens, without /admin, for example http://homeframe.local:8080.",
+          "url": "Where Homeframe's admin opens, without /admin, for example {example_url}.",
           "token": "Starts with hfm_."
         }
       },
@@ -352,7 +352,7 @@
         },
         "data": {
           "name": "Data",
-          "description": "What the command needs, for example {\"package\": \"com.plexapp.android\"} for Open an app, {\"camera\": \"front_door\"} for One camera, {\"minutes\": 30} for the night screen, {\"query\": \"dune\"} for Search."
+          "description": "What the command needs: a package name for Open an app (com.plexapp.android), a camera for One camera (front_door), minutes for the night screen (30), or a query for Search (dune)."
         },
         "rooms": {
           "name": "Rooms",

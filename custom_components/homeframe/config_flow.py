@@ -81,6 +81,8 @@ class HomeframeConfigFlow(ConfigFlow, domain=DOMAIN):
                 user_input or {CONF_URL: self._url or ""},
             ),
             errors=errors,
+            # hassfest: a URL in the strings must come in as a placeholder.
+            description_placeholders={"example_url": "http://homeframe.local:8080"},
         )
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:

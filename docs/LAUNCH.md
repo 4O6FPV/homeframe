@@ -34,7 +34,7 @@ Status: ☐ open · ◐ in progress · ☑ done.
 | 2.8 | Product gaps in the launch cut: Plex rows without the publisher, big text, RTL names, i18n groundwork, beta labels | agents (launch-gaps) | ◐ | The competitive analysis's gap list (section 7). |
 | 2.9 | Themes (3–4 finished worlds at launch) | agents (themes) | ◐ | They sell in screenshots: re-take the README screenshots once they land. |
 | 2.10 | Install media: the Pi image, the x86 installer, adoption by code and setup key | agents (install-media) | ◐ | Until it lands, the README lists the mini PC as "coming soon". |
-| 2.11 | Set the repository secrets: `HOMEFRAME_PRIVATE_WORDS`, the four `TV_*` signing secrets, and `GITLEAKS_LICENSE` if the owner is an organisation | Maintainer | ☐ | Before the first push, so CI's first run is complete. |
+| 2.11 | Set the repository secrets: `HOMEFRAME_PRIVATE_WORDS`, the four `TV_*` signing secrets | Maintainer | ☐ | Before the first push, so CI's first run is complete. |
 | 2.12 | Release workflow ties it together: signed TV and tablet APKs, multi-arch server, add-on and demo images (provenance, SBOM, cosign-signed), the integration zip, notices, signed checksums | agents | ☑ | The Pi image and the x86 installer (install-media) must attach to the same release with their checksums and source offer (docs/LICENSING.md, H2); wire them in when that branch lands. |
 
 ## 3. The first push and the first release (in this order)

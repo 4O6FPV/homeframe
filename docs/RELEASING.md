@@ -258,7 +258,6 @@ outside GitHub: a secret cannot be read back.
 | Secret | Used by | Without it |
 | --- | --- | --- |
 | `HOMEFRAME_PRIVATE_WORDS` | CI's private-words job | the job says it skipped |
-| `GITLEAKS_LICENSE` | CI's secret scan, only on an organisation-owned repository | the scan fails there |
 
 `GITHUB_TOKEN` (automatic) pushes the images and makes the release.
 
