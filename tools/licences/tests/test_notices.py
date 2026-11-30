@@ -73,6 +73,20 @@ class Gradle(unittest.TestCase):
             self.assertEqual(tpn.pom_licence(cache, "g", "child", "2"), ("Apache-2.0", "https://x/child"))
             self.assertEqual(tpn.pom_licence(cache, "g", "missing", "1")[0], "LicenseRef-Unknown")
 
+    def test_a_cache_without_poms_falls_back_to_the_snapshot(self):
+        # A restored Gradle cache can lack .pom files: the reviewed snapshot
+        # answers for the same library and version, and only for those.
+        snap = {(e["name"], e["version"]): e["licence"]
+                for e in json.loads((ROOT / "licensing" / "android-deps.json").read_text())}
+        (name, version), licence = next(iter(snap.items()))
+        g, a = name.split(":")
+        with tempfile.TemporaryDirectory() as d:
+            tree = Path(d) / "deps.txt"
+            tree.write_text(f"+--- {g}:{a}:{version}\n+--- not.in:snapshot:9.9\n")
+            got = {e["name"]: e["licence"] for e in tpn.collect_gradle([f"app={tree}"], Path(d) / "empty")}
+        self.assertEqual(got[name], licence)
+        self.assertEqual(got["not.in:snapshot"], "LicenseRef-Unknown")
+
 
 class Repository(unittest.TestCase):
     """The committed inventory and snapshot, as CI's job sees them."""

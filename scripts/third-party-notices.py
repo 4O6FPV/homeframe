@@ -391,9 +391,21 @@ def collect_gradle(deps: list[str], cache: Path) -> list[dict]:
         for c in parse_dep_tree(Path(path).read_text()):
             where.setdefault(c, set()).add(label)
     labels = {"app": "TV app (APK)", "tablet": "tablet app (APK)"}
+    # A restored Gradle cache can hold the jars without their .pom files, which
+    # would make every library "unknown". Fall back to the reviewed snapshot
+    # (licensing/android-deps.json) for the same library and version.
+    snapshot = {}
+    snap = LICENSING / "android-deps.json"
+    if snap.is_file():
+        for e in json.loads(snap.read_text()):
+            if e.get("ecosystem") == "gradle" and e.get("licence") != "LicenseRef-Unknown":
+                snapshot[(e["name"], e["version"])] = (e["licence"], e.get("url", ""))
     out = []
     for (g, a, v), mods in sorted(where.items()):
         lic, url = pom_licence(cache, g, a, v)
+        if lic == "LicenseRef-Unknown" and (f"{g}:{a}", v) in snapshot:
+            lic, snap_url = snapshot[(f"{g}:{a}", v)]
+            url = url or snap_url
         out.append({"ecosystem": "gradle", "name": f"{g}:{a}", "version": v, "licence": lic,
                     "url": url, "shipped": True,
                     "where": ", ".join(labels.get(m, m) for m in sorted(mods))})
