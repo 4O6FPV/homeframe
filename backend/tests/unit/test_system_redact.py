@@ -7,6 +7,7 @@ Every name, address and token here is made up.
 from __future__ import annotations
 
 import re
+import time
 
 import pytest
 
@@ -158,25 +159,49 @@ def test_addresses_and_ids(line: str, value: str, kind: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "line",
+    ("line", "expected"),
     [
-        "listening on 127.0.0.1:8080 and 0.0.0.0",
-        "version 0.14.0, build 2026-12-01T10:00:00+00:00",
-        "at 12:30:45",
-        "agent 0.4.1 on Python 3.13.1",
-        "see https://github.com/owner/repo/issues",
-        "pulled ghcr.io/owner/homeframe",
-        "app.homeframe.tv crashed",
-        "log.info(x) request.app.state time.sleep(1) sensor.py",
+        ("listening on 127.0.0.1:8080 and 0.0.0.0", None),
+        ("version 0.14.0, build 2026-12-01T10:00:00+00:00", None),
+        ("at 12:30:45", None),
+        ("agent 0.4.1 on Python 3.13.1", None),
+        # A URL is hidden whole, whoever it points at; its scheme stays.
+        ("see https://github.com/owner/repo/issues", "see https://<url-1>"),
+        ("pulled ghcr.io/owner/homeframe", None),
+        ("app.homeframe.tv crashed", None),
+        ("log.info(x) request.app.state time.sleep(1) sensor.py", None),
     ],
 )
-def test_what_a_reader_needs_is_kept(line: str) -> None:
-    out = Redactor().text(line)
-    if "github.com" in line:
-        # A URL is hidden whole, whoever it points at; its scheme stays.
-        assert out == "see https://<url-1>"
-    else:
-        assert out == line
+def test_what_a_reader_needs_is_kept(line: str, expected: str | None) -> None:
+    assert Redactor().text(line) == (line if expected is None else expected)
+
+
+# --- linear time ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "%" * 50_000,  # email: every `%` was a start that read the rest
+        "1.000" + " " * 50_000 + "x",  # coordinates: two runs of spaces split every way
+        "a@b.co1" * 7_000,  # emails one after another
+        "x%40a" * 10_000,
+        " " * 50_000,
+        "." * 50_000,
+    ],
+)
+def test_a_pathological_report_is_redacted_in_linear_time(text: str) -> None:
+    # Each took tens of seconds before (quadratic); linear, it is milliseconds.
+    started = time.perf_counter()
+    Redactor(["Kitchen Wall"]).text(text)
+    assert time.perf_counter() - started < 3.0
+
+
+def test_addresses_one_after_another_are_all_found() -> None:
+    # A match starts only where a run starts, but right after an address
+    # the next one still counts.
+    out = Redactor().text("a@b.com.c@d.com a@b.com1x@d.com to=k%40x.org%2Cm%40y.org")
+    assert out == "<email-1><email-2> <email-1><email-3> to=<email-4>"
 
 
 # --- Home Assistant entity ids ------------------------------------------------------------

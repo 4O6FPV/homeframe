@@ -88,6 +88,14 @@ object Prefs {
         get() = p.getBoolean("voice_wake_sound", true)
         set(v) = p.edit().putBoolean("voice_wake_sound", v).apply()
 
+    /**
+     * Chrome DevTools may inspect the board's WebView (Policy.webViewDebugging). Set only by
+     * the server over ADB (ProvisionActivity `--es webview_debug on|off`); off unless it is.
+     */
+    var webViewDebug: Boolean
+        get() = p.getBoolean("webview_debug", false)
+        set(v) { p.edit().putBoolean("webview_debug", v).commit() }
+
     /** "Try a demo house" was chosen on the pairing screen (Demo.kt); nothing else is set by it. */
     var demo: Boolean
         get() = p.getBoolean("demo", false)

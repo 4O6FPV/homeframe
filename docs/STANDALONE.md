@@ -118,6 +118,16 @@ makes only these outgoing calls, and only for what you set up:
 Calendar links and CalDAV passwords are stored encrypted in the server's
 secret store and never shown again in the admin (only the link's website).
 
+Calendar links are fetched within bounds (`standalone/ics.py`,
+`checked_calendar_target`): http or https only, no user name or password in
+the link, every address the name resolves to checked and the request sent to
+that address, redirects followed by hand (at most 5, each checked again; a
+CalDAV request follows only on its own host), 20 s per read, 60 s per fetch,
+8 MB. Never loopback, link-local or cloud metadata addresses,
+carrier-grade NAT or reserved ranges. An ICS link must be on the internet; CalDAV
+may also be on the home network (10/8, 172.16/12, 192.168/16, fc00::/7), for a
+Nextcloud or Radicale at home.
+
 ## Limits
 
 - Linked calendars are read-only on the screens. Add and change events in the

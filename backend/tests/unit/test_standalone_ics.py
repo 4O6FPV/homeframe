@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
+from ipaddress import ip_address
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -14,6 +16,36 @@ from homeframe.standalone import ics
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "standalone"
 NY = ZoneInfo("America/New_York")
 FEED = (FIXTURES / "family.ics").read_bytes()
+
+# What each test host resolves to: no DNS in a unit test. A public address for
+# the ordinary hosts; the rest name what the guard must refuse or allow.
+PUBLIC = "93.184.215.14"
+PUBLIC_V6 = "2606:2800:21f:cb07:6820:80da:af6b:8b2c"
+ADDRESSES = {
+    "cal.example.test": [PUBLIC],
+    "dav.example.test": [PUBLIC],
+    "other.example.test": ["93.184.215.15"],
+    "dual.example.test": [PUBLIC_V6, PUBLIC],
+    "metadata.example.test": ["169.254.169.254"],
+    "home.example.test": ["192.168.77.20"],
+    "split.example.test": [PUBLIC, "10.0.0.5"],
+}
+
+
+@pytest.fixture(autouse=True)
+def _no_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def resolve(host: str, port: int) -> list[str]:
+        try:
+            return [str(ip_address(host))]  # an address literal resolves to itself
+        except ValueError:
+            pass
+        if any(not label or len(label) > 63 for label in host.split(".")):
+            raise UnicodeError("label empty or too long")  # what getaddrinfo's idna codec does
+        if host not in ADDRESSES:
+            raise OSError("no such name")
+        return list(ADDRESSES[host])
+
+    monkeypatch.setattr(ics, "_resolve", resolve)
 
 
 def _december() -> list[dict]:
@@ -152,3 +184,190 @@ async def test_caldav_asks_for_the_window_with_the_app_password() -> None:
             "https://dav.example.test/cal/", "sam", "wrong", start, end, transport=transport
         )
     assert caught.value.code == "denied"
+
+
+# --- the SSRF guard (checked_calendar_target) ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("address", "ics_ok", "caldav_ok"),
+    [
+        (PUBLIC, True, True),
+        (PUBLIC_V6, True, True),
+        ("127.0.0.1", False, False),
+        ("::1", False, False),
+        ("0.0.0.0", False, False),
+        ("169.254.169.254", False, False),
+        ("fe80::1", False, False),
+        ("fd00:ec2::254", False, False),
+        ("100.100.100.200", False, False),
+        ("168.63.129.16", False, False),
+        ("224.0.0.1", False, False),
+        ("::ffff:127.0.0.1", False, False),
+        ("::ffff:169.254.169.254", False, False),
+        ("2002:7f00:1::", False, False),  # 6to4 of 127.0.0.1
+        ("64:ff9b::a9fe:a9fe", False, False),  # NAT64 of 169.254.169.254
+        ("2001:0:4136:e378:8000:63bf:3fff:fdd2", False, False),  # Teredo
+        ("192.168.77.20", False, True),
+        ("10.0.0.5", False, True),
+        ("172.16.4.4", False, True),
+        ("fd12:3456::1", False, True),
+        ("::ffff:192.168.77.20", False, True),
+        ("192.0.2.1", False, False),  # documentation: neither public nor a home network
+    ],
+)
+def test_which_addresses_a_calendar_may_be_read_from(
+    address: str, ics_ok: bool, caldav_ok: bool
+) -> None:
+    assert ics.address_allowed(ip_address(address), lan=False) is ics_ok
+    assert ics.address_allowed(ip_address(address), lan=True) is caldav_ok
+
+
+def _never(request: httpx.Request) -> httpx.Response:
+    raise AssertionError(f"no request should be sent: {request.url}")
+
+
+@pytest.mark.parametrize(
+    ("url", "code"),
+    [
+        ("http://127.0.0.1:8080/api/x.ics", "blocked"),
+        ("http://[::1]/x.ics", "blocked"),
+        ("http://169.254.169.254/latest/meta-data/", "blocked"),
+        ("http://[fd00:ec2::254]/latest/meta-data/", "blocked"),
+        ("https://metadata.example.test/x.ics", "blocked"),
+        ("https://home.example.test/x.ics", "blocked"),
+        ("https://split.example.test/x.ics", "blocked"),
+        ("https://user:pass@cal.example.test/x.ics", "bad_url"),
+        ("https://nowhere.example.test/x.ics", "unreachable"),
+        ("https://a..example.test/x.ics", "unreachable"),
+        ("https://" + "a" * 64 + ".example.test/x.ics", "unreachable"),
+    ],
+)
+async def test_an_ics_link_is_only_read_from_the_internet(url: str, code: str) -> None:
+    with pytest.raises(ics.FeedError) as caught:
+        await ics.fetch_ics(url, transport=httpx.MockTransport(_never))
+    assert caught.value.code == code
+
+
+async def test_caldav_may_be_at_home_but_never_on_this_machine_or_metadata() -> None:
+    start, end = datetime(2026, 12, 1, tzinfo=NY), datetime(2026, 12, 8, tzinfo=NY)
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(207, content=CALDAV_ANSWER)
+
+    transport = httpx.MockTransport(answer)
+    chunks = await ics.fetch_caldav(
+        "http://home.example.test:5232/sam/cal/", "sam", "pw", start, end, transport=transport
+    )
+    assert chunks and seen[0].url.host == "192.168.77.20" and seen[0].url.port == 5232
+    for url in ("http://127.0.0.1:5232/", "http://169.254.169.254/", "http://[::1]/"):
+        with pytest.raises(ics.FeedError) as caught:
+            await ics.fetch_caldav(url, "sam", "pw", start, end, transport=transport)
+        assert caught.value.code == "blocked"
+    assert len(seen) == 1
+
+
+async def test_the_request_goes_to_the_checked_address_under_the_links_name() -> None:
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=FEED)
+
+    transport = httpx.MockTransport(answer)
+    await ics.fetch_ics("https://dual.example.test:8443/a/b.ics?k=v", transport=transport)
+    sent = seen[0]
+    # IPv4 first, the address that was checked: a second lookup is never made.
+    assert (sent.url.scheme, sent.url.host, sent.url.port) == ("https", PUBLIC, 8443)
+    assert (sent.url.path, sent.url.query) == ("/a/b.ics", b"k=v")
+    assert sent.headers["host"] == "dual.example.test:8443"
+    assert sent.extensions["sni_hostname"] == "dual.example.test"
+
+
+async def test_every_redirect_is_checked_again() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/moved.ics":
+            return httpx.Response(302, headers={"location": "https://other.example.test/ok.ics"})
+        if request.url.path == "/relative.ics":
+            return httpx.Response(301, headers={"location": "/ok.ics"})
+        if request.url.path == "/inside.ics":
+            return httpx.Response(302, headers={"location": "http://127.0.0.1:8080/x"})
+        if request.url.path == "/metadata.ics":
+            return httpx.Response(307, headers={"location": "http://169.254.169.254/"})
+        if request.url.path == "/home.ics":
+            return httpx.Response(302, headers={"location": "https://home.example.test/x"})
+        if request.url.path == "/loop.ics":
+            return httpx.Response(302, headers={"location": "/loop.ics"})
+        if request.url.path == "/ok.ics":
+            return httpx.Response(200, content=FEED)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(answer)
+    assert await ics.fetch_ics("https://cal.example.test/moved.ics", transport=transport) == FEED
+    assert await ics.fetch_ics("https://cal.example.test/relative.ics", transport=transport) == FEED
+    for path, code in (
+        ("/inside.ics", "blocked"),
+        ("/metadata.ics", "blocked"),
+        ("/home.ics", "blocked"),
+        ("/loop.ics", "unreachable"),
+    ):
+        with pytest.raises(ics.FeedError) as caught:
+            await ics.fetch_ics(f"https://cal.example.test{path}", transport=transport)
+        assert caught.value.code == code, path
+
+
+async def test_the_app_password_follows_a_redirect_only_on_its_own_host() -> None:
+    start, end = datetime(2026, 12, 1, tzinfo=NY), datetime(2026, 12, 8, tzinfo=NY)
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/cal":
+            return httpx.Response(301, headers={"location": "/cal/"})
+        if request.url.path == "/away/":
+            return httpx.Response(301, headers={"location": "https://other.example.test/cal/"})
+        return httpx.Response(207, content=CALDAV_ANSWER)
+
+    transport = httpx.MockTransport(answer)
+    chunks = await ics.fetch_caldav(
+        "https://dav.example.test/cal", "sam", "pw", start, end, transport=transport
+    )
+    assert chunks
+    assert [r.url.path for r in seen] == ["/cal", "/cal/"]
+    assert all(r.method == "REPORT" and r.headers["host"] == "dav.example.test" for r in seen)
+    seen.clear()
+    with pytest.raises(ics.FeedError) as caught:
+        await ics.fetch_caldav(
+            "https://dav.example.test/away/", "sam", "pw", start, end, transport=transport
+        )
+    assert caught.value.code == "redirected"
+    assert [r.headers["host"] for r in seen] == ["dav.example.test"]
+
+
+async def test_a_feed_too_large_by_its_length_is_not_read() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-length": str(ics.MAX_FEED_BYTES + 1)},
+            content=b"",
+        )
+
+    with pytest.raises(ics.FeedError) as caught:
+        await ics.fetch_ics("https://cal.example.test/x.ics", transport=httpx.MockTransport(answer))
+    assert caught.value.code == "too_large"
+
+
+async def test_a_fetch_that_drags_on_stops_at_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ics, "FETCH_DEADLINE", 0.2)
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200, content=FEED)
+
+    with pytest.raises(ics.FeedError) as caught:
+        await ics.fetch_ics("https://cal.example.test/x.ics", transport=httpx.MockTransport(answer))
+    assert caught.value.code == "unreachable"

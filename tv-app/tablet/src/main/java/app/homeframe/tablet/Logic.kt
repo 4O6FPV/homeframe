@@ -112,6 +112,14 @@ class HangWatch(private val limitMs: Long = 20_000, private val gapMs: Long = 12
 enum class LockdownMode(val wire: String) { DEVICE_OWNER("device_owner"), HOME_APP("home_app"), NONE("none") }
 
 object Policy {
+    /**
+     * Whether Chrome DevTools may inspect the board's WebView. Off in a release build unless
+     * the server turned it on for this tablet over ADB (ProvisionActivity `--es webview_debug
+     * on`, which only the ADB shell can start): the frame probes measure through it. A debug
+     * build has it on.
+     */
+    fun webViewDebugging(debugBuild: Boolean, enabledOverAdb: Boolean): Boolean = debugBuild || enabledOverAdb
+
     fun lockdown(isDeviceOwner: Boolean, defaultHomePackage: String?, ownPackage: String): LockdownMode = when {
         isDeviceOwner -> LockdownMode.DEVICE_OWNER
         defaultHomePackage == ownPackage -> LockdownMode.HOME_APP

@@ -364,10 +364,10 @@ class KioskActivity : Activity(), KioskHost {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun newWebView(): WebView {
-        // Inspectable over adb, as the Pis' Chromium is over its debug port: the
-        // frame probes (probe/realdrops.py) measured every wall but this one. adb
-        // already owns the tablet, so the socket gives nothing new away.
-        WebView.setWebContentsDebuggingEnabled(true)
+        // Inspectable over adb only when asked for (Policy.webViewDebugging): a debug build,
+        // or a release build the server turned it on for over ADB, for the frame probes
+        // (probe/realdrops.py). Off otherwise (docs/TABLET-APP.md, Install and update).
+        WebView.setWebContentsDebuggingEnabled(Policy.webViewDebugging(BuildConfig.DEBUG, Prefs.webViewDebug))
         val w = WebView(this)
         w.settings.apply {
             javaScriptEnabled = true

@@ -26,7 +26,10 @@ CalDAV is optional: a calendar collection URL plus a user name and an *app
 password* (iCloud, Fastmail and Google all issue one), queried with a
 `calendar-query` REPORT for the window. The same parser reads what it returns.
 
-Nothing here talks to anything the household did not paste in. A failed
+Nothing here talks to anything the household did not paste in, and not to
+everything that could be pasted: `checked_calendar_target` keeps every fetch
+off loopback, link-local and metadata addresses (and ICS links off the
+private network), on every redirect. A failed
 refresh keeps the last good copy (and says when it was), so a feed that is
 down for an hour does not empty the kitchen screen.
 """
@@ -34,16 +37,19 @@ down for an hour does not empty the kitchen screen.
 from __future__ import annotations
 
 import asyncio
+import socket
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, tzinfo
+from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
 from typing import Any
 from xml.etree import ElementTree as ET
 
 import httpx
 
 from homeframe.core.logging import get_logger
+from homeframe.core.redirects import redirect_allowed, resolve_location
 
 log = get_logger(__name__)
 
@@ -210,10 +216,176 @@ def calendar_name(data: bytes | str) -> str:
     return ""
 
 
+# --- where a calendar may be fetched from ------------------------------------
+#
+# A link is pasted by an admin, but it is still a URL the server fetches for
+# them, and the answer's first events are shown back: without a bound it would
+# read this machine's own ports, the router's pages or a cloud's metadata
+# service. `checked_calendar_target` is the one gate, run on every hop:
+#
+# - http or https, a host, no user name or password in the link, at most 2048
+#   characters;
+# - the host is resolved here and every address it gives must be allowed: never
+#   loopback, link-local (169.254.0.0/16, fe80::/10: every cloud's metadata
+#   service, and AWS's fd00:ec2::254), carrier-grade NAT (100.64.0.0/10, where
+#   Alibaba's metadata is), multicast, reserved and protocol ranges, nor Azure's
+#   public-looking wire server; an IPv4 address wrapped in IPv6 (mapped, 6to4,
+#   NAT64) is judged as the IPv4 address, and Teredo is refused;
+# - a calendar link (ICS) must be on the internet. The household's own network
+#   (10/8, 172.16/12, 192.168/16, fc00::/7) is allowed for CalDAV only: a
+#   Nextcloud or Radicale at home, which is what CalDAV is offered for;
+# - the request goes to the address that was checked (the Host header and TLS
+#   still name the link's host, so the certificate is checked as usual), so a
+#   name that resolves differently a moment later (DNS rebinding) changes
+#   nothing;
+# - redirects are followed here, at most MAX_REDIRECTS, each through the same
+#   gate; a CalDAV request, which carries the app password, follows only on its
+#   own host (core/redirects.py's rule);
+# - FETCH_TIMEOUT for each read or connect, FETCH_DEADLINE for the whole fetch,
+#   MAX_FEED_BYTES read in chunks (a larger Content-Length is refused unread);
+# - no proxy or .netrc from the environment.
+
+MAX_REDIRECTS = 5
+FETCH_DEADLINE = 60.0
+# A name with many addresses is tried on its first few.
+MAX_ADDRESSES = 4
+
+_NEVER = tuple(
+    ip_network(n)
+    for n in (
+        "0.0.0.0/8",
+        "127.0.0.0/8",
+        "100.64.0.0/10",
+        "169.254.0.0/16",
+        "192.0.0.0/24",
+        "198.18.0.0/15",
+        "224.0.0.0/4",
+        "240.0.0.0/4",
+        "168.63.129.16/32",
+        "::/8",
+        "fe80::/10",
+        "fec0::/10",
+        "ff00::/8",
+        "fd00:ec2::254/128",
+    )
+)
+_LAN = tuple(ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+_NAT64 = ip_network("64:ff9b::/96")
+
+BLOCKED_ICS = (
+    "That link points at this server or a private network, which Homeframe does not "
+    "fetch. A calendar on your own network can be added as CalDAV."
+)
+BLOCKED = (
+    "That address points at this server or a reserved network, which Homeframe does not fetch."
+)
+
+
+def _as_ipv4(ip: IPv4Address | IPv6Address) -> IPv4Address | IPv6Address | None:
+    """An IPv4 address carried inside IPv6 as the IPv4 address; None for Teredo
+    (whose IPv4 address is hidden)."""
+    if isinstance(ip, IPv4Address):
+        return ip
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if ip.sixtofour is not None:
+        return ip.sixtofour
+    if ip.teredo is not None:
+        return None
+    if ip in _NAT64:
+        return IPv4Address(int(ip) & 0xFFFFFFFF)
+    return ip
+
+
+def address_allowed(ip: IPv4Address | IPv6Address, *, lan: bool) -> bool:
+    """Whether a calendar request may go to `ip`; `lan` allows the household's
+    own private ranges (CalDAV)."""
+    plain = _as_ipv4(ip)
+    if plain is None or any(plain in net for net in _NEVER):
+        return False
+    if lan and any(plain in net for net in _LAN):
+        return True
+    return plain.is_global
+
+
+async def _resolve(host: str, port: int) -> list[str]:
+    """Every address `host` resolves to (the tests replace this)."""
+    infos = await asyncio.get_running_loop().getaddrinfo(
+        host, port, type=socket.SOCK_STREAM, flags=socket.AI_ADDRCONFIG
+    )
+    return [str(info[4][0]) for info in infos]
+
+
+@dataclass(frozen=True)
+class CheckedTarget:
+    """One request's destination, past `checked_calendar_target`: the link as
+    meant (for the Host header, TLS and redirects) and the checked addresses
+    the request may be sent to."""
+
+    url: httpx.URL
+    addresses: tuple[str, ...]
+
+    @property
+    def host_header(self) -> str:
+        return self.url.netloc.decode("ascii")
+
+    @property
+    def tls_name(self) -> str:
+        return self.url.raw_host.decode("ascii")
+
+    def pinned(self, address: str) -> str:
+        """The request URL: the link's path and query on a checked address."""
+        scheme = "https" if self.url.scheme == "https" else "http"
+        name = f"[{address}]" if ":" in address else address
+        port = f":{self.url.port}" if self.url.port is not None else ""
+        return f"{scheme}://{name}{port}{self.url.raw_path.decode('ascii')}"
+
+
+async def checked_calendar_target(url: str | httpx.URL, *, lan: bool) -> CheckedTarget:
+    """The SSRF guard for calendar fetches (the rules above), run on every hop.
+
+    Raises FeedError: `bad_url` for a link that is not one to fetch,
+    `blocked` for an address that is not allowed, `unreachable` for a name
+    that does not resolve.
+    """
+    try:
+        parsed = httpx.URL(normalise_url(str(url)))
+    except (httpx.InvalidURL, ValueError) as exc:  # ValueError: a bad IDNA host
+        raise FeedError("That is not a web link.", code="bad_url") from exc
+    if parsed.scheme not in ("http", "https") or not parsed.host or len(str(parsed)) > 2048:
+        raise FeedError("That is not a web link.", code="bad_url")
+    if parsed.userinfo:
+        raise FeedError("Leave the user name and password out of the link.", code="bad_url")
+    host = parsed.raw_host.decode("ascii")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        found = await _resolve(host, port)
+    except (OSError, UnicodeError) as exc:  # gaierror; an empty or 64+ character label
+        raise FeedError("No website answers to that name.", code="unreachable") from exc
+    addresses: list[IPv4Address | IPv6Address] = []
+    for text in found:
+        try:
+            ip = ip_address(text.partition("%")[0])  # an IPv6 zone is not part of it
+        except ValueError:
+            ip = None
+        if ip is None or not address_allowed(ip, lan=lan):
+            raise FeedError(BLOCKED if lan else BLOCKED_ICS, code="blocked")
+        if ip not in addresses:
+            addresses.append(ip)
+    if not addresses:
+        raise FeedError("No website answers to that name.", code="unreachable")
+    # IPv4 first: a container often has no IPv6 route even when the name has one.
+    addresses.sort(key=lambda a: a.version)
+    return CheckedTarget(parsed, tuple(str(a) for a in addresses[:MAX_ADDRESSES]))
+
+
 # --- fetching --------------------------------------------------------------
 
 
 async def _read_limited(response: httpx.Response) -> bytes:
+    declared = response.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_FEED_BYTES:
+        raise FeedError("The calendar is too large to show.", code="too_large")
     chunks: list[bytes] = []
     size = 0
     async for chunk in response.aiter_bytes():
@@ -224,35 +396,123 @@ async def _read_limited(response: httpx.Response) -> bytes:
     return b"".join(chunks)
 
 
-async def fetch_ics(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> bytes:
-    url = normalise_url(url)
-    if not valid_url(url):
-        raise FeedError("That is not a web link.", code="bad_url")
+@dataclass
+class _Answer:
+    status: int
+    body: bytes = b""
+    location: str | None = None
+
+
+async def _hop(
+    method: str,
+    target: CheckedTarget,
+    *,
+    headers: dict[str, str],
+    content: bytes | None,
+    auth: httpx.Auth | None,
+    transport: httpx.AsyncBaseTransport | None,
+) -> _Answer:
+    """One request to one checked target, its checked addresses in turn."""
+    failed: Exception | None = None
+    extensions = {"sni_hostname": target.tls_name} if target.url.scheme == "https" else {}
+    for address in target.addresses:
+        try:
+            # A client per address: a pooled connection made for one host is
+            # never reused for another that shares its address.
+            async with (
+                httpx.AsyncClient(
+                    timeout=FETCH_TIMEOUT,
+                    follow_redirects=False,
+                    trust_env=False,
+                    auth=auth,
+                    transport=transport,
+                ) as client,
+                client.stream(
+                    method,
+                    target.pinned(address),
+                    headers={**headers, "Host": target.host_header},
+                    content=content,
+                    extensions=extensions,
+                ) as response,
+            ):
+                if response.has_redirect_location:
+                    return _Answer(response.status_code, location=response.headers["location"])
+                if response.status_code >= 300:
+                    return _Answer(response.status_code)
+                return _Answer(response.status_code, await _read_limited(response))
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            failed = exc
+    raise FeedError(
+        f"Could not reach the calendar: {failed.__class__.__name__}", code="unreachable"
+    )
+
+
+async def _fetch(
+    method: str,
+    url: str,
+    *,
+    lan: bool,
+    headers: dict[str, str],
+    content: bytes | None = None,
+    auth: httpx.BasicAuth | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> _Answer:
+    """`url` fetched within the bounds above, redirects followed by hand."""
     try:
-        async with httpx.AsyncClient(
-            timeout=FETCH_TIMEOUT,
-            follow_redirects=True,
-            headers={"User-Agent": USER_AGENT, "Accept": "text/calendar, */*;q=0.5"},
-            transport=transport,
-        ) as client:
-            async with client.stream("GET", url) as response:
-                if response.status_code in (401, 403):
+        async with asyncio.timeout(FETCH_DEADLINE):
+            current: str | httpx.URL = url
+            for _ in range(MAX_REDIRECTS + 1):
+                target = await checked_calendar_target(current, lan=lan)
+                answer = await _hop(
+                    method, target, headers=headers, content=content, auth=auth,
+                    transport=transport,
+                )
+                if answer.location is None:
+                    return answer
+                try:
+                    following = resolve_location(target.url, answer.location)
+                except (httpx.InvalidURL, ValueError) as exc:
                     raise FeedError(
-                        "The calendar asked for a password: use its secret or public link.",
-                        code="denied",
-                    )
-                if response.status_code == 404:
-                    raise FeedError("Nothing is at that link any more.", code="not_found")
-                if response.status_code >= 400:
-                    raise FeedError(
-                        f"The calendar's server answered {response.status_code}.",
+                        "The calendar's server redirected to an unreadable address.",
                         code="unreachable",
+                    ) from exc
+                if auth is not None and not redirect_allowed(target.url, following):
+                    raise FeedError(
+                        "The server sent the request on to another server, which would "
+                        "get the app password: use the calendar's own address.",
+                        code="redirected",
                     )
-                return await _read_limited(response)
+                current = following
+    except TimeoutError as exc:
+        raise FeedError("The calendar took too long to answer.", code="unreachable") from exc
     except (httpx.HTTPError, httpx.InvalidURL, httpx.StreamError) as exc:
         raise FeedError(
             f"Could not reach the calendar: {exc.__class__.__name__}", code="unreachable"
         ) from exc
+    raise FeedError("The link redirected too many times.", code="unreachable")
+
+
+async def fetch_ics(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> bytes:
+    url = normalise_url(url)
+    if not valid_url(url):
+        raise FeedError("That is not a web link.", code="bad_url")
+    answer = await _fetch(
+        "GET",
+        url,
+        lan=False,
+        headers={"User-Agent": USER_AGENT, "Accept": "text/calendar, */*;q=0.5"},
+        transport=transport,
+    )
+    if answer.status in (401, 403):
+        raise FeedError(
+            "The calendar asked for a password: use its secret or public link.",
+            code="denied",
+        )
+    if answer.status == 404:
+        raise FeedError("Nothing is at that link any more.", code="not_found")
+    if answer.status >= 300:
+        raise FeedError(f"The calendar's server answered {answer.status}.", code="unreachable")
+    return answer.body
 
 
 _CALDAV_QUERY = """<?xml version="1.0" encoding="utf-8"?>
@@ -297,32 +557,27 @@ async def fetch_caldav(
     if not valid_url(url):
         raise FeedError("That is not a web link.", code="bad_url")
     body = _CALDAV_QUERY.format(start=_caldav_stamp(start), end=_caldav_stamp(end))
-    try:
-        async with httpx.AsyncClient(
-            timeout=FETCH_TIMEOUT,
-            follow_redirects=True,
-            auth=httpx.BasicAuth(username, password),
-            headers={
-                "User-Agent": USER_AGENT,
-                "Depth": "1",
-                "Content-Type": "application/xml; charset=utf-8",
-            },
-            transport=transport,
-        ) as client:
-            response = await client.request("REPORT", normalise_url(url), content=body.encode())
-    except (httpx.HTTPError, httpx.InvalidURL, httpx.StreamError) as exc:
-        raise FeedError(
-            f"Could not reach the CalDAV server: {exc.__class__.__name__}", code="unreachable"
-        ) from exc
-    if response.status_code in (401, 403):
+    answer = await _fetch(
+        "REPORT",
+        normalise_url(url),
+        # CalDAV is how a calendar at home (Nextcloud, Radicale) is added.
+        lan=True,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Depth": "1",
+            "Content-Type": "application/xml; charset=utf-8",
+        },
+        content=body.encode(),
+        auth=httpx.BasicAuth(username, password),
+        transport=transport,
+    )
+    if answer.status in (401, 403):
         raise FeedError("The CalDAV server refused the user name or app password.", code="denied")
-    if response.status_code == 404:
+    if answer.status == 404:
         raise FeedError("No calendar at that address.", code="not_found")
-    if response.status_code not in (200, 207):
-        raise FeedError(f"The CalDAV server answered {response.status_code}.", code="unreachable")
-    if len(response.content) > MAX_FEED_BYTES:
-        raise FeedError("The calendar is too large to show.", code="too_large")
-    return caldav_payloads(response.content)
+    if answer.status not in (200, 207):
+        raise FeedError(f"The CalDAV server answered {answer.status}.", code="unreachable")
+    return caldav_payloads(answer.body)
 
 
 # --- a cached feed -----------------------------------------------------------

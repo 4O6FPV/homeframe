@@ -11,6 +11,7 @@ are the setup guide's steps and the console's buttons, over ADB:
     POST /api/panels/{id}/android/provision          server, token, secret
     POST /api/panels/{id}/android/home               make it the home app
     POST /api/panels/{id}/android/permissions        grants, keep ADB
+    PUT  /api/panels/{id}/android/webview-debugging  DevTools on the board, for measuring
     POST /api/panels/{id}/android/device-owner/check the accounts check
     POST /api/panels/{id}/android/device-owner       dpm set-device-owner
     PUT  /api/panels/{id}/android/exit-pin           the hidden exit's PIN
@@ -197,6 +198,22 @@ async def permissions(
     ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
     return await android.grant(ctx, panel_id, body.ip, body.port)
+
+
+class WebViewDebugging(Target):
+    on: bool
+
+
+@router.put("/{panel_id}/android/webview-debugging")
+async def webview_debugging(
+    panel_id: str, body: WebViewDebugging, request: Request,
+    ctx: AppContext = Depends(get_context), admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """Chrome DevTools on the tablet's board (docs/TABLET-APP.md): off unless
+    turned on here."""
+    return await android.webview_debugging(
+        ctx, panel_id, body.on, body.ip, body.port, actor=admin.id, request=request
+    )
 
 
 @router.post("/{panel_id}/android/device-owner/check")

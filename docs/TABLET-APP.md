@@ -164,6 +164,18 @@ As built on the server (`backend/homeframe/panels/android.py`, routes under
   an agent and the Fully bridge lets go of it. **Switch back to Fully** puts
   `kind` back, rotates the token (re-pointing Fully, cutting the app off) and
   watches it again.
+- **WebView debugging** (Chrome DevTools on the board, which the frame probes
+  such as `probe/realdrops.py` drive over `adb forward
+  tcp:<port> localabstract:webview_devtools_remote_<pid>`) is off in release
+  builds. A debug build has it on. On a release build it is turned on per
+  tablet, over ADB only, by
+  `PUT /api/panels/{id}/android/webview-debugging` `{"on": true}` (audited),
+  which sends `am start -n app.homeframe.tablet/.ProvisionActivity --es
+  webview_debug on`; `{"on": false}` (`--es webview_debug off`) turns it off
+  again. ProvisionActivity takes intents only from the ADB shell
+  (`android.permission.DUMP`), so no app on the tablet can turn it on. The
+  app keeps the setting across restarts, so turn it off when the measuring
+  is done.
 
 ## Senses (wake and who is looking)
 

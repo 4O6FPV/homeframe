@@ -1004,3 +1004,30 @@ def test_a_tablet_holding_at_its_limit_raises_no_alert(admin_client: AdminClient
     panel = admin_client.get("/api/panels/hall").json()
     assert panel["android"]["charging"] is False
     assert admin_client.get("/api/alerts/live").json()["alerts"] == []
+
+
+def test_webview_debugging_is_switched_per_tablet_over_adb_only(
+    admin_client: AdminClient, fake_adb
+) -> None:
+    _tablet(admin_client)
+    where = {"ip": "10.0.0.7", "port": 37123}
+    r = admin_client.put(
+        "/api/panels/hall/android/webview-debugging", json={**where, "on": True}
+    )
+    assert r.status_code == 200 and r.json() == {"ok": True, "webview_debugging": True}
+    assert (
+        "am start -n app.homeframe.tablet/.ProvisionActivity --es webview_debug on"
+        in fake_adb.shells()
+    )
+    r = admin_client.put(
+        "/api/panels/hall/android/webview-debugging", json={**where, "on": False}
+    )
+    assert r.status_code == 200
+    assert fake_adb.shells()[-1].endswith("--es webview_debug off")
+    with without_session(admin_client) as anon:
+        assert (
+            anon.put(
+                "/api/panels/hall/android/webview-debugging", json={**where, "on": True}
+            ).status_code
+            in (401, 403)
+        )

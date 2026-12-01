@@ -53,17 +53,25 @@ def redirect_allowed(source: httpx.URL, target: httpx.URL) -> bool:
     return _port(target) == _port(source) or (_port(source), _port(target)) == (80, 443)
 
 
-def redirect_target(response: httpx.Response) -> httpx.URL:
-    """Where `response`'s `Location` points, resolved in httpx's own order
-    (`Client._redirect_url`): a scheme without a host ("http:/x") takes the
-    request's host but not its port, which a plain join would keep."""
-    source = response.request.url
-    target = httpx.URL(response.headers["location"])
+def resolve_location(source: httpx.URL, location: str) -> httpx.URL:
+    """A `Location` header read against the URL that answered it, in httpx's
+    own order (`Client._redirect_url`): a scheme without a host ("http:/x")
+    takes the source's host but not its port, which a plain join would keep.
+
+    For a caller that follows redirects by hand and asked for a URL other
+    than the one it means (standalone/ics.py connects to a checked address)."""
+    target = httpx.URL(location)
     if target.scheme and not target.host:
         target = target.copy_with(host=source.host)
     if target.is_relative_url:
         target = source.join(target)
     return target
+
+
+def redirect_target(response: httpx.Response) -> httpx.URL:
+    """Where `response`'s `Location` points (`resolve_location` against the
+    request's own URL)."""
+    return resolve_location(response.request.url, response.headers["location"])
 
 
 async def _refuse_cross_host(response: httpx.Response) -> None:

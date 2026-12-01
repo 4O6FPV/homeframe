@@ -100,7 +100,16 @@ describe('calendars by link', () => {
     expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Family');
     fireEvent.click(screen.getByRole('button', { name: 'Add this calendar' }));
     await waitFor(() => expect(mocks.addCalendar).toHaveBeenCalled());
-    expect(await screen.findByText(/calendar.google.com\/…/)).toBeTruthy();
+    // Only the link's website is shown: a part of the line that reads as a URL on that host, no path.
+    const onlyTheSite = (text: string) => text.split(' · ').some((part) => {
+      try {
+        const shown = new URL(part);
+        return shown.hostname === 'calendar.google.com' && decodeURIComponent(shown.pathname) === '/…';
+      } catch {
+        return false;
+      }
+    });
+    expect(await screen.findByText(onlyTheSite)).toBeTruthy();
     expect(document.body.textContent).not.toContain('private-abc');
   });
 

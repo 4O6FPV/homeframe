@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -28,7 +30,11 @@ def test_the_token_comes_from_the_link() -> None:
 
 def test_the_partition_host_is_a_sharedstreams_host() -> None:
     host = icloud_album.host_for("B0aG6XBubG3Rt2Z")
-    assert host.endswith("-sharedstreams.icloud.com") and host.startswith("p")
+    # A whole host name, read as one: `pNN-sharedstreams` directly under icloud.com.
+    assert urlsplit(f"https://{host}/").hostname == host
+    first, *parent = host.split(".")
+    assert parent == ["icloud", "com"]
+    assert re.fullmatch(r"p\d\d-sharedstreams", first)
 
 
 def test_the_stream_skips_videos_and_picks_a_screen_sized_rendition() -> None:

@@ -3,6 +3,7 @@ package app.homeframe.tablet
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.webkit.WebView
 
 /**
  * The server hands the tablet its settings over ADB, so nobody types a token:
@@ -19,6 +20,11 @@ import android.os.Bundle
  * for) on a tablet that is already set up, to review or change them:
  *
  *   am start -n app.homeframe.tablet/.ProvisionActivity --ez access true
+ *
+ * Chrome DevTools on the board's WebView, for the frame probes (off in a release build
+ * until this; docs/TABLET-APP.md):
+ *
+ *   am start -n app.homeframe.tablet/.ProvisionActivity --es webview_debug on|off
  *
  * And, from ADB, out of lockdown for maintenance (the same window the hidden exit opens):
  *
@@ -62,6 +68,11 @@ class ProvisionActivity : Activity() {
         i.getStringExtra("exit_pin")?.let { Prefs.exitPin = it }
         // Read again at once: the service's sync follows the voice config.
         i.getStringExtra("voice_trial")?.let { Prefs.voiceTrial = it == "on"; changed = true }
+        i.getStringExtra("webview_debug")?.let {
+            Prefs.webViewDebug = it == "on"
+            // The switch is the whole process's: set now, not only when the next WebView is made.
+            WebView.setWebContentsDebuggingEnabled(Policy.webViewDebugging(BuildConfig.DEBUG, Prefs.webViewDebug))
+        }
         return changed
     }
 }

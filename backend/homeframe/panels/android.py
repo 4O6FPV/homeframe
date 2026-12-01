@@ -668,6 +668,42 @@ async def make_home(
         return {"ok": True}
 
 
+async def webview_debugging(
+    ctx: AppContext,
+    panel_id: str,
+    on: bool,
+    ip: str | None = None,
+    port: int | None = None,
+    *,
+    actor: str = "admin",
+    request: Any = None,
+) -> dict[str, Any]:
+    """Let Chrome DevTools inspect this tablet's board (WebView debugging), or
+    stop it. Off in every release build until this says otherwise, per tablet,
+    and only over ADB (the app's ProvisionActivity, which only the ADB shell
+    may start): a measuring session (the frame probes) turns it on, then off.
+    The WebView takes it at once; the app keeps it across restarts."""
+    async with _lock(panel_id):
+        target = await _target(ctx, _panel(ctx, panel_id), ip, port)
+        try:
+            out = await adb.shell(
+                target,
+                f"am start -n {PROVISION_ACTIVITY} --es webview_debug {'on' if on else 'off'}",
+            )
+        except adb.AdbError as exc:
+            raise Conflict(str(exc)) from exc
+        if _REFUSED.search(out):
+            raise Conflict(f"The tablet did not take it: {out[-300:]}")
+        ctx.audit.record(
+            actor=actor,
+            action="panel.android.webview_debugging",
+            target=panel_id,
+            request=request,
+            detail={"on": on},
+        )
+        return {"ok": True, "webview_debugging": on}
+
+
 async def grant(
     ctx: AppContext, panel_id: str, ip: str | None = None, port: int | None = None
 ) -> dict[str, Any]:

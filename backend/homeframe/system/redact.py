@@ -101,9 +101,59 @@ _AUTH = re.compile(
 _BEARER = re.compile(r"(?i)\b((?:bearer|basic)\s+)([A-Za-z0-9._~+/=-]{6,})")
 _URL = re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.-]{1,15})://[^\s\"'<>)\]}`\\]+")
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*")
-_EMAIL = re.compile(
-    r"[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
+_LOCAL = "A-Za-z0-9._%+-"
+_EMAIL_BODY = (
+    "[" + _LOCAL + r"]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
 )
+# A search starts a match only where a run of local-part characters starts:
+# without the lookbehind every position of a long run (`%%%%…` in a client's
+# report) was a new start that read the rest of the run, quadratic in its
+# length. `_Emails` gives back the one start this loses (right after another
+# address, `a@b.com.c@d.com`) with `_EMAIL_HERE`, only ever used anchored.
+_EMAIL = re.compile("(?<![" + _LOCAL + "])" + _EMAIL_BODY)
+_EMAIL_HERE = re.compile(_EMAIL_BODY)
+_LOCAL_CHARS = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%+-"
+)
+
+
+class _Emails:
+    """Email addresses, `.sub` as a compiled pattern's, linear in the text.
+
+    The same matches as the plain pattern searched from left to right: a run
+    of local-part characters can start a match at its first character or not
+    at all (a later start's address is one the first start also reaches), so
+    only run starts are searched. The exception is a run that begins inside
+    the previous match's run, right where that match ended; there the plain
+    pattern is tried once, anchored."""
+
+    @staticmethod
+    def sub(repl: Any, text: str) -> str:
+        out: list[str] = []
+        at = 0
+        after_match = False
+        while True:
+            found = None
+            if (
+                after_match
+                and at < len(text)
+                and text[at] in _LOCAL_CHARS
+                and text[at - 1] in _LOCAL_CHARS
+            ):
+                found = _EMAIL_HERE.match(text, at)
+            if found is None:
+                found = _EMAIL.search(text, at)
+            if found is None:
+                break
+            out.append(text[at : found.start()])
+            out.append(repl(found))
+            at = found.end()
+            after_match = True
+        out.append(text[at:])
+        return "".join(out)
+
+
+EMAILS = _Emails()
 _TLDS = (
     "local|lan|home|arpa|internal|localdomain|intranet|corp|box|casa|house|"
     "com|net|org|io|space|dev|app|cloud|me|info|xyz|site|online|tech|link|ai|cc|tv|biz|"
@@ -181,8 +231,11 @@ _NOT_ENTITIES = frozenset(
     }
 )
 _HOME_DIR = re.compile(r"(?<![\w])(/home/|/Users/|/var/home/|[A-Za-z]:\\Users\\)([^/\\\s\"']+)")
+# Between the two numbers: a comma with any spaces around it, or spaces alone.
+# (Not `\s*(?:,\s*|\s+)`: two runs of spaces one after the other split a long
+# gap every possible way before failing, quadratic in its length.)
 _COORDS = re.compile(
-    r"(?<![\d.])-?\d{1,3}\.\d{3,}\s*(?:,\s*|\s+)-?\d{1,3}\.\d{3,}(?![\d])"
+    r"(?<![\d.])-?\d{1,3}\.\d{3,}(?:\s*,\s*|\s+)-?\d{1,3}\.\d{3,}(?![\d])"
 )
 _PHONE = re.compile(
     r"(?<![\w+])\+\d[\d ().-]{7,}\d(?!\d)"
@@ -262,7 +315,7 @@ class Redactor:
     # --- text ---------------------------------------------------------------
 
     @staticmethod
-    def _outside(text: str, pattern: re.Pattern[str], repl: Any) -> str:
+    def _outside(text: str, pattern: re.Pattern[str] | _Emails, repl: Any) -> str:
         """`pattern.sub` everywhere but inside placeholders already given."""
         parts = _SPLIT.split(text)
         for i in range(0, len(parts), 2):
@@ -288,7 +341,7 @@ class Redactor:
         )
         s = self._outside(s, _URL, lambda m: f"{m.group(1)}://{self._ph('url', m.group(0))}")
         s = self._outside(s, _JWT, lambda m: self._ph("token", m.group(0)))
-        s = self._outside(s, _EMAIL, lambda m: self._ph("email", m.group(0)))
+        s = self._outside(s, EMAILS, lambda m: self._ph("email", m.group(0)))
         s = self._outside(s, _HOST, self._host)
         # Before the words: `light.kim_bedroom` goes whole, not as
         # `light.<name-1>_bedroom` with the rest of the room left showing.
