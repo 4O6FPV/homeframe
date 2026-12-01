@@ -101,7 +101,23 @@ android {
     buildFeatures { buildConfig = true }
     // Wake word models are memory-mapped straight out of the APK (voice/WakeWords.kt).
     androidResources { noCompress += "tflite" }
+    // "Try a demo house" (docs/DEMO.md, "In the apps"): the in-browser demo's board
+    // (frontend/demo, built with DEMO_ONLY=app), which the WebView shows from the app's own
+    // assets (DemoBoard.kt). Made at build time by tv-app/scripts/demo-assets.sh into
+    // tv-app/demo-assets/ (never committed), from the same source and fixtures as the web
+    // demo, so the two cannot drift. A release build refuses to go without it; a quick debug
+    // build without it just has no demo button.
+    sourceSets { getByName("main") { assets.srcDir(rootProject.file("demo-assets/tablet")) } }
 }
+
+val demoAssets = rootProject.file("demo-assets/tablet/demo/app/index.html")
+val checkDemoAssets = tasks.register("checkDemoAssets") {
+    doLast {
+        if (!demoAssets.exists()) throw GradleException(
+            "No demo board in demo-assets/tablet: run tv-app/scripts/demo-assets.sh first (docs/DEMO.md, \"In the apps\")")
+    }
+}
+tasks.matching { Regex("merge(Direct|Play)(Release|Qa)Assets").matches(it.name) }.configureEach { dependsOn(checkDemoAssets) }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")

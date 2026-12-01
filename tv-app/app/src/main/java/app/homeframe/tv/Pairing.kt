@@ -117,7 +117,7 @@ class PairClient(private val base: String) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(35, TimeUnit.SECONDS)      // the server holds a wait up to 25 s
-        .callTimeout(40, TimeUnit.SECONDS).build()
+        .callTimeout(40, TimeUnit.SECONDS).addInterceptor(DemoNet).build()
     private val jsonType = "application/json".toMediaType()
 
     data class Started(val pairId: String, val secret: String, val code: String, val expiresIn: Int)
@@ -188,7 +188,7 @@ object PairFinder {
         return answered.filter { healthy(it.base) }
     }
 
-    private val probe = OkHttpClient.Builder().callTimeout(3, TimeUnit.SECONDS).build()
+    private val probe = OkHttpClient.Builder().callTimeout(3, TimeUnit.SECONDS).addInterceptor(DemoNet).build()
 
     private suspend fun healthy(base: String): Boolean = withContext(Dispatchers.IO) {
         runCatching { probe.newCall(Request.Builder().url("$base/healthz").build()).execute().use { it.isSuccessful } }

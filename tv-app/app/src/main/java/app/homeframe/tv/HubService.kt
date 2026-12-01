@@ -55,7 +55,8 @@ class HubService : LifecycleService() {
                 // where Android lets us (WRITE_SETTINGS is granted at deploy; VERIFY per box).
                 Repo.bundle.collect { b ->
                     val ms = b.config.screensaver.timeout_minutes * 60_000
-                    if (android.provider.Settings.System.canWrite(this@HubService)) runCatching {
+                    // the demo house leaves the TV's own settings alone
+                    if (!Demo.active && android.provider.Settings.System.canWrite(this@HubService)) runCatching {
                         android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, ms)
                     }
                 }
@@ -75,8 +76,10 @@ class HubService : LifecycleService() {
                     if (on) ResumePrompt.onScreenOn(this@HubService, lifecycleScope)
                 }
             }, android.content.IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
-            lifecycleScope.launch { HaCache.saveLoop(this@HubService) }
-            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            // the demo house is never kept as the house's last known state, and has no server
+            // that needs ADB kept on
+            if (!Demo.active) lifecycleScope.launch { HaCache.saveLoop(this@HubService) }
+            if (!Demo.active) lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 // network ADB for the hub, kept reachable (Wi-Fi drops can close it too)
                 while (true) { AdbKeeper.ensure(this@HubService); kotlinx.coroutines.delay(5 * 60_000L) }
             }

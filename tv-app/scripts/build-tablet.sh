@@ -18,6 +18,9 @@ cd "$(dirname "$0")/.."
 VERSION="${1:-0.1.0}"
 KEYS="${HOMEFRAME_KEYS:-$HOME/homeframe-keys}"
 SERVER_CONTAINER="${SERVER_CONTAINER:-screens}"
+# The demo board the app bundles ("Try a demo house"; a release build refuses to go without
+# it). Needs frontend/node_modules (cd frontend && npm ci).
+scripts/demo-assets.sh tablet
 docker build -q -t homeframe-android -f build-env/Dockerfile.android build-env >/dev/null
 docker run --rm -v "$PWD":/src -v "$KEYS":/keys:ro \
   -v "$KEYS/keystore.properties":/src/keystore.properties:ro \

@@ -6,8 +6,9 @@ Center and Play Console Help as of this date; policies move, so re-read the
 linked pages at submission time.
 
 **Verdict: both apps can go on Play** as the `play` flavor (README.md, "Two
-builds"), once they have a reviewer path (a demo mode or a reachable demo
-server). The pairing-by-code first run they needed is done (both flavors).
+builds"). The pairing-by-code first run they needed is done (both flavors), and
+so is the reviewer path: **Try a demo house** on the first screen of each app
+(docs/DEMO.md, "In the apps").
 
 ## The audit
 
@@ -45,8 +46,9 @@ Also checked:
   (CHECKLIST.md); the app-signing key being the release key makes the proof of
   ownership the same for both builds.
 - **Minimum functionality / reviewer access**: an app that shows only "set up"
-  without a server is rejected. Needs the demo mode or reachable demo
-  credentials in *App access*.
+  without a server is rejected. Both apps have a built-in demo house on their
+  first screen (no server, account or network), so *App access* is "All
+  functionality is available without special access" (DECLARATIONS.md).
 - **Families**: target audience 18+ (CONTENT-RATING.md). The chores and
   rewards feature is run by parents from their admin; the app is not designed
   for children.
@@ -55,8 +57,8 @@ Also checked:
 
 ## What is left for the Play build to be reviewable
 
-1. A reviewer path: a built-in demo house in each app (planned), or a
-   demo server reachable from the internet plus instructions in *App access*.
+1. ~~A reviewer path~~: done, the built-in demo house in each app.
 2. The videos the declarations ask for (DECLARATIONS.md), recorded on a real
-   device in the demo house.
-3. TV screenshots in the demo house.
+   device set up against a server.
+3. ~~TV screenshots~~: done, `graphics/screenshots/tv-*.png`, the TV app in the
+   demo house.

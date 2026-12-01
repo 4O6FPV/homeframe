@@ -29,8 +29,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class HaClient(private val scope: CoroutineScope) {
     private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS).build()
-    private val rest = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+        .readTimeout(0, TimeUnit.MILLISECONDS).addInterceptor(DemoNet).build()
+    private val rest = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).addInterceptor(DemoNet).build()
     private var ws: WebSocket? = null
     private val ids = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JsonObject>>()

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reconnecting">Reconnecting…</string>
+    <!-- "Try a demo house" (Demo.kt): the label over the demo board, and its way out -->
+    <string name="demo_label">Demo house · made-up data</string>
+    <string name="demo_leave">Leave demo</string>
+    <string name="demo_try">Try a demo house</string>
+    <string name="demo_none_yet">No Homeframe server yet?</string>
     <string name="exit_title">Admin PIN</string>
     <string name="exit_wrong">Wrong PIN</string>
     <string name="exit_disabled">No exit PIN is set for this panel</string>

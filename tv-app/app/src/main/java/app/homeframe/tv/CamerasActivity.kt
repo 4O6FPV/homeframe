@@ -407,7 +407,7 @@ fun CameraStream(url: String, modifier: Modifier, audio: Boolean = false, fit: B
 private object SnapCache { val last = java.util.concurrent.ConcurrentHashMap<String, androidx.compose.ui.graphics.ImageBitmap>() }
 
 // Signs a request to the hub with this TV's token (a signed-in Frigate's frames come through it).
-private val snapHttp = okhttp3.OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(4))
+private val snapHttp = okhttp3.OkHttpClient.Builder().addInterceptor(DemoNet).callTimeout(java.time.Duration.ofSeconds(4))
     .addInterceptor { chain ->
         val req = chain.request()
         val hub = Prefs.hubUrl

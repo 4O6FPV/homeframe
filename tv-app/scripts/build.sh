@@ -18,6 +18,8 @@ cd "$(dirname "$0")/.."
 VERSION="${1:-0.16.3}"
 KEYS="${HOMEFRAME_KEYS:-$HOME/homeframe-keys}"
 SERVER_CONTAINER="${SERVER_CONTAINER:-screens}"
+# The demo house the app bundles ("Try a demo house"; a release build refuses to go without it)
+scripts/demo-assets.sh tv
 docker build -q -t homeframe-android -f build-env/Dockerfile.android build-env >/dev/null
 # Capped (3 CPUs, 3 Gradle workers, nice): the build host is also the house's server, and an
 # uncapped build next to CI pegged it (2026-11-28, voice replies slowed to 7.7 s)

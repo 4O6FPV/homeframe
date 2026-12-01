@@ -55,6 +55,8 @@ class ProvisionActivity : Activity() {
             Prefs.serverUrl = it; Prefs.homeUrl = it; changed = true
         }
         i.getStringExtra("panel_token")?.takeIf { it.isNotBlank() }?.let { Prefs.panelToken = it; changed = true }
+        // a real set-up ends the demo house (Demo.kt)
+        if (changed) Prefs.demo = false
         i.getStringExtra("discovery_secret")?.let { Prefs.discoverySecret = it }
         i.getStringExtra("panel_id")?.let { Prefs.panelId = it }
         i.getStringExtra("exit_pin")?.let { Prefs.exitPin = it }

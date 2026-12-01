@@ -9,6 +9,7 @@ backend/tests/
 # The demo image's mock Home Assistant (deploy/Dockerfile `demo`).
 !backend/tests/doubles/__init__.py
 !backend/tests/doubles/mock_ha.py
+!backend/tests/doubles/mock_house.py
 frontend/test-results/
 frontend/playwright-report/
 data/

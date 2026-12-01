@@ -18,6 +18,24 @@ import android.os.Bundle
 class ProvisionActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The demo house over ADB (`--ez demo true`, `--ez demo_clean true` for the store's
+        // screenshots: no label, no Leave demo; `--ez demo false` to end it). The TV's own
+        // set-up is kept underneath and comes back as it was.
+        if (intent.hasExtra("demo")) {
+            // (real set-up extras in the same intent are not taken: one or the other)
+            val on = intent.getBooleanExtra("demo", false) && Demo.available(this)
+            if (intent.getBooleanExtra("demo", false) && !on) android.util.Log.w("Demo", "this build has no demo house")
+            val clean = on && intent.getBooleanExtra("demo_clean", false)
+            if (on != Prefs.demo || clean != Prefs.demoClean) {
+                Prefs.demo = on
+                Prefs.demoClean = clean
+                Demo.restart(this)
+            }
+            finish(); return
+        }
+        // A real set-up ends the demo: the server's own deploy brings the TV back from it.
+        val ending = Prefs.demo && (intent.hasExtra("tv_token") || intent.hasExtra("hub_url"))
+        if (ending) { Prefs.demo = false; Prefs.demoClean = false }
         intent.getStringExtra("room")?.let { Prefs.room = it }
         intent.getStringExtra("hub_url")?.let { Prefs.hubUrl = it }
         intent.getStringExtra("tv_token")?.let { Prefs.tvToken = it }
@@ -25,6 +43,7 @@ class ProvisionActivity : Activity() {
         intent.getStringExtra("ha_token")?.let { Prefs.haToken = it }
         intent.getStringExtra("keep_adb_wifi")?.let { Prefs.keepAdbWifi = it == "1" }
         PairState.changed.intValue++
+        if (ending) { Demo.restart(this); return }
         // Reconnect in place. Stopping the service here killed the app on every deploy: the
         // fresh process had just asked for it (HomeframeApp), and a foreground service stopped
         // before it declares itself is a crash (2026-10-28).

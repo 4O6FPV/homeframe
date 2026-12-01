@@ -1,8 +1,36 @@
-# Permission and foreground-service declarations
+# App access, permission and foreground-service declarations
 
 Play Console → the app → **Policy and programs → App content**. The play builds
 need only these; everything else that would need a form was left out of them
 (POLICY.md).
+
+## App access (both apps)
+
+Choose **All functionality is available without special access**. Both apps
+have **Try a demo house** on their first screen (docs/DEMO.md, "In the apps"):
+the whole app on a made-up house, with no Homeframe server, no account, no
+password and no network. If the form still asks for instructions, paste:
+
+```text
+No account or server is needed. On the first screen ("Set up Homeframe"), choose
+"Try a demo house" (on a TV it has the highlight; press OK). The app then runs on a
+built-in made-up house: a "Demo house" label is shown, every value is invented, and
+nothing is sent over the network. "Leave demo" (TV: on the home screen and at the top
+of Settings; tablet: on the label) goes back to the first screen.
+
+In real use the app is the screen for the user's own self-hosted Homeframe server and
+Home Assistant on their home network; pairing is by a code shown on the first screen.
+```
+
+What the reviewer sees there:
+
+| App | In the demo house |
+| --- | --- |
+| TV | Home (clock, weather, today's calendar, who is home, the family note, the room's lights and thermostat, what's playing), New in Plex with a preview (made-up titles; Play says what would happen), the weather screen, the music screen and music mode, the morning brief, Settings |
+| Tablet | The kitchen's wall board: clock, weather, calendar, the note, the lights, timers and the rest of the board; taps change the made-up house |
+
+The demo asks for no permission: the tablet's access screen (camera,
+microphone, notifications) comes only after pairing with a real server.
 
 ## Foreground service permissions
 
@@ -14,7 +42,7 @@ show the feature, show the notification.
 
 | Type | Paste as the description | Video shows |
 | --- | --- | --- |
-| `specialUse` ("Home screen live connection to the home hub and Home Assistant") | Homeframe for TV is the TV's home screen for a self-hosted smart-home server. A foreground service holds the live connection to the user's own Homeframe server and Home Assistant on their home network, so that the doorbell camera, alerts and the room's controls appear on the TV immediately, even while another app (for example a film) is playing. The user can see it in the "Homeframe connection" notification. No other API covers a persistent local-network connection that must react within a second. | A doorbell press (from the admin's test button) popping up over a video app; the notification |
+| `specialUse` ("Home screen live connection to the home hub and Home Assistant") | Homeframe for TV is the TV's home screen for a self-hosted smart-home server. A foreground service holds the live connection to the user's own Homeframe server and Home Assistant on their home network, so that the doorbell camera, alerts and the room's controls appear on the TV immediately, even while another app (for example a film) is playing. The user can see it in the "Homeframe connection" notification. No other API covers a persistent local-network connection that must react within a second. | A doorbell press (from the admin's test button) popping up over a video app; the notification. (A TV set up against a real server: the demo house has no doorbell.) |
 
 ### Homeframe for tablets
 

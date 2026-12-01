@@ -34,28 +34,16 @@ Expected result: **Everyone / PEGI 3 / USK 0**; the tablet may carry the
 
 ## App access
 
-Until the apps have a built-in demo house, choose **All or some functionality
-is restricted** and give instructions. Two options:
+**All functionality is available without special access**: both apps have
+**Try a demo house** on their first screen, which runs the whole app on a
+built-in made-up house with no server, account or network. The text to paste,
+if the form asks for instructions, and what the reviewer sees: DECLARATIONS.md,
+"App access".
 
-1. **A demo server reachable from the internet** (recommended until the
-   built-in demo exists): run `ghcr.io/homeframe/homeframe-demo` on a small
-   public host with HTTPS. Instructions for the reviewer:
-
-   ```text
-   This app is the screen for a self-hosted server. We run a demo server for review.
-   1. Open the app. On "Set up Homeframe", choose "Type an address" and enter: <demo address>
-   2. The app shows a 6-letter code. Open <demo address>/admin in a browser, sign in as
-      demo / <password>, open Screens → Add a screen → Enter the code on the screen,
-      type the code and choose a room.
-   3. The TV/tablet shows the demo house. All data is made up.
-   ```
-
-   Pairing refuses addresses outside the server's trusted networks
-   (`/api/pair/start` returns 403 "from the home network"); the demo server
-   must treat every address as trusted.
-
-2. **A built-in "Try a demo house"** button on the first screen (planned): then answer **All functionality is available without special
-   access** and the reviewer needs nothing.
+A public demo server (`ghcr.io/homeframe/homeframe-demo` behind HTTPS) is no
+longer needed for review. It remains a way to show pairing itself; docs/DEMO.md
+has the plan for a hosted one (pairing then needs the server to trust every
+address: `/api/pair/start` answers 403 "from the home network" otherwise).
 
 ## News, COVID-19, data safety, government, financial features, health
 

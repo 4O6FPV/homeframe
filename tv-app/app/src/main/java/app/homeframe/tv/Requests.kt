@@ -27,7 +27,7 @@ object Requests {
 
     /** Tiles this TV requested, flipped at once (tmdb id -> state) until the hub's new config says so too. */
     val local = MutableStateFlow<Map<Int, String>>(emptyMap())
-    private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).addInterceptor(DemoNet).build()
 
     fun tmdbId(item: Map<String, Any?>): Int? = (item["tmdb_id"] as? Number)?.toInt()
 

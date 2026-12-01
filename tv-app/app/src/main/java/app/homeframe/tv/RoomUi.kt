@@ -131,7 +131,9 @@ fun QuickActions(cfg: TvConfig, look: Look, states: Map<String, EntityState>, mo
     androidx.compose.foundation.lazy.LazyRow(modifier.rowEdges(right = false, up = { androidx.compose.ui.focus.FocusRequester.Cancel },
         down = { HomeFocus.tabTarget() }, enter = { mem.enter() }), state = rowState,
         horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
-        val shown = cfg.quick_actions.filter { buttonVisible(it.action, states, now, cfg.entities) || done == it.action }
+        // the demo house's way out, on Home where a reviewer looks first (Demo.kt)
+        val actions = if (Demo.labelled) cfg.quick_actions + QuickAction("Leave demo", Demo.LEAVE_ACTION, "") else cfg.quick_actions
+        val shown = actions.filter { buttonVisible(it.action, states, now, cfg.entities) || done == it.action }
         // keyed by action and place: a remembered key never names a different button
         items(shown.size, key = { "${shown[it].action}#$it" }) { i ->
             val qa = shown[i]
@@ -155,6 +157,7 @@ fun QuickActions(cfg: TvConfig, look: Look, states: Map<String, EntityState>, mo
             Surface(onClick = {
                 // the TV Surface still sends a click when a long press ends: ignore it
                 if (System.currentTimeMillis() - longAt < 1500) return@Surface
+                if (action == Demo.LEAVE_ACTION) { Demo.leave(ctx); return@Surface }
                 // Goodnight that runs at once here (config.goodnight_now; elsewhere it counts down): confirm first.
                 if (action == "bedtime" && cfg.goodnight_now && confirm != "bedtime") { confirm = "bedtime"; return@Surface }
                 // Lights: a menu of this room's lights, not a blind toggle (2026-10-27: the room
@@ -382,7 +385,8 @@ fun lightsShortPress(states: Map<String, EntityState>) {
     val ids = roomLights()
     val on = ids.filter { states[it]?.state == "on" }
     val prefs = Repo.appContext.getSharedPreferences("lights", android.content.Context.MODE_PRIVATE)
-    val key = "last_on_" + Prefs.room
+    // the demo house remembers under its own key, never over a real room's
+    val key = "last_on_" + (if (Demo.active) "demo_" else "") + Prefs.room
     if (on.isNotEmpty()) {
         prefs.edit().putString(key, on.joinToString(",")).apply()
         ha()?.callService("light.turn_off", mapOf("entity_id" to ids, "transition" to 3))

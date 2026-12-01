@@ -37,7 +37,7 @@ object MusicMode {
     @Volatile private var pendingAt = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val http = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).addInterceptor(DemoNet).build()
 
     fun tvId() = Repo.bundle.value.tv.id
     fun active() = session.value?.active == true

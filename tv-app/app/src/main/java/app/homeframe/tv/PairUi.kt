@@ -24,13 +24,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Bumped whenever the TV is set up (by its code, or over ADB): the home screen looks again. */
 object PairState {
     val changed = mutableIntStateOf(0)
+    /** A code being let go (ShowCode leaving): the demo waits for it, so the server drops it now. */
+    @Volatile var lettingGo: kotlinx.coroutines.Job? = null
 
     /** What the server handed over at pairing, kept as the ADB deploy keeps it (ProvisionActivity). */
     fun save(ctx: android.content.Context, d: PairLogic.Delivery, server: FoundServer) {
+        Prefs.demo = false
         Prefs.room = d.room
         Prefs.hubUrl = PairLogic.hubUrl(d.hubUrl, server.base, server.tvPort)
         if (d.haUrl.isNotEmpty()) Prefs.haUrl = d.haUrl
@@ -59,11 +64,20 @@ fun PairScreen(look: Look) {
     val ctx = LocalContext.current
     var step by remember { mutableStateOf<Step>(Step.Finding) }
     var search by remember { mutableIntStateOf(0) }
+    val demoButton = remember { FocusRequester() }
+    val hasDemo = remember { Demo.available(ctx) }
+    // Try a demo house: the step goes first (a code on show is let go on the server), then the demo.
+    var toDemo by remember { mutableStateOf(false) }
+    if (toDemo) LaunchedEffect(Unit) {
+        delay(200)  // ShowCode has left and started letting its code go
+        withTimeoutOrNull(5_000) { PairState.lettingGo?.join() }
+        Demo.start(ctx)
+    }
     Column(Modifier.fillMaxSize().background(look.veil(.72f)).padding(horizontal = SAFE_X, vertical = SAFE_Y),
         verticalArrangement = Arrangement.Center) {
         T("Set up Homeframe", 44, look.text, FontWeight.Medium)
         Spacer(Modifier.height(20.dp))
-        when (val s = step) {
+        if (!toDemo) when (val s = step) {
             Step.Finding -> {
                 LaunchedEffect(search) {
                     val found = PairFinder.browse(ctx)
@@ -88,18 +102,31 @@ fun PairScreen(look: Look) {
                 }
                 LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
             }
-            is Step.Typing -> TypeAddress(look, s.note, onSearch = { step = Step.Finding; search++ }) { base ->
+            // Nothing answered (a note says so): the demo has the highlight, not the keyboard; one
+            // press up is the address. Asked for ("Type an address"): the field.
+            is Step.Typing -> TypeAddress(look, s.note, focusField = s.note.isEmpty() || !hasDemo,
+                onSearch = { step = Step.Finding; search++ }) { base ->
                 step = Step.Code(FoundServer(base.substringAfter("://"), base, null))
             }
             is Step.Code -> ShowCode(look, s.server, onOther = { step = Step.Typing() }) { d ->
                 PairState.save(ctx, d, s.server)
             }
         }
+        // The other way in, without a server: the demo house (Demo.kt), on every step.
+        if (hasDemo) {
+            Spacer(Modifier.height(40.dp))
+            T("No Homeframe server yet?", 22, look.sub)
+            Spacer(Modifier.height(12.dp))
+            HeroButton("Try a demo house", look, Modifier.focusRequester(demoButton)) { toDemo = true }
+            // While it looks for a server there is nothing else to press: the demo has the highlight.
+            val noServer = (step as? Step.Typing)?.note?.isNotEmpty() == true
+            if (step == Step.Finding || noServer) LaunchedEffect(step) { runCatching { demoButton.requestFocus() } }
+        }
     }
 }
 
 @Composable
-private fun TypeAddress(look: Look, note: String, onSearch: () -> Unit, onGo: (String) -> Unit) {
+private fun TypeAddress(look: Look, note: String, focusField: Boolean = true, onSearch: () -> Unit, onGo: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     val field = remember { FocusRequester() }
@@ -122,7 +149,7 @@ private fun TypeAddress(look: Look, note: String, onSearch: () -> Unit, onGo: (S
         HeroButton("Search again", look) { onSearch() }
     }
     if (error.isNotEmpty()) { Spacer(Modifier.height(12.dp)); T(error, 22, look.accentText) }
-    LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+    if (focusField) LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
 }
 
 @Composable
@@ -151,7 +178,11 @@ private fun ShowCode(look: Look, server: FoundServer, onOther: () -> Unit, onPai
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // leaving the screen: let the code go now (this coroutine is already cancelled)
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { client.cancel(started) }; throw e
+                val letGo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    withTimeoutOrNull(4_000) { runCatching { client.cancel(started) } }
+                }
+                PairState.lettingGo = letGo
+                throw e
             } catch (e: Exception) {
                 note = "Lost the server for a moment. Asking for a new code…"; delay(backoff)
             }

@@ -19,7 +19,8 @@ class HomeframeApp : Application(), ImageLoaderFactory {
     /** Hub images need the TV's token; everything is disk-cached so a slow hub never shows blank. */
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .okHttpClient {
-            OkHttpClient.Builder().addInterceptor { chain ->
+            // DemoNet first: in the demo house the pictures are the app's own, and nothing leaves it
+            OkHttpClient.Builder().addInterceptor(DemoNet).addInterceptor { chain ->
                 val req = chain.request()
                 val hub = Prefs.hubUrl
                 chain.proceed(if (hub.isNotEmpty() && req.url.toString().startsWith(hub))

@@ -31,7 +31,7 @@ import javax.crypto.spec.SecretKeySpec
 object Discovery {
     private const val TAG = "Discovery"
     private const val SERVICE = "_hadash._tcp." // legacy name, still announced; see above
-    private val http = OkHttpClient.Builder().callTimeout(5, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().callTimeout(5, TimeUnit.SECONDS).addInterceptor(DemoNet).build()
 
     /** The proof a real server gives for [nonce] when reached at [host] ("ip:port"). */
     fun expectedProof(secret: String, nonce: String, host: String): String {

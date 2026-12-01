@@ -13,7 +13,7 @@ requires `android.software.leanback`) · Free, no ads, no in-app purchases.
 | Website | `https://homeframe.github.io/homeframe/` | |
 | Privacy policy | `https://homeframe.github.io/homeframe/PRIVACY/` | |
 
-## Full description (1,803 characters; limit 4,000)
+## Full description (1,950 characters; limit 4,000)
 
 ```text
 Homeframe for TV turns an Android TV or Google TV box into a calm home screen for your house, run by your own Homeframe server and Home Assistant.
@@ -35,6 +35,8 @@ Setting up
 3. In the Homeframe admin, open Screens → Add a screen and type the code. Pick the room. Done.
 
 Nothing to type with the remote unless the server can't be found automatically.
+
+No server yet? Choose "Try a demo house" on the first screen: the whole app on a made-up house, with nothing to set up and nothing sent anywhere.
 
 Made with the remote in mind
 Every screen works with the D-pad. Homeframe can be your TV's home screen, or just an app you open.

@@ -180,14 +180,20 @@ for the direct installs.
 | Target API | 35 (Play asks TV apps for 34 or later) |
 | TV screenshots | 1920×1080, at least one: see graphics/README.md |
 
+## Reviewer access and the demo house
+
+Play's reviewers have no Homeframe server: both apps offer **Try a demo house**
+on their first screen (docs/DEMO.md, "In the apps"). It runs the whole app on a
+built-in made-up house, made at build time from the in-browser demo's fixtures
+(`tv-app/scripts/demo-assets.sh`; a release build refuses to go without it),
+with no server, account or network, labelled "Demo house", with Leave demo.
+*App access* is then "All functionality is available without special access"
+(DECLARATIONS.md). The TV screenshots (graphics/) are the TV app in the demo
+house.
+
 ## Still to do before the first upload
 
-1. **Reviewer access.** Play's reviewers have no Homeframe server. Until the
-   apps have a built-in "Try a demo house", the *App access* answer has to
-   point them at one (CONTENT-RATING.md, App access). The demo mode is
-   planned; this kit does not include it.
-2. **TV screenshots.** Not taken: a TV in a real house would show that
-   house. They need the TV app in the demo house
-   (the demo mode above) or a TV set up against `homeframe-demo`
-   (graphics/README.md).
-3. The on-device checks above.
+1. The on-device checks above.
+2. The videos the declarations ask for (DECLARATIONS.md), recorded on a real
+   device (a TV or tablet set up against a server: the doorbell, alarms and
+   the camera need one).

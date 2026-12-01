@@ -10,7 +10,7 @@ folder.
 | --- | --- | --- |
 | 1 | Make the upload key and its certificate (README.md, Signing, steps 1–2). Back up `~/homeframe-keys`. | 10 min |
 | 2 | Set the four `PLAY_UPLOAD_*` GitHub secrets (README.md table). | 5 min |
-| 3 | **(gate)** Decide reviewer access: the built-in demo (wait for it) or a public demo server (CONTENT-RATING.md, App access). | 5 min (+ hosting) |
+| 3 | Reviewer access: the built-in **Try a demo house** (both apps, DECLARATIONS.md "App access"). Check it once on the build you upload: first screen → Try a demo house → the house shows, labelled; Leave demo → back to the first screen. | 5 min |
 | 4 | **(gate)** On-device check of the play builds: install the CI's `bundlePlayRelease` output via `bundletool` on a spare tablet: pair by code, the access screen, Back, an alarm (README.md, "Needs a real tablet"). Then a TV: pairing by code, the D-pad over every screen. | 25 min |
 
 ## Create the two apps (≈20 min)
@@ -27,7 +27,7 @@ folder.
 | # | Step | Time |
 | --- | --- | --- |
 | 9 | Privacy policy URL: `https://homeframe.github.io/homeframe/PRIVACY/` (live after the docs site deploys this branch). | 1 min |
-| 10 | App access (CONTENT-RATING.md). | 5 min |
+| 10 | App access: **All functionality is available without special access**; paste the instructions from DECLARATIONS.md "App access" if asked. | 2 min |
 | 11 | Ads: No. | 1 min |
 | 12 | Content rating questionnaire (CONTENT-RATING.md). | 5 min |
 | 13 | Target audience: 18+ (CONTENT-RATING.md). | 2 min |
@@ -40,7 +40,7 @@ folder.
 | # | Step | Time |
 | --- | --- | --- |
 | 17 | Main store listing: name, short and full description (listing-*.md). | 5 min |
-| 18 | Graphics: icon, feature graphic, (TV) banner, screenshots (graphics/). TV screenshots are still to take. | 10 min |
+| 18 | Graphics: icon, feature graphic, (TV) banner, screenshots (graphics/; the TV's are `screenshots/tv-*.png`, 1920×1080, from the TV app in the demo house). | 10 min |
 | 19 | Store settings: category House & Home, tags, contact email, website. | 5 min |
 | 20 | TV app only: **Advanced settings → Form factors → Android TV**: add it, accept the TV terms; the TV-quality review starts with the first release. | 5 min |
 
@@ -53,8 +53,7 @@ folder.
 | 23 | New personal developer accounts must run a **closed test with 12+ testers for 14 days** before production; an organisation account or an older account does not. The project's account already has a published app; check Play Console → Dashboard for the requirement. | 5 min |
 | 24 | **Production → Create release** (or promote from testing), countries: all, **Send for review**. Google: usually 1–7 days; the first TV release also gets the TV-quality review. | 5 min |
 
-Total hands-on: about 3 to 3½ hours for both apps, plus the on-device check
-and the demo decision.
+Total hands-on: about 3 to 3½ hours for both apps, plus the on-device check.
 
 ## After it is live
 

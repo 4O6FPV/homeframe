@@ -89,6 +89,12 @@ GRANTS: list[tuple[str, str]] = [
     # The microphone, for the Home Assistant voice satellite (docs/TABLET-APP.md);
     # the app opens it only when the server turns voice on.
     ("microphone", f"pm grant {PACKAGE} android.permission.RECORD_AUDIO"),
+    # Notifications (Android 13+ asks for them at run time): the foreground
+    # service's notice and the alarm's full-screen ring, which a wall has nobody
+    # to allow. Before 13 they need no grant, and `pm grant` would refuse an
+    # unknown permission, so it is only asked of 13 and later.
+    ("notifications", f'if [ "$(getprop ro.build.version.sdk)" -ge 33 ]; then '
+                      f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS; fi"),
     # Screen "off" without device owner is a black window the tablet's own
     # timeout then switches off. Awake, the app holds the screen on itself, so
     # the timeout only ever runs when Homeframe said off. A tablet coming from

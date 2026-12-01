@@ -47,7 +47,7 @@ object PlexDetails {
     val all = kotlinx.coroutines.flow.MutableStateFlow<Map<String, PlexDetail>>(emptyMap())
     /** The poster that has focus (its rating key) — drives the preview and the backdrop. */
     val focused = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    private val http = OkHttpClient()
+    private val http = OkHttpClient.Builder().addInterceptor(DemoNet).build()
     private val scope = kotlinx.coroutines.MainScope()
     private var pending: kotlinx.coroutines.Job? = null
 
@@ -92,7 +92,8 @@ object PlexDetails {
 
     fun trailer(ctx: Context, d: PlexDetail) {
         // Plex's own trailer plays in Plex, like any library item (verified 2026-10-27);
-        // YouTube search only when Plex has none.
+        // YouTube search only when Plex has none. The demo house leaves the app for neither.
+        if (Demo.active) { Demo.wouldNow("the trailer for ${d.title} would start now"); return }
         val machine = Repo.state(Repo.bundle.value.config.entities.plex_new)?.attrs?.get("machine_id") as? String
         if (d.trailerKey.isNotEmpty() && machine != null) { Apps.openPlex(ctx, machine, d.trailerKey, d.trailerTitle, retry = false); return }
         val q = "${d.title} ${d.year ?: ""} official trailer".trim()

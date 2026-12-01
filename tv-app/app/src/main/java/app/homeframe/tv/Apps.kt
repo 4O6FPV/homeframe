@@ -49,6 +49,12 @@ object Apps {
      * hasn't started after a few seconds.
      */
     fun openPlex(ctx: Context, machineId: String, ratingKey: String, title: String = "", retry: Boolean = true) {
+        // the demo house's films are made up: say what would happen instead (Demo.kt)
+        if (Demo.active) {
+            Repo.command(Command("", "show_alert", mapOf("key" to "demo-plex", "kind" to "info", "seconds" to 6,
+                "title" to "Demo house", "message" to "In a real home, ${title.ifBlank { "this" }} would start playing in Plex now.")))
+            return
+        }
         val app = ctx.applicationContext
         val item = "server://$machineId/com.plexapp.plugins.library/library/metadata/$ratingKey"
         val watch = Intent(Intent.ACTION_VIEW, Uri.parse("plex://watch/video?uri=" + Uri.encode(item)))

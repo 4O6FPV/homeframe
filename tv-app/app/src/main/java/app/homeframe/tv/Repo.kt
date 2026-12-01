@@ -45,7 +45,8 @@ object Repo {
         appContext = ctx.applicationContext
         val cached = Prefs.cachedBundle
         if (cached.isNotEmpty()) decodeBundle(cached)?.let { _bundle.value = it }
-        Thread { HaCache.load(appContext) }.start()     // last known house state until HA answers (off the main thread)
+        // last known house state until HA answers (off the main thread); the demo house has its own
+        if (!Prefs.demo) Thread { HaCache.load(appContext) }.start()
     }
 
     fun setBundle(raw: String) {
@@ -68,7 +69,7 @@ object Repo {
         val hub = top["hub_url"]?.jsonPrimitive?.contentOrNull?.trimEnd('/').orEmpty()
         val secret = top["discovery_secret"]?.jsonPrimitive?.contentOrNull.orEmpty()
         if (secret.isNotEmpty() && secret != Prefs.discoverySecret) Prefs.discoverySecret = secret
-        if (hub.startsWith("http") && hub != Prefs.hubUrl) {
+        if (!Prefs.demo && hub.startsWith("http") && hub != Prefs.hubUrl) {
             android.util.Log.i("Repo", "server moved: ${Prefs.hubUrl} -> $hub")
             Prefs.hubUrl = hub
             HubService.instance?.hub?.reconnect()

@@ -110,7 +110,9 @@ From the admin, like a TV: **Screens → Add a screen → Android tablet**.
 
 1. Turn on Wireless debugging on the tablet; pair with the code it shows.
 2. The server installs the app over ADB, makes it the home app, and grants
-   its permissions (camera, battery-optimisation exemption, write settings).
+   its permissions (camera, microphone, notifications on Android 13 and later,
+   battery-optimisation exemption, write settings, draw over apps, usage access):
+   a wall has nobody to tap Allow.
 3. Optional: make it the device owner (the guide checks for accounts first).
 4. The server hands the app its server address and the panel's token over
    ADB (never typed):

@@ -67,6 +67,8 @@ class KioskActivity : Activity(), KioskHost {
     private lateinit var waiting: TextView
     private lateinit var overlay: View
     private var web: WebView? = null
+    /** The demo house's board (Demo.kt), while the demo runs instead of a panel. */
+    private var demoWeb: WebView? = null
     /** The after-pairing permissions screen while it shows. */
     private var access: AccessPanel? = null
     private var senses: Senses? = null
@@ -132,6 +134,9 @@ class KioskActivity : Activity(), KioskHost {
         if (Prefs.provisioned) {
             web = newWebView()
             goHome()
+        } else if (Demo.active(this)) {
+            // the demo house (Demo.kt): its board from the APK, labelled, with Leave demo
+            demoWeb = Demo.show(this, root)
         } else {
             // Nobody has set this tablet up: pair it by a code (Pairing.kt). The ADB guide's
             // ProvisionActivity still works over this screen and brings the panel in.
@@ -140,7 +145,8 @@ class KioskActivity : Activity(), KioskHost {
         root.addView(waiting, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         FaceSense.init(this)
-        senses = Senses(this, FaceSense, onLight = { lux ->
+        // the demo house uses no sensor: no camera, no light, no proximity
+        if (demoWeb == null) senses = Senses(this, FaceSense, onLight = { lux ->
             auto.sample(lux, SystemClock.elapsedRealtime())
             Panel.lightLux = auto.lux
         }) { kind -> sensed(kind) }
@@ -216,6 +222,8 @@ class KioskActivity : Activity(), KioskHost {
         ui.removeCallbacksAndMessages(null)
         web?.destroy()
         web = null
+        demoWeb?.destroy()
+        demoWeb = null
         super.onDestroy()
     }
 
@@ -236,7 +244,7 @@ class KioskActivity : Activity(), KioskHost {
     private fun back() {
         if (licences != null) { closeLicences(); return }
         // A home screen has nowhere to go back to; the page's own history is all there is.
-        web?.takeIf { it.canGoBack() }?.goBack()
+        (web ?: demoWeb)?.takeIf { it.canGoBack() }?.goBack()
     }
 
     private fun immersive() {

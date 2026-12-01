@@ -18,8 +18,12 @@ import java.util.concurrent.TimeUnit
  */
 class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
     private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS).build()
+        .readTimeout(0, TimeUnit.MILLISECONDS).addInterceptor(DemoNet).build()
     private var ws: WebSocket? = null
+    /** The in-app hub, while the demo house runs (Demo.kt): the socket's other end, in this process. */
+    @Volatile private var demo: DemoHub? = null
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val demoThread = Dispatchers.Default.limitedParallelism(1)
     private var backoff = 2_000L
     // Ends the wait between tries early: a new token or address (ProvisionActivity) is
     // tried at once, not after up to a minute of backoff from earlier refusals.
@@ -37,6 +41,7 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     private suspend fun connectLoop() {
+        if (Demo.active) return demoLoop()
         while (scope.isActive) {
             val done = CompletableDeferred<Unit>()
             val url = Prefs.hubUrl.replaceFirst("http", "ws") + "/api/tv/ws"
@@ -101,6 +106,37 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
 
     fun reconnect() { backoff = 500L; wake.trySend(Unit); ws?.cancel() }
 
+    /**
+     * The demo house: no socket, no server. The in-app hub answers what the server would, its
+     * messages handled here as the socket's are, one at a time and never inside a send.
+     */
+    private suspend fun demoLoop() {
+        val inbox = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val house = runCatching { Demo.house(ctx) }.getOrElse {
+            // an unreadable house: out of the demo rather than a crash at every start
+            Log.w(TAG, "demo house unreadable (${it.javaClass.simpleName}): leaving the demo")
+            withContext(Dispatchers.Main) { Demo.leave(ctx) }
+            return
+        }
+        val hub = DemoHub(house) { inbox.trySend(it) }
+        DemoMusic.reset()
+        demo = hub
+        // after HubService has its HA client: this loop starts inside HubClient.start()
+        yield()
+        // the config first, then "connected": Home Assistant's subscription is made from it
+        withContext(demoThread) { hub.open() }
+        // parsed off the main thread, as a socket's messages are (handle posts its UI work itself)
+        withContext(Dispatchers.Default) { handle(inbox.receive()) }
+        Repo.hubConnected.value = true
+        MusicMode.refresh()
+        try {
+            withContext(Dispatchers.Default) { for (text in inbox) handle(text) }
+        } finally {
+            demo = null
+            Repo.hubConnected.value = false
+        }
+    }
+
     /** Two minutes without the server: look for it on the network, at most every five. */
     private suspend fun maybeFindServer() {
         val now = System.currentTimeMillis()
@@ -115,7 +151,17 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     /** False when there is no open socket to send on. */
-    fun send(obj: JsonObject): Boolean = ws?.send(obj.toString()) ?: false
+    fun send(obj: JsonObject): Boolean {
+        // off the caller's thread and one at a time, as a socket would: an answer must never
+        // arrive inside the call that sent (HubService is still wiring the HA client then)
+        demo?.let { hub ->
+            scope.launch(demoThread) {
+                runCatching { hub.receive(obj) }.onFailure { Log.w(TAG, "demo hub: ${it.javaClass.simpleName}") }
+            }
+            return true
+        }
+        return ws?.send(obj.toString()) ?: false
+    }
 
     /** Something worth a line in the hub's health log (screen on/off, morning screen shown). */
     fun event(kind: String, detail: String = "") =

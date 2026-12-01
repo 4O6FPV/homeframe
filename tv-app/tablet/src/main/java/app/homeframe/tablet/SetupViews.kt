@@ -74,6 +74,11 @@ class PairPanel(private val activity: Activity, private val onPaired: () -> Unit
         box.removeAllViews()
         box.addView(activity.label(title, 30f, TEXT, bold = true))
         views.forEach { box.addView(it) }
+        // The other way in, without a server: the demo house (Demo.kt), on every step.
+        if (Demo.available(activity)) {
+            box.addView(activity.label(activity.getString(R.string.demo_none_yet), 18f).apply { setPadding(0, activity.dp(32), 0, activity.dp(6)) })
+            box.addView(activity.button(activity.getString(R.string.demo_try)) { job?.cancel(); Demo.start(activity) })
+        }
     }
 
     private fun find() {

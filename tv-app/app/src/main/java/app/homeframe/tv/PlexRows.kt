@@ -13,7 +13,7 @@ object PlexRows {
                     val downloads: List<Map<String, Any?>> = emptyList(), val thisWeek: List<Map<String, Any?>> = emptyList(),
                     val leaving: List<Map<String, Any?>> = emptyList())
     val rows = MutableStateFlow(Rows())
-    private val http = OkHttpClient()
+    private val http = OkHttpClient.Builder().addInterceptor(DemoNet).build()
     private var loadedAt = 0L
 
     private fun list(a: JSONArray?): List<Map<String, Any?>> = (0 until (a?.length() ?: 0)).map { i ->

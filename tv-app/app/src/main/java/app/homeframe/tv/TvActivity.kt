@@ -23,7 +23,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * and to the other TVs. A house that set up its own webhook for it gets it posted there too.
  */
 object TvActivity {
-    private val http = OkHttpClient()
+    private val http = OkHttpClient.Builder().addInterceptor(DemoNet).build()
     private var foreground = ""
     private var scannedTo = 0L
     private var lastPos = -1L

@@ -115,7 +115,29 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    // "Try a demo house" (docs/DEMO.md, "In the apps"): the house the in-app hub serves
+    // (DemoHouse.kt), from the in-browser demo's capture (tools/demo/app_house.py), and the
+    // album's pictures. Made at build time by tv-app/scripts/demo-assets.sh into
+    // tv-app/demo-assets/ (never committed), from the same fixtures as the web demo, so the
+    // two cannot drift. A release build refuses to go without it; a quick debug build
+    // without it just has no demo button.
+    sourceSets { getByName("main") { assets.srcDir(rootProject.file("demo-assets/tv")) } }
 }
+
+val demoAssets = rootProject.file("demo-assets/tv/demo/house.json")
+val checkDemoAssets = tasks.register("checkDemoAssets") {
+    doLast {
+        if (!demoAssets.exists()) throw GradleException(
+            "No demo house in demo-assets/tv: run tv-app/scripts/demo-assets.sh first (docs/DEMO.md, \"In the apps\")")
+        // and every picture the house names (the in-app hub's album)
+        val house = groovy.json.JsonSlurper().parse(demoAssets) as Map<*, *>
+        val missing = (house["pictures"] as? List<*>).orEmpty().map { it.toString() }
+            .filterNot { demoAssets.resolveSibling("pictures/$it").exists() }
+        if (missing.isNotEmpty()) throw GradleException(
+            "demo-assets/tv lacks the pictures ${missing.joinToString()}: run tv-app/scripts/demo-assets.sh again")
+    }
+}
+tasks.matching { Regex("merge(Direct|Play)(Release|Qa)Assets").matches(it.name) }.configureEach { dependsOn(checkDemoAssets) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")

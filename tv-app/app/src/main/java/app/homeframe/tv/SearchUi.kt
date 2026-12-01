@@ -49,11 +49,12 @@ object Search {
 
     fun recent(): List<String> = prefs.getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }
     fun remember(q: String) {
+        if (Demo.active) return   // the demo's searches stay out of the TV's own history
         val list = (listOf(q) + recent().filterNot { it.equals(q, true) }).take(8)
         prefs.edit().putString("recent", list.joinToString("\n")).apply()
     }
     fun clearRecent() = prefs.edit().remove("recent").apply()
-    private val http = OkHttpClient()
+    private val http = OkHttpClient.Builder().addInterceptor(DemoNet).build()
 
     /** Plex results through the house's own search script (hook tv_plex_search), which sends
      *  them to the hub as feed search-<id> (PlexSource; HA's /local/homeframe/search/<id>.json
@@ -219,6 +220,7 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
             item(key = "yt") {
                 Section("YouTube", look, Modifier.hiddenWhenCut(results, "yt")) {
                     HeroButton("Search YouTube for “$searched”", look, modifier = Modifier.focusRequester(resultsFocus)) {
+                        if (Demo.active) { Demo.wouldNow("YouTube would open on “$searched”"); return@HeroButton }
                         val yt = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube.tv").putExtra("query", searched)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         runCatching { ctx.startActivity(yt) }

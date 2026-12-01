@@ -33,11 +33,13 @@ uiqa crawl (tools/uiqa/crawl, scripts/uiqa-crawl.sh): the UI regression gate,
   have changed: frontend source or CSS other than tests, the crawl page, the gate
   itself. `--full` (on demand, before a release or after a big UI change) runs
   its full set (every board and tier, frames judged).
-tv-app/app, tv-app/tablet: that Gradle module's debug unit tests and lint.
+tv-app/app, tv-app/tablet: that Gradle module's debug unit tests and lint; also
+  when what its bundled demo house is made from changes (APP_DEMO: the web demo's
+  capture, its board, tools/demo/app_house.py).
 custom_components/, ha_tests/: the HA integration suite (it is small).
 docs site (mkdocs.yml, docs/, tools/mkdocs/, the root CONTRIBUTING, SECURITY and
   CODE_OF_CONDUCT it includes): `mkdocs build --strict`, so a broken link is red.
-tools/<suite>/ (tvcrawl, uiqa: the device test kits): that kit's unit tests
+tools/<suite>/ (tvcrawl, uiqa: the device test kits; licences; demo): that kit's unit tests
   (stdlib unittest, on the host, seconds). Their README.md files are docs.
 image/ (the Pi image and the mini-PC installer) and .github/workflows/ (the
   image build workflow they check): `pytest image/tests` (no build, seconds).
@@ -111,7 +113,22 @@ GENERIC_STEMS = {"index", "__init__", "main", "utils", "types", "config", "readm
 
 # Changed paths that no suite covers, said once so nobody assumes otherwise.
 # Repo tools with their own stdlib unit tests (tools/<name>/tests), run on the host.
-TOOL_SUITES = ("tvcrawl", "uiqa", "licences")
+TOOL_SUITES = ("tvcrawl", "uiqa", "licences", "demo")
+
+# What the apps' demo house is built from (tv-app/scripts/demo-assets.sh): a change
+# rebuilds the module that bundles it, besides whatever else the path is.
+APP_DEMO: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("frontend/demo/fixtures/capture.json", ("tv", "tablet")),
+    ("tools/demo/app_house.py", ("tv",)),
+    ("backend/homeframe/pictures/samples/*", ("tv", "tablet")),
+    ("tv-app/scripts/demo-assets.sh", ("tv", "tablet")),
+    ("frontend/demo/shim/*", ("tablet",)),
+    ("frontend/demo/app/*", ("tablet",)),
+    ("frontend/demo/app.js", ("tablet",)),
+    ("frontend/vite.demo.config.js", ("tablet",)),
+    # Not the board's own sources (frontend/src, runtime): the demo-site step builds and
+    # boots that same board on every change to them; the tablet only bundles it.
+)
 
 # What the docs site is built from (mkdocs.yml): a change rebuilds it, strict.
 DOCS_SITE = ("mkdocs.yml", "docs/*", "tools/mkdocs/*", "CONTRIBUTING.md", "SECURITY.md",
@@ -344,6 +361,10 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             plan.docs.append(path)
         if is_licence_trigger(path):
             plan.tools.add("licences")   # third-party licences: inventory and policy (docs/LICENSING.md)
+        for pattern, modules in APP_DEMO:
+            if match(path, pattern):
+                for module in modules:
+                    plan.android[module].append(path)
         if is_uiqa_trigger(path):
             plan.uiqa.append(path)
         if is_image_trigger(path):

@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
@@ -159,6 +160,8 @@ fun HomeRoot(activity: HomeActivity) {
                 PairScreen(look)
                 return@Box
             }
+            // the demo house says so on every screen (Demo.kt); Leave demo is on Home and in Settings
+            if (Demo.labelled) DemoBadge(look, Modifier.align(Alignment.TopCenter).zIndex(2f))
             // Home is never torn down: every other screen is drawn over it, and Home only fades.
             // Rebuilding it on Back took ~700 ms of composition and measuring before its first
             // frame, then replayed its staggered entrance (2026-11-26: Back to Home 866-1068 ms).
@@ -1000,3 +1003,14 @@ suspend fun posterTint(ctx: android.content.Context, path: String): Color? = run
     hsv[1] = (hsv[1] * 1.3f).coerceAtMost(.85f); hsv[2] = hsv[2].coerceIn(.35f, .75f)
     Color(android.graphics.Color.HSVToColor(hsv))
 }.getOrNull()
+
+/** "Demo house", top centre over every screen while the demo runs: not something to press. */
+@Composable
+fun DemoBadge(look: Look, modifier: Modifier = Modifier) {
+    Row(modifier.padding(top = 18.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f))
+        .padding(horizontal = 18.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(look.accent))
+        Spacer(Modifier.width(10.dp))
+        T("Demo house  ·  made-up data, nothing is real", 17, Color.White.copy(alpha = .92f), FontWeight.Medium)
+    }
+}

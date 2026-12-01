@@ -55,6 +55,8 @@ tv-app/.kotlin/
 tv-app/build/
 tv-app/app/build/
 tv-app/tablet/build/
+# The demo house the apps bundle, made at build time (tv-app/scripts/demo-assets.sh).
+tv-app/demo-assets/
 tv-app/esphomeproto/build/
 tv-app/microfeatures/build/
 tv-app/microfeatures/.cxx/

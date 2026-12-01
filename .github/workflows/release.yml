@@ -100,6 +100,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: "8.10.2"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: The demo house the apps bundle ("Try a demo house", docs/DEMO.md)
+        working-directory: .
+        env:
+          DEMO_NODE: local
+        # no dependency install scripts in a job that later holds the signing keys
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund --ignore-scripts)
+          tv-app/scripts/demo-assets.sh all
       - name: Signing key from secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.TV_KEYSTORE_BASE64 }}
@@ -174,6 +185,19 @@ jobs:
         if: steps.key.outputs.have == 'true'
         with:
           gradle-version: "8.10.2"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.key.outputs.have == 'true'
+        with:
+          node-version: "22"
+      - name: The demo house the apps bundle ("Try a demo house", docs/DEMO.md)
+        if: steps.key.outputs.have == 'true'
+        working-directory: .
+        env:
+          DEMO_NODE: local
+        # no dependency install scripts in a job that later holds the signing keys
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund --ignore-scripts)
+          tv-app/scripts/demo-assets.sh all
       - name: Upload key from secrets
         if: steps.key.outputs.have == 'true'
         env:

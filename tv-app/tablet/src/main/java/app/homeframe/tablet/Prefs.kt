@@ -88,6 +88,11 @@ object Prefs {
         get() = p.getBoolean("voice_wake_sound", true)
         set(v) = p.edit().putBoolean("voice_wake_sound", v).apply()
 
+    /** "Try a demo house" was chosen on the pairing screen (Demo.kt); nothing else is set by it. */
+    var demo: Boolean
+        get() = p.getBoolean("demo", false)
+        set(v) { p.edit().putBoolean("demo", v).commit() }
+
     val provisioned get() = serverUrl.isNotEmpty() && panelToken.isNotEmpty()
     val inMaintenance get() = System.currentTimeMillis() < maintenanceUntil
 }

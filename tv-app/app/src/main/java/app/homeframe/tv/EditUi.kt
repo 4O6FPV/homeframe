@@ -333,8 +333,10 @@ fun SettingsScreen(look: Look, activity: HomeActivity) {
         // one glass panel behind every row (separate translucent rows striped the photo)
         LazyColumn(Modifier.weight(1f).padding(end = 32.dp).glass(look), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
             item { T("Settings", 32, look.text, FontWeight.Light, Modifier.padding(bottom = 14.dp)) }
+            // the demo house (Demo.kt): the way out, first, whatever the screenshots' build hides
+            if (Demo.active) item { ActionRow(if (Prefs.realSetUp) "Leave demo  ·  back to this TV's own home" else "Leave demo  ·  back to setting up this TV", look, Modifier.focusRequester(first)) { Demo.leave(activity) } }
             item {
-                ChoiceRow("Layout", c.layout.replaceFirstChar { it.uppercase() }, look, Modifier.focusRequester(first),
+                ChoiceRow("Layout", c.layout.replaceFirstChar { it.uppercase() }, look, if (Demo.active) Modifier else Modifier.focusRequester(first),
                     { patch { put("layout", cycle(layouts, c.layout, -1)) } }, { patch { put("layout", cycle(layouts, c.layout, 1)) } })
             }
             item {

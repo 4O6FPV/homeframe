@@ -25,7 +25,7 @@ import kotlin.coroutines.resume
  */
 object VoiceSearch {
     private const val TAG = "VoiceSearch"
-    private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).addInterceptor(DemoNet).build()
 
     /** How many music search panes are on screen: the Search key is theirs only then. */
     @Volatile var panesOpen = 0

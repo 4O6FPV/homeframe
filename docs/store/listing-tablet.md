@@ -14,7 +14,7 @@ in-app purchases.
 | Website | `https://homeframe.github.io/homeframe/` | |
 | Privacy policy | `https://homeframe.github.io/homeframe/PRIVACY/` | |
 
-## Full description (2,035 characters; limit 4,000)
+## Full description (2,182 characters; limit 4,000)
 
 ```text
 Homeframe Wall Panel turns an Android tablet into a wall screen for your house: the lights, blinds, music and cameras of the room it is in, the family calendar, chores and meals, photos when nobody is using it, and a really dark screen at night.
@@ -42,6 +42,8 @@ The camera and microphone are off until you turn their features on in the admin.
 
 Open source
 Homeframe is open source (Apache-2.0). Walls, tablets, phones, TVs and e-ink displays all follow the same server, rooms, people and themes.
+
+No server yet? Choose "Try a demo house" on the first screen: the whole app on a made-up house, with nothing to set up and nothing sent anywhere.
 
 You need
 • A Homeframe server on your home network (a Home Assistant add-on or a Docker container)

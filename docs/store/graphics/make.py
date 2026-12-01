@@ -6,8 +6,10 @@
       mcr.microsoft.com/playwright/python:v1.49.1-jammy python3 -I make.py http://127.0.0.1:18080
 
 Writes icon-512.png, feature-graphic-1024x500.png, tv-banner-1280x720.png and
-screenshots/{phone,tablet7,tablet10}-*.png. Screenshots of the TV app are not
-made here: the TV app is native and needs a TV (README.md, "Still to do").
+screenshots/{phone,tablet7,tablet10}-*.png. Render between 08:00 and 17:00 UTC
+with the zone left at UTC, so the boards show their day look and the demo's
+calendar its normal hours (README.md). The TV app's screenshots are not made
+here: they are the native app in its built-in demo house (README.md).
 """
 
 from __future__ import annotations

@@ -478,6 +478,9 @@ vitest_run() {
 android() {
   local module="$1"
   local gw="${CI_GRADLE_WORKERS:-$([ "$CI_CPUS" = 0 ] && echo "$WORKERS" || echo 2)}"
+  # The demo house the module bundles ("Try a demo house", docs/DEMO.md "In the apps"):
+  # made from the web demo's fixtures before the build, as a release makes it.
+  env CI_CPU_SHARES="$CPU_SHARES" tv-app/scripts/demo-assets.sh "$([ "$module" = app ] && echo tv || echo tablet)" || return 1
   docker build -q -t homeframe-android -f tv-app/build-env/Dockerfile.android tv-app/build-env >/dev/null
   "${DOCKER_RUN[@]}" -v "$ROOT/tv-app:/src" -v "$GRADLE_VOLUME:/home/gradle/.gradle" \
     -e GRADLE_USER_HOME=/home/gradle/.gradle -w /src homeframe-android \
@@ -605,7 +608,12 @@ run_steps() {
 
   # Gradle last: the slowest, and one module at a time.
   [ "$CI_TV_MODE" != none ] && step android-tv android app
-  [ "$CI_TABLET_MODE" != none ] && step android-tablet android tablet
+  if [ "$CI_TABLET_MODE" != none ]; then
+    # the tablet bundles the demo board, built with the frontend's node_modules
+    [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && [ "$CI_ADMIN_CRAWL" -ne 1 ] \
+      && [ "${CI_UIQA_MODE:-none}" = none ] && [ "${CI_DEMO_SITE:-0}" -ne 1 ] && step npm-deps fe_deps
+    step android-tablet android tablet
+  fi
   return 0
 }
 

@@ -11,6 +11,9 @@ import { defineConfig } from 'vite';
  *
  *   npm run build:demo                 -> ../.demo-site/demo/
  *   DEMO_OUT=/somewhere npm run build:demo
+ *   DEMO_ONLY=app DEMO_OUT=...         the board page alone: what the tablet app
+ *                                      bundles for "Try a demo house"
+ *                                      (tv-app/scripts/demo-assets.sh)
  *
  * Everything lands under demo/ in the output, assets included, so the folder
  * drops into the docs site beside MkDocs' own assets/ without touching them.
@@ -72,7 +75,7 @@ export default defineConfig({
       onwarn(warning, warn) {
         if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') warn(warning);
       },
-      input: {
+      input: process.env.DEMO_ONLY === 'app' ? { app: resolve(here, 'demo/app/index.html') } : {
         landing: resolve(here, 'demo/index.html'),
         app: resolve(here, 'demo/app/index.html'),
         admin: resolve(here, 'demo/admin/index.html'),

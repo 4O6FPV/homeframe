@@ -49,7 +49,8 @@ Nothing is kept: every start is a new demo house.
   note ("Swimming bag is by the door") is on every screen.
 
 What the demo cannot show: real cameras, photos from your library, music from
-Music Assistant, and the TV app (a TV needs a real Android TV). The screens in
+Music Assistant, and the TV app (a TV needs a real Android TV, but the TV app
+has the demo house built in: [In the apps](#in-the-apps)). The screens in
 the admin are simulated check-ins, not real devices.
 
 ### Look at a screen
@@ -184,6 +185,48 @@ Assistant, no network request outside the page.
   page's switches and the admin, and fails on a page error, a refused change
   while booting, or any request that leaves the page. `scripts/ci.sh` runs it
   when the frontend or the demo changes.
+
+## In the apps
+
+Both Android apps offer **Try a demo house** on their first screen, beside
+pairing: the same house, with no Homeframe server, no Home Assistant and no
+network. It is how somebody without a server sees the apps, and how Google
+Play's reviewers do (docs/store/DECLARATIONS.md, "App access").
+
+- **The TV** (`tv-app/app`, `Demo.kt`) runs its own native screens on the demo
+  house: Home with the weather, today's calendar, who is home, the note, the
+  room's lights and thermostat, a New in Plex row, the music card and music mode.
+  The app talks to an in-app hub (`DemoHub.kt`) exactly as it talks to a server,
+  and its HTTP clients are answered in the app (`DemoNet.kt`) for the demo's own
+  address, a `.invalid` name nothing can resolve; any other request is refused
+  before it leaves the app. Lights, blinds, the lock, the speakers and the
+  thermostat answer the way Home Assistant would (`DemoHouse.kt`, the rules of
+  `demo/house.py`). The films and playlists are made up, and every poster and
+  cover is painted by the app (`DemoArt.kt`): no artwork of any real film or
+  record is in it.
+- **The tablet** (`tv-app/tablet`, `Demo.kt`) shows the in-browser demo's board
+  (above) from its own assets, through `WebViewAssetLoader`; every request that
+  is not the APK's own is refused.
+- **Where the house comes from:** at build time, `tv-app/scripts/demo-assets.sh`
+  makes `tv-app/demo-assets/` (never committed) from the same fixtures as the web
+  demo: `tools/demo/app_house.py` turns `frontend/demo/fixtures/capture.json`
+  into the TV's `house.json` (the states, calendars, forecast and note, and the
+  config a new living-room TV would get, by the rules of `backend/homeframe/tv/defaults.py`),
+  and `vite.demo.config.js` with `DEMO_ONLY=app` builds the tablet's board. A
+  release build refuses to go without them; CI, `build.sh`, `build-tablet.sh`
+  and the release workflow make them first.
+- **The viewer's day:** the calendar's events are moved to the viewer's own days
+  at the same hours, the forecast starts today, and the sun is up from 07:00 to
+  18:30, as in the web demo.
+- **Labelled:** a "Demo house" badge over the app's screens (Home, Settings,
+  weather, music, music mode, the morning brief); **Leave demo** is on the
+  TV's Home (a button in the row under the clock) and at the top of its
+  Settings, and on the tablet's badge. Leaving goes back to the pairing screen,
+  or to the TV's own set-up when it had one: the demo never touches it.
+- **Over ADB** (the TV, for the store's screenshots):
+  `am start -n app.homeframe.tv/.ProvisionActivity --ez demo true [--ez demo_clean true]`
+  starts it (`demo_clean`: no badge, no Leave demo); `--ez demo false`, or the
+  server's own deploy of the TV, ends it.
 
 ## Video and loops for the README
 

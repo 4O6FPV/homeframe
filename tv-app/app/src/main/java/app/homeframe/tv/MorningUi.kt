@@ -39,7 +39,8 @@ object Morning {
     fun showing() = until > System.currentTimeMillis()
     /** After a restart: the board is still due if its time has not run out. */
     fun restore() { runCatching { prefs().getLong("until", 0L) }.getOrDefault(0L).takeIf { it > System.currentTimeMillis() }?.let { until = it } }
-    private fun prefs() = Repo.appContext.getSharedPreferences("morning", android.content.Context.MODE_PRIVATE)
+    // the demo house's brief is kept apart: leaving or entering the demo never brings the other's back
+    private fun prefs() = Repo.appContext.getSharedPreferences(if (Demo.active) "morning_demo" else "morning", android.content.Context.MODE_PRIVATE)
     val NOTES = listOf(
         "Have a wonderful day.", "You make this house a home.", "Coffee first, then conquer the day.",
         "{pets} love you very much.", "Today's going to be a good one.", "Proud of you. Go get 'em.",
@@ -132,7 +133,8 @@ fun clipFor(condition: String): String {
 fun ClipBackdrop(condition: String) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val name = clipFor(condition)
-    var failed by remember(name) { mutableStateOf(false) }
+    // the demo house has no clips (nothing is fetched in the demo): the drawn sky
+    var failed by remember(name) { mutableStateOf(Demo.active) }
     val fade = remember { Animatable(0f) }
     LaunchedEffect(Unit) { fade.animateTo(1f, tween(60_000, easing = LinearEasing)) }
     val early = java.time.LocalTime.now().hour < 7
