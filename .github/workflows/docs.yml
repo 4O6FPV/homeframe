@@ -74,10 +74,16 @@ jobs:
           npm ci --no-audit --no-fund
           DEMO_OUT="$RUNNER_TEMP/demo-site" npm run build:demo
       - name: Check the demo boots (headless, offline)
+        # In the same Playwright image the private CI uses (scripts/demo-site.sh):
+        # its browsers and system packages come with it, whatever Ubuntu the
+        # runner is on (playwright's --with-deps broke on ubuntu 26.04).
         run: |
-          pip install playwright==1.49.1
-          python -m playwright install --with-deps chromium webkit
-          python tools/demo/smoke.py "$RUNNER_TEMP/demo-site" "$RUNNER_TEMP/demo-smoke"
+          IMG=mcr.microsoft.com/playwright/python:v1.49.1-jammy
+          docker run --rm -u "$(id -u):$(id -g)" -v "$RUNNER_TEMP:/t" -e HOME=/tmp "$IMG" \
+            pip -q install --target /t/pylib playwright==1.49.1
+          docker run --rm --network none -u "$(id -u):$(id -g)" \
+            -v "$PWD:/w" -v "$RUNNER_TEMP:/t" -w /w -e HOME=/tmp -e PYTHONPATH=/t/pylib "$IMG" \
+            python tools/demo/smoke.py /t/demo-site /t/demo-smoke
       - name: Put the demo under /demo/
         run: cp -r "$RUNNER_TEMP/demo-site/demo" _site/demo
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
