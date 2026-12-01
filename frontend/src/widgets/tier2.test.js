@@ -145,7 +145,7 @@ describe('the fan: compact face, speed in the sheet (#119/#122, v2 grammar)', ()
 
   it('the sheet shows speed chips instead of the empty slider, current one lit', () => {
     // Six numbered speeds and no percentage: the speed slider rendered as a
-    // dead grey bar at zero, which reads as broken rather than as a control.
+    // dead gray bar at zero, which reads as broken rather than as a control.
     const root = fanWidget.render(ctx());
     root._openControls();
     const sheet = document.querySelector('.hd-sheet');
@@ -466,7 +466,7 @@ describe('a fan says which speed it is running', () => {
 
   it('names a numbered preset, because a bare 3 says nothing', () => {
     // The real bedroom fan: preset_modes ["1".."6"] and no percentage — the
-    // exact shape that once rendered the speed slider as a dead grey bar.
+    // exact shape that once rendered the speed slider as a dead gray bar.
     expect(fanFaceValue(fan('on', { preset_modes: ['1', '2', '3'], preset_mode: '3' })))
       .toBe('On · Speed 3');
   });

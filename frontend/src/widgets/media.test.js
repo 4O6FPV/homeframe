@@ -64,7 +64,7 @@ describe('the media tile idle face', () => {
     const root = media.render(mediaCtx('playing'));
     const dock = root.querySelector('.hd-media__dock');
     expect(dock).not.toBeNull();
-    // The band's order is the artifact's: art left, words centre, transport
+    // The band's order is the artifact's: art left, words center, transport
     // right. Structure, not styling — the flex row rides on this order.
     const parts = [...dock.children].map((node) => node.className.split(' ')[0]);
     expect(parts).toEqual(['hd-media__art', 'hd-media__titles', 'hd-media__transport']);

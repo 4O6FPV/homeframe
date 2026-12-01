@@ -6,7 +6,7 @@
  *
  * The accent rule, said in the editor rather than left to be discovered: the
  * theme's accent wins unless this TV has one of its own. "#FFFFFF" (the
- * default) is "none"; any other colour is the TV's explicit choice (tv-app
+ * default) is "none"; any other color is the TV's explicit choice (tv-app
  * Looks.kt `ownAccent`).
  */
 
@@ -23,7 +23,7 @@ export const THEME_ACCENT = '#FFFFFF';
 export const hasOwnAccent = (accent: string | undefined): boolean =>
   !!accent && accent.toUpperCase() !== THEME_ACCENT && accent.toLowerCase() !== 'white';
 
-/** Its own accent starts from the theme's, as a colour input can hold it (#rrggbb). */
+/** Its own accent starts from the theme's, as a color input can hold it (#rrggbb). */
 function startingAccent(themeAccent: string | undefined): string {
   const hex = themeAccent?.match(/^#[0-9a-f]{6}/i)?.[0];
   return hex && hasOwnAccent(hex) ? hex : '#5B8CFF';

@@ -4,7 +4,7 @@
  *
  * - **The Homeframe image.** The Homeframe Imager file for this server's
  *   version (homeframe.rpi-imager-manifest): double-clicked, Raspberry Pi
- *   Imager 2.0+ opens with Homeframe in its OS list, and its customisation
+ *   Imager 2.0+ opens with Homeframe in its OS list, and its customization
  *   (Wi-Fi, hostname, user) works. The same list is offered as an
  *   rpi-imager:// link and as the address for "Use custom URL". The bare
  *   .img.xz ("Use custom") stays as the advanced way: Imager then offers no

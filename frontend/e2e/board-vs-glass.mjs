@@ -3,7 +3,7 @@
  *
  * The desk probe (desk-vs-spec.mjs) hand-writes every claim §5.3 makes, which
  * is right for one board being brought to a standard and wrong as a way to
- * cover four. This asks a narrower question that generalises: the board JSON
+ * cover four. This asks a narrower question that generalizes: the board JSON
  * was authored from the spec and audited for fill before it shipped, so if
  * every card it declares appears on glass at the cell it declares, the board on
  * the wall *is* the board in the spec.

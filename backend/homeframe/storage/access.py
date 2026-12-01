@@ -18,7 +18,7 @@ class AccessStore:
             return ViewerAccess.model_validate(self._col.get(ACCESS_RECORD_ID))
         except (RecordNotFound, StorageError):
             # Defaults, not an error: no record means no guest board, which is
-            # the refuse-anonymous behaviour the system always had.
+            # the refuse-anonymous behavior the system always had.
             return ViewerAccess()
 
     def save(self, access: ViewerAccess) -> ViewerAccess:

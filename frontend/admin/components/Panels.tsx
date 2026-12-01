@@ -153,7 +153,7 @@ export function ScreenPolicyEditor({
         <ScreensaverPicker value={screensaver} onChange={setScreensaver} />
         {/* Dark by default and by direct instruction — a resting screen is a
             screen at rest, and a bright rectangle on a wall is not rest.
-            "Follow the theme" is the artifact's per-theme behaviour, kept as
+            "Follow the theme" is the artifact's per-theme behavior, kept as
             the opt-in. */}
         <Labelled label="Resting palette">
           <Segmented

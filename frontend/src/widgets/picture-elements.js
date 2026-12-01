@@ -168,7 +168,7 @@ function buildOverlay(element, ctx) {
           // there — a full-card `is-on` wash for one pin's lamp — and never
           // reconciled, because this widget's update manages overlays, not
           // the root's on-state. Right value, wrong subject. So the element
-          // is dropped: the pin's acknowledgement is the overlay rebuild when
+          // is dropped: the pin's acknowledgment is the overlay rebuild when
           // the state push arrives.
           { ...ctx, state, config: { entity_id: element.entity_id }, element: null },
           element.entity_id,

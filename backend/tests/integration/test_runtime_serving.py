@@ -101,7 +101,7 @@ def test_the_shell_starts_on_the_boards_last_photo_from_a_script_file(
 ) -> None:
     """A reload paints the remembered photo before any app code runs
     (runtime/backgrounds.js keeps it); the boot script is a file from this
-    origin, stamped with the build, and honours only our own wallpaper URLs."""
+    origin, stamped with the build, and honors only our own wallpaper URLs."""
     import re
 
     publish(admin_client)

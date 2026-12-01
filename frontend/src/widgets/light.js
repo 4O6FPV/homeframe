@@ -5,7 +5,7 @@
  * "drag-to-dim sets brightness with debounce (no service spam — ≤1 call/150ms)"
  *
  * Drag-to-dim is the interaction the existing proof-of-concept already got
- * right (§2), so the behaviour is preserved deliberately: the whole tile is the
+ * right (§2), so the behavior is preserved deliberately: the whole tile is the
  * dim surface, dragging paints locally at frame rate while the service call is
  * rate-limited, and releasing always sends the final value.
  *
@@ -58,12 +58,12 @@ export default {
     //
     // Drag-on-the-tile works but is invisible — nothing on a tile says "you
     // can slide this", so most people never find it. The hold sheet is the
-    // discoverable path to the same control, with room for colour temperature
+    // discoverable path to the same control, with room for color temperature
     // as well, which will not fit on a tile at all.
     // The full detail screen, not the old dimmer sheet: brightness as a ring,
-    // and — where the bulb says it can — colour, temperature and its own effect
+    // and — where the bulb says it can — color, temperature and its own effect
     // list. The sheet stayed for two releases because it was adequate; a sheet
-    // caps its height at half the panel, which is precisely where a colour
+    // caps its height at half the panel, which is precisely where a color
     // wheel will not fit.
     root._openDimmer = () => openLightDetail(entityId, root._ctx ?? ctx, { origin: root });
 

@@ -4,7 +4,7 @@
  * The agent on the Pi owns the *backlight*; this owns the *page*. Both are
  * needed and neither is sufficient: a dark backlight over a live dashboard
  * still burns CPU rendering it, and a black overlay over a lit backlight is
- * exactly the `wallpanel` behaviour FR-P-2 exists to replace.
+ * exactly the `wallpanel` behavior FR-P-2 exists to replace.
  *
  * The part that is easy to miss is what happens on the way *out*. On a dark
  * panel the first touch has to wake the screen and go no further — otherwise
@@ -165,7 +165,7 @@ export class ScreensaverHost {
        * policy's re-send cadence that is a rhythmic rebuild on a resting wall,
        * a named candidate for the kitchen strobe. When the face and palette it
        * resolves to are the ones already up, the re-assert is an
-       * acknowledgement, not an instruction. It is logged above either way, so
+       * acknowledgment, not an instruction. It is logged above either way, so
        * `e2e/idle-log.mjs` still sees every re-send. */
       if (resolved === this._mode && nextAppearance === this._appearance && this._layer) {
         this._markIdle();
@@ -336,7 +336,7 @@ export class ScreensaverHost {
     if (typeof event.stopImmediatePropagation === 'function') {
       event.stopImmediatePropagation();
     }
-    /* Cancelling the pointerdown is not the whole swallow. Per the Pointer
+    /* Canceling the pointerdown is not the whole swallow. Per the Pointer
      * Events compatibility mapping it suppresses the synthetic mousedown and
      * mouseup — but never the `click`, and on a touchscreen the gesture's own
      * touch events follow regardless. So the tap that woke the panel still
@@ -400,7 +400,7 @@ export class ScreensaverHost {
    * The night face: the time, small and dim, and a few things you can press.
    *
    * Not a dimmed dashboard. A dashboard at eight per cent still has cameras,
-   * graphs and six domain colours in it — all light in a dark room, and none
+   * graphs and six domain colors in it — all light in a dark room, and none
    * of it wanted at three in the morning. This is the opposite: near-black, no
    * fills, and a handful of outlined targets along the bottom where a hand
    * lands and a sleeve does not.

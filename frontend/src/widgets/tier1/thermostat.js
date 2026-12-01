@@ -61,7 +61,7 @@ export const thermostatWidget = {
     const modes = el('div', { class: 'hd-thermostat__modes' });
     // An arc, not a tinted circle. A thermostat's job is to answer "how far
     // through its range is this set" before you have read the number, and a
-    // gauge does that at a glance where a colour wash does not.
+    // gauge does that at a glance where a color wash does not.
     const arc = buildArc();
 
     const call = (service, data) =>
@@ -74,7 +74,7 @@ export const thermostatWidget = {
     // last-known state from the socket. `bump` moves the number, `commit`
     // sends it: a tap is bump-then-commit on release, and a hold is many bumps
     // and still exactly one commit — one service call per gesture, however
-    // many degrees it travelled.
+    // many degrees it traveled.
     //
     // Read through the live context, not the render-time one: a repeat can run
     // long after the state that was current at mount, and `root._ctx` is where
@@ -107,7 +107,7 @@ export const thermostatWidget = {
       if (Number.isFinite(min)) next = Math.max(next, min);
       pendingTarget = next;
       // Painted directly, never tweened: during a hold the moving number *is*
-      // the acknowledgement, and it has to track the repeat exactly.
+      // the acknowledgment, and it has to track the repeat exactly.
       setText(target, `${pendingTarget}°`);
     };
     const commit = () => {
@@ -134,10 +134,10 @@ export const thermostatWidget = {
       call('set_temperature', { temperature: pendingTarget });
       /* The caption says what was just asked for, then goes back to naming the
        * number. A setpoint sent over a socket takes a moment to come back, and
-       * a card that shows the new number with no acknowledgement is a card you
+       * a card that shows the new number with no acknowledgment is a card you
        * press twice. `captionHeld` is what stops the next `update()` — which a
        * thermostat gets several of per second while the state settles — from
-       * wiping the acknowledgement before it has been read. */
+       * wiping the acknowledgment before it has been read. */
       const refs = root._refs;
       if (refs) {
         setText(refs.current, `set to ${pendingTarget}°`);
@@ -208,7 +208,7 @@ export const thermostatWidget = {
     // Drag the ring: the arc is the control, not a chart. Fraction maps to
     // the entity's own range, snapped to its own step; the readout previews
     // and the arc follows; release commits once, through the same `commit`
-    // the −/+ hold uses (same echo, same "set to N°" acknowledgement).
+    // the −/+ hold uses (same echo, same "set to N°" acknowledgment).
     attachRingDrag(readout, {
       // The detail ring's grab band, scaled to this arc (radius 42 in a 100
       // viewBox → the band is the outer half and a little past the rim).
@@ -383,9 +383,9 @@ export const thermostatWidget = {
      * on the header line beside the mode, where it reads as context rather
      * than as a second setpoint.
      *
-     * The caption doubles as the acknowledgement: on a change it says "set to
+     * The caption doubles as the acknowledgment: on a change it says "set to
      * 72°" for a beat and then goes back to "target", which is the artifact's
-     * own behaviour and the only feedback a card gets for a service call that
+     * own behavior and the only feedback a card gets for a service call that
      * takes a second to come back round the socket. */
     // One word, so it fits inside the ring's inner chord at every dial size
     // the fit can produce; the "ring or −/+" manual is the hint chip's.

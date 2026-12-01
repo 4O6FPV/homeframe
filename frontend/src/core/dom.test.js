@@ -248,7 +248,7 @@ describe('el() string styles', () => {
 
   /* The same silent-no-op shape, one layer down. `setProperty` speaks CSS, so
    * `setProperty('backgroundImage', …)` applies nothing and reports nothing —
-   * every recipe card drew a grey rectangle where a photograph should have
+   * every recipe card drew a gray rectangle where a photograph should have
    * been, and the element had a `style` option that looked correct. */
   it('accepts a JavaScript property name, because every caller writes one', () => {
     const node = el('i', { style: { backgroundImage: 'url("/a.webp")' } });

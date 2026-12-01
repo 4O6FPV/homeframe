@@ -152,7 +152,7 @@ def test_rule(
     """Fire a rule by hand so an author can see where it lands.
 
     Bypasses the trigger but *not* the conditions, cooldown, or quiet hours —
-    testing a rule should show you the behaviour you will actually get,
+    testing a rule should show you the behavior you will actually get,
     including the reasons it might not fire.
     """
     rule = ctx.rules.get(rule_id)

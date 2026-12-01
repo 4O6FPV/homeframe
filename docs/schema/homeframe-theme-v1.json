@@ -35,7 +35,7 @@
     },
     "Hues": {
       "additionalProperties": false,
-      "description": "The six domain colours (a light, a blind, a person, a camera, the\nclimate, a speaker), told apart before any label is read.",
+      "description": "The six domain colors (a light, a blind, a person, a camera, the\nclimate, a speaker), told apart before any label is read.",
       "properties": {
         "camera": {
           "maxLength": 48,
@@ -497,7 +497,7 @@
     },
     "StagePatch": {
       "additionalProperties": false,
-      "description": "A season's change to a stage: any subset of a stage's colours.",
+      "description": "A season's change to a stage: any subset of a stage's colors.",
       "properties": {
         "accent": {
           "anyOf": [

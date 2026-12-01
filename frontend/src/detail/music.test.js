@@ -1,7 +1,7 @@
 /**
  * The music face, opened as a detail screen.
  *
- * The face's own behaviour is tested where it lives (`pages/music.test.js`).
+ * The face's own behavior is tested where it lives (`pages/music.test.js`).
  * What is tested here is the framing, and specifically the two things a second
  * mount can get wrong: the room the screen was opened from must reach the
  * chips, and closing must tear the face down — a search in flight painting into

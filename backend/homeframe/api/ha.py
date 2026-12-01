@@ -32,7 +32,7 @@ HISTORY_UNAVAILABLE = "Home Assistant has no history for this (is its recorder o
 LOGBOOK_UNAVAILABLE = "Home Assistant's logbook is not available"
 ENERGY_UNAVAILABLE = "Home Assistant's energy dashboard is not available"
 
-# The picker paginates; an unbounded limit would let one request serialise all
+# The picker paginates; an unbounded limit would let one request serialize all
 # 2,199 entities repeatedly (resource exhaustion).
 MAX_SEARCH_LIMIT = 500
 
@@ -159,7 +159,7 @@ def list_domains(
 # are what give it depth, so they are first-class endpoints, not an afterthought.
 
 # A window wide enough for "what happened today" without asking HA's recorder
-# to serialise a month of sensor readings to a Pi.
+# to serialize a month of sensor readings to a Pi.
 MAX_HISTORY_HOURS = 168  # one week
 
 # How many points a history response may carry. A sparkline is ~300 CSS pixels
@@ -541,7 +541,7 @@ async def energy_summary(
     consumption = {
         "today": _sum_totals(consumption_ids, today_totals),
         "week": _sum_totals(consumption_ids, week_totals),
-        # The energy dashboard only admits energy sensors, which HA normalises
+        # The energy dashboard only admits energy sensors, which HA normalizes
         # to kWh in statistics.
         "unit": "kWh",
     }
@@ -628,7 +628,7 @@ def _derive_cost(
             # state store only streams entities panels are showing, so a live
             # read would usually be absent and sometimes stale — and a stale
             # price times real consumption is a confident wrong number. HA
-            # materialises a cost statistic (`stat_cost`) for priced flows
+            # materializes a cost statistic (`stat_cost`) for priced flows
             # anyway, so the honest branch above is also the real-world one.
             # One unpriceable flow poisons the total; see the docstring.
             return None

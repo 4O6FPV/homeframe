@@ -24,7 +24,7 @@ export const CLOCK_QUIET_S = 60;
 /**
  * Past this the offset is worth attention: sign-ins and secure connections
  * start to be refused, and schedules (night, waking, alarms) run at the
- * wrong time. Between the two it is said, without colour.
+ * wrong time. Between the two it is said, without color.
  */
 export const CLOCK_WARN_S = 5 * 60;
 

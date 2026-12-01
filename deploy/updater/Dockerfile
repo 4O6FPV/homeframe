@@ -14,7 +14,7 @@
 # stays beside it for people. To move one: `docker buildx imagetools inspect
 # <image>:<tag>`, take the top "Digest:", change both here, and run
 # tools/updater-e2e/run.sh.
-FROM ghcr.io/sigstore/cosign/cosign:v2.4.1@sha256:b03690aa52bfe94054187142fba24dc54137650682810633901767d8a3e15b31 AS cosign
+FROM ghcr.io/sigstore/cosign/cosign:v2.6.5@sha256:ad281047f85c5e1fc6ffbc30c2b55be3b07b4032bef715a12122ce5829619aca AS cosign
 
 # 3.13.5 or later: tarfile's data filter carries the 2025 fixes the helper relies on.
 FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e

@@ -193,7 +193,7 @@ describe('the energy card comes through createTile (batch 2)', () => {
   });
 
   it('teardown composes rather than replacing the tile\'s own', () => {
-    // Behavioural, not identity: `_destroy` is a registering setter on a
+    // Behavioral, not identity: `_destroy` is a registering setter on a
     // createTile root, so the widget's own teardown is added to the tile's.
     const root = energyWidget.render(makeCtx());
     expect(() => root._destroy()).not.toThrow();

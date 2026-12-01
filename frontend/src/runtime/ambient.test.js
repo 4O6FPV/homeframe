@@ -215,7 +215,7 @@ describe('who is home', () => {
    *
    * "2 of 3 home" makes you work out which two, and on a family panel which two
    * is the entire question — but a *sentence* naming them is still one line to
-   * parse. A chip with a face, a name and where they are is recognised before
+   * parse. A chip with a face, a name and where they are is recognized before
    * it is read, and it lets somebody who is out still appear with their zone,
    * which the sentence could only do by growing. */
   const pills = (root) => [...root.querySelectorAll('.hd-ambient__person')].map((n) => ({
@@ -382,8 +382,8 @@ describe('alerts', () => {
 });
 
 describe('burn-in drift', () => {
-  /* The composition is centred now, per the artifact, so the drift is a nudge
-   * around centre rather than a walk across the left-hand third. An always-on
+  /* The composition is centered now, per the artifact, so the drift is a nudge
+   * around center rather than a walk across the left-hand third. An always-on
    * panel showing the same pixels for months will keep them; the amplitude only
    * has to beat a pixel, not compose the screen. */
   const offsetOf = (root) =>

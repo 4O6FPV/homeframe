@@ -2,17 +2,17 @@
 (see media.decode), no imaging library.
 
 A frame is (t_ms, rgb) where rgb is W*H*3 bytes (RGB24, row-major). An interaction is
-analysed from the last frame before its input up to the next input:
+analyzed from the last frame before its input up to the next input:
 
   first_change_ms   input -> first frame that differs visibly from the one before it
                     (largest change in any grid cell, so a focus ring moving counts)
   settle_ms         input -> last frame that still moves
   gaps              frame intervals while moving longer than gap_factor x nominal
   duplicates        repeated identical frames while moving (a stall)
-  flash             a frame (or two) that departs from both neighbours, where the
-                    neighbours interpolate well (a cross-fade never does that)
-  colour_flash      a frame whose colour cast is off the start->end path of the
-                    transition (a ground colour showing through a fade)
+  flash             a frame (or two) that departs from both neighbors, where the
+                    neighbors interpolate well (a cross-fade never does that)
+  colour_flash      a frame whose color cast is off the start->end path of the
+                    transition (a ground color showing through a fade)
   blank             a frame far flatter than both before and after: background over
                     foreground, a layer drawn before its content
   pop               one step that carries most of an animated transition (content
@@ -30,9 +30,9 @@ DEFAULTS = {
     "nominal_frame_ms": 1000 / 60,
     "gap_factor": 2.5,
     "dup": 0.25,              # whole-frame mean |diff| below which two frames are the same
-    "flash_abs": 10.0,        # flash: residual vs neighbour interpolation, absolute floor
-    "flash_rel": 0.75,        # ... and relative to the neighbours' own difference
-    "tint": 2.0,              # colour cast off the path, in 0-255 chroma units, and
+    "flash_abs": 10.0,        # flash: residual vs neighbor interpolation, absolute floor
+    "flash_rel": 0.75,        # ... and relative to the neighbors' own difference
+    "tint": 2.0,              # color cast off the path, in 0-255 chroma units, and
     "tint_rel": 0.12,         # ... relative to the frame's brightness (a purple ground
                               # under a dark fade is 3.4 on a mean of 15; a clean one < 0.5)
     "pop_pct": 55.0,          # one step carrying > this % of an animated transition
@@ -212,7 +212,7 @@ def analyse_segment(sigs, t_in, t_end=None, opts=None, label=""):
         if floor > 5 and sigs[k].sd < max(2.5, 0.5 * floor):
             res["flags"].append({"kind": "blank", "frame": k, "ms": round(sigs[k].t - t_in, 1),
                                  "sd": round(sigs[k].sd, 1), "sd_around": round(floor, 1)})
-    # colour cast off the base->end path (only meaningful for a real transition)
+    # color cast off the base->end path (only meaningful for a real transition)
     if total > 2:
         cb, ce = _chroma(base.mrgb), _chroma(end.mrgb)
         worst = (0, None)

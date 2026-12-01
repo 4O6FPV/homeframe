@@ -1,4 +1,4 @@
-"""The update centre: the server, the screens, the TVs and the tablets in one
+"""The update center: the server, the screens, the TVs and the tablets in one
 place (Settings → System → Updates). Admin only.
 
   GET  /api/updates            everything: this server's version and how it

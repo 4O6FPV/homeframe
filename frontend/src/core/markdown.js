@@ -6,7 +6,7 @@
  * are untrusted → sanitize/escape before insertion (no raw `innerHTML` of
  * HA-sourced strings)."
  *
- * Rather than pull in a markdown library and a sanitiser (marked + DOMPurify is
+ * Rather than pull in a markdown library and a sanitizer (marked + DOMPurify is
  * ~40 KB gzip against NFR-2's 300 KB total, and pairs a parser that emits HTML
  * with a filter that has to catch everything it emits), this produces DOM nodes
  * directly. There is no HTML string at any point, so there is nothing for a

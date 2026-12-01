@@ -60,7 +60,7 @@ export function firstPerson(people = []) {
   return ranked[0]?.id ?? null;
 }
 
-/** Their colour from People (#rrggbb), or null: the ring round their face. */
+/** Their color from People (#rrggbb), or null: the ring round their face. */
 export function personColour(person) {
   return /^#[0-9a-f]{6}$/i.test(person?.colour ?? '') ? person.colour : null;
 }

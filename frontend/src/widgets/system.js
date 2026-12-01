@@ -457,7 +457,7 @@ export const navigationWidget = {
     const label = el('span', { class: 'hd-nav__label', attrs: { ...NAME } });
     // The schema has offered an `icon` since this widget was written and the
     // render never read it, so every navigation tile was a word on an empty
-    // card — the one widget whose whole job is to be recognised in a hurry.
+    // card — the one widget whose whole job is to be recognized in a hurry.
     const iconHolder = el('span', { class: 'hd-nav__icon' });
     // One inner box carries the composition (icon top-left, label at the
     // foot — the press-card grammar every tile beside it wears) so the tile
@@ -520,17 +520,17 @@ export const navigationWidget = {
 // --- Tabs ------------------------------------------------------------------
 
 /**
- * Centre the current pill when the rail scrolls — the owner's binding decision,
+ * Center the current pill when the rail scrolls — the owner's binding decision,
  * "scrollable top pill rail, current room centered".
  *
  * On a held profile the rail is a scroller (`.hd-canvas[data-held] .hd-tabs`)
  * — five pages need ~594px and a phone gives ~360 — so the current tab can be
  * past the fold the moment a directive or a swipe lands on it. `nearest`
  * (edge-reveal) both under-delivered — it left the pill jammed against an edge
- * rather than centred — and never ran at all: each page change renders the
+ * rather than centered — and never ran at all: each page change renders the
  * tabs widget *fresh*, so the reveal fired before the nav was in the document,
  * where `scrollWidth` and `clientWidth` are both 0 and the overflow guard
- * bailed. So it runs after a frame, once the box has a layout, and centres by
+ * bailed. So it runs after a frame, once the box has a layout, and centers by
  * arithmetic rather than `scrollIntoView` so it plays nicely with the rail's
  * scroll-snap. A wall — where the rail never overflows — keeps `scrollLeft` at
  * 0 by the same guard, so it is a no-op by construction, not by scoping.
@@ -549,7 +549,7 @@ function revealCurrentTab(root) {
   // After insertion, not during it. `render()` calls `update()` before the
   // renderer has appended the nav, so measuring now reads zeros; one frame later
   // the box is real. Both nav paths land here — a pill tap and a presence board
-  // switch each mount a fresh tabs widget — so both get centred.
+  // switch each mount a fresh tabs widget — so both get centered.
   if (typeof requestAnimationFrame === 'function') {
     if (root._revealRaf) cancelAnimationFrame(root._revealRaf);
     root._revealRaf = requestAnimationFrame(() => {

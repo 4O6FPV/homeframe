@@ -131,9 +131,9 @@
     const t = a.effect?.getComputedTiming?.();
     if (!t || !Number.isFinite(Number(t.endTime))) return false;
     const target = a.effect?.target;
-    // The layer moving (its slide or fade), not a control's own press colour
+    // The layer moving (its slide or fade), not a control's own press color
     // inside it: a chip's 150 ms background transition under a palette change
-    // is a colour easing to the new palette, which is what it should do (the
+    // is a color easing to the new palette, which is what it should do (the
     // soak flagged five of those in 300 bursts; core/layer.js whenLayersStill
     // waits for the layers, as designed).
     return target?.matches?.('.hd-win__overlay, .hd-win__sheet, .hd-win__greet, .hd-win__note, .hd-win__track, .hd-detail, .hd-detail > *');

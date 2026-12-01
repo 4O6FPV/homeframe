@@ -387,7 +387,7 @@ def test_the_guest_door_opens_only_the_guest_reach_set(tmp_path) -> None:
 
 @pytest.mark.adversarial
 def test_no_trusted_cidr_means_no_anonymous_service_at_all(tmp_path) -> None:
-    """Unconfigured (the default): today's behaviour, exactly."""
+    """Unconfigured (the default): today's behavior, exactly."""
     app = create_app(Settings(data_dir=tmp_path))
     with TestClient(app, client=("192.0.2.77", 40000)) as client:
         guest_configured(make_admin(client))

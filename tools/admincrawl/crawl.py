@@ -220,7 +220,7 @@ def a11y_findings(page: Page, axe: str | None, keyboard: bool) -> list[tuple[str
         # which moves when an unrelated node with its class appears.
         for _target, why, key in nodes:
             out.append((f"a11y-{rule}", key))
-            # The why (a contrast's two colours and its ratio), for the report beside the findings.
+            # The why (a contrast's two colors and its ratio), for the report beside the findings.
             A11Y_WHY.setdefault(f"a11y-{rule}|{normalise(key)}", why)
     focus = res.get("focus") or {}
     for stop in focus.get("stops") or []:

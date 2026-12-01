@@ -45,7 +45,7 @@ report, and music mode treats a None it had to wake as off when it leaves.
 
 The set's address can change (its DHCP is the UniFi gateway, which cannot reserve
 without a subscription): with `tv_set.mac`, the room's own box, on the same network,
-is asked where that MAC is now (its neighbour table), and the config follows it.
+is asked where that MAC is now (its neighbor table), and the config follows it.
 """
 
 from __future__ import annotations

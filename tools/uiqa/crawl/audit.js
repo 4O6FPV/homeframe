@@ -49,7 +49,7 @@
     if (!inScroller(e) && (r.right > vw + 1 || r.left < -1 || r.bottom > vh + 1)) out.offscreen.push([cls(e), label(e), Math.round(r.left), Math.round(r.right), Math.round(r.bottom)]);
     const fs = parseFloat(cs.fontSize);
     if (fs < 16) out.tinyText.push([cls(e), label(e), fs]);
-    // Contrast: the text colour over the first opaque-ish background up the tree (DOM; photos skipped).
+    // Contrast: the text color over the first opaque-ish background up the tree (DOM; photos skipped).
     // rgb()/rgba() in 0-255; color(srgb r g b / a), what color-mix() computes to, in 0-1.
     const rgba = (v) => { const n = (v.match(/[\d.]+/g) || []).map(Number);
       return /^color\(/.test(v) ? [n[0] * 255, n[1] * 255, n[2] * 255, n[3]] : n; };

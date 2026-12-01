@@ -1,4 +1,4 @@
-"""The admin's test triggers (api/admin_test.py): admin only, labelled TEST, never the TVs."""
+"""The admin's test triggers (api/admin_test.py): admin only, labeled TEST, never the TVs."""
 
 from __future__ import annotations
 

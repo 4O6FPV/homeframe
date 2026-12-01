@@ -48,7 +48,7 @@ const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'te
 /**
  * A file server over the source tree, and no build step at all.
  *
- * Every module under `src/` imports its neighbours by relative path with the
+ * Every module under `src/` imports its neighbors by relative path with the
  * extension written out, which is exactly what a browser's own module loader
  * wants — so the widgets can be loaded as they are written. No bundler in the
  * test means nothing here can disagree with what ships, and nothing here breaks

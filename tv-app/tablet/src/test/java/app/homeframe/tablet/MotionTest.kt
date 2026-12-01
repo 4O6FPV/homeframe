@@ -11,7 +11,7 @@ class MotionTest {
     private val h = 120
     private val stride = 176 // a row padded past the picture, as camera planes are
 
-    /** A flat grey frame with a bright square at ([x], [y]). */
+    /** A flat gray frame with a bright square at ([x], [y]). */
     private fun frame(grey: Int = 80, x: Int = -1, y: Int = 0, size: Int = 30, bright: Int = 220): ByteArray {
         val out = ByteArray(stride * h) { grey.toByte() }
         if (x >= 0) for (row in y until minOf(h, y + size)) for (col in x until minOf(w, x + size)) out[row * stride + col] = bright.toByte()

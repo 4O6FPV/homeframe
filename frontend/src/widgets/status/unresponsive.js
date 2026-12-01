@@ -13,7 +13,7 @@ import { withoutIgnored } from '../../core/ignored.js';
  * "Long unavailability reaches the status strip" has been the contract since
  * the chrome doctrine was written, and it was structurally impossible in two
  * places at once: `summarise` dropped every unavailable entity before it could
- * be categorised, and the server's alert engine skipped dead states before rule
+ * be categorized, and the server's alert engine skipped dead states before rule
  * matching, so no alert rule could be written for it either. Between them, the
  * only thing in the house that ever said a sensor had stopped answering was the
  * sensor's own tile — which you have to already be looking at.
@@ -41,7 +41,7 @@ import { withoutIgnored } from '../../core/ignored.js';
  * Narrowing it one domain at a time (`RESTING_UNAVAILABLE_DOMAINS`, below)
  * answered the televisions and not the objection underneath them. The strip is
  * read for what the *house* is doing — a gate open, a door unlocked — and a
- * dead illuminance sensor is a maintenance fact wearing an exception's colour.
+ * dead illuminance sensor is a maintenance fact wearing an exception's color.
  * Every chip costs the same attention, so a category the household never acts
  * on spends the strip's budget teaching them to stop reading it, which is rule
  * 1 at the top of `status.js` lost from the other side: not inventory of what is

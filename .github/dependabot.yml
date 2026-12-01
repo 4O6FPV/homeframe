@@ -28,10 +28,6 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: jsdom
         update-types: ["version-update:semver-major"]
-      # A new axe-core minor adds rules that the UI and admin crawls then
-      # enforce (4.14: label-content-name-mismatch); taken with the fixes.
-      - dependency-name: axe-core
-        update-types: ["version-update:semver-minor"]
     groups:
       npm:
         applies-to: version-updates
@@ -58,14 +54,27 @@ updates:
     ignore:
       # The Android toolchain moves together, by hand: the Android Gradle
       # plugin, Kotlin and the Kotlin libraries built with it, the Compose
-      # BOM, Gradle itself, and OkHttp 5.
+      # BOM, Gradle itself, and OkHttp 5. An Android Gradle plugin minor
+      # needs a newer Gradle (8.13 needs Gradle 8.13; CI, the release and
+      # the toolchain image pin 8.10.2), so minors wait for that move too.
       - dependency-name: "com.android.*"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "org.jetbrains.kotlin*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "androidx.compose:compose-bom"
         update-types: ["version-update:semver-major"]
       - dependency-name: "gradle-wrapper"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # tv-material 1.1 brings Compose 1.10 and Kotlin 2.1's standard library,
+      # past the Compose BOM and Kotlin above: it moves with them.
+      - dependency-name: "androidx.tv:tv-material"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # The tablet's on-device models: MediaPipe's object detector (presence)
+      # and LiteRT (the wake word). A major is checked on a tablet, not only
+      # in unit tests.
+      - dependency-name: "com.google.mediapipe:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "com.google.ai.edge.litert:*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "com.squareup.okhttp3:*"
         update-types: ["version-update:semver-major"]
@@ -88,6 +97,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "sigstore/cosign/cosign"
         update-types: ["version-update:semver-major"]
+      # Playwright's image moves with the playwright pip pin in the same
+      # Dockerfile and in the docs and media workflows (the Python package
+      # must match the image's browsers): by hand, all together.
+      - dependency-name: "*playwright/python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       docker:
         applies-to: version-updates

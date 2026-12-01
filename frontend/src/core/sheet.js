@@ -11,7 +11,7 @@
  * — and everything that used to bottom-sheet rides it: the status strip's
  * three drill-ins, and the sheets the faces wave moved off the board face (a
  * fan's speed, a number's slider, a to-do list). They gain the suspend stack,
- * the labelled Back pill, the corner close, Escape and the backdrop for free,
+ * the labeled Back pill, the corner close, Escape and the backdrop for free,
  * and FR-R-5 is satisfied by the surface rather than by each caller
  * remembering.
  *

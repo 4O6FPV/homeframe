@@ -54,7 +54,7 @@ export function closeButton(onClick, label = 'Close') {
   });
 }
 
-/** A titled block inside a sheet: the room sheet's lights, a light's colour, a TV's remote. */
+/** A titled block inside a sheet: the room sheet's lights, a light's color, a TV's remote. */
 export function section({ title, icon = null, domain = null, children = [], extraClass = null }) {
   return el('section', {
     class: ['hd-win__section', domain ? `hd-win__section--${domain}` : null, extraClass],
@@ -335,7 +335,7 @@ export function hasNumber(value) {
 
 /**
  * Every press in the window is seen at once and for a moment after: a scene, a
- * timer, a colour, a remote key otherwise showed nothing until Home Assistant
+ * timer, a color, a remote key otherwise showed nothing until Home Assistant
  * (or the TV) answered half a second later, and read as a missed tap
  * (uicrawl, 2026-10-29). Delegated, so sheets built later are covered.
  */

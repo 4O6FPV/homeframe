@@ -193,6 +193,8 @@ def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, or
     checks.check(worn, "themes: a theme reaches the screen without a reload")
     ctx.close()
 
+    gallery_checks(new_page, base, out, checks)
+
     # Every kind of screen, as it really looks.
     ctx, page = new_page()
     for device in ("wall", "tablet", "bedside", "phone"):
@@ -346,6 +348,67 @@ def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, or
     focused = page.evaluate("() => document.activeElement?.dataset?.device ?? null")
     checks.check(page.locator("button[data-device=bedside][aria-checked=true]").count() == 1 and focused == "bedside",
                  f"a11y: arrow keys move through the screens, focus kept ({focused})")
+    ctx.close()
+
+
+#: The day paper of the gallery theme the checks below publish: no shipped theme has it.
+GALLERY_PAPER = "#123456"
+
+
+def gallery_checks(new_page, base, out: Path, checks: Checks) -> None:
+    """A gallery entry (?gallery=<id>, the docs site's "Try in the demo"): a board
+    in its closest room and screen, a theme worn itself. The gallery is published
+    beside the demo (../gallery/, tools/gallery/gallery_index.py), not in this
+    build: a stand-in is served there, its theme compiled from a shipped one."""
+    compiled = json.loads((Path(SITE) / "demo/themes/linen.json").read_text())
+    compiled = {**compiled, "id": "smoke-theme", "name": "Smoke theme",
+                "attrs": {**compiled["attrs"], "world": "smoke-theme"},
+                "stages": {**compiled["stages"], "day": {**compiled["stages"]["day"], "--hd-bg": GALLERY_PAPER}}}
+    entry = {"license": "CC0-1.0", "author": "someone", "requires": [], "demo": None, "based_on": None}
+    index = {"format": "homeframe-gallery-index/v1", "entries": [
+        {**entry, "id": "smoke-board", "kind": "board", "title": "Counter top",
+         "description": "Recipes and timers by the kitchen counter.", "devices": ["tablet", "wall"]},
+        {**entry, "id": "smoke-theme", "kind": "theme", "title": "Smoke theme",
+         "description": "A test theme.", "devices": ["wall"], "based_on": "linen"},
+    ]}
+    published = {"/gallery/index.json": index, "/gallery/smoke-theme/theme.json": compiled}
+
+    def answer(route) -> None:
+        path = route.request.url.split(PREFIX, 1)[-1].split("?", 1)[0]
+        body = published.get(path)
+        if body is None:
+            route.fulfill(status=404, body="")
+        else:
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+
+    ctx, page = new_page()
+    page.route(f"**{PREFIX}/gallery/**", answer)
+    page.goto(f"{base}/demo/?gallery=smoke-board&time=day")
+    wait_ready(page)
+    src = page.locator("#frame").get_attribute("src") or ""
+    checks.check("kitchen-window" in src and "as=tablet" in src,
+                 f"gallery: a board shows in its closest room and screen ({src.split('/')[-1][:70]})")
+    checks.check("gallery=smoke-board" in page.url, "gallery: the link keeps the entry")
+    page.screenshot(path=str(out / "gallery-board.png"))
+
+    page.goto(f"{base}/demo/?gallery=smoke-theme&time=day")
+    wait_ready(page)
+    checks.check(page.locator('[data-theme-id="gallery:smoke-theme"][aria-checked=true]').count() == 1,
+                 "gallery: a theme is offered, and chosen, beside the shipped ones")
+    checks.check("theme=draft" in (page.locator("#frame").get_attribute("src") or ""),
+                 "gallery: the screen waits for the theme rather than wearing another first")
+    paper = ""
+
+    def worn() -> bool:
+        nonlocal paper
+        paper = frame_of(page).evaluate(
+            "() => getComputedStyle(document.documentElement).getPropertyValue('--hd-bg').trim()")
+        return paper.lower() == GALLERY_PAPER
+
+    checks.check(until(worn, 10), f"gallery: the screen wears the theme itself ({paper})")
+    checks.check("theme=" not in page.url.split("?")[-1].replace("gallery=", ""),
+                 "gallery: the link names the entry, not a theme")
+    page.screenshot(path=str(out / "gallery-theme.png"))
     ctx.close()
 
 

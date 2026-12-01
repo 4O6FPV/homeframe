@@ -1,7 +1,7 @@
 /**
  * The "Beta" badge: a feature that is built and tested but has not yet run
  * on a real device (registry `maturity: beta`, docs/FEATURES.md "What beta
- * means"). The badge is a word, never a colour alone, and a button: pressing
+ * means"). The badge is a word, never a color alone, and a button: pressing
  * it (or Enter/Space on it) shows the registry's plain-language note, which
  * says what is new, what to expect and how to report.
  */

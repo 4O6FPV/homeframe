@@ -49,7 +49,7 @@ ALERT_ID_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,63}$"
 NOTIFY_SERVICE_PATTERN = r"^(persistent_notification|notify\.[a-z0-9_]+)$"
 PERSISTENT_NOTIFICATION = "persistent_notification"
 
-# How loud. Severity drives colour and ordering, never whether it is shown —
+# How loud. Severity drives color and ordering, never whether it is shown —
 # a rule that exists is a rule somebody wanted to see.
 Severity = Literal["info", "warning", "critical"]
 

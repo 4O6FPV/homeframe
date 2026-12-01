@@ -715,14 +715,14 @@
     },
     {
      "name": "com.airbnb.android:lottie",
-     "version": "6.5.2",
+     "version": "6.7.1",
      "licence": "Apache-2.0",
      "copyright": "",
      "url": "https://github.com/airbnb/lottie-android"
     },
     {
      "name": "com.airbnb.android:lottie-compose",
-     "version": "6.5.2",
+     "version": "6.7.1",
      "licence": "Apache-2.0",
      "copyright": "",
      "url": "https://github.com/airbnb/lottie-android"
@@ -771,7 +771,7 @@
     },
     {
      "name": "com.squareup.okhttp3:okhttp",
-     "version": "4.12.0",
+     "version": "4.12.1",
      "licence": "Apache-2.0",
      "copyright": "",
      "url": "https://square.github.io/okhttp/"

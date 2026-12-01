@@ -100,7 +100,7 @@ export function installFocus(w) {
     const first = nodes[0];
     const last = nodes.at(-1);
     // Outside the layer, or on the alert card's own box (it holds the focus
-    // there when it shows): into it, at the end the key goes towards.
+    // there when it shows): into it, at the end the key goes toward.
     if (!top.contains(active) || active === top || active.matches?.('[role="alertdialog"]')) {
       event.preventDefault();
       (event.shiftKey ? last : first).focus();

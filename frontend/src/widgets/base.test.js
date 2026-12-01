@@ -637,10 +637,13 @@ describe('controls that arrive after the tile is built (WCAG 4.1.2)', () => {
     expect(root.getAttribute('tabindex')).toBeNull();
     expect(refs.header.getAttribute('role')).toBe('button');
     expect(refs.header.getAttribute('tabindex')).toBe('0');
-    expect(refs.header.getAttribute('aria-label')).toBeTruthy();
+    // Named by what it shows (WCAG 2.5.3), not a label that leaves its value out.
+    expect(refs.header.getAttribute('aria-label')).toBeNull();
     // The tile's own updates follow the role.
     expect(refs.activator).toBe(refs.header);
     updateTile(root, refs, ctx);
+    expect(refs.header.textContent).toMatch(/kettle/i);
+    expect(refs.header.getAttribute('aria-label')).toBeNull();
     expect(root.getAttribute('aria-disabled')).toBeNull();
     expect(refs.header.getAttribute('aria-disabled')).toBe('false');
   });

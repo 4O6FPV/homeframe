@@ -3,7 +3,7 @@
  *
  *   1. Choose the file. The server checks all of it (backend packages/reader.py)
  *      and holds it for 30 minutes; a refusal says what was wrong.
- *   2. What it is: name, author, licence, its tiles and anything that needs a
+ *   2. What it is: name, author, license, its tiles and anything that needs a
  *      newer Homeframe.
  *   3. Try it in a room: each of its roles gets one of the room's own devices,
  *      suggested and changeable (an optional one can stay empty), and the

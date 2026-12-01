@@ -29,7 +29,7 @@ const A = await proto.evaluate((props) => {
    * than the CSS that draws it, so the impossible number was the probe.
    *
    * Computed styles are pre-transform, which is why every font-size and
-   * colour comparison was sound while every box was not. */
+   * color comparison was sound while every box was not. */
   const screen = document.querySelector('.screen');
   const matrix = new DOMMatrixReadOnly(getComputedStyle(screen).transform);
   const k = matrix.a || 1;

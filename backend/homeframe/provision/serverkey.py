@@ -53,7 +53,7 @@ def authorize_command(line: str) -> str:
 
     Idempotent, because the guide will be re-run against a Pi it already set
     up: matched on the key itself (the middle field), so a line whose comment
-    was edited by hand is still recognised and not added twice. The modes are
+    was edited by hand is still recognized and not added twice. The modes are
     the ones sshd insists on (StrictModes); a home directory OpenSSH would
     refuse to read from is a key that silently never works.
     """

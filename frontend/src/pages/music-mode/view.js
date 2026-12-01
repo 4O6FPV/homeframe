@@ -48,7 +48,7 @@ export function roomsSummary(names) {
 /** With the session already known, the screen's own check of it waits at most this long (idle time first). */
 const REFRESH_LATER_MS = 1500;
 
-/** The backdrop canvas's side, in pixels: the cover is a blur of colour, not a picture. */
+/** The backdrop canvas's side, in pixels: the cover is a blur of color, not a picture. */
 const BACKDROP_PX = 48;
 
 /**
@@ -77,7 +77,7 @@ function drawBackdrop(picture, src, current) {
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('no 2d context');
       // A blur that matches the old CSS one at this size, and the same
-      // saturation; drawn a little past the edges so the blur has colour
+      // saturation; drawn a little past the edges so the blur has color
       // to take in there, not transparency.
       ctx.filter = 'blur(1px) saturate(1.3)';
       ctx.drawImage(img, -3, -3, n + 6, n + 6);

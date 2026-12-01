@@ -184,7 +184,7 @@ def base_config():
 def _tests_run_on_an_x_less_headless_box(request, monkeypatch):
     """Pin the compositor probe: the default reads the host's /proc, so a dev
     machine running sway/mutter would silently flip every xset assertion.
-    Tests that care about the Wayland behaviour inject their own probe; the
+    Tests that care about the Wayland behavior inject their own probe; the
     one test of the real scan opts out with @pytest.mark.real_compositor_probe."""
     if request.node.get_closest_marker("real_compositor_probe"):
         return

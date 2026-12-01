@@ -116,7 +116,7 @@ function memberRow(entityId, ctx, domain, { onOpen, displayName }) {
     },
   });
   slider.root.classList.add('hd-member__slider');
-  // The same rule the board's segments follow: a light showing a colour wears
+  // The same rule the board's segments follow: a light showing a color wears
   // it. The screen used to render every fill in the house accent, so a teal
   // lamp and a warm-white one were indistinguishable in the one place built
   // for telling members apart.
@@ -371,7 +371,7 @@ export function openGroupDetail(
       // The stack, not the sections, owns the column's height. When scenes
       // arrived the sections gained an anonymous wrapper, which quietly took
       // `.hd-detail__section`'s scroll constraints out of the flex chain — the
-      // column reverted to natural height, centred, and clipped at both ends:
+      // column reverted to natural height, centered, and clipped at both ends:
       // "Scenes" off the top, the last light off the bottom, nothing scrollable.
       el('div', {
         class: 'hd-detail__stack',

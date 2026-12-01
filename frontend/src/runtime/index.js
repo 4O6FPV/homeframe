@@ -119,7 +119,7 @@ export function bootRuntime({
   // place. It shows itself when something plays and hides when nothing does.
   // Fetched once per boot. Nothing waits on them: a panel that cannot reach
   // these draws everything and moves blinds their full travel, which is the
-  // behaviour without either feature.
+  // behavior without either feature.
   loadIgnored();
   loadCoverLimits();
   /* Which panel this is, so no wall announces its own death (core/alerts.js).

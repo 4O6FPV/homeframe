@@ -651,7 +651,7 @@ describe('whether a paused speaker holds the bar up', () => {
    *
    * Both answers are defensible — a kitchen panel that pauses music to answer the
    * door wants the bar to still be there to press play — so it is a per-dashboard
-   * setting rather than a judgement baked into the runtime.
+   * setting rather than a judgment baked into the runtime.
    */
   it('keeps a paused speaker by default', () => {
     expect(chooseActive({ 'media_player.a': speaker('paused') })).toBe('media_player.a');
@@ -781,7 +781,7 @@ describe('the cold-start chip (v2 #2)', () => {
       'media_player.kitchen': speaker('playing'),
       'media_player.living': speaker('idle'),
     });
-    // The bar arriving is the behaviour that matters and is unchanged.
+    // The bar arriving is the behavior that matters and is unchanged.
     expect(chip().hidden).toBe(true);
     expect(root.querySelector('.hd-dock').hidden).toBe(false);
   });

@@ -164,7 +164,7 @@ describe('the glass leads', () => {
     const kitchen = await row('Kitchen');
     expect(within(kitchen).getByText('Disk almost full').className).toContain('text-warn');
     expect(within(kitchen).getByText('Clock is 15 min off').className).toContain('text-warn');
-    // A couple of minutes is said without colour.
+    // A couple of minutes is said without color.
     const spare = await row('Spare');
     expect(within(spare).getByText('Clock is 2 min off').className).not.toContain('text-warn');
   });

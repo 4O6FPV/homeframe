@@ -195,11 +195,11 @@ async def calendar_events(
             response[entity_id] = {"events": listed}
 
     # HA keys the response by entity id; the widget wants one merged list with
-    # each event knowing which calendar it came from (for colour-coding).
+    # each event knowing which calendar it came from (for color-coding).
     events: list[dict[str, Any]] = []
     hide = ctx.appearance.get().calendar_hide
     for entity_id, payload in response.items():
-        # A linked calendar's own colour (standalone/), so the screens match the admin.
+        # A linked calendar's own color (standalone/), so the screens match the admin.
         colour = _local_colour(ctx, entity_id)
         for event in (payload or {}).get("events", []):
             if shown(event, hide):

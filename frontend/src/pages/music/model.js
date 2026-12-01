@@ -82,7 +82,7 @@ export function orderPlayers(players) {
  *
  * `collided` — a scope entry whose player another entry had already claimed,
  * which is a naming collision rather than a second speaker — is deliberately
- * dropped at this call site. That preserves today's silent-drop behaviour
+ * dropped at this call site. That preserves today's silent-drop behavior
  * exactly; it is now *accounted for* by the bridge rather than lost, and the
  * sentence the face should say about it is batch 1d's.
  *
@@ -128,7 +128,7 @@ export function partitionPlayers(players, entityIds, states) {
  * is on and the kitchen panel quietly retargets itself — the room you are
  * standing in is not a heuristic.
  *
- * A board that named nothing has no room identity to honour, so there the old
+ * A board that named nothing has no room identity to honor, so there the old
  * signal is the only one there is: the speaker already playing, else the first.
  *
  * Never a guess outside the scope. The old sheet fell back to the first speaker

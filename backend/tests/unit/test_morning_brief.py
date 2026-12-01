@@ -372,7 +372,7 @@ async def test_both_in_bed_get_their_briefs_together_on_the_bedroom_screens(worl
     assert len(tv["people"]) == 2
     assert [e["title"] for e in tv["events"]] == ["Bins"]
 
-    # A face narrows it to the one recognised; a room with nobody is the house's.
+    # A face narrows it to the one recognized; a room with nobody is the house's.
     world.viewers["wall"] = SAM
     narrowed = await world.service.for_panel(_panel("bedroom"))
     assert narrowed["person"]["entity_id"] == SAM and "people" not in narrowed

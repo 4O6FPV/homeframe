@@ -4,7 +4,7 @@ A household's most-asked reaction, and the one that used to need a page of
 Home Assistant YAML: when a person (or a parcel) turns up at the door, put the
 camera on the screens of the rooms somebody is in, and nowhere else. The hard
 part is not the showing; it is not showing the dog, the patio chair, the
-neighbour on the pavement or the people who live here. So the rule is a row of
+neighbor on the pavement or the people who live here. So the rule is a row of
 gates, cheapest first, each a setting on the rule (`models/rules.py`
 `CameraWatch`) and none naming a house:
 
@@ -128,7 +128,7 @@ class Sighting:
     zones: tuple[str, ...] = ()
     false_positive: bool = False
     stationary: bool = False
-    # A recognised face's name, when Frigate has one (the sub label).
+    # A recognized face's name, when Frigate has one (the sub label).
     face: str | None = None
 
 

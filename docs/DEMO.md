@@ -173,7 +173,10 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
   screen tokens, with stand-ins). It runs on the CI runner when there is one
   (in its own directory there, `~/ci/capture`, never a `ci.sh` lane) and copies
   the files back; `CI_RUNNER=local` runs it here at a capped CPU, `--out DIR`
-  writes somewhere else. The file holds:
+  writes somewhere else. The demo it captures runs on a set clock, 09:00 on a
+  Tuesday in the house's zone (`HOMEFRAME_DEMO_NOW`, `demo/clock.py`), so the
+  morning brief, the calendar and the greeting are a normal morning whenever it
+  runs; the shim moves it all to the visitor's now. The file holds:
   - `http`: every JSON GET the screens and the admin made, and every GET the
     admin's sources name (scanned from `frontend/admin`), so a visitor clicking
     around the admin finds the real answer: the update center, Report a
@@ -186,7 +189,7 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
   - `sockets`: the opening frames of every board's socket (hello, states, and
     the rest, one of each kind), and the admin's.
   - `eink`: the e-ink board for the hall and the kitchen at 800×480, in 2 and 4
-    greys (ordered dithering), drawn by the server's own renderer
+    grays (ordered dithering), drawn by the server's own renderer
     (`/api/eink/preview.png`) and saved beside the file as
     `fixtures/eink/<room>-<levels>.png`; each entry is `{file, room_id, width,
     height, levels, dither}`.
@@ -348,7 +351,7 @@ Play's reviewers do (docs/store/DECLARATIONS.md, "App access").
 - **The viewer's day:** the calendar's events are moved to the viewer's own days
   at the same hours, the forecast starts today, and the sun is up from 07:00 to
   18:30, as in the web demo.
-- **Labelled:** a "Demo house" badge over the app's screens (Home, Settings,
+- **Labeled:** a "Demo house" badge over the app's screens (Home, Settings,
   weather, music, music mode, the morning brief); **Leave demo** is on the
   TV's Home (a button in the row under the clock) and at the top of its
   Settings, and on the tablet's badge. Leaving goes back to the pairing screen,

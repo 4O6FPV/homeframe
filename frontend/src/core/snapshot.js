@@ -13,7 +13,7 @@
 import { formatTime } from './format.js';
 import { formatLocale } from './i18n.js';
 
-/** A still older than this is labelled. */
+/** A still older than this is labeled. */
 export const STALE_AFTER_MS = 2 * 60 * 1000;
 /** A still older than this is never shown as the camera's picture (the worker's cap too). */
 export const MAX_STALE_MS = 10 * 60 * 1000;
@@ -94,7 +94,7 @@ export function markStale(node, stale, now = Date.now()) {
 }
 
 /**
- * No picture came back. What was on the node stays, labelled with when it was
+ * No picture came back. What was on the node stays, labeled with when it was
  * taken, while that is recent (`shownAt` within MAX_STALE_MS); past that it
  * goes, and the node is the "Camera not responding" placeholder. Returns true
  * when the picture was taken off (the caller frees its object URL).

@@ -63,7 +63,7 @@ def runner() -> ThreadedMockHA:
             ("remote.living_room_hub_remote", "off"),
             ("remote.living_room_tv", "off"),
             # The Plex client on the Shield: unavailable until the app is
-            # foregrounded — exactly the live instance's behaviour.
+            # foregrounded — exactly the live instance's behavior.
             (PLEX_ENTITY, "unavailable"),
         ]:
             runner.mock.state.states[entity_id] = _stock_state(entity_id, state)

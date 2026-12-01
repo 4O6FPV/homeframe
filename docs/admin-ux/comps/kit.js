@@ -245,7 +245,7 @@
     return '<svg class="w-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts + '" vector-effect="non-scaling-stroke"/></svg>';
   }
   /* surfaces with a picture in them. The photo is a drawn stand-in for a
-     house photo or cover art, labelled so on the comp page. */
+     house photo or cover art, labeled so on the comp page. */
   function photoSVG() {
     return '<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>' +
       '<linearGradient id="wps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2540"/><stop offset=".5" stop-color="#6e4d5a"/><stop offset=".7" stop-color="#d99a66"/></linearGradient>' +

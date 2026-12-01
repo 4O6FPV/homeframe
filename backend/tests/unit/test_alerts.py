@@ -142,7 +142,7 @@ def test_the_name_falls_back_to_the_entity_id() -> None:
 
 
 def test_a_panel_pseudo_entity_carries_the_panels_registered_name() -> None:
-    """`panel.<id>` is synthesised by the panel watcher with the panel's own
+    """`panel.<id>` is synthesized by the panel watcher with the panel's own
     name as `friendly_name`, so the wire's `name` is the room the operator
     typed — which is what a chip saying "Kitchen panel offline" is composed
     from."""
@@ -236,7 +236,7 @@ def test_a_rule_can_finally_be_written_for_a_sensor_that_went_dark() -> None:
 
 def test_a_rule_that_names_no_dead_state_still_never_sees_one() -> None:
     # The protection every existing rule relies on, unchanged: none of them
-    # names a dead state, so none of them changes behaviour.
+    # names a dead state, so none of them changes behavior.
     alerts, clock = engine()
     clock.advance(600)
     assert alerts.evaluate([LOCK], {"lock.front": state("unavailable")}) == []

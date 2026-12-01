@@ -626,6 +626,9 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
   background: var(--color-paper-2);
   text-align: center;
 }
+/* A key drawn by the stylesheet, with no text of its own: the shortcut hint beside a
+   control whose name says what it does (the jump button; aria-keyshortcuts names the key). */
+.hda-kbd--drawn::before { content: attr(data-keys); }
 
 /* --- pane density: a sheet beside or under something larger ------------------- */
 /* A Section at a pane's density: the heading steps down to the body size, the

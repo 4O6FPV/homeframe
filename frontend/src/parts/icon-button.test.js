@@ -3,7 +3,7 @@
  *
  * The parity block is the point: batch 1b swaps the cover's verbs, the media
  * tile's transport and the dock onto this part, and a swap that changed
- * behaviour would be a redesign nobody asked for. So every field is compared
+ * behavior would be a redesign nobody asked for. So every field is compared
  * against the function it replaces, in this same file, and the single
  * difference is asserted rather than tolerated.
  */

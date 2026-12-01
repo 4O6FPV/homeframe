@@ -46,7 +46,7 @@ object Night {
 }
 
 /**
- * The night board's colours: the theme's night stage on its own ground (window "theme", unless
+ * The night board's colors: the theme's night stage on its own ground (window "theme", unless
  * its night face is the photo), else today's starry sky with white ink; see Looks.kt.
  */
 private class NightInk(look: Look) {

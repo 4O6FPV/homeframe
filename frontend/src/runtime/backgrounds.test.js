@@ -456,7 +456,7 @@ describe('deciding it is night', () => {
 
 describe('chrome drawn on top of a background', () => {
   it('marks the surface, so the chrome can stop assuming the theme', () => {
-    // Section headings take their colour from the theme, which is right until
+    // Section headings take their color from the theme, which is right until
     // somebody puts a photograph behind them. A light theme's headings are
     // dark text; on the first real background this panel ever had, they
     // vanished completely.

@@ -1,6 +1,6 @@
 """A theme as the TV app wears it: the compact `world` in a TV's config bundle.
 
-The TV (tv-app, Jetpack Compose) has no CSS: it reads hex colours per stage,
+The TV (tv-app, Jetpack Compose) has no CSS: it reads hex colors per stage,
 the faces by id, the radius in px, the motion personality and the axes, and
 maps them onto its own `Look` (tv-app HomeUi.kt `lookFor`). An app that does
 not know `world` ignores it and keeps the legacy `theme`/`accent` fields, and

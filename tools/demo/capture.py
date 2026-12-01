@@ -26,6 +26,11 @@ The house is made up (demo/house.py), but the server mints secrets of its own
 as it runs (screens' tokens, CSRF tokens, pairing codes, key ids): those are
 replaced with fixed stand-ins here, so the file holds nothing that opens
 anything, and the same house makes the same file apart from the timestamps.
+
+The time of day is the capture's too: scripts/demo-capture.sh sets the demo's
+clock (HOMEFRAME_DEMO_NOW, demo/clock.py) for the server, the mock and the
+browser here (`new_context`), so the brief, the calendar's now/next, the
+countdowns and the greeting are the same whenever it runs.
 """
 
 from __future__ import annotations
@@ -34,7 +39,8 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
@@ -218,6 +224,8 @@ class Recorder:
         self.images: set[str] = set()
         #: Where every frame the event page's sockets receive goes, when set.
         self.tap: list | None = None
+        #: Each label's sockets (their keys in `sockets`), for `wait_for`.
+        self.keys: dict[str, set[str]] = {}
 
     def attach(self, page: Page, label: str) -> None:
         page.on("response", self._response)
@@ -263,6 +271,7 @@ class Recorder:
         query = dict(parse_qsl(parts.query))
         name = query.get("dashboard_id") or parts.path.rsplit("/", 1)[-1]
         key = f"{parts.path}:{name}" if parts.path != "/ws/panel" else name
+        self.keys.setdefault(label, set()).add(key)
         frames = self.sockets.setdefault(key, [])
         seen = {f.get("type") for f in frames}
 
@@ -284,6 +293,20 @@ class Recorder:
             frames.append(scrub(message))
 
         ws.on("framereceived", received)
+
+    def wait_for(self, page: Page, label: str, kind: str, seconds: float) -> bool:
+        """Wait (at most `seconds`) until one of `label`'s sockets has had a
+        `kind` frame; whether it came."""
+        waited = 0.0
+        while waited < seconds:
+            if any(f.get("type") == kind for key in self.keys.get(label, ())
+                   for f in self.sockets.get(key, [])):
+                return True
+            # In Playwright, not time.sleep: frames are handed over only while
+            # one of the page's calls runs (`settle`).
+            page.wait_for_timeout(250)
+            waited += 0.25
+        return False
 
 
 def sign_in(page: Page, who: tuple[str, str]) -> dict:
@@ -405,7 +428,7 @@ def events(browser, rec: Recorder, tokens: dict[str, str]) -> dict[str, list]:
     token = tokens.get("kitchen")
     if not token:
         return {}
-    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    ctx = new_context(browser, viewport={"width": 1280, "height": 800})
     screen = ctx.new_page()
     rec.attach(screen, "events")
     screen.goto(f"{BASE}/panel?token={token}")
@@ -457,6 +480,33 @@ def events(browser, rec: Recorder, tokens: dict[str, str]) -> dict[str, list]:
     return out
 
 
+#: How long a screen waits for the server to settle its screen state (three of
+#: rules/screen.py's 5 s ticks, and the first heartbeat before them).
+SCREEN_TICKS = 16.0
+
+
+def demo_now() -> datetime:
+    """The demo's time (demo/clock.py, which the server and the mock run on):
+    HOMEFRAME_DEMO_NOW at HOMEFRAME_DEMO_NOW_SINCE, running on from there; the
+    real time when it is not set. demo/clock.py's `moment`, again: this runs in
+    the Playwright image, which has tools/demo and nothing else of the repo."""
+    real = time.time()
+    at = os.environ.get("HOMEFRAME_DEMO_NOW", "").strip()
+    if not at:
+        return datetime.fromtimestamp(real, timezone.utc)
+    since = float(os.environ.get("HOMEFRAME_DEMO_NOW_SINCE") or real)
+    return datetime.fromisoformat(at).astimezone(timezone.utc) + timedelta(seconds=real - since)
+
+
+def new_context(browser, **options):
+    """A browser context on the demo's clock, when one is set: its pages ask
+    the server about the same day the server is having (a calendar's window)."""
+    ctx = browser.new_context(**options)
+    if os.environ.get("HOMEFRAME_DEMO_NOW", "").strip():
+        ctx.clock.install(time=demo_now())  # starts there and runs on, timers and all
+    return ctx
+
+
 def main(out: Path, tokens: dict[str, str]) -> int:
     from playwright.sync_api import sync_playwright  # the capture's image has it, the tests do not
 
@@ -466,16 +516,24 @@ def main(out: Path, tokens: dict[str, str]) -> int:
 
         # The screens, each as its own device opens it (its token).
         for panel_id, token in tokens.items():
-            ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+            ctx = new_context(browser, viewport={"width": 1280, "height": 800})
             page = ctx.new_page()
             rec.attach(page, panel_id)
             page.goto(f"{BASE}/panel?token={token}")
             settle(page, 4)
+            # Its screen's state: a fresh page reports nobody has touched it
+            # (idle_ms, runtime/boot-saver.js), and the server's next screen
+            # tick (every 5 s, rules/screen.py) rests it: `screen_power`, then
+            # `screensaver`. Whether that tick fell inside the 4 s above was
+            # luck, and the drift check saw the two frames come and go
+            # (2026-12-01); waited for, up to three ticks.
+            if not rec.wait_for(page, panel_id, "screensaver", SCREEN_TICKS):
+                print(f"capture: {panel_id}: no screen state from the server in {SCREEN_TICKS:g} s")
             ctx.close()
 
         # A family member's phone, signed in.
-        ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
-                                  has_touch=True, device_scale_factor=2)
+        ctx = new_context(browser, viewport={"width": 390, "height": 844}, is_mobile=True,
+                          has_touch=True, device_scale_factor=2)
         page = ctx.new_page()
         rec.attach(page, "phone")
         sign_in(page, PHONE)
@@ -486,7 +544,7 @@ def main(out: Path, tokens: dict[str, str]) -> int:
         ctx.close()
 
         # The admin, signed in as the demo's admin, page by page.
-        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        ctx = new_context(browser, viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
         rec.attach(page, "admin")
         csrf = sign_in(page, ADMIN)
@@ -539,7 +597,7 @@ def main(out: Path, tokens: dict[str, str]) -> int:
                 panels[p["id"]] = (p.get("board") or {}).get("board_id")
     http = drop_repeats(dict(sorted(rec.http.items())))
     capture = {
-        "captured_at": datetime.now(timezone.utc).isoformat(),
+        "captured_at": demo_now().isoformat(),
         "about": "The demo house (demo/house.py) as the real server answered it; "
                  "made by tools/demo/capture.py. Made up: no real house, no secrets.",
         "panels": panels,

@@ -1,4 +1,4 @@
-"""Home Assistant URL normalisation.
+"""Home Assistant URL normalization.
 
 The operator types something like `homeassistant.local:8123` or
 `https://ha.example.com/` into the setup wizard; the client needs

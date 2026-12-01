@@ -5,7 +5,7 @@
  * A friendly name, a sensor's unit, an attribute value, and template output all
  * originate outside this system, and §8 requires that none of them can execute.
  *
- * The defence is structural rather than a sanitiser: this module exposes no way
+ * The defense is structural rather than a sanitizer: this module exposes no way
  * to set `innerHTML`, so a widget author *cannot* accidentally open the hole.
  * Text goes in through `createTextNode`, which has no parsing step and
  * therefore no escaping to get wrong. Widgets that want markup build elements.
@@ -87,7 +87,7 @@ export function safeUrl(value) {
 export function resolvePicture(entityId, picture) {
   const url = safeUrl(picture ?? '');
   if (url === null) return null;
-  // `safeUrl` normalises protocol-relative `//host` to an absolute URL, so a
+  // `safeUrl` normalizes protocol-relative `//host` to an absolute URL, so a
   // leading slash here really does mean "relative to the HASS host".
   return url.startsWith('/')
     ? withBase(`/api/ha/picture?entity_id=${encodeURIComponent(entityId)}&v=${encodeURIComponent(url)}`)
@@ -172,8 +172,8 @@ export function el(tag, options = {}) {
           // `setProperty` speaks CSS, not JavaScript: `backgroundImage` is not
           // a property name and setting it does nothing at all, silently. That
           // is the second time this option has applied nothing while reporting
-          // success — the recipe cards drew a grey rectangle where every
-          // photograph should have been — so the name is normalised here
+          // success — the recipe cards drew a gray rectangle where every
+          // photograph should have been — so the name is normalized here
           // rather than left as a rule every caller has to remember.
           //
           // Custom properties are exempt and case-sensitive: `--hd-Scale` and
@@ -208,7 +208,7 @@ export function el(tag, options = {}) {
  * (a room, a device, a person, a song): `dir="auto"` reads its direction from
  * the name's first strong letter, so "שירה (אורחת)" keeps its brackets and an
  * Arabic name ellipsises at its own end; the runtime's `[dir=auto]` rule
- * (tokens/root.css) keeps it aligned with its neighbours. Spread it into
+ * (tokens/root.css) keeps it aligned with its neighbors. Spread it into
  * `attrs`: `el('b', { text: name, attrs: { ...NAME } })`.
  */
 export const NAME = Object.freeze({ dir: 'auto' });
@@ -220,6 +220,19 @@ export const NAME = Object.freeze({ dir: 'auto' });
  */
 export function bdi(name, options = {}) {
   return el('bdi', { ...options, text: name === null || name === undefined ? '' : String(name) });
+}
+
+/**
+ * A word space between two elements that hold separate words, the name and
+ * the state of a chip ("Front door", "Locked"), inside a flex or block box
+ * where a space between the boxes draws nothing. Without it the text read off
+ * the element runs the words together ("Front doorLocked"): axe-core reads
+ * the visible text as the text nodes joined with nothing between them and
+ * compares it with the accessible name word by word (label-content-name-
+ * mismatch, WCAG 2.5.3), and copy and find-in-page see the same run-on word.
+ */
+export function wordGap() {
+  return document.createTextNode(' ');
 }
 
 /** Replace an element's children without ever touching innerHTML. */

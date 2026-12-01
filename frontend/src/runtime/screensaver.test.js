@@ -270,7 +270,7 @@ describe('ScreensaverHost', () => {
 describe('the resting palette (idle_appearance)', () => {
   /* Direct instruction: "our idle screen should prob be black no matter what
    * ... maybe we do an option of idle to follow the mode". Dark is the
-   * default; the artifact's follow-the-theme behaviour is the opt-in. */
+   * default; the artifact's follow-the-theme behavior is the opt-in. */
   it('defaults to dark, whatever the theme says', () => {
     const mount = document.createElement('div');
     const host = new ScreensaverHost(mount, { doc: document });
@@ -395,7 +395,7 @@ describe('the night phase reaches the night face', () => {
 });
 
 describe('the waking gesture is swallowed whole', () => {
-  /* Cancelling the pointerdown suppresses the compat mousedown/mouseup but —
+  /* Canceling the pointerdown suppresses the compat mousedown/mouseup but —
    * per the Pointer Events compatibility mapping — never the `click`, and a
    * touch gesture's own touch events follow regardless. So the tap that woke
    * the panel still activated whatever sat under the finger: the 2am hazard,

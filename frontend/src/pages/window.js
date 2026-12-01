@@ -46,7 +46,7 @@
  *               the lines become the day's weather (the rain window, high and low),
  *               today's first two events, and when people leave (`*_leave_by`).
  *               With one person here (where is everyone's room, or the face the
- *               tablet recognised) it is their brief from the server (backend
+ *               tablet recognized) it is their brief from the server (backend
  *               brief/): "Good morning, Alex", how they slept, when to leave for
  *               their first event, their events and notes for them; a phone shows
  *               its own person's. With several here (both in bed in the bedroom)
@@ -264,7 +264,7 @@ function createWindowFace(ctx) {
 
   /* Day and night: the palette of the whole glass. Switched by any state
    * batch, it used to land wherever the glass was: mid-slide (the sheet and
-   * its tiles changing colour as they moved, their own colour transitions
+   * its tiles changing color as they moved, their own color transitions
    * restarting under the slide) or mid-fade (crawl GLITCH THEME-MIDMOVE). It
    * waits for the layers to land (core/layer.js whenLayersStill: at most 2 s),
    * the latest wish winning, so a flip and back while something moves is no

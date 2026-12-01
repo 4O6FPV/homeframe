@@ -250,7 +250,7 @@ describe('fixedOverflow', () => {
 });
 
 describe('overflowOf sees content that rises out of the top', () => {
-  /* The desk's Office TV card: a body that centres its children and is shorter
+  /* The desk's Office TV card: a body that centers its children and is shorter
    * than they are spills at the top *and* the bottom, and `scrollHeight`
    * counts only the bottom — the scrollable extent begins at the box's own top
    * edge, so anything laid out above it is not measured at all.

@@ -41,7 +41,7 @@ _SLUG_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 _COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 #: A calm palette for calendars and people, picked in turn so two calendars
-#: added one after the other never get the same colour.
+#: added one after the other never get the same color.
 PALETTE = (
     "#4f8ef7",
     "#e8796b",
@@ -117,7 +117,10 @@ class WeatherSource(BaseModel):
     longitude: float = Field(ge=-180, le=180)
     timezone: str = Field(default="", max_length=64)
     country_code: str = Field(default="", max_length=4)
-    units: Units = "metric"
+    #: Chosen for this place; None follows the house's language and units
+    #: (homeframe.core.locale.weather_units: imperial in US English and where the
+    #: region is unknown, metric in British English).
+    units: Units | None = None
     refresh_minutes: int = 30
 
     @field_validator("refresh_minutes")

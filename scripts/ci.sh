@@ -36,14 +36,18 @@
 #
 # Here: one run at a time (a lock in the state dir), every container at reduced
 # CPU weight, `nice`, and a hard cap of CI_CPUS cores (3; 0 lifts it): this box
-# also serves the house. On a runner: CI_RUNNER_LANES (2) runs at once, one per
-# lane, no cap (the runner does nothing else).
+# also serves the house. On a runner: one run per lane, no cap (the runner does
+# nothing else). Lane 1 is the priority lane: runs from a priority worktree, or
+# with CI_PRIORITY=1, go first; other runs borrow it only while no priority run
+# waits. Of two runs queued for one worktree the older exits (exit 3,
+# SUPERSEDED); a run that has started is never stopped (docs/CI.md, "Lanes").
 #
 # Environment: HOMEFRAME_CI_STATE, CI_CPU_SHARES (default 512), CI_NICE (10),
 # CI_CPUS (3), CI_WORKERS (test workers; default: the cores a run may use),
 # TAIL (lines of a failed step's log to print, 40), HOMEFRAME_CI_GRADLE_VOLUME
 # (homeframe-gradle-merge), CI_VITEST_ARGS (extra vitest arguments), CI_RUNNER,
-# CI_RUNNER_LANES, CI_UIQA_SET (fast|full|none: the crawl's set, whatever the
+# CI_RUNNER_LANES (else lanes= in the runner file, else 2), CI_PRIORITY (1|0),
+# CI_GRADLE_SLOTS (Gradle builds at once on a runner; 1), CI_UIQA_SET (fast|full|none: the crawl's set, whatever the
 # plan chose), UIQA_JOBS (boards crawled at once; default 1 here, up to 4 on a runner).
 
 set -euo pipefail
@@ -64,7 +68,7 @@ while [ $# -gt 0 ]; do
     --keep-going) KEEP_GOING=1 ;;
     # Internal: the runner side of a remote run (the plan comes from the client).
     --exec) shift; EXEC_PLAN="${1:?--exec needs a plan file}" ;;
-    -h|--help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,52p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "ci.sh: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -256,7 +260,7 @@ else
   case "${CI_RUNNER:-}" in
     local) ;;
     "")
-      conf="$(sed -n '/^[^#[:space:]]/{p;q}' "$RUNNER_CONF" 2>/dev/null || true)"
+      conf="$(sed -n '/^[^#[:space:]][^=]*$/{p;q}' "$RUNNER_CONF" 2>/dev/null || true)"
       if [ -n "$conf" ]; then
         if runner_ok "$conf"; then RUNNER="$conf"
         else echo "ci.sh: the runner $conf does not answer: running here (CPU cap ${CI_CPUS:-3})"; fi
@@ -267,9 +271,18 @@ else
   esac
   [ -n "$RUNNER" ] && MODE=remote
 
+  # The runner file's settings, after its user@host line (docs/CI.md, "Lanes"):
+  #   lanes=3                     how many lanes (CI_RUNNER_LANES wins; default 2)
+  #   priority=~/hf-wt-prod       a worktree whose runs are priority (repeatable)
+  #   gradle_slots=1              Gradle builds at once across the lanes
+  conf_get() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$RUNNER_CONF" 2>/dev/null | sed 's/[[:space:]]*$//'; }
+
   # --- locks --------------------------------------------------------------------
-  # Here: one heavy job at a time. On a runner: one run per lane, CI_RUNNER_LANES
-  # lanes, the locks kept here (this host is the runner's only client).
+  # Here: one heavy job at a time. On a runner: one run per lane, the locks kept
+  # here (this host is the runner's only client). Lane 1 is the priority lane.
+  SHA_LOCKED=0
+  mkdir -p "$STATE/sha-locks"
+  exec 8>"$STATE/sha-locks/$SHA"
   if [ "$MODE" = local ]; then
     exec 9>"$STATE/lock"
     if ! flock -n 9; then
@@ -277,25 +290,143 @@ else
       flock 9
     fi
   else
-    LANES="${CI_RUNNER_LANES:-2}"
+    LANES="${CI_RUNNER_LANES:-$(conf_get lanes | tail -n 1)}"
+    case "$LANES" in ''|*[!0-9]*|0) LANES=2 ;; esac
+    if [ -z "${CI_GRADLE_SLOTS:-}" ]; then
+      CI_GRADLE_SLOTS="$(conf_get gradle_slots | tail -n 1)"
+      case "$CI_GRADLE_SLOTS" in ''|*[!0-9]*|0) CI_GRADLE_SLOTS="" ;; esac
+    fi
     lockname="$(printf '%s' "$RUNNER" | tr -c 'A-Za-z0-9.' '_')"
-    LANE=""; said=0
+    # Priority: CI_PRIORITY=1, or a run from a priority= worktree (CI_PRIORITY=0 says no).
+    PRIORITY=0
+    case "${CI_PRIORITY:-}" in
+      1) PRIORITY=1 ;;
+      0) ;;
+      *)
+        here="$(pwd -P)"
+        while IFS= read -r p; do
+          [ -n "$p" ] || continue
+          p="${p/#\~/$HOME}"
+          p="$(cd "$p" 2>/dev/null && pwd -P)" || continue
+          [ "$p" = "$here" ] && PRIORITY=1
+        done < <(conf_get priority)
+        ;;
+    esac
+    # The queue: each waiting run holds a lock on its own file in queue-<runner>/,
+    # so a file nobody holds is a run that went away (^C, killed): dropped.
+    QDIR="$STATE/queue-$lockname"
+    mkdir -p "$QDIR"
+    QFILE="$QDIR/$(date +%s%N)-$$"
+    # Locked before it has its name, so no scan ever sees it unheld.
+    printf 'prio=%s\nroot=%s\nsha=%s\n' "$PRIORITY" "$(pwd -P)" "$SHORT" > "$QDIR/.new-$$"
+    exec 7<"$QDIR/.new-$$"
+    flock -n 7
+    mv "$QDIR/.new-$$" "$QFILE"
+    queue_leave() { exec 7<&-; rm -f "$QFILE"; }
+    # Reads the queue: PRIO_WAITING (other priority runs waiting), QUEUED (runs
+    # waiting, this one too), NEWER (pid of a newer run from this worktree, or "").
+    queue_scan() {
+      PRIO_WAITING=0; QUEUED=0; NEWER=""
+      local f me root
+      me="$(basename "$QFILE")"
+      for f in "$QDIR"/*; do
+        [ -e "$f" ] || continue
+        if [ "$f" != "$QFILE" ] && flock -n "$f" true 2>/dev/null; then
+          rm -f "$f"; continue     # nobody holds it: that run is gone
+        fi
+        QUEUED=$((QUEUED + 1))
+        [ "$f" = "$QFILE" ] && continue
+        grep -qx 'prio=1' "$f" 2>/dev/null && PRIO_WAITING=$((PRIO_WAITING + 1))
+        root="$(sed -n 's/^root=//p' "$f" 2>/dev/null)"
+        # Names sort by time (fixed-width nanoseconds): a later name is a newer run.
+        if [ "$root" = "$(pwd -P)" ] && [[ "$(basename "$f")" > "$me" ]]; then
+          NEWER="${f##*-}"
+        fi
+      done
+    }
+    # Who holds a lane's lock file open: when none of them is a ci.sh, its run is
+    # gone and what is left (pipeline helpers of a ci.sh from before the keeper
+    # below, ppid 1) holds the lane forever. Prints how to free it.
+    lane_orphans() {
+      local f="$1" n="$2" pids="" pid cmd any_ci=0 since=""
+      for pid in $(find /proc/[0-9]*/fd -maxdepth 1 -lname "$f" 2>/dev/null | cut -d/ -f3 | sort -un); do
+        [ "$pid" = "$$" ] && continue
+        cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)" || continue
+        case "$cmd" in *ci.sh*) any_ci=1 ;; esac
+        pids="$pids $pid"
+      done
+      [ -n "$pids" ] && [ "$any_ci" -eq 0 ] || return 0
+      local list; list="$(echo $pids | tr ' ' ,)"
+      since="$(ps -o lstart= -p "$list" 2>/dev/null | head -n 1 | sed 's/^ *//')"
+      echo "ci.sh: lane $n is held by orphaned pids${pids} (no ci.sh among them; ppids $(ps -o ppid= -p "$list" 2>/dev/null | tr -s ' \n' ' ' | sed 's/^ //; s/ $//'); since ${since:-?}): the run that took it is gone, and the lane stays busy until they exit. Free it with: kill${pids}"
+    }
+    LANE=""; said=""; poll=5; [ "$PRIORITY" -eq 1 ] && poll=2
+    [ "$PRIORITY" -eq 1 ] && echo "ci.sh: a priority run (lane 1 is kept for these)"
     while [ -z "$LANE" ]; do
-      for n in $(seq 1 "$LANES"); do
+      queue_scan
+      # Two runs queued for one worktree: the older tests a tree that is no longer
+      # there (the lane copies the tree as it is when the run starts). It steps
+      # aside; a run already going is never stopped.
+      if [ -n "$NEWER" ]; then
+        queue_leave
+        echo "ci.sh: SUPERSEDED: a newer ci.sh run for this worktree (pid $NEWER) is queued; this queued one exits without testing (no record written). Follow that run instead."
+        exit 3
+      fi
+      # Lane 1 first for a priority run; the others first for the rest, and lane 1
+      # only while no priority run waits.
+      if [ "$PRIORITY" -eq 1 ] || [ "$LANES" -eq 1 ]; then order="$(seq 1 "$LANES")"
+      elif [ "$PRIO_WAITING" -gt 0 ]; then order="$(seq 2 "$LANES")"
+      else order="$(seq 2 "$LANES") 1"
+      fi
+      why=""
+      for n in $order; do
         exec 9>"$STATE/lane-$lockname-$n.lock"
-        if flock -n 9; then LANE="$n"; break; fi
+        if flock -n 9; then
+          # The same sha in two worktrees would share logs/<sha>: one at a time,
+          # and no lane held while waiting for it.
+          if flock -n 8; then LANE="$n"; SHA_LOCKED=1; break; fi
+          exec 9>&-
+          why="ci.sh: $SHORT is already being tested; waiting for that run"
+          break
+        fi
         exec 9>&-
       done
       if [ -z "$LANE" ]; then
-        [ "$said" -eq 0 ] && echo "ci.sh: all $LANES lanes on $RUNNER are busy; waiting for one"
-        said=1; sleep 5
+        if [ -z "$why" ]; then
+          if [ "$PRIORITY" -eq 0 ] && [ "$PRIO_WAITING" -gt 0 ] && [ "$LANES" -gt 1 ]; then
+            why="ci.sh: lanes 2-$LANES on $RUNNER are busy and lane 1 is kept for a priority run; waiting"
+          else
+            why="ci.sh: all $LANES lanes on $RUNNER are busy; waiting for one"
+          fi
+        fi
+        # Said when it changes, with the queue's length then.
+        [ "$why" = "$said" ] || echo "$why ($QUEUED queued)"
+        said="$why"
+        # A lane whose lock only orphans hold never frees: say so (once a
+        # minute), never kill them.
+        if [ $(( SECONDS - ${orphan_checked:-0} )) -ge 60 ] || [ -z "${orphan_checked:-}" ]; then
+          orphan_checked=$SECONDS
+          for n in $(seq 1 "$LANES"); do lane_orphans "$STATE/lane-$lockname-$n.lock" "$n"; done
+        fi
+        sleep "$poll"
       fi
     done
+    queue_leave
   fi
-  # The same sha in two worktrees would share logs/<sha>: one at a time.
-  mkdir -p "$STATE/sha-locks"
-  exec 8>"$STATE/sha-locks/$SHA"
-  flock -n 8 || { echo "ci.sh: $SHORT is already being tested; waiting for that run"; flock 8; }
+  if [ "$SHA_LOCKED" -eq 0 ]; then
+    flock -n 8 || { echo "ci.sh: $SHORT is already being tested; waiting for that run"; flock 8; }
+  fi
+  # The locks go to a keeper that lives exactly as long as this shell, and this
+  # shell lets go of them: every child (ssh, tee, grep, docker, rsync) would
+  # inherit fds 8 and 9 and hold the lane after a run died. An orphaned `tee`
+  # and `grep` held lane 2 for four hours on 2026-12-01. The keeper's own
+  # children (sleep) get neither.
+  CI_PID=$$
+  # (A killed shell its parent has not reaped yet is a zombie: gone, for this.)
+  ( while kill -0 "$CI_PID" 2>/dev/null && [ "$(cut -d' ' -f3 "/proc/$CI_PID/stat" 2>/dev/null)" != Z ]; do
+      sleep 2 8>&- 9>&-
+    done ) </dev/null >/dev/null 2>&1 &
+  exec 8>&- 9>&-
 
   LOGDIR="$STATE/logs/$SHA"
   rm -rf "$LOGDIR" 2>/dev/null \
@@ -372,6 +503,14 @@ privacy() {
   return "$s"
 }
 
+# US English (docs/TRANSLATING.md): a British spelling in a changed file's words,
+# comments or docs fails the run. Standard library only, so here, like check-private.
+spelling() {
+  local files=()
+  while IFS= read -r f; do [ -f "$f" ] && files+=("$f"); done <<< "$CHANGED"
+  [ "${#files[@]}" -eq 0 ] || python3 scripts/us_spelling.py check "${files[@]}"
+}
+
 # The backend's venv, kept in a volume and rebuilt when the lockfile changes.
 PY_IMAGE=python:3.12-slim
 # Its own volume, not homeframe-ci-py312: branches still on the old ci.sh share
@@ -405,6 +544,48 @@ pytest_in() {
       exec setpriv --reuid="$uid" --regid="$gid" --clear-groups env HOME=/tmp \
         nice -n "$nice" /venv/bin/python -m pytest -p no:cacheprovider -W ignore "$@"' \
     sh "$(py_stamp)" "$NICE" "$(id -u)" "$(id -g)" "$PY_EXTRAS" "${par[@]}" "$@"
+}
+
+# The backend as it is published. scripts/make-public-history.sh exports the
+# tracked tree and runs scripts/set-owner.sh, which fills the placeholders
+# (the owner and repository words) in its FILES: code that only
+# breaks once they are filled (server_update's _UNSET, the gallery's address)
+# passed here and failed on GitHub. So: this tree copied (no .git, no
+# node_modules), set-owner run on the copy as the publish runs it (owner and
+# repo "homeframe"), and the backend tests that touch those files run there:
+# the test files naming a FILES module, its route or its path, or a
+# placeholder. Not make-public-history itself: its private-words check needs
+# the deny-list, which never leaves the house server, and its commit tests nothing.
+PUBLIC_OWNER=homeframe
+PUBLIC_REPO=homeframe
+public_backend() {
+  local pub rc=0 f rel mod stem pkg tests=()
+  # Spelled in parts so the publish check (set-owner) does not read them as unfilled placeholders.
+  local pats=("REPLACE_""OWNER" "replace_""owner" "REPLACE_""REPO" set-owner)
+  pub="$(mktemp -d "${TMPDIR:-/tmp}/homeframe-public.XXXXXX")"
+  tar -C "$ROOT" --exclude=./.git --exclude=./frontend/node_modules --exclude=./tv-app/.gradle \
+    --exclude='*/build' -cf - . | tar -C "$pub" -xf - || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    (cd "$pub" && bash scripts/set-owner.sh "$PUBLIC_OWNER" "$PUBLIC_REPO" | tail -1) || rc=$?
+  fi
+  if [ "$rc" -eq 0 ]; then
+    while IFS= read -r f; do
+      case "$f" in
+        backend/*.py)
+          rel="${f#backend/}"; mod="${rel%.py}"; stem="${mod##*/}"; pkg="${mod%/*}"
+          pats+=("${mod//\//.}" "${pkg//\//.} import $stem")
+          case "$pkg" in homeframe/api) pats+=("/api/$stem") ;; esac ;;
+        *) pats+=("$f") ;;
+      esac
+    done < <(sed -n '/^FILES=(/,/^)/p' scripts/set-owner.sh | sed '1d;$d' | tr -d ' ')
+    mapfile -t tests < <(grep -rlF "${pats[@]/#/-e}" backend/tests --include='test_*.py' | sort)
+    echo "public tree: owner $PUBLIC_OWNER, repo $PUBLIC_REPO; ${#tests[@]} test file(s): ${tests[*]#backend/}"
+    if [ "${#tests[@]}" -gt 0 ]; then
+      ROOT="$pub" pytest_in backend "${tests[@]#backend/}" || rc=$?
+    fi
+  fi
+  rm -rf "$pub" 2>/dev/null || true
+  return "$rc"
 }
 
 # The root helper (agent/systemd/hadash-helper) runs on the Pi's own Python and
@@ -482,11 +663,44 @@ android() {
   # made from the web demo's fixtures before the build, as a release makes it.
   env CI_CPU_SHARES="$CPU_SHARES" tv-app/scripts/demo-assets.sh "$([ "$module" = app ] && echo tv || echo tablet)" || return 1
   docker build -q -t homeframe-android -f tv-app/build-env/Dockerfile.android tv-app/build-env >/dev/null
-  "${DOCKER_RUN[@]}" -v "$ROOT/tv-app:/src" -v "$GRADLE_VOLUME:/home/gradle/.gradle" \
+  # On a runner each lane has its own Gradle home: two lanes in one home clashed
+  # on its cache locks (2026-12-01). A new lane's home starts as a copy of the
+  # shared one (its downloads), so it does not fetch the world again.
+  local home="$GRADLE_VOLUME" rc=0
+  if [ -n "$VOL_SUFFIX" ]; then
+    home="$GRADLE_VOLUME$VOL_SUFFIX"
+    if ! docker volume inspect "$home" >/dev/null 2>&1 && docker volume inspect "$GRADLE_VOLUME" >/dev/null 2>&1; then
+      echo "a Gradle home for this lane: $home, from $GRADLE_VOLUME"
+      docker volume create "$home" >/dev/null
+      "${DOCKER_RUN[@]}" -v "$GRADLE_VOLUME:/from:ro" -v "$home:/to" alpine sh -c \
+        'cd /from && tar cf - --exclude="*.lock" --exclude="*.lck" --exclude=./daemon . | tar xf - -C /to' \
+        || echo "(the copy failed part way: Gradle fetches what is missing)"
+    fi
+  fi
+  # Gradle builds at once across the runner's lanes (CI_GRADLE_SLOTS, 1): one
+  # build peaks near 3 GB, and the runner has 10 GB for every lane.
+  if [ "$MODE" = runner ]; then
+    local slots="${CI_GRADLE_SLOTS:-1}" k got="" said=0
+    mkdir -p "$HOME/ci/locks"
+    while [ -z "$got" ]; do
+      for k in $(seq 1 "$slots"); do
+        exec 6>"$HOME/ci/locks/gradle-$k.lock"
+        if flock -n 6; then got="$k"; break; fi
+        exec 6>&-
+      done
+      if [ -z "$got" ]; then
+        [ "$said" -eq 1 ] || echo "waiting for a Gradle slot ($slots at once on this runner, CI_GRADLE_SLOTS)"
+        said=1; sleep 3
+      fi
+    done
+  fi
+  "${DOCKER_RUN[@]}" -v "$ROOT/tv-app:/src" -v "$home:/home/gradle/.gradle" \
     -e GRADLE_USER_HOME=/home/gradle/.gradle -w /src homeframe-android \
     nice -n "$NICE" gradle --no-daemon -q --max-workers="$gw" \
     ":$module:testDirectDebugUnitTest" ":$module:lintDirectDebug" ":$module:lintPlayDebug" \
-    ":$module:bundlePlayRelease"
+    ":$module:bundlePlayRelease" || rc=$?
+  [ "$MODE" = runner ] && exec 6>&-
+  return "$rc"
 }
 
 # The device test kits' own unit tests (stdlib, on the host, seconds).
@@ -579,6 +793,7 @@ run_steps() {
     full) step pytest-backend pytest_in backend ;;
     targeted) step pytest-backend pytest_in backend "${CI_BACKEND_TESTS[@]#backend/}" ;;
   esac
+  [ "$CI_BACKEND_MODE" != none ] && step pytest-public public_backend
   case "$CI_AGENT_MODE" in
     full) step pytest-agent pytest_in agent ;;
     targeted) step pytest-agent pytest_in agent "${CI_AGENT_TESTS[@]#agent/}" ;;
@@ -670,6 +885,7 @@ fi
 # Cheapest and most likely to fail first; always here: the deny-list never
 # leaves this host.
 step check-private privacy
+step us-spelling spelling
 
 RUNNER_JSON='null'
 if [ "$MODE" = local ]; then
@@ -694,7 +910,7 @@ else
     # LOGDIR and EXEC_FILES are expanded on the runner, where $HOME is the runner's.
     printf 'LANE=%q\nTAIL=%q\n' "$LANE" "$TAIL"
     printf 'LOGDIR="$HOME/%s/logs"\nEXEC_FILES="$HOME/%s/files.list"\n' "$RDIR" "$RDIR"
-    for v in CI_VITEST_ARGS CI_WORKERS CI_GRADLE_WORKERS UIQA_BOARDS UIQA_JOBS; do
+    for v in CI_VITEST_ARGS CI_WORKERS CI_GRADLE_WORKERS CI_GRADLE_SLOTS UIQA_BOARDS UIQA_JOBS; do
       [ -n "${!v:-}" ] && printf 'export %s=%q\n' "$v" "${!v}"
     done
   } > "$PLANF"

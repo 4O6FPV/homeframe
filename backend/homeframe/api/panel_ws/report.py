@@ -1,4 +1,4 @@
-"""The browser's own heartbeat report, sanitised before anything keeps it."""
+"""The browser's own heartbeat report, sanitized before anything keeps it."""
 
 from __future__ import annotations
 

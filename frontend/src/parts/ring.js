@@ -4,7 +4,7 @@
  * Geometry lifted from the thermostat's `buildArc` (`tier1.js:1126-1185`):
  * a 100×100 viewBox, two circles, round caps, `stroke-dasharray` for the
  * fill, and the start expressed as a distance along the path rather than a
- * rotation. That last part matters and was learnt twice: rotating the `<svg>`
+ * rotation. That last part matters and was learned twice: rotating the `<svg>`
  * grew its layout box by root-two and pushed the dial out of the tile, and
  * rotating the circles inside still reported a rotated bounding box — a 335px
  * dial measuring 397px tall, which is 16px of spill to anything auditing the
@@ -19,7 +19,7 @@
  * disagree on policy — the tile commits once on release past an 8px threshold
  * (`tier1.js:581-624`), the sheet streams rate-limited commits every 120ms
  * with a 1200ms post-drag hold (`detail/ring.js:129,:262-309`) — and a part
- * that picked one would change the other. That is a behaviour decision, it
+ * that picked one would change the other. That is a behavior decision, it
  * belongs to batch 3, and a dual-policy drag no consumer exercises is a day's
  * work guaranteed to be rewritten at first adoption. `angleToFraction` stays
  * where it is.

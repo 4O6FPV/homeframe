@@ -136,7 +136,7 @@ export const sensorWidget = {
     //
     // The rule the whole panel follows: travel what the user commanded, show
     // instantly what the world reported. A brightness you dragged or a setpoint
-    // you nudged should move, because the motion is the acknowledgement of your
+    // you nudged should move, because the motion is the acknowledgment of your
     // own action. A thermometer is not acknowledging anything — it is telling
     // you a fact, and a fact you have to wait four hundred milliseconds to read
     // correctly is a worse fact. The NFR-4 latency test caught this within

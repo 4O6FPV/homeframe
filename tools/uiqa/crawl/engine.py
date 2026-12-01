@@ -405,7 +405,7 @@ class Crawl:
             if self.sig() != key and not self.replay(path):
                 self.log(f"  lost at {key}")
                 return
-            # Hittable means the touch at its centre lands on it. It counted when the
+            # Hittable means the touch at its center lands on it. It counted when the
             # point hit an ancestor (the page under a row cut by its scroller's
             # edge), so a row half under the foot of a 30-light room was pressed
             # at a point that touched the page: no press, no open (edge house).

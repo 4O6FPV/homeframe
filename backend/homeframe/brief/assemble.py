@@ -26,7 +26,7 @@ too.
 
 **Who sees whose.** A person's brief shows only on a screen in the room they
 are in (where is everyone, which puts someone asleep or in bed in their
-bedroom), on a screen that recognised them (the tablet's viewer), or on their
+bedroom), on a screen that recognized them (the tablet's viewer), or on their
 own phone; on every screen only if they allow it
 (`Person.brief.everywhere`). A screen with nobody it may show is given the
 house's brief: the weather, the screen's own (house) calendars, and the
@@ -454,7 +454,7 @@ def room_brief(
 def subjects_for_screen(
     screen_room: str | None, *, viewer: str | None, rooms: Mapping[str, str | None]
 ) -> list[str]:
-    """Whose briefs a screen shows: the person it recognised, else everyone
+    """Whose briefs a screen shows: the person it recognized, else everyone
     where is everyone puts in its room (both of them, in bed in the bedroom);
     none (the house's) with nobody there."""
     if viewer:
@@ -474,7 +474,7 @@ def may_show(
     own: bool = False,
 ) -> bool:
     """May this screen show `entity_id`'s brief? Their own phone, a screen that
-    recognised them or one in their room, else only when they share it everywhere."""
+    recognized them or one in their room, else only when they share it everywhere."""
     if own or everywhere:
         return True
     if viewer is not None and viewer == entity_id:

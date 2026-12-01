@@ -2,7 +2,7 @@
  * The window's sheets for one thing at a time (Phase 5, Direction B).
  *
  * The window used to hand anything it had no sheet for to the classic
- * full-screen detail (`openMoreInfo`): a light's colour, the climate, the fan,
+ * full-screen detail (`openMoreInfo`): a light's color, the climate, the fan,
  * a timer, a TV, the locks — and a camera tile jumped to the old Cameras page.
  * Each of those cut in over a black frame in a different design, which is the
  * flash the household kept seeing. Every one of them has its own sheet here,
@@ -38,7 +38,7 @@ function bigValue() {
   return { root: el('div', { class: 'hd-win__big', children: [value, caption] }), value, caption };
 }
 
-/** A labelled on/off switch row. */
+/** A labeled on/off switch row. */
 function switchRow(text, onToggle, isOn = () => false) {
   const hold = optimistic();
   let repaint = () => {};
@@ -69,7 +69,7 @@ const SWATCHES = [
   ['Green', [120, 80]], ['Teal', [175, 80]], ['Blue', [220, 90]], ['Purple', [275, 80]], ['Pink', [320, 70]],
 ];
 
-/* --- one light: its switch, level, white and colour ---------------------- */
+/* --- one light: its switch, level, white and color ---------------------- */
 export function lightSheet(live, id) {
   const st = () => live.states?.[id];
   const modes = st()?.attributes?.supported_color_modes ?? [];

@@ -25,7 +25,7 @@ API_TOKEN_SCHEMA_VERSION = 1
 # is a value rather than a migration.
 INTEGRATION_SCOPE = "integration"
 
-# Recognisable in a pasted config or a leaked log: `hfm_` then the random part.
+# Recognizable in a pasted config or a leaked log: `hfm_` then the random part.
 TOKEN_PREFIX = "hfm_"  # noqa: S105 - a format marker, not a credential
 
 ID_PATTERN = r"^[a-f0-9]{12}$"

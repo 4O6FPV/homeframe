@@ -1,4 +1,4 @@
-"""Feature detection against a real house's shape (anonymised), and its invariants.
+"""Feature detection against a real house's shape (anonymized), and its invariants.
 
 The admin told a house that used everything it had that half of it was "not
 working" (2026-11-29): Pi wall screens and tablets that were working, a reverse

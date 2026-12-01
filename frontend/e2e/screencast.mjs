@@ -104,7 +104,7 @@ async function record(name, drive) {
   for (const s of spikes.slice(0, 10)) {
     console.log(`      +${String(s.ms).padStart(5)}ms  ${s.from} -> ${s.to} bytes`);
   }
-  // Keep the evidence: the spike frames and their neighbours.
+  // Keep the evidence: the spike frames and their neighbors.
   for (const s of spikes.slice(0, 6)) {
     for (const [tag, idx] of [['before', s.index - 1], ['flash', s.index], ['after', s.index + 1]]) {
       const f = frames[idx];

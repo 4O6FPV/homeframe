@@ -8,7 +8,7 @@ only the window now, so the tiles, the widgets, the header strip, the scene
 chips and the tabs are drawn only by the board harness. This loads it under the
 same two contrasting themes (Clear by day, Playroom at night), fingerprints the
 settled glass with the same themeprint.js, and reports every element whose
-colour, face, ground, edge or corner did not move — with compare()'s own rules
+color, face, ground, edge or corner did not move — with compare()'s own rules
 and allow list. One page per device: the grid board has no menus to crawl.
 """
 
@@ -28,7 +28,7 @@ GRID_ROOT = "(document.querySelector('.hd-canvas') || document.body)"
 
 # Reviewed exceptions on the grid board: (key fragment, property, why).
 ALLOW_GRID: list[tuple[str, str, str]] = [
-    ("hd-cal__event-rail", "bg", "the calendar's own colour (calendar.js colourFor), data not chrome"),
+    ("hd-cal__event-rail", "bg", "the calendar's own color (calendar.js colourFor), data not chrome"),
     ("hd-cal__event-rail", "radius", "a 4 px rail's rounded ends, a shape not a corner"),
     ("hd-weather__range", "radius", "the forecast range bar's 3 px ends (weather.css: not a capsule, not a corner)"),
 ]

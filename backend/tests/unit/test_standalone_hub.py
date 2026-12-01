@@ -12,6 +12,7 @@ import pytest
 
 from homeframe.ha.errors import HACommandError, HANotConnected
 from homeframe.ha.local import NOT_LOCAL, is_local
+from homeframe.models.appearance import Appearance
 from homeframe.standalone import countdowns
 from homeframe.standalone.hub import LocalSources
 from homeframe.standalone.model import CalendarSource, Countdown, WeatherSource
@@ -323,3 +324,39 @@ async def test_the_next_event_clears_when_nothing_is_coming(sources: LocalSource
     sources._put_calendar_state(source, None)
     state = sources.get("calendar.homeframe_family")
     assert state["state"] == "off" and "message" not in state["attributes"]
+
+
+async def test_the_weather_units_follow_the_house_unless_chosen(tmp_path: Path) -> None:
+    store = StandaloneStore(
+        JsonStore(tmp_path / "store").collection("config"),
+        SecretStore(tmp_path / "secrets.enc", tmp_path / "secret.key"),
+    )
+    asked: list[str] = []
+
+    async def fetch_forecast(lat: float, lon: float, *, units: str) -> dict:
+        asked.append(units)
+        return FORECAST
+
+    house = Appearance(locale="en-GB")
+    local = LocalSources(store, fetch_forecast=fetch_forecast, house_appearance=lambda: house)
+    place = WeatherSource(name="Leeds", latitude=53.8, longitude=-1.5, timezone="Europe/London")
+    store.update(lambda c: setattr(c, "weather", place))
+    assert store.get().weather.units is None
+    await local.refresh_weather(force=True)
+    assert asked == ["metric"]
+    assert local.get("weather.homeframe")["attributes"]["temperature_unit"] == "°C"
+
+    # The house changes its language: the next fetch follows it.
+    house = Appearance(locale="en-US")
+    await local.refresh_weather(force=True)
+    assert asked[-1] == "imperial"
+
+    # A unit chosen for the place wins over the house's.
+    store.update(lambda c: setattr(c.weather, "units", "metric"))
+    await local.refresh_weather(force=True)
+    assert asked[-1] == "metric"
+
+
+def test_with_nothing_wired_the_weather_is_a_new_houses_us_units(sources: LocalSources) -> None:
+    assert sources.config().weather.units is None
+    assert sources.weather_units(sources.config().weather) == "imperial"

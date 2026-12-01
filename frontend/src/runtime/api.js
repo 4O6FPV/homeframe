@@ -597,7 +597,7 @@ export function createApi() {
      * count, or its current conditions.
      */
     async getCalendarEvents(entityIds, start, end) {
-      // Dates normalise to ISO 8601 here, at the wire. Callers pass raw Date
+      // Dates normalize to ISO 8601 here, at the wire. Callers pass raw Date
       // objects (the ambient poll does), and letting URLSearchParams stringify
       // one produces 'Sun Aug 02 2026 …' — which the backend's
       // datetime.fromisoformat rejects with a 422, once per poll, forever.

@@ -34,7 +34,7 @@ export const todoWidget = {
    * name, "3 items". The list itself is the depth — tap or hold opens it in
    * the sheet, where it scrolls. The old face embedded the whole list and an
    * add form on the card, which at board size was a cropped list: rows
-   * clipped mid-checkbox advertising taps they could not honour, exactly the
+   * clipped mid-checkbox advertising taps they could not honor, exactly the
    * disease the artifact's tile grammar exists to make impossible. */
   render(ctx) {
     const { root, refs } = createTile(ctx, { extraClass: 'hd-tile--todo' });

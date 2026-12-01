@@ -54,6 +54,8 @@ describe('the brief in words', () => {
     expect(briefWeatherLine(undefined)).toBe('');
     expect(sleepLine({ minutes: 440 })).toBe('Slept 7h 20m');
     expect(sleepLine({ minutes: 480 })).toBe('Slept 8h');
+    expect(sleepLine({ minutes: 45 }, 'Alex')).toBe('Alex slept 45m');
+    expect(briefLeaveLine({ ...ALEX.leave_by[0], event: '', minutes: 0 }, at('08:40'))).toBe('Time to go: leave by 8:35 AM');
     expect(sleepLine(undefined)).toBe('');
     expect(briefLeaveLine(ALEX.leave_by[0], at('07:00'))).toMatch(/^Leave by 8:35 AM for Dentist · 25 min drive$/);
     expect(briefLeaveLine({ ...ALEX.leave_by[0], name: 'Sam' }, at('07:00'))).toMatch(/^Sam leaves by 8:35/);

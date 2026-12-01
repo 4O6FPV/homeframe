@@ -1,7 +1,7 @@
 """Reactive context engine — FR-R-1..7.
 
 The M6 exit gate, minus the parts that need panels on a wall. Each test names
-the behaviour §6½ says makes the difference between "feels alive" and "hostile".
+the behavior §6½ says makes the difference between "feels alive" and "hostile".
 """
 
 from __future__ import annotations
@@ -572,7 +572,7 @@ async def test_set_screensaver_darkens_the_page_as_well_as_the_backlight(
     panels: PanelStore,
 ) -> None:
     """A dark backlight over a live dashboard still burns CPU rendering it, and
-    a black overlay over a lit backlight is the wallpanel behaviour FR-P-2
+    a black overlay over a lit backlight is the wallpanel behavior FR-P-2
     exists to replace. Both halves, or neither is worth much."""
     states = FakeStates({"binary_sensor.kitchen_motion": "on"})
     saver = rule(

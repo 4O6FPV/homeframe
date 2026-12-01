@@ -2,7 +2,7 @@
  * Admin API client.
  *
  * Every mutating call carries the CSRF header (FR-SEC-1's double-submit), read
- * from the deliberately-readable cookie. Centralising it here means an endpoint
+ * from the deliberately-readable cookie. Centralizing it here means an endpoint
  * cannot be added later that quietly forgets it — which is exactly the bug that
  * silently 403'd every WebRTC negotiation in M2.
  *

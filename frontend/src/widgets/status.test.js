@@ -1,7 +1,7 @@
 /**
  * The status strip.
  *
- * The behaviour that matters is what it *declines* to say: a strip that reports
+ * The behavior that matters is what it *declines* to say: a strip that reports
  * inventory instead of exceptions is decoration, and the tests below are mostly
  * about silence — a locked lock, a closed blind, and an unavailable entity all
  * produce nothing.
@@ -537,9 +537,9 @@ describe('panel health', () => {
   });
 
   it('is urgent, not dangerous', () => {
-    // `critical` is the colour for the house being unsafe, and the rule's own
-    // severity is `warning`. Borrowing the loudest colour is how the loudest
-    // colour stops meaning anything.
+    // `critical` is the color for the house being unsafe, and the rule's own
+    // severity is `warning`. Borrowing the loudest color is how the loudest
+    // color stops meaning anything.
     setAlerts([down({ severity: 'critical' })]);
     const { root } = mount({});
     const chip = [...root.querySelectorAll('.hd-summary__chip')]
@@ -565,7 +565,7 @@ describe('panel health', () => {
     /* There is no service that reboots a Pi from here, and `remedyFor`
      * returns null for a `panel.` entity — its fallback would open more-info
      * over a state that does not exist. Rows, not disabled buttons: `disabled`
-     * greys the most urgent thing on the surface and still announces a control
+     * grays the most urgent thing on the surface and still announces a control
      * that is not there. */
     setAlerts([down(), down({ entity_id: 'panel.kitchen', name: 'Kitchen', seconds: 900 })]);
     const { root } = mount({});
@@ -657,7 +657,7 @@ describe('panel health', () => {
 
   it('colours the fold when even it is folded away', () => {
     // A 393px phone folds every chip. The "+N more" wears the loudest tone it
-    // is hiding, so a dark wall still changes the strip's colour from across
+    // is hiding, so a dark wall still changes the strip's color from across
     // the room on the one board where nothing else survives.
     const more = document.createElement('span');
     applyChipPlan(
@@ -952,7 +952,7 @@ describe('a chip either goes somewhere or it reports', () => {
   });
 
   it('a report is not a disabled button — it keeps its colour and its role', () => {
-    // `disabled` was the old answer and it greyed the most important item on
+    // `disabled` was the old answer and it grayed the most important item on
     // the panel while still announcing a control that was not there.
     const { root } = mount({
       'binary_sensor.front_gate': {
@@ -1416,7 +1416,7 @@ describe('what unavailability is normal for', () => {
  * reported writes an alert rule for it server-side.
  *
  * What the cases below hold is the pair: silent and clockless by default, and
- * — once switched on — exactly the behaviour that was argued for, thresholds
+ * — once switched on — exactly the behavior that was argued for, thresholds
  * and domain skip included.
  */
 describe('offline sensors are not what the strip is for', () => {
@@ -2011,7 +2011,7 @@ describe('the folded bar always has a way back', () => {
     expect(label(chips(root)[0])).toBe('Living room paused');
   });
 
-  /* The three the handle has to refuse. It is the count's neighbour on the
+  /* The three the handle has to refuse. It is the count's neighbor on the
    * same strip, and the count is filtered by `summarise` before `select`
    * ever runs (the strip's own `exclude`, the house-wide ignore list, and
    * whether this board asked for a media chip at all). A handle that

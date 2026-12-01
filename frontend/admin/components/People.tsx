@@ -22,7 +22,7 @@
  *
  * The row is the person; the framer opens under it only when there is a
  * picture to frame. A household of six with six 200px stages permanently on
- * screen was a wall of grey squares; now the list reads as a list.
+ * screen was a wall of gray squares; now the list reads as a list.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -198,7 +198,7 @@ function Framer({
         )}
         {/* The circle is a hole in a scrim over the photo, so what falls outside it is visible
             but plainly excluded — a circular crop would hide the context needed to aim. With no
-            photo there is nothing to scrim, and a disc on grey reads as a bug. */}
+            photo there is nothing to scrim, and a disc on gray reads as a bug. */}
         {person.photo_url && (
           <span
             className="pointer-events-none absolute inset-0 bg-(--color-scrim) [mask:radial-gradient(circle_at_50%_50%,transparent_0_49%,currentColor_49.5%)]"
@@ -222,7 +222,7 @@ function Framer({
           />
         </Field>
         {/* Shown at the three sizes a panel actually draws, because a face that
-            reads at 96px can be unrecognisable at 36px and you should find that
+            reads at 96px can be unrecognizable at 36px and you should find that
             out here. */}
         <div className="flex items-center gap-sm">
           <span className="hda-cap mr-2xs">How it looks</span>

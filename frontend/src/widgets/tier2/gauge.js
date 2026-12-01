@@ -50,7 +50,7 @@ export const gaugeWidget = {
       Number.isNaN(value) || max <= min ? 0 : clamp((value - min) / (max - min), 0, 1);
 
     refs.arc.setAttribute('d', arcPath(fraction));
-    // A reading, not an acknowledgement — shown at once. The *arc* still
+    // A reading, not an acknowledgment — shown at once. The *arc* still
     // sweeps, because that is the shape of the change rather than the value of
     // it, and nobody reads a number off an arc.
     setText(refs.readout, formatState(ctx.state));

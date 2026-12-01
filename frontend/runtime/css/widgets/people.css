@@ -397,3 +397,8 @@
   font-weight: 600;
 }
 
+
+/* Drawn, not written (people.js initialsAvatar): a face, outside the button's name. */
+.hd-people__avatar--initials::before {
+  content: attr(data-initials);
+}

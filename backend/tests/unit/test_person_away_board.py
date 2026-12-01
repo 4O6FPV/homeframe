@@ -4,7 +4,7 @@ The contract, from `PresenceResolver.choose_for_user` and the live switch:
 
 - home → the person's home board; known away → their away board;
 - unknown presence is home (rule 4); an unpublished away board is skipped
-  (rule 5); no away board is exactly the old behaviour;
+  (rule 5); no away board is exactly the old behavior;
 - each person independently: one adult leaving moves only their own phone,
   and both away means both see their own away boards;
 - the away board is then an entry like any other: its own rules run;

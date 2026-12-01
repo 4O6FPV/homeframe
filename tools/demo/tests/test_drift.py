@@ -6,6 +6,7 @@ import io
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from tools.demo import capture, drift
@@ -147,6 +148,33 @@ class CaptureHelpersTest(unittest.TestCase):
         text = CAPTURE.read_text(encoding="utf-8")
         self.assertEqual(capture.scrub(text), text)
         self.assertEqual(capture.scrub({"token": "abc"}), {"token": "demo"})
+
+    def test_a_screen_waits_for_its_screen_state(self):
+        """The rest the server's screen tick sends lands inside the capture
+        however the tick falls (Recorder.wait_for)."""
+        rec = capture.Recorder()
+        rec.keys["kitchen"] = {"kitchen-window"}
+        rec.sockets["kitchen-window"] = [{"type": "hello"}]
+
+        class Page:
+            waits = 0
+
+            def wait_for_timeout(self, _ms):
+                Page.waits += 1
+                if Page.waits == 9:  # the tick, two seconds in
+                    rec.sockets["kitchen-window"].append({"type": "screensaver"})
+
+        self.assertTrue(rec.wait_for(Page(), "kitchen", "screensaver", 16))
+        self.assertEqual(Page.waits, 9)
+        self.assertFalse(rec.wait_for(Page(), "hall", "screensaver", 1))
+
+    def test_the_browser_keeps_the_demos_clock(self):
+        """capture.demo_now is demo/clock.py's moment, for the Playwright image."""
+        env = {"HOMEFRAME_DEMO_NOW": "2026-06-16T09:00:00-04:00",
+               "HOMEFRAME_DEMO_NOW_SINCE": "1000"}
+        with unittest.mock.patch.dict("os.environ", env), \
+                unittest.mock.patch.object(capture.time, "time", return_value=1060.0):
+            self.assertEqual(capture.demo_now().isoformat(), "2026-06-16T13:01:00+00:00")
 
 
 if __name__ == "__main__":

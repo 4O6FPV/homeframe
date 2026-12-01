@@ -11,7 +11,7 @@ import { formatLocale } from '../../core/i18n.js';
  * The room's own thermometer, as a number rather than a block.
  *
  * It used to build its own little element to sit beside the hero. The card is
- * two equal labelled columns now — the artifact's shape — so the caller
+ * two equal labeled columns now — the artifact's shape — so the caller
  * composes both the same way and this only has to answer "what does the room
  * say", or nothing at all where no sensor was named.
  */

@@ -70,7 +70,7 @@ def test_malformed_entity_ids_rejected(connected: AdminClient, bad: str) -> None
 
 @pytest.mark.adversarial
 def test_history_window_is_capped(connected: AdminClient) -> None:
-    """An unbounded window would have HA serialise a month of readings to a Pi."""
+    """An unbounded window would have HA serialize a month of readings to a Pi."""
     response = connected.get(
         "/api/ha/history", params={"entity_id": "light.kitchen_main", "hours": 100000}
     )

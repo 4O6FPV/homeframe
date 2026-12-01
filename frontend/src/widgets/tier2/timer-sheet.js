@@ -19,8 +19,8 @@ import { closeControlSheet, openControlSheet } from '../../core/sheet.js';
  * Presets first because they are what a kitchen actually uses, and an exact
  * field under them because "only the predefined" was the specific complaint.
  * The transport row says what the timer is doing rather than offering every
- * verb at once: a running timer can be paused or cancelled, a paused one
- * resumed or cancelled, an idle one only started.
+ * verb at once: a running timer can be paused or canceled, a paused one
+ * resumed or canceled, an idle one only started.
  */
 export function openTimerSheet(ctx) {
   const entityId = ctx.config?.entity_id;
@@ -89,7 +89,7 @@ export function openTimerSheet(ctx) {
       submit: (event) => {
         event.preventDefault();
         // Minutes, because that is what the placeholder asks for and what a
-        // kitchen thinks in. Fractions are honoured — "1.5" is ninety seconds
+        // kitchen thinks in. Fractions are honored — "1.5" is ninety seconds
         // — and anything that is not a positive number is refused rather than
         // silently started at zero.
         const minutes = Number(field.value.trim());

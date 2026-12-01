@@ -1,5 +1,5 @@
 /**
- * A theme colour as the theme file holds it: `oklch(L% C H [/ a])`, and
+ * A theme color as the theme file holds it: `oklch(L% C H [/ a])`, and
  * nothing else (backend themes/color.py, the same strict shape). The editor
  * moves L, C and H on sliders and writes the canonical string back, so it can
  * only ever write a value the schema takes.
@@ -35,13 +35,13 @@ export function formatOklch({ l, c, h, a }: Oklch): string {
   return a < 1 ? `${base} / ${trim(a, 3)})` : `${base})`;
 }
 
-/** The colour with one channel moved. */
+/** The color with one channel moved. */
 export function withChannel(value: string, channel: 'l' | 'c' | 'h', next: number): string {
   const parsed = parseOklch(value) ?? { l: 50, c: 0, h: 0, a: 1 };
   return formatOklch({ ...parsed, [channel]: next });
 }
 
-/** The slider's own track: the colour swept along that one channel. */
+/** The slider's own track: the color swept along that one channel. */
 export function channelTrack(value: string, channel: 'l' | 'c' | 'h'): string {
   const p = parseOklch(value) ?? { l: 50, c: 0, h: 0, a: 1 };
   const stops = channel === 'h' ? [0, 60, 120, 180, 240, 300, 360] : channel === 'l' ? [0, 25, 50, 75, 100] : [0, 0.1, 0.2, 0.3, 0.4];

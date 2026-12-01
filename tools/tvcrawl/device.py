@@ -176,7 +176,7 @@ class Device:
     THUMB = (96, 54)
 
     def thumb(self) -> bytes:
-        """The screen now as a 96x54 greyscale thumbnail (raw bytes): enough to see a layer left
+        """The screen now as a 96x54 grayscale thumbnail (raw bytes): enough to see a layer left
         half faded, a dialog still up, a highlight in the wrong place; blind to text detail."""
         p = subprocess.run(self.adb + ["exec-out", "screencap", "-p"], capture_output=True, timeout=40)
         w, h = self.THUMB

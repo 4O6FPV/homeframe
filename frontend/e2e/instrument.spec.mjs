@@ -73,7 +73,7 @@ const timerBoard = (id, h, { w = 4, pads = 0 } = {}) => ({
  *
  * The pair is 296 and 354 content px, not the live 275 and 319: this
  * profile's grid is 48px rows on a 10px gap, so an authored card's height
- * quantises to 58px steps (238, 296, 354) and the live pair — which comes
+ * quantizes to 58px steps (238, 296, 354) and the live pair — which comes
  * off a canvas that fits to screen — is not on the ladder. 296 and 354
  * bracket it, and they are 58px apart where the dock edge is 44, so the
  * question is asked harder rather than softer. */

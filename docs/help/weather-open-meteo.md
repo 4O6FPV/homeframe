@@ -8,7 +8,7 @@ Only without Home Assistant. With Home Assistant, its weather entity works as it
 
 ## In Homeframe
 
-Settings → **Calendars & weather** → **Weather**. Type your town, pick it from the list, and choose °C or °F (Homeframe guesses from the country). That is all. The weather appears wherever a board shows weather, in the morning brief, on e-ink and on the TVs.
+Settings → **Calendars & weather** → **Weather**. Type your town, pick it from the list, and choose °C or °F if you want (until you do, it follows the house's language and units: °F in US English, °C in British English). That is all. The weather appears wherever a board shows weather, in the morning brief, on e-ink and on the TVs.
 
 Picking the town also sets the server's time zone when nobody set one (`TZ`), so clocks and calendars are right without Home Assistant.
 
@@ -21,7 +21,7 @@ Picking the town also sets the server's time zone when nobody set one (`TZ`), so
 
 ## Privacy
 
-Homeframe asks Open-Meteo for the forecast at your town's coordinates (rounded to about 10 metres) every 30 minutes, and searches its place list when you type a town. Nothing else is sent: no account, no identifier, no address. Open-Meteo is free for non-commercial use.
+Homeframe asks Open-Meteo for the forecast at your town's coordinates (rounded to about 10 meters) every 30 minutes, and searches its place list when you type a town. Nothing else is sent: no account, no identifier, no address. Open-Meteo is free for non-commercial use.
 
 ## Common problems
 

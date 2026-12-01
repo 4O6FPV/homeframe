@@ -2,7 +2,7 @@
 migration, step 1). Read only: Homeframe asks Home Assistant for the
 automations' configuration and never changes, disables or deletes one.
 
-Two shapes are recognised, by what the automation does rather than by any
+Two shapes are recognized, by what the automation does rather than by any
 house's names:
 
 - **A spoken brief** (it asks a conversation agent, or speaks through a TTS

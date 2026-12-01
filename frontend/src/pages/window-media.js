@@ -108,7 +108,7 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
   const canMode = typeof live.api?.musicModeRooms === 'function';
   const controller = canMode ? createMusicModeController({ api: live.api, notify: live.notify ?? (() => {}) }) : null;
 
-  // Without artwork the square holds a note, not an empty grey box (2026-10-28).
+  // Without artwork the square holds a note, not an empty gray box (2026-10-28).
   const art = el('div', { class: 'hd-win__np-art', children: [iconEl(ICONS.music)] });
   const where = el('div', { class: 'hd-win__np-where' });
   const title = el('div', { class: 'hd-win__np-title', attrs: { ...NAME } });

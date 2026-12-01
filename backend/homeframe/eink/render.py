@@ -1,15 +1,15 @@
-"""Drawing a `Face` for an e-paper panel, at its own resolution and greys.
+"""Drawing a `Face` for an e-paper panel, at its own resolution and grays.
 
-Two layers, so text stays crisp while fills look grey:
+Two layers, so text stays crisp while fills look gray:
 
-  art   flat greys — a cloud, a note's background — dithered to the panel's
+  art   flat grays — a cloud, a note's background — dithered to the panel's
         levels (eink/dither.py), so a 1-bit panel shows them as a dot pattern;
   ink   text, lines and outlines, with a coverage mask; quantized to the
         nearest level and laid over the art, never dithered.
 
 On a 1-bit panel the ink is drawn without anti-aliasing (FreeType's hinted
-mono glyphs), the sharpest text that panel can show; on 4 or 16 greys it is
-anti-aliased and its edges land on the panel's own greys.
+mono glyphs), the sharpest text that panel can show; on 4 or 16 grays it is
+anti-aliased and its edges land on the panel's own grays.
 
 Three layouts, picked by shape rather than by model: `wide` (7.5" 800x480,
 10.3" 1872x1404 and anything landscape), `tall` (the same blocks stacked, for
@@ -44,7 +44,7 @@ MAX_SIZE = 2048
 
 BLACK = 0
 WHITE = 255
-# The greys the design asks for; each lands on the nearest the panel has.
+# The grays the design asks for; each lands on the nearest the panel has.
 DARK = 85  # secondary text on 4/16-grey panels (black on 1-bit)
 MID = 150  # a cloud's body (dithered)
 LIGHT = 215  # the note's background (dithered)
@@ -92,7 +92,7 @@ def font(weight: Weight, size: int) -> ImageFont.FreeTypeFont:
 
 @dataclass(frozen=True)
 class Spec:
-    """The panel: its pixels, its greys, how fills are dithered."""
+    """The panel: its pixels, its grays, how fills are dithered."""
 
     width: int
     height: int
@@ -126,7 +126,7 @@ class Canvas:
         self.mono = spec.levels == 2
 
     def tone(self, grey: int) -> int:
-        """Secondary greys are black on a 1-bit panel: a dithered letter is noise."""
+        """Secondary grays are black on a 1-bit panel: a dithered letter is noise."""
         if grey == DARK:
             grey = style().dark
         return BLACK if self.mono and grey < 200 else grey
@@ -134,7 +134,7 @@ class Canvas:
     # --- art (dithered) ---------------------------------------------------
 
     def fill(self, box, grey: int, radius: int = 0, *, snap: bool = False) -> None:
-        """A flat grey, dithered. `snap` puts it on the panel's nearest grey
+        """A flat gray, dithered. `snap` puts it on the panel's nearest gray
         instead, for a background text sits on: letters over a dot pattern
         are the hardest thing on a face to read."""
         if snap:
@@ -179,7 +179,7 @@ class Canvas:
 
     def text(self, xy, text: str, f: ImageFont.FreeTypeFont, *, fill: int = BLACK,
              anchor: str = "la", slant: float = 0.0) -> None:
-        """Glyphs into the coverage mask, the colour into the ink where they fall.
+        """Glyphs into the coverage mask, the color into the ink where they fall.
 
         `slant` leans them right by that much of their height (0.2 reads as
         italic): the faces ship no italic, and a sheared upright is what a
@@ -204,7 +204,7 @@ class Canvas:
                 (1, slant, -slant * height, 0, 1, 0),
                 Image.Resampling.NEAREST if self.mono else Image.Resampling.BILINEAR,
             )
-            # Lean about the middle, so centred text stays centred.
+            # Lean about the middle, so centered text stays centered.
             shift = lean // 2
             box = (box[0] - shift, box[1], box[2] - shift + lean, box[3])
         solid = glyphs.point(lambda v: 255 if v else 0)
@@ -216,7 +216,7 @@ class Canvas:
     # --- the panel's image -------------------------------------------------
 
     def image(self) -> Image.Image:
-        """The finished picture: `1` on a 1-bit panel, else `L` on the panel's greys."""
+        """The finished picture: `1` on a 1-bit panel, else `L` on the panel's grays."""
         levels = self.spec.levels
         art = dither(self.art, levels, self.spec.dither)
         ink = quantize_nearest(self.ink, levels)
@@ -294,7 +294,7 @@ def _moon(c: Canvas, cx: float, cy: float, r: float, w: int) -> None:
 
 
 def _cloud(c: Canvas, x: float, y: float, w: float, stroke: int, grey: int = MID) -> None:
-    """A cloud `w` wide with its base at `y`: grey body (dithered), black outline."""
+    """A cloud `w` wide with its base at `y`: gray body (dithered), black outline."""
     h = w * 0.55
     parts = [
         (x + w * 0.05, y - h * 0.62, x + w * 0.45, y),
@@ -305,7 +305,7 @@ def _cloud(c: Canvas, x: float, y: float, w: float, stroke: int, grey: int = MID
         c.ellipse((box[0] - stroke, box[1] - stroke, box[2] + stroke, box[3] + stroke), fill=BLACK)
     base = (x + w * 0.2 - stroke, y - h * 0.35 - stroke, x + w * 0.8 + stroke, y + stroke)
     c.rect(base, fill=BLACK)
-    # The body: the ink layer cleared to "no ink" so the dithered grey shows.
+    # The body: the ink layer cleared to "no ink" so the dithered gray shows.
     inner = [(b[0], b[1], b[2], b[3]) for b in parts]
     for box in inner:
         c._ink.ellipse(box, fill=WHITE)
@@ -446,7 +446,7 @@ def _footer(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> None:
 def _note(c: Canvas, face: Face, x: int, y: int, w: int, s: float, *, draw: bool = True) -> int:
     """The family note in a box; returns its height.
 
-    Grey behind it where the panel has greys; on a 1-bit panel an outline,
+    Gray behind it where the panel has grays; on a 1-bit panel an outline,
     because letters over a dot pattern are the hardest thing on the face to read.
     """
     if not face.note:
@@ -474,7 +474,7 @@ def _note(c: Canvas, face: Face, x: int, y: int, w: int, s: float, *, draw: bool
 
 
 def _daily_note(c: Canvas, face: Face, x: int, bottom: int, w: int, s: float) -> int:
-    """The display's note for the day, centred in italics on a band whose foot
+    """The display's note for the day, centered in italics on a band whose foot
     is `bottom`, under a fine rule; returns the band's height."""
     if not face.daily_note:
         return 0
@@ -575,7 +575,7 @@ def _weather(c: Canvas, weather: Weather | None, right: int, top: int, s: float)
 
 
 def _plane(c: Canvas, x: float, cy: float, size: float) -> None:
-    """A small aeroplane, nose to the right, `size` long, centred on `cy`."""
+    """A small aeroplane, nose to the right, `size` long, centered on `cy`."""
     u = size / 20
     # Fuselage, wings swept back, tailplane.
     c.polygon([(x, cy - 1.2 * u), (x + 17 * u, cy - 1.2 * u), (x + 20 * u, cy),
@@ -744,8 +744,8 @@ def render_pairing(code: str, spec: Spec, *, hint: str = "") -> Image.Image:
 def encode(image: Image.Image, fmt: ImageFormat = "png", levels: int = 2) -> tuple[bytes, str]:
     """The bytes a panel downloads, and their media type.
 
-    PNG: 1-bit greyscale on a 1-bit panel; otherwise an indexed PNG with a
-    palette of the panel's greys (2 or 4 bits a pixel), which TRMNL's decoder
+    PNG: 1-bit grayscale on a 1-bit panel; otherwise an indexed PNG with a
+    palette of the panel's grays (2 or 4 bits a pixel), which TRMNL's decoder
     and ESPHome's both read. BMP: 1-bit only, the TRMNL OG's other format.
     """
     out = io.BytesIO()

@@ -108,7 +108,7 @@ export const timerWidget = {
      * +5 buys time without opening anything — the one thing a boiling pot
      * asks for — and ⏸/▶ says which of pause and resume the tap will do.
      * The card's own tap keeps doing the same thing (timer-face below), so
-     * the buttons are the affordance, not a second behaviour. */
+     * the buttons are the affordance, not a second behavior. */
     const cap = instCaption('left · +5 adds five · hold for more');
     const timerCall = (service, data = {}, control = null) => {
       const live = root._ctx ?? ctx;

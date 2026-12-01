@@ -24,7 +24,7 @@ DeviceClass = Literal["pi-hdmi", "phone", "tablet", "tv", "other"]
 
 
 class GridSpec(BaseModel):
-    """The grid widgets snap to. Gridstack serialises against these units."""
+    """The grid widgets snap to. Gridstack serializes against these units."""
 
     columns: int = Field(default=24, ge=1, le=96)
     row_height: int = Field(default=40, ge=8, le=400)
@@ -42,11 +42,11 @@ class SafeAreaInsets(BaseModel):
 
 PerformanceTier = Literal["auto", "high", "standard", "low"]
 
-# The smallest control anyone should be asked to hit, in millimetres of glass.
+# The smallest control anyone should be asked to hit, in millimeters of glass.
 #
 # The approved design language is explicit that this is the unit: "44px on a 15in
 # 1080p panel and 44px on a 5in 800x480 are wildly different objects. The unit is
-# millimetres of glass: ~9mm minimum, resolved per panel from its declared
+# millimeters of glass: ~9mm minimum, resolved per panel from its declared
 # physical size." 9mm is also roughly where the platform guidelines land once
 # their point sizes are converted at the densities they assume.
 TOUCH_MIN_MM = 9.0
@@ -57,7 +57,7 @@ _ASSUMED_TOUCH_PX = 44.0
 
 # Device classes where a finger is what arrives.
 #
-# The millimetre rule is about *touch*, and applying it to a screen nobody
+# The millimeter rule is about *touch*, and applying it to a screen nobody
 # touches gets the wrong answer confidently: a 35in 4K television is about
 # 126 PPI, so 9mm comes out at 45px — roughly half the size the same profile
 # reaches through `scale`, on the one screen that is read from across a room. A
@@ -70,7 +70,7 @@ _ASSUMED_TOUCH_PX = 44.0
 _TOUCH_CLASSES = frozenset({"pi-hdmi", "phone", "tablet"})
 
 # Defaults by device class, used when a profile says `auto`. Deliberately
-# conservative for anything unrecognised: an over-rich panel that stutters is a
+# conservative for anything unrecognized: an over-rich panel that stutters is a
 # worse first impression than a plain one that does not.
 _TIER_BY_CLASS: dict[str, str] = {
     "tv": "high",
@@ -196,7 +196,7 @@ class DeviceProfile(BaseModel):
 #
 # The one deliberate exception is the desk's 7in profile (in the store, not
 # here): it keeps 12 columns. The ladder is keyed to viewing distance — its
-# wall panels are read from metres away — and a desk panel at arm's length
+# wall panels are read from meters away — and a desk panel at arm's length
 # subtends the visual angle of a much larger screen, while its touch floor is
 # already physical via `touch_min_px` (112px on that glass). Putting it at the
 # ladder's `small` end because of its 7in diagonal would waste a 1080p panel

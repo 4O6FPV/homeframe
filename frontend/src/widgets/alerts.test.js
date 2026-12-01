@@ -235,7 +235,7 @@ describe('acting on it', () => {
     /* D12: `remedyFor` has no rung for a `panel.` entity, so the button this
      * row used to be fell through to more-info against a state that does not
      * exist — an unknown readout and no controls, during an outage. A row
-     * that states a fact is a <div>, not a greyed-out button. */
+     * that states a fact is a <div>, not a grayed-out button. */
     setAlerts([alert('Bedroom has stopped reporting', {
       rule_id: 'panel_offline', entity_id: 'panel.bedroom', name: 'Bedroom', seconds: 7500,
     })]);

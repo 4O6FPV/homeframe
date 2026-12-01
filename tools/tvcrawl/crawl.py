@@ -166,7 +166,7 @@ def _centre(b: str):
 
 
 def same_element(a: dict | None, b: dict | None) -> bool:
-    """The same element: same label, centre within 48 px (uiautomator reports visible bounds, so a
+    """The same element: same label, center within 48 px (uiautomator reports visible bounds, so a
     control partly under another layer reports a smaller box: music mode's ambient view)."""
     if not a or not b or a["label"] != b["label"]:
         return False

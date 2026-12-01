@@ -7,7 +7,7 @@ wall with a card that stays until somebody stops it (2026-11-27, kitchen).
 This makes the two behave alike: Home Assistant's `timer.finished` for a timer
 some board shows on a Timer tile raises the same kind of house alert
 (`kind="timer"`), which the walls open as the interrupting card with its Stop;
-starting or cancelling that timer again clears it everywhere. The house's own
+starting or canceling that timer again clears it everywhere. The house's own
 automation on `timer.finished` (a chime on the room's speaker), if it has one,
 still runs: this adds the screens, it replaces nothing.
 
@@ -109,7 +109,7 @@ class HaTimerRinger:
             # ring only when nothing else has.
             self._spawn(self._ring_unless_said(entity_id, key))
             return
-        # Started again or cancelled: whatever rang is answered.
+        # Started again or canceled: whatever rang is answered.
         if key in getattr(house, "alerts", {}):
             self._spawn(house.dismiss(key, caller="timer"))
 

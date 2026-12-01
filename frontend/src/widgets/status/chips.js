@@ -9,7 +9,12 @@ import { ICONS } from '../../core/icons.js';
 import { initialsFor } from '../people.js';
 import { openMoreSheet } from './sheets.js';
 
-/** A person's face on a chip: the photo, or the initials when there is none. */
+/** A person's face on a chip: the photo, or the initials when there is none.
+ *
+ * The initials are drawn by the stylesheet (`data-initials`, summary-strip.css),
+ * not written: as text they were visible words the chip's name never says, and
+ * WCAG 2.5.3 (Label in Name; axe `label-content-name-mismatch`) wants the name to
+ * contain what is shown. They are a face, not a word. */
 function personPhoto(person) {
   return el('span', {
     class: ['hd-summary__chip-photo', person.home ? null : 'is-away'],
@@ -18,10 +23,10 @@ function personPhoto(person) {
         ? el('img', {
             attrs: { src: person.picture, alt: '', decoding: 'async' },
             on: { error: (event) => event.target.replaceWith(
-              el('span', { class: 'hd-summary__chip-initials', text: initialsFor(person.fullName), attrs: { ...NAME } }),
+              el('span', { class: 'hd-summary__chip-initials', attrs: { 'data-initials': initialsFor(person.fullName), 'aria-hidden': 'true' } }),
             ) },
           })
-        : el('span', { class: 'hd-summary__chip-initials', text: initialsFor(person.fullName), attrs: { ...NAME } }),
+        : el('span', { class: 'hd-summary__chip-initials', attrs: { 'data-initials': initialsFor(person.fullName), 'aria-hidden': 'true' } }),
     ],
   });
 }
@@ -67,7 +72,7 @@ export function buildChipEls(specs) {
     /* A report is a <span>, not a disabled <button>.
      *
      * `disabled` was the old answer and it is the wrong one twice over: it
-     * greys the chip, so the most urgent thing on the strip reads as the
+     * grays the chip, so the most urgent thing on the strip reads as the
      * least available; and it still announces a button, so a screen reader
      * offers a control that does not exist. A door standing open is not an
      * unavailable action — it is information, at full strength. */

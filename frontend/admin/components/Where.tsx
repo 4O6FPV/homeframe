@@ -48,7 +48,7 @@ const EMPTY_WHERE: PersonWhere = {
 
 const CONFIDENCE_TONE: Record<WhereConfidence, ChipTone> = { high: 'ok', medium: 'accent', low: 'warn' };
 
-/** A stable colour per room id, readable on light and dark paper. */
+/** A stable color per room id, readable on light and dark paper. */
 export function roomColour(room: string): string {
   if (room === 'away') return 'color-mix(in srgb, var(--color-ink) 22%, transparent)';
   if (room.startsWith('?')) return 'var(--color-warn)';

@@ -1,5 +1,5 @@
 """The un-themed surface check (ADMIN-UX-PLAN §16.4): every screen surface
-renders under two contrasting themes, and an element whose colour, face,
+renders under two contrasting themes, and an element whose color, face,
 ground, edge or corner comes out the same under both is not wearing the theme.
 
   python3 -m tools.uiqa.crawl.themecheck HARNESS OUT [--boards kitchen,phone]
@@ -39,7 +39,7 @@ B = {"name": "playroom-night", "query": "theme=playroom&phase=night"}
 # Reviewed exceptions: (key regex, property, why). Keep it short; every line
 # is a surface that does not change with the theme on purpose.
 ALLOW: list[tuple[str, str, str]] = [
-    # Status colours keep their meaning: a red alert and a green "home" ring are
+    # Status colors keep their meaning: a red alert and a green "home" ring are
     # the alert/ok tokens, which two themes may legitimately share a value of.
     (r"hd-win__camcell>span", "bg", "a camera's name on a scrim over its picture (--hd-win-shadow, ink over media)"),
     (r"hd-win__tile--camera::after|hd-win__tile--camera>div\.hd-win__tile-label", "bg", "the shade over a camera tile's picture (ink over media)"),

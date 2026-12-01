@@ -6,7 +6,7 @@ Writes
                 contrast for every stage, read by kit.js and 09-themes.html
   device.css    the token sets, between the `worlds:tokens` markers
 
-Colours are OKLCH only (§8.2). Contrast is measured, not assumed: OKLCH is
+Colors are OKLCH only (§8.2). Contrast is measured, not assumed: OKLCH is
 converted to sRGB (clipped to gamut) and scored with the WCAG 2 formula.
 Hue tokens used as tile text get the "Fix contrast" nudge the plan describes
 (lightness moved 1% at a time until they pass); the nudges are listed in the
@@ -19,7 +19,7 @@ import json, math, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # --------------------------------------------------------------------------
-# colour maths
+# color math
 def oklch_to_oklab(L, C, H):
     h = math.radians(H)
     return L, C * math.cos(h), C * math.sin(h)
@@ -74,7 +74,7 @@ def hexof(s):
 def o(L, C, H): return 'oklch(%g%% %g %g)' % (L, C, H)
 
 # --------------------------------------------------------------------------
-# hue sets (category colours: light, cover, presence, camera, climate, media)
+# hue sets (category colors: light, cover, presence, camera, climate, media)
 HUES_LIGHT = dict(light=o(55, .12, 75), cover=o(52, .15, 290), pres=o(52, .09, 175), cam=o(52, .15, 30), cli=o(55, .14, 45), med=o(52, .14, 260))
 HUES_DARK = dict(light=o(82, .13, 82), cover=o(76, .12, 290), pres=o(78, .11, 170), cam=o(74, .14, 28), cli=o(77, .13, 52), med=o(76, .11, 255))
 HUES_NIGHT = dict(light=o(64, .08, 75), cover=o(62, .06, 290), pres=o(62, .06, 170), cam=o(62, .08, 30), cli=o(63, .07, 50), med=o(62, .06, 255))
@@ -119,7 +119,7 @@ W.append(dict(
     radius=20, density='comfortable', tint=0,
     v=dict(chrome='flat', surface='gradient', icons='duotone', iconw='regular', chip=True, face='minimal', viz='rings', spark=False,
            status='field', motion='calm', night='ambient', rest='ambient', layout='grid', art='bloom'),
-    tv='Rings grow to 120 px; the field state is also the TV’s focus colour.',
+    tv='Rings grow to 120 px; the field state is also the TV’s focus color.',
     phone='Two columns; the rose field tile moves to the top.',
     low='Gradient field stays (one static paint); calm motion becomes minimal.',
     stages=dict(
@@ -131,7 +131,7 @@ W.append(dict(
 
 W.append(dict(
     id='paper', name='Paper',
-    line='Calm and editorial: newsprint grey, a serif headline and a blue pencil.',
+    line='Calm and editorial: newsprint gray, a serif headline and a blue pencil.',
     signature='The day as a front page: the time and the day’s one line are set as a serif headline in a left column, and the tiles sit under ruled heads like columns.',
     type=dict(body='Plus Jakarta Sans', display='Newsreader', dw=400, dt=-0.02, bundled=False, new=['Newsreader (SIL OFL 1.1), latin, wght 300–600; 132 KB with the optical-size axis, about 55 KB without it']),
     radius=0, density='comfortable', tint=0,
@@ -168,12 +168,12 @@ W.append(dict(
 W.append(dict(
     id='clear', name='Clear',
     line='High contrast and accessible: white, black, one strong blue, everything said in words.',
-    signature='Nothing relies on colour: every state is a word with a shape (a filled black pill reads “Open”, a ring reads “Locked”), tiles are fewer and larger, targets are 1.5×.',
+    signature='Nothing relies on color: every state is a word with a shape (a filled black pill reads “Open”, a ring reads “Locked”), tiles are fewer and larger, targets are 1.5×.',
     type=dict(body='Atkinson Hyperlegible Next', display='Atkinson Hyperlegible Next', dw=700, dt=-0.02, bundled=False, scale=1.15, new=['Atkinson Hyperlegible Next (SIL OFL 1.1), latin, wght 200–800, about 34 KB']),
     radius=14, density='spacious', tint=0, bw=2.5,
     v=dict(chrome='outlined', surface='solid', icons='filled', iconw='bold', chip=True, face='numeric', viz='numeric', spark=False,
            status='pill', motion='minimal', night='dimmed', rest='clock', layout='roomy'),
-    tv='Three tiles a row, type ×1.35, a 4 px focus ring that never relies on colour.',
+    tv='Three tiles a row, type ×1.35, a 4 px focus ring that never relies on color.',
     phone='One column, 64 px rows, every value as a word.',
     low='Nothing to change.',
     stages=dict(
@@ -185,15 +185,15 @@ W.append(dict(
 
 W.append(dict(
     id='mono', name='Mono',
-    line='Minimal monochrome, made to survive e-ink: greys only, weight does the work.',
-    signature='No hue anywhere: an active or urgent thing inverts (ink field, paper type) and goes bold; the same board maps one-to-one onto four e-ink greys.',
+    line='Minimal monochrome, made to survive e-ink: grays only, weight does the work.',
+    signature='No hue anywhere: an active or urgent thing inverts (ink field, paper type) and goes bold; the same board maps one-to-one onto four e-ink grays.',
     type=dict(body='Geist', display='Geist Mono', dw=500, dt=-0.04, bundled=True),
     radius=6, density='compact', tint=0, bw=1.5,
     v=dict(chrome='outlined', surface='solid', icons='line', iconw='regular', chip=False, face='minimal', viz='bars', spark=False,
            status='field', motion='minimal', night='clock', rest='clock', layout='dense'),
     tv='Dense becomes the regular grid; numerals in Geist Mono at 1.3×.',
     phone='Two columns, hairline tiles, inverted state tiles first.',
-    low='Nothing to change. E-ink: greys map to 4 levels, no wash.',
+    low='Nothing to change. E-ink: grays map to 4 levels, no wash.',
     stages=dict(
         day=stage(o(93, 0, 0), o(97, 0, 0), o(16, 0, 0), o(42, 0, 0), o(16, 0, 0), o(97, 0, 0), al=o(16, 0, 0), ok=o(16, 0, 0), hues=mono_hues(o(30, 0, 0)), rule=o(16, 0, 0)),
         evening=stage(o(89, .004, 80), o(94, .003, 80), o(16, .003, 80), o(40, .004, 80), o(16, .003, 80), o(94, .003, 80), al=o(16, 0, 0), ok=o(16, 0, 0), hues=mono_hues(o(30, .003, 80)), rule=o(16, .003, 80)),
@@ -204,14 +204,14 @@ W.append(dict(
 W.append(dict(
     id='linen', name='Linen',
     line='Warm Scandinavian: linen weave, oiled oak, walnut ink and a fjord blue.',
-    signature='The oak shelf: the header sits on a band of flat oak colour, and the tiles rest below it like cards on linen.',
+    signature='The oak shelf: the header sits on a band of flat oak color, and the tiles rest below it like cards on linen.',
     type=dict(body='Plus Jakarta Sans', display='Plus Jakarta Sans', dw=300, dt=-0.04, bundled=True),
     radius=12, density='comfortable', tint=0,
     v=dict(chrome='paper', surface='texture', icons='line', iconw='light', chip=True, face='numeric', viz='bars', spark=False,
            status='dot', motion='calm', night='dimmed', rest='clock', layout='grid'),
     tv='The oak band runs full width with the clock; tiles three a row.',
     phone='The oak band is the greeting header.',
-    low='The linen weave becomes solid linen colour; calm motion becomes minimal.',
+    low='The linen weave becomes solid linen color; calm motion becomes minimal.',
     stages=dict(
         day=stage(o(91, .014, 82), o(97, .008, 85), o(25, .025, 55), o(46, .025, 55), o(47, .08, 235), o(97, .008, 85), al=o(48, .14, 28), ok=o(47, .08, 155), hues=HUES_LIGHT, band=o(76, .07, 72), bandi=o(24, .03, 55)),
         evening=stage(o(86, .022, 70), o(93, .016, 72), o(23, .025, 55), o(43, .025, 55), o(45, .08, 235), o(96, .01, 85), al=o(46, .14, 28), ok=o(45, .08, 155), hues=HUES_LIGHT, band=o(68, .08, 62), bandi=o(18, .03, 55)),
@@ -221,8 +221,8 @@ W.append(dict(
 
 W.append(dict(
     id='playroom', name='Playroom',
-    line='Playful, for the family and kids: sky paper, round type, each tile its own colour.',
-    signature='A big friendly clock face that a child can read, with the next thing written in words under it (“School run in 33 minutes”); every tile wears its own colour.',
+    line='Playful, for the family and kids: sky paper, round type, each tile its own color.',
+    signature='A big friendly clock face that a child can read, with the next thing written in words under it (“School run in 33 minutes”); every tile wears its own color.',
     type=dict(body='Fredoka', display='Fredoka', dw=600, dt=-0.01, bundled=False, new=['Fredoka (SIL OFL 1.1), latin, wght 300–700, about 30 KB']),
     radius=26, density='spacious', tint=30, valtext='dim',
     v=dict(chrome='flat', surface='solid', icons='filled', iconw='bold', chip=True, face='analog', viz='rings', spark=False,
@@ -239,8 +239,8 @@ W.append(dict(
 
 W.append(dict(
     id='seasons', name='Seasons',
-    line='Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.',
-    signature='The horizon: low hills drawn along the bottom of the board in this season’s colours (November: lichen, moss and bracken); the palette moves four times a year.',
+    line='Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colors.',
+    signature='The horizon: low hills drawn along the bottom of the board in this season’s colors (November: lichen, moss and bracken); the palette moves four times a year.',
     type=dict(body='Plus Jakarta Sans', display='Plus Jakarta Sans', dw=500, dt=-0.035, bundled=True),
     radius=18, density='comfortable', tint=0,
     v=dict(chrome='raised', surface='ambient', icons='line', iconw='regular', chip=True, face='numeric', viz='bars', spark=True,
@@ -258,7 +258,7 @@ W.append(dict(
 
 W.append(dict(
     id='instrument', name='Instrument',
-    line='Retro analog: a warm grey faceplate, black legends and one orange needle.',
+    line='Retro analog: a warm gray faceplate, black legends and one orange needle.',
     signature='Every level is a needle on a ticked scale: volume, the timer and the blinds read as dials, and the clock is an instrument face with a minute track and one orange needle.',
     type=dict(body='Geist', display='Geist Mono', dw=400, dt=-0.02, bundled=True),
     radius=10, density='comfortable', tint=0,
@@ -277,7 +277,7 @@ W.append(dict(
 W.append(dict(
     id='night-hotel', name='Night Hotel',
     line='Luxe, at its best after dark: bone by day, deep navy from evening, brass hairlines.',
-    signature='The turndown card: at night the board folds to one centred card in a brass hairline frame with the time in a display serif and three facts (doors locked, alarm, blinds).',
+    signature='The turndown card: at night the board folds to one centered card in a brass hairline frame with the time in a display serif and three facts (doors locked, alarm, blinds).',
     type=dict(body='Geist', display='Cormorant Garamond', dw=400, dt=-0.02, bundled=False, new=['Cormorant Garamond (SIL OFL 1.1), latin, wght 300–600, about 38 KB; display sizes only (clock, rest card)']),
     radius=4, density='comfortable', tint=0, bw=1,
     v=dict(chrome='outlined', surface='solid', icons='line', iconw='light', chip=False, face='numeric', viz='numeric', spark=False,
@@ -319,7 +319,7 @@ def measure(w):
         night = st == 'night'
         need_ink = 4.5 if night else 7.0
         s.setdefault('rule', None)
-        # hue tokens are tile text (values) and icon colours: nudge to pass on the card,
+        # hue tokens are tile text (values) and icon colors: nudge to pass on the card,
         # and on the tinted card where the theme tints tiles
         hues = dict(s['hues'])
         dimval = w.get('valtext') == 'dim'

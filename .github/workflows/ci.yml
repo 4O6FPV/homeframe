@@ -195,9 +195,9 @@ jobs:
       - name: Android lint (:app and :tablet)
         # Errors fail the build (the plugin's abortOnError); warnings are in the report.
         run: gradle --no-daemon :app:lintDirectDebug :tablet:lintDirectDebug :app:lintPlayDebug :tablet:lintPlayDebug
-      - name: Android runtime licences (for the licences job)
+      - name: Android runtime licenses (for the licenses job)
         # The release classpaths and each library's POM from this job's Gradle
-        # cache: the licences job has no Android toolchain (docs/LICENSING.md).
+        # cache: the licenses job has no Android toolchain (docs/LICENSING.md).
         run: |
           gradle --no-daemon -q :app:dependencies --configuration directReleaseRuntimeClasspath > "$RUNNER_TEMP/app-deps.txt"
           gradle --no-daemon -q :tablet:dependencies --configuration directReleaseRuntimeClasspath > "$RUNNER_TEMP/tablet-deps.txt"
@@ -230,7 +230,7 @@ jobs:
           retention-days: 7
 
   licences:
-    name: Third-party licences (notices and policy)
+    name: Third-party licenses (notices and policy)
     needs: tv-app
     runs-on: ubuntu-latest
     env:
@@ -255,7 +255,7 @@ jobs:
           name: android-licences
           path: ${{ runner.temp }}
       - name: Collect, write THIRD_PARTY_NOTICES.md, check the policy
-        # Fails on a shipped GPL/AGPL/LGPL/SSPL/non-commercial/unknown licence
+        # Fails on a shipped GPL/AGPL/LGPL/SSPL/non-commercial/unknown license
         # that licensing/allowlist.toml has no reviewed reason for, and on a
         # font, sound, image or model missing from licensing/inventory.toml.
         run: |
@@ -276,7 +276,7 @@ jobs:
             echo "::error::THIRD_PARTY_NOTICES.md is out of date. Take it from this run's third-party-notices artifact (docs/LICENSING.md)."
             stale=1
           fi
-          # The TV and tablet apps' own notices (their "Open-source licences"
+          # The TV and tablet apps' own notices (their "Open-source licenses"
           # screens), from the snapshot above as it now stands.
           python3 scripts/third-party-notices.py apps
           if ! git diff --quiet -- tv-app/app/src/main/assets/licences.json tv-app/tablet/src/main/assets/licences.json; then
@@ -296,22 +296,34 @@ jobs:
           retention-days: 30
 
   hassfest:
-    name: Home Assistant's own checks (hassfest, HACS, add-on)
+    name: hassfest (custom_components/homeframe)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Home Assistant's validator for an integration: manifest, services.yaml,
-      # strings.json and translations, as Home Assistant itself checks them.
+      # translations and brand images, as Home Assistant itself checks them.
+      # The Marketplace catalog (hacs/default) asks for a link to a passing run.
       - uses: home-assistant/actions/hassfest@master
-      # HACS's validation of a custom repository. `brands` (a PR to
-      # home-assistant/brands; the icon ships in brand/ instead), `topics` and
-      # `description` (set on GitHub when the repository is made) are not
-      # things a commit can fix.
+
+  hacs:
+    name: HACS validation (integration)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # HACS's validation of a custom repository, with no check ignored: the
+      # catalog (hacs/default) only accepts a run without `ignore`. The icon
+      # ships in custom_components/homeframe/brand/ (Home Assistant 2026.3+
+      # reads it there), which satisfies `brands`; the description and topics
+      # are set on GitHub.
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands topics description
-      # The add-on's config.yaml against the Supervisor's schema.
+
+  addon-lint:
+    name: Add-on config (Supervisor schema)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: frenck/action-addon-linter@479f4f053b96ed00a83ce2c7d8f858e22475aa98 # v2.21.3
         with:
           path: ./addon
@@ -379,8 +391,8 @@ jobs:
           # The whole history, so a secret added and then deleted is still found.
           fetch-depth: 0
       # The gitleaks binary itself (MIT), pinned, reading .gitleaks.toml at the
-      # repository root. The gitleaks GitHub Action wants a licence key for
-      # organisation-owned repositories; the binary does not.
+      # repository root. The gitleaks GitHub Action wants a license key for
+      # organization-owned repositories; the binary does not.
       - name: gitleaks
         run: |
           docker run --rm -v "$PWD:/repo:ro" -w /repo \

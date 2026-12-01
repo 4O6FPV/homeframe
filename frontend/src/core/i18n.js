@@ -30,6 +30,12 @@
  * Missing words never show as an id: the active locale, then its language
  * ("pt-BR" -> "pt"), then US English, then the id itself (a test catches that).
  *
+ * Every other language is one file per surface, i18n/<tag>/screens.json (and
+ * the admin's i18n/<tag>/admin.json), found when the bundle is built
+ * (import.meta.glob) and fetched only when a screen first says that language:
+ * a wall carries English, and the words of the one language it speaks.
+ * Until they arrive it says English; `onWords` tells the runtime to redraw.
+ *
  * `en-XA` is the pseudo-locale: every catalog sentence with its letters
  * accented and padded by a third, in brackets, so a crawl at `?locale=en-XA`
  * shows at a glance what was never put through a catalog (plain English) and
@@ -56,6 +62,10 @@ function catalogName(name) {
   return name === 'en' ? SOURCE_LOCALE : name;
 }
 
+const loaders = new Map(); // locale -> [() => Promise<{ id: message }>]
+const started = new Map(); // loader -> its promise
+const wordsListeners = new Set();
+
 /** Add (or extend) a locale's catalog. Later ids win. */
 export function registerCatalog(name, messages) {
   const key = catalogName(name);
@@ -63,6 +73,63 @@ export function registerCatalog(name, messages) {
   for (const cached of [...parsed.keys()]) {
     if (cached.startsWith(`${key}\u0000`) || (key === SOURCE_LOCALE && cached.startsWith('en-GB\u0000'))) parsed.delete(cached);
   }
+}
+
+/**
+ * Catalogs to fetch when a language is first said: `import.meta.glob` output,
+ * keyed by path, the locale being the file's folder (`../i18n/ar/screens.json`
+ * is "ar"). The English folder is bundled, never fetched.
+ *
+ * @param {Record<string, () => Promise<unknown>>} found
+ */
+export function registerCatalogLoaders(found) {
+  for (const [path, load] of Object.entries(found ?? {})) {
+    const folder = path.split('/').at(-2) ?? '';
+    let name;
+    try {
+      name = catalogName(Intl.getCanonicalLocales(folder)[0] ?? '');
+    } catch {
+      continue; // a folder that is not a language tag
+    }
+    if (!name || name === SOURCE_LOCALE) continue;
+    const list = loaders.get(name) ?? [];
+    if (!list.includes(load)) loaders.set(name, [...list, load]);
+  }
+}
+
+/**
+ * Fetch the catalogs `tag` reads from (itself, then its language), once each.
+ * Resolves when they are registered; a catalog that fails to arrive (a wall
+ * offline) leaves English and is tried again next time.
+ *
+ * @param {string} [tag]
+ * @returns {Promise<void>}
+ */
+export function loadCatalogs(tag = locale) {
+  const jobs = [];
+  for (const name of chainFor(tag)) {
+    for (const load of loaders.get(name) ?? []) {
+      if (!started.has(load)) {
+        started.set(load, Promise.resolve()
+          .then(load)
+          .then((messages) => {
+            registerCatalog(name, /** @type {Record<string, string>} */ (messages));
+            for (const listener of [...wordsListeners]) {
+              try { listener(name); } catch { /* one listener never stops the rest */ }
+            }
+          })
+          .catch(() => { started.delete(load); }));
+      }
+      jobs.push(started.get(load));
+    }
+  }
+  return Promise.all(jobs).then(() => undefined);
+}
+
+/** Call `listener(locale)` each time a fetched catalog arrives; returns a stop function. */
+export function onWords(listener) {
+  wordsListeners.add(listener);
+  return () => wordsListeners.delete(listener);
 }
 
 /** True when `tag` is English spelled the British way (en-GB, en-AU…). */
@@ -110,7 +177,12 @@ export function getLocale() {
   return locale;
 }
 
-/** Say words in this locale from now on (an unknown one falls back, see `t`). */
+/**
+ * Say words in this locale from now on (an unknown one falls back, see `t`).
+ * Returns when the locale's own catalogs, if it has any, have arrived.
+ *
+ * @returns {Promise<void>}
+ */
 export function setLocale(next) {
   // A tag Intl does not take ("en_US", a typo in a kiosk's address) is English,
   // not a screen whose every plural throws.
@@ -124,6 +196,7 @@ export function setLocale(next) {
   }
   // Bare "en" is the source: US English.
   locale = tag === 'en' ? SOURCE_LOCALE : tag;
+  return loadCatalogs(locale);
 }
 
 /** The locale Intl formats numbers, dates and plurals for (the pseudo-locale formats as US English). */
@@ -140,14 +213,19 @@ export function formatLocale() {
   return intlLocale();
 }
 
-function lookup(id) {
-  const active = locale === PSEUDO ? SOURCE_LOCALE : locale;
+/** The catalogs `tag` reads from, in order: itself, en-GB for British English, its language, US English. */
+function chainFor(tag) {
+  const active = tag === PSEUDO ? SOURCE_LOCALE : catalogName(tag);
   const chain = [active];
   const lang = active.split('-')[0];
   if (isBritish(active) && !chain.includes('en-GB')) chain.push('en-GB');
   if (lang !== active) chain.push(lang);
   if (!chain.includes(SOURCE_LOCALE)) chain.push(SOURCE_LOCALE);
-  for (const name of chain) {
+  return chain;
+}
+
+function lookup(id) {
+  for (const name of chainFor(locale)) {
     const message = catalogs.get(catalogName(name))?.[id];
     if (typeof message === 'string') return { name: catalogName(name), message };
     if (name === 'en-GB') {
@@ -422,3 +500,6 @@ export function pseudo(text) {
 // The screens' English is bundled here; the admin registers its own
 // (admin/components/Shell.tsx), so a wall never carries the admin's words.
 registerCatalog(SOURCE_LOCALE, screens);
+// Every other language's screen words: one file per locale, each its own
+// chunk, fetched by setLocale when a screen says that language.
+registerCatalogLoaders(import.meta.glob(['../i18n/*/screens.json', '!../i18n/en/**'], { import: 'default' }));

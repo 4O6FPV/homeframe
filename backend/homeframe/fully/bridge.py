@@ -411,7 +411,7 @@ class FullyBridge:
             # anywhere: the admin can now say whether the tablet refused the
             # password, answered HTML because remote admin is off, or did not
             # answer at all — three different errands, all of them previously
-            # a grey pill. The message is the client's, which never contains
+            # a gray pill. The message is the client's, which never contains
             # the password or a request URL.
             self._record_device_health(panel, unreachable=str(exc))
             return
@@ -586,7 +586,7 @@ class FullyBridge:
         fires exactly when the symptom exists, and stays quiet otherwise.
 
         Our own "screen off" is `screenOff`, a dark backlight — never Fully's
-        saver — so there is no state in which theirs is the wanted behaviour and
+        saver — so there is no state in which theirs is the wanted behavior and
         this needs no exception for the idle policy.
         """
         caught_asleep = bool(info.get("isInScreensaver") or info.get("isInDaydream"))
@@ -634,7 +634,7 @@ class FullyBridge:
         # `keepScreenOn` + zeroed-screen-off-timer attempt at it and then
         # measured the tablet blanking 22 seconds after being cleared, which is
         # the proof it did nothing — and Fully answers "OK" to setting keys it
-        # does not recognise, so the call succeeding had told me nothing either
+        # does not recognize, so the call succeeding had told me nothing either
         # (all three spellings of the screensaver timer "succeeded" and at most
         # one can be real).
         #

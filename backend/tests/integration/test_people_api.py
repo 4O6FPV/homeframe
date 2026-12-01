@@ -1,6 +1,6 @@
 """People and their photographs.
 
-The behaviour worth protecting is that the household is *discovered*, never
+The behavior worth protecting is that the household is *discovered*, never
 authored: a fresh install lists whoever Home Assistant knows about, each row
 saying "no photo yet", and everything stored here is decoration on top of that.
 Get that direction wrong and the list drifts out of step with HA the first time
@@ -72,7 +72,7 @@ def test_the_household_comes_from_home_assistant(admin_client: AdminClient) -> N
 def test_a_person_needs_no_record_before_they_can_be_given_a_photo(
     admin_client: AdminClient,
 ) -> None:
-    # The row the admin shows for "no photo yet" is synthesised, not stored, so
+    # The row the admin shows for "no photo yet" is synthesized, not stored, so
     # uploading is the first write that ever happens for that person.
     response = upload(admin_client, "person_alex", png_bytes())
     assert response.status_code == 200, response.text
@@ -222,7 +222,7 @@ def test_reframing_costs_no_upload(admin_client: AdminClient) -> None:
 
     assert after["crop"]["focal_x"] == pytest.approx(0.62)
     # Same picture, same URL: the browser does not re-download a face because
-    # somebody nudged it half a centimetre.
+    # somebody nudged it half a centimeter.
     assert after["photo_url"] == before["photo_url"]
 
 

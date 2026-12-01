@@ -6,6 +6,7 @@
 
 import { applyHousePalette } from '../core/format.js';
 import { applyHouseLanguage, pinLocale } from '../core/locale.js';
+import { onWords } from '../core/i18n.js';
 import { wearWorld } from '../core/world.js';
 import { setAlerts } from '../core/alerts.js';
 import { setNotes } from '../core/notes.js';
@@ -189,7 +190,7 @@ export function wireTheme(rt) {
    *
    * Guarded on the phase actually differing, because `onChange` also fires for
    * palette-only moves and re-mounting rebuilds every widget — which on a Pi 3
-   * means restarting a camera stream for a colour change. */
+   * means restarting a camera stream for a color change. */
   theme.onChange(() => {
     if (!connection.dashboard || renderer.phase === theme.phase) return;
     // Through the gate: a phase tick landing mid-tap detaches the pressed
@@ -210,6 +211,20 @@ export function wireTheme(rt) {
       // the parameter bootRuntime was called with, so a phase tick used to
       // remount the default page over whatever tab the person had navigated to.
       // Tab taps that "didn't stick" on all three panels were exactly this.
+      renderer.mount(
+        connection.dashboard, connection.profile, connection.states,
+        renderer.pageId ?? pageId,
+      );
+    });
+  });
+
+  // A language other than English is fetched the first time the screen says
+  // it (core/i18n.js), so the first paint can be English: redraw the page the
+  // panel is on once its words arrive. Through the gate, like the phase.
+  onWords(() => {
+    if (!connection.dashboard) return;
+    mountGate.run('words', () => {
+      if (!connection.dashboard) return;
       renderer.mount(
         connection.dashboard, connection.profile, connection.states,
         renderer.pageId ?? pageId,

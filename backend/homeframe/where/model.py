@@ -5,10 +5,10 @@ wrong in its own way:
 
 - **The watch's (or phone's) Bluetooth area** (Bermuda): knows *who*, but
   not reliably *where* — through a floor or a wall the nearest receiver is
-  often the wrong room, and it flips between neighbours for minutes.
+  often the wrong room, and it flips between neighbors for minutes.
 - **A room's occupancy sensors** (mmWave radar, a camera's person
   occupancy): reliable *where*, but not *who*.
-- **A recognised face** on a camera in a room: who *and* where, but only
+- **A recognized face** on a camera in a room: who *and* where, but only
   while they face the camera.
 - **Asleep or in bed**: the bedroom, beyond argument.
 - **Home or away**.
@@ -26,7 +26,7 @@ Per person, on every input and on a tick:
 
 1. Not home: away.
 2. Asleep or in bed: their bedroom.
-3. A face recognised within `face_seconds` on a camera in room R: R.
+3. A face recognized within `face_seconds` on a camera in room R: R.
 4. Otherwise the candidate is the watch's room (the phone's when the watch
    is unavailable).
 5. Move to the candidate once it has held for `dwell_seconds` and the room's
@@ -276,7 +276,7 @@ class WhereModel:
         return dict(self._placements)
 
     def last_face(self, person_id: str) -> tuple[str, str, float] | None:
-        """(room, camera, when) of the person's last recognised face."""
+        """(room, camera, when) of the person's last recognized face."""
         seen = self._faces.get(person_id)
         return (seen.room, seen.camera, seen.at) if seen else None
 

@@ -164,6 +164,9 @@
    `place-items: center` so both land in the same cell, and the letter is the
    backdrop the triangle sits on. Removed outright once a cover is proven to
    load, so this is only ever what you see when there is no artwork. */
+.hd-musicstart__initial::before {
+  content: attr(data-initial);
+}
 .hd-musicstart__initial {
   grid-area: 1 / 1;
   font-size: calc(28px * var(--hd-scale) * var(--hd-text-scale, 1));

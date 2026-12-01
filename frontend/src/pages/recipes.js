@@ -359,14 +359,14 @@ export function createRecipesFace(ctx, { onLeave = null, leaveLabel = 'Back' } =
   /**
    * One card: the photograph is the card.
    *
-   * A recipe is recognised by its picture long before its name is read, which
+   * A recipe is recognized by its picture long before its name is read, which
    * is the whole argument for a photo-led tile over a row of text — at three
-   * metres in a kitchen you are looking for *the orange one*. The name sits on
+   * meters in a kitchen you are looking for *the orange one*. The name sits on
    * a scrim over the bottom of the image so it stays legible on a dark
    * photograph and a bright one both.
    *
    * An `<img>` rather than a background, so a picture that fails to load can
-   * say so: the card falls back to a titled surface instead of a grey hole,
+   * say so: the card falls back to a titled surface instead of a gray hole,
    * which is what a background-image gives you and cannot be detected.
    */
   const cardKey = (item) => JSON.stringify([item.slug, item.name, item.image, recipeMeta(item)]);
@@ -375,7 +375,9 @@ export function createRecipesFace(ctx, { onLeave = null, leaveLabel = 'Back' } =
     const art = el('div', { class: 'hd-recipecard__art' });
     const card = el('button', {
       class: 'hd-recipecard',
-      attrs: { type: 'button', 'data-slug': item.slug, 'aria-label': item.name },
+      // Named by what it shows, the name and then the time and serves: a label of
+      // the name alone left the visible meta out of it (WCAG 2.5.3).
+      attrs: { type: 'button', 'data-slug': item.slug },
       children: [
         art,
         el('span', {

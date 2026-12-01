@@ -3,7 +3,7 @@
     python3 render-wordmark.py OUT.png
 
 Plain: the word "Homeframe" in DejaVu Sans, light on transparent, with a thin
-rule under it. The splash script centres and scales it; no outside artwork.
+rule under it. The splash script centers and scales it; no outside artwork.
 """
 
 import sys

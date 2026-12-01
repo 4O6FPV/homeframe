@@ -27,14 +27,14 @@ const contrast = (a, c) => {
   const [hi, lo] = [luminance(a), luminance(c)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 };
-// Over an opaque backdrop, so a translucent dim colour is measured as seen.
+// Over an opaque backdrop, so a translucent dim color is measured as seen.
 const over = (fg, bg) => {
   const a = fg.length > 3 ? fg[3] : 1;
   return [0, 1, 2].map((i) => Math.round(fg[i] * a + bg[i] * (1 - a)));
 };
 // Two shapes come back: `rgb()/rgba()` with 0-255 channels, and — from
 // `color-mix` — `color(srgb r g b / a)` with 0-1 channels. Reading the second as
-// if it were the first makes a legible colour look like pure black, which is a
+// if it were the first makes a legible color look like pure black, which is a
 // checker that fails the thing it is meant to approve.
 const parse = (value) => {
   const parts = value.match(/[\d.]+/g).map(Number);
@@ -62,7 +62,7 @@ for (const [label, ink] of [['default (no appearance yet)', null], ['house setti
     return { bg: read('--hd-bg'), text, dim };
   }, ink);
 
-  // `--hd-bg` may be a hex literal; normalise through the browser.
+  // `--hd-bg` may be a hex literal; normalize through the browser.
   const bg = await page.evaluate((value) => {
     const probe = document.createElement('div');
     probe.style.color = value;
@@ -75,7 +75,7 @@ for (const [label, ink] of [['default (no appearance yet)', null], ['house setti
   const bgRgb = parse(bg).slice(0, 3);
   const textC = contrast(over(parse(values.text), bgRgb), bgRgb);
   const dimC = contrast(over(parse(values.dim), bgRgb), bgRgb);
-  // Warm means red above blue. A cool grey has them equal or inverted.
+  // Warm means red above blue. A cool gray has them equal or inverted.
   const [r, , bl] = over(parse(values.text), bgRgb);
   const warm = r > bl + 12;
 

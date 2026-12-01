@@ -15,7 +15,7 @@
  * How screens look (the face, the accents, the night ink) moved to themes
  * (Design → Themes, components/themes/): one theme per house, room or screen
  * replaces those three settings. The house kept its look when themes arrived
- * (the server made the matching theme, with its own colours, on first start).
+ * (the server made the matching theme, with its own colors, on first start).
  */
 
 import { useEffect, useState } from 'react';
@@ -43,7 +43,7 @@ export function wearFace(face: string | undefined, doc: Document = document): vo
   else delete doc.documentElement.dataset.face;
 }
 
-/** WCAG 2.x contrast between two sRGB hex colours; 1 when either is unreadable as a colour. */
+/** WCAG 2.x contrast between two sRGB hex colors; 1 when either is unreadable as a color. */
 export function contrastRatio(a: string, b: string): number {
   const parse = (hex: string): [number, number, number] | null => {
     const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
@@ -113,7 +113,7 @@ export function HouseAppearance() {
       // next full load.
       wearFace(next.face);
       // And speaks its language: the admin's own dates and spelling follow.
-      applyHouseLanguage(next);
+      await applyHouseLanguage(next);
       // The count, not just "saved". A change that reached no panel is something
       // the user needs told, rather than left to discover at a wall.
       setStatus({

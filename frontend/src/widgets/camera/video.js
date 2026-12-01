@@ -41,7 +41,7 @@ export function whenFirstFrame(video, done) {
  *
  * `full_stream_on_expand` is the opt-in for a board that genuinely has the
  * decoder, and defaults off because none in this house do. NFR-3 asks for
- * full-res on expand; this honours the intent — the best stream the panel can
+ * full-res on expand; this honors the intent — the best stream the panel can
  * actually play — rather than the letter, which was a stream at 1.8fps.
  *
  * Pure and exported so the choice can be tested without negotiating anything.

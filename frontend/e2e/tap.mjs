@@ -1,7 +1,7 @@
 /**
  * Tap a card on a panel and report what it did.
  *
- * For the behaviour that only exists in response to a touch — a camera going
+ * For the behavior that only exists in response to a touch — a camera going
  * live, an overlay claiming the screen — which no static measurement can see.
  * It taps once and taps again to put the panel back where it was.
  *

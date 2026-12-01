@@ -132,7 +132,22 @@ describe('weather by town', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Use this' }));
     await waitFor(() => expect(mocks.setWeatherPlace).toHaveBeenCalledWith(expect.objectContaining({ name: 'Berlin', latitude: 52.52 })));
+    // No units chosen yet: none are sent, and the place follows the house's.
+    expect(mocks.setWeatherPlace.mock.calls[0]?.[0]?.units).toBeUndefined();
     expect(await screen.findByText('The weather is now for Berlin, Land Berlin, Germany.')).toBeTruthy();
+  });
+
+  it('a new town keeps units someone chose', async () => {
+    const place = { name: 'Leeds', country_code: 'GB', latitude: 53.8, longitude: -1.55, timezone: 'Europe/London', label: 'Leeds, England, United Kingdom', units: 'metric' as const };
+    const now = { ...place, name: 'York', units: 'imperial' as const, units_auto: false, refresh_minutes: 30, entity_id: 'weather.homeframe', error: '', now: null };
+    mocks.standalone.mockResolvedValue({ ...EMPTY, weather: now });
+    mocks.searchTowns.mockResolvedValue({ places: [place] });
+    mocks.setWeatherPlace.mockResolvedValue({ ...EMPTY, weather: { ...now, name: 'Leeds' } });
+    render(<StandaloneSources />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Another town' }), { target: { value: 'Leeds' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this' }));
+    await waitFor(() => expect(mocks.setWeatherPlace).toHaveBeenCalledWith(expect.objectContaining({ name: 'Leeds', units: 'imperial' })));
   });
 });
 

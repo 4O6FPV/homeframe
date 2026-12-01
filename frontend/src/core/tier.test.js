@@ -82,7 +82,7 @@ describe('verification', () => {
   });
 
   it('steps down when the device cannot keep up', async () => {
-    // The point of measuring: a profile labelled `high` on a device that is
+    // The point of measuring: a profile labeled `high` on a device that is
     // not should degrade rather than stutter.
     const controller = new TierController();
     controller.apply('high');

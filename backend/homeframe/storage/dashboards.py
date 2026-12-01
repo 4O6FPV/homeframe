@@ -130,13 +130,13 @@ class DashboardStore:
 
         `expected_revision` enables optimistic concurrency: pass the `revision`
         the editor loaded, and the save is refused if someone else has written
-        since. Omitting it keeps the previous last-write-wins behaviour, which
+        since. Omitting it keeps the previous last-write-wins behavior, which
         is what internal callers (publish, rollback) want — they have just read
         the document themselves.
 
         `version` is *server* state, not a client-supplied field: an admin PUT
         carries whatever version the browser last saw (or the model default),
-        and honouring it would reset the counter on every save — which in turn
+        and honoring it would reset the counter on every save — which in turn
         makes two different publishes write the same snapshot id and silently
         destroy history. Callers that legitimately advance the version
         (publish, rollback) opt out with `preserve_version=False`.

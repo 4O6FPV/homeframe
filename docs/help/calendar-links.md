@@ -36,9 +36,9 @@ On a Mac: right-click the calendar → **Share Calendar…** → tick **Public C
 
 ## In Homeframe
 
-Settings → **Calendars & weather** → **Calendars** → **Add a calendar**. Paste the link, press **Try it**: Homeframe reads the calendar once and shows the next few events. Give it a name and a colour, and say whose it is (or everyone's). Choose how often to read it again: every 30 minutes suits most families. Then pick it on a board's calendar tile and in people's morning brief, like any other calendar.
+Settings → **Calendars & weather** → **Calendars** → **Add a calendar**. Paste the link, press **Try it**: Homeframe reads the calendar once and shows the next few events. Give it a name and a color, and say whose it is (or everyone's). Choose how often to read it again: every 30 minutes suits most families. Then pick it on a board's calendar tile and in people's morning brief, like any other calendar.
 
-Repeating events, moved and cancelled occurrences, all-day events and time zones are all handled. Linked calendars are read-only: add and change events in the calendar's own app.
+Repeating events, moved and canceled occurrences, all-day events and time zones are all handled. Linked calendars are read-only: add and change events in the calendar's own app.
 
 ## Privacy
 

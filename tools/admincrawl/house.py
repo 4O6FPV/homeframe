@@ -90,7 +90,7 @@ def seed() -> None:
     for feature in c.get("/api/features").json()["features"]:
         if feature["tier"] != "core" and not feature["enabled"]:
             c.put(f"/api/features/{feature['id']}", json={"enabled": True}).raise_for_status()
-    # A custom theme (Linen, customised), worn by the hall screen (§16.4).
+    # A custom theme (Linen, customized), worn by the hall screen (§16.4).
     if c.get("/api/themes/linen-custom").status_code == 404:
         c.post("/api/themes/linen/fork", json={}).raise_for_status()
         c.put("/api/themes/assignments", json={"scope": "screen", "target": "hall", "theme": "linen-custom"}).raise_for_status()

@@ -1,6 +1,6 @@
 """Groups — the unit of control.
 
-Nobody dims the centre pendant and leaves the other two. They dim *the kitchen*,
+Nobody dims the center pendant and leaves the other two. They dim *the kitchen*,
 and then once a month they want just the one over the sink. A design that only
 addresses single entities makes the common case a chore and the rare case the
 default, so the group is what a card shows and the individual light is one level

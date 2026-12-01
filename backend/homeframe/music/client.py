@@ -110,7 +110,7 @@ def _image(item: dict) -> str | None:
     On the live server (2.9.0b9) a search result's top-level `image` is null and
     the artwork is in `metadata.images[]` as a list of `{type, path, provider}`.
     Older shapes put a plain string or an object at `image`. All three are read
-    here rather than at three call sites, because a missing picture is a grey
+    here rather than at three call sites, because a missing picture is a gray
     placeholder on a wall that nobody would think to report.
     """
     direct = item.get("image")
@@ -128,7 +128,7 @@ def _image(item: dict) -> str | None:
 def normalise(item: dict, kind: str) -> dict:
     """One result, as the panel wants it.
 
-    Deliberately narrow. The server returns provider mappings, favourites,
+    Deliberately narrow. The server returns provider mappings, favorites,
     fanart, versions and sort names; a panel needs a name, who made it, a
     picture and the uri to play. Passing the whole object through would put the
     server's schema in our wire format, and it would change under us.

@@ -8,7 +8,7 @@
  * source tree is served as written, and Vite inlines them at build time into
  * one asset. What neither covers is everything that reads the sheet as TEXT:
  * the design-rules pins, the palette-sync check, the admin's class-collision
- * test, the cascade analyser, the night probes that pour the sheet into a
+ * test, the cascade analyzer, the night probes that pour the sheet into a
  * synthetic page. They come through here and get the imports inlined the
  * same way, so each still sees the one sheet it always saw and none has to
  * know how the sheet is filed. `runtime-css.test.js` holds that door: nothing
@@ -71,7 +71,7 @@ function inline(entry) {
 /**
  * The sheet as the browser sees it: every @import replaced by the file it
  * names, recursively and in order. A plain stylesheet with no imports comes
- * back as itself, so the cascade analyser can point this at any file.
+ * back as itself, so the cascade analyzer can point this at any file.
  *
  * @param {string} [entry] Defaults to the runtime's entry.
  * @returns {string}
@@ -79,7 +79,7 @@ function inline(entry) {
 export function readRuntimeCss(entry = RUNTIME_CSS_PATH) {
   const css = inline(entry).segments.map((segment) => segment.text).join('');
   // An import the inliner could not read is one the browser would still
-  // honour: the readers would be pinning a sheet with a file missing from it.
+  // honor: the readers would be pinning a sheet with a file missing from it.
   const left = css.match(/^@import\b.*$/m);
   if (left) throw new Error(`readRuntimeCss could not inline: ${left[0]}`);
   return css;
@@ -108,7 +108,7 @@ export function runtimeCssSegments(entry = RUNTIME_CSS_PATH) {
 /**
  * A finder for which file, and which line of it, a line of the inlined sheet
  * came from. One read of the tree, however many lines are asked about: the
- * cascade analyser prints hundreds of them under --all, and each would
+ * cascade analyzer prints hundreds of them under --all, and each would
  * otherwise inline the whole sheet again.
  *
  * A line number on the entry would point at nothing but an @import, so a
@@ -153,7 +153,7 @@ export function whereInRuntimeCss(line, entry = RUNTIME_CSS_PATH) {
 }
 
 /**
- * The sheet with the window's colour tokens read as the literals they stand
+ * The sheet with the window's color tokens read as the literals they stand
  * for (tokens/root.css: every `--hd-win-*` default is exactly the value its
  * rule spelled before themes). A pin written against the drawn value ("the
  * night pill is rgba(255, 170, 80, .5)") keeps pinning the un-themed window;

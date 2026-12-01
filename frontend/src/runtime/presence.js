@@ -40,7 +40,7 @@ export const LIGHT_ORDER = ['ringing', 'call', 'error', 'replying', 'thinking', 
 /**
  * Where a card `w` x `h` fits on a `W` x `H` screen clear of `rects` (DOMRect-like,
  * kept MARGIN from): the row nearest the middle of the screen with a free stretch
- * wide enough, the card centred in that stretch; null if none. Pure, for the tests.
+ * wide enough, the card centered in that stretch; null if none. Pure, for the tests.
  */
 export function freeSpot(W, H, rects, w, h) {
   const r = rects.filter((x) => x && x.width > 0 && x.height > 0)

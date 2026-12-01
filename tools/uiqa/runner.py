@@ -15,7 +15,7 @@
     ]
   }
 
-Input steps: tap ([x, y], or on chromium a CSS selector: its centre), key, type, swipe. Each starts an analysed segment that runs to the
+Input steps: tap ([x, y], or on chromium a CSS selector: its center), key, type, swipe. Each starts an analyzed segment that runs to the
 next input. Options per input: label, after_ms (wait after it), budget
 ({"first_change_ms", "settle_ms"}), expect_change (false for a press that should do
 nothing visible), hold_ms (tap/key), long (android key), via ("touch"|"mouse").
@@ -139,7 +139,7 @@ def run(sc, target, out_dir, log=print):
             s = steps[n]
             label = s.get("label") or f"{n}: {describe(s)}"
             if "tap" in s:
-                if isinstance(s["tap"], str):          # a CSS selector: its centre, now
+                if isinstance(s["tap"], str):          # a CSS selector: its center, now
                     xy = drv.evaluate(CENTRE % json.dumps(s["tap"]))
                     if not xy:
                         expects.append({"step": n, "what": f"{s['tap']} on screen", "ok": False, "detail": "not found"})

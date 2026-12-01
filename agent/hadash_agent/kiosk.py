@@ -252,7 +252,7 @@ class KioskController:
             except ImportError:
                 # Same optional dependency as the directive socket: without it
                 # the probe cannot run, and "cannot probe" must degrade to the
-                # old CDP-answers behaviour, never to restart-looping blind.
+                # old CDP-answers behavior, never to restart-looping blind.
                 self._evaluator = None
             else:
                 port = self._port
@@ -447,7 +447,7 @@ class KioskController:
     #: Where the restart request lands; hadash-kiosk-restart.path watches it.
     #: What the watcher's service *does* is the host's decision — on this
     #: fleet it is a full reboot (hadash-kiosk-restart.service: "a fresh GPU
-    #: is the only restart these Pis honour"), which is why every refused
+    #: is the only restart these Pis honor"), which is why every refused
     #: unit restart above lands here rather than touching the file directly.
     RESTART_REQUEST = "/run/hadash/kiosk-restart"
 

@@ -7,6 +7,8 @@
   "demo.link.copy": "Copy link to this view",
   "demo.link.copied": "Link copied. It opens this exact view.",
   "demo.link.manual": "Copy this link to open this exact view:",
+  "demo.gallery.board": "“{title}” from the gallery: the demo house’s own board, in the room and on the screen closest to it.",
+  "demo.gallery.theme": "“{title}” from the gallery, on the demo house.",
   "demo.links.label": "Elsewhere",
   "demo.links.docs": "Docs",
   "demo.links.github": "GitHub",

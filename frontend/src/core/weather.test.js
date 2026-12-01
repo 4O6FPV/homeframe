@@ -101,7 +101,7 @@ describe('icons', () => {
     // move, and a weather icon that never moves is the tell.
     const rain = weatherIcon('rainy');
     expect(rain.querySelectorAll('.hd-wx__drop').length).toBeGreaterThan(1);
-    // Staggered, so it reads as weather rather than as synchronised dashes.
+    // Staggered, so it reads as weather rather than as synchronized dashes.
     const delays = [...rain.querySelectorAll('.hd-wx__drop')]
       .map((node) => node.getAttribute('style'));
     expect(new Set(delays).size).toBe(delays.length);

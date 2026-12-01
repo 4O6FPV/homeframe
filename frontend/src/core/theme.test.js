@@ -132,7 +132,7 @@ describe('night, awake', () => {
 
   it('marks the root when it is night, so the palette can quieten', () => {
     // The middle state: the dashboard you always had, only quieter. A bedroom
-    // at eleven wants the TV controls readable and the colour pulled out of
+    // at eleven wants the TV controls readable and the color pulled out of
     // them — not the sleeping face, which replaces the page for a 3am glance.
     const { doc, ctl } = controller(true);
     ctl.setDashboardTheme('auto');
@@ -142,7 +142,7 @@ describe('night, awake', () => {
   });
 
   it('takes the mark off in the morning', () => {
-    // Otherwise the panel spends the day in a greyscale it was never asked
+    // Otherwise the panel spends the day in a grayscale it was never asked
     // for, which reads as a broken screen rather than a setting.
     const { doc, ctl } = controller(false);
     ctl.setDashboardTheme('dark');
@@ -290,7 +290,7 @@ describe('the deep-night window', () => {
   });
 
   it('is null where there is no window, so night is simply unreachable', () => {
-    // The honest behaviour: "night" means the hours the room is asleep, and only
+    // The honest behavior: "night" means the hours the room is asleep, and only
     // the panel's own schedule knows that.
     expect(nightWindowTest(null)).toBeNull();
     expect(nightWindowTest({})).toBeNull();

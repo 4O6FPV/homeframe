@@ -1,5 +1,5 @@
 /**
- * Admin API: themes (backend api/themes.py). The library, Customise (fork),
+ * Admin API: themes (backend api/themes.py). The library, Customize (fork),
  * edit, revert to the original, and who wears what. Writes carry the CSRF
  * header through `request`.
  */

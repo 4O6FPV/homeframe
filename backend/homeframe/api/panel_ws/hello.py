@@ -156,7 +156,7 @@ class HelloMixin:
                 # Without it the room rail has nothing to group by and the
                 # auto-list widget's area filter — FR-W-12 — silently matched
                 # nothing, which is what it had been doing, because the runtime
-                # initialised its registry to an empty object and never filled
+                # initialized its registry to an empty object and never filled
                 # it in.
                 #
                 # Scoped to the entities this panel already holds, so it is a

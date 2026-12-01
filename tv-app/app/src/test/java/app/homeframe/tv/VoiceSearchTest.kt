@@ -22,7 +22,7 @@ class VoiceSearchTest {
     }
 
     @Test fun aCancelledListenIsStoppedNotAnError() {
-        assertEquals(VoiceSearch.Heard.Stopped, VoiceSearch.parse(409, """{"detail": {"error": "Stopped listening", "code": "cancelled"}}"""))
+        assertEquals(VoiceSearch.Heard.Stopped, VoiceSearch.parse(409, """{"detail": {"error": "Stopped listening", "code": "cancelled"}}""")) // the server's code; us-spelling: ignore
     }
 
     @Test fun aBodyThatIsNotJsonIsAPlainFailure() {

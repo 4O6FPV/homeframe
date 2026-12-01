@@ -26,7 +26,7 @@
  * So: whenever anything may have changed what is drawn (watchGlass: a DOM
  * mutation, a transition or animation ending, a scroll ending, a touch, a
  * picture loading) a 2x2 px dot in the corner, below one level of 8-bit
- * colour, gets a different opacity each frame for TAIL_FRAMES frames (from
+ * color, gets a different opacity each frame for TAIL_FRAMES frames (from
  * requestAnimationFrame: one tiny style change a frame). Each of those frames
  * damages 2x2 px. Asked again while it runs, the tail is made longer, never
  * doubled.
@@ -44,7 +44,7 @@ export const TAIL_FRAMES = 4;
 /** Kept for callers and tests that count the old refresh's frames. */
 export const FRAMES = TAIL_FRAMES;
 const FRAME_MS = 17;
-/** Below one level of 8-bit colour: never seen. */
+/** Below one level of 8-bit color: never seen. */
 const FROM = 0.004;
 const TO = 0.007;
 
@@ -121,7 +121,7 @@ export function flushGlass(frames = TAIL_FRAMES) {
 
 /** Frames the whole glass is drawn after a layer leaves it. */
 export const LEAVE_FRAMES = 5;
-/** Opacities the full-screen layer steps through, each a real raster step and all under one level of 8-bit colour. */
+/** Opacities the full-screen layer steps through, each a real raster step and all under one level of 8-bit color. */
 const STEPS = ['0.004', '0.006', '0.005', '0.007', '0.0045', '0.0065'];
 let layer = null;
 let layerLeft = 0;

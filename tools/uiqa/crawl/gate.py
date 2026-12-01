@@ -18,7 +18,7 @@ What fails a board (docs/UI-STANDARDS.md, the budgets of docs/UI-QUALITY.md):
         headless Chromium, no throttling; the walls are measured on the glass)
   OPEN  a press that should open something and changes nothing
   LONG  a main-thread task over LONG_MS while a screen opens
-  FRAME (full set) a flash, blank or colour-flash frame while a screen opens
+  FRAME (full set) a flash, blank or color-flash frame while a screen opens
   LAYER a layer whose DOM did not match its model once a transition window
         ended (frontend core/layer.js, checked strictly in the harness)
   TAIL  a press after which no tail of frames was drawn (core/glass.js

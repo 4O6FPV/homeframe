@@ -55,7 +55,7 @@ object VoiceSearch {
 
     @Volatile private var running: Call? = null
 
-    /** Listen once; cancelling the coroutine (or [cancel]) stops the speaker too. */
+    /** Listen once; canceling the coroutine (or [cancel]) stops the speaker too. */
     suspend fun listen(): Heard {
         if (Prefs.hubUrl.isEmpty()) return Heard.Failed("Not connected to the server", "not_connected")
         val req = Request.Builder().url(Prefs.hubUrl + "/api/voice/listen").header("x-device-token", Prefs.tvToken)

@@ -414,7 +414,7 @@ class FrigateClient:
     async def webrtc_offer(self, stream: str, offer: dict[str, Any]) -> dict[str, Any]:
         """Relay a WHEP offer to go2rtc and return its answer.
 
-        Only signalling passes through us. The media itself flows directly
+        Only signaling passes through us. The media itself flows directly
         between go2rtc and the panel, which is what keeps a Pi's decode
         hardware-accelerated and keeps us out of the video path entirely.
         """

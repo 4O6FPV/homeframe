@@ -245,7 +245,7 @@ export function setAlertScope(ambient = {}) {
  *
  * Derived from the entity's domain rather than stored on the rule, so a rule
  * somebody writes for a door they installed this afternoon gets the same
- * behaviour without having to describe it. Returns null when there is no one
+ * behavior without having to describe it. Returns null when there is no one
  * obvious answer — a smoke alarm is not something a dashboard should offer to
  * silence, and a `problem` sensor has no inverse at all.
  */

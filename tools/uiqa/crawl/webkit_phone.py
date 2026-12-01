@@ -54,7 +54,7 @@ The checks (each failure printed as `WK-<n> <device> <variant>: ...`):
         insets emulated by rewriting env(safe-area-inset-*) in every stylesheet
         and inline style: nothing cut, nothing under the notch or the home
         bar, and Close wholly inside the safe area and the top element at its
-        centre.
+        center.
 
 Exit 1 on any WK line. Writes OUT/webkit-phone.json and screenshots.
 """

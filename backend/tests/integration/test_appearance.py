@@ -28,7 +28,7 @@ def test_the_design_languages_own_colours_are_the_defaults(
     body = admin_client.get("/api/appearance").json()
     assert body["accent_light"] == "#c97a10"
     assert body["accent_dark"] == "#eda63f"
-    # The "nothing brighter than 70%" rule as a colour: a warm grey, not white.
+    # The "nothing brighter than 70%" rule as a color: a warm gray, not white.
     assert body["night_ink"] == "#b9ab95"
 
 
@@ -45,7 +45,7 @@ def test_saving_survives_a_round_trip(admin_client: AdminClient) -> None:
 
 
 def test_null_means_follow_the_device(admin_client: AdminClient) -> None:
-    """The old behaviour stays reachable for anyone who wants it."""
+    """The old behavior stays reachable for anyone who wants it."""
     current = admin_client.get("/api/appearance").json()
     admin_client.put("/api/appearance", json={**current, "hour12": None})
 

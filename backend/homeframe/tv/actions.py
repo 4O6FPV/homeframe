@@ -10,7 +10,7 @@ used to call Home Assistant scripts by fixed names for all of this
 with the matching YAML had. Now each action has a built-in that needs nothing
 in Home Assistant but the entities the TV is already configured with (its
 room's lights and speakers, its entity roles), and a house that wants its own
-behaviour names a script for it (ha/hooks.py). A hook, when set, is called
+behavior names a script for it (ha/hooks.py). A hook, when set, is called
 instead of the built-in, with the fields the old script took.
 
 - `button` {action}: one of the TV's own one-press buttons, or `tv_off`.

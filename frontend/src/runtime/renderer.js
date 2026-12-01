@@ -92,7 +92,7 @@ export function showsInPhase(instance, phase) {
 /**
  * What a board looks like in a phase: per page, the widgets shown. Two phases
  * with the same shape mount the same widgets, so a phase change between them
- * is a colour change only.
+ * is a color change only.
  *
  * A phase change used to remount the whole board whatever it changed. The room
  * light sensor flips day/evening when somebody switches the lights (the lux veto,
@@ -731,7 +731,7 @@ export class DashboardRenderer {
         instance.visibility ?? null,
       ]);
     } catch {
-      // A config that will not serialise (a cycle, a function) cannot be
+      // A config that will not serialize (a cycle, a function) cannot be
       // compared, so it is never reused. Rebuilding is always correct.
       return null;
     }

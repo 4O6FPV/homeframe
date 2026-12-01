@@ -75,7 +75,7 @@ export function installGlance(w) {
       }));
     } else if (morning && w.brief?.person) {
       // One person's morning brief (backend brief/): the server sends it only
-      // to a screen in their room, one that recognised them, or their phone.
+      // to a screen in their room, one that recognized them, or their phone.
       out.push(...personBriefLines(w.brief, { dayWeather: dayWeatherLine(w.daily, w.hourly), count: w.roomy() ? 3 : 2, states }));
     } else if (morning) {
       // The morning brief: the day, not the hour. The house's brief adds the
@@ -237,7 +237,7 @@ export function installGlance(w) {
 
   /* The brief for this screen (backend brief/): whose it is is the server's
    * call, from who is in the room or in front of the screen. Read with the
-   * calendar, on wake, and when a face is recognised. */
+   * calendar, on wake, and when a face is recognized. */
   async function refreshBrief() {
     if (typeof w.live.api?.brief !== 'function') return;
     w.brief = await w.live.api.brief();

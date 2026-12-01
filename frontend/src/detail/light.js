@@ -2,14 +2,14 @@
  * Light detail — brightness, then whatever else this particular bulb can do.
  *
  * The tabs are built from the entity's own `supported_color_modes`, never from
- * a fixed list. A bulb that cannot change colour must not offer a colour wheel:
+ * a fixed list. A bulb that cannot change color must not offer a color wheel:
  * the tap produces a service call Home Assistant rejects, and the light sits
  * there unchanged while the panel looks broken. So a plain dimmer gets one tab,
  * a tunable-white bulb gets two, and a WLED strip gets three with its own
  * effects in the third — read from `effect_list`, which is the device telling
  * us what it has.
  *
- * The colour wheel is hue around and saturation out from the centre, which is
+ * The color wheel is hue around and saturation out from the center, which is
  * the arrangement every consumer app uses and therefore the one people arrive
  * already knowing. It is drawn as a conic gradient with a white radial over it
  * rather than as an image, so it costs nothing to ship and scales to any panel.
@@ -30,7 +30,7 @@ const MAX_KELVIN = 6500;
 const COLOUR_MODES = new Set(['hs', 'rgb', 'rgbw', 'rgbww', 'xy']);
 const TEMP_MODES = new Set(['color_temp']);
 
-/** Saved colours. Warm first, because that is what a house is lit with. */
+/** Saved colors. Warm first, because that is what a house is lit with. */
 export const SWATCHES = [
   { label: 'Candle', kelvin: 2000 },
   { label: 'Warm', kelvin: 2700 },
@@ -180,13 +180,13 @@ export function openLightDetail(entityId, ctx, { origin = null } = {}) {
 
   const panes = [];
 
-  /* Colour and effect are mutually exclusive selections (the artifact's
-   * swatch_effect_exclusion): picking a colour must also *stop* the running
+  /* Color and effect are mutually exclusive selections (the artifact's
+   * swatch_effect_exclusion): picking a color must also *stop* the running
    * effect — in the same service call, so device and UI agree — and the
    * effects grid must fall back to its "None" chip rather than keep claiming
-   * Bermuda is running over the colour you just picked. */
+   * Bermuda is running over the color you just picked. */
   const idle = idleEffect(caps.effects);
-  /** Extra service data that rides every colour pick: the effect turned off. */
+  /** Extra service data that rides every color pick: the effect turned off. */
   const effectOff = () => (caps.effects.length ? { effect: idle } : {});
   /** Reflect a pick in the effects grid: the named chip on, everything else off. */
   let markEffect = () => {};
@@ -212,7 +212,7 @@ export function openLightDetail(entityId, ctx, { origin = null } = {}) {
     const wheel = colourWheel({
       hs: attributes.hs_color,
       onPick: ([hue, saturation]) => {
-        // A colour pick is also an effect stop — one call, so the device and
+        // A color pick is also an effect stop — one call, so the device and
         // the chips cannot disagree about what is running.
         call('turn_on', { hs_color: [hue, saturation], ...effectOff() });
         markEffect(null);
@@ -289,7 +289,7 @@ export function openLightDetail(entityId, ctx, { origin = null } = {}) {
   }
 
   // Swatches lead the column, above whichever pane is showing, because they
-  // are the fastest route to a colour and nobody should have to pick a tab to
+  // are the fastest route to a color and nobody should have to pick a tab to
   // reach them — and because the panes share one stacked footprint (below),
   // a constant row first keeps the short White pane from floating over the
   // empty height the effects grid reserves.
@@ -302,7 +302,7 @@ export function openLightDetail(entityId, ctx, { origin = null } = {}) {
           attrs: { type: 'button', 'aria-label': swatch.label, title: swatch.label },
           on: {
             click: () => {
-              // The exclusion rule again: a saved colour stops the effect in
+              // The exclusion rule again: a saved color stops the effect in
               // the same call, and the grid falls back to None.
               call('turn_on', {
                 ...(swatch.kelvin ? { color_temp_kelvin: swatch.kelvin } : { hs_color: swatch.hs }),

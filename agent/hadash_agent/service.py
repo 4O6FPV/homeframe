@@ -173,7 +173,7 @@ class ScreenAgent:
         )
         # Repointed rather than constructed on the adopted address, so the
         # client's `home_url` stays the toml's: a 401 from the adopted host is
-        # then recognisable as "not our server" instead of "token revoked".
+        # then recognizable as "not our server" instead of "token revoked".
         adopted = None if server else load_adopted(config.cache_dir)
         if adopted:
             self.server.repoint(adopted)
@@ -657,7 +657,7 @@ class ScreenAgent:
           picked the *fallback* set and watched an HDMI jack and a power button
           for the rest of its life. So each watcher can ask again when its
           device goes.
-        - Only a device that advertises touch counts towards "a tap can wake
+        - Only a device that advertises touch counts toward "a tap can wake
           this panel". The fallback set is right for *trying* to wake a panel
           and wrong for *promising* that one can be woken, and it was that
           promise which let the panel sleep with nothing to wake it.

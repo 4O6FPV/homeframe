@@ -142,10 +142,10 @@ private fun LiveDot() {
 
 /**
  * The grid: [CAMS_PER_PAGE] tiles a page at most (camPages), each page's tiles as big as the
- * screen lets them be (gridFor), centred. The D-pad moves tile to tile and on to the next or
+ * screen lets them be (gridFor), centered. The D-pad moves tile to tile and on to the next or
  * previous page at an edge (moveFocus). Every tile shows Frigate's snapshots; only the
  * highlighted one plays live, since the Streamer has a couple of hardware decoders. Hold OK
- * (or Menu) on a camera to make it a favourite: this TV's favourites come first.
+ * (or Menu) on a camera to make it a favorite: this TV's favorites come first.
  */
 @Composable
 private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String, snaps: String, look: Look,
@@ -154,7 +154,7 @@ private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     fun req(key: String) = requesters.getOrPut(key) { FocusRequester() }
     // The page stays while the screen is open: it is the page of the tile last highlighted,
-    // which full screen and back, or a favourite moving a camera, keep.
+    // which full screen and back, or a favorite moving a camera, keep.
     val keyPage = pages.indexOfFirst { pg -> pg.any { it.key == focusKey } }
     // A highlighted camera that has gone (taken off this TV) leaves the page where it was.
     var lastPage by remember { mutableIntStateOf(0) }
@@ -162,8 +162,8 @@ private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String
     SideEffect { lastPage = page }
     val tiles = pages[page]
     var menuFor by remember { mutableStateOf<String?>(null) }
-    // The camera the header's favourite button acts on: the one highlighted last (DPAD-11: hold OK
-    // was the only way to favourite one)
+    // The camera the header's favorite button acts on: the one highlighted last (DPAD-11: hold OK
+    // was the only way to favorite one)
     var lastCam by remember { mutableStateOf(cams.firstOrNull()) }
     SideEffect { if (focusKey != null && focusKey in cams) lastCam = focusKey }
     val favCam = focusKey?.takeIf { it in cams } ?: lastCam
@@ -199,7 +199,7 @@ private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String
                 } ?: return@onPreviewKeyEvent false
                 if (e.type != KeyEventType.KeyDown || tiles.isEmpty()) return@onPreviewKeyEvent true
                 val at = CamSpot(page, tiles.indexOfFirst { it.key == focusKey }.coerceAtLeast(0))
-                // nothing above in the grid: let focus go on up to the header's favourite button
+                // nothing above in the grid: let focus go on up to the header's favorite button
                 if (dir == CamMove.UP && upLeavesGrid(at, pages.map { it.size }, colsOf)) return@onPreviewKeyEvent false
                 val to = moveFocus(at, dir, pages.map { it.size }, colsOf)
                 val key = pages[to.page][to.index].key

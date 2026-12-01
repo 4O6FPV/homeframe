@@ -1,5 +1,5 @@
 /**
- * Admin API: the update centre (backend api/updates.py) and Report a problem
+ * Admin API: the update center (backend api/updates.py) and Report a problem
  * (backend api/problem_report.py).
  */
 

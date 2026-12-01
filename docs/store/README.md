@@ -88,20 +88,28 @@ an update. `HF_VERSION_CODE` still overrides it.
 
 ## Signing
 
-Play App Signing, with **the existing release key as the app-signing key** and
-a **new upload key**:
+Play App Signing, with **the project's app key as the app-signing key** and a
+separate **upload key**:
 
-- `~/homeframe-keys/homeframe-release.jks` stays the key every installed app is
-  signed with. Uploading it to Play as the app-signing key (Play Console:
-  *Use existing app signing key from Java keystore*) makes the Play build and the
+- `~/homeframe-keys/homeframe-signing.jks` (certificate `CN=Homeframe,
+  O=Homeframe`, made by `tools/signing/rotate-key.sh`; docs/RELEASING.md "The
+  app release key") is the key every direct APK is signed with. Uploading it to
+  Play as the app-signing key (Play Console: *Use existing app signing key from
+  Java keystore*, which takes it through PEPK) makes the Play build and the
   direct build the same app to Android: a TV or tablet can move between them
   without being reset, and the server's ADB guide still works on a Play install
   (it only refuses to *update* it). If Google generated a new key instead, a
   sideloaded install could never take a Play update without uninstalling.
+- **Never the first key** (`homeframe-release.jks`): it is retired, and Play
+  cannot change an app-signing key without a key upgrade that would put the
+  old certificate in Play's lineage. Play needs no lineage: nothing installed
+  from it was ever signed with the old key, and the maintainer's own devices,
+  rotated by a lineage build (docs/RELEASING.md, "Rotating the app key"), are
+  signed by the new key already, so they take Play's builds as updates.
 - The **upload key** only signs what is sent to Play. It never signs an APK
   anybody installs, and if it is lost Play can reset it.
 
-Nothing secret is in the repository. The maintainer runs these on the machine that holds the release key:
+Nothing secret is in the repository. The maintainer runs these on the machine that holds the app key:
 
 ```bash
 # 1. The upload key (one for both apps). Choose a strong store password when asked;
@@ -116,16 +124,19 @@ keytool -export -rfc \
   -keystore ~/homeframe-keys/homeframe-upload.jks -alias homeframe-upload \
   -file ~/homeframe-keys/homeframe-upload-cert.pem
 
-# 3. The existing app-signing key, encrypted for Google (once per app: TV, then tablet).
+# 3. The app-signing key, encrypted for Google with PEPK (once per app: TV, then tablet).
 #    Play Console → the app → Test and release → App integrity → App signing →
 #    "Use existing app signing key from Java keystore" gives pepk.jar and
-#    encryption_public_key.pem; then, with ALIAS from keystore.properties:
+#    encryption_public_key.pem. pepk asks for the store and key passwords: both are
+#    storePassword in ~/homeframe-keys/signing.properties.
 java -jar pepk.jar \
-  --keystore=$HOME/homeframe-keys/homeframe-release.jks --alias=ALIAS \
-  --output=$HOME/homeframe-keys/homeframe-release-for-play.zip \
+  --keystore=$HOME/homeframe-keys/homeframe-signing.jks --alias=homeframe \
+  --output=$HOME/homeframe-keys/homeframe-signing-for-play.zip \
   --include-cert --rsa-aes-encryption \
   --encryption-key-path=encryption_public_key.pem
-#    Upload the zip there, and the upload certificate from step 2.
+#    Upload the zip there, and the upload certificate from step 2. Then check the
+#    App signing page: its app-signing certificate SHA-256 is the one rotate-key.sh
+#    printed (the TV_SIGNING_CERT_SHA256 variable), not the first key's.
 
 # 4. A local properties file, to build a Play bundle on this machine
 #    (never committed; .gitignore has it):
@@ -149,14 +160,14 @@ command line):
 | `PLAY_UPLOAD_KEY_ALIAS` | `homeframe-upload` |
 | `PLAY_UPLOAD_KEY_PASSWORD` | the same password as the store (PKCS12) |
 
-The existing `TV_KEYSTORE_*` secrets keep signing the direct APKs. Without the
-`PLAY_UPLOAD_*` secrets the release goes on and only says that no Play bundles
-were made.
+The `TV_KEYSTORE_*` secrets (the app key, docs/RELEASING.md) sign the direct
+APKs. Without the `PLAY_UPLOAD_*` secrets the release goes on and only says
+that no Play bundles were made.
 
-**Back up the upload key** next to the release key (the restic backup of
+**Back up the upload key** next to the app key (the restic backup of
 `~/homeframe-keys`). Losing it is recoverable (Play Console → App signing →
-*Request upload key reset*, about two days); losing the release key is not,
-for the direct installs.
+*Request upload key reset*, about two days); losing the app key is not, for
+the direct installs.
 
 ## Building
 
@@ -186,7 +197,7 @@ Play's reviewers have no Homeframe server: both apps offer **Try a demo house**
 on their first screen (docs/DEMO.md, "In the apps"). It runs the whole app on a
 built-in made-up house, made at build time from the in-browser demo's fixtures
 (`tv-app/scripts/demo-assets.sh`; a release build refuses to go without it),
-with no server, account or network, labelled "Demo house", with Leave demo.
+with no server, account or network, labeled "Demo house", with Leave demo.
 *App access* is then "All functionality is available without special access"
 (DECLARATIONS.md). The TV screenshots (graphics/) are the TV app in the demo
 house.

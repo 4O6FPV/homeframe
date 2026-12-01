@@ -1,7 +1,7 @@
 /**
  * Design → Themes (ThemeGallery): every theme in a device frame wearing that
  * theme; the stage moves the frames by message, not by reload; a theme is used
- * for the house, a room or a screen with Undo; shipped themes are customised,
+ * for the house, a room or a screen with Undo; shipped themes are customized,
  * never edited; your own are edited, compared, reverted and deleted.
  */
 

@@ -21,7 +21,7 @@ tap on the scrim) and each repetition:
                 +150 ms (sampled at +150 and +300 ms; one grab each, so the
                 capture does not slow the page's frames)
   BLINK         the release, then a grim burst through the transition: a
-                frame unlike both its neighbours in more than BLINK_PCT % of
+                frame unlike both its neighbors in more than BLINK_PCT % of
                 the glass's cells (a layer shown again for a frame, a black
                 flash), outside the cells the page reports as live
   LATE-END      the glass reaches its final picture later than END_MS after the
@@ -40,7 +40,7 @@ pointerdown more than 1.5 s from any of our own) stops the run, and so does
 `--guard-cmd` exiting non-zero before a path (an occupancy check). Every path
 ends back on the board (its own way out, then Escape). Nothing is installed or
 written on the panel: one python3 process (numpy is on Pi OS) reads grim's
-frames and sends back grey thumbnails.
+frames and sends back gray thumbnails.
 """
 from __future__ import annotations
 
@@ -54,13 +54,13 @@ import sys
 import time
 
 GRID_W, GRID_H = 48, 27          # cells over the glass (each ~40 px on a 1920 wall)
-BLINK_PCT = 1.0                   # % of cells unlike both neighbours: a blink
-BLINK_TOL = 18                    # grey levels outside the neighbours' range
+BLINK_PCT = 1.0                   # % of cells unlike both neighbors: a blink
+BLINK_TOL = 18                    # gray levels outside the neighbors' range
 END_MS = 800                      # the glass at its final picture by then (grim halves the frame rate: a stuck tail is seconds)
-PRESS_LEVELS = 4.0                # mean grey change in the pressed control's box
+PRESS_LEVELS = 4.0                # mean gray change in the pressed control's box
 STALE_CELLS = 6                   # cells healed by a fresh frame: the glass had kept an old picture
 
-# On the panel: commands on stdin, frames back as b'FR' + f64 t0 + f64 t1 + u16 w + u16 h + grey.
+# On the panel: commands on stdin, frames back as b'FR' + f64 t0 + f64 t1 + u16 w + u16 h + gray.
 PI_PROG = r"""
 import subprocess, sys, time, struct
 import numpy as np
@@ -150,7 +150,7 @@ class Glass:
 
 
 def cells(w, h, data, gw=GRID_W, gh=GRID_H):
-    """Mean grey per grid cell."""
+    """Mean gray per grid cell."""
     cw, ch = w // gw, h // gh
     out = []
     for gy in range(gh):
@@ -173,7 +173,7 @@ def masked(rects, gw=GRID_W, gh=GRID_H):
 
 
 def blinks(series, mask, tol=BLINK_TOL):
-    """Per frame: % of unmasked cells outside both neighbours' range by more than tol."""
+    """Per frame: % of unmasked cells outside both neighbors' range by more than tol."""
     n = len(series)
     res = [0.0] * n
     live = [i for i in range(len(series[0])) if i not in mask] if n else []
@@ -293,7 +293,7 @@ class Run:
         res["blink_pct"] = round(worst, 2)
         if worst > BLINK_PCT:
             k = bl.index(worst)
-            res["fails"].append(f"BLINK: {worst:.1f} % of the glass unlike both neighbours {round((times[k] - t_rel) * 1000)} ms after the release")
+            res["fails"].append(f"BLINK: {worst:.1f} % of the glass unlike both neighbors {round((times[k] - t_rel) * 1000)} ms after the release")
         if worst > BLINK_PCT and self.out:
             d = os.path.join(self.out, f"{name}-{int(t_rel)}")
             os.makedirs(d, exist_ok=True)

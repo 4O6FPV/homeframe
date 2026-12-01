@@ -9,7 +9,7 @@
  * That difference is the thing these protect. A dimmer wants every intermediate
  * value — the light following your thumb is the point. A blind is a motor:
  * every `set_cover_position` interrupts the travel already under way and does
- * not return for seconds, so streaming them queues a dozen cancelled journeys
+ * not return for seconds, so streaming them queues a dozen canceled journeys
  * against a ten-second request timeout. Mechanical things commit on release.
  */
 
@@ -147,7 +147,7 @@ describe('a control for something mechanical', () => {
   });
 
   it('sends nothing at all if the gesture is cancelled', () => {
-    // A cancelled pointer is a finger that slid off the screen or a system
+    // A canceled pointer is a finger that slid off the screen or a system
     // gesture taking over. Committing then would move a blind the person was
     // in the middle of deciding against.
     const onCommit = vi.fn();

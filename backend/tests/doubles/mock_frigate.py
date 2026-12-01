@@ -9,7 +9,7 @@ Implements the surface the camera widget actually uses:
 - `/api/events`      recent detections, with the filters the widget passes.
 - `/api/<cam>/latest.jpg` and event snapshots/thumbnails.
 - go2rtc `/api/webrtc` (WHEP offer/answer) and `/api/ws` (MSE), stubbed at the
-  signalling level — real media needs a browser, so the e2e layer covers that
+  signaling level — real media needs a browser, so the e2e layer covers that
   and this layer covers negotiation, fallback order, and stream accounting.
 
 Fault injection covers the M2 adversarial list: dead camera, stream
@@ -117,7 +117,7 @@ class MockFrigate:
                 web.get("/api/events/{event_id}/thumbnail.jpg", self._event_snapshot),
                 web.get("/api/{camera}/latest.jpg", self._latest),
                 # Frigate 0.16 routes go2rtc under /api/go2rtc/ and returns
-                # 405 for the bare path. Modelled exactly, because a mock that
+                # 405 for the bare path. Modeled exactly, because a mock that
                 # answered the old path is what let the client sit on a
                 # more expensive transport against the real instance without
                 # a single test noticing.
@@ -318,7 +318,7 @@ def build_default_frigate_state() -> MockFrigateState:
        not a single `live.stream_name`. That older shape is pre-0.14. Getting it
        wrong would have made every M2 test pass against a fake Frigate that does
        not resemble the real one — the exact divergence that turns a phase gate
-       into theatre.
+       into theater.
     2. Substream selection therefore means *picking the "Sub" key*, which is
        what NFR-3's "use Frigate substreams for tiled views" translates to
        concretely.

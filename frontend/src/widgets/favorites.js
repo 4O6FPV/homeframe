@@ -65,7 +65,7 @@ export function parseFavorites(raw) {
  * @param {string} [options.className]
  * @param {(shown: boolean) => void} [options.onShown] told whenever visibility
  *   is recomputed — including the *async* recompute after musicStatus answers,
- *   which a caller wrapping the row in labelled chrome cannot see otherwise
+ *   which a caller wrapping the row in labeled chrome cannot see otherwise
  * @returns {{ root: HTMLElement, refresh: (idleFace?: boolean) => boolean }}
  *   `refresh(idleFace)` is called from the widget's update with whether the
  *   card is currently showing its idle face; returns whether the row shows.

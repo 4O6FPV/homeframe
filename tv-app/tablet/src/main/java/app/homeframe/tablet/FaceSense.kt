@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
  * Wake on a face, on the tablet: the front camera's frames, a few a second at most,
  * through Android's own face detector (`android.media.FaceDetector`, in every Android
  * since 1.0: no Play Services, no model to download, and nothing that phones home,
- * which ML Kit's usage logging would). A frame is turned into a small grey picture in
+ * which ML Kit's usage logging would). A frame is turned into a small gray picture in
  * memory, looked at, and dropped; no frame is stored or sent anywhere.
  *
  * One front camera, two users. The security-camera stream ([CameraStreamer]) owns the

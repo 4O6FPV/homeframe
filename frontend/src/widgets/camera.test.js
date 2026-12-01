@@ -5,7 +5,7 @@
  * assigning `src` on the live `<img>` drops the frame on screen and paints
  * nothing until the replacement arrives over the network — which, on a page of
  * six cameras, is the whole wall blinking. These tests pin the double-buffered
- * behaviour that fixed it, and the "keep what you have" rule when a fetch
+ * behavior that fixed it, and the "keep what you have" rule when a fetch
  * fails.
  */
 
@@ -761,7 +761,7 @@ describe('a tile registered and never told what it is (v2)', async () => {
    * The events poller — the last statement of the bootstrap — survived, which
    * proves nothing threw: everything after resolution ran, and the manager
    * simply never called back, because the state it computed (IDLE, screensaver
-   * up) equalled the state it had seeded the consumer with. The bootstrap retry
+   * up) equaled the state it had seeded the consumer with. The bootstrap retry
    * could not help: it stands down the moment a camera resolves, and this
    * camera resolved.
    *
@@ -1073,7 +1073,7 @@ describe('the tile strip without its thumbnails (v2)', async () => {
 
     const strip = stripOf(root);
     expect(strip.querySelectorAll('img')).toHaveLength(0);
-    // The chips are still whole chips: labelled, timed, count-folded, and
+    // The chips are still whole chips: labeled, timed, count-folded, and
     // carrying the text modifier the stylesheet pads them by.
     const chips = [...strip.querySelectorAll('.hd-camera__event')];
     expect(chips).toHaveLength(2);
@@ -1454,7 +1454,7 @@ describe('a camera grows out of the tile you touched', () => {
     expect(root.classList.contains('is-expanded')).toBe(true);
     const origin = measured(root);
     expect(origin.grown).toBe('true');
-    // Centre of a 640x360 tile at 40,100 against a 1920x1080 viewport.
+    // Center of a 640x360 tile at 40,100 against a 1920x1080 viewport.
     expect(origin.x).toBe('-600px');
     expect(origin.y).toBe('-260px');
     expect(Number(origin.scale)).toBeCloseTo(640 / 1920, 3);
@@ -1711,7 +1711,7 @@ describe('the camera announces what it sees and hears (#112)', () => {
 
   describe('escalation re-announces the arrival (v2)', () => {
     // The ring's one-shot entrance is keyed to [data-activity] existing, so a
-    // motion -> person change used to recolour silently — the exact event the
+    // motion -> person change used to recolor silently — the exact event the
     // ranking prioritises got no announcement. A rank increase must drop and
     // re-stamp the attribute (with a reflow between) so the arrival re-runs.
 

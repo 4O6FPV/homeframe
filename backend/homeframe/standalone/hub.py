@@ -38,9 +38,11 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 
+from homeframe.core.locale import weather_units
 from homeframe.core.logging import get_logger
 from homeframe.ha.errors import HACommandError
 from homeframe.ha.local import NOT_LOCAL, is_local
+from homeframe.models.appearance import Appearance
 from homeframe.standalone import ics, weather
 from homeframe.standalone.model import (
     PREFIX,
@@ -49,6 +51,8 @@ from homeframe.standalone.model import (
     ListItem,
     LocalList,
     StandaloneConfig,
+    Units,
+    WeatherSource,
 )
 from homeframe.standalone.store import StandaloneStore
 from homeframe.storage.json_store import StorageError
@@ -134,8 +138,13 @@ class LocalSources:
         fetch_caldav: Callable[..., Any] | None = None,
         fetch_forecast: Callable[..., Any] | None = None,
         now: Callable[[], float] | None = None,
+        house_appearance: Callable[[], Appearance] | None = None,
     ) -> None:
         self.store = store
+        # The house's language and units: the weather's units when its place has
+        # none of its own (core/locale.py weather_units). A new house's defaults
+        # when nothing is wired (US English: imperial).
+        self._appearance = house_appearance or Appearance
         # None: the module's own, looked up at call time (so a test can patch it).
         self._fetch_ics = fetch_ics
         self._fetch_caldav = fetch_caldav
@@ -164,6 +173,11 @@ class LocalSources:
 
     def config(self) -> StandaloneConfig:
         return self.store.get()
+
+    def weather_units(self, place: WeatherSource | None = None) -> Units:
+        """The weather's units: the place's choice, else the house's language and units."""
+        chosen = place.units if place is not None else None
+        return weather_units(self._appearance(), chosen)
 
     def mode(self) -> str:
         return self.config().mode
@@ -555,11 +569,12 @@ class LocalSources:
         ):
             return self._weather
         self._weather_tried = now
+        units = self.weather_units(place)
         try:
             raw = await (self._fetch_forecast or weather.fetch_forecast)(
-                place.latitude, place.longitude, units=place.units
+                place.latitude, place.longitude, units=units
             )
-            self._weather = weather.build(raw, units=place.units, place=place.name)
+            self._weather = weather.build(raw, units=units, place=place.name)
             self._weather_at = now
             self.weather_error = ""
         except weather.WeatherError as exc:

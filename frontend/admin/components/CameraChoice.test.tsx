@@ -1,6 +1,6 @@
 /**
  * Which cameras a TV shows (TvEditor's CameraChoice): all of Frigate's, followed as
- * cameras are added, or only the ticked ones; and its favourites, set on the TV,
+ * cameras are added, or only the ticked ones; and its favorites, set on the TV,
  * reordered or cleared here.
  */
 

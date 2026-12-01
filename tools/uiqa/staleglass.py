@@ -20,7 +20,7 @@ The check, at a moment when nothing on the page is moving:
   A != page and B != page   MISMATCH: the glass and the page disagree for another reason
   A == page                 ok
 
-Compared on a 32x18 grid of the glass in grey, mean absolute difference per
+Compared on a 32x18 grid of the glass in gray, mean absolute difference per
 cell; cells under anything that moves by itself (the clock's digits, camera
 tiles, video, progress) are masked from the DOM's own rectangles. `--cycles N`
 first opens and closes the house menu N times through DevTools touches (each
@@ -59,7 +59,7 @@ MASK = r"""((sel) => [...document.querySelectorAll(sel)].map((e) => { const r = 
 
 
 def grey(image: bytes) -> bytes:
-    """Any image ffmpeg reads -> W*H bytes of grey. (Through a file: ffmpeg cannot probe a PPM on a pipe.)"""
+    """Any image ffmpeg reads -> W*H bytes of gray. (Through a file: ffmpeg cannot probe a PPM on a pipe.)"""
     import tempfile
     suffix = ".png" if image[:4] == b"\x89PNG" else ".pgm" if image[:2] == b"P5" else ".ppm" if image[:2] == b"P6" else ".jpg"
     with tempfile.NamedTemporaryFile(suffix=suffix) as f:
@@ -73,7 +73,7 @@ def grey(image: bytes) -> bytes:
 
 
 def cells(a: bytes, b: bytes) -> list[float]:
-    """Mean absolute grey difference per grid cell (row-major)."""
+    """Mean absolute gray difference per grid cell (row-major)."""
     diff = []
     for gy in range(GRID_H):
         for gx in range(GRID_W):

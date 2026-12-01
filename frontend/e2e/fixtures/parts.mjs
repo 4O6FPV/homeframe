@@ -31,7 +31,7 @@ function mountStage(stage) {
   }
   // The accent variant, mounted because its ink is the one thing in this
   // group a reader cannot check: `var(--hd-on-accent, #fff)` looked like a
-  // token and was white, and only a computed colour says so.
+  // token and was white, and only a computed color says so.
   stage.append(IconButton({
     label: 'Play accent', path: ICONS.play, size: 'md', variant: 'accent',
   }).root);

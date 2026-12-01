@@ -1,10 +1,10 @@
 /**
- * End-to-end camera behaviour — the M2 exit gate in a real browser.
+ * End-to-end camera behavior — the M2 exit gate in a real browser.
  *
  * "Live view via go2rtc WebRTC/MSE; MJPEG only as fallback. Concurrent-stream
  *  cap enforced; off-screen/screensaver streams pause."
  *
- * The mock go2rtc answers signalling but cannot actually establish media, so a
+ * The mock go2rtc answers signaling but cannot actually establish media, so a
  * real WebRTC session never completes here. That is *useful*: it means these
  * tests exercise the fallback path end-to-end while still proving WebRTC was
  * attempted first, which is the half of NFR-3 that can be verified without
@@ -196,7 +196,7 @@ test('a dead camera degrades rather than blanking', async ({ page }) => {
   await openCameras(page);
 
   const tile = page.locator('[data-widget-id="cam_frontdoor"] .hd-tile');
-  // Still labelled and present — not a blank rectangle. Title Case per
+  // Still labeled and present — not a blank rectangle. Title Case per
   // FR-HA-5's slug treatment (`cameraLabel`).
   await expect(tile).toContainText('Frontdoor');
   // And the others keep working.

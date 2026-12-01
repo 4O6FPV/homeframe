@@ -288,7 +288,7 @@ export const DOCK_MEASURE = () => {
       const sw = (parseFloat(getComputedStyle(circle).strokeWidth) || 0) * sx;
       ring = { cx: m.a * ux + m.c * uy + m.e, cy: m.b * ux + m.d * uy + m.f, r: rr, inner: rr - sw / 2 };
     }
-    // Glyph box, not line box: digits occupy ~0.72em of the line, centred.
+    // Glyph box, not line box: digits occupy ~0.72em of the line, centered.
     const glyph = (el) => {
       if (!el) return null;
       const t = textRect(el);

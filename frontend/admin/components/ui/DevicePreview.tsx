@@ -4,7 +4,7 @@
  * aspect with the real runtime inside: a read-only iframe of the board at the
  * device's own CSS size, scaled down, never reflowed. A stage strip under it
  * pins the runtime's phase (Day · Evening · Night) through the runtime's own
- * preview lever (`?phase=`, honoured only for a signed-in admin, core/theme.js).
+ * preview lever (`?phase=`, honored only for a signed-in admin, core/theme.js).
  *
  * The iframe is lazy and titled; the frame is the one component the screen
  * page, the board editor, the theme gallery and the import preview all use.

@@ -3,7 +3,7 @@
  * board in an iframe), and eleven of them at once cost the admin's machine more
  * than the page is worth. A card asks for a slot; it gets one while it is in
  * view, and at most MAX_LIVE cards hold one at a time. The rest show the
- * theme's own colours until their turn.
+ * theme's own colors until their turn.
  *
  * Who gets a slot: a card that already has one keeps it while it stays in view
  * (no reload as the page scrolls a little); free slots go to visible cards in

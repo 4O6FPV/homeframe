@@ -126,6 +126,20 @@ class BuildTest(unittest.TestCase):
         self.assertTrue((out / "one" / "preview.png").is_file())
         self.assertEqual(G.main(["x", "build", str(self.gallery), str(out)]), 0)
 
+    def test_a_board_has_no_compiled_theme(self):
+        entry(self.gallery, "one")
+        self.assertEqual(G.compiled_themes(self.gallery, G.build_index(self.gallery), required=True), [])
+
+    def test_a_theme_that_cannot_be_compiled_here_is_said_when_required(self):
+        # This kit's tests run with the standard library alone: no pydantic, no compiler.
+        entry(self.gallery, "one", kind="theme")
+        index = G.build_index(self.gallery)
+        if G._theme_compiler() is not None:
+            self.skipTest("the backend is importable here (tested in backend/tests/unit/test_gallery.py)")
+        self.assertEqual(G.compiled_themes(self.gallery, index), [])
+        with self.assertRaisesRegex(G.GalleryError, "pydantic"):
+            G.compiled_themes(self.gallery, index, required=True)
+
     def assertRefused(self, pattern):  # noqa: N802 - unittest style
         with self.assertRaisesRegex(G.GalleryError, pattern):
             G.build_index(self.gallery)
@@ -210,10 +224,13 @@ class PageTest(unittest.TestCase):
 
     def test_demo_links_and_the_theme_it_starts_from(self):
         self.assertIn('href="../demo/?device=wall&amp;room=kitchen&amp;gallery=board-one"', self.page)
-        self.assertIn('href="../demo/?device=tablet&amp;theme=linen&amp;solo=1&amp;gallery=theme-one"', self.page)
-        self.assertIn("The demo shows Linen, the theme this one starts from.", self.page)
+        # A theme is worn itself in the demo (its compiled theme.json), not the one it starts from.
+        self.assertIn('href="../demo/?device=tablet&amp;solo=1&amp;gallery=theme-one"', self.page)
+        self.assertIn("<dt>Starts from</dt><dd>Linen</dd>", self.page)
+        self.assertNotIn("The demo shows", self.page)
+        # An entry that names no view still has one: the demo finds its closest room and screen.
         eink = self.page.split('id="eink-one"')[1].split("</li>")[0]
-        self.assertNotIn("Try in the demo", eink)
+        self.assertIn('href="../demo/?gallery=eink-one"', eink)
         self.assertIn('download="eink-one.homeframe"', eink)
 
     def test_text_is_escaped(self):
@@ -249,7 +266,8 @@ class RealGalleryTest(unittest.TestCase):
         page = G.render_page(index, deps={}, themes=G.theme_names())
         for e in index["entries"]:
             self.assertIn(f'id="{e["id"]}"', page)
-        self.assertTrue(re.search(r"The demo shows \w", page))
+        self.assertTrue(re.search(r"<dt>Starts from</dt><dd>\w", page))
+        self.assertEqual(page.count("Try in the demo"), len(index["entries"]))
 
 
 if __name__ == "__main__":

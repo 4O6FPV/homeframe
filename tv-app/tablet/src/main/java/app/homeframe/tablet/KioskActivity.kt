@@ -135,7 +135,7 @@ class KioskActivity : Activity(), KioskHost {
             web = newWebView()
             goHome()
         } else if (Demo.active(this)) {
-            // the demo house (Demo.kt): its board from the APK, labelled, with Leave demo
+            // the demo house (Demo.kt): its board from the APK, labeled, with Leave demo
             demoWeb = Demo.show(this, root)
         } else {
             // Nobody has set this tablet up: pair it by a code (Pairing.kt). The ADB guide's
@@ -305,9 +305,9 @@ class KioskActivity : Activity(), KioskHost {
             .show()
     }
 
-    // --- open-source licences ---------------------------------------------------
+    // --- open-source licenses ---------------------------------------------------
 
-    /** The "Open-source licences" sheet over the page, while it is open. */
+    /** The "Open-source licenses" sheet over the page, while it is open. */
     private var licences: View? = null
     private val licencesIdle = object : Runnable {
         override fun run() {
@@ -318,7 +318,7 @@ class KioskActivity : Activity(), KioskHost {
     }
 
     /**
-     * What this APK ships and under which licences (assets/licences.json, Licences.kt),
+     * What this APK ships and under which licenses (assets/licences.json, Licences.kt),
      * in the board's dark look over the page. Inside this activity, so the kiosk stays
      * in front and the watchdog has nothing to reclaim. Closed by its button, Back,
      * the screen going off, or two minutes untouched.

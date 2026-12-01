@@ -95,7 +95,7 @@ export function installSearch(f) {
              *
              * "think of it as we are plugging spotify into our own system, like
              * a list of playlists or songs already etc make it easy." A playlist
-             * is recognised by its cover before its name is read, and a track is
+             * is recognized by its cover before its name is read, and a track is
              * not — so the two shelves are shaped differently on purpose, and
              * only when they are the standing library rather than search hits.
              * A search for "bloom" wants one comparable list, not two shapes. */

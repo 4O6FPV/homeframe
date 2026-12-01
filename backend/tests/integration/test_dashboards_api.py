@@ -212,7 +212,7 @@ def test_version_snapshot_keeps_its_dashboard_identity(admin_client: AdminClient
 
 
 def test_draft_save_does_not_reset_the_version_counter(admin_client: AdminClient, app) -> None:
-    """Regression: `version` is server state. Honouring the client's copy reset
+    """Regression: `version` is server state. Honoring the client's copy reset
     it to 1 on every save, so two publishes wrote the same snapshot id and
     destroyed history."""
     admin_client.put("/api/dashboards/kitchen", json=board(name="One"))

@@ -3,7 +3,7 @@
  * #/design/themes/edit/<id>[/compare].
  *
  * A custom theme is edited here with a short form that can only write token
- * values: each stage's colours on OKLCH sliders (never a CSS string), the
+ * values: each stage's colors on OKLCH sliders (never a CSS string), the
  * bundled typefaces, spacing, corners, motion, the five small switches and one
  * choice on each closed axis. The board on the right is the real runtime
  * wearing the unsaved draft (posted to the frame, compiled by the server's
@@ -13,7 +13,7 @@
  * while any fails; "Fix contrast" asks the server for the smallest lightness
  * moves that pass and shows each before and after before anything changes.
  *
- * A shipped theme opens read-only: its colours, its contrast and Customise.
+ * A shipped theme opens read-only: its colors, its contrast and Customize.
  */
 
 import { AlertCircle, ArrowLeft, Check as CheckIcon } from 'lucide-react';
@@ -39,7 +39,7 @@ import {
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 type Fix = { theme: ThemeFile; moves: ContrastMove[]; contrast: ContrastReport };
 
-/** World colours a theme may carry beyond the main nine; shown only when it has them. */
+/** World colors a theme may carry beyond the main nine; shown only when it has them. */
 const MORE_COLOURS = ['band', 'band_ink', 'field_1', 'field_2', 'art_1', 'art_2', 'art_3', 'photo_tint'];
 
 export function ThemeEditor({ id, compare = false, dashboards, go }: {
@@ -446,7 +446,7 @@ function Slider({ label, min, max, step, value, said, onChange, readOnly }: {
   );
 }
 
-/** A stage's colours: each a swatch and its name, opened to its three sliders. */
+/** A stage's colors: each a swatch and its name, opened to its three sliders. */
 function ColourList({ keys, readOnly, failsFor, onChange, resolve, label = (key) => COLOUR_WORDS[key] ?? key }: {
   keys: string[];
   readOnly: boolean;

@@ -7,7 +7,7 @@
  * reloads into the running engine at once — the PUT is async on the server for
  * exactly that reason — so a reaction you just wrote works now, not next boot.
  *
- * The whole screen is bent towards one person writing "doorbell → show the
+ * The whole screen is bent toward one person writing "doorbell → show the
  * camera" without ever meeting the words `binary_sensor`, `popup_widget` or
  * `scope`:
  *
@@ -32,7 +32,7 @@
  * **The engine line is the honest check.** It says what the engine is actually
  * watching and how often it has fired, and its latest decisions with their
  * reasons — so a rule you enabled that the engine is not loaded on, a Test
- * that reaches no panels, or a camera popup held back by a recognised face is
+ * that reaches no panels, or a camera popup held back by a recognized face is
  * visible here rather than discovered by walking to a wall. `Test` fires a rule by hand through the
  * real gates and reports the panels it reached.
  *
@@ -328,7 +328,7 @@ export function Rules({ dashboards }: { dashboards: DashboardSummary[] }) {
 
         {lastResult && lastRule ? (
           // The Test's reach, as a note: it went through the real gates, so
-          // "reached nobody" is the behaviour the author will get, and the
+          // "reached nobody" is the behavior the author will get, and the
           // reasons are the ones listed.
           <Note tone={lastResult.ok && lastResult.panels_reached > 0 ? 'ok' : 'alert'} className="hda-rules-testnote">
             {!lastResult.ok

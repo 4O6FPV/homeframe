@@ -244,7 +244,7 @@ def serve_assigned(
     # Pi booted with its Wi-Fi still settling (2026-11-02): the 303 arrived, the
     # follow-up never left, and Chromium sat on the empty redirect document at
     # /panel — a white screen the agent's homing (blank tab, error page) did not
-    # recognise. This page asks again in five seconds, so the screen heals itself.
+    # recognize. This page asks again in five seconds, so the screen heals itself.
     response.body = _REDIRECT_FALLBACK.format(target=html.escape(target, quote=True)).encode()
     response.headers["Content-Length"] = str(len(response.body))
     response.headers["Content-Type"] = "text/html; charset=utf-8"
@@ -279,7 +279,7 @@ def serve_runtime(
     Plus one narrow anonymous case: a request from the trusted LAN may load the
     configured guest board (and that board's own rule targets, nothing else) —
     the serve half of `/panel`'s rung 3. With no guest board configured this
-    path does not exist, which is the pre-#75 behaviour.
+    path does not exist, which is the pre-#75 behavior.
     """
     panel = _authenticate_panel(request, ctx)
     if panel is None and user is None:
@@ -371,7 +371,7 @@ def serve_runtime(
     # or a line of the app has run: a reload (every update, every reconnect)
     # painted a blank theme screen, then the board without its photo, then
     # the photo (recorded on the kitchen Pi). runtime/backgrounds.js keeps the
-    # key; only our own wallpaper URLs are ever honoured.
+    # key; only our own wallpaper URLs are ever honored.
     # A file from this origin (homeframe/pages/wall-boot.js), stamped with the build
     # so a deploy is never served a stale copy; the service worker keeps it for
     # a cold boot without the server.
@@ -498,7 +498,7 @@ def _set_csrf_cookie(response, request: Request, ctx: AppContext) -> None:
 
     The device token lives in a cookie, so the browser attaches it to any
     request a page can cause — which is exactly the ambient authority CSRF
-    exists to defend, and the defence has to work for panels as well. Without
+    exists to defend, and the defense has to work for panels as well. Without
     this every mutating call from a panel got a 403 from `require_csrf`,
     including WebRTC negotiation: cameras then fell all the way down the
     transport ladder to MJPEG and still showed a picture, so the panel looked

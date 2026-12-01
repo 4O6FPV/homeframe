@@ -5,7 +5,7 @@
  * it has `target_temp_low` (heat to) and `target_temp_high` (cool to), and
  * Home Assistant's `climate.set_temperature` takes both together. Every
  * control assumed the single number — the tile showed "—" and its −/+ sent a
- * `temperature` the unit refused, the sheet's steps went grey. These helpers
+ * `temperature` the unit refused, the sheet's steps went gray. These helpers
  * are the one place that knows both shapes.
  */
 

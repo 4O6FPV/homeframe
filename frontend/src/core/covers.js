@@ -6,7 +6,7 @@
  *
  * The part that makes this a module rather than a `Math.min` is that
  * `cover.open_cover` takes no argument and means *fully*. A limit cannot be
- * honoured by a service that has nowhere to put it, so where a limit exists the
+ * honored by a service that has nowhere to put it, so where a limit exists the
  * panel stops using it and sends `set_cover_position` at the maximum instead.
  * Clamping only the sliders would leave the buttons — which is how most people
  * open a blind — driving straight past the limit.
@@ -49,7 +49,7 @@ export function loadCoverLimits(fetcher = fetch) {
     .catch(() => {
       // Cached as "no limits" rather than left null: retrying every render
       // turns one unreachable endpoint into a request per frame, and a blind
-      // that moves its full travel is the behaviour without this feature.
+      // that moves its full travel is the behavior without this feature.
       cache = { default: FULL, perEntity: {} };
       return cache;
     })
@@ -89,10 +89,10 @@ export function fromVisible(entityId, percent) {
 }
 
 /**
- * The service call for "open this", honouring the limit.
+ * The service call for "open this", honoring the limit.
  *
  * Returns `open_cover` when there is no limit — it is the right service, it is
- * what an integration optimises for, and some covers move faster for it.
+ * what an integration optimizes for, and some covers move faster for it.
  */
 export function openCall(entityId) {
   const { max } = rangeFor(entityId);
@@ -111,7 +111,7 @@ export function closeCall(entityId) {
  *
  * When they agree it is one call, which is what keeps six blinds from moving
  * like a wave. When they disagree it has to be one call per distinct limit —
- * still far fewer than one per blind, and the alternative is honouring the
+ * still far fewer than one per blind, and the alternative is honoring the
  * strictest limit on every cover, which would leave a blind that could open
  * fully sitting at somebody else's maximum.
  */

@@ -3,7 +3,7 @@
  *
  * A wall panel spends almost all of its life untouched, so what it looks like
  * idle *is* what the product looks like. Ours looked like a screen saver from
- * 2004: pure black, or a clock centred on pure black. Every product in this
+ * 2004: pure black, or a clock centered on pure black. Every product in this
  * category — Echo Show, Nest Hub, the Apple Home hub — treats the idle screen
  * as the primary one, because it is the only screen most people ever see.
  *
@@ -46,19 +46,19 @@ const DRIFT_MS = 5 * 60 * 1000;
 /**
  * Nine resting places on a 3x3 grid, walked in an order that never puts the
  * block in the same third twice running — a drift that shuffles between two
- * neighbouring spots is not a drift.
+ * neighboring spots is not a drift.
  */
-/* Centred, and the drift is a nudge around centre rather than a walk.
+/* Centered, and the drift is a nudge around center rather than a walk.
  *
  * This used to anchor in the left-hand third, by request, because the v1
- * composition wandered into the middle and read as accidentally centred. The
- * v2 artifact's resting face *is* centred — one column, the clock over the
+ * composition wandered into the middle and read as accidentally centered. The
+ * v2 artifact's resting face *is* centered — one column, the clock over the
  * date over the weather over who is home over what is next — so the reason for
  * anchoring left went away with the composition that caused it.
  *
  * Burn-in did not go away, though: this is a panel that is showing this screen
  * most of its life. So the offsets stay, small and in both directions, and the
- * order never repeats a neighbour.
+ * order never repeats a neighbor.
  *
  * In pixels, not percent. 1ede087 brought in the full-glass wrap (`inset: 0`)
  * and these anchors as percentages together, and a percentage of the wrap is
@@ -105,7 +105,7 @@ export class AmbientScreen {
     const alerts = el('div', { class: 'hd-ambient__exrow' });
     const aside = el('div', { class: 'hd-ambient__cal' });
 
-    /* One centred column, in the artifact's order.
+    /* One centered column, in the artifact's order.
      *
      * The resting face is most of the panel's life, so it answers the five
      * questions you glance up to ask, in the order you ask them: what time,
@@ -190,7 +190,7 @@ export class AmbientScreen {
   _place() {
     const anchor = ANCHORS[this._anchor] ?? ANCHORS[0];
     if (!this._refs) return;
-    // A translate off centre, not a position: the wrap is centred by the
+    // A translate off center, not a position: the wrap is centered by the
     // flexbox and this only nudges it, so nothing has to be measured and the
     // composition cannot drift off the glass however small the panel is.
     // Pixels — see ANCHORS for why not percent.
@@ -242,7 +242,7 @@ export class AmbientScreen {
    * under an icon each — because those are two answers to the same question
    * and comparing them is the point ("64 out, 71 in" is why you do or do not
    * open a window). The v1 face ran them together as one line with the day's
-   * range appended, which reads as prose from three metres away.
+   * range appended, which reads as prose from three meters away.
    */
   _paintWeather(states, config) {
     const blocks = [];
@@ -303,7 +303,7 @@ export class AmbientScreen {
    *
    * A sentence ("Nobody home", "Alex and Sam home") is one line to parse;
    * the artifact gives each person a chip with their face, their name and where
-   * they are, so the answer is recognised rather than read. It also lets an
+   * they are, so the answer is recognized rather than read. It also lets an
    * *away* person still appear with their zone, which the sentence could only
    * do by growing.
    */
@@ -425,7 +425,7 @@ export class AmbientScreen {
    *
    * This came out with the two-column composition — the artifact's resting face
    * carries no forecast — and then the lower third of a 1920x1080 wall read as
-   * empty, which it is: a centred column of five short things does not fill a
+   * empty, which it is: a centered column of five short things does not fill a
    * screen that shape. The answer was content rather than bigger type.
    *
    * So it is back, in the idle screen's own vocabulary instead of the bordered
@@ -485,7 +485,7 @@ export class AmbientScreen {
     // pick, not after, or an ignored player (the car's) reaches the picker
     // and gets surfaced. `withoutIgnored` reads the cache `loadIgnored` filled
     // at mount; before it answers it is a pass-through, which is the same
-    // "show everything" the feature-off behaviour is.
+    // "show everything" the feature-off behavior is.
     const visible = withoutIgnored(states);
     // `chooseActive` returns an entity id, not the state — the same picker the
     // dock uses, so the resting screen and the bar can never disagree about
@@ -531,7 +531,7 @@ export class AmbientScreen {
    * The artifact aligns the times in their own right-aligned column so the
    * events line up as a list rather than as three sentences of differing
    * length. The v1 face put this in a bordered card off to one side, which on
-   * a centred composition is a second thing competing with the clock.
+   * a centered composition is a second thing competing with the clock.
    *
    * The week-ahead forecast that used to sit beside it is gone: the artifact's
    * resting face does not have one, and on a screen read in about a second

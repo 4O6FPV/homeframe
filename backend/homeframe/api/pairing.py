@@ -59,7 +59,7 @@ class SetupOffer(BaseModel):
 
     nonce: str = Field(min_length=32, max_length=32)
     commit: str = Field(min_length=64, max_length=64)
-    #: The address the screen dialled to reach this server.
+    #: The address the screen dialed to reach this server.
     url: str = Field(min_length=1, max_length=200)
     #: The screen's own IPv4 address on its route to `url` ("" when unknown).
     src: str = Field(default="", max_length=15)

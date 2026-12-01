@@ -1,6 +1,6 @@
 """Is there a newer Homeframe, and how does this install get it?
 
-The update centre's server half (api/updates.py). How an update arrives
+The update center's server half (api/updates.py). How an update arrives
 depends on how Homeframe was installed (`install_path`):
 
 - ``addon``: the Home Assistant add-on. The Supervisor already knows the
@@ -185,7 +185,7 @@ def ask_helper(action: str, version: str | None = None, directory: Path | None =
 
 
 def running_version() -> str:
-    """This server's version (one place, so the update centre and its tests agree)."""
+    """This server's version (one place, so the update center and its tests agree)."""
     return __version__
 
 

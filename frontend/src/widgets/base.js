@@ -48,7 +48,7 @@ export function createTile(
     headerExtra = null,
     /* Whose tile this is (D20).
      *
-     * `auto` — today's behaviour, byte for byte: the entity comes off the
+     * `auto` — today's behavior, byte for byte: the entity comes off the
      * config, the availability treatment and the actions are wired, and the
      * accessible role lands on the innermost control-free element.
      *
@@ -87,7 +87,7 @@ export function createTile(
   const entityId = ctx.config?.entity_id ?? ctx.config?.entity ?? '';
 
   // The icon is the toggle where a card has one — the Hue idiom, and the reason
-  // those cards need no button row. It is already the thing you recognise from
+  // those cards need no button row. It is already the thing you recognize from
   // across the room, so making it the control adds no chrome whatsoever.
   const iconHolder = onIconTap
     ? el('button', {
@@ -121,7 +121,7 @@ export function createTile(
     class: ['hd-tile', extraClass],
     // The entity's domain, so styling can be per-kind rather than uniform. A
     // light, a blind and a lock doing different jobs should not be three
-    // identical white rectangles — colour is the fastest way to tell them
+    // identical white rectangles — color is the fastest way to tell them
     // apart from across a room, well before you have read any text.
     attrs: {
       'data-domain':
@@ -190,7 +190,7 @@ export function createTile(
     root.dataset.report = 'true';
     activator.setAttribute('role', 'group');
   }
-  activator.setAttribute('aria-label', friendlyName(ctx.state, ctx.config, entityId));
+  nameActivator(activator, labels, friendlyName(ctx.state, ctx.config, entityId));
 
   // Gestures go on the whole card; only the accessible *role* is narrowed.
   //
@@ -541,6 +541,22 @@ export function tileAvailability(ctx) {
   return { missing: isMissing(state), unavailable: isUnavailable(state) };
 }
 
+/**
+ * Name a tile's activator.
+ *
+ * A button is named by what it shows: the name and value lines ("Kitchen lights
+ * On"), and on a card that is the button whatever else it shows (the weather's
+ * "Outside Sunny 12°"). A label of the entity's name alone left the visible
+ * value out of it, and WCAG 2.5.3 (Label in Name; axe `label-content-name-mismatch`)
+ * wants the name to contain the visible text, so a voice user can say what they
+ * see. A report-only tile is a group, which takes no name from its content: the
+ * entity's name labels it.
+ */
+function nameActivator(activator, labels, name) {
+  if (activator.getAttribute('role') === 'button') activator.removeAttribute('aria-label');
+  else activator.setAttribute('aria-label', name);
+}
+
 /** Apply state to an existing tile — the in-place update path (§7½). */
 export function updateTile(root, refs, ctx) {
   root._ctx = ctx;
@@ -595,7 +611,7 @@ export function updateTile(root, refs, ctx) {
   root.classList.toggle('is-unavailable', availability.unavailable);
   root.classList.toggle('is-missing', availability.missing);
 
-  // The raw state as data, so the stylesheet can colour by it — a lock reads
+  // The raw state as data, so the stylesheet can color by it — a lock reads
   // red locked and green unlocked without a class per domain per state.
   if (state?.state) {
     root.dataset.state = state.state;
@@ -608,7 +624,7 @@ export function updateTile(root, refs, ctx) {
   const activator = refs.activator ?? root;
   activator._ctx = ctx;
   activator.setAttribute('aria-disabled', availability.unavailable ? 'true' : 'false');
-  activator.setAttribute('aria-label', friendlyName(state, config, entityId));
+  nameActivator(activator, refs.labels, friendlyName(state, config, entityId));
 
   // What changed may be how much room the content wants — a name that grew a
   // word, a group that gained a member, a sensor whose value went from "on" to
@@ -683,7 +699,7 @@ const BINARY_DOMAINS = new Set([
   'device_tracker', 'automation', 'script', 'schedule', 'update',
 ]);
 
-/** A labelled placeholder for a widget that cannot render (FR-HA-9). */
+/** A labeled placeholder for a widget that cannot render (FR-HA-9). */
 export function brokenWidget(message, detail) {
   return el('div', {
     class: ['hd-tile', 'hd-tile--broken'],

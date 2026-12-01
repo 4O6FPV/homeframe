@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The licences screen reads the committed asset (scripts/third-party-notices.py apps). */
+/** The licenses screen reads the committed asset (scripts/third-party-notices.py apps). */
 class LicencesTest {
     private val rows = Licences.rows(File("src/main/assets/${Licences.ASSET}").readText())
 

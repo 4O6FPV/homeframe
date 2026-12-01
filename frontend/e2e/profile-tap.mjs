@@ -86,7 +86,7 @@ const timing = await page.evaluate(() => {
 });
 
 console.log(`=== ${from} -> ${pageId} on port ${port}`);
-console.log(`   finger -> click : ${timing.click}ms   (one synthesised tap, no extra round trip)`);
+console.log(`   finger -> click : ${timing.click}ms   (one synthesized tap, no extra round trip)`);
 console.log(`   finger -> paint : ${timing.paint}ms`);
 if (timing.long?.length) {
   console.log(`   long tasks (>50ms): ${timing.long.map((l) => `${l.ms}ms`).join(', ')}`);

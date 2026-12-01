@@ -1,7 +1,7 @@
 /**
  * How the boot-failure screen actually looks, against the real stylesheet.
  *
- * jsdom cannot see computed colour or layout, so the unit tests prove the element
+ * jsdom cannot see computed color or layout, so the unit tests prove the element
  * is built and say nothing about whether anybody can read it. This renders it in a
  * real browser at each panel's size and checks the two things that matter on a
  * wall: it fills the screen, and the text has contrast against its own background.

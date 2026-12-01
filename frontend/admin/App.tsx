@@ -141,7 +141,8 @@ export function App() {
         const appearance = await api.getAppearance();
         wearFace(appearance.face);
         // The language, clock and units: the person's own, else the house's.
-        applyHouseLanguage(appearance);
+        // Awaited: a language other than English is fetched the first time.
+        await applyHouseLanguage(appearance);
       } catch {
         /* the artifact face, and US English */
       }

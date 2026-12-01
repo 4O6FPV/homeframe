@@ -28,18 +28,19 @@ container uses. If neither is there, it uses `HEAD~1`.
 |---|---|
 | `backend/homeframe/<module>` | backend and agent test files that import the module or name it in a string (`monkeypatch.setattr("homeframe.x.y", …)`), unit and integration. If none do, it runs the tests of the modules that import it, up to two levels up. Ruff runs on every changed `.py` file. |
 | a backend or agent test file | that file |
+| anything that runs backend tests | step `pytest-public`: the tree copied and published as `scripts/make-public-history.sh --owner homeframe --repo homeframe` would publish it (`scripts/set-owner.sh` fills the placeholders), and the backend tests that touch `set-owner.sh`'s files (a module, its route or its path) or a placeholder run on that copy. Code that only breaks once the placeholders are filled (a sentinel, the gallery's address) is red here, not first on GitHub |
 | package data (`homeframe/pages/*`, fonts) | tests of the modules that read the file by name; the full suite if nothing names it |
 | `agent/hadash_agent/<module>` | the same import scan over the agent and backend tests |
 | `frontend/` sources | the full vitest suite (the invariant tests, such as component names, the design-rules ledger and the source scans, read the whole tree off disk, so `vitest related` cannot find them), `tsc --noEmit` only if a `.ts`/`.tsx` file changed, and eslint on the changed files that `npm run lint` covers |
 | `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `bundlePlayRelease` (an unsigned AAB: the Play build still builds) |
 | `tools/tvcrawl/`, `tools/uiqa/` (not their README) | that kit's stdlib unit tests, `python3 -m unittest discover -t . -s tools/<kit>/tests`, on the host |
-| the third-party licences: the lockfiles, `licensing/`, `scripts/third-party-notices.py`, `THIRD_PARTY_NOTICES.md`, a Gradle build, any font, sound, image or model, and shipped frontend sources (a new import can make a package shipped) | the `tools/licences/` unit tests, then step `notices`: `THIRD_PARTY_NOTICES.md` regenerated from this tree's npm and pip packages (Android from the committed `licensing/android-deps.json`) and compared with the committed copy, the licence policy, and the apps' `licences.json`. When it is stale the step is red and the current file is in `logs/<sha>/notices/` |
+| the third-party licenses: the lockfiles, `licensing/`, `scripts/third-party-notices.py`, `THIRD_PARTY_NOTICES.md`, a Gradle build, any font, sound, image or model, and shipped frontend sources (a new import can make a package shipped) | the `tools/licences/` unit tests, then step `notices`: `THIRD_PARTY_NOTICES.md` regenerated from this tree's npm and pip packages (Android from the committed `licensing/android-deps.json`) and compared with the committed copy, the license policy, and the apps' `licences.json`. When it is stale the step is red and the current file is in `logs/<sha>/notices/` |
 | `custom_components/`, `ha_tests/` | `scripts/test-ha-integration.sh` |
 | `image/` (the Pi image, the mini-PC installer, the Imager list), `.github/workflows/` (image/tests checks the image workflow) | `pytest image/tests` (step `image-tests`, in the backend's test venv): the build files' checks, no build |
 | the docs site: `mkdocs.yml`, `docs/`, `tools/mkdocs/`, the root `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | `mkdocs build --strict` (step `docs-site`, MkDocs from `docs/requirements.txt` in its own volume): a broken link or a nav entry with no page is red |
 | what a board draws (`frontend/src`, `frontend/runtime`, the crawl page and gate; not tests or docs) | the UI crawl gate's fast set (`scripts/uiqa-crawl.sh fast`). It also runs when that tree differs from the last committed tree the crawl passed on (`$HOMEFRAME_CI_STATE/uiqa-crawled-tree`), whatever the diff against the base: a merge whose own diff touched no board can still ship board code the crawl never passed together |
 | what shapes the server's answers to the demo house: the API routes (`backend/homeframe/api/`), the models, `*/model.py`, `*/models.py`, `*/admin.py`, `panels/`, `alerts/`, the lockfile, the mock Home Assistant, `demo/`, the capture and the drift check, the committed fixtures | the demo drift check (step `demo-drift`, below) |
-| anything | `scripts/check-private.sh`, on every run |
+| anything | `scripts/check-private.sh`, on every run, and `scripts/us_spelling.py check` on the changed files (step `us-spelling`): a British spelling in their words, comments or docs is red ([TRANSLATING.md](TRANSLATING.md#us-english-and-british-english)) |
 
 **Escalation to the full suite.** A change to a shared file runs that area's
 full suite. The list is `ESCALATE` in `scripts/ci_select.py`:
@@ -109,9 +110,11 @@ cores (default 3; 0 lifts the cap).
 reinstalled when `requirements.lock` (or the test extras in `ci.sh`) changes.
 Ruff is in `homeframe-ci-ruff`. `frontend/node_modules` gets `npm ci` when the
 lockfile hash changes. Gradle uses `homeframe-gradle-merge`, which
-`HOMEFRAME_CI_GRADLE_VOLUME` overrides. On a runner every volume but Gradle's
-is per lane (`homeframe-ci-py312-xdist-lane1`, ...), so two lanes on two lockfiles
-never reinstall a venv under each other.
+`HOMEFRAME_CI_GRADLE_VOLUME` overrides. On a runner every volume is per lane
+(`homeframe-ci-py312-xdist-lane1`, `homeframe-gradle-merge-lane1`, ...), so two
+lanes on two lockfiles never reinstall a venv under each other, and two Gradle
+builds never meet on one Gradle home's cache locks. A lane's Gradle home starts
+as a copy of the shared one (its downloads), made the first time the lane builds.
 
 ## Demo drift
 
@@ -126,6 +129,14 @@ the weather are no drift. A difference is red, listed one per line ("GET
 /api/panels .panels[].text_size: added (str)", "GET /api/updates: new"), with
 what to do: run `scripts/demo-capture.sh` and commit `frontend/demo/fixtures/`.
 The fresh capture is in the run's logs (`logs/<sha>/demo-drift/fresh/`).
+
+Both captures run on the same set clock, 09:00 on a Tuesday in the demo house's
+zone (`HOMEFRAME_DEMO_NOW` in `scripts/demo-capture.sh`, `demo/clock.py`): the
+server, the mock Home Assistant and the capture's browser all start there. What
+hangs on the time of day (the brief's events still to come, the calendar's
+now/next, countdowns, timers, the greeting) is then the same whenever the step
+runs. Before the clock was set, a capture after the demo dentist's appointment
+lost the brief's `events[].location` and read as drift (2026-12-01).
 
 It takes about three and a half minutes on the runner (building the runtime and
 the admin, starting the demo, a headless browser through every screen and admin
@@ -156,10 +167,10 @@ ssh key.
 
 A remote run:
 
-1. takes a lane: `CI_RUNNER_LANES` (default 2) runs at once, one per lane, each
-   under a lock in the state directory here (`lane-<host>-<n>.lock`). The same
-   sha is tested once at a time (`sha-locks/<sha>`), since runs share
-   `logs/<sha>`.
+1. takes a lane (below, "Lanes"): one run per lane, each under a lock in the
+   state directory here (`lane-<host>-<n>.lock`). The same sha is tested once at
+   a time (`sha-locks/<sha>`), since runs share `logs/<sha>`; a run waiting for
+   its sha holds no lane.
 2. copies the tree to `~/ci/lanes/<n>/repo` on the runner: every tracked and
    untracked, not ignored, file that exists (`git ls-files -co
    --exclude-standard`), with rsync. No `.git`, no ignored files. Files the list
@@ -174,6 +185,55 @@ A remote run:
    The record says where the run happened in `runner` (`{host, lane,
    sync_seconds}`, or null) and `workers`. The deploy gate reads the same
    fields as before.
+
+### Lanes
+
+`~/.config/homeframe-ci/runner` can say more after its `user@host` line (keep
+the host first: older copies of ci.sh read the first line that is not a
+comment):
+
+```
+ci@ci-runner.lan
+lanes=3                 # runs at once (CI_RUNNER_LANES wins; default 2)
+priority=~/wt-prod      # a worktree whose runs are priority runs (repeatable)
+gradle_slots=1          # Gradle builds at once across the lanes (CI_GRADLE_SLOTS)
+```
+
+**Lane 1 is the priority lane.** A priority run is one started from a
+`priority=` worktree (the production worktree, whose CI gates deploys and
+publishes), or with `CI_PRIORITY=1`; `CI_PRIORITY=0` makes a run from that
+worktree an ordinary one.
+
+- A priority run takes any free lane, lane 1 first. When every lane is busy it
+  waits, and lane 1 is held back for it: it gets lane 1 as soon as the run
+  there ends, or another lane if that one frees first. It never stops a run
+  that has started.
+- Other runs take lanes 2 and up, and borrow lane 1 only while no priority run
+  is waiting. A borrowed lane 1 is not taken back: the borrower finishes.
+
+**Superseded runs.** Each waiting run has a file in `queue-<host>/` in the state
+directory, held under a lock (a file nobody holds is a run that went away, and
+is dropped). When two runs from the same worktree are both waiting, the older
+exits at once with `ci.sh: SUPERSEDED: ...` and exit status 3, writing no
+record: the lane copies the worktree as it is when the run starts, so the older
+run would test the newer tree under the older plan anyway. A run that has its
+lane is never stopped, whatever is queued behind it.
+
+**Stuck lanes.** A run's locks are held by a small keeper process that ends
+within two seconds of the run's own shell, so the run's children (ssh, the
+`tee` and `grep` that stream the output, docker, rsync) never hold a lane: a
+run that dies frees its lane even when they live on. Runs from an older ci.sh
+did leave such orphans holding a lane for hours. A waiting run looks at who
+holds each busy lane, and when none of them is a ci.sh it says so, once a
+minute: `ci.sh: lane 2 is held by orphaned pids 123 124 (...): ... Free it with:
+kill 123 124`. It never kills them itself. The tests are in `tools/ci/tests`
+(run whenever `scripts/ci.sh` changes).
+
+**Memory and CPU.** The runner has 8 cores and 10 GB for every lane. The
+crawl's browsers are split between the lanes that have containers running
+(`UIQA_JOBS`, below 4 each when lanes are busy), and one Gradle build (about
+3 GB at its peak) runs at a time across the lanes by default (`gradle_slots`);
+another lane's Android step waits for the slot, which its log says.
 
 When the client side ends early (^C), the lane's containers keep running.
 The next run in that lane removes them first (they carry the label
@@ -263,14 +323,16 @@ longer need a local host:
 | Agent tests | the Pi agent's pytest suite |
 | Root helper on Bookworm | `agent/tests/test_root_helper.py` on Python 3.11 and OpenSSL 3.0, what a Raspberry Pi OS Bookworm screen runs (also the local `pytest-bookworm` step) |
 | Home Assistant integration | `ha_tests/` under `pytest-homeassistant-custom-component` |
-| Home Assistant's own checks | `hassfest`, HACS's validation, the add-on linter |
+| hassfest | Home Assistant's validator on `custom_components/homeframe` |
+| HACS validation | `hacs/action` with no check ignored (the Marketplace catalog asks for a link to a passing run without `ignore`) |
+| Add-on config | the add-on linter on `addon/config.yaml` |
 | TV and tablet apps | `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `assembleDirectDebug` for `:app` and `:tablet` (debug APKs kept 7 days) |
 | Shell scripts | `bash -n` and `shellcheck -S warning` |
 | Workflow files | actionlint |
 | Docker image builds | `deploy/Dockerfile`, not pushed |
 | Private words | `scripts/check-private.sh`, with the `HOMEFRAME_PRIVATE_WORDS` secret |
 | Secret scan | gitleaks over the whole history |
-| Third-party licences | `THIRD_PARTY_NOTICES.md`, `licensing/android-deps.json` (from the TV app job's fresh Gradle classpaths) and the apps' `licences.json` regenerated and compared, and the policy. The local `notices` step does the same except the Gradle side |
+| Third-party licenses | `THIRD_PARTY_NOTICES.md`, `licensing/android-deps.json` (from the TV app job's fresh Gradle classpaths) and the apps' `licences.json` regenerated and compared, and the policy. The local `notices` step does the same except the Gradle side |
 
 Playwright stays out of CI here too. A release (`v*` tag) runs
 `.github/workflows/release.yml` instead ([RELEASING.md](RELEASING.md)).

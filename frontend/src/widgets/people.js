@@ -9,14 +9,14 @@
  * Avatars come from three places, in order: a photograph uploaded in the
  * builder, HA's own `entity_picture`, then initials. Ours wins because it is
  * the only one with a *focal point* — a household photo cropped to a circle
- * about its centre puts somebody's shirt on the wall, and HA has nowhere to
+ * about its center puts somebody's shirt on the wall, and HA has nowhere to
  * record that the face is a third of the way down. Initials last, because a
- * grey silhouette for everyone tells you nothing while initials are
- * recognisable across a room.
+ * gray silhouette for everyone tells you nothing while initials are
+ * recognizable across a room.
  */
 
 import { attachGestures } from '../core/actions.js';
-import { NAME, el, resolvePicture, safeUrl, setText } from '../core/dom.js';
+import { NAME, el, resolvePicture, safeUrl, setText, wordGap } from '../core/dom.js';
 import { avatarStyle, loadPeople, onPeopleLoaded, personFor } from '../core/people.js';
 import { ICONS } from '../core/icons.js';
 import { entityList, friendlyName, isUnavailable, firstChars, isolate } from '../core/format.js';
@@ -125,8 +125,10 @@ function buildPerson(entityId, ctx) {
   const picture = pictureFor(entityId, state);
 
   const initialsAvatar = () =>
+    // Drawn by the stylesheet (data-initials), not written: a face, not part
+    // of the button's name, so what a screen reader says matches the label.
     el('div', { class: 'hd-people__avatar hd-people__avatar--initials',
-                text: initialsFor(name) });
+                attrs: { 'data-initials': initialsFor(name), 'aria-hidden': 'true' } });
   const avatar = picture
     ? el('img', {
         class: 'hd-people__avatar',
@@ -146,7 +148,7 @@ function buildPerson(entityId, ctx) {
       .filter(Boolean)
       .join(' · '),
   });
-  /* A real button now, not a labelled div. The D grammar's rule for
+  /* A real button now, not a labeled div. The D grammar's rule for
    * read-only things: a person cannot be toggled, so the tap goes to their
    * own screen — where, since when, the history — the same place a door
    * chip's hold goes. Tap and hold both land there; a report has no second
@@ -164,6 +166,7 @@ function buildPerson(entityId, ctx) {
         class: 'hd-people__detail',
         children: [
           el('div', { class: 'hd-people__name', text: displayName(entityId, ctx), attrs: { ...NAME } }),
+          wordGap(),
           where,
         ],
       }),

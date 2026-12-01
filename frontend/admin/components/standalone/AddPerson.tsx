@@ -42,8 +42,8 @@ export function AddPerson({ onAdded }: { onAdded: () => void }) {
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 
 /**
- * Their colour on the screens (their calendar's events, their chores): a
- * colour picker, saved when it closes. Their avatar is their photo, uploaded
+ * Their color on the screens (their calendar's events, their chores): a
+ * color picker, saved when it closes. Their avatar is their photo, uploaded
  * and framed on the same row.
  */
 export function PersonColour({ person, onSaved, onStatus }: {

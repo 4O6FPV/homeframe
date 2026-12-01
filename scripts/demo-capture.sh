@@ -21,15 +21,25 @@
 # it, sharing the demo's network namespace (nothing listens outside the
 # container). Environment: CI_CPU_SHARES (512), CI_CPUS, CI_DOCKER_LABEL,
 # HOMEFRAME_DEMO_PY_VOLUME, HOMEFRAME_CI_PW_VOLUME, HOMEFRAME_CI_STATE.
+#
+# The demo runs on a set clock (demo/clock.py): HOMEFRAME_DEMO_NOW, a Tuesday at
+# 09:00 in the demo house's zone (America/New_York, the mock's) unless set, so
+# the brief, the calendar, the countdowns and the greeting answer the same at
+# any hour and the drift check compares shapes, not times of day. The browser
+# demo moves the capture to the visitor's now (frontend/demo/shim/time.js); the
+# day is near the capture's so the seasons it lists stay true for a while.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
+DEMO_NOW="${HOMEFRAME_DEMO_NOW:-2026-12-01T09:00:00-05:00}"
+# time-machine moves the demo's clock (demo/clock.py); the capture's venv only.
+TIME_MACHINE="time-machine==2.16.0"
 OUTDIR="$ROOT/frontend/demo/fixtures"
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) shift; OUTDIR="${1:?--out needs a directory}" ;;
     --out=*) OUTDIR="${1#--out=}" ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "demo-capture: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -44,7 +54,7 @@ RUNNER=""
 case "${CI_RUNNER:-}" in
   local) ;;
   "")
-    conf="$(sed -n '/^[^#[:space:]]/{p;q}' "${HOMEFRAME_CI_RUNNER_CONF:-$HOME/.config/homeframe-ci/runner}" 2>/dev/null || true)"
+    conf="$(sed -n '/^[^#[:space:]][^=]*$/{p;q}' "${HOMEFRAME_CI_RUNNER_CONF:-$HOME/.config/homeframe-ci/runner}" 2>/dev/null || true)"
     if [ -n "$conf" ]; then
       if runner_ok "$conf"; then RUNNER="$conf"
       else echo "demo-capture: the runner $conf does not answer: running here (CPU cap ${CI_CPUS:-3})"; fi
@@ -83,7 +93,7 @@ for d, dirs, files in os.walk(root, topdown=True):
             os.unlink(os.path.join(d, name))
 PY
   ssh "${SSH_OPTS[@]}" "$RUNNER" \
-    "cd $RDIR/repo && CI_RUNNER=local CI_CPUS=${CI_CPUS:-0} CI_CPU_SHARES=${CI_CPU_SHARES:-512} bash scripts/demo-capture.sh --out \$HOME/$RDIR/out"
+    "cd $RDIR/repo && HOMEFRAME_DEMO_NOW='$DEMO_NOW' CI_RUNNER=local CI_CPUS=${CI_CPUS:-0} CI_CPU_SHARES=${CI_CPU_SHARES:-512} bash scripts/demo-capture.sh --out \$HOME/$RDIR/out"
   rm -rf "$OUTDIR/eink"
   rsync -a -e "ssh ${SSH_OPTS[*]}" "$RUNNER:$RDIR/out/" "$OUTDIR/"
   echo "demo-capture: wrote $OUTDIR/capture.json and $OUTDIR/eink/"
@@ -132,18 +142,22 @@ node_run sh -c 'nice -n 10 npm run --silent build:runtime && nice -n 10 npm run 
 
 echo "demo-capture: the demo's venv ($PY_VOLUME)"
 docker volume create "$PY_VOLUME" >/dev/null
-want="$(sha256sum backend/requirements.lock | cut -c1-16)"
+want="$( { cat backend/requirements.lock; echo "$TIME_MACHINE"; } | sha256sum | cut -c1-16)"
 docker run --rm "${LIMITS[@]}" -v "$ROOT:/repo:ro" -v "$PY_VOLUME:/venv" "$PY_IMAGE" sh -c '
   [ "$(cat /venv/.demo-stamp 2>/dev/null)" = "$1" ] && exit 0
   { [ -x /venv/bin/python ] || python -m venv /venv; } &&
-  /venv/bin/pip -q install -r /repo/backend/requirements.lock && echo "$1" > /venv/.demo-stamp' sh "$want"
+  /venv/bin/pip -q install -r /repo/backend/requirements.lock "$2" && echo "$1" > /venv/.demo-stamp' \
+  sh "$want" "$TIME_MACHINE"
 
-echo "demo-capture: starting the demo house"
+echo "demo-capture: starting the demo house (its clock: $DEMO_NOW)"
 mkdir -p "$WORK/data"
+# The moment the demo's clock reads DEMO_NOW: the demo and the browser count on from it.
+DEMO_SINCE="$(date +%s)"
+CLOCK=(-e HOMEFRAME_DEMO_NOW="$DEMO_NOW" -e HOMEFRAME_DEMO_NOW_SINCE="$DEMO_SINCE")
 docker run -d --name "$NAME" --label homelab.ephemeral=true "${LIMITS[@]}" \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONPATH=/repo/backend:/repo -e PYTHONDONTWRITEBYTECODE=1 \
   -e HOMEFRAME_DATA_DIR=/data -e HOMEFRAME_PORT=8080 -e HOMEFRAME_HOST=127.0.0.1 \
-  -e HOMEFRAME_LOG_LEVEL=warning -e HOMEFRAME_LOG_FORMAT=console \
+  -e HOMEFRAME_LOG_LEVEL=warning -e HOMEFRAME_LOG_FORMAT=console "${CLOCK[@]}" \
   -v "$WORK/data:/data" -v "$ROOT:/repo:ro" -v "$PY_VOLUME:/venv:ro" -w /repo "$PY_IMAGE" \
   nice -n 10 /venv/bin/python -m demo.run >/dev/null
 for _ in $(seq 1 180); do
@@ -161,7 +175,7 @@ docker volume create "$PW_VOLUME" >/dev/null
 docker run --rm -v "$PW_VOLUME":/pylib alpine chown "$(id -u):$(id -g)" /pylib >/dev/null
 mkdir -p "$WORK/out"
 docker run --rm --label homelab.ephemeral=true "${LIMITS[@]}" --ipc=host \
-  --network "container:$NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  --network "container:$NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp "${CLOCK[@]}" \
   -v "$ROOT/tools/demo:/capture:ro" -v "$ROOT/frontend/admin:/admin-src:ro" -v "$WORK:/work" \
   -v "$PW_VOLUME":/pylib "$PW_IMAGE" \
   sh -c '[ -d /pylib/playwright ] || pip -q install --target /pylib playwright==1.49.1 >/tmp/pip.log 2>&1 || { cat /tmp/pip.log; exit 3; };

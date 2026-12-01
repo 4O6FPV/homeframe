@@ -19,11 +19,11 @@ sealed interface CamTile {
 }
 
 /**
- * The pages of the grid: the cameras in order (favourites first: the hub sends them so),
+ * The pages of the grid: the cameras in order (favorites first: the hub sends them so),
  * at most [perPage] tiles a page, and the recent-activity tile last, on the last page.
  *
  * Last, not first: the cameras are what the screen is opened for, so they take the first
- * and biggest places and a TV's favourites are all on page 1; the activity tile is a
+ * and biggest places and a TV's favorites are all on page 1; the activity tile is a
  * summary of the same cameras, read after them. It also keeps every camera where it was
  * whether or not Frigate has seen anything lately.
  */
@@ -108,13 +108,13 @@ fun moveFocus(at: CamSpot, dir: CamMove, sizes: List<Int>, cols: List<Int>): Cam
     }
 }
 
-/** A TV's favourite cameras after OK is held on [camera]: added last, or taken out. */
+/** A TV's favorite cameras after OK is held on [camera]: added last, or taken out. */
 /** Up from the top row of the first page has no tile to go to: it leaves the grid for the
- *  header above (the favourite button), instead of doing nothing. */
+ *  header above (the favorite button), instead of doing nothing. */
 fun upLeavesGrid(at: CamSpot, sizes: List<Int>, cols: List<Int>): Boolean =
     sizes.getOrElse(at.page) { 0 } > 0 && moveFocus(at, CamMove.UP, sizes, cols) == at
 
-/** The header's favourite button, naming the camera it acts on (CMP-5: a verb and its object). */
+/** The header's favorite button, naming the camera it acts on (CMP-5: a verb and its object). */
 fun favoriteLabel(camera: String, favorite: Boolean): String =
     if (favorite) "★  Remove $camera from favorites" else "☆  Add $camera to favorites"
 

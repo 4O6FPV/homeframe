@@ -44,7 +44,7 @@ describe('a TV’s theme', () => {
     expect((screen.getByRole('radio', { name: 'The theme’s' }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText('Cinema’s accent. Choose a color of its own to use that instead.')).toBeTruthy();
     expect(screen.getByText('Frame follows Cinema: the app row as a shelf of larger tiles.')).toBeTruthy();
-    // its own: starts from the theme's accent, and the colour picker appears
+    // its own: starts from the theme's accent, and the color picker appears
     fireEvent.click(screen.getByRole('radio', { name: 'Its own' }));
     expect(onAccent).toHaveBeenCalledWith('#e0a040');
   });

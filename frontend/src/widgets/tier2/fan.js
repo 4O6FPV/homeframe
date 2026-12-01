@@ -21,7 +21,7 @@ import { openFanSheet } from './domain.js';
  * fan at 3am.
  *
  * The master bedroom fan reports `preset_modes: ["1".."6"]` and no percentage,
- * which is exactly the shape that made the slider render as a dead grey bar
+ * which is exactly the shape that made the slider render as a dead gray bar
  * before — so both shapes are read here, and a fan that reports neither still
  * gets its plain state rather than a blank.
  */

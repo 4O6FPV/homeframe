@@ -2,7 +2,7 @@
  * The safety strip — the artifact's Locks and Doors card.
  *
  * The boards were rendering these as `entity-group`, which is one subject with
- * a roster underneath. This is a labelled row of independent things. The
+ * a roster underneath. This is a labeled row of independent things. The
  * difference is what the user saw when the board did not look like the
  * artifact while every structural check passed.
  */
@@ -132,7 +132,7 @@ describe('the card', () => {
 
   it('holding a door titles its detail with the chip name, not the strip', () => {
     // Right value, wrong subject: holding "Front Door" opened a screen headed
-    // "Doors — Closed" because the strip's config.name ("Doors") travelled as
+    // "Doors — Closed" because the strip's config.name ("Doors") traveled as
     // the entity's. The chip's own tidied name now titles the detail.
     vi.useFakeTimers();
     try {
@@ -165,7 +165,8 @@ describe('the card', () => {
           { friendly_name: 'Front Door Sensor Door' }) }, 'Doors'));
     const chip = root.querySelector('.hd-glance__item');
     expect(chip.querySelector('.hd-glance__n').textContent).toBe('Front Door');
-    expect(chip.getAttribute('aria-label')).toBe('Front Door Sensor Door — Closed');
+    expect(chip.getAttribute('aria-label')).toBe('Front Door — Closed');
+    expect(chip.getAttribute('aria-description')).toBe('Front Door Sensor Door');
   });
 });
 

@@ -3,7 +3,7 @@
  * (backend GET /api/pair/waiting, ADMIN-UX-PLAN §16.3).
  *
  * The list never carries the code: Adopt asks for the code on the screen, so
- * only somebody who can see the screen can claim it (a neighbour's Pi on the
+ * only somebody who can see the screen can claim it (a neighbor's Pi on the
  * same network cannot be taken from here). The device's label is its own
  * words and is shown as text.
  *

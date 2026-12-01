@@ -36,9 +36,9 @@ object Demo {
     /** On, and this build has the house: a TV left in the demo by a build without it starts as it was. */
     val active: Boolean get() = runCatching { Prefs.demo }.getOrDefault(false) && built
     @Volatile private var hasHouse: Boolean? = null
-    // learnt once the app's context is there (a lookup before that is not remembered)
+    // learned once the app's context is there (a lookup before that is not remembered)
     private val built: Boolean get() = hasHouse ?: (runCatching { available(Repo.appContext) }.getOrNull()?.also { hasHouse = it } ?: false)
-    /** Labelled "Demo", with Leave demo on Home (off only for the store's screenshots, over ADB). */
+    /** Labeled "Demo", with Leave demo on Home (off only for the store's screenshots, over ADB). */
     val labelled: Boolean get() = active && !runCatching { Prefs.demoClean }.getOrDefault(false)
 
     @Volatile private var loaded: DemoHouse? = null

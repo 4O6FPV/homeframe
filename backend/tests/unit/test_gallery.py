@@ -125,6 +125,32 @@ def test_the_seed_entries_are_boards_and_themes() -> None:
     assert kinds == {"board", "theme"}
 
 
+def test_each_seed_theme_is_published_compiled_for_the_demo() -> None:
+    """tools/gallery/gallery_index.py publishes `<id>/theme.json` beside the index: the
+    theme read as an import reads it and compiled as /api/themes/<id> compiles it."""
+    import importlib.util
+
+    from homeframe.packages.reader import theme_document
+    from homeframe.themes.derive import compile_theme
+
+    spec = importlib.util.spec_from_file_location(
+        "gallery_index", ROOT / "tools" / "gallery" / "gallery_index.py"
+    )
+    assert spec and spec.loader
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    index = tool.build_index(GALLERY)
+    published = dict(tool.compiled_themes(GALLERY, index, required=True))
+    themes = [e for e in index["entries"] if e["kind"] == "theme"]
+    assert themes and sorted(published) == sorted(f"{e['id']}/theme.json" for e in themes)
+    for entry in themes:
+        raw = json.loads((GALLERY / entry["package"]["path"]).read_text())
+        compiled = json.loads(published[f"{entry['id']}/theme.json"])
+        assert compiled == json.loads(json.dumps(compile_theme(theme_document(raw))))
+        # Worn as itself: its own world, not the theme it starts from.
+        assert compiled["id"] == compiled["attrs"]["world"] == entry["id"]
+
+
 # --- one entry ------------------------------------------------------------------------
 
 

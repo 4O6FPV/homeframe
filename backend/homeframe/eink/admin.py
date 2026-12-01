@@ -3,7 +3,7 @@
   GET    /api/eink/displays                 every display, the models, the sizes
   POST   /api/eink/claim                    add a waiting TRMNL by the code it shows
   POST   /api/eink/esphome                  add an ESPHome display: its key (once) and config
-  PATCH  /api/eink/displays/{id}            name, room, board, size, greys, refresh, notes
+  PATCH  /api/eink/displays/{id}            name, room, board, size, grays, refresh, notes
   DELETE /api/eink/displays/{id}
   POST   /api/eink/displays/{id}/key        a new key (ESPHome), shown once
   GET    /api/eink/displays/{id}/config.yaml?server=   its ESPHome config (key as !secret)

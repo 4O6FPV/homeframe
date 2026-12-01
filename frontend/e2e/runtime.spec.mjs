@@ -226,11 +226,11 @@ test('holding a light opens its detail screen, not more-info (FR-W-2)', async ({
   await page.mouse.up();
 
   // The dimmer sheet has become a full detail screen: brightness as a ring,
-  // plus colour and effects where the bulb has them. A sheet caps its height at
-  // half the panel, which is exactly where a colour wheel does not fit.
+  // plus color and effects where the bulb has them. A sheet caps its height at
+  // half the panel, which is exactly where a color wheel does not fit.
   await expect(page.locator('.hd-detail')).toBeVisible();
   await expect(page.locator('.hd-ring')).toBeVisible();
-  // The colour ring is what says this is the light's own screen rather than
+  // The color ring is what says this is the light's own screen rather than
   // the generic entity one; the v1 modal is gone from the runtime entirely.
   await expect(page.locator('.hd-moreinfo')).toHaveCount(0);
 });

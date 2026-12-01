@@ -276,7 +276,7 @@ class ScreenScheduler:
         HA down, a sensor that does not exist, a snapshot that timed out —
         is read from the store, and `None` if the store has nothing. That
         last case still wakes once on first sight (prev `None`, new `on`),
-        which is today's behaviour and the right one: a server that booted
+        which is today's behavior and the right one: a server that booted
         with HA down learns the sensor reads `on` when HA connects, and that
         is the one snapshot that is news.
         """
@@ -668,7 +668,7 @@ class ScreenScheduler:
 
         `awake` reads as a person's decision: it clears any override and
         restarts the idle clock, exactly like a tap. Anything else is recorded
-        as an override that `desired_state` honours until a person or the
+        as an override that `desired_state` honors until a person or the
         night boundary ends it — without that, the 5s tick would revert a
         legitimate automation's screen-off before anyone saw it.
         """
@@ -746,7 +746,7 @@ class ScreenScheduler:
         elif target == "off":
             # Both halves: the page stops rendering *and* the backlight goes.
             # Either alone leaves half the cost, and a lit backlight over a
-            # black page is the wallpanel behaviour FR-P-2 replaces.
+            # black page is the wallpanel behavior FR-P-2 replaces.
             delivered = self._directives.screensaver(panel.id, "on", mode="black")
             self._screen_switch(panel, on=False)
         elif target == "dim":
@@ -897,7 +897,7 @@ class ScreenScheduler:
         it from the *device* name, so a panel named "Kitchen Panel" produces
         `switch.kitchen_panel_screen`, not `switch.kitchen_screen`, and the
         call silently hit nothing. More importantly the round trip was pointless
-        theatre: we hold the agent's socket, so going server → HA → broker →
+        theater: we hold the agent's socket, so going server → HA → broker →
         server → agent to reach a process we are already connected to adds three
         hops and two failure modes.
 

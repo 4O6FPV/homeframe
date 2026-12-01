@@ -1,4 +1,4 @@
-"""E-ink pictures: sizes, greys, dithering, crisp text, the files a panel reads.
+"""E-ink pictures: sizes, grays, dithering, crisp text, the files a panel reads.
 
 Golden images live in tests/eink_golden/. They are compared with a small
 tolerance (FreeType's hinting can move a pixel between builds); set
@@ -114,12 +114,12 @@ def test_a_mid_grey_on_one_bit_is_about_half_ink(method) -> None:
 def test_ordered_dithering_mixes_only_the_two_nearest_greys() -> None:
     # 128 on a 4-grey panel (0, 85, 170, 255) is between 85 and 170.
     assert set(ordered(_flat(128), 4).getdata()) == {85, 170}
-    # A grey the panel has is left as it is.
+    # A gray the panel has is left as it is.
     assert set(ordered(_flat(170), 4).getdata()) == {170}
 
 
 def test_ordered_dithering_is_a_stable_pattern() -> None:
-    # The same grey makes the same dots every time and everywhere (8x8 tiles).
+    # The same gray makes the same dots every time and everywhere (8x8 tiles).
     out = ordered(_flat(100, (32, 32)), 2)
     assert out.crop((0, 0, 8, 8)).tobytes() == out.crop((16, 8, 24, 16)).tobytes()
 
@@ -127,7 +127,7 @@ def test_ordered_dithering_is_a_stable_pattern() -> None:
 def test_quantizing_never_dithers() -> None:
     gradient = Image.linear_gradient("L").resize((64, 64))
     out = quantize_nearest(gradient, 4)
-    # Every row of a vertical gradient is one grey: no dots.
+    # Every row of a vertical gradient is one gray: no dots.
     for y in range(64):
         assert len(set(out.crop((0, y, 64, y + 1)).getdata())) == 1
 
@@ -139,14 +139,14 @@ def test_quantizing_never_dithers() -> None:
 def test_text_over_a_dithered_fill_is_solid_not_dotted(levels: int) -> None:
     spec = Spec(300, 100, levels)
     canvas = Canvas(spec)
-    canvas.fill((0, 0, 299, 99), 140)  # a grey that dithers on both panels
+    canvas.fill((0, 0, 299, 99), 140)  # a gray that dithers on both panels
     canvas.text((10, 20), "Hamburg", font("bold", 48))
     out = canvas.image().convert("L")
     # Where the glyphs are fully inked, the picture is black: never a pattern.
     mask = canvas.mask.point(lambda v: 255 if v == 255 else 0)
     inked = [p for p, m in zip(out.getdata(), mask.getdata(), strict=True) if m]
     assert inked and set(inked) == {BLACK}
-    # And the fill around them is dithered (more than one grey).
+    # And the fill around them is dithered (more than one gray).
     background = out.crop((250, 0, 300, 100))
     assert len(set(background.getdata())) > 1
 
@@ -276,7 +276,7 @@ def test_the_pairing_picture_shows_its_code() -> None:
 
 def _png_depth(data: bytes) -> tuple[int, int]:
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
-    return data[24], data[25]  # bit depth, colour type
+    return data[24], data[25]  # bit depth, color type
 
 
 def test_one_bit_png_and_bmp() -> None:

@@ -245,6 +245,7 @@ jobs:
             out/homeframe-pi-arm64.img.xz.sha256
             out/homeframe-pi-arm64.img.xz.sig
             out/os_list_homeframe.json
+            out/os_sublist_homeframe.json
             out/homeframe.rpi-imager-manifest
             out/homeframe-icon.svg
             out/homeframe-pc-amd64.iso

@@ -9,7 +9,7 @@ what the server meant to say.
 
 The through-line is the credential. Fully's API wants its admin password in
 every URL, so the password's absence — from records, from API responses, from
-log lines, from error chains — is asserted here as behaviour, not assumed as
+log lines, from error chains — is asserted here as behavior, not assumed as
 discipline.
 """
 
@@ -219,7 +219,7 @@ async def test_an_unreachable_tablet_backs_off_instead_of_redialling(
     await ctx.fully.poll_once()  # failure 2 — attempted, then one tick out
     attempts = len(device.requests)
 
-    await ctx.fully.poll_once()  # sat out: the device is not dialled
+    await ctx.fully.poll_once()  # sat out: the device is not dialed
     assert len(device.requests) == attempts
 
     await ctx.fully.poll_once()  # the backoff elapsed; attempted again

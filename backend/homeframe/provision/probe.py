@@ -200,7 +200,7 @@ async def probe_host(
     """Connect, read the facts, disconnect.
 
     `pins` (provision/hostkeys.py) checks the host's SSH key against the one
-    recorded on first use; without it the old unchecked behaviour remains
+    recorded on first use; without it the old unchecked behavior remains
     for callers that have no store (tests, the CLI).
     """
     import asyncssh

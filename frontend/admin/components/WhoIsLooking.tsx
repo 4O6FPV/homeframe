@@ -1,7 +1,7 @@
 /**
  * Who's looking, for one screen (backend rules/looking.py): the Frigate
- * camera whose recognised faces count as "at this screen", how sure Frigate
- * must be, and how often one person is greeted. A recognised household member
+ * camera whose recognized faces count as "at this screen", how sure Frigate
+ * must be, and how often one person is greeted. A recognized household member
  * wakes the screen, is greeted ("Hello Alex"), and is its viewer for ten
  * minutes — board rules naming them apply, and Home Assistant reads
  * `sensor.<screen>_viewer`.

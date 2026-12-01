@@ -17,7 +17,7 @@
  * say them: glass becomes a solid card, texture becomes solid, a photo-led
  * ground becomes solid (the photo shows only on the resting face) and motion
  * becomes minimal. Values arrive as hex from the server and are checked again
- * here: anything that is not a colour, a length, a time or a known stack is
+ * here: anything that is not a color, a length, a time or a known stack is
  * dropped rather than written, so a bad record cannot inject CSS.
  */
 

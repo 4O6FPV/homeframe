@@ -2,7 +2,7 @@
  * Cover limits.
  *
  * The assertion that matters most is the one about `open_cover`: a service that
- * takes no argument cannot honour a limit, and clamping only the sliders would
+ * takes no argument cannot honor a limit, and clamping only the sliders would
  * leave the buttons — which is how most people open a blind — driving straight
  * past it.
  */
@@ -62,7 +62,7 @@ describe('loading', () => {
   });
 
   it('means no limits when it cannot reach the server', async () => {
-    // A blind that moves its full travel is the behaviour without this feature,
+    // A blind that moves its full travel is the behavior without this feature,
     // which is the right thing to fall back to.
     await loadCoverLimits(() => Promise.reject(new Error('offline')));
     expect(rangeFor(BIG)).toEqual({ min: 0, max: 100 });
@@ -125,7 +125,7 @@ describe('the range is the scale', () => {
 
 describe('opening and closing', () => {
   it('uses open_cover when there is nothing to limit', async () => {
-    // It is the right service, it is what an integration optimises for, and
+    // It is the right service, it is what an integration optimizes for, and
     // some covers move faster for it.
     await withLimits({ default: { min: 0, max: 100 }, per_entity: {} });
     expect(openCall(BIG)).toEqual(['open_cover', {}]);
@@ -157,7 +157,7 @@ describe('a group of covers', () => {
   });
 
   it('splits only as far as the limits actually differ', async () => {
-    // The alternative is honouring the strictest limit on every cover, which
+    // The alternative is honoring the strictest limit on every cover, which
     // leaves a blind that could open fully sitting at somebody else's maximum.
     await withLimits({
       default: { min: 0, max: 83 },

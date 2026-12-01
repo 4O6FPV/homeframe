@@ -12,7 +12,7 @@ the server, beside the clock that decides the alert is live.
 
 Derived from the entity's domain rather than stored on the rule, so a rule
 somebody writes for a door they installed this afternoon gets the same
-behaviour without describing it. None when there is no one obvious answer:
+behavior without describing it. None when there is no one obvious answer:
 a smoke alarm is not something a screen should offer to silence, and a door
 *sensor* (`binary_sensor`) has no service that closes a door — offering one
 that silently does nothing is worse than offering nothing.

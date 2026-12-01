@@ -234,7 +234,10 @@ export function installPhone(w, doc = globalThis.document) {
       }) : null;
       const open = el('button', {
         class: 'hd-ph__room-open',
-        attrs: { type: 'button', 'data-control': '', 'aria-label': `${isolate(room.label)}: lights, blinds and more` },
+        // Named by what it shows (the room, then what is on in it), and what a tap
+        // opens said as its description: a label that dropped the visible summary
+        // broke WCAG 2.5.3 (Label in Name).
+        attrs: { type: 'button', 'data-control': '', 'aria-description': t('phone.rooms.open_hint') },
         children: [el('span', { class: 'hd-ph__room-name', text: room.label ?? 'Room', attrs: { ...NAME } }), summary],
         on: { click: () => w.openRoom(room, null) },
       });

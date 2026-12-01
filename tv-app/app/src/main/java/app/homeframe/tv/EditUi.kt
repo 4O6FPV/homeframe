@@ -274,7 +274,7 @@ private fun ActionRow(label: String, look: Look, modifier: Modifier = Modifier, 
 private fun <T> cycle(list: List<T>, cur: T, step: Int): T = list[(list.indexOf(cur).coerceAtLeast(0) + step).mod(list.size)]
 
 /**
- * Settings → Open-source licences: what this APK ships and under which licences, from
+ * Settings → Open-source licenses: what this APK ships and under which licenses, from
  * assets/licences.json (Licences.kt). One focus target: Up/Down scroll a page at a time,
  * Back returns to Settings.
  */

@@ -162,7 +162,7 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # reboot. See ENDPOINT-CONTRACT.md.
         "kiosk_path": "/panel",
         # Kept for an agent too old to know about `/panel`: it will use whichever
-        # key it recognises, and the old one still points somewhere correct.
+        # key it recognizes, and the old one still points somewhere correct.
         "dashboard_path": f"/dashboards/{dashboard_id}" if dashboard_id else None,
         "screen": panel.screen.model_dump(mode="json"),
         # Policy from the tier, not from a file on the device.

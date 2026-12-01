@@ -254,7 +254,7 @@ export class BackgroundHost {
     // Tells the stylesheet that the ground is no longer the theme's own.
     //
     // Chrome drawn *on* the background — section headings, the status pill —
-    // takes its colour from the theme, which is right until somebody puts a
+    // takes its color from the theme, which is right until somebody puts a
     // photograph behind it. A light theme's headings are dark text, and on a
     // dark background they simply vanish; the panel looked like it had lost
     // its section titles. The theme cannot know what an arbitrary image looks
@@ -582,7 +582,7 @@ export function nightDecider(mode, getStates = () => ({})) {
   };
 }
 
-/** Only recognisable colour syntax reaches a style property. */
+/** Only recognizable color syntax reaches a style property. */
 export function cssColour(value) {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -599,7 +599,7 @@ export function cssGradient(value) {
   const trimmed = value.trim();
   if (!/^(linear|radial|conic)-gradient\([^;{}]*\)$/i.test(trimmed)) return null;
   // `url(` inside a gradient would fetch, and `expression(` is a legacy
-  // execution vector; neither belongs in a colour stop.
+  // execution vector; neither belongs in a color stop.
   if (/url\s*\(|expression\s*\(|@import/i.test(trimmed)) return null;
   return trimmed;
 }

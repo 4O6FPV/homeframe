@@ -258,7 +258,7 @@ describe('relative times', () => {
 describe('the household palette', () => {
   /**
    * The stylesheet declares an accent per theme, which is right as a default and
-   * wrong as the last word — the accent is the one colour a household is likely
+   * wrong as the last word — the accent is the one color a household is likely
    * to have an opinion about, and the design language names values nothing was
    * applying.
    */

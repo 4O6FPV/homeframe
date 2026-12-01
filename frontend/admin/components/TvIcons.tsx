@@ -2,7 +2,7 @@
  * App icons for the TVs' home screens.
  *
  * Every app gets a themed icon — its mark tinted to the TV's theme — unless
- * its favourite on a TV's page says otherwise. For anything the themed mark
+ * its favorite on a TV's page says otherwise. For anything the themed mark
  * does not suit, an icon uploaded here is used wherever "Custom icon" is
  * picked, on every TV at once. The list is every app any TV has reported.
  */

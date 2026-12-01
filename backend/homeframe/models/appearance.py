@@ -71,11 +71,11 @@ class Appearance(BaseModel):
     # decision from whether it says PM.
     show_seconds: bool = False
 
-    # The accent the panels lean on, as a hex colour.
+    # The accent the panels lean on, as a hex color.
     #
     # From the approved design language (DESIGN-LANGUAGE.md), which specifies
     # #c97a10 for light and #eda63f for dark. Overridable because it is the one
-    # colour choice a household is likely to have an opinion about.
+    # color choice a household is likely to have an opinion about.
     accent_light: str = Field(default="#c97a10", pattern=r"^#[0-9a-fA-F]{6}$")
     accent_dark: str = Field(default="#eda63f", pattern=r"^#[0-9a-fA-F]{6}$")
 
@@ -84,7 +84,7 @@ class Appearance(BaseModel):
     # The design language: at night the panel becomes "a large soft clock, no
     # whites above about 70% luminance, no camera feeds, and only the handful of
     # controls anybody touches at 2am". `#b9ab95` is that rule made concrete — a
-    # warm grey, not white.
+    # warm gray, not white.
     night_ink: str = Field(default="#b9ab95", pattern=r"^#[0-9a-fA-F]{6}$")
     night_hide_cameras: bool = True
 

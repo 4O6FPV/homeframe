@@ -17,7 +17,7 @@
  *      or a hidden tab all mean nobody is watching, and a Pi decoding H.264
  *      into a switched-off backlight is pure waste.
  *
- * Centralising this is what makes rule 1 possible at all: a widget cannot know
+ * Centralizing this is what makes rule 1 possible at all: a widget cannot know
  * whether it is the seventh camera on the page.
  */
 

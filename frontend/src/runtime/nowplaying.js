@@ -57,7 +57,7 @@ export function chooseActive(
    * Not everyone does. Asked directly — "is there a good way where the media
    * thing at the bottom only shows if media is playing?" — and a paused
    * speaker in another room holding a bar on the wall is a fair thing to
-   * object to. So it is a per-dashboard setting rather than a judgement baked
+   * object to. So it is a per-dashboard setting rather than a judgment baked
    * into the runtime: a kitchen panel that pauses music to answer the door
    * wants the bar, a desk panel probably does not.
    */
@@ -738,7 +738,7 @@ export function createNowPlaying({
         // The room joined a bigger group since the dismissal — somebody
         // deliberately sent music here, and a hidden bar would be the panel
         // ignoring it. (A token from before this format has no size and keeps
-        // the old absolute behaviour.)
+        // the old absolute behavior.)
         remember(null);
       } else {
         collapsed = true;
@@ -798,7 +798,7 @@ export function createNowPlaying({
      * A person who wants music has the Media tab, which is one tap away and is
      * the whole reason it exists. Read as a live control that covers a camera,
      * this loses that argument. Kept as a single flag rather than deleted, so
-     * turning it back on is one word if the judgement changes. */
+     * turning it back on is one word if the judgment changes. */
     const COLD_START_CHIP = false;
     const cold = COLD_START_CHIP && !entityId && scopedIds.length > 0
       && !scopedIds.some((id) => ['playing', 'paused'].includes(playerPhase(states[id])));

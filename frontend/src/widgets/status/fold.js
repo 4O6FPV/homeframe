@@ -45,7 +45,7 @@ export function planChipRow(widths, { available, gap = 0, moreWidth = 0 } = {}) 
  *
  * The overflow chip wears the loudest tone it is hiding: fold an alert chip
  * away and the "+N more" is itself alert-toned (critical included), so a
- * folded exception still changes the strip's colour from across the room.
+ * folded exception still changes the strip's color from across the room.
  */
 export function applyChipPlan(refs, plan) {
   const { chipEls = [], chipSpecs = [], more } = refs;

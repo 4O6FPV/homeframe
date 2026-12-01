@@ -13,7 +13,7 @@ import { coverUrl } from './parts.js';
 /* One shelf tile under "Put on something else".
  *
  * USER-REPORTED, from a tablet screenshot: "500 Random tracks" and "All
- * favorited tracks" were bare colour blocks with a play triangle, while the
+ * favorited tracks" were bare color blocks with a play triangle, while the
  * SAME two playlists in the grid beside them showed their stand-in tiles with a
  * "5" and an "A". Two things made the shelf weaker than the grid:
  *
@@ -34,10 +34,12 @@ function artTile(item, index) {
   const title = String(item?.name ?? '').trim();
   const initial = title ? [...title][0].toUpperCase() : '';
   // The stand-in's letter is art, not text: the name is printed under the tile.
-  const glyph = el('span', { class: 'hd-musicstart__initial', text: initial, attrs: { 'aria-hidden': 'true' } });
+  // Drawn by the stylesheet (`data-initial`, media-start.css), so it is not a
+  // visible word the button's name ("Play …") leaves out (WCAG 2.5.3).
+  const glyph = el('span', { class: 'hd-musicstart__initial', attrs: { 'data-initial': initial, 'aria-hidden': 'true' } });
   const tile = el('span', {
     class: 'hd-musicstart__art',
-    // The index picks the wash, so the five tiles are five colours and stay
+    // The index picks the wash, so the five tiles are five colors and stay
     // the same five between repaints — art that shuffles on every refresh is
     // art you cannot learn.
     dataset: { wash: String(index % 5) },
@@ -94,7 +96,7 @@ export function installFavourites(f) {
    * was also the answer on a 1920px wall with room for three times as many. So
    * five is what it draws until the shelf can be measured, and it grows only to
    * fill space we have proof exists. Unmeasurable — jsdom, a card mounted but
-   * not laid out — keeps the old behaviour exactly. */
+   * not laid out — keeps the old behavior exactly. */
   const INVITATION = 5;
   let favourites = [];
 

@@ -41,7 +41,7 @@ export const coverWidget = {
       onCommit: (position) => call('set_cover_position', { position }),
     });
 
-    // Open · Stop · Close, in that order, so the nearest neighbour of either
+    // Open · Stop · Close, in that order, so the nearest neighbor of either
     // travel verb is Stop — a mistap lands on the safe verb, not the opposite
     // motor command. The class marks Stop for the hairline ring the
     // stylesheet draws on it.

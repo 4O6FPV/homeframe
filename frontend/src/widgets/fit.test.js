@@ -93,7 +93,7 @@ function constrain(root, { available, header = {}, items = [], scrolls = null })
      * the ladder ran to the end of itself. No browser produces that number:
      * `.hd-people` is `overflow: hidden auto` inside a `flex: 1; min-height:
      * 0` body, so it takes the room it is given and keeps the rest behind a
-     * scroll. Modelling it is what lets this suite ask the only question
+     * scroll. Modeling it is what lets this suite ask the only question
      * worth asking of a scrolling list — does the ladder leave it alone. */
     const scroller = scrolls ? root.querySelector(scrolls) : null;
     if (scroller && standing(scroller)) return Math.min(stack, Math.max(0, available - rung()));
@@ -412,7 +412,7 @@ describe('the weather card', () => {
   });
 
   /*
-   * The card as it is now: a header, two labelled readings, a day strip.
+   * The card as it is now: a header, two labeled readings, a day strip.
    *
    * This model used to name `.hd-weather__hero` and `.hd-weather__detail`,
    * which is what the card was built from before it became the artifact's two
@@ -448,7 +448,7 @@ describe('the weather card', () => {
         // card five columns share one row and the strip is one day tall, and
         // jsdom cannot tell the two apart because it lays nothing out. The
         // rows case is the one where shedding a day buys height, so it is the
-        // one worth modelling: it is where the decision under test matters.
+        // one worth modeling: it is where the decision under test matters.
         { selector: '.hd-weather__period', height: 24, under: '.hd-weather__forecast' },
       ],
     });

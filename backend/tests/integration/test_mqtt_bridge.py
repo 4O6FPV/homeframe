@@ -137,7 +137,7 @@ def test_deleting_a_panel_removes_its_entities(bridge) -> None:
 def test_screen_off_becomes_both_halves_of_a_blackout(bridge) -> None:
     """One directive stops the page rendering, the other cuts the display.
     Sending only one gives half a blackout — a lit backlight over a black page
-    is the wallpanel behaviour FR-P-2 replaces."""
+    is the wallpanel behavior FR-P-2 replaces."""
     br, _transport, bus = bridge
     br.on_message("hadash/kitchen/screen/set", "OFF")
 
@@ -240,7 +240,7 @@ def test_the_screen_switch_goes_through_the_scheduler_when_one_is_attached(
     assert "screensaver" in kinds
     assert "screen_power" in kinds
     assert screens.applied("kitchen") == "off"
-    # And it *holds*: the tick's recomputation honours the override rather
+    # And it *holds*: the tick's recomputation honors the override rather
     # than reverting the automation's screen-off five seconds later.
     assert screens.desired_state(panels.get("kitchen")) == "off"
 
@@ -314,7 +314,7 @@ def test_a_message_for_an_unknown_panel_is_ignored(bridge) -> None:
 def test_a_navigate_to_a_non_http_url_is_refused_at_the_server(bridge) -> None:
     """A broker foothold must not become code running in the panel's browser.
     Refused here rather than at the panel: the panel should not have to be the
-    last line of defence for something the server can reject outright."""
+    last line of defense for something the server can reject outright."""
     br, _transport, bus = bridge
     br.on_message("hadash/kitchen/navigate/set", "javascript:alert(1)")
     br.on_message("hadash/kitchen/navigate/set", "file:///etc/shadow")

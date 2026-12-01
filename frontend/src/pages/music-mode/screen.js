@@ -51,7 +51,7 @@ const FOCUS_FRAMES = 30;
 let open = null;
 /** The screen being built ahead, or built and waiting: at most one. */
 let prepared = null;
-/** One built ahead and cancelled, kept out of the document for a quick re-press. */
+/** One built ahead and canceled, kept out of the document for a quick re-press. */
 let kept = null;
 
 const lowTier = () => globalThis.document?.documentElement?.dataset?.tier === 'low';

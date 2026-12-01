@@ -113,7 +113,7 @@ object Demo {
     private fun refused() = WebResourceResponse("text/plain", "utf-8", 403, "The demo makes no network requests",
         emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
-    /** "Demo house · made-up data" and Leave demo, top centre over the board. */
+    /** "Demo house · made-up data" and Leave demo, top center over the board. */
     private fun badge(activity: Activity): LinearLayout {
         val d = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()

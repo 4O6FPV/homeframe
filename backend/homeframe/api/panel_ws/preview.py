@@ -11,7 +11,7 @@ from homeframe.core.context import AppContext
 class PreviewConnection(PanelConnection):
     """A PanelConnection over an explicit entity list rather than a dashboard.
 
-    Subclassing rather than parameterising keeps the panel path — the one a
+    Subclassing rather than parameterizing keeps the panel path — the one a
     kiosk uses — free of a mode flag it would have to be trusted to get right.
     """
 

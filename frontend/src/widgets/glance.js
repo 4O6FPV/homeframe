@@ -4,7 +4,7 @@
  * This is the artifact's `R.glance`, and it is the card the boards were using
  * `entity-group` for — which was the wrong shape entirely. A group tile is one
  * subject with a roster underneath it: an icon, a name, a summary line, then
- * members. The artifact's Locks and Doors are not that. They are a labelled
+ * members. The artifact's Locks and Doors are not that. They are a labeled
  * strip of independent things, each with its own glyph, its own name and its
  * own word, laid side by side.
  *
@@ -21,17 +21,17 @@
  */
 
 import { attachGestures, isReportOnly } from '../core/actions.js';
-import { NAME, el, icon as iconEl } from '../core/dom.js';
+import { NAME, el, icon as iconEl, wordGap } from '../core/dom.js';
 import { entityList, friendlyName, isActive, isUnavailable, isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
 import { createTile } from './base.js';
 
 /**
- * What one member looks like, in the words and colours of its own domain.
+ * What one member looks like, in the words and colors of its own domain.
  *
  * Hue carries the reading, and it is the *same* reading the tiles give, so a
  * strip of five chips is scannable before a single word is read — which is
- * the entire job of a card you pass at three metres. A lock follows the
+ * the entire job of a card you pass at three meters. A lock follows the
  * house's instruction ("red for locked, green for unlocked",
  * DESIGN-LANGUAGE.md § Icon-first state controls): locked is `alert`,
  * unlocked is `ok` — the lock tile beside it says the same, and while the
@@ -89,7 +89,7 @@ export function stripActs(entityIds) {
  * artifact calls the same things "Front door" and "Garage". Both are on a chip
  * whose glyph is already a padlock and whose second line already says Locked,
  * so the words "Sensor", "Lock" and a repeated "Door" are three ways of saying
- * what the card has said twice — and on a 12px line at three metres they are
+ * what the card has said twice — and on a 12px line at three meters they are
  * what pushes the actual name out of view.
  *
  * Trailing noise only, and never below two words — which is the whole rule and
@@ -122,7 +122,7 @@ export function tidyName(name) {
  * behind it, while the doors beside them (presence) wore the artifact's
  * `.c-ic` — the live bedroom wall, 2026-08-19: three lock items with bare
  * glyphs next to three doors with rings. Worse, an *unlocked* lock lost its
- * alert colour entirely. */
+ * alert color entirely. */
 const TONE_TOKEN = {
   ok: 'var(--hd-ok)',
   alert: 'var(--hd-alert)',
@@ -222,6 +222,7 @@ const glanceWidget = {
                 class: 'hd-glance__tx',
                 children: [
                   el('span', { class: 'hd-glance__n', attrs: { ...NAME } }),
+                  wordGap(),
                   el('span', { class: 'hd-glance__s' }),
                 ],
               }),
@@ -297,10 +298,12 @@ const glanceWidget = {
       const label = tidyName(friendlyName(ctx.states?.[entityId], {}, entityId));
       node.querySelector('.hd-glance__n').textContent = label;
       node.querySelector('.hd-glance__s').textContent = seen.word;
-      // The full name stays in the label a screen reader announces: the
-      // shortening is for a 12px line at three metres, not for the record.
-      node.setAttribute('aria-label',
-        `${isolate(friendlyName(ctx.states?.[entityId], {}, entityId))} — ${seen.word}`);
+      // The name is what the chip shows (WCAG 2.5.3: say what you see); the
+      // full name, when the 12px line shortened it, rides as the description.
+      const full = friendlyName(ctx.states?.[entityId], {}, entityId);
+      node.setAttribute('aria-label', `${isolate(label)} — ${seen.word}`);
+      if (full !== label) node.setAttribute('aria-description', full);
+      else node.removeAttribute('aria-description');
     }
 
     root._fit?.reflow();

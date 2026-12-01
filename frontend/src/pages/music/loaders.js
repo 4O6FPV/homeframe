@@ -146,7 +146,7 @@ export function installLoaders(f) {
       })
       .catch((error) => {
         // The search box still works, and the prompt already says so. A shelf
-        // that could not load says nothing rather than apologising — but it
+        // that could not load says nothing rather than apologizing — but it
         // must not keep the placeholders either. They stand in for "not yet",
         // and "not yet" is only true while a retry is coming (a server that is
         // down or timing out, `scheduleRetry`). A house with no Music

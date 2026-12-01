@@ -22,7 +22,7 @@ export const FONTS: Array<{ value: string; label: string }> = [
   { value: 'cormorant-garamond', label: 'Cormorant Garamond' },
 ];
 
-/** A stage's colours, in the order the editor lists them. */
+/** A stage's colors, in the order the editor lists them. */
 export const COLOUR_WORDS: Record<string, string> = {
   paper: 'Background',
   card: 'Cards',
@@ -111,7 +111,7 @@ export function changeWords(path: string): string {
   return 'Other';
 }
 
-/** A changed value, said plainly (a colour shows as its swatch beside this). */
+/** A changed value, said plainly (a color shows as its swatch beside this). */
 export function valueWords(value: unknown): string {
   if (value === undefined || value === null) return 'none';
   if (typeof value === 'boolean') return value ? 'on' : 'off';
@@ -124,7 +124,7 @@ export function valueWords(value: unknown): string {
   return 'changed';
 }
 
-/** A contrast pair's name, in the editor's words ("Lights hue" → "Lights colour"). */
+/** A contrast pair's name, in the editor's words ("Lights hue" → "Lights color"). */
 export function pairWords(name: string): string {
   const hue = /^(\w+) hue$/i.exec(name);
   if (hue) return `${HUE_WORDS[hue[1]!.toLowerCase()] ?? hue[1]} color on a card`;
@@ -145,7 +145,7 @@ export function pairWords(name: string): string {
   } as Record<string, string>)[name] ?? name;
 }
 
-/** Which colour a pair's "Fix" moves, in words. */
+/** Which color a pair's "Fix" moves, in words. */
 export function tokenWords(token: string): string {
   if (token.startsWith('hues.')) return `${HUE_WORDS[token.slice(5)] ?? token.slice(5)} color`;
   return COLOUR_WORDS[token] ?? token;

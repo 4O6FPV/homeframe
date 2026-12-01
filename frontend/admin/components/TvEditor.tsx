@@ -133,7 +133,7 @@ function Checks({ options, value, onChange }: { options: [string, string][]; val
 
 /**
  * Which cameras the TV shows: all of Frigate's, so one added to Frigate appears by
- * itself, or only the ones ticked. Its favourites (long-press a tile on the TV) lead its
+ * itself, or only the ones ticked. Its favorites (long-press a tile on the TV) lead its
  * grid, in the order they were favourited; here they can be reordered or cleared.
  */
 export function CameraChoice({
@@ -457,7 +457,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
 
   const apps = useMemo(() => {
     const reported = new Map((tv?.apps ?? []).map((app) => [app.package, app.label] as [string, string]));
-    // A favourite the TV has not reported (yet) still needs a row and a name.
+    // A favorite the TV has not reported (yet) still needs a row and a name.
     for (const favorite of cfg?.favorites ?? []) {
       if (!reported.has(favorite.package)) reported.set(favorite.package, favorite.package);
     }

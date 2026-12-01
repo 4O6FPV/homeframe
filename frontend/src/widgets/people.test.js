@@ -97,9 +97,9 @@ describe('the tile', () => {
   });
 
   it('falls back to initials when no picture is set', () => {
-    // A grey silhouette for everyone tells you nothing.
+    // A gray silhouette for everyone tells you nothing.
     const root = widget.render(ctx());
-    expect(root.querySelector('.hd-people__avatar--initials').textContent).toBe('AL');
+    expect(root.querySelector('.hd-people__avatar--initials').getAttribute('data-initials')).toBe('AL');
   });
 
   it('uses the entity picture when there is one, through the backend proxy', () => {
@@ -248,7 +248,7 @@ describe('photographs uploaded in the builder', () => {
     const root = widget.render(photoCtx({
       'person.alex': { state: 'home', attributes: { friendly_name: 'Alex Doe' } },
     }));
-    expect(root.querySelector('.hd-people__avatar--initials')?.textContent).toBe('AD');
+    expect(root.querySelector('.hd-people__avatar--initials')?.getAttribute('data-initials')).toBe('AD');
   });
 
   it('renders before the photographs arrive and redraws when they do', async () => {

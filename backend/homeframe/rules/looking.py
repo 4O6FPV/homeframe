@@ -2,7 +2,7 @@
 
 Frigate's face recognition names the person a camera sees. A screen with a
 **face camera** (`Panel.looking`: a tablet's own stream, or a room camera
-facing a wall panel) takes a recognised household member as the one looking
+facing a wall panel) takes a recognized household member as the one looking
 at it:
 
 1. **Heard** over the server's one MQTT connection (the broker Home Assistant
@@ -53,7 +53,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 log = get_logger(__name__)
 
-# How long a recognised person stays the screen's viewer.
+# How long a recognized person stays the screen's viewer.
 VIEWER_SECONDS = 10 * 60
 # How long the greeting card stays up on the glass.
 GREET_SECONDS = 8
@@ -133,7 +133,7 @@ class WhoIsLooking:
         """(person entity, stored record, display name) for a Frigate face name.
 
         Household members only: a face library can hold a visitor or a
-        neighbour, and their name must not become a viewer.
+        neighbor, and their name must not become a viewer.
         """
         wanted = name.strip().casefold()
         for entity_id, ha_name in self._household():

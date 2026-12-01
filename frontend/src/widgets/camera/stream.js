@@ -24,7 +24,7 @@ export function installStream(t) {
 
     // Show a still immediately as a poster while the stream negotiates.
     //
-    // WebRTC signalling plus the first keyframe is a second or two, and a
+    // WebRTC signaling plus the first keyframe is a second or two, and a
     // tile that spends that showing a black rectangle with a name on it
     // looks broken — especially on a page of six, where they do not all
     // arrive together. The snapshot is one cached JPEG and it is replaced
@@ -60,7 +60,7 @@ export function installStream(t) {
      * `full_stream_on_expand` exists so a board that genuinely has the
      * decoder can have the full picture, and defaults to off because none of
      * the boards in this house do. NFR-3 asks for full-res on expand; this
-     * honours the intent (the best stream the panel can actually play) rather
+     * honors the intent (the best stream the panel can actually play) rather
      * than the letter (a stream that arrives at 1.8fps).
      */
     const stream = streamFor(state.camera, state.expanded, live().config);

@@ -57,7 +57,7 @@ export const weatherWidget = {
     //
     // Two steps used to sit in this list naming `refs.detailLine` and
     // `refs.glyph`, which stopped being appended to the card when it became two
-    // labelled columns. A step whose node is not in the document sheds nothing
+    // labeled columns. A step whose node is not in the document sheds nothing
     // and measures no smaller, so the pass burned two of its four moves finding
     // that out before it reached the ones that work.
     root._fitPlan = () => {
@@ -269,7 +269,7 @@ export const weatherWidget = {
      *
      * Both used to be built here — a 64px condition icon and a "Feels like 68°
      * · 70% humidity · 7 mph wind" strip — and both stopped being appended when
-     * the card became two labelled columns. They were still constructed on
+     * the card became two labeled columns. They were still constructed on
      * every update and still named by the fit plan, which meant the pass's two
      * cheapest shed steps were pointing at nodes that had never been in the
      * document: the card looked like it had four ways to make room and had two.
@@ -290,7 +290,7 @@ export const weatherWidget = {
      * .hd-tile__header`). What changes here is only that the condition now has
      * somewhere to go. */
 
-    /* Two labelled readings side by side, with a hairline between them.
+    /* Two labeled readings side by side, with a hairline between them.
      *
      * The artifact's weather card is OUTSIDE and OFFICE as equal columns, each
      * with its own small caps label, its own large figure, and its own
@@ -338,7 +338,7 @@ export const weatherWidget = {
              *
              * The temptation is to derive it from the dew point and the wind,
              * which are both there. Not taken: a heat index is a specific
-             * formula with a specific validity range, and a number labelled
+             * formula with a specific validity range, and a number labeled
              * "feels" that this house's weather service never said is a number
              * nobody can check. The wind is measured, so the wind is what the
              * qualifier says instead. */

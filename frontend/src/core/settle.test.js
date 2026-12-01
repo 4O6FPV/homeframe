@@ -41,7 +41,7 @@ describe('what changes on the board reaches every buffer (core/settle.js)', () =
     expect(document.querySelector('.hd-settle > div')).toBeNull();
     // And no empty layer left over the board.
     expect(document.querySelector('.hd-settle')).toBeNull();
-    // Every opacity under one level of 8-bit colour: nothing a person sees.
+    // Every opacity under one level of 8-bit color: nothing a person sees.
     expect(seen.filter(Boolean).every((o) => Number(o) < 1 / 255 * 2)).toBe(true);
     stop();
     vi.unstubAllGlobals();

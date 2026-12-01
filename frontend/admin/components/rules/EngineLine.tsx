@@ -10,7 +10,7 @@ const ENGINE_LINE = 'm-0 flex flex-wrap items-center gap-sm text-base text-ink t
  * shape of things and chips for the numbers — only the fields the status
  * endpoint actually reports (`RuleEngineStatus`), nothing invented — and
  * under them its latest decisions with their reasons, so "it didn't show"
- * has an answer here: held back by the cooldown, by a recognised face, by
+ * has an answer here: held back by the cooldown, by a recognized face, by
  * nobody being in a room with a screen on.
  */
 export function EngineLine({

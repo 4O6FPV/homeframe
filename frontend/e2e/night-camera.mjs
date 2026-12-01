@@ -11,7 +11,7 @@
  * `:root[data-night] :root[data-night] .hd-tile--camera`, a `:root` nested
  * inside a `:root`. An html element cannot contain another html element, so the
  * rule matched nothing and the camera was muted along with everything else — a
- * comment describing behaviour the CSS never had.
+ * comment describing behavior the CSS never had.
  *
  * Checked in a real browser rather than by reading the file, because the whole
  * failure was that the file *looks* correct: the selector is there, spelled
@@ -67,12 +67,12 @@ if (night.camera !== 'none') {
 if (!night.light.includes('saturate')) {
   problems.push(`light is not muted at night (${night.light}) — the night tier did not apply`);
 }
-// A critical alert must keep its colour, and does so by not being a tile rather
+// A critical alert must keep its color, and does so by not being a tile rather
 // than by any exception — `createTile` is what earns `.hd-tile`, and the alerts
 // widget does not call it. Asserted because the removed rule implied otherwise:
 // if alerts ever become tiles this fails, which is the moment to decide again.
 if (night.alert !== 'none') {
-  problems.push(`a critical alert is muted at night (${night.alert}) — a smoke alarm lost its colour`);
+  problems.push(`a critical alert is muted at night (${night.alert}) — a smoke alarm lost its color`);
 }
 
 if (problems.length) {

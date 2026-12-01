@@ -4,7 +4,7 @@
  * Every latency number in this directory so far has been a DOM proxy:
  * pointerdown to the first rAF after the first mutation. It does not correlate
  * with any traced phase (the fastest transition recorded 46ms of Layout, a
- * slower one 8ms), so it has been a poor thing to optimise against.
+ * slower one 8ms), so it has been a poor thing to optimize against.
  *
  * This measures what a person actually experiences. It captures the panel's own
  * compositor output through `grim` over ssh, taps, and then reports:
@@ -16,7 +16,7 @@
  *                  two means the screen changed its mind on the way, which is
  *                  the "things jumping around" complaint
  *
- * Frames are compared as 8x8 greyscale fingerprints, so "different" is a fact
+ * Frames are compared as 8x8 grayscale fingerprints, so "different" is a fact
  * about the picture rather than about a byte count.
  *
  *   node settle.mjs <host> <cdpPort> <from> <to> [runs]

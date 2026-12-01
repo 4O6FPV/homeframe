@@ -358,6 +358,10 @@
   object-fit: cover;
   display: block;
 }
+/* Drawn, not written (chips.js personPhoto): a face, outside the chip's name. */
+.hd-summary__chip-initials::before {
+  content: attr(data-initials);
+}
 .hd-summary__chip-initials {
   font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1));
   font-weight: 700;

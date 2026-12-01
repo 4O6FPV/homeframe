@@ -132,7 +132,7 @@ class Pending:
     #: (panels/setupkey.py). Adopting it needs the key typed from its screen.
     setup_nonce: str | None = None
     setup_commit: str | None = None
-    #: The address the screen dialled (bound into the commitment).
+    #: The address the screen dialed (bound into the commitment).
     setup_url: str | None = None
     #: The screen's own address on that route, as it said (committed).
     setup_src: str | None = None

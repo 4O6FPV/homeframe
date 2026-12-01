@@ -1,6 +1,6 @@
 """Dashboards, pages, and widget instances — FR-B-5/6, FR-W-5/6.
 
-Draft/publish is modelled as *two separate stored documents* rather than a flag
+Draft/publish is modeled as *two separate stored documents* rather than a flag
 on one (FR-B-6: "editing a draft does not change what panels show until
 Publish"). The runtime reads only from the published collection and has no code
 path to a draft, so a half-finished layout physically cannot reach a panel —
@@ -45,7 +45,7 @@ NightMode = Literal["auto", "day", "night"]
 PERSON_ENTITY_PATTERN = r"^person\.[a-z0-9_]+$"
 
 # The household shapes a rule can name without naming people. "one home, both
-# home, both away" from the task, generalised to any household size.
+# home, both away" from the task, generalized to any household size.
 HouseholdShape = Literal["anyone_home", "nobody_home", "everyone_home"]
 # The coarse network signal for a phone that is not signed in (and available to
 # any rule): inside the trusted LAN CIDR, or not.
@@ -173,7 +173,7 @@ class WidgetInstance(BaseModel):
     # said nothing, and the first thing an author does is demote, not promote.
     priority: int = Field(default=2, ge=1, le=3)
     # Below this the card cannot do its job: a camera in one cell is not a
-    # small camera, it is a grey square. Defaults to the widget's own minimum
+    # small camera, it is a gray square. Defaults to the widget's own minimum
     # when the author has not said.
     min_w: int | None = Field(default=None, ge=1, le=1000)
     min_h: int | None = Field(default=None, ge=1, le=1000)
@@ -543,12 +543,12 @@ class Dashboard(BaseModel):
     #
     # Asked directly — "is there a good way where the media thing at the bottom
     # only shows if media is playing?" — and both answers are defensible, which
-    # is why this is a setting rather than a judgement in the runtime. A kitchen
+    # is why this is a setting rather than a judgment in the runtime. A kitchen
     # panel that pauses music to answer the door wants the bar to still be there
     # to press play; a desk panel does not want a bar held up by a speaker
     # somebody paused in another room yesterday.
     #
-    # Default keeps the existing behaviour, so no board changes by upgrading.
+    # Default keeps the existing behavior, so no board changes by upgrading.
     dock_while_paused: bool = True
     # The bar is on by default (direct ask); a board opts out, not in.
     dock_enabled: bool = True

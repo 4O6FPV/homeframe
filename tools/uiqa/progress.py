@@ -106,7 +106,7 @@ def _fit_rate(samples):
 
 
 def analyse(samples, width=None, duration_s=None, opts=None):
-    """samples: [(t_ms, edge_px)] in time order. Returns the judgement (a dict)."""
+    """samples: [(t_ms, edge_px)] in time order. Returns the judgment (a dict)."""
     o = dict(DEFAULTS)
     o.update(opts or {})
     samples = [(float(t), float(x)) for t, x in samples if x is not None]
@@ -287,7 +287,7 @@ def capture_tv(target, sc, out_dir):
 
 def plot(samples, result, w=640, h=360):
     """Edge position over time as an RGB image: the samples white, the expected line
-    grey, flagged frames red."""
+    gray, flagged frames red."""
     img = bytearray(b"\x16\x16\x1a" * (w * h))
 
     def dot(x, y, c, r=1):

@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The demo house's posters, backdrops and covers, painted by the app from a title, two
- * colours and a motif (DemoHouse.Art): the demo ships no artwork of any real film or record.
+ * colors and a motif (DemoHouse.Art): the demo ships no artwork of any real film or record.
  * PNG bytes, as the server's image routes would send; each is painted once per demo.
  */
 object DemoArt {

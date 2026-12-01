@@ -30,11 +30,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Blocks, DoorOpen, Ellipsis, House, Monitor, Palette, Search, Settings as SettingsIcon, Sofa, Users, Zap, type LucideIcon } from 'lucide-react';
 import { isOn, useFeatures } from './features/useFeatures';
 import { isolate } from '../../src/core/format.js';
-import { registerCatalog, t } from '../../src/core/i18n.js';
+import { registerCatalog, registerCatalogLoaders, t } from '../../src/core/i18n.js';
 import adminWords from '../../src/i18n/en/admin.json';
 
 // The admin's words (docs/TRANSLATING.md); the screens' are bundled with core/i18n.js.
 registerCatalog('en', adminWords);
+// Other languages' admin words, one file per locale, fetched when first said.
+registerCatalogLoaders(import.meta.glob(['../../src/i18n/*/admin.json', '!../../src/i18n/en/**'], { import: 'default' }));
 
 /** A tab inside a section; `value` is its segment in the hash ('' for the first). */
 export interface SectionTab {
@@ -337,10 +339,14 @@ export function Shell({
           aria-haspopup="dialog"
           aria-expanded={jumping}
           aria-label="Jump to a page, a board or a screen"
+          aria-keyshortcuts="Meta+K Control+K"
         >
           <Search aria-hidden="true" />
           <span>Jump to…</span>
-          <kbd className="hda-kbd">⌘K</kbd>
+          {/* The key is drawn, not written (data-keys, primitives.css): its letter would be
+              visible text the name lacks (WCAG 2.5.3, axe label-content-name-mismatch);
+              aria-keyshortcuts says it instead. */}
+          <kbd className="hda-kbd hda-kbd--drawn" data-keys="⌘K" aria-hidden="true" />
         </button>
         <ul className="hda-rail__list">
           {areas.map((entry) => (

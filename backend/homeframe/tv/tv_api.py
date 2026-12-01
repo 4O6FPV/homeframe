@@ -92,7 +92,7 @@ TV_EDITABLE = {
     "resume_prompt",
     "calendar_names",
     "calendar_styles",
-    # Long-press a camera tile: its favourites lead this TV's grid (config.effective_cameras).
+    # Long-press a camera tile: its favorites lead this TV's grid (config.effective_cameras).
     "camera_favorites",
 }
 

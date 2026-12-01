@@ -180,7 +180,7 @@ describe('grouping', () => {
 describe('colour', () => {
   it('gives a calendar the same colour every time', () => {
     // No configuration, and stable across restarts — a calendar that changes
-    // colour when the panel reboots is worse than one colour for everything.
+    // color when the panel reboots is worse than one color for everything.
     expect(colourFor('calendar.work')).toBe(colourFor('calendar.work'));
   });
 

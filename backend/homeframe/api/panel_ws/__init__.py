@@ -4,7 +4,7 @@ One socket per panel, carrying live state down and service calls up. The panel
 never talks to Home Assistant and never holds a credential: it
 talks only to us, and we fan out from the single upstream connection.
 
-Two behaviours worth stating because they are what the phase gate measures:
+Two behaviors worth stating because they are what the phase gate measures:
 
 - **Scope.** On connect we register interest in exactly the entities the loaded
   dashboard page references, and release them on disconnect. Nothing subscribes

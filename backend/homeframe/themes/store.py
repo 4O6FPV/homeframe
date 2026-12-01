@@ -235,7 +235,7 @@ class ThemeService:
         return candidate
 
     def fork(self, theme_id: str, *, name: str | None = None) -> Theme:
-        """Customise: a copy that can be edited, named "<Name> (custom)"."""
+        """Customize: a copy that can be edited, named "<Name> (custom)"."""
         source = self.get(theme_id)
         if source is None:
             raise ThemeError(f"There is no theme {theme_id!r}.", 404)
@@ -516,7 +516,7 @@ CURRENT_LOOK = "Your current look"
 
 #: What a face's stylesheet drew at each stage before themes, where that is
 #: not the shipped theme's own stage (measured on the last stylesheet before
-#: themes, 2d0b0ae2): the stage it took its palette from, and any colours of
+#: themes, 2d0b0ae2): the stage it took its palette from, and any colors of
 #: its own ("night_ink": the house's night ink).
 #:  - Bloom had no night palette: a night board kept its evening one.
 #:  - Artifact's window boards were dark all day (the theme's evening), with
@@ -555,7 +555,7 @@ def current_look(appearance: Appearance, base: Theme) -> Theme:
         and its night ink on the night face;
       - motion at the runtime's own calm pace;
       - a face's palette at night as its stylesheet had it (_BEFORE_STAGE).
-    Every colour is set only where it differs from `base`'s, so a fork shows
+    Every color is set only where it differs from `base`'s, so a fork shows
     only real changes in Compare with original."""
     data = base.dump()
     tokens, variants = data["tokens"], data["variants"]

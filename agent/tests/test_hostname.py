@@ -81,7 +81,7 @@ def test_virtual_random_usb_and_local_macs_never_name_a_screen(tmp_path: Path) -
     root = _root(tmp_path)
     _nic(root, "docker0", "02:42:ac:11:00:02", virtual=True)
     _nic(root, "enx001122334455", "00:11:22:33:44:55", usb=True)
-    _nic(root, "eth1", "00:11:22:33:66:77", assign=1)      # randomised
+    _nic(root, "eth1", "00:11:22:33:66:77", assign=1)      # randomized
     _nic(root, "eth2", "06:11:22:33:88:99")                # locally administered
     _nic(root, "wlan0", "dc:a6:32:00:12:34", wireless=True)
     assert _suffix(root) == "1234"

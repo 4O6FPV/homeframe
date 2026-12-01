@@ -291,7 +291,7 @@ class HAClient:
                 await self._fire_on_disconnect()
 
             # Full jitter: spreads retries so a whole-house power blip doesn't
-            # produce a synchronised thundering herd against HA.
+            # produce a synchronized thundering herd against HA.
             await asyncio.sleep(random.uniform(0, backoff))  # noqa: S311 - not crypto
             backoff = min(backoff * 2, self._max_backoff)
 

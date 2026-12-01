@@ -10,7 +10,7 @@
  * only when a unit of time follows it. "Overnight" has no number and is not a
  * timer anybody wants a countdown for.
  *
- * A range is timed to its upper bound and labelled as the range ("25–30 min"):
+ * A range is timed to its upper bound and labeled as the range ("25–30 min"):
  * the bound you check at is the low one, and the label still says so, but a
  * timer that goes off early on something that needed longer is worse than one
  * that lets you look at a done dish.

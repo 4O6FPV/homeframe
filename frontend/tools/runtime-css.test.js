@@ -3,7 +3,7 @@
  *
  * `runtime/runtime.css` is an @import index and every text reader goes
  * through `readRuntimeCss()`. Three ways that rots without a test failing:
- * an import the inliner does not take (the browser would still honour it, and
+ * an import the inliner does not take (the browser would still honor it, and
  * the pins would be checking a sheet with a file missing), a file added under
  * `runtime/css/` and never imported (rules on disk that no panel loads), and
  * a reader that opens the entry or one part by path and pins a fraction of

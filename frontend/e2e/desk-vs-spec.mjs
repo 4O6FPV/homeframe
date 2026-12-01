@@ -246,7 +246,7 @@ const holdSheet = async (selector, label) => {
   const sheet = await page.evaluate(() => {
     const s = document.querySelector('.hd-detail');
     if (!s) return null;
-    /* Centring is measured *inside the body*, not against the whole screen.
+    /* Centering is measured *inside the body*, not against the whole screen.
      *
      * The first cut of this compared the body's box to the screen's and
      * reported every sheet as off-centre by 140px — which is the header, doing
@@ -278,9 +278,9 @@ for (const [selector, label, wants] of [
   check(`hold ${label} opens a screen`, Boolean(sheet), sheet ? sheet.title : 'nothing opened');
   if (sheet) {
     check(`  …${label} has controls (${wants})`, sheet.controls > 1, `${sheet.controls} controls`);
-    // The §4 rule: overlays centre rather than pinning to a corner.
+    // The §4 rule: overlays center rather than pinning to a corner.
     const centred = sheet.above !== null && Math.abs(sheet.above - sheet.below) <= 24;
-    check(`  …${label} centres in the screen`, centred, `${sheet.above}px above, ${sheet.below}px below`);
+    check(`  …${label} centers in the screen`, centred, `${sheet.above}px above, ${sheet.below}px below`);
   }
   if (label === 'Office Lights') {
     /* §5.3 lists the desk's scenes as Focus, Concentrate, Dimmed and Off, and
@@ -309,7 +309,7 @@ await page.waitForTimeout(500);
 //
 // The desk is authored day/evening and its theme is `auto`, so the phase *is*
 // the palette: checking both phases is checking both looks. A board that reads
-// perfectly at 2pm and puts grey text on grey at 8pm has been half-checked,
+// perfectly at 2pm and puts gray text on gray at 8pm has been half-checked,
 // and until now every measurement in this session was taken at whatever time
 // of day I happened to run it.
 console.log('\n### phases (the desk is authored day/evening)');
@@ -326,10 +326,10 @@ for (const phase of ['day', 'evening']) {
 
   const seen = await page.evaluate(() => {
     /* Parsing is the whole difficulty here, and getting it wrong reported the
-     * desk as 1:1 in both palettes — text the exact colour of its background,
+     * desk as 1:1 in both palettes — text the exact color of its background,
      * on a board that reads perfectly well.
      *
-     * Two traps. Chromium serialises `color-mix()` results as
+     * Two traps. Chromium serializes `color-mix()` results as
      * `color(srgb 0.36 0.25 0.07)` with components in 0–1, not the 0–255 of
      * `rgb()`; dividing those by 255 collapses everything to near-black and
      * every ratio to 1. And these tiles wash their ground with the domain hue

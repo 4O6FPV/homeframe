@@ -2,7 +2,7 @@
  * Light detail.
  *
  * The claim worth defending: what this screen offers is read from the bulb, not
- * from a fixed list. A dimmer that shows a colour wheel produces a service call
+ * from a fixed list. A dimmer that shows a color wheel produces a service call
  * Home Assistant rejects, and the light sits there unchanged while the panel
  * looks broken — so most of these tests are about tabs that are *absent*.
  */
@@ -158,7 +158,7 @@ describe('operating it', () => {
   it('offers temperature swatches only where the bulb can tune', () => {
     openLightDetail(ENTITY, ctxFor({ supported_color_modes: ['hs'] }));
     const count = document.querySelectorAll('.hd-swatch').length;
-    // The six colours, not the four whites.
+    // The six colors, not the four whites.
     expect(count).toBe(6);
   });
 
@@ -305,7 +305,7 @@ describe('colour and effect are mutually exclusive (v2)', () => {
 
   it('a swatch pick clears the running effect claim, in the same call', () => {
     // The round trip: Bermuda running → swatch picked → the service call
-    // carries the effect stop alongside the colour, and the grid says None.
+    // carries the effect stop alongside the color, and the grid says None.
     const ctx = ctxFor({
       supported_color_modes: ['hs', 'color_temp'],
       effect_list: ['Solid', 'Bermuda'],
@@ -423,7 +423,7 @@ describe('switching tabs keeps every pane mounted', () => {
     );
     const paneHost = document.querySelector('.hd-detail__pane');
     const count = paneHost.childElementCount;
-    // White, Colour, Effects — three panes, all mounted at once.
+    // White, Color, Effects — three panes, all mounted at once.
     expect(count).toBe(3);
 
     const spy = vi.spyOn(paneHost, 'replaceChildren');

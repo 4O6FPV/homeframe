@@ -36,7 +36,10 @@ export interface WeatherPlace {
 }
 
 export interface LocalWeather extends WeatherPlace {
+  /** The units in use: the place's choice, else the house's language and units. */
   units: 'metric' | 'imperial';
+  /** No units chosen for the place: they follow the house. */
+  units_auto?: boolean;
   refresh_minutes: number;
   entity_id: string;
   error: string;

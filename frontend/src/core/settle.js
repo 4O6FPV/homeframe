@@ -21,7 +21,7 @@
  * A MutationObserver on the board (text, children, class) collects what
  * changed; once a frame, a faint layer over each changed element's box is
  * drawn for FRAMES frames at a different opacity each, under one level of
- * 8-bit colour, so every buffer gets that box whole. The element itself is
+ * 8-bit color, so every buffer gets that box whole. The element itself is
  * never touched (its own opacity, transitions and animations are its own).
  * Many changes in one frame (a remount, a sheet built) are one whole-glass
  * refresh instead (refreshGlass). Only on the tier that has the fault (high:

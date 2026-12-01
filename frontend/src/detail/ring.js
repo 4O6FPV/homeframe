@@ -8,14 +8,14 @@
  * correcting; reaching for a 400px ring means landing *on* it, because the
  * target is the whole rim.
  *
- * Two behaviours make it feel like a physical dial rather than a graphic:
+ * Two behaviors make it feel like a physical dial rather than a graphic:
  *
  * **It follows the angle, not the delta.** Wherever your finger is relative to
- * the centre *is* the value. Dragging in from outside the ring still works,
+ * the center *is* the value. Dragging in from outside the ring still works,
  * which matters because fingers arrive from outside.
  *
  * **It refuses to wrap.** A dial that crosses its own 0/100 boundary jumps from
- * full to off under a thumb travelling smoothly. So the track has a gap at the
+ * full to off under a thumb traveling smoothly. So the track has a gap at the
  * bottom — a 270-degree sweep — and movement across the gap is ignored rather
  * than snapped to whichever end is nearer.
  */
@@ -29,7 +29,7 @@ import { cancelTween, tweenNumber } from '../core/tween.js';
 const SWEEP = 270;
 
 /* Where on the dial a press has to land to grab it, as a fraction of the
- * radius. The centre holds the readout and the on/off tap; a press there is not
+ * radius. The center holds the readout and the on/off tap; a press there is not
  * a dial grab, and excluding it is what lets a swipe through the middle scroll
  * the detail body (RUNTIME-FIX #1) instead of dimming the room. The outer bound
  * lets a finger that lands a thumb's width past the rim still count — fingers
@@ -39,7 +39,7 @@ const SWEEP = 270;
 const BAND_INNER = 0.4;
 const BAND_OUTER = 1.15;
 /* Clockwise from twelve o'clock. 225 is the lower left; sweeping 270 from there
- * ends at 135, the lower right — so the 90-degree gap is centred on six. */
+ * ends at 135, the lower right — so the 90-degree gap is centered on six. */
 const START = 225;
 
 const COMMIT_INTERVAL_MS = 120;
@@ -59,9 +59,9 @@ function clamp(value, min, max) {
 /**
  * Where a point sits on the dial, or null if it is in the dead zone.
  *
- * Exported because the angle maths is the part that is easy to get subtly
+ * Exported because the angle math is the part that is easy to get subtly
  * wrong — mirrored, or rotated a quarter turn — and it is far cheaper to test
- * directly than through a synthesised drag.
+ * directly than through a synthesized drag.
  */
 export function angleToFraction(dx, dy) {
   // Screen coordinates put +y downwards, so this is atan2(x, -y) to measure
@@ -86,7 +86,7 @@ export function createRing({
   onInput,
   // Send while dragging, or only when the finger lifts. False for anything
   // mechanical: a blind's position command interrupts the travel in progress
-  // and takes seconds to return, so a stream of them is a stream of cancelled
+  // and takes seconds to return, so a stream of them is a stream of canceled
   // journeys. See `core/dragcontrol.js` for the full account.
   stream = true,
 } = {}) {
@@ -110,7 +110,7 @@ export function createRing({
 
   let current = clamp(Number(value) || 0, min, max);
   let dragging = false;
-  // A press on the rim is provisional until the finger has travelled the tiles'
+  // A press on the rim is provisional until the finger has traveled the tiles'
   // own 8px slop: below that it could still be the start of a vertical scroll,
   // and `touch-action: pan-y` needs the browser free to claim it. `engaged` is
   // the moment it becomes a dial move — the point at which the pointer is
@@ -121,7 +121,7 @@ export function createRing({
   // The value the finger arrived on, so a press the browser then claims for a
   // scroll can be rolled back rather than left where the finger only passed.
   let startValue = current;
-  // A gesture that actually travelled arms the post-release hold; a tap on the
+  // A gesture that actually traveled arms the post-release hold; a tap on the
   // rim does not, so authoritative state still lands the instant a tap lifts.
   let moved = false;
   let holdTimer = null;
@@ -136,7 +136,7 @@ export function createRing({
   }
 
   /**
-   * The same paint, but travelled: arc and readout move *together* from where
+   * The same paint, but traveled: arc and readout move *together* from where
    * they are to where the state says. Only for updates that arrive from
    * outside — under a finger the dial must track exactly (`paint`), and
    * `tweenNumber` itself declines on the low tier, under reduced motion, and
@@ -170,9 +170,9 @@ export function createRing({
   }
 
   /**
-   * Whether a press landed on the rim rather than in the centre or off the dial.
+   * Whether a press landed on the rim rather than in the center or off the dial.
    *
-   * Reuses the same centre-offset the angle maths does, but tests the *radius*:
+   * Reuses the same center-offset the angle math does, but tests the *radius*:
    * a dial grab starts on the band, and only there does the gesture engage
    * (RUNTIME-FIX #1). The dead zone at six o'clock is left to `apply`, which
    * returns null for it — a press there is on the band but sets nothing.
@@ -195,7 +195,7 @@ export function createRing({
     current = clamp(next, min, max);
     paint(current);
     onInput?.(current);
-    // Stream only once the gesture is a recognised dial move. A bare touch, or a
+    // Stream only once the gesture is a recognized dial move. A bare touch, or a
     // scroll-start the browser is about to claim, previews the value but must
     // not fire a command — that stream-on-touch is exactly how "scrolling dims
     // the room" happened (RUNTIME-FIX #1). A non-streaming dial never sends
@@ -204,12 +204,12 @@ export function createRing({
   }
 
   root.addEventListener('pointerdown', (event) => {
-    // Only the rim engages, and only provisionally. A press in the centre (the
+    // Only the rim engages, and only provisionally. A press in the center (the
     // readout and the on/off tap) or off the dial falls through untouched, so a
     // swipe through the middle scrolls the detail body rather than being eaten.
     if (!onBand(event)) return;
     // Deliberately no preventDefault or capture yet: until the finger has
-    // travelled the 8px slop this could be the start of a vertical scroll, and
+    // traveled the 8px slop this could be the start of a vertical scroll, and
     // the browser needs to stay free to claim it (`touch-action: pan-y`).
     event.stopPropagation();
     dragging = true;
@@ -242,7 +242,7 @@ export function createRing({
         return;
       }
       // Past the slop and still ours — a vertical pan would already have been
-      // claimed by the browser and cancelled. This is a dial move: take the
+      // claimed by the browser and canceled. This is a dial move: take the
       // pointer and stop the page, the same 8px boundary the tiles use.
       engaged = true;
       // Optional, like every other capture call in the runtime — a host without
@@ -256,7 +256,7 @@ export function createRing({
   });
   /**
    * @param {PointerEvent} event
-   * @param {boolean} cancelled true for pointercancel — the browser took the
+   * @param {boolean} canceled true for pointercancel — the browser took the
    *   gesture for a scroll, so send nothing and undo the preview.
    */
   const release = (event, cancelled) => {
@@ -297,7 +297,7 @@ export function createRing({
       current = startValue;
       paint(current);
     } else {
-      // A tap on the rim (engaged never, cancelled never): set the value where
+      // A tap on the rim (engaged never, canceled never): set the value where
       // the finger lifted. This is the tap-to-set the dial has always offered,
       // moved off `pointerdown` so a scroll-start no longer sets brightness. No
       // hold armed — a tap is not a drag — so authoritative state lands at once.

@@ -177,7 +177,7 @@ private fun ShowCode(look: Look, server: FoundServer, onOther: () -> Unit, onPai
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                // leaving the screen: let the code go now (this coroutine is already cancelled)
+                // leaving the screen: let the code go now (this coroutine is already canceled)
                 val letGo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                     withTimeoutOrNull(4_000) { runCatching { client.cancel(started) } }
                 }

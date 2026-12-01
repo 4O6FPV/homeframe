@@ -11,7 +11,7 @@
  * Chromecast, HEOS and Squeezebox all implement. A player that does not support
  * it advertises no `GROUPING` feature, and its row simply has no join control
  * rather than a button that fails — the same rule the light screen follows for
- * colour modes.
+ * color modes.
  *
  * The screen is live. It repaints from every state batch through the
  * `openDetail` update contract, and between batches the scrub line glides on

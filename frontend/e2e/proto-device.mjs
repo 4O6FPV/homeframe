@@ -22,7 +22,7 @@ export async function putOnDevice(page, label, phase = 'day') {
   await page.evaluate((want) => {
     const button = [...document.querySelectorAll('#devsw button')]
       .find((b) => b.childNodes[0]?.textContent?.trim() === want);
-    if (!button) throw new Error(`no device button labelled ${want}`);
+    if (!button) throw new Error(`no device button labeled ${want}`);
     button.click();
   }, label);
   await page.waitForTimeout(1200);

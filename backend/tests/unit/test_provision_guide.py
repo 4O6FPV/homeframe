@@ -133,7 +133,7 @@ def test_the_server_key_is_made_once_and_kept_encrypted(store: SecretStore, tmp_
     assert first.startswith("ssh-ed25519 ") and first.endswith(" hadash-server")
     assert public_line(store) == first
     assert store.has(SERVER_KEY)
-    # Encrypted at rest: the private key's armour is not in the file.
+    # Encrypted at rest: the private key's armor is not in the file.
     assert b"PRIVATE KEY" not in (tmp_path / "secrets.enc").read_bytes()
 
 

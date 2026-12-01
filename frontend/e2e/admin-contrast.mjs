@@ -3,12 +3,12 @@
  *
  * The accent moved from blue to the house amber, and the arithmetic inverts with
  * the hue: the blue fill was too light under white text and was darkened, while
- * amber is a light colour and needs *dark* ink instead. Neither direction is
+ * amber is a light color and needs *dark* ink instead. Neither direction is
  * something jsdom can see, and the admin has already shipped a white-on-white
  * control once.
  *
  * Every rule that fills with the accent is checked against the ink it pairs with,
- * plus body text, dim text and each status colour on the ground it actually sits
+ * plus body text, dim text and each status color on the ground it actually sits
  * on — including a tint of itself, which is where a status chip failed before.
  */
 import { chromium } from '@playwright/test';
@@ -64,10 +64,10 @@ for (const theme of ['light', 'dark']) {
 
   const bg = parse(tokens.bg).slice(0, 3);
   const panel = parse(tokens.panel).slice(0, 3);
-  // A status colour is also used as a 16% wash behind its own text, which is where
+  // A status color is also used as a 16% wash behind its own text, which is where
   // one of them failed before: the tint lightens the ground out from under it.
   // The pills fill at 14%, which is the thinner of the two washes in the
-  // stylesheet and therefore the harder ground: less of the colour under the text.
+  // stylesheet and therefore the harder ground: less of the color under the text.
   const pillTint = (colour) => over([...parse(colour).slice(0, 3), 0.14], panel);
 
   const checks = [

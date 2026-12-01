@@ -10,7 +10,7 @@
  * widget subscribes once and repaints on push — no polling.
  *
  * On safety, precisely: the rendered result is inserted as **text**, never as
- * HTML. §8 calls the template widget an injection surface, and the defence is
+ * HTML. §8 calls the template widget an injection surface, and the defense is
  * that there is no code path here that parses the result as markup. A
  * `<script>` in the output is displayed as the characters `<script>`. The
  * optional markdown mode goes through the same DOM-building renderer the

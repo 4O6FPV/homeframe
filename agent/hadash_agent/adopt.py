@@ -2,7 +2,7 @@
 code, shows it full screen, and waits to be adopted in the admin (§16.3).
 
 The code is the security: the admin types what this screen shows, so a
-neighbour's server cannot take this Pi and this Pi cannot be claimed from
+neighbor's server cannot take this Pi and this Pi cannot be claimed from
 anywhere it is not seen. The token arrives in the body of this Pi's own
 `/api/pair/wait` (only the holder of the start's secret can make that call) and
 is kept in the agent's state directory, mode 0600, never in a URL or a log.

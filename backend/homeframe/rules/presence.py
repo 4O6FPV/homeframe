@@ -263,7 +263,7 @@ class PresenceResolver:
     def choose_for_panel(self, panel: Panel, network: NetworkSide | None = None) -> BoardChoice:
         """A wall: its own pick, else its room's board; then the rules.
 
-        A wall's viewer is whoever Frigate recognised at it in the last few
+        A wall's viewer is whoever Frigate recognized at it in the last few
         minutes (`note_panel_viewer`, rules/looking.py), and nobody otherwise;
         outside `/panel` it has no classified network. Rules using a selector
         the wall cannot answer simply do not match it (rule 3/4).
@@ -438,7 +438,7 @@ class PresenceResolver:
         self._shown[key] = dashboard_id
 
     def note_panel_viewer(self, panel_id: str, person: str, seconds: float) -> None:
-        """Frigate recognised `person` (a `person.*` entity) at this wall: it
+        """Frigate recognized `person` (a `person.*` entity) at this wall: it
         is the wall's viewer for `seconds` (rules/looking.py)."""
         self._panel_viewers[panel_id] = (person, self._monotonic() + seconds)
 

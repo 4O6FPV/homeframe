@@ -1,6 +1,6 @@
 /**
  * Music — the pieces more than one part of the face draws: a result's cover
- * (or its stand-in) and the labelled section a group of results sits in.
+ * (or its stand-in) and the labeled section a group of results sits in.
  */
 
 import { el, icon as iconEl } from '../../core/dom.js';
@@ -10,14 +10,14 @@ import { withBase } from '../../core/base.js';
 
 /* The stand-in, for anything with no usable picture.
  *
- * A shelf of album art with grey holes in it reads as broken, and the holes are
+ * A shelf of album art with gray holes in it reads as broken, and the holes are
  * permanent: some of this library has no artwork at all, and some of what it
  * has is a provider's own logo on a host the panel cannot reach. That is a
  * condition to render well, not a fault to wait on.
  *
- * So the stand-in is a coloured tile with the title's initial, and the colour
- * comes from the title itself — the same record gets the same colour on every
- * panel, every time, which makes it recognisable furniture rather than a
+ * So the stand-in is a colored tile with the title's initial, and the color
+ * comes from the title itself — the same record gets the same color on every
+ * panel, every time, which makes it recognizable furniture rather than a
  * placeholder. Deterministic on purpose: a random hue per render would make the
  * shelf flicker on every repaint, which is the bug this session was about. */
 function blankArt(name = '') {

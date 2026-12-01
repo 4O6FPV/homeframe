@@ -23,7 +23,7 @@ import { wsUrl } from '../core/base.js';
  * `last_changed`/`last_updated` are epoch *seconds* as numbers. Read as
  * milliseconds that is January 1970: the bedside's People page said "Away
  * since Wed" for somebody who left on Thursday (2026-11-26; 1970-01-21 was a
- * Wednesday), and every "since 8:05" showed a weekday. Normalised once, here,
+ * Wednesday), and every "since 8:05" showed a weekday. Normalized once, here,
  * as the states arrive, so no widget has to know.
  */
 export function normaliseState(state) {

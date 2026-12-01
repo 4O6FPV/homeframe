@@ -123,7 +123,7 @@ class WhereIsEveryone:
             loop.call_soon_threadsafe(self._schedule_refresh, loop)
 
     def _schedule_refresh(self, loop: asyncio.AbstractEventLoop) -> None:
-        # One rebuild at a time, never cancelled half-way (it holds interest
+        # One rebuild at a time, never canceled half-way (it holds interest
         # in entities, counted): a change during one runs one more after it.
         self._again = True
         if self._refreshing is None or self._refreshing.done():

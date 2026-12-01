@@ -3,7 +3,7 @@
  * controls (OKLCH sliders, closed choices), measured by the server as it
  * changes; Save stays off while a pair fails, and Fix contrast shows each move
  * before it is used; the preview wears the unsaved draft; a shipped theme is
- * read-only with Customise; Compare says each change in words.
+ * read-only with Customize; Compare says each change in words.
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';

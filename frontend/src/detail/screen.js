@@ -3,7 +3,7 @@
  *
  * The third of the panel's three states. Rest is what the room lives with,
  * overview is the grid you touch, and this is where you go when the card is not
- * enough: the individual lights in a group, a colour, an effect, which rooms the
+ * enough: the individual lights in a group, a color, an effect, which rooms the
  * music is playing in.
  *
  * It is a *screen*, not a dialog. A bottom sheet is right for a quick
@@ -162,7 +162,7 @@ function announceDetail() {
       listener(open);
     } catch (error) {
       // One tile that throws must not stop the rest being told — a camera left
-      // streaming because a neighbour failed is the bug this exists to fix.
+      // streaming because a neighbor failed is the bug this exists to fix.
       console.error('[detail] listener failed', error);
     }
   }
@@ -289,7 +289,7 @@ function backWords(parentTitle) {
 export function buildDetailFrame({ title, subtitle = '', body, actions = [], parentTitle = '' } = {}) {
   // The level under this one names the way back: "← Kitchen Lights" from a
   // drilled-in member, "← Back" from the top of the stack (the artifact's
-  // labelled pill — an icon-only chevron said nothing about *where* back led).
+  // labeled pill — an icon-only chevron said nothing about *where* back led).
   const words = backWords(parentTitle);
   const backLabel = el('span', { class: 'hd-detail__back-label', text: words.text, attrs: { ...NAME } });
   const back = el('button', {
@@ -309,7 +309,7 @@ export function buildDetailFrame({ title, subtitle = '', body, actions = [], par
   // itself, so it is reachable whatever the content does. A panel must never
   // trap: Escape needs a keyboard, the backdrop needs exposed backdrop — a
   // corner control on the touch floor is the guarantee that owes nothing to
-  // the body's layout. It is labelled Close and it *closes*: the whole stack,
+  // the body's layout. It is labeled Close and it *closes*: the whole stack,
   // back to the board. It used to perform Back while saying Close — two
   // mismatched affordances for one action — and now each control does what its
   // label claims.
@@ -532,7 +532,7 @@ function trapTab(event, root) {
   }
 }
 
-/** A labelled block inside a detail body. */
+/** A labeled block inside a detail body. */
 export function detailSection(label, children) {
   return el('div', {
     class: 'hd-detail__section',

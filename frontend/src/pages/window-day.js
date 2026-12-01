@@ -206,18 +206,27 @@ export function briefWeatherLine(weather) {
   const now = [Number.isFinite(weather.temperature) ? `${weather.temperature}°` : '',
     weather.condition ? CONDITION[weather.condition] ?? weather.condition : ''].filter(Boolean).join(', ');
   if (now) parts.push(now);
-  if (Number.isFinite(weather.high)) parts.push(`high ${weather.high}°${Number.isFinite(weather.low) ? `, low ${weather.low}°` : ''}`);
-  if (Number.isFinite(weather.rain_chance) && weather.rain_chance >= 20) parts.push(`${weather.rain_chance}% rain`);
+  if (Number.isFinite(weather.high)) {
+    parts.push(Number.isFinite(weather.low)
+      ? t('brief.weather.highLow', { high: weather.high, low: weather.low })
+      : t('brief.weather.high', { high: weather.high }));
+  }
+  if (Number.isFinite(weather.rain_chance) && weather.rain_chance >= 20) {
+    parts.push(t('brief.weather.rainChance', { chance: weather.rain_chance }));
+  }
   return parts.join(' · ');
 }
 
-/** "Slept 7h 20m" from minutes; '' without. */
-export function sleepLine(sleep) {
+/** "Slept 7h 20m" from minutes ("Alex slept 7h 20m" with a name); '' without. */
+export function sleepLine(sleep, name = '') {
   const minutes = Math.round(Number(sleep?.minutes));
   if (!Number.isFinite(minutes) || minutes <= 0) return '';
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return `Slept ${h ? `${h}h` : ''}${h && m ? ' ' : ''}${m ? `${m}m` : ''}`;
+  const duration = h && m
+    ? t('brief.sleep.hoursMinutes', { hours: h, minutes: m })
+    : h ? t('brief.sleep.hours', { hours: h }) : t('brief.sleep.minutes', { minutes: m });
+  return name ? t('brief.sleep.whose', { name, duration }) : t('brief.sleep.line', { duration });
 }
 
 /** "Leave by 8:10 AM for Dentist · 25 min drive", "Sam leaves by …"; '' a quarter of an hour after. */
@@ -229,13 +238,18 @@ export function briefLeaveLine(leave, now = new Date(), states = null) {
   if (person && person.state !== 'home') return '';
   const when = formatTime(new Date(at));
   const late = now.getTime() > at;
-  const who = isolate(leave.name);
-  const lead = leave.name
-    ? (late ? `${who} was due to leave at ${when}` : `${who} leaves by ${when}`)
-    : (late ? `Time to go: leave by ${when}` : `Leave by ${when}`);
-  const why = leave.event ? ` for ${isolate(leave.event)}` : '';
-  const drive = Number.isFinite(leave.minutes) && leave.minutes > 0 ? ` · ${leave.minutes} min drive` : '';
-  return `${lead}${why}${drive}`;
+  const hasDrive = Number.isFinite(leave.minutes) && leave.minutes > 0;
+  const key = 'brief.leave.'
+    + (leave.name ? 'named' : 'unnamed')
+    + (late ? 'Late' : '')
+    + (leave.event ? 'For' : '')
+    + (hasDrive ? 'Drive' : '');
+  return t(key, {
+    name: leave.name,
+    time: when,
+    event: leave.event,
+    minutes: hasDrive ? Math.round(leave.minutes) : 0,
+  });
 }
 
 /**
@@ -343,8 +357,8 @@ export function roomBriefLines(brief, { now = new Date(), dayWeather = '', budge
     const name = briefFirstName(person);
     const shown = isolate(name);
     const lines = [];
-    const slept = sleepLine(person.sleep);
-    if (slept) lines.push([2, 0, 'sleep', name ? slept.replace(/^Slept/, `${shown} slept`) : slept]);
+    const slept = sleepLine(person.sleep, name);
+    if (slept) lines.push([2, 0, 'sleep', slept]);
     for (const leave of person.leave_by ?? []) {
       const text = briefLeaveLine({ name, ...leave }, now, states);
       if (text) lines.push([0, 1, 'car', text]);

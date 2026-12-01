@@ -11,7 +11,7 @@ touches from `on_message` — the screen scheduler, the directive bus, the
 `asyncio.Queue` on every agent socket — lives on the event loop and is not
 thread-safe. A `put_nowait` from paho's thread appends to the queue without
 waking the loop, so an HA screen command sat until the loop's next unrelated
-wake, up to a whole scheduler tick. Every callback is therefore marshalled
+wake, up to a whole scheduler tick. Every callback is therefore marshaled
 onto the loop with `call_soon_threadsafe`; the bridge and its fake stay
 synchronous and never learn a thread was involved.
 """

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * The "Open-source licences" screen's content: assets/licences.json, written by
+ * The "Open-source licenses" screen's content: assets/licences.json, written by
  * scripts/third-party-notices.py apps from the same inventory as
  * THIRD_PARTY_NOTICES.md (docs/LICENSING.md, M3). Pure, so a unit test reads the
  * committed asset. The screen shows [rows] top to bottom.
@@ -18,7 +18,7 @@ object Licences {
 
     enum class Kind { TITLE, HEADING, ITEM, BODY }
 
-    /** One line of the screen: an [Kind.ITEM] has its licence, copyright and source in [sub]. */
+    /** One line of the screen: an [Kind.ITEM] has its license, copyright and source in [sub]. */
     data class Row(val kind: Kind, val text: String, val sub: String = "")
 
     fun rows(json: String): List<Row> {
@@ -51,7 +51,7 @@ object Licences {
         return out
     }
 
-    /** A licence text as paragraphs: short rows scroll and draw cheaply. */
+    /** A license text as paragraphs: short rows scroll and draw cheaply. */
     private fun paragraphs(text: String) = text.split(BLANK_LINE)
         .map { it.trim() }.filter { it.isNotEmpty() }.map { Row(Kind.BODY, it) }
 

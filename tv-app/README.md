@@ -31,10 +31,13 @@ scripts/build.sh 1.6.0                              # into the `screens` contain
 SERVER_CONTAINER=homeframe scripts/build.sh 1.6.0   # a stock docker-compose.yml install
 ```
 
-Signing keys never enter this repository. `keystore.properties` and the
-keystore it names live in `~/homeframe-keys` (or `$HOMEFRAME_KEYS`) and are
-mounted into the build container; both are in `.gitignore`. Every update must
-use the same key, or Android refuses to install it over the old one.
+Signing keys never enter this repository. The properties file
+(`signing.properties`, else `keystore.properties`) and the keystore and lineage it
+names live in `~/homeframe-keys` (or `$HOMEFRAME_KEYS`) and are mounted into the
+build container; all are in `.gitignore`. Every update must use the same key, or
+Android refuses to install it over the old one; after a key rotation,
+`scripts/sign-apk.sh` adds the lineage that lets installs signed with the previous
+key take it (docs/RELEASING.md, "Rotating the app key").
 
 CI builds the debug APKs and runs the unit tests of both modules (the `tv-app` job in
 `.github/workflows/ci.yml`; the APKs are kept as build artifacts for a week).

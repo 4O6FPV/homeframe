@@ -2,11 +2,11 @@
 
 HA's `render_template` is a *subscription*, not a request: you send a template
 once and HA re-renders it whenever any entity it referenced changes. That is
-exactly the behaviour FR-HA-7 wants ("re-renders on change") and it means
+exactly the behavior FR-HA-7 wants ("re-renders on change") and it means
 templates fit the same reference-counted, fan-out shape as entity state — two
 panels showing the same template cost one upstream subscription.
 
-Sanitisation deserves a precise statement, because "sanitize the output" can
+Sanitization deserves a precise statement, because "sanitize the output" can
 mean two different things and only one of them is correct here.
 
 The template output is **not HTML** and is never treated as such. The runtime

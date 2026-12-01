@@ -107,7 +107,7 @@ export function validateWidget(widget) {
 
   // There is deliberately no `onAction` hook in this contract. One existed,
   // validated here and defined by three widgets, and nothing in the runtime
-  // ever called it — the taps those widgets promised to handle travelled
+  // ever called it — the taps those widgets promised to handle traveled
   // wireActions → runAction instead, and the promises (optimism, a confirm)
   // silently did not exist. A hook the contract names is a hook an author
   // will trust; the action path is `runAction` (core/actions.js), and a
@@ -121,7 +121,7 @@ export function validateWidget(widget) {
 }
 
 /**
- * Normalise a widget spec, filling in contract defaults.
+ * Normalize a widget spec, filling in contract defaults.
  * Throws on a non-conformant widget: a malformed widget must fail at
  * registration, not on a panel at 3am.
  */

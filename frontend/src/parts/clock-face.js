@@ -5,7 +5,7 @@
  *
  * Twelve ticks, an hour and a minute hand in the ink, a second-hand-coloured
  * accent tip on the minute (no seconds: the face turns on the minute like the
- * rest of the wall, core/minute.js). Colours are the stylesheet's.
+ * rest of the wall, core/minute.js). Colors are the stylesheet's.
  */
 const NS = 'http://www.w3.org/2000/svg';
 

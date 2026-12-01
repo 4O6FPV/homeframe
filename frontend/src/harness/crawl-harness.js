@@ -23,8 +23,9 @@ import { setLocale } from '../core/i18n.js';
 import THEMES from './themes.json';
 
 const params = new URLSearchParams(globalThis.location.search);
-// `?locale=en-XA`: the pseudo-locale (core/i18n.js), for the crawl's pseudo run.
-if (params.get('locale')) setLocale(params.get('locale'));
+// `?locale=en-XA`: the pseudo-locale (core/i18n.js), for the crawl's pseudo run;
+// `?locale=ar`: a translated catalog, fetched before the board is drawn.
+if (params.get('locale')) await setLocale(params.get('locale'));
 const name = params.get('board') ?? 'kitchen';
 // `?data=edge`: the same board on the edge house (long, emoji, CJK, RTL names,
 // gone devices, thirty lights, broken pictures: crawl-fixtures.js).
@@ -204,7 +205,7 @@ globalThis.__hf = {
   // A camera popup / an announcement card for `seconds` (window-attention.js).
   popup: (text = 'Dinner is ready', seconds = 8) => offerAttention({ type: 'toast', message: text, title: 'Announcement', seconds }),
   toast: (text = 'A passing line') => offerAttention({ type: 'toast', message: text }),
-  // Somebody recognised at the screen (window-greet.js), their photo over a slow link.
+  // Somebody recognized at the screen (window-greet.js), their photo over a slow link.
   greet: (name = 'Alex', ms = 300) => offerAttention({ type: 'greet', name, lines: ['A line for them'], photo_url: slowPicture('front', ms), seconds: 4 }),
   // A photo sent from a phone (window-attention.js), over a slow link.
   photo: (ms = 300) => offerAttention({ type: 'photo', title: 'A photo', message: 'From a phone', image: slowPicture('garden', ms), seconds: 4 }),

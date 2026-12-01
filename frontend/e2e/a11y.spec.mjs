@@ -106,7 +106,7 @@ async function auditWith(page, { include = null } = {}) {
         impact: violation.impact,
         help: violation.help,
         // The selector alone is useless for contrast failures ("span"); the
-        // summary carries the actual ratio and the two colours.
+        // summary carries the actual ratio and the two colors.
         nodes: violation.nodes.slice(0, 4).map((node) =>
           `${node.target.join(' ')} — ${node.html.slice(0, 90)}` +
           (node.failureSummary ? `\n      ${node.failureSummary.replace(/\n/g, ' ')}` : ''),
@@ -131,7 +131,7 @@ async function openPanel(page, { theme = null, time = '2026-01-15T13:00:00' } = 
    * wall ever shows: light-theme ink on the night canvas, which axe scored at
    * 1.05:1 and reported as a contrast failure in "the light theme". The 2am
    * red was real arithmetic about an unreal screen. Day is the ground the
-   * light and dark stamps are defined against; the dark-at-night behaviour
+   * light and dark stamps are defined against; the dark-at-night behavior
    * has its own test below with its own pinned clock. */
   await page.clock.install({ time: new Date(time) });
   await page.goto(`${backend.baseUrl}/dashboards/a11y`);
@@ -159,7 +159,7 @@ for (const theme of ['light', 'dark', 'high-contrast']) {
 }
 
 test('an active (is-on) tile still passes contrast', async ({ page }) => {
-  // The amber "on" state is the one palette entry that inverts the text colour,
+  // The amber "on" state is the one palette entry that inverts the text color,
   // so it is the most likely place for a contrast regression to hide.
   await openPanel(page);
   await ha.setState('light.kitchen_main', 'on');
@@ -291,7 +291,7 @@ test('the ranked-page editor has no WCAG AA violations (#59)', async ({ page }) 
   // A new editing surface enters the same audit as the rest of the admin the
   // day it lands, not after somebody with a screen reader finds out why it
   // should have. The list is the interesting part: per-row button clusters,
-  // pressed-state band chips, and warning flags whose colour must survive on
+  // pressed-state band chips, and warning flags whose color must survive on
   // its own tint.
   await backend.publishDashboard({
     ...DASHBOARD,

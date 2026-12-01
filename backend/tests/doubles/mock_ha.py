@@ -496,7 +496,7 @@ class MockHA:
 
         Supports `{{ states('entity') }}` and `{{ state_attr('entity','attr') }}`,
         which is enough to exercise the subscription lifecycle and the
-        sanitisation path without embedding a template engine in a test double.
+        sanitization path without embedding a template engine in a test double.
         """
         if self.template_error:
             return "", self.template_error
@@ -907,7 +907,7 @@ LIVE_ENTITY_COUNT = 2816
 # entity one, which made FR-B-8's area auto-generation and §6½'s occupied-room
 # routing look far healthier against the mock than they are against a real home.
 # That is the same shape of divergence that let the Frigate mock pass M2 while
-# modelling a version we do not run: a fixture that is tidier than reality tests
+# modeling a version we do not run: a fixture that is tidier than reality tests
 # a system we do not have.
 LIVE_UNTAGGED_RATIO = 1365 / 2816
 

@@ -6,10 +6,15 @@
 #
 # The `direct` build: what the server installs over ADB (docs/store/README.md).
 #
-# Signed with the same key as the TV app: keystore.properties and the keystore it
-# points at are mounted from $HOMEFRAME_KEYS (default ~/homeframe-keys) at build
-# time and never live in this repository. Every update must be signed with the
-# same key or `install -r` fails on the tablets.
+# Signing: the key never lives in this repository. The properties file naming it
+# (storeFile, storePassword, keyAlias, keyPassword and, after a key rotation,
+# lineageFile) and the files it names are mounted from $HOMEFRAME_KEYS (default
+# ~/homeframe-keys) at build time: signing.properties when it exists (the key
+# tools/signing/rotate-key.sh made, with its lineage), else keystore.properties;
+# HOMEFRAME_SIGNING_PROPS names another. With a lineage, scripts/sign-apk.sh signs
+# the APK again with the proof of rotation, so apps signed with the previous key
+# take it as an update. Without one, every update must be signed with the same key
+# or `install -r` fails.
 #
 # SERVER_CONTAINER is the running server's container (the house's is `screens`;
 # a stock docker-compose.yml install calls it `homeframe`).
@@ -18,15 +23,21 @@ cd "$(dirname "$0")/.."
 VERSION="${1:-0.1.0}"
 KEYS="${HOMEFRAME_KEYS:-$HOME/homeframe-keys}"
 SERVER_CONTAINER="${SERVER_CONTAINER:-screens}"
+PROPS="${HOMEFRAME_SIGNING_PROPS:-}"
+if [ -z "$PROPS" ]; then
+  PROPS="$KEYS/keystore.properties"
+  [ -f "$KEYS/signing.properties" ] && PROPS="$KEYS/signing.properties"
+fi
 # The demo board the app bundles ("Try a demo house"; a release build refuses to go without
 # it). Needs frontend/node_modules (cd frontend && npm ci).
 scripts/demo-assets.sh tablet
 docker build -q -t homeframe-android -f build-env/Dockerfile.android build-env >/dev/null
 docker run --rm -v "$PWD":/src -v "$KEYS":/keys:ro \
-  -v "$KEYS/keystore.properties":/src/keystore.properties:ro \
+  -v "$PROPS":/src/keystore.properties:ro \
   -v homeframe-gradle:/home/gradle/.gradle -e GRADLE_USER_HOME=/home/gradle/.gradle \
   -e HF_VERSION_NAME="$VERSION" \
-  -w /src homeframe-android gradle --no-daemon -q :tablet:testDirectReleaseUnitTest :tablet:assembleDirectRelease
+  -w /src homeframe-android bash -c 'gradle --no-daemon -q :tablet:testDirectReleaseUnitTest :tablet:assembleDirectRelease \
+    && scripts/sign-apk.sh keystore.properties tablet/build/outputs/apk/direct/release/tablet-direct-release.apk'
 # Into the server's tablet APK store; then Admin -> Screens. Owned by uid 10001,
 # the server image's user.
 NAME="homeframe-tablet-$(date +%Y%m%d-%H%M%S).apk"

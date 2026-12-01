@@ -32,7 +32,7 @@ Assistant:
      step-by-step help for each ([Calendar links](help/calendar-links.md)).
    - **Lists**: a shopping list and a to-do list are there already.
    - **Countdowns** (Household → Countdowns): birthdays (every year) and big days.
-   - **People** (People → Add someone): each household member with a colour and a photo. The colour rings their face on the chore chart, and a calendar marked as theirs takes it.
+   - **People** (People → Add someone): each household member with a color and a photo. The color rings their face on the chore chart, and a calendar marked as theirs takes it.
    - **Photos** (Design → Pictures): upload them, or add an album from a link
      (below).
 5. Add a screen ([Add a screen](ADD-A-SCREEN.md)): any tablet or phone in a
@@ -45,7 +45,7 @@ There is no `TZ` to set: the weather town gives the time zone. Set `TZ` in
 
 | Works without Home Assistant | Needs Home Assistant |
 | --- | --- |
-| Calendars by link (ICS, CalDAV), each with a colour and an owner | Lights, blinds, locks, climate, media players on boards |
+| Calendars by link (ICS, CalDAV), each with a color and an owner | Lights, blinds, locks, climate, media players on boards |
 | Weather: now, 48 hours, 7 days, rain soon, notices from the forecast | Alerts from doors, leaks, smoke and other sensors |
 | Photos: uploads, the server's folder, Immich, iCloud shared albums, picture links | Who is home, which room people are in |
 | Shopping and to-do lists kept by Homeframe | Rules, voice, announcements on speakers |

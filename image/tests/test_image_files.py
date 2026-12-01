@@ -1,7 +1,7 @@
 """Checks on the Raspberry Pi image layer (image/pi, image/imager).
 
 No build here: these check that the pi-gen stage is complete, that it keeps
-the promises the image makes (no secrets, SSH off, Imager customisation kept,
+the promises the image makes (no secrets, SSH off, Imager customization kept,
 SD-friendly settings that win over install.sh's), and that the Imager list
 template and its filler produce what Raspberry Pi Imager reads.
 
@@ -110,21 +110,21 @@ def test_template_structure() -> None:
     assert OS_KEYS <= set(entry), OS_KEYS - set(entry)
     assert entry["name"] == "Homeframe"
     # Trixie's pi-gen writes cloud-init's files to the boot partition; Imager
-    # only customises an image whose entry names a format it can apply.
+    # only customizes an image whose entry names a format it can apply.
     assert entry["init_format"] == "cloudinit-rpi"
     assert set(entry["devices"]) == DEVICES
     tags = {t for dev in doc["imager"]["devices"] for t in dev["tags"]}
     assert DEVICES <= tags
 
 
-def _fill(tmp_path: Path, payload: bytes) -> tuple[Path, dict]:
+def _fill(tmp_path: Path, payload: bytes, *extra: str) -> tuple[Path, dict]:
     img = tmp_path / "homeframe-pi-arm64.img.xz"
     img.write_bytes(lzma.compress(payload, format=lzma.FORMAT_XZ))
     out = tmp_path / "os_list_homeframe.json"
     subprocess.run(
         [sys.executable, "-I", str(FILL), "--template", str(TEMPLATE), "--image", str(img),
          "--base-url", "https://example.invalid/releases/download/v9.9.9/",
-         "--release-date", "2026-01-02", "--out", str(out)],
+         "--release-date", "2026-01-02", "--out", str(out), *extra],
         check=True,
     )
     return img, json.loads(out.read_text())
@@ -148,6 +148,15 @@ def test_fill_writes_sizes_hashes_and_urls(tmp_path: Path) -> None:
     assert not re.search(r"REPLACE_|@@", json.dumps(doc))
     sublist = json.loads((tmp_path / "os_sublist_homeframe.json").read_text())
     assert sublist == {"os_list": doc["os_list"]}
+
+
+def test_fill_sets_the_website_or_leaves_out_a_placeholder(tmp_path: Path) -> None:
+    _, doc = _fill(tmp_path, b"x" * 100, "--website", "https://example.invalid/docs/")
+    assert _entry(doc)["website"] == "https://example.invalid/docs/"
+    # The template's placeholder never reaches a list: Raspberry Pi's form asks
+    # for the website, and a dead one is worse than none.
+    _, doc = _fill(tmp_path, b"x" * 100, "--website", "https://" + "replace_" + "owner.github.io/x/")
+    assert "website" not in _entry(doc)
 
 
 def test_template_has_no_filled_values_committed() -> None:

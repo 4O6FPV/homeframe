@@ -94,7 +94,7 @@ describe('the rail centres the current pill when it overflows (RUNTIME-FIX #3)',
    * "scrollable top pill rail, current room centered." The reveal used to
    * edge-align with `scrollIntoView({ inline: 'nearest' })` and, worse, ran
    * before the fresh nav was inserted — measuring a zero box, so it never fired
-   * at all. It now defers a frame and centres by arithmetic. jsdom lays nothing
+   * at all. It now defers a frame and centers by arithmetic. jsdom lays nothing
    * out, so the geometry is stubbed and the queued frame is flushed by hand.
    */
   const PAGES5 = [
@@ -151,7 +151,7 @@ describe('the rail centres the current pill when it overflows (RUNTIME-FIX #3)',
     flushFrames();
 
     // 500 - (360 - 100) / 2 = 370, and only the latest frame runs (the earlier
-    // one was cancelled), so the pill is centred exactly once.
+    // one was canceled), so the pill is centered exactly once.
     expect(root.scrollLeft).toBe(370);
   });
 

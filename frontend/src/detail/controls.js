@@ -210,8 +210,8 @@ function labelled(text, control, value = null) {
 }
 
 /**
- * A labelled slider that says its number: "Position · 40%", "Speed · 66%",
- * "Colour temperature · 2700 K". The figure follows the finger while it
+ * A labeled slider that says its number: "Position · 40%", "Speed · 66%",
+ * "Color temperature · 2700 K". The figure follows the finger while it
  * drags (the slider's own `onInput`) and the device between drags; a bar
  * with no figure leaves the level to the eye.
  */
@@ -313,7 +313,7 @@ function buildFallback(state, call) {
   ];
 }
 
-// Every colour mode except these carries a brightness channel. Listing the
+// Every color mode except these carries a brightness channel. Listing the
 // exclusions rather than the inclusions means a mode HA adds later is assumed
 // dimmable, which is the safer default: a slider that turns out to do nothing
 // is a smaller problem than a dimmable light with no way to dim it.
@@ -345,7 +345,7 @@ function buildLight(state, call) {
     }).field);
   }
 
-  // Colour temperature, when the light supports it. Kelvin rather than mireds:
+  // Color temperature, when the light supports it. Kelvin rather than mireds:
   // HA's modern API is `color_temp_kelvin` and it is the human-legible unit.
   const modes = state?.attributes?.supported_color_modes ?? [];
   if (modes.includes('color_temp')) {
@@ -445,7 +445,7 @@ function buildClimate(state, call) {
   });
 
   // Local echo so held steps accumulate instead of each fighting the last
-  // state off the socket; one commit per gesture, however far it travelled.
+  // state off the socket; one commit per gesture, however far it traveled.
   // Bounded by the entity's own range — a held button must not show, then
   // send, a setpoint the unit refuses.
   const minTemp = Number(state?.attributes?.min_temp);
@@ -633,7 +633,7 @@ function buildValve(state, call) {
  * Alarm — `alarm_control_panel.alarm_arm_home` / `alarm_arm_away` /
  * `alarm_disarm`, HA's own spellings (the `alarm_` prefix is part of the
  * service name). A panel with `code_arm_required` will reject a codeless
- * call and the dialog surfaces HA's error — the same behaviour Lovelace's
+ * call and the dialog surfaces HA's error — the same behavior Lovelace's
  * more-info has without a code prompt.
  *
  * State names: `armed_home`, `armed_away`, `armed_night`, `triggered`,

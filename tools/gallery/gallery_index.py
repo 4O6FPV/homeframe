@@ -13,14 +13,19 @@ not get wrong: the files exist, the JSON reads, and no name leaves its folder.
 
 `build` writes OUT_DIR/index.json (format `homeframe-gallery-index/v1`, entries
 sorted by id, no timestamps: the same gallery always makes the same bytes) and
-copies each entry's package and preview to OUT_DIR/<id>/. A Homeframe server
+copies each entry's package and preview to OUT_DIR/<id>/. Each theme is also
+published compiled, as OUT_DIR/<id>/theme.json (what a screen wears: the server's
+`/api/themes/<id>` `compiled`), so the in-browser demo (frontend/demo/landing.js,
+`?gallery=<id>`) shows that theme itself; compiling needs the backend and its
+pydantic, so without them `build` publishes no theme.json. A Homeframe server
 reads `<base>/index.json` and then `<base>/<package.path>` and
 `<base>/<preview.path>` (backend api/gallery.py); the docs site serves the
 same files under gallery/ (tools/mkdocs/hooks.py), beside the page
 `render_page` makes.
 
 Standard library only, so the docs build and the admin crawl can run it with
-nothing installed; PyYAML (which MkDocs brings) only names the integrations.
+nothing installed; PyYAML (which MkDocs brings) only names the integrations, and
+the backend (with pydantic, which docs/requirements.txt brings) compiles the themes.
 """
 
 from __future__ import annotations
@@ -186,6 +191,54 @@ def files_of(gallery: Path, index: dict) -> list[tuple[str, Path]]:
     return out
 
 
+# --- compiled themes (for the demo) --------------------------------------------
+
+
+#: Where an entry's compiled theme is published, beside its package and preview.
+COMPILED_THEME = "theme.json"
+
+
+def _theme_compiler():
+    """The backend's own reader and compiler, or None where it can't be imported
+    (no pydantic): a theme is read as strictly as an import reads it, then compiled
+    as the server compiles it, so the demo wears what Homeframe would."""
+    backend = str(ROOT / "backend")
+    if backend not in sys.path:
+        sys.path.append(backend)
+    try:
+        from homeframe.packages.reader import theme_document  # noqa: PLC0415 - optional
+        from homeframe.themes.derive import compile_theme  # noqa: PLC0415 - optional
+    except ImportError:
+        return None
+    return lambda raw: compile_theme(theme_document(raw))
+
+
+def compiled_themes(gallery: Path, index: dict, *, required: bool = False) -> list[tuple[str, bytes]]:
+    """Each theme entry's compiled theme: (path under gallery/, JSON bytes).
+
+    Empty where the backend can't be imported, unless `required` (the docs site,
+    which publishes the demo beside the gallery): then that is a GalleryError."""
+    themes = [e for e in index["entries"] if e["kind"] == "theme"]
+    if not themes:
+        return []
+    compile_ = _theme_compiler()
+    if compile_ is None:
+        if required:
+            raise GalleryError("compiling the themes needs the backend's pydantic "
+                               "(pip install -r docs/requirements.txt)")
+        return []
+    out = []
+    for entry in themes:
+        raw = json.loads((gallery / entry["package"]["path"]).read_text(encoding="utf-8"))
+        try:
+            compiled = compile_(raw)
+        except Exception as error:  # noqa: BLE001 - the reader's refusal says why
+            raise GalleryError(f"{entry['id']}: its theme can't be compiled ({error})") from None
+        body = json.dumps(compiled, ensure_ascii=False, separators=(",", ":"))
+        out.append((f"{entry['id']}/{COMPILED_THEME}", body.encode("utf-8")))
+    return out
+
+
 def write_site(gallery: Path, out: Path) -> dict:
     index = build_index(gallery)
     out.mkdir(parents=True, exist_ok=True)
@@ -194,6 +247,8 @@ def write_site(gallery: Path, out: Path) -> dict:
         target = out / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
+    for rel, body in compiled_themes(gallery, index):
+        (out / rel).write_bytes(body)
     return index
 
 
@@ -224,11 +279,14 @@ def theme_names(catalog: Path = CATALOG) -> dict[str, str]:
     return out
 
 
-def demo_link(entry: dict) -> str | None:
-    demo = entry.get("demo")
-    if not demo:
-        return None
+def demo_link(entry: dict) -> str:
+    """The demo, showing this entry: what its `demo` names, and `gallery=<id>`, from
+    which the demo finds the rest (a board's closest room and screen, a theme itself)."""
+    demo = entry.get("demo") or {}
     query = {k: demo[k] for k in ("device", "room", "theme", "phase") if demo.get(k)}
+    if entry["kind"] == "theme":
+        # The demo wears the theme itself (its compiled theme.json), not the one it starts from.
+        query.pop("theme", None)
     if demo.get("solo"):
         query["solo"] = "1"
     query["gallery"] = entry["id"]
@@ -260,16 +318,12 @@ def _card(entry: dict, deps: dict[str, str], themes: dict[str, str]) -> str:
         '<dl class="hf-card__facts">',
         f'<dt>Screens</dt><dd>{_e(", ".join(devices))}</dd>',
         f'<dt>Needs</dt><dd>{_e(", ".join(needs)) if needs else "Nothing beyond Homeframe"}</dd>',
-        "</dl>",
     ]
-    if entry["kind"] == "theme" and entry.get("based_on") and link:
-        base = themes.get(entry["based_on"], entry["based_on"])
-        lines.append(
-            f'<p class="hf-card__note">The demo shows {_e(base)}, the theme this one starts from.</p>'
-        )
+    if entry["kind"] == "theme" and entry.get("based_on"):
+        lines.append(f'<dt>Starts from</dt><dd>{_e(themes.get(entry["based_on"], entry["based_on"]))}</dd>')
+    lines.append("</dl>")
     lines.append('<div class="hf-card__actions">')
-    if link:
-        lines.append(f'<a class="md-button md-button--primary" href="{_e(link)}">Try in the demo</a>')
+    lines.append(f'<a class="md-button md-button--primary" href="{_e(link)}">Try in the demo</a>')
     lines.append(
         f'<a class="md-button" href="{_e(package["path"])}" download="{_e(file_name)}">Download</a>'
     )

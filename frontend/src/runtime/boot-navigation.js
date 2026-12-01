@@ -72,7 +72,7 @@ export function wireNavigation(rt) {
   /* Where you were, kept for a reload. A deploy, a recovery or the reloader
    * used to land every panel back on its first page — the recipe you were
    * halfway down, gone. The page is written to localStorage (read by
-   * main.js on boot, honoured for 10 minutes) and to the URL, so the kiosk's
+   * main.js on boot, honored for 10 minutes) and to the URL, so the kiosk's
    * own reload keeps it too. */
   const rememberPage = () => {
     const page = renderer.pageId;

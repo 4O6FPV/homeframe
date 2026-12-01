@@ -1,7 +1,7 @@
 /**
  * Alerts — what the panels are allowed to worry about, against a stubbed API.
  *
- * The behaviours worth pinning are the ones the screen exists to guarantee:
+ * The behaviors worth pinning are the ones the screen exists to guarantee:
  * the live list says what a wall is showing right now, with how long; the
  * rules table shows each rule's on/off state; the enable checkbox is
  * optimistic and rolls back if the save fails, so it never lies about what the

@@ -426,7 +426,7 @@
     },
     {
      "name": "com.squareup.okhttp3:okhttp",
-     "version": "4.12.0",
+     "version": "4.12.1",
      "licence": "Apache-2.0",
      "copyright": "",
      "url": "https://square.github.io/okhttp/"

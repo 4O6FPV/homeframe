@@ -123,10 +123,10 @@ class FaceGate(
 }
 
 /**
- * A camera frame's luminance as a small grey RGB_565 picture the size the legacy
+ * A camera frame's luminance as a small gray RGB_565 picture the size the legacy
  * face detector wants: shrunk by a whole factor so its long side is at most
  * [maxSide], turned upright by [rotation] degrees clockwise, and an even width
- * (android.media.FaceDetector refuses an odd one). Grey is enough to find a face,
+ * (android.media.FaceDetector refuses an odd one). Gray is enough to find a face,
  * and the copy never leaves memory.
  */
 object FaceFrame {

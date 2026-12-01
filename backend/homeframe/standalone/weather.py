@@ -400,15 +400,5 @@ def place_label(place: dict[str, Any]) -> str:
     return ", ".join(seen)
 
 
-def default_units(country_code: str) -> str:
-    """Fahrenheit and mph where people expect them."""
-    return (
-        "imperial"
-        if (country_code or "").upper()
-        in {"US", "LR", "MM", "PR", "GU", "VI", "AS", "MP", "BS", "KY", "PW", "FM", "MH"}
-        else "metric"
-    )
-
-
 def now_iso() -> str:
     return datetime.now().astimezone().isoformat()

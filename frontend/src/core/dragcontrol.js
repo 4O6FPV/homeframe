@@ -11,7 +11,7 @@
  * and have it also toggle off, or tap it and have it jump to 12% because your
  * thumb moved two pixels. So:
  *
- *   - Nothing happens until the finger has travelled past a threshold. Below
+ *   - Nothing happens until the finger has traveled past a threshold. Below
  *     that it is a tap, and the level is never touched.
  *   - Once it *is* a drag, the tap is suppressed for that gesture.
  *   - The value under the finger is local, and stays local for a moment after
@@ -19,7 +19,7 @@
  *     letting it win immediately makes the card snap back to where it was.
  *
  * Extracted from the light tile, which had all of this and was the only thing
- * that did. A group card needs exactly the same behaviour, and a second copy of
+ * that did. A group card needs exactly the same behavior, and a second copy of
  * a gesture this fiddly is a second set of these bugs.
  */
 

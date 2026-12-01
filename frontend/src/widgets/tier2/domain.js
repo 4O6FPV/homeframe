@@ -15,7 +15,7 @@ import { createTile, trackPress, updateTile } from '../base.js';
 /**
  * Builds a tile with domain buttons and an optional slider. Several FR-W-13
  * widgets differ only in which services they call, and writing five nearly
- * identical modules would make a change to tile behaviour a five-file edit.
+ * identical modules would make a change to tile behavior a five-file edit.
  */
 function domainWidget({ type, displayName, domains, buttons, slider, presets }) {
   return {
@@ -61,7 +61,7 @@ function domainWidget({ type, displayName, domains, buttons, slider, presets }) 
       }
       // Preset chips for a device that speaks in modes rather than a
       // percentage. The bedroom's fan has six numbered speeds and no
-      // percentage, so its speed slider rendered as a dead grey bar at zero —
+      // percentage, so its speed slider rendered as a dead gray bar at zero —
       // a control that looks broken is worse than no control.
       const presetRow = presets ? el('div', { class: 'hd-domain__presets' }) : null;
       if (presetRow) children.push(presetRow);
@@ -170,7 +170,7 @@ export const vacuumWidget = domainWidget({
 
 /** The fan's depth: speed as a slider where the fan reports a percentage,
  *  chips where it speaks in preset modes (#119/#122 — six numbered speeds
- *  and no percentage rendered the slider as a dead grey bar at zero). */
+ *  and no percentage rendered the slider as a dead gray bar at zero). */
 export function openFanSheet(ctx) {
   const entityId = ctx.config?.entity_id;
   if (!entityId) return;

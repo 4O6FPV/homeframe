@@ -7,9 +7,9 @@ What is pinned down here:
   `recurrence_id`, never a range) for the rest;
 - feature gating: a calendar offers only what its `supported_features` allow,
   and the server refuses the rest whatever the client sends;
-- authorisation: a signed-in session may change any calendar, a wall only one
+- authorization: a signed-in session may change any calendar, a wall only one
   on a board it shows that lets walls edit (`Dashboard.calendar_edits`, off by
-  default) — the chrome's every-calendar read is never a licence to write.
+  default) — the chrome's every-calendar read is never a license to write.
 """
 
 from __future__ import annotations
@@ -253,7 +253,7 @@ def test_a_create_only_calendar_is_not_read_twice(
     assert body["editable"] == {"calendar.family": ["create"]}
 
 
-# --- authorisation -----------------------------------------------------------
+# --- authorization -----------------------------------------------------------
 
 
 def test_a_wall_may_not_edit_by_default(house: AdminClient, ha: MockHA) -> None:

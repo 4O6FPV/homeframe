@@ -7,7 +7,7 @@ own business, though — what "Goodnight" means, which voice satellite listens
 for a TV search, how the bedroom TV really turns off. For those a house can
 name one of its scripts here, and Homeframe calls that script instead of (or,
 where it has nothing of its own, as) the built-in. Every hook is empty on a
-new install, and an empty hook means the built-in behaviour, or no button.
+new install, and an empty hook means the built-in behavior, or no button.
 
 | Hook | Called with | Without it |
 | --- | --- | --- |

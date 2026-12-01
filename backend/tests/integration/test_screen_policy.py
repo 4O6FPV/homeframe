@@ -1,6 +1,6 @@
 """Per-panel screen policy — the kitchen and the bedroom from one code path.
 
-The two panels are the test: same hardware, same agent, opposite behaviour, and
+The two panels are the test: same hardware, same agent, opposite behavior, and
 the only difference is a record in the panel store.
 """
 
@@ -149,7 +149,7 @@ def test_a_panel_heard_before_the_first_tick_is_adopted_too(panels) -> None:
     sched.tick()
     sched.resend("kitchen")
     # The connect's resend re-asserts the face it is already on (the runtime
-    # takes that as an acknowledgement); nothing ever says "wake".
+    # takes that as an acknowledgment); nothing ever says "wake".
     savers = [d for d in bus.for_panel("kitchen") if d["type"] == "screensaver"]
     assert all(d["state"] == "on" and d["mode"] == "clock" for d in savers), savers
     assert sched.applied("kitchen") == "clock"
@@ -456,7 +456,7 @@ def test_the_app_lifespan_starts_the_scheduler(settings) -> None:
 
 @pytest.mark.asyncio
 async def test_an_idle_panel_reaches_its_idle_mode(settings) -> None:
-    """And the behaviour, on a fast interval so the test is a second."""
+    """And the behavior, on a fast interval so the test is a second."""
     app = create_app(settings)
     ctx = app.state.ctx
 
@@ -1000,7 +1000,7 @@ def test_a_still_person_keeps_the_screen_up(panels) -> None:
 
 
 def test_the_clock_runs_again_once_the_room_empties(panels) -> None:
-    """Off is the default and must stay the old behaviour exactly — and when
+    """Off is the default and must stay the old behavior exactly — and when
     the sensor clears, the ordinary countdown applies rather than the screen
     being pinned on by a sensor stuck `on`."""
     panel = _presence_panel(panels, stay_awake=True)

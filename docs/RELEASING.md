@@ -261,23 +261,87 @@ secret store keeps the old key and needs nothing.
 ### The app release key
 
 The TV and tablet apps are signed with one release key, which never goes in
-the repository (`*.jks`, `*.keystore` and `tv-app/keystore.properties` are
-git-ignored). The workflow takes it from four repository secrets (Settings →
-Secrets and variables → Actions):
+the repository (`*.jks`, `*.keystore`, `*.lineage`, `tv-app/keystore.properties`
+and `signing.properties` are git-ignored). Since the key rotation (below) it is
+`homeframe-signing.jks` (certificate `CN=Homeframe, O=Homeframe`). The workflow
+takes it from four repository secrets (Settings → Secrets and variables →
+Actions):
 
 | Secret | Value |
 | --- | --- |
-| `TV_KEYSTORE_BASE64` | the keystore file, base64-encoded: `base64 -w0 release.jks` |
+| `TV_KEYSTORE_BASE64` | the keystore file, base64-encoded |
 | `TV_KEYSTORE_PASSWORD` | the keystore's password |
-| `TV_KEY_ALIAS` | the key's alias in it |
-| `TV_KEY_PASSWORD` | the key's password |
+| `TV_KEY_ALIAS` | the key's alias in it (`homeframe`) |
+| `TV_KEY_PASSWORD` | the key's password (the same as the store's: PKCS12) |
 
-It writes them to a temporary `keystore.properties` and keystore for the build
-and deletes both afterwards. Without them the release stops before publishing
-anything. Use the same key every installed app was signed with — Android
-refuses to update an app to one signed by a different key, so a new key means
-reinstalling the app on every TV and tablet. Keep a backup of the keystore
-outside GitHub: a secret cannot be read back.
+and, optionally, the repository **variable** (not a secret: every APK shows it)
+`TV_SIGNING_CERT_SHA256`, the certificate's SHA-256 in lower-case hex, which
+the release checks each APK against. Set them from the key machine; the values
+go through stdin, never a command line or the terminal:
+
+```bash
+K=~/homeframe-keys; R=homeframe/homeframe
+base64 -w0 $K/homeframe-signing.jks | gh secret set TV_KEYSTORE_BASE64 -R $R
+sed -n 's/^storePassword=//p' $K/signing.properties | tr -d '\n' | gh secret set TV_KEYSTORE_PASSWORD -R $R
+printf homeframe | gh secret set TV_KEY_ALIAS -R $R
+sed -n 's/^keyPassword=//p' $K/signing.properties | tr -d '\n' | gh secret set TV_KEY_PASSWORD -R $R
+gh variable set TV_SIGNING_CERT_SHA256 -R $R --body <the SHA-256 rotate-key.sh printed>
+```
+
+The workflow writes them to a temporary `keystore.properties` and keystore for
+the build and deletes both afterwards. Without them the release stops before
+publishing anything. Android refuses to update an app to one signed by a
+different key, so every release must use this key. Keep a backup of the
+keystore outside GitHub: a secret cannot be read back.
+
+**No lineage in a release.** A published APK carries the release key alone,
+and the release fails if one carries a signing lineage: a lineage holds the
+earlier key's certificate, which is exactly what the rotation took out of
+public view. Nothing published was ever signed with the earlier key, so no
+public install needs the lineage.
+
+#### Rotating the app key
+
+The first key (`homeframe-release.jks`) has a certificate naming the
+maintainer's private setup. Before the first public release it was replaced by
+`homeframe-signing.jks`, using APK Signature Scheme v3 key rotation: the old key
+signs a *lineage* that hands its apps over to the new key, so the apps already
+installed on the maintainer's own TVs and tablets update to new-key builds
+without a reinstall and keep their data. The apps need Android 11 (minSdk 30);
+rotation works from Android 9.
+
+1. **Make the new key and the lineage** (once, on the machine with the old key;
+   it only reads the old key):
+
+   ```bash
+   tools/signing/rotate-key.sh --backup <a second, backed-up directory>
+   ```
+
+   It writes `homeframe-signing.jks`, `homeframe-signing.lineage` and
+   `signing.properties` (passwords generated into it, or typed with `--ask`;
+   never printed) next to the old key in `~/homeframe-keys`, all mode 600, checks
+   the lineage (two certificates, the old one granting installed data, shared
+   UID, permissions and auth, but no rollback), checks the old key's files are
+   unchanged, and writes a tar of all of them to the backup directory. Copy that
+   tar offline too.
+2. **Move every existing install over**, with builds that carry the lineage:
+   `tv-app/scripts/build.sh` and `build-tablet.sh` use `signing.properties` once
+   it exists, and `scripts/sign-apk.sh` signs the APK again with the new key
+   and the lineage (v3, rotation from API 28; apksigner's default would put the
+   rotation in a v3.1 block that only Android 13 reads, and the Android 11
+   Shields would stay on the old key). Deploy that build to every TV and tablet
+   as usual. After it, each install's signer is the new key, and any build
+   signed by the new key alone (a GitHub release, Google Play) updates it.
+   An install still on the old key refuses a new-key build without the lineage
+   (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`): give it a lineage build first.
+3. **The secrets** (above): the new key, never the lineage.
+4. **Google Play**: the new key is the app-signing key (docs/store/README.md,
+   "Signing").
+5. Keep the old key and the lineage backed up (offline is fine): a lost
+   lineage can only be made again with the old key, and a later rotation
+   extends this lineage (`apksigner rotate --in homeframe-signing.lineage`,
+   signed by the current key). The lineage refuses the old key rollback, so an
+   APK signed by the old key alone can no longer update a rotated install.
 
 ### Other secrets
 
@@ -296,9 +360,12 @@ release's version (above). CI checks them as Home Assistant does: `hassfest`,
 HACS's validation action and the add-on linter, plus the integration's own
 tests (`scripts/test-ha-integration.sh`).
 
-Getting into HACS's default list needs a GitHub release, a repository
-description and topics, and a brand entry in home-assistant/brands; none of
-that is done by a commit.
+Getting into the Marketplace's default list (hacs/default) needs a full
+GitHub release, the repository's description and topics (set on GitHub), and
+passing hassfest and HACS runs with no check ignored. No home-assistant/brands
+pull request is needed: since Home Assistant 2026.3 the integration's own
+`brand/` folder is the brand, and the brands site reads it from the latest
+release. The submission itself is in docs/HOME-ASSISTANT.md.
 
 ## Release checklist
 
@@ -328,7 +395,8 @@ from `main` when CI on that commit is green.
       `E2E_RUNNER=user@host` runs it on the CI runner). Not part of CI.
 
 - [ ] The signing secrets are present (`gh secret list`: `HOMEFRAME_IMAGE_SIGNING_KEY`
-      and the four `TV_*`), and the published image-key fingerprint matches the
+      and the four `TV_*`, holding `homeframe-signing.jks`, with the variable
+      `TV_SIGNING_CERT_SHA256` set), and the published image-key fingerprint matches the
       key that will sign (a rotation follows "Rotating the image-signing key").
 
 **Tag and watch**

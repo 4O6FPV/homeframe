@@ -29,7 +29,7 @@
  * animation is already running on it (EffectTree::UpdateIsDrawn), and a layer
  * not drawn has no tile priorities (PictureLayerImpl::HasValidTilePriorities),
  * so nothing of it is rastered. So a parked sheet is "primed": drawn at opacity
- * 0.001 (under half a level of 8-bit colour: nothing on the glass) for a moment
+ * 0.001 (under half a level of 8-bit color: nothing on the glass) for a moment
  * in idle time until its tiles are in, then back to 0, which stops drawing it
  * but keeps the tiles: cc releases a hidden layer's tiles only under
  * `release_tile_resources_for_hidden_layers`, which Blink leaves off, or under

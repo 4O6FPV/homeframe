@@ -1,6 +1,6 @@
-"""The update centre and Report a problem (api/updates.py,
+"""The update center and Report a problem (api/updates.py,
 api/problem_report.py, system/crashes.py), through the app: admin only, the
-centre lists the server and every TV and tablet app, installs and rollbacks
+center lists the server and every TV and tablet app, installs and rollbacks
 go only through a live helper, a report hides the house's names and
 addresses, and a tablet crash lands in Activity and the report. Made-up
 names throughout.

@@ -311,7 +311,7 @@ def provision_line(
 @router.get("/api/pair/waiting")
 def waiting(ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)) -> dict:
     """What is showing a code right now, newest first. The code itself is never
-    here: it has to be read off the screen, so nobody can claim a neighbour's Pi."""
+    here: it has to be read off the screen, so nobody can claim a neighbor's Pi."""
     return {"waiting": ctx.pairing.waiting()}
 
 

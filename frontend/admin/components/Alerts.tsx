@@ -133,7 +133,7 @@ function afterHowLong(seconds: number): string {
  * entity chips). `Field` wraps its children in a `<label>`, and a label's click
  * lands on its first labelable descendant — which for a button group is the
  * first button, so clicking "Severity" would pick Info. A div, then, with the
- * same classes, and the group labelled through `aria-label` on itself.
+ * same classes, and the group labeled through `aria-label` on itself.
  */
 function GroupField({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (

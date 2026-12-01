@@ -201,7 +201,7 @@ class SetupKey:
         return f"{self.key[:4]}-{self.key[4:]}"
 
     def offer(self) -> dict[str, Any]:
-        """What the server is told: the nonce, the address this screen dialled
+        """What the server is told: the nonce, the address this screen dialed
         and the commitment to both. Never the key."""
         return {"setup": {"nonce": self.nonce, "url": self.url, "src": self.src,
                           "commit": commitment(self.derived, self.url, self.src)}}
@@ -291,7 +291,7 @@ def normalise(address: str) -> str | None:
 
 def healthy(url: str, timeout: float = 5) -> bool:
     try:
-        with urllib.request.urlopen(f"{url}/healthz", timeout=timeout) as response:  # nosec B310 - http(s) only (normalise)
+        with urllib.request.urlopen(f"{url}/healthz", timeout=timeout) as response:  # nosec B310 - http(s) only (normalize)
             return 200 <= response.status < 300
     except (OSError, ValueError):
         return False

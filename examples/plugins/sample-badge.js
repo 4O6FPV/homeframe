@@ -24,7 +24,7 @@ export default {
   configSchema: [
     { key: 'entity_id', type: 'entity', label: 'Entity', required: true },
     { key: 'label', type: 'text', label: 'Label', default: 'Badge' },
-    { key: 'accent', type: 'color', label: 'Accent colour', default: '#7c5cff' },
+    { key: 'accent', type: 'color', label: 'Accent color', default: '#7c5cff' },
   ],
 
   render(ctx) {

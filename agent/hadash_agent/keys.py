@@ -111,7 +111,7 @@ class KeyInjector:
         try:
             # A short-lived connection per keystroke.
             #
-            # A held-open socket would be the obvious optimisation and is the
+            # A held-open socket would be the obvious optimization and is the
             # wrong one here: Chromium is restarted by the watchdog, the panel
             # types in bursts separated by minutes, and a stale socket fails
             # silently. Reconnecting costs about a millisecond on loopback,

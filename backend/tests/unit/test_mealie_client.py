@@ -149,7 +149,7 @@ def test_the_picture_is_our_url_not_mealies():
 def test_the_picture_is_keyed_by_id_because_the_slug_404s():
     """Mealie files a picture under the recipe's UUID, not its slug. Keying on
     the slug returned 404 for every recipe in the house — and a card with a
-    grey rectangle where a photograph should be looks like a slow network."""
+    gray rectangle where a photograph should be looks like a slow network."""
     assert "zuppa" not in normalise_summary({"slug": "zuppa", "id": "abc"})["image"]
 
 

@@ -31,7 +31,7 @@ function svgNode(tag, attrs = {}) {
 }
 
 /* A band narrower than this share of the plot gets no word on it — the word
- * would not fit, and a clipped "Clo…" over a sliver says less than the colour
+ * would not fit, and a clipped "Clo…" over a sliver says less than the color
  * already does. The legend names every state regardless. */
 const LABEL_MIN_FRACTION = 0.09;
 

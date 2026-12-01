@@ -143,7 +143,7 @@ def without_session(client: AdminClient) -> Iterator[TestClient]:
 
     Opening a second `TestClient` on the same app runs a second lifespan, which
     starts the HA client on one event loop and stops it on another — the
-    resulting cross-loop error is an artefact of the test setup, not a bug in
+    resulting cross-loop error is an artifact of the test setup, not a bug in
     the code under test. Reusing one client and dropping its cookies tests the
     same thing without inventing that problem.
     """

@@ -32,7 +32,7 @@ const parse = (value) => {
   const scale = value.startsWith('color(') ? 255 : 1;
   return [...parts.slice(0, 3).map((c) => c * scale), parts.length > 3 ? parts[3] : 1];
 };
-// A translucent colour is only as bright as what shows through it, and every one
+// A translucent color is only as bright as what shows through it, and every one
 // of these sits on the night background. Measuring the raw value would call a
 // 55%-opacity bar as bright as solid ink.
 const NIGHT_BG = [0, 0, 0];

@@ -5,7 +5,7 @@ Three kinds of source, one list:
 - `builtin`: made by scripts/make_alarm_sounds.py and shipped in this package
   (`sounds/`), public domain.
 - `recorded`: real recordings from free libraries, shipped in `sounds/recorded/`
-  with their licences (ATTRIBUTION.md beside them).
+  with their licenses (ATTRIBUTION.md beside them).
 - `upload`: the household's own files, added in the admin and kept under the
   data directory. Their ids start `u-`, so they never collide with a shipped one.
 

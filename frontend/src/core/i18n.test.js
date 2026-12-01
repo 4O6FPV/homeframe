@@ -1,12 +1,35 @@
 /**
  * The ICU subset (core/i18n.js): values, plurals by the locale's own rules,
  * select, numbers and dates through Intl, fallbacks, the pseudo-locale, and
- * every English catalog message parsing with sane placeholders.
+ * every English catalog message parsing with sane placeholders, and every
+ * translated catalog (i18n/<tag>/screens.json) checked against English:
+ * fetched only when its language is said, ids and placeholders English has,
+ * a missing id said in English, and how much of English it covers reported.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { catalogIds, formatList, formatNumber, parse, pseudo, registerCatalog, setLocale, t } from './i18n.js';
+import en from '../i18n/en/screens.json';
+import ar from '../i18n/ar/screens.json';
+import { catalogIds, formatList, formatNumber, onWords, parse, pseudo, registerCatalog, setLocale, t } from './i18n.js';
+
+/** Every translated screens catalog, by its folder's locale. */
+const TRANSLATED = Object.fromEntries(
+  Object.entries(import.meta.glob(['../i18n/*/screens.json', '!../i18n/en/**'], { eager: true, import: 'default' }))
+    .map(([path, messages]) => [path.split('/').at(-2), /** @type {Record<string, string>} */ (messages)]),
+);
 
 afterEach(() => setLocale('en'));
+
+describe('a translated catalog', () => {
+  it('is not loaded until its language is said, then arrives', async () => {
+    expect(catalogIds('ar')).toEqual([]);
+    const arrived = [];
+    const stop = onWords((name) => arrived.push(name));
+    await setLocale('ar');
+    stop();
+    expect(arrived).toEqual(['ar']);
+    expect(catalogIds('ar').length).toBeGreaterThan(0);
+  });
+});
 
 describe('the ICU subset', () => {
   registerCatalog('en', {
@@ -83,5 +106,50 @@ describe('the English catalogs', () => {
   });
   it('every message parses', () => {
     for (const id of ids) expect(() => t(id, {}), id).not.toThrow();
+  });
+});
+
+describe('the translated screens catalogs', () => {
+  const english = catalogIds('en').filter((id) => !id.startsWith('test.'));
+  const placeholders = (message) => [...new Set([...message.matchAll(/\{(\w+)(?:,|\})/g)].map((m) => m[1]))].sort();
+
+  it('include Arabic', () => {
+    expect(Object.keys(TRANSLATED)).toContain('ar');
+  });
+  for (const [name, messages] of Object.entries(TRANSLATED)) {
+    describe(name, () => {
+      const ids = Object.keys(messages);
+      it('only translates ids that exist in English', () => {
+        for (const id of ids) expect(english, `${name}: ${id}`).toContain(id);
+      });
+      it('keeps every placeholder of the English message', () => {
+        for (const id of ids) expect(placeholders(messages[id]), `${name}: ${id}`).toEqual(placeholders(en[id]));
+      });
+      it('parses every message, and reports how much of English it covers', async () => {
+        await setLocale(name);
+        for (const id of ids) expect(() => parse(messages[id]), `${name}: ${id}`).not.toThrow();
+        // A new English sentence is not yet translated: it is said in English
+        // until it is, so coverage is reported rather than required.
+        const covered = english.filter((id) => id in messages).length;
+        const missing = english.filter((id) => !(id in messages));
+        console.info(`i18n ${name}: ${covered} of ${english.length} screen messages (${Math.round((100 * covered) / english.length)}%)${missing.length ? `; in English: ${missing.join(', ')}` : ''}`);
+        for (const id of missing) expect(t(id, {}), `${name}: ${id}`).not.toBe(id);
+      });
+    });
+  }
+});
+
+describe('the Arabic screens catalog', () => {
+  it('says the words in Arabic when the locale is ar', async () => {
+    await setLocale('ar');
+    expect(t('glance.allSecure')).toBe('كل شيء مؤمَّن');
+    expect(t('phone.out', { name: 'Sam' })).toBe('Sam بالخارج');
+    expect(t('glance.attention', { name: 'Sam', more: 0 })).toBe('Sam');
+    expect(t('glance.open', { name: 'Sam' })).toBe(ar['glance.open'].replace('{name}', 'Sam'));
+  });
+  it('says a sentence it does not have yet in English', async () => {
+    registerCatalog('en', { 'test.onlyEnglish': '{count, plural, one {One timer} other {Timers}}' });
+    await setLocale('ar-EG');
+    expect(t('test.onlyEnglish', { count: 3 })).toBe('Timers');
   });
 });

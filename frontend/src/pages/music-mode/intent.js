@@ -8,7 +8,7 @@
  * down, and the click shows it (openMusicMode commits what was built); its
  * DOM at once, its first drawing (style, layout, raster) once the finger has
  * stayed still for RENDER_HOLD_MS. One
- * that moves past PRESS_SLOP_PX, is cancelled (the browser took it for a
+ * that moves past PRESS_SLOP_PX, is canceled (the browser took it for a
  * scroll), leaves the control, or is lifted with no click after it within
  * RELEASE_GRACE_MS was something else: what was built leaves the document at
  * once (./screen.js cancelMusicMode).

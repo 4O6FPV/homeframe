@@ -157,7 +157,7 @@ while (Date.now() - t0 < minutes * 60_000) {
   /* Collect first, then measure.
    *
    * The first run of this reported the heap climbing 4.4 -> 16.7MB over twelve
-   * minutes and never levelling, which reads as a leak. It is not: forcing a
+   * minutes and never leveling, which reads as a leak. It is not: forcing a
    * collection on an idle panel took 6.3MB down to 3.8MB. V8 had simply not
    * needed to collect yet, and `usedJSHeapSize` counts garbage as used. What a
    * leak hunt wants is what SURVIVES a collection, so this asks for one. */

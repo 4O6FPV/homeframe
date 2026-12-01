@@ -1,5 +1,5 @@
 // The theme fingerprint of the settled glass (themecheck.py): for every element
-// a person can see, what a theme is meant to decide about it — its text colour
+// a person can see, what a theme is meant to decide about it — its text color
 // and face where it carries text, its ground where it has one, its edge where
 // it has one, its corner where it has a ground or an edge. Keyed by a path of
 // tags and classes (no ids, no text), so the same element is found again under

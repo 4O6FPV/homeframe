@@ -231,7 +231,7 @@ object PresenceFrame {
         return Rgb(outW, outH, px, lumaSum / (outW * outH * 255.0))
     }
 
-    /** BT.601 video range: one luma and its chroma (centred on 0) as opaque ARGB. */
+    /** BT.601 video range: one luma and its chroma (centered on 0) as opaque ARGB. */
     fun argb(luma: Int, u: Int, v: Int): Int {
         val c = (luma - 16).coerceAtLeast(0) * 1192
         val r = ((c + 1634 * v + 512) shr 10).coerceIn(0, 255)

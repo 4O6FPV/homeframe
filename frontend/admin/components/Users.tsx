@@ -64,7 +64,7 @@ function expiryLine(expiresAt: string): string {
  *
  * A dialog rather than an inline row — the one departure from the settings
  * screens' edit-in-place rule, deliberate: the QR is scanned off this screen
- * by a *second* device, so it wants to be big, centred, and impossible to
+ * by a *second* device, so it wants to be big, centered, and impossible to
  * mistake for part of the table. The code and the link sit on their own
  * surface inside it because they are the thing being revealed — a one-time
  * token, shown once. The `qrcode` package draws into a canvas locally, which
@@ -87,7 +87,7 @@ export function InviteDialog({
   const [copied, setCopied] = useState<boolean | null>(null);
   const [drawError, setDrawError] = useState<string | null>(null);
 
-  /* `role="dialog"` promised keyboard behaviour it never had: no Escape, no
+  /* `role="dialog"` promised keyboard behavior it never had: no Escape, no
    * focus. Focus lands on the card (it holds the whole flow, so the next Tab
    * is Copy link) and Escape is Done. */
   const cardRef = useRef<HTMLDivElement>(null);

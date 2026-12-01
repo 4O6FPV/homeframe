@@ -20,7 +20,7 @@ export interface RowAction {
   label: string;
   onSelect: () => void;
   disabled?: boolean;
-  /** Destructive actions are set apart at the bottom, in the alert colour. */
+  /** Destructive actions are set apart at the bottom, in the alert color. */
   danger?: boolean;
 }
 

@@ -97,7 +97,7 @@ class ServiceCallMixin:
         # the stored hash. Whether a PIN is needed is decided here, from the
         # published board (`control_scope`): a client that omits `require_pin`
         # for an entity the board guards is asked all the same. The frame's own
-        # flag is still honoured, so a client may ask for the check on more
+        # flag is still honored, so a client may ask for the check on more
         # than the board demands, never less.
         pin_hash = None
         if message.get("require_pin") or refs & self._pin_entities:

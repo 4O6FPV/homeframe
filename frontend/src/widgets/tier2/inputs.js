@@ -169,7 +169,7 @@ export const numberWidget = {
   },
 };
 
-/** The number's depth: the labelled slider, in the sheet. */
+/** The number's depth: the labeled slider, in the sheet. */
 export function openNumberSheet(ctx) {
   const entityId = ctx.config?.entity_id;
   if (!entityId) return;

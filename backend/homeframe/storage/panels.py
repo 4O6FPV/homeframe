@@ -12,7 +12,7 @@ token's digest keeps a kiosk polling once a second from re-reading every
 record, and revocation still takes effect promptly because the cache is
 cleared whenever a token changes.
 
-Writes are serialised. The record is read-modify-written from two threads —
+Writes are serialized. The record is read-modify-written from two threads —
 admin PATCHes on the threadpool, heartbeats now on the threadpool too — and
 without the lock the interleaving `A reads, B reads, B saves, A saves`
 silently reverted an admin's screen-policy edit under the next heartbeat.

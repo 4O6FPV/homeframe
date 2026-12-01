@@ -1,6 +1,6 @@
 /**
  * A small 16:9 picture of a TV's home screen as its draft settings would draw
- * it. A picture of the TV app, not admin chrome: it wears the TV's colours and
+ * it. A picture of the TV app, not admin chrome: it wears the TV's colors and
  * type (tv-preview.css), the way the board editor shows the wall's own runtime.
  */
 

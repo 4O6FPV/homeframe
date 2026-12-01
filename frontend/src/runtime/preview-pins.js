@@ -2,9 +2,9 @@
  * The admin's preview levers on a board's URL, besides `?phase=` (boot-theme.js):
  *
  *   ?morning=1            show the morning brief whatever the hour
- *   ?person=person.alex   whose brief (the server honours it only for an admin)
+ *   ?person=person.alex   whose brief (the server honors it only for an admin)
  *   ?draft=1              the board's unpublished draft, for this tab only (the
- *                         server honours it only for an admin's session)
+ *                         server honors it only for an admin's session)
  *   ?theme=<id>           wear that theme instead of the one the server resolved
  *                         (the admin's theme gallery); `?theme=draft` waits for an
  *                         unsaved theme from the admin page that framed it
@@ -13,7 +13,7 @@
  *   ?rest=1               show the resting face, with ?theme
  *
  * The morning brief's editor draws the brief in a device frame with them at
- * 2pm. Like the phase pin they are honoured ONLY on a load with no `?token=`:
+ * 2pm. Like the phase pin they are honored ONLY on a load with no `?token=`:
  * a token means this document is a wall, and a wall must never be pinned to
  * the morning, or to somebody's brief, by a URL parameter.
  */

@@ -1,7 +1,7 @@
 /**
  * Rules — the reactive layer's screen (FR-R-7), against a stubbed API.
  *
- * The behaviours worth pinning are the ones the screen exists to guarantee:
+ * The behaviors worth pinning are the ones the screen exists to guarantee:
  * the list shows each rule's on/off state; the enable checkbox is optimistic
  * and rolls back if the save fails, so it never lies about what the engine is
  * doing; a preset is a one-click create of the *right shape*, not a blank

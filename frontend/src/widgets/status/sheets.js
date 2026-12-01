@@ -32,7 +32,7 @@ import { alertPhrase, phrase, singularName } from './summary.js';
  *
  * The rows are <div>s, not disabled <button>s. This file already settled that
  * argument one layer up (the `spec.report` chip): `disabled` is wrong twice
- * over — it greys the most urgent thing on the surface so it reads as the least
+ * over — it grays the most urgent thing on the surface so it reads as the least
  * available, and it still announces a control that does not exist. A panel
  * standing dark is not an unavailable action; it is information, at full
  * strength.

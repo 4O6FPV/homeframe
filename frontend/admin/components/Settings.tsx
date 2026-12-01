@@ -3,7 +3,7 @@
  *
  * Each section is its own file; this is only the switch between them. The
  * grouping follows `Shell.tsx`'s SECTIONS — the way somebody arriving with a
- * problem would look, not the way the code is organised.
+ * problem would look, not the way the code is organized.
  */
 
 import { About } from './About';

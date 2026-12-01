@@ -214,7 +214,7 @@ describe("the lit icon circle is the artifact's pair (#152)", () => {
   /* An icon glyph is a *graphic* — WCAG SC 1.4.11, 3:1 — not text. The 4.5:1
    * ink recipe the small type needs was borrowed for it, which is how the
    * circle ended up at a 26% wash with the glyph mixed 88% toward the text
-   * colour instead of the artifact's 15% wash under the hue at full strength.
+   * color instead of the artifact's 15% wash under the hue at full strength.
    *
    * The two are coupled, and that is the whole reason this could not be
    * half-fixed: pure hue on a 26% wash measures 2.66 at worst and fails. */
@@ -327,7 +327,7 @@ describe('the hue-as-ink recipe (#132)', () => {
 
 describe('the weather forecast low (#132)', () => {
   it('lost the opacity stacked on already-dim ink', () => {
-    // 0.62 over the dim colour composited to ~2.65:1; the dim ink alone is
+    // 0.62 over the dim color composited to ~2.65:1; the dim ink alone is
     // the de-emphasis and measures ~5.2:1 on the card.
     expect(block('.hd-weather__period-low')).not.toContain('opacity');
     expect(ratio(hex(tokenHex('--hd-text-dim', LIGHT_TOKENS)), LIGHT.card)).toBeGreaterThanOrEqual(4.5);
@@ -404,7 +404,7 @@ describe('the rest screen tokens (#134)', () => {
     /* Scoped to the *layer* rather than to `.hd-ambient`, and that widening is
      * itself the fix for a second bug: the panel has four idle modes and this
      * set was reachable from one of them, so the clock saver and the photo
-     * frame hardcoded their own colours and silently ignored `idle_appearance`
+     * frame hardcoded their own colors and silently ignored `idle_appearance`
      * altogether. `data-appearance` is stamped on the screensaver layer, so
      * every face inside it flips together. */
     const light = block(
@@ -733,8 +733,8 @@ describe('the resting tile anatomy is the icon-top column (v2)', () => {
   });
 
   it('the has-controls header keeps the column start-aligned', () => {
-    // `align-items: center` was the row's vertical centring; in a column it
-    // becomes horizontal centring and turns every lock tile into the button
+    // `align-items: center` was the row's vertical centering; in a column it
+    // becomes horizontal centering and turns every lock tile into the button
     // composition.
     expect(block('.hd-tile--has-controls .hd-tile__header')).not.toContain('align-items: center');
   });
@@ -1099,7 +1099,7 @@ describe('the overflow guard', () => {
 
   it('a card clips its own contents', () => {
     // The seatbelt. Without it a widget that outgrows its card paints over the
-    // board — over its neighbours, over the dock, over the tab bar.
+    // board — over its neighbors, over the dock, over the tab bar.
     expect(blockContaining('isolation: isolate')).toContain('overflow: hidden');
   });
 
@@ -1195,7 +1195,7 @@ describe('the overflow guard', () => {
     // `is-dense` is the fit pass's first move — the one it tries before
     // dropping a day. It spent a while pointing at `__temp`, `__condition`,
     // `__hero` and `__glyph`, none of which the card has emitted since it
-    // became two labelled columns, so the cheapest rung on the ladder changed
+    // became two labeled columns, so the cheapest rung on the ladder changed
     // the card's height by exactly zero and the pass went straight to
     // shedding Thursday.
     const dense = css.slice(css.indexOf('.hd-weather.is-dense'));
@@ -1261,7 +1261,7 @@ describe('honest edge states (v2)', () => {
 
   it('the unavailable value line stays dim ink', () => {
     // "offline" is written into .hd-tile__value, whose base rule carries the
-    // dim colour; the unavailable state must not promote it.
+    // dim color; the unavailable state must not promote it.
     expect(block('\n.hd-tile__value {')).toContain('var(--hd-text-dim)');
     expect(block('.hd-tile.is-unavailable .hd-tile__value')).not.toContain('--hd-text)');
   });
@@ -1335,7 +1335,7 @@ describe('chrome speaks the accent and the semantic tones (v2)', () => {
      * every daytime paint, so the check was green while examining a rule that
      * never won. Worse, the slab was the anchor the night sheet overrode at
      * (0,3,0): at 2am the play button alone reverted to darkened accent while
-     * its four siblings stayed grey. Both the slab and its night override are
+     * its four siblings stayed gray. Both the slab and its night override are
      * retired; what must hold now is the selector that actually wins. */
     expect(bare).toMatch(
       /\.hd-dock__transport \.hd-dock__play \{[^}]*background: color-mix\(in srgb, var\(--hd-text\) 8%, transparent\)/,
@@ -1354,7 +1354,7 @@ describe('chrome speaks the accent and the semantic tones (v2)', () => {
   it('the selected tab is the accent-filled pill, computable in both themes (#79)', () => {
     // chrome.tabs_room_switcher.selected: "selected pill filled accent with
     // near-black #16110a text". The invisible-tab bug class (#79) was a
-    // current tab whose fill matched its idle neighbours; the pin is that the
+    // current tab whose fill matched its idle neighbors; the pin is that the
     // fill token RESOLVES in both themes and lands visibly apart from the
     // idle surface, with AA ink on top.
     const tab = block('.hd-tabs__tab.is-current');
@@ -2075,7 +2075,7 @@ describe('one composition per density: header top, value or control at the foot 
    * seem to use space well or cramp things or don't have good alignment." A
    * gallery row at one height had Toggle, Lock, Fan and Entity wearing the
    * tall press-card column (icon top-left, labels at the foot) while Sensor
-   * pinned its labels to the top, Button centred itself, and the inputs,
+   * pinned its labels to the top, Button centered itself, and the inputs,
    * timer chips, template value, commute and navigation all floated their
    * one control or figure mid-card. These pin the rule: the middle of a card
    * is honest negative space or a control surface, never where the thing
@@ -2200,7 +2200,7 @@ describe('one composition per density: header top, value or control at the foot 
     expect(idle).not.toContain('justify-content: flex-end');
     expect(bare).toContain('.hd-tile--media.is-idle .hd-media > :not([hidden]) { margin-top: auto; }');
     expect(bare).toContain('.hd-tile--media.is-idle .hd-media > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }');
-    // The `is-blank` dock (the empty-art speaker centred in the void) is retired:
+    // The `is-blank` dock (the empty-art speaker centered in the void) is retired:
     // empty is "Nothing playing" on the state line (widgets/tier1.js).
     expect(bare).not.toMatch(/\.hd-tile--media\.is-idle\.is-blank \.hd-media__dock\s*\{[^}]*display:\s*flex/);
   });
@@ -2311,7 +2311,7 @@ describe('the composite family after the Hallmark pass (2026-08-19)', () => {
 describe('the hold sheets share one frame for the wall (the sheet-*.png audit)', () => {
   /* The generic entity sheet was a 760px column pinned to the top-centre of a
    * 1920px wall. Every sheet now rides `.hd-detail__split`: two columns on
-   * wide glass (the thing, its context) inside a ~1500px centred frame, one
+   * wide glass (the thing, its context) inside a ~1500px centered frame, one
    * column thing-first below 1100px or in a hand. Pinned so the frame cannot
    * quietly shrink back to a strip. */
   it('the frame is a centred grid that uses the wall, not a 760px strip', () => {

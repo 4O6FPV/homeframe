@@ -46,7 +46,7 @@ const SPEAKERS = [
  * by link, the Open-Meteo weather, Homeframe's shopping list and the countdowns.
  * Here the demo family's calendars and forecast stand in for them. */
 export const STANDALONE_BOARD = 'standalone-window';
-/** Homeframe's own calendar ids (backend standalone/), each the demo calendar it shows, and its colour. */
+/** Homeframe's own calendar ids (backend standalone/), each the demo calendar it shows, and its color. */
 export const LOCAL_CALENDARS = {
   'calendar.homeframe_family': ['calendar.family', 'Family', '#4f8ef7'],
   'calendar.homeframe_school': ['calendar.school', 'School', '#e8796b'],
@@ -613,7 +613,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     ['GET', /^\/api\/provision\/found$/, () => json(copy(FOUND))],
     ['GET', /^\/api\/ha\/calendar$/, (u) => {
       const asked = (u.searchParams.get('entity_ids') ?? '').split(',').filter(Boolean);
-      // Homeframe's own calendars show the demo calendar each stands for, in its colour.
+      // Homeframe's own calendars show the demo calendar each stands for, in its color.
       const behind = Object.fromEntries(Object.entries(LOCAL_CALENDARS).map(([id, [demo]]) => [demo, id]));
       const ids = asked.map((id) => LOCAL_CALENDARS[id]?.[0] ?? id);
       const events = eventsBetween(ids, u.searchParams.get('start'), u.searchParams.get('end'), clock()).map((event) => {

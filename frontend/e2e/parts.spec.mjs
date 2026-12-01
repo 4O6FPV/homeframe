@@ -96,7 +96,7 @@ const touchFloorOf = (stage) => tokenPx(stage, '--hd-touch-min');
  * What the engine makes of a declaration, asked on the stage that scopes it.
  *
  * The same trick as `tokenPx` and for the same reason: `--hd-accent-ink` and
- * `--hd-radius-row` come back as their token streams, so a colour or a length
+ * `--hd-radius-row` come back as their token streams, so a color or a length
  * is only comparable once something has actually been styled with it.
  */
 const probeStyle = (stage, css, want) => page_.evaluate(([id, declarations, props]) => {
@@ -242,7 +242,7 @@ test.describe('the parts, measured', () => {
           width: parseFloat(style.strokeWidth),
           attribute: parseFloat(fill.getAttribute('stroke-width')),
           transition: style.transitionProperty,
-          // Chromium normalises the inline value to '98.96px 164.93px'.
+          // Chromium normalizes the inline value to '98.96px 164.93px'.
           drawn: parseFloat(fill.style.strokeDasharray),
         };
       };

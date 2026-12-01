@@ -56,7 +56,7 @@ await page.click('button:has-text("Create and invite")');
 
 // Creation flows straight into the invite dialog with its QR.
 await page.waitForSelector('[role="dialog"] canvas');
-// A drawn QR has dark modules; a blank canvas is all one colour. Count the
+// A drawn QR has dark modules; a blank canvas is all one color. Count the
 // distinct pixel values rather than trusting that no exception was thrown.
 const distinct = await page.evaluate(() => {
   const canvas = document.querySelector('[role="dialog"] canvas');

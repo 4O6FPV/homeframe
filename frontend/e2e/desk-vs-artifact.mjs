@@ -52,7 +52,7 @@ const DESK = VIEWPORTS[device] ?? VIEWPORTS.Desk;
  * `--hd-*` set — so the first run of this reported all 23 as "(unset)" on the
  * panel and told me nothing. That is a probe bug, but it exposes a real one:
  * §1 of the spec lists the artifact's palette as "the whole palette; nothing
- * else may introduce a colour", and there is no mechanical link between the
+ * else may introduce a color", and there is no mechanical link between the
  * two vocabularies. Nothing stops them drifting apart. This pairing is that
  * link, checked. */
 const TOKENS = [
@@ -90,7 +90,7 @@ await proto.waitForTimeout(2500);
 // Put the prototype on the desk, in its day phase, dark theme off — whatever
 // the controls default to is not necessarily the desk.
 /* The panel's phase decides the palette, so the prototype has to be put in the
- * same one before a single colour is compared.
+ * same one before a single color is compared.
  *
  * Pinned to 'day' this reported fourteen of fifteen tokens as differing, every
  * one of them the light palette against the dark — at a quarter to midnight,

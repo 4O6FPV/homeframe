@@ -1,7 +1,7 @@
 /**
  * The device-profiles card, against a stubbed API.
  *
- * The contract under test is the one the admin standardised on: the primary
+ * The contract under test is the one the admin standardized on: the primary
  * Save is disabled until the form is dirty, a backend refusal lands on the
  * field it names, and a successful save reports how many panels it reached —
  * because a profile edit relays out every board on that profile, and "saved"
@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeviceProfile } from '../types';
 
 // `vi.hoisted`, because the `vi.mock` factory below is hoisted above any
-// ordinary top-level `const` and would find these uninitialised.
+// ordinary top-level `const` and would find these uninitialized.
 const { listProfiles, saveProfile } = vi.hoisted(() => ({
   listProfiles: vi.fn(),
   saveProfile: vi.fn(),

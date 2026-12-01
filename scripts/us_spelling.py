@@ -12,9 +12,17 @@ three ways:
   python3 scripts/us_spelling.py sweep [--write] PATH...
       finds British spellings in what people read and (with --write) changes
       them: Markdown prose (not code, inline code or link targets), catalog
-      values (never ids), Android <string> text (never names), and, in source
-      files, sentence-like string literals (never identifiers, keys, class
-      names or paths). Prints every change.
+      values (never ids), Android <string> text (never names), YAML values
+      (never keys), and, in source files, sentence-like string literals (never
+      identifiers, keys, class names or paths), comments and docstrings (not
+      their `inline code`). Prints every change. A line that says
+      "us-spelling: ignore" is left as it is (a British word quoted on purpose).
+
+  python3 scripts/us_spelling.py check PATH...
+      the sweep, writing nothing: prints `path:line: old -> new` for each
+      British spelling and exits 1 if there is one. scripts/ci.sh runs it on
+      every changed file (step `us-spelling`); the files that hold British
+      English on purpose (EXEMPT) are passed over.
 
   python3 scripts/us_spelling.py android [--check]
       writes (or checks) each app's values-en-rGB/strings.xml from its US
@@ -214,15 +222,18 @@ def _case_like(model: str, word: str) -> str:
     return word
 
 
-def _pattern(words: dict[str, str], before: str = r"\w/.@#$-") -> re.Pattern[str]:
-    alternatives = sorted(words, key=len, reverse=True)
-    return re.compile(r"(?<![" + before + r"])(" + "|".join(map(re.escape, alternatives)) + r")(?![\w/@=_]|\.\w)",
-                      re.IGNORECASE)
+def _pattern(before: str = r"\w/.@#$-") -> re.Pattern[str]:
+    """A whole word, not part of a name or a path; the map is looked up for it.
+
+    Every word in the map is letters only, so a run of letters standing alone
+    is the same match a list of the words would make, at a fraction of the cost
+    (one alternation of 2,700 words was a second per 100 KB of source)."""
+    return re.compile(r"(?<![" + before + r"])([A-Za-z]+)(?![\w/@=_]|\.\w)")
 
 
 _TO_US = gb_to_us()
-_TO_US_RE = _pattern(_TO_US)  # in code: never after "-" ("hd-grey" is a class)
-_TO_US_PROSE_RE = _pattern(_TO_US, r"\w/.@#$")  # in prose: "dark-grey" is words
+_TO_US_RE = _pattern()  # in code: never after "-" ("hd-grey" is a class)
+_TO_US_PROSE_RE = _pattern(r"\w/.@#$")  # in prose: "dark-grey" is words
 
 # Names and titles that keep their own spelling.
 KEEP = re.compile(
@@ -236,9 +247,9 @@ def to_us(text: str, changes: list[tuple[str, str]] | None = None, prose: bool =
     keep_spans = [m.span() for m in KEEP.finditer(text)]
 
     def swap(m: re.Match[str]) -> str:
-        if any(a <= m.start() < b for a, b in keep_spans):
-            return m.group(0)
         word = m.group(0)
+        if word.lower() not in _TO_US or any(a <= m.start() < b for a, b in keep_spans):
+            return word
         new = _case_like(word, _TO_US[word.lower()])
         if changes is not None:
             changes.append((word, new))
@@ -272,7 +283,7 @@ def sweep_markdown(text: str, changes: list) -> str:
     return "".join(out)
 
 
-def _sweep_protected(text: str, changes: list, protect: list[re.Pattern[str]]) -> str:
+def _sweep_protected(text: str, changes: list, protect: list[re.Pattern[str]], prose: bool = True) -> str:
     spans = sorted(span for p in protect for span in (m.span() for m in p.finditer(text)))
     out, at = [], 0
     for a, b in spans:
@@ -280,10 +291,10 @@ def _sweep_protected(text: str, changes: list, protect: list[re.Pattern[str]]) -
             a = at
             if b <= a:
                 continue
-        out.append(to_us(text[at:a], changes, prose=True))
+        out.append(to_us(text[at:a], changes, prose=prose))
         out.append(text[a:b])
         at = b
-    out.append(to_us(text[at:], changes, prose=True))
+    out.append(to_us(text[at:], changes, prose=prose))
     return "".join(out)
 
 
@@ -328,6 +339,22 @@ def _prose_literal(body: str, changes: list) -> str:
     return to_us(body, changes)
 
 
+# In a comment or a docstring: the words, not `inline code`, a link or a quoted name.
+_QUOTED_NAME = re.compile(r"'[\w.-]+'|\"[\w.-]+\"")
+
+
+# A usage line in a docstring or comment: its words are the program's ("analyse" is a command).
+_COMMAND_LINE = re.compile(r"^[\s#/*]*(?:\$ |python3? |node |npm |npx |bash |sudo |docker |git |curl |adb |\./|scripts/|tools/)")
+
+
+def _comment(text: str, changes: list) -> str:
+    return "".join(
+        line if _COMMAND_LINE.match(line)
+        else _sweep_protected(line, changes, [INLINE_CODE, LINK_TARGET, _QUOTED_NAME], prose=False)
+        for line in text.splitlines(keepends=True)
+    )
+
+
 _JS_LITERAL = re.compile(r"""(?P<q>['"])(?P<b>(?:(?!(?P=q))[^\\\n]|\\.)*)(?P=q)|`(?P<t>(?:[^`\\]|\\.)*)`""", re.S)
 _JS_COMMENT = re.compile(r"/\*[\s\S]*?\*/|(?<![:'\"`\\])//[^\n]*")
 _JSX_TEXT = re.compile(r">([^<>{}\n]*[A-Za-z][^<>{}\n]*)<")
@@ -341,7 +368,7 @@ def sweep_js(text: str, changes: list, jsx: bool = False) -> str:
         out.append(_jsx(text[i:m.start()], changes) if jsx else text[i:m.start()])
         whole = m.group(0)
         if whole.startswith(("/*", "//")):
-            out.append(whole)
+            out.append(_comment(whole, changes))
         elif m.group("t") is not None:
             # Template text between ${…} parts.
             parts = re.split(r"(\$\{(?:[^{}]|\{[^{}]*\})*\})", m.group("t"))
@@ -358,7 +385,7 @@ def _jsx(code: str, changes: list) -> str:
 
 
 def sweep_python(text: str, changes: list) -> str:
-    """Sentence-like string literals, not docstrings, not comments."""
+    """Sentence-like string literals; comments and docstrings as words (not their `code`)."""
     tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
     lines = text.splitlines(keepends=True)
     offsets = [0]
@@ -371,9 +398,14 @@ def sweep_python(text: str, changes: list) -> str:
         if tok.type == tokenize.STRING or (fstring_start and tok.type == getattr(tokenize, "FSTRING_MIDDLE", -1)):
             docstring = tok.type == tokenize.STRING and (prev is None or prev.type in (
                 tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.ENCODING))
-            if not docstring:
-                start = offsets[tok.start[0] - 1] + tok.start[1]
-                end = offsets[tok.end[0] - 1] + tok.end[1]
+            start = offsets[tok.start[0] - 1] + tok.start[1]
+            end = offsets[tok.end[0] - 1] + tok.end[1]
+            if docstring:
+                src = text[start:end]
+                new = _comment(src, changes)
+                if new != src:
+                    edits.append((start, end, new))
+            else:
                 src = text[start:end]
                 if tok.type == tokenize.STRING:
                     m = re.match(r"(?is)([rbuf]*)('''|\"\"\"|'|\")(.*)\2$", src)
@@ -385,6 +417,12 @@ def sweep_python(text: str, changes: list) -> str:
                     new = _prose_literal(src, changes)
                     if new != src:
                         edits.append((start, end, new))
+        if tok.type == tokenize.COMMENT:
+            start = offsets[tok.start[0] - 1] + tok.start[1]
+            end = offsets[tok.end[0] - 1] + tok.end[1]
+            new = _comment(text[start:end], changes)
+            if new != text[start:end]:
+                edits.append((start, end, new))
         if tok.type not in (tokenize.COMMENT, tokenize.NL):
             prev = tok
     for start, end, new in reversed(edits):
@@ -399,13 +437,83 @@ def sweep_kotlin(text: str, changes: list) -> str:
     def one(m: re.Match[str]) -> str:
         s = m.group(0)
         if s.startswith(("/*", "//")):
-            return s
+            return _comment(s, changes)
         q = '"""' if s.startswith('"""') else '"'
         body = s[len(q):-len(q)]
         parts = re.split(r"(\$\{[^}]*\}|\$\w+)", body)
         return q + "".join(p if p.startswith("$") else _prose_literal(p, changes) for p in parts) + q
 
     return _KT_LITERAL.sub(one, text)
+
+
+_YAML_COMMENT = re.compile(r"""(?:^|\s)#.*$""")
+_YAML_KEY = re.compile(r"""^(\s*(?:-\s+)?(?:[\w.-]+|"[^"]*"|'[^']*')\s*:)(\s*)(.*)$""")
+_YAML_ITEM = re.compile(r"^(\s*-\s+)(.*)$")
+
+
+#: YAML keys whose values are commands, not words (a workflow's `run:`), and the
+#: values that are never words: a flow list or map (`needs: [build, licences]`).
+_YAML_CODE_KEYS = re.compile(r"^\s*(?:-\s+)?(?:run|script|command|commands|args|entrypoint|shell|if|with|env)\s*:")
+
+
+def _yaml_value(value: str, changes: list) -> str:
+    """A scalar's words: a quoted one inside its quotes, a plain one whole."""
+    if value.lstrip().startswith(("[", "{", "$", "&", "*", "!")):
+        return value
+    m = re.fullmatch(r"""(["'])(.*)\1(\s*)""", value)
+    if m:
+        return m.group(1) + _prose_literal(m.group(2), changes) + m.group(1) + m.group(3)
+    return _prose_literal(value, changes)
+
+
+def sweep_yaml(text: str, changes: list) -> str:
+    """YAML (the feature registry, the add-on's config): values and comments, never
+    keys. A block scalar (`|`, `>`) is words line by line."""
+    out = []
+    block = None  # the indent a block scalar's lines are deeper than
+    code = None  # the indent a command's (or an env map's) lines are deeper than
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\n")
+        end = line[len(body):]
+        indent = len(body) - len(body.lstrip())
+        if code is not None:
+            if not body.strip() or indent > code:
+                out.append(line)
+                continue
+            code = None
+        if block is not None:
+            if not body.strip() or indent > block:
+                out.append(_prose_literal(body, changes) if _PROSE.search(body) else body)
+                out.append(end)
+                continue
+            block = None
+        if _YAML_CODE_KEYS.match(body):
+            # Its value, its block and (for env:) its map are commands and names.
+            code = indent if not body.lstrip().startswith("-") else indent + 2
+            out.append(line)
+            continue
+        if re.match(r"^\s*[A-Z][A-Z0-9_]*\s*:", body):
+            out.append(line)  # an environment variable's value
+            continue
+        comment = ""
+        quoted = re.search(r"""(["']).*\1""", body)
+        hit = _YAML_COMMENT.search(body)
+        if hit and not (quoted and quoted.start() < hit.start() < quoted.end()):
+            body, comment = body[:hit.start()], _comment(body[hit.start():], changes)
+        m = _YAML_KEY.match(body) or None
+        if m:
+            value = m.group(3)
+            if value.strip() in ("|", ">", "|-", ">-", "|+", ">+"):
+                block = indent if not m.group(1).lstrip().startswith("-") else indent + 2
+                body = m.group(1) + m.group(2) + value
+            else:
+                body = m.group(1) + m.group(2) + _yaml_value(value, changes)
+        else:
+            item = _YAML_ITEM.match(body)
+            if item:
+                body = item.group(1) + _yaml_value(item.group(2), changes)
+        out.append(body + comment + end)
+    return "".join(out)
 
 
 # A test's own title is for whoever reads the test; leaving it keeps merges small.
@@ -426,9 +534,90 @@ def sweep_file(path: Path, write: bool) -> list[tuple[str, str]]:
     changes, new = _sweep_text(path, text_in)
     if titles:
         new = re.sub(r"\x00(\d+)\x00", lambda m: titles[int(m.group(1))], new)
+    new = _keep_ignored(text, new, changes)
     if write and new != text:
         path.write_text(new, encoding="utf-8")
     return changes
+
+
+IGNORE = "us-spelling: ignore"
+
+
+def _keep_ignored(old: str, new: str, changes: list) -> str:
+    """Lines marked IGNORE as they were (the sweep keeps every line where it was)."""
+    if IGNORE not in old:
+        return new
+    before, after = old.splitlines(keepends=True), new.splitlines(keepends=True)
+    if len(before) != len(after):
+        return new
+    for i, line in enumerate(before):
+        if IGNORE in line and after[i] != line:
+            for pair in zip(re.findall(r"[A-Za-z]+", line), re.findall(r"[A-Za-z]+", after[i]), strict=False):
+                if pair[0] != pair[1] and pair in changes:
+                    changes.remove(pair)
+            after[i] = line
+    return "".join(after)
+
+
+def check_file(path: Path) -> list[str]:
+    """`path:line: old -> new` for each line the sweep would change."""
+    text = path.read_text(encoding="utf-8")
+    new = text
+    titles: list[str] = []
+    if re.search(r"\.(test|spec)\.", path.name):
+        def hold(m: re.Match[str]) -> str:
+            titles.append(m.group(1))
+            return f"\x00{len(titles) - 1}\x00"
+        new = _TEST_TITLE.sub(hold, text)
+    _, new = _sweep_text(path, new)
+    if titles:
+        new = re.sub(r"\x00(\d+)\x00", lambda m: titles[int(m.group(1))], new)
+    new = _keep_ignored(text, new, [])
+    out = []
+    for no, (a, b) in enumerate(zip(text.splitlines(), new.splitlines(), strict=False), 1):
+        if a != b:
+            words = [f"{x} -> {y}" for x, y in zip(re.findall(r"[A-Za-z]+", a), re.findall(r"[A-Za-z]+", b),
+                                                    strict=False) if x != y]
+            out.append(f"{path}:{no}: {', '.join(words) or b.strip()[:80]}")
+    return out
+
+
+#: Files that hold British English on purpose: the map itself, what tests it, the
+#: en-GB the screens and apps are made to say, and third-party license texts.
+EXEMPT = (
+    "scripts/us_spelling.py",
+    "frontend/src/i18n/spelling-en-GB.json",
+    "frontend/src/core/spelling.js",
+    "frontend/src/core/spelling.test.js",
+    "frontend/src/core/locale.test.js",
+    "*/values-en-rGB/*",
+    "*/licences.json",
+    "THIRD_PARTY_NOTICES.md",
+    "LICENSE",
+    "NOTICE",
+    "licensing/*",
+    "CHANGELOG.md",
+    "*OFL.txt",
+    # The license tooling reads and writes `licence` fields (licences.json) and makes
+    # THIRD_PARTY_NOTICES.md, which keeps its own words.
+    "scripts/third-party-notices.py",
+    "tools/licences/*",
+)
+
+
+def exempt(path: Path) -> bool:
+    """EXEMPT, and code ported from another project (a "Ported from" header): it keeps
+    its upstream's words, so it stays close to what its license notice says it is."""
+    from fnmatch import fnmatch  # noqa: PLC0415
+
+    rel = path.resolve().relative_to(ROOT).as_posix() if path.resolve().is_relative_to(ROOT) else path.as_posix()
+    if any(fnmatch(rel, pat) for pat in EXEMPT):
+        return True
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            return "Ported from " in f.read(2048)
+    except OSError:
+        return False
 
 
 def _sweep_text(path: Path, text: str) -> tuple[list[tuple[str, str]], str]:
@@ -446,6 +635,8 @@ def _sweep_text(path: Path, text: str) -> tuple[list[tuple[str, str]], str]:
         new = sweep_js(text, changes, jsx=True)
     elif path.suffix == ".py":
         new = sweep_python(text, changes)
+    elif path.suffix in (".yaml", ".yml"):
+        new = sweep_yaml(text, changes)
     elif path.suffix in (".kt", ".kts"):
         new = sweep_kotlin(text, changes)
     elif path.suffix in (".srt", ".vtt"):
@@ -458,11 +649,15 @@ def _sweep_text(path: Path, text: str) -> tuple[list[tuple[str, str]], str]:
 # --- en-GB from en-US ---------------------------------------------------------
 
 _TO_GB = us_to_gb()
-_TO_GB_RE = _pattern(_TO_GB)
+_TO_GB_RE = _pattern()
 
 
 def to_gb(text: str) -> str:
-    return _TO_GB_RE.sub(lambda m: _case_like(m.group(0), _TO_GB[m.group(0).lower()]), text)
+    def swap(m: re.Match[str]) -> str:
+        word = m.group(0)
+        return _case_like(word, _TO_GB[word.lower()]) if word.lower() in _TO_GB else word
+
+    return _TO_GB_RE.sub(swap, text)
 
 
 GB_HEADER = (
@@ -528,7 +723,7 @@ def main(argv: list[str]) -> int:
         for path in paths:
             try:
                 changes = sweep_file(path, write)
-            except (UnicodeDecodeError, SyntaxError, tokenize.TokenError, AssertionError) as exc:
+            except (UnicodeDecodeError, ValueError, SyntaxError, tokenize.TokenError, AssertionError) as exc:
                 print(f"skipped {path}: {exc.__class__.__name__}", file=sys.stderr)
                 continue
             for old, new in changes:
@@ -536,6 +731,22 @@ def main(argv: list[str]) -> int:
             total += len(changes)
         print(f"{total} changes", file=sys.stderr)
         return 0
+    if cmd == "check":
+        found = []
+        for path in (Path(p) for p in rest if not p.startswith("--")):
+            if not path.is_file() or exempt(path):
+                continue
+            try:
+                found += check_file(path)
+            except (UnicodeDecodeError, ValueError, SyntaxError, tokenize.TokenError, AssertionError):
+                continue
+        for line in found:
+            print(line)
+        if found:
+            print(f"{len(found)} line(s) in British spelling: Homeframe is written in US English "
+                  "(docs/TRANSLATING.md). Fix them with: python3 scripts/us_spelling.py sweep --write PATH...",
+                  file=sys.stderr)
+        return 1 if found else 0
     print(__doc__)
     return 2
 

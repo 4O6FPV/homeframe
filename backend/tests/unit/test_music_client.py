@@ -297,7 +297,7 @@ async def test_a_reconnect_that_never_gets_a_hello_keeps_no_old_version() -> Non
 
 
 def test_a_result_is_narrowed_to_what_a_panel_draws() -> None:
-    # The server returns provider mappings, favourites, fanart and sort names.
+    # The server returns provider mappings, favorites, fanart and sort names.
     # Passing them through would put its schema in our wire format, and it
     # would change under us.
     item = {
@@ -321,7 +321,7 @@ def test_a_result_is_narrowed_to_what_a_panel_draws() -> None:
 def test_a_picture_is_found_where_the_live_server_actually_puts_it() -> None:
     # The shape that matters: on 2.9.0b9 a search result's top-level `image` is
     # null and the artwork is in `metadata.images[]`. Reading only `image` —
-    # which is what the field name invites — gives every result a grey
+    # which is what the field name invites — gives every result a gray
     # placeholder, on a screen whose whole appeal is album art.
     live = {
         "image": None,
@@ -483,7 +483,7 @@ async def test_a_provider_that_lost_its_login_says_so_in_words() -> None:
 @pytest.mark.asyncio
 async def test_an_ordinary_refusal_is_still_reported_verbatim() -> None:
     """The provider-auth translation must not swallow every other error: an
-    unrecognised failure is more useful passed through than reworded into a guess.
+    unrecognized failure is more useful passed through than reworded into a guess.
     """
     socket = FakeSocket(
         {

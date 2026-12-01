@@ -498,7 +498,7 @@ export interface Screensaver extends ScreensaverBody {
 }
 
 // --- Who's looking (backend rules/looking.py) ---
-/** A screen's face camera: who Frigate recognises there is greeted and is its viewer. */
+/** A screen's face camera: who Frigate recognizes there is greeted and is its viewer. */
 export interface LookingPolicy {
   enabled: boolean;
   face_camera: string | null;

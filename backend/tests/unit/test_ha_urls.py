@@ -1,4 +1,4 @@
-"""URL normalisation — the single place a typed address becomes a connection.
+"""URL normalization — the single place a typed address becomes a connection.
 
 Shared by the Home Assistant and Frigate setup paths, so a hole here is a hole
 in both.

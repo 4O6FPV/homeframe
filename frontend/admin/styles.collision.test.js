@@ -149,7 +149,7 @@ describe('admin and runtime class namespaces', () => {
     // markup first, and the confusing layout showed up before anybody wrote the
     // CSS that would have tripped the check above. `hd-image` (the runtime's
     // image widget), `hd-tabs` (its tab strip) and `hd-swatch` (the light
-    // detail screen's colour picker) were all caught here.
+    // detail screen's color picker) were all caught here.
     const runtime = runtimeClasses();
     const collisions = [...markupClasses(here)]
       .filter((name) => runtime.has(name))

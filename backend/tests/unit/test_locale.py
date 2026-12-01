@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from homeframe.core.locale import distance_unit, hour12, house_locale, temperature_unit
+from homeframe.core.locale import (
+    distance_unit,
+    hour12,
+    house_locale,
+    temperature_unit,
+    weather_units,
+)
 from homeframe.eink.face import Face
 from homeframe.eink.render import _date_words
 from homeframe.models.appearance import Appearance
@@ -71,3 +77,21 @@ def test_the_e_ink_date_is_said_the_house_way() -> None:
     at = datetime(2026, 12, 1, 9, 0)
     assert _date_words(Face(title="Home", drawn_at=at)) == ("Tuesday", "December 1")
     assert _date_words(Face(title="Home", drawn_at=at, locale="en-GB")) == ("Tuesday", "1 December")
+
+
+def test_the_weather_units_follow_the_house() -> None:
+    # US English, and a house whose region is unknown: imperial.
+    assert weather_units(Appearance()) == "imperial"
+    assert weather_units(Appearance(locale="auto")) == "imperial"
+    # British English: metric.
+    assert weather_units(Appearance(locale="en-GB")) == "metric"
+    # The house's own temperature unit says it before the language does.
+    assert weather_units(Appearance(locale="en-GB", temperature_unit="F")) == "imperial"
+    assert weather_units(Appearance(temperature_unit="C")) == "metric"
+
+
+def test_a_chosen_weather_unit_wins() -> None:
+    assert weather_units(Appearance(), "metric") == "metric"
+    assert weather_units(Appearance(locale="en-GB"), "imperial") == "imperial"
+    # Anything else is no choice.
+    assert weather_units(Appearance(locale="en-GB"), "kelvin") == "metric"

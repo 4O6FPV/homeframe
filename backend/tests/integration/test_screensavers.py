@@ -63,7 +63,7 @@ def test_a_boards_own_photo_pace_and_its_after_dark_album_reach_the_wall():
     assert out["rotate_minutes"] == 60 and out["interval_seconds"] == 30
     night = out["night_variant"]
     assert night["value"] == "family" and night["rotate_minutes"] == 0
-    # A colour by day, photos after dark: only the night is rewritten.
+    # A color by day, photos after dark: only the night is rewritten.
     dusk = {"id": "d", "background": {"kind": "solid", "value": "#000",
                                       "night_variant": {"kind": "album", "value": "screensaver"}}}
     drawn = board_for_wall(dusk, profile)["background"]

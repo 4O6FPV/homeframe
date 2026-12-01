@@ -28,7 +28,7 @@ const ANIMAL_LABELS = new Set([
 /**
  * Frigate 0.16 audio detections share /api/events with objects and are told
  * apart only by label. `bark` is here, not with the animals: the dog *object*
- * is labelled `dog`; `bark` is the microphone hearing one.
+ * is labeled `dog`; `bark` is the microphone hearing one.
  */
 const AUDIO_LABELS = new Set([
   'speech', 'bark', 'yell', 'scream', 'crying', 'laughing', 'babbling', 'music',

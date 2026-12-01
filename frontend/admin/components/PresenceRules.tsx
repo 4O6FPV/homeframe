@@ -73,7 +73,7 @@ function summarise(rule: PresenceRule, people: PersonInfo[]): string {
   return parts.length ? `When ${parts.join(' and ')}` : 'Always (a default row)';
 }
 
-/** A small labelled select inside a rule's "when" cell. The label is the accessible name. */
+/** A small labeled select inside a rule's "when" cell. The label is the accessible name. */
 function When({
   caption,
   children,
@@ -305,7 +305,7 @@ export function PresenceRules({
   const [people, setPeople] = useState<PersonInfo[]>([]);
   const [boards, setBoards] = useState<DashboardSummary[]>([]);
   // null until the access record answers. Unknown is treated as "allowed" so a
-  // transient failure never greys out a control that in fact works — the gate
+  // transient failure never grays out a control that in fact works — the gate
   // only trips on a definite `false`.
   const [networkReady, setNetworkReady] = useState<boolean | null>(null);
 

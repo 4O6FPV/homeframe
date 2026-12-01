@@ -258,7 +258,7 @@ window.HF_WORLDS = {
    "layout": "grid",
    "art": "bloom"
   },
-  "tv": "Rings grow to 120 px; the field state is also the TV’s focus colour.",
+  "tv": "Rings grow to 120 px; the field state is also the TV’s focus color.",
   "phone": "Two columns; the rose field tile moves to the top.",
   "low": "Gradient field stays (one static paint); calm motion becomes minimal.",
   "stages": {
@@ -464,7 +464,7 @@ window.HF_WORLDS = {
  "paper": {
   "id": "paper",
   "name": "Paper",
-  "line": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+  "line": "Calm and editorial: newsprint gray, a serif headline and a blue pencil.",
   "signature": "The day as a front page: the time and the day’s one line are set as a serif headline in a left column, and the tiles sit under ruled heads like columns.",
   "type": {
    "body": "Plus Jakarta Sans",
@@ -922,7 +922,7 @@ window.HF_WORLDS = {
   "id": "clear",
   "name": "Clear",
   "line": "High contrast and accessible: white, black, one strong blue, everything said in words.",
-  "signature": "Nothing relies on colour: every state is a word with a shape (a filled black pill reads “Open”, a ring reads “Locked”), tiles are fewer and larger, targets are 1.5×.",
+  "signature": "Nothing relies on color: every state is a word with a shape (a filled black pill reads “Open”, a ring reads “Locked”), tiles are fewer and larger, targets are 1.5×.",
   "type": {
    "body": "Atkinson Hyperlegible Next",
    "display": "Atkinson Hyperlegible Next",
@@ -953,7 +953,7 @@ window.HF_WORLDS = {
    "rest": "clock",
    "layout": "roomy"
   },
-  "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on colour.",
+  "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on color.",
   "phone": "One column, 64 px rows, every value as a word.",
   "low": "Nothing to change.",
   "stages": {
@@ -1147,8 +1147,8 @@ window.HF_WORLDS = {
  "mono": {
   "id": "mono",
   "name": "Mono",
-  "line": "Minimal monochrome, made to survive e-ink: greys only, weight does the work.",
-  "signature": "No hue anywhere: an active or urgent thing inverts (ink field, paper type) and goes bold; the same board maps one-to-one onto four e-ink greys.",
+  "line": "Minimal monochrome, made to survive e-ink: grays only, weight does the work.",
+  "signature": "No hue anywhere: an active or urgent thing inverts (ink field, paper type) and goes bold; the same board maps one-to-one onto four e-ink grays.",
   "type": {
    "body": "Geist",
    "display": "Geist Mono",
@@ -1177,7 +1177,7 @@ window.HF_WORLDS = {
   },
   "tv": "Dense becomes the regular grid; numerals in Geist Mono at 1.3×.",
   "phone": "Two columns, hairline tiles, inverted state tiles first.",
-  "low": "Nothing to change. E-ink: greys map to 4 levels, no wash.",
+  "low": "Nothing to change. E-ink: grays map to 4 levels, no wash.",
   "stages": {
    "day": {
     "p": "oklch(93% 0 0)",
@@ -1370,7 +1370,7 @@ window.HF_WORLDS = {
   "id": "linen",
   "name": "Linen",
   "line": "Warm Scandinavian: linen weave, oiled oak, walnut ink and a fjord blue.",
-  "signature": "The oak shelf: the header sits on a band of flat oak colour, and the tiles rest below it like cards on linen.",
+  "signature": "The oak shelf: the header sits on a band of flat oak color, and the tiles rest below it like cards on linen.",
   "type": {
    "body": "Plus Jakarta Sans",
    "display": "Plus Jakarta Sans",
@@ -1398,7 +1398,7 @@ window.HF_WORLDS = {
   },
   "tv": "The oak band runs full width with the clock; tiles three a row.",
   "phone": "The oak band is the greeting header.",
-  "low": "The linen weave becomes solid linen colour; calm motion becomes minimal.",
+  "low": "The linen weave becomes solid linen color; calm motion becomes minimal.",
   "stages": {
    "day": {
     "p": "oklch(91% 0.014 82)",
@@ -1602,8 +1602,8 @@ window.HF_WORLDS = {
  "playroom": {
   "id": "playroom",
   "name": "Playroom",
-  "line": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
-  "signature": "A big friendly clock face that a child can read, with the next thing written in words under it (“School run in 33 minutes”); every tile wears its own colour.",
+  "line": "Playful, for the family and kids: sky paper, round type, each tile its own color.",
+  "signature": "A big friendly clock face that a child can read, with the next thing written in words under it (“School run in 33 minutes”); every tile wears its own color.",
   "type": {
    "body": "Fredoka",
    "display": "Fredoka",
@@ -1833,8 +1833,8 @@ window.HF_WORLDS = {
  "seasons": {
   "id": "seasons",
   "name": "Seasons",
-  "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
-  "signature": "The horizon: low hills drawn along the bottom of the board in this season’s colours (November: lichen, moss and bracken); the palette moves four times a year.",
+  "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colors.",
+  "signature": "The horizon: low hills drawn along the bottom of the board in this season’s colors (November: lichen, moss and bracken); the palette moves four times a year.",
   "type": {
    "body": "Plus Jakarta Sans",
    "display": "Plus Jakarta Sans",
@@ -2068,7 +2068,7 @@ window.HF_WORLDS = {
  "instrument": {
   "id": "instrument",
   "name": "Instrument",
-  "line": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+  "line": "Retro analog: a warm gray faceplate, black legends and one orange needle.",
   "signature": "Every level is a needle on a ticked scale: volume, the timer and the blinds read as dials, and the clock is an instrument face with a minute track and one orange needle.",
   "type": {
    "body": "Geist",
@@ -2290,7 +2290,7 @@ window.HF_WORLDS = {
   "id": "night-hotel",
   "name": "Night Hotel",
   "line": "Luxe, at its best after dark: bone by day, deep navy from evening, brass hairlines.",
-  "signature": "The turndown card: at night the board folds to one centred card in a brass hairline frame with the time in a display serif and three facts (doors locked, alarm, blinds).",
+  "signature": "The turndown card: at night the board folds to one centered card in a brass hairline frame with the time in a display serif and three facts (doors locked, alarm, blinds).",
   "type": {
    "body": "Geist",
    "display": "Cormorant Garamond",

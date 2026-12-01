@@ -183,7 +183,7 @@ class ScreenSoftware:
     the batch id. Only the leader's own transition out of `updating` moves its
     batch on, so another screen's heartbeat (or the leader's next one) never
     does. A leader that never reports again is noticed by `sweep()`, which the
-    admin's reads run too. One lock serialises it all: heartbeats and the
+    admin's reads run too. One lock serializes it all: heartbeats and the
     admin's buttons arrive on different threads.
     """
 
@@ -447,7 +447,7 @@ def _to_activity(ctx: Any):
 
 
 def software_of(ctx: Any) -> ScreenSoftware:
-    """One per app (its lock serialises the state machine; one server process)."""
+    """One per app (its lock serializes the state machine; one server process)."""
     with _made:
         found = getattr(ctx, "_screen_software", None)
         if found is None:

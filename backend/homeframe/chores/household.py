@@ -29,7 +29,7 @@ class Member:
     kid: bool = False
     photo_url: str | None = None
     crop: dict[str, Any] = field(default_factory=dict)
-    # Their colour (#rrggbb, People): the ring round their face on the chart.
+    # Their color (#rrggbb, People): the ring round their face on the chart.
     colour: str | None = None
 
     @property

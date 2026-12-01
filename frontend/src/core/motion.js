@@ -111,7 +111,7 @@ export function originFrom(element, { doc, view } = {}) {
   if (!width || !height) return null;
 
   return {
-    // The card's centre relative to the screen's, which is the viewport's.
+    // The card's center relative to the screen's, which is the viewport's.
     x: Math.round(rect.left + rect.width / 2 - width / 2),
     y: Math.round(rect.top + rect.height / 2 - height / 2),
     // One scale from the larger ratio, not two. Scaling x and y independently

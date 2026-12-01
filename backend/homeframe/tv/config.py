@@ -142,11 +142,11 @@ def camera_mode(cfg: dict[str, Any]) -> str:
 
 
 def effective_cameras(cfg: dict[str, Any], frigate: list[str] | None) -> list[str]:
-    """The cameras a TV shows, in its order: its favourites first, as it favourited them,
+    """The cameras a TV shows, in its order: its favorites first, as it favourited them,
     then the rest in Frigate's order. `frigate` is the cameras Frigate has on, in its
     order (None: not known just now, Frigate unreachable since the server started). A
-    chosen camera or a favourite Frigate no longer has, or has turned off, is left out
-    while Frigate can say so; a favourite the TV does not show is not shown for it."""
+    chosen camera or a favorite Frigate no longer has, or has turned off, is left out
+    while Frigate can say so; a favorite the TV does not show is not shown for it."""
     if camera_mode(cfg) == "all":
         shown = list(frigate or [])
     else:

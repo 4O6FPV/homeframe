@@ -60,6 +60,20 @@ def temperature_unit(appearance: Appearance, locale: str | None = None) -> Liter
     return "F" if region is None or region in _FAHRENHEIT_REGIONS else "C"
 
 
+def weather_units(
+    appearance: Appearance, chosen: str | None = None
+) -> Literal["metric", "imperial"]:
+    """The units of Homeframe's own weather (standalone/weather.py, Open-Meteo).
+
+    The place's own choice when it has one (Content → Sources → Weather); else the
+    house's: imperial (°F, mph) where its temperatures are Fahrenheit, so in US
+    English and where the region is unknown, metric in British English and the rest.
+    """
+    if chosen in ("metric", "imperial"):
+        return chosen  # type: ignore[return-value]
+    return "imperial" if temperature_unit(appearance) == "F" else "metric"
+
+
 def distance_unit(appearance: Appearance, locale: str | None = None) -> Literal["mi", "km"]:
     """Miles or kilometers for a distance Homeframe writes itself.
 

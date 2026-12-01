@@ -289,7 +289,7 @@ export function edgeApi(api) {
 }
 
 /** What a house without Home Assistant's server answers (backend standalone/):
- *  its linked calendars' events with their colours, the Open-Meteo forecast,
+ *  its linked calendars' events with their colors, the Open-Meteo forecast,
  *  the countdowns. Times are relative to now, so the glance always has them. */
 export function standaloneApi() {
   const at = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();

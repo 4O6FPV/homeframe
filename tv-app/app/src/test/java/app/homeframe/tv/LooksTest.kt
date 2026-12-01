@@ -61,7 +61,7 @@ class LooksTest {
 
     @Test fun photosWindowKeepsThePhotoAndTodaysColours() {
         val look = themedLook(night, bloom, "day")
-        // the photo, its scrims, the glass, today's text and attention colours stay
+        // the photo, its scrims, the glass, today's text and attention colors stay
         assertNull(look.ground)
         assertFalse(look.themed)
         assertEquals(night.scrim, look.scrim)
@@ -183,7 +183,7 @@ class LooksTest {
         assertNull(ownAccent(TvConfig(accent = "#ffffff")))
         assertNull(ownAccent(TvConfig(accent = "")))
         assertEquals(Color(0xFF3366FF), ownAccent(TvConfig(accent = "#3366FF")))
-        // any other colour is the TV's own and wins over the photo theme's and the theme window's
+        // any other color is the TV's own and wins over the photo theme's and the theme window's
         val own = Color(0xFF3366FF)
         assertEquals(own, themedLook(night, bloom, "day", own).accent)
         val onClear = themedLook(night, clear, "day", own)

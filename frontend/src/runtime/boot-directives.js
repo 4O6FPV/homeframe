@@ -135,7 +135,7 @@ export function wireDirectives(rt) {
         break;
 
       case 'greet':
-        // Somebody Frigate recognised at this screen (backend rules/looking.py):
+        // Somebody Frigate recognized at this screen (backend rules/looking.py):
         // the window's greeting card, once nobody is mid-way through a sheet.
         // Only a window face shows one; elsewhere it passes unseen.
         whenFreeToGreet(activity, directive, (greeting) => offerAttention(greeting));
@@ -225,7 +225,7 @@ export function wireDirectives(rt) {
       case 'screensaver':
         // The Pi agent drives the backlight; this drives the page. Both are
         // needed: a dark backlight over a live dashboard still burns CPU, and a
-        // black div over a lit backlight is the wallpanel behaviour FR-P-2
+        // black div over a lit backlight is the wallpanel behavior FR-P-2
         // exists to replace.
         if (directive.state === 'off' || directive.state === false) {
           screensaver.exit({ via: 'directive' });

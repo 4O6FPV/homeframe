@@ -119,7 +119,7 @@ export function installExpand(t) {
    * An event chip's promised tap (v2: "every event chip meets the touch
    * floor" — a floor-height button must DO something). The chip's event
    * view is the expanded strip: raw order, as it happened. The tap expands
-   * the camera and lands the eye on the same event, marked and centred.
+   * the camera and lands the eye on the same event, marked and centered.
    */
   const selectEvent = (eventRecord) => {
     if (live().config?.expand_on_tap !== false) expand();

@@ -2,7 +2,7 @@
 which satellite a room uses, the call it makes (the chime, no spoken question,
 no answers so the words come back as said), the house's speech-to-text told
 first that this is a search listen, and every way it ends: words, nothing
-heard, busy, cancelled, the watchdog, Home Assistant or the STT away."""
+heard, busy, canceled, the watchdog, Home Assistant or the STT away."""
 
 from __future__ import annotations
 

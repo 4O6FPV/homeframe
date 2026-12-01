@@ -122,7 +122,7 @@ describe('climate', () => {
 
   it('a nudge moves the readout, and travels like the thermostat tile (#113)', () => {
     // Low tier: the tween settles instantly, which is exactly the promised
-    // behaviour — and what makes the destination assertable here.
+    // behavior — and what makes the destination assertable here.
     document.documentElement.dataset.tier = 'low';
     try {
       const { node, c } = render('climate.hallway', 'heat', {

@@ -1,7 +1,7 @@
 """Audit log — FR-SEC-7 ("audit log of admin changes and service calls").
 
 Append-only JSONL on the data volume. Deliberately a separate file rather than
-the application log: application logs are for operators debugging behaviour and
+the application log: application logs are for operators debugging behavior and
 get filtered, sampled, and rotated aggressively, while an audit trail answers
 "who changed what, when" and must survive that treatment.
 

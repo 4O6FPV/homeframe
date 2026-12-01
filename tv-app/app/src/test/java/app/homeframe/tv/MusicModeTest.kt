@@ -233,7 +233,7 @@ class MusicModeTest {
     @Test fun upAndDownOnTheStageGoToTheNearestAcrossAndUndoEachOther() {
         val rows = MusicModeLogic.stageRows(session, "tv-study")
         val (U, D) = listOf(MusicModeLogic.Dir.UP, MusicModeLogic.Dir.DOWN)
-        // centres as laid out on the bedroom Shield (2026-11-27): the transport sits to the right
+        // centers as laid out on the bedroom Shield (2026-11-27): the transport sits to the right
         // of the art, the bottom row starts at the left edge
         val cx = mapOf("prev" to 697f, "toggle" to 786f, "next" to 875f, "shuffle" to 1028f, "repeat" to 1205f, "volume" to 1449f,
             "this_room" to 170f, "rooms" to 377f, "queue" to 551f, "search" to 678f, "end" to 853f)
@@ -246,7 +246,7 @@ class MusicModeTest {
         assertEquals("search", mv("prev", D, back = "search"))
         // a back that isn't in the row moved to is ignored
         assertEquals("end", mv("toggle", D, back = "next"))
-        // before layout (no centres yet): the proportional place, as before
+        // before layout (no centers yet): the proportional place, as before
         assertEquals("this_room", MusicModeLogic.moveFocus(rows, "prev", D))
     }
 

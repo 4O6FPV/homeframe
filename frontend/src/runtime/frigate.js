@@ -4,7 +4,7 @@
  * Every URL here points at *our* backend, never at Frigate. The panel does not
  * know Frigate's address and holds none of its credentials —
  * the one exception being WebRTC media, which flows go2rtc→panel directly
- * after our backend has relayed the signalling. That is deliberate: proxying
+ * after our backend has relayed the signaling. That is deliberate: proxying
  * the media would put a video relay in the middle of a LAN stream for no
  * security benefit, since the SDP answer already scopes it to one session.
  */
@@ -120,7 +120,7 @@ export function createFrigateApi() {
       return withBase(`/api/frigate/events/${encodeURIComponent(eventId)}/snapshot?thumbnail=true`);
     },
 
-    /** WHEP signalling, relayed by our backend to go2rtc. */
+    /** WHEP signaling, relayed by our backend to go2rtc. */
     async negotiateWebRTC(stream, offer) {
       const response = await fetch(withBase('/api/frigate/webrtc'), {
         method: 'POST',

@@ -17,6 +17,11 @@
  *   a reminder, a note, sent to the screen's own socket.
  * - Every state has a link: ?device=&room=&theme=&time=&ha=0|1&text=&tour=&event=
  *   (and &tv=web, &eink=4, &setup=…); "Copy link" copies the one on screen.
+ * - A gallery entry (?gallery=<id>, the docs site's "Try in the demo"): read from
+ *   the gallery published beside the demo (../gallery/index.json). A board is
+ *   shown as the demo house's own board in the closest room and on the closest
+ *   screen; a theme is worn itself (its compiled ../gallery/<id>/theme.json).
+ *   What the link names itself (device=, room=, time=) wins.
  * - The guided tour (landing/tour.js) on a first visit.
  * - Setup, simulated: add a screen by its code, "Do you use Home Assistant?",
  *   "What do you have?", a starter board. Build your board: the room editor
@@ -66,6 +71,110 @@ const state = {
   setup: pick(params.get('setup'), SETUP_STEPS, 'pair'),
   tour: null,
 };
+/* --- a gallery entry (?gallery=<id>) --------------------------------------- */
+
+const galleryId = /^[a-z0-9][a-z0-9-]{1,39}$/.test(params.get('gallery') ?? '') ? params.get('gallery') : null;
+/** The entry shown, once read; a theme entry's catalog item when it is worn. */
+let gallery = null;
+const galleryThemeId = (id) => `gallery:${id}`;
+const isGalleryTheme = (id) => String(id).startsWith('gallery:');
+
+/** What a frame's `?theme=` says: a gallery theme is posted as a draft (no saved theme of that id). */
+const frameTheme = (id) => (isGalleryTheme(id) ? 'draft' : id);
+
+/**
+ * "Open full screen": the frame's page, which wears a saved theme by its id. A
+ * gallery theme is posted to the frame by this page, so on its own a screen would
+ * wear the house's look: it opens this page's stage instead, which posts it.
+ */
+function fullUrl(url) {
+  if (!url || !isGalleryTheme(state.theme) || !url.includes('theme=draft')) return url;
+  const query = linkQuery();
+  query.set('stage', '1');
+  return `./?${query}`;
+}
+
+async function readJson(url) {
+  try {
+    const response = await fetch(url);
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The words a room is known by, for an entry that names none (its id, title, description). */
+const ROOM_WORDS = {
+  living_room: ['living', 'lounge', 'sofa', 'couch'],
+  kitchen: ['kitchen', 'counter', 'cook', 'cooking', 'recipe', 'recipes', 'pantry'],
+  hall: ['hall', 'hallway', 'entry', 'entryway', 'door', 'porch', 'mudroom'],
+  bedroom: ['bedroom', 'bedside', 'bed', 'nightstand', 'sleep'],
+  office: ['office', 'desk', 'study'],
+};
+
+/** The demo house's room closest to an entry: the one it names, else the one its words say. */
+function closestRoom(entry) {
+  const known = (id) => catalog.rooms.some((r) => r.id === id);
+  if (known(entry.demo?.room)) return entry.demo.room;
+  const words = `${entry.id} ${entry.title ?? ''} ${entry.description ?? ''}`.toLowerCase().split(/[^a-z]+/);
+  let best = null;
+  let score = 0;
+  for (const [room, names] of Object.entries(ROOM_WORDS)) {
+    const hits = words.filter((w) => names.includes(w)).length;
+    if (hits > score && known(room)) [best, score] = [room, hits];
+  }
+  return best;
+}
+
+/** The demo's screen closest to an entry: the one it names, else its first screen the demo has. */
+function closestDevice(entry, room) {
+  if (VIEWS.includes(entry.demo?.device)) return entry.demo.device;
+  const device = (entry.devices ?? []).find((d) => VIEWS.includes(d)) ?? 'wall';
+  // A tablet by the bed is the demo's bedside screen.
+  return device === 'tablet' && room === 'bedroom' ? 'bedside' : device;
+}
+
+/** Show the entry: what the link does not name, from the entry. */
+async function applyGallery(entry) {
+  const room = closestRoom(entry);
+  if (!params.has('device')) {
+    // A theme is worn on a screen: never the e-ink picture or the TV app's shots first.
+    const screens = entry.kind === 'theme' ? { ...entry, devices: (entry.devices ?? []).filter((d) => isBoard(d)) } : entry;
+    state.device = closestDevice(screens, room ?? DEVICES[state.device]?.room);
+  }
+  if (!params.has('room') && room) state.room = room;
+  const phase = entry.demo?.phase;
+  if (!params.has('time') && !params.has('phase') && TIMES.includes(phase)) state.time = phase;
+  if (!params.has('ha') && !params.has('solo') && entry.demo?.solo) state.ha = false;
+  if (entry.kind === 'board') {
+    if (!params.has('theme') && entry.demo?.theme) state.theme = entry.demo.theme;
+    gallery = { entry, theme: null };
+    return;
+  }
+  // A theme: itself, compiled as the server compiles it; else the one it starts from.
+  const compiledTheme = await readJson(`../gallery/${encodeURIComponent(entry.id)}/theme.json`);
+  if (!compiledTheme?.stages) {
+    if (entry.based_on) state.theme = entry.based_on;
+    gallery = { entry, theme: null };
+    return;
+  }
+  const id = galleryThemeId(entry.id);
+  const stage = (name) => compiledTheme.stages[name] ?? compiledTheme.stages.day ?? {};
+  const item = {
+    id,
+    name: entry.title || compiledTheme.name,
+    description: entry.description ?? '',
+    swatch: {
+      day: { paper: stage('day')['--hd-bg'], accent: stage('day')['--hd-accent'] },
+      evening: { paper: stage('evening')['--hd-bg'], accent: stage('evening')['--hd-accent'] },
+    },
+  };
+  catalog.themes = [item, ...catalog.themes.filter((th) => th.id !== id)];
+  compiledThemes.set(id, compiledTheme);
+  state.theme = id;
+  gallery = { entry, theme: item };
+}
+
 const stageOnly = params.get('stage') === '1';
 if (stageOnly) document.documentElement.dataset.stageOnly = '';
 
@@ -104,7 +213,7 @@ function boardUrl(device, room = roomOf(device), extra = {}) {
   // Setup and Build a board are about a house with Home Assistant, whatever the switch says.
   const ha = state.ha || state.device === 'build' || state.device === 'setup';
   const board = ha ? boardOf(room) : 'standalone-window';
-  const query = new URLSearchParams({ as: spec.as ?? device, theme: state.theme, device: spec.themeDevice ?? 'wall' });
+  const query = new URLSearchParams({ as: spec.as ?? device, theme: frameTheme(state.theme), device: spec.themeDevice ?? 'wall' });
   if (state.time !== 'auto') query.set('phase', state.time);
   if (state.text !== 'standard') query.set('text', state.text);
   for (const [k, v] of Object.entries(extra)) query.set(k, v);
@@ -118,7 +227,7 @@ const adminUrl = (route, step = null) => `./admin/${step ? `?step=${step}` : ''}
 function linkQuery() {
   const query = new URLSearchParams({ device: state.device });
   if (state.room) query.set('room', state.room);
-  if (state.theme !== 'artifact') query.set('theme', state.theme);
+  if (state.theme !== 'artifact' && !isGalleryTheme(state.theme)) query.set('theme', state.theme);
   if (state.time !== 'auto') query.set('time', state.time);
   if (!state.ha) query.set('ha', '0');
   if (state.text !== 'standard') query.set('text', state.text);
@@ -127,6 +236,14 @@ function linkQuery() {
   if (state.device === 'setup') query.set('setup', state.setup);
   if (state.tour !== null) query.set('tour', String(state.tour + 1));
   if (stageOnly) query.set('stage', '1');
+  // The entry, while it is what is shown: a theme while it is worn (another theme
+  // picked is that theme's link); a board with the theme picked said outright, so
+  // the entry's own theme does not come back in its place.
+  if (gallery?.theme && state.theme === gallery.theme.id) query.set('gallery', gallery.entry.id);
+  else if (gallery?.entry.kind === 'board') {
+    query.set('theme', state.theme);
+    query.set('gallery', gallery.entry.id);
+  }
   return query;
 }
 
@@ -364,7 +481,7 @@ function loadAll() {
   else if (device === 'admin') jobs.push(loadFrame(pane, adminUrl('/home'), { readyBy: 'load', title: t('demo.frame.admin') }));
   else if (device === 'tv') jobs.push(state.tv === 'web' ? loadFrame(pane, boardUrl('tv'), { title: t('demo.frame.tvweb') }) : showTvApp(pane));
   else if (device === 'eink') jobs.push(showEink(pane));
-  $('open-full').href = pane.url ?? (device === 'tv' ? './media/tv-home.webp' : '#');
+  $('open-full').href = fullUrl(pane.url) ?? (device === 'tv' ? './media/tv-home.webp' : '#');
   return Promise.all(jobs);
 }
 
@@ -984,8 +1101,8 @@ async function setTheme(id) {
   remember();
   // Every screen on the stage wears it at once, as the admin's gallery does.
   for (const pane of panes) if (pane.ready && pane.frame && (isBoard(pane.device) || pane.device === 'tv')) postTheme(pane);
-  for (const pane of panes) if (pane.url?.includes('theme=')) pane.url = pane.url.replace(/theme=[\w-]+/, `theme=${id}`);
-  if (primary?.url) $('open-full').href = primary.url;
+  for (const pane of panes) if (pane.url?.includes('theme=')) pane.url = pane.url.replace(/theme=[\w:%-]+/, `theme=${frameTheme(id)}`);
+  if (primary?.url) $('open-full').href = fullUrl(primary.url);
 }
 
 function setTime(id) {
@@ -1257,6 +1374,8 @@ async function start() {
   } catch {
     // The rooms the demo house is known to have; no themes to pick.
   }
+  const entry = galleryId ? (await readJson('../gallery/index.json'))?.entries?.find((e) => e.id === galleryId) : null;
+  if (entry) await applyGallery(entry);
   if (!catalog.themes.some((th) => th.id === state.theme)) state.theme = catalog.themes[0]?.id ?? 'artifact';
   if (!state.ha) write('standalone-mode', 'standalone', { quiet: true });
   paint();
@@ -1265,7 +1384,10 @@ async function start() {
   const event = params.get('event');
   const tourAt = Number(params.get('tour'));
   if (!stageOnly && Number.isInteger(tourAt) && tourAt >= 1) tour.start(tourAt - 1);
-  else if (!stageOnly && !tourSeen() && !event && !params.has('device')) loaded.then(() => tour.start(0));
+  else if (!stageOnly && !tourSeen() && !event && !params.has('device') && !gallery) loaded.then(() => tour.start(0));
+  // What is shown, said once (a theme that could not be read is the one it starts from: no word).
+  const said = gallery?.theme ? 'demo.gallery.theme' : gallery?.entry.kind === 'board' ? 'demo.gallery.board' : null;
+  if (said && !stageOnly) loaded.then(() => toast(t(said, { title: gallery.entry.title || gallery.entry.id })));
   if (EVENTS.includes(event)) loaded.then(() => happen(event));
 }
 

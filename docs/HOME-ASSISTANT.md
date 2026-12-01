@@ -457,9 +457,27 @@ Translations: the integration ships English (`strings.json`, copied to
 `translations/en.json`). Translations into other languages are welcome — see
 the Translations section of [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-Getting into HACS's **default** list (found without adding a custom
-repository) has more requirements (a GitHub release, a repository description
-and topics, HACS's validation action) and is not done yet.
+Getting into the Marketplace's **default** list (found by searching, without
+Add from link) is a pull request to [hacs/default](https://github.com/hacs/default)
+adding `homeframe/homeframe` to its `integration` file, in case-insensitive
+alphabetical order. It needs, and the catalog's checks verify:
+
+- a full GitHub release (a bare tag is not enough), with `manifest.json`'s
+  `version` matching it;
+- the repository's description, topics and issues, and not archived;
+- `hacs.json` with a `name`, and the manifest's `domain`, `documentation`,
+  `issue_tracker`, `codeowners`, `name` and `version`;
+- the brand: `custom_components/homeframe/brand/` with at least `icon.png`
+  (no home-assistant/brands pull request since Home Assistant 2026.3; the
+  brands site serves the Marketplace's images from the latest release);
+- passing CI jobs **hassfest** and **HACS validation** (no `ignore`), linked in
+  the pull request;
+- opened from the personal account of the owner or a major contributor, with
+  "Allow edits by maintainers" on.
+
+Review takes weeks to months. `categories` in the manifest are optional, but
+the HACS action warns without them and fails on an unknown one
+(https://contributors.home-assistant.io/core/integrations/categories/).
 
 The integration's tests run under Home Assistant's own harness:
 `scripts/test-ha-integration.sh` (Docker), and in CI.

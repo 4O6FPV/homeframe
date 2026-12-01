@@ -28,10 +28,15 @@ let units = { temperature: 'auto', distance: 'auto' };
 const FAHRENHEIT = new Set(['US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH', 'PR', 'GU', 'VI', 'AS']);
 const MILES = new Set(['US', 'LR', 'MM', 'PR', 'GU', 'VI', 'AS']);
 
-/** Say words in `tag` whatever the house chooses (a screen's `?locale=`). */
+/**
+ * Say words in `tag` whatever the house chooses (a screen's `?locale=`).
+ * Resolves when that language's catalog has arrived (core/i18n.js).
+ *
+ * @returns {Promise<void>}
+ */
 export function pinLocale(tag) {
   pinned = tag || null;
-  if (pinned) setLocale(pinned);
+  return pinned ? setLocale(pinned) : Promise.resolve();
 }
 
 /** The signed-in person's own language (their account), or null for the house's. */
@@ -48,21 +53,27 @@ export function setPersonalDevice(yes = true) {
  * Apply the house's appearance record: its language (`locale`), its clock
  * (`hour12`, null = the language's) and its units.
  *
+ * Resolves when the language's own catalog, if it has one, has arrived: a
+ * language other than English is fetched the first time it is said.
+ *
  * @param {{ locale?: string, hour12?: boolean|null, temperature_unit?: string, distance_unit?: string }|null|undefined} appearance
+ * @returns {Promise<void>}
  */
 export function applyHouseLanguage(appearance) {
+  let words = Promise.resolve();
   if (!pinned) {
     const device = deviceLocales();
     // A record from a server older than the setting is US English.
     const house = appearance?.locale ?? 'en-US';
     const own = person ?? (personal && house !== 'auto' && isBritish(device[0]) ? device[0] : null);
-    setLocale(resolveLocale({ person: own, house, device }));
+    words = setLocale(resolveLocale({ person: own, house, device }));
   }
   setClockFormat({ hour12: appearance?.hour12 });
   units = {
     temperature: appearance?.temperature_unit ?? 'auto',
     distance: appearance?.distance_unit ?? 'auto',
   };
+  return words;
 }
 
 /** The locale's region; a bare "en" is the US, a bare "de" is not. */

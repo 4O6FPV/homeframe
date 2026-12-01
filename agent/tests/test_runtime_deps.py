@@ -200,6 +200,6 @@ def test_an_installed_venv_and_an_updated_slot_match(tmp_path: Path) -> None:
     for key in ("version", "websocket", "websocket_version", "modules"):
         assert by_pip[key] == by_update[key], key
     assert Path(by_pip["agent"]).is_relative_to(installed)
-    # The licence travels with the vendored code, however it is installed.
+    # The license travels with the vendored code, however it is installed.
     licences = list(installed.glob("lib/python3*/site-packages/hadash_agent/_vendor/websocket-client.LICENSE"))
     assert licences, "pip left out the vendored code's license (pyproject package-data)"

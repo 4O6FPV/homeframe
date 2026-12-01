@@ -331,7 +331,7 @@ export class BackendProcess {
    *
    * `liveness_seen` is `agent_last_seen or last_seen` (models/panel.py) and it
    * is the KEEPER's clock — the agent's report, the Fully bridge's poll —
-   * never the browser's. Ageing it past the 90s threshold is the only honest
+   * never the browser's. Aging it past the 90s threshold is the only honest
    * way to produce the state: there is no endpoint that declares a panel
    * offline, and inventing one would be a backdoor the live house does not
    * have.

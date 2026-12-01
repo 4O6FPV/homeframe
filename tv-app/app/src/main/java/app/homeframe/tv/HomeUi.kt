@@ -439,7 +439,7 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
         if (haUp && cfg.ma_entry.isNotBlank() && MusicApi.lastPlaylists == null) { delay(5_000); runCatching { MusicApi.playlists() } }
     }
     // "Covered" is noted in the apply phase, not in an effect: OK and Back a few ms apart covered
-    // and uncovered Home within two frames, the effect that noted it was cancelled before it ran,
+    // and uncovered Home within two frames, the effect that noted it was canceled before it ran,
     // nothing put the highlight back, and it ended on the thermostat chip (2026-11-27 tvcrawl burst).
     val covered = remember { booleanArrayOf(false) }
     SideEffect { if (!visible) covered[0] = true }
@@ -710,7 +710,7 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
     var askFor by remember { mutableStateOf<Map<String, Any?>?>(null) }
     val requested by Requests.local.collectAsState()
     val scope = rememberCoroutineScope()
-    // a soft wash of the highlighted poster's colour behind the tabs and the row
+    // a soft wash of the highlighted poster's color behind the tabs and the row
     var washFrom by remember { mutableStateOf<String?>(null) }
     var washColor by remember { mutableStateOf(Color.Transparent) }
     LaunchedEffect(washFrom) { washFrom?.let { washColor = posterTint(ctx, it) ?: washColor } ?: run { washColor = Color.Transparent } }
@@ -989,7 +989,7 @@ fun PlexMenu(it: Map<String, Any?>, machine: String, look: Look, onDismiss: () -
 }
 
 
-/** The average colour of a poster (an 8x8 decode), saturated a touch for the row's wash. */
+/** The average color of a poster (an 8x8 decode), saturated a touch for the row's wash. */
 suspend fun posterTint(ctx: android.content.Context, path: String): Color? = runCatching {
     val r = coil.request.ImageRequest.Builder(ctx).data(plexPic(path)).size(8).allowHardware(false).build()
     val bmp = (ctx.imageLoader.execute(r).drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return null
@@ -1004,7 +1004,7 @@ suspend fun posterTint(ctx: android.content.Context, path: String): Color? = run
     Color(android.graphics.Color.HSVToColor(hsv))
 }.getOrNull()
 
-/** "Demo house", top centre over every screen while the demo runs: not something to press. */
+/** "Demo house", top center over every screen while the demo runs: not something to press. */
 @Composable
 fun DemoBadge(look: Look, modifier: Modifier = Modifier) {
     Row(modifier.padding(top = 18.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f))

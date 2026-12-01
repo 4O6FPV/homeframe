@@ -5,14 +5,14 @@ Three deserve explanation because they are what stop a reactive system becoming
 hostile:
 
 - **`cooldown`** stops a flapping sensor producing a strobe. §6½ names anti-flap
-  explicitly; a motion sensor that chatters is normal hardware behaviour, not an
+  explicitly; a motion sensor that chatters is normal hardware behavior, not an
   edge case.
 - **`quiet_hours`** stops a 3am camera popup. The per-rule override exists
   because a doorbell at 3am *is* worth waking for and motion is not — that
   asymmetry is the whole point of having the override rather than a global
   switch.
 - **`priority`** decides which of two simultaneous rules wins a panel, so the
-  behaviour is defined rather than whichever evaluated first.
+  behavior is defined rather than whichever evaluated first.
 """
 
 from __future__ import annotations
@@ -216,7 +216,7 @@ class CameraWatch(BaseModel):
     # Camera -> the camera to show instead. Cameras showing the same one act
     # as one: either spots, both are checked, the chosen one is shown.
     show_instead: dict[str, str] = Field(default_factory=dict, max_length=32)
-    # A face Frigate recognised as a household person (Person.frigate_face) —
+    # A face Frigate recognized as a household person (Person.frigate_face) —
     # on this camera's event, or on a paired camera within the window — is
     # somebody who lives here: no popup, no announcement.
     skip_known_faces: bool = True

@@ -250,7 +250,12 @@ function WhoSees({ dashboards }: { dashboards: DashboardSummary[] }) {
   const [who, setWho] = useState<WhoSeesWhat | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.whoSeesWhat().then(setWho).catch((cause: Error) => setError(cause.message));
+    // An answer that arrives after the page has gone (or the boards changed) is dropped.
+    let live = true;
+    api.whoSeesWhat()
+      .then((answer) => { if (live) setWho(answer); })
+      .catch((cause: Error) => { if (live) setError(cause.message); });
+    return () => { live = false; };
   }, [dashboards]);
   const name = (id: string | null) => (id ? dashboards.find((board) => board.id === id)?.name ?? id : '—');
   const rows = who ? [

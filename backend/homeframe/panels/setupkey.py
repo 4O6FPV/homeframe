@@ -8,7 +8,7 @@ over-the-air update). So the screen proves the adopter can see it:
 
 - per pairing, the screen draws a **setup key** of 8 characters (40 bits,
   Crockford base32) and shows it under the code, never sending it anywhere;
-- it sends only a nonce, the address it dialled and a commitment,
+- it sends only a nonce, the address it dialed and a commitment,
   `HMAC(d, "commit" || address)`, where `d` is a slow hash (scrypt, 32 MiB) of
   the setup key salted with the nonce;
 - the admin types the code **and** the setup key in Adopt. This server checks
@@ -93,7 +93,7 @@ def derive(key: str, nonce_hex: str) -> bytes:
 
 
 def commitment(derived: bytes, url: str, src: str) -> str:
-    """Binds the address the screen dialled and its own address on that route
+    """Binds the address the screen dialed and its own address on that route
     (`src`): a relay can change neither unseen, and the server sees a start
     that came from elsewhere than `src` (lookup's `relayed`)."""
     message = b"commit\x00" + url.encode("ascii") + b"\x00" + src.encode("ascii")

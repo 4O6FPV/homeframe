@@ -362,10 +362,10 @@ export function formatRelative(when, now = Date.now()) {
 // --- house palette ------------------------------------------------------------
 
 /**
- * Put the household's chosen colours where the design tokens can see them.
+ * Put the household's chosen colors where the design tokens can see them.
  *
  * The stylesheet declares an accent per theme, which is right as a default and
- * wrong as the last word: the accent is the one colour a household is likely to
+ * wrong as the last word: the accent is the one color a household is likely to
  * have an opinion about, and the approved design language names specific values
  * (#c97a10 in light, #eda63f in dark) that nothing was applying.
  *
@@ -376,7 +376,7 @@ export function formatRelative(when, now = Date.now()) {
  *
  * Night gets its own ink because night is a different screen rather than a dark
  * one: "no whites above about 70% luminance" is a rule about the *text*, and
- * #b9ab95 is that rule as a colour.
+ * #b9ab95 is that rule as a color.
  */
 export function applyHousePalette(appearance, { doc = document } = {}) {
   const root = doc?.documentElement;
@@ -387,7 +387,7 @@ export function applyHousePalette(appearance, { doc = document } = {}) {
 
   const hex = /^#[0-9a-fA-F]{6}$/;
   const set = (name, value) => {
-    // Anything that is not a colour is ignored rather than written: an invalid
+    // Anything that is not a color is ignored rather than written: an invalid
     // custom property makes every rule using it invalid too, so one bad value
     // in the settings store would strip the accent off the whole panel.
     if (typeof value === 'string' && hex.test(value)) root.style.setProperty(name, value);

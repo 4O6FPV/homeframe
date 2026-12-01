@@ -14,9 +14,9 @@ as downloaded, and of the image inside it), and writes two identical files:
                                   form a listing in Imager's own OS list asks
                                   for (image/imager/SUBMITTING.md)
 
-The list is what lets Imager apply its OS customisation (Wi-Fi, name, user,
+The list is what lets Imager apply its OS customization (Wi-Fi, name, user,
 SSH): a file picked with "Use custom" carries no init_format, and Imager 2.x
-then offers no customisation at all.
+then offers no customization at all.
 
 The address: --base-url, else $HOMEFRAME_IMAGES_URL, else the placeholder the
 repository uses until it is published (scripts/set-owner.sh fills it).
@@ -36,6 +36,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_BASE = "https://github.com/homeframe/homeframe/releases/latest/download"
+# The entry's "website" (the docs site). Left out of the list while it is
+# still the placeholder, so an unpublished tree never ships a dead link.
+DEFAULT_WEBSITE = "https://homeframe.github.io/homeframe/"
 CHUNK = 1 << 20
 # Spelled in two parts so scripts/set-owner.sh fills DEFAULT_BASE but leaves
 # this sentinel alone.
@@ -67,10 +70,15 @@ def measure(image: Path) -> dict:
     }
 
 
-def fill(template: dict, image: Path, base_url: str, release_date: str) -> dict:
+def fill(template: dict, image: Path, base_url: str, release_date: str,
+         website: str = DEFAULT_WEBSITE) -> dict:
     base = base_url.rstrip("/")
     doc = json.loads(json.dumps(template))
     for entry in doc["os_list"]:
+        if "replace_" in website.lower():
+            entry.pop("website", None)
+        else:
+            entry["website"] = website
         for key in ("url", "icon"):
             entry[key] = entry[key].replace("@@BASE_URL@@", base)
         entry["url"] = f"{base}/{image.name}"
@@ -84,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--image", type=Path, required=True, help="the built homeframe-pi-arm64.img.xz")
     ap.add_argument("--template", type=Path, default=HERE / "os_list_homeframe.json")
     ap.add_argument("--base-url", default=os.environ.get("HOMEFRAME_IMAGES_URL") or DEFAULT_BASE)
+    ap.add_argument("--website", default=os.environ.get("HOMEFRAME_WEBSITE") or DEFAULT_WEBSITE,
+                    help="the entry's website (default: the docs site)")
     ap.add_argument("--release-date", default=datetime.date.today().isoformat())
     ap.add_argument("--out", type=Path, help="default: os_list_homeframe.json next to the image")
     args = ap.parse_args(argv)
@@ -92,7 +102,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args.base_url.startswith(("https://", "http://")):
         ap.error("--base-url must be an http(s) address")
     out = args.out or args.image.with_name("os_list_homeframe.json")
-    doc = fill(json.loads(args.template.read_text()), args.image, args.base_url, args.release_date)
+    if not args.website.startswith("https://"):
+        ap.error("--website must be an https address")
+    doc = fill(json.loads(args.template.read_text()), args.image, args.base_url, args.release_date,
+               args.website)
     text = json.dumps(doc, indent=2) + "\n"
     out.write_text(text)
     out.with_name("homeframe.rpi-imager-manifest").write_text(text)

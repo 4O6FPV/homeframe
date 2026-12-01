@@ -1,7 +1,7 @@
 """The morning brief for the screen asking (brief/).
 
   GET /api/brief/here   a wall or the tablet: the brief of the person it
-                        recognised, else of everyone in its room (several:
+                        recognized, else of everyone in its room (several:
                         together, `people`), else the house's; a phone: the
                         signed-in person's own; `?person=person.x`, for an
                         admin only: that person's (the brief editor's preview)

@@ -106,7 +106,7 @@ def test_an_event_with_a_name_and_score_sub_label_is_a_sighting() -> None:
 @pytest.mark.parametrize(
     ("sub_label", "kind", "label"),
     [
-        (None, "update", "person"),  # not recognised yet
+        (None, "update", "person"),  # not recognized yet
         ("sam", "update", "person"),  # a plain string has no score (older, or a classifier)
         (["sam", 0.81], "end", "person"),  # leaving, not arriving
         (["sam", 0.81], "new", "car"),

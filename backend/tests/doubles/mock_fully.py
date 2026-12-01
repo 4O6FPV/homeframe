@@ -10,7 +10,7 @@ was asked — so a test asserts what the *device* was told, not what the client
 meant to say. The names are cross-checked against python-fullykiosk, the
 library Home Assistant runs against real tablets.
 
-Auth is modelled the way Fully actually fails it: a wrong password is a 200
+Auth is modeled the way Fully actually fails it: a wrong password is a 200
 with `{"status": "Error", "statustext": "Please login"}`, not a 401. A client
 that only checks status codes would call that success, which is exactly the
 kind of divergence a double exists to keep honest (see mock_frigate's history).
@@ -152,7 +152,7 @@ class MockFully:
                                 content_type="text/html")
 
         if request.query.get("password") != self.password:
-            # Fully's real behaviour: HTTP 200, JSON error, no 401.
+            # Fully's real behavior: HTTP 200, JSON error, no 401.
             return web.json_response({"status": "Error", "statustext": "Please login"})
 
         state = self.state

@@ -1,7 +1,7 @@
 """Power the screen off and on from its USB port, for a monitor that hangs.
 
 Some small monitors take their power from the Pi's USB and keep a hung
-controller lit but blank — the desk's 7" screen went grey while the Pi kept
+controller lit but blank — the desk's 7" screen went gray while the Pi kept
 drawing the page, and only pulling the cable brought it back. The agent cannot
 switch USB power itself (it runs with NoNewPrivileges, so no sudo), so it does
 what the kiosk restart does: writes the port into a request file it owns, and

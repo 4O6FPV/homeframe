@@ -959,7 +959,7 @@
   "name": "com.airbnb.android:lottie",
   "shipped": true,
   "url": "https://github.com/airbnb/lottie-android",
-  "version": "6.5.2",
+  "version": "6.7.1",
   "where": "TV app (APK)"
  },
  {
@@ -968,7 +968,7 @@
   "name": "com.airbnb.android:lottie-compose",
   "shipped": true,
   "url": "https://github.com/airbnb/lottie-android",
-  "version": "6.5.2",
+  "version": "6.7.1",
   "where": "TV app (APK)"
  },
  {
@@ -1193,7 +1193,7 @@
   "name": "com.squareup.okhttp3:okhttp",
   "shipped": true,
   "url": "https://square.github.io/okhttp/",
-  "version": "4.12.0",
+  "version": "4.12.1",
   "where": "TV app (APK), tablet app (APK)"
  },
  {

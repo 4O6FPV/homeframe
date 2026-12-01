@@ -1,6 +1,6 @@
 """`homeframe-theme/v1`: the theme file, strict (ADMIN-UX-PLAN §8.2, §16.4).
 
-Every field is a token value or one choice from a closed set. Colours are
+Every field is a token value or one choice from a closed set. Colors are
 OKLCH strings only; there is no field that can carry CSS, a URL or markup.
 `extra="forbid"` everywhere: an unknown key is an error, not ignored, so a
 package cannot smuggle anything past the schema. The published JSON Schema is
@@ -77,7 +77,7 @@ class _Strict(BaseModel):
 
 
 class Hues(_Strict):
-    """The six domain colours (a light, a blind, a person, a camera, the
+    """The six domain colors (a light, a blind, a person, a camera, the
     climate, a speaker), told apart before any label is read."""
 
     light: Color
@@ -122,7 +122,7 @@ class Stage(_Strict):
 
 
 class StagePatch(_Strict):
-    """A season's change to a stage: any subset of a stage's colours."""
+    """A season's change to a stage: any subset of a stage's colors."""
 
     paper: Color | None = None
     card: Color | None = None
@@ -192,7 +192,7 @@ class Switches(_Strict):
     border_width: float = Field(default=1, ge=0, le=4)
     #: Multiplies the type ladder (Clear is 1.15).
     type_scale: float = Field(default=1, ge=0.85, le=1.5)
-    #: What colour a tile's value is set in: its hue, the dim ink, or the ink.
+    #: What color a tile's value is set in: its hue, the dim ink, or the ink.
     value_text: Literal["hue", "dim", "ink"] = "ink"
     #: Whether an icon sits on a disc.
     icon_disc: bool = True
@@ -235,7 +235,7 @@ class Variants(_Strict):
     #: The window board's sheets, menus and overlays: in the theme's palette,
     #: or in the window's own neutral glass (the look from before themes).
     sheets: Literal["theme", "window"] = "theme"
-    #: What the TVs wear: the theme (its colours, faces, focus and motion), or
+    #: What the TVs wear: the theme (its colors, faces, focus and motion), or
     #: the TV app's own look (the look from before themes: its own accent and
     #: focus ring, its own typeface and menus).
     tv_look: Literal["theme", "app"] = "theme"

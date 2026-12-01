@@ -36,7 +36,7 @@ export function applyScale(scale) {
  * The stylesheet's default is `calc(44px * var(--hd-scale))` — a count of pixels
  * multiplied by a number somebody chose. The design language is explicit that
  * this is the wrong unit: "44px on a 15in 1080p panel and 44px on a 5in 800x480
- * are wildly different objects. The unit is millimetres of glass: ~9mm minimum,
+ * are wildly different objects. The unit is millimeters of glass: ~9mm minimum,
  * resolved per panel from its declared physical size."
  *
  * The server derives it from the profile's diagonal, so this only has to apply

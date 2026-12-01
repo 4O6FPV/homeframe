@@ -92,7 +92,7 @@ export class OverlayHost {
       children: [panel],
       on: {
         // A tap anywhere outside the panel dismisses. `dismiss_on: 'timeout'`
-        // is honoured as *also* allowing tap, never as forbidding it — a
+        // is honored as *also* allowing tap, never as forbidding it — a
         // directive cannot ask for an inescapable overlay.
         click: (event) => {
           if (event.target === overlay) this.dismiss();

@@ -210,6 +210,17 @@ The public history starts at a single squashed commit; the development history
 before it stays private. [docs/RELEASING.md](docs/RELEASING.md) has how that
 first push is made.
 
+## How contributions land
+
+This repository is published from a private source, so a pull request is not
+merged with GitHub's button. A maintainer reviews it here, applies the same
+change in the private source (sometimes adjusted to code that has moved on
+since you branched), runs the checks, and publishes. The pull request is then
+closed with a comment that links the commit carrying your change, and you are
+named on that commit as a co-author (`Co-authored-by:`), so it counts as yours
+on GitHub. Review comments, questions and follow-up commits on your pull
+request are all still welcome while it is open.
+
 Dependabot's pull requests are not merged here either: maintainers apply the
 same update in the source the repository is published from, and close the pull
 request with a link to the commit that carries it

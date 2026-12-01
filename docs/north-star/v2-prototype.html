@@ -964,7 +964,7 @@
   .tile.wx .wxblock .big { flex: none; }
   .tile.wx .wxblock .sub { flex: none; }
 
-  /* The media centre never spills: its rail compresses, and the row of posters
+  /* The media center never spills: its rail compresses, and the row of posters
      already scrolls sideways for whatever does not fit across. */
   .tile.mc { overflow: hidden; }
   /* The poster row is what compresses — it already scrolls sideways, so a
@@ -982,7 +982,7 @@
   /* clipped from the bottom, never from the top: the number is the headline
      and the caption is the thing that may go. */
   .tile.wx .wxblock { justify-content: flex-start; overflow: hidden; }
-  /* the one-line form: both readings, both labelled, one row deep */
+  /* the one-line form: both readings, both labeled, one row deep */
   .tile.wx .wxnow.pair { align-items: baseline; gap: 16px; flex: none; flex-wrap: wrap; }
   .tile.wx .wxnow.pair .p { display: inline-flex; align-items: baseline; gap: 4px; }
   .tile.wx .wxnow.pair .p b { font-size: min(30px, 26cqh, 26cqw); font-weight: 250;
@@ -1124,7 +1124,7 @@
     border-color: var(--accent); color: color-mix(in srgb, var(--accent) 62%, var(--ink)); }
 
   /* ================================================================
-     GLANCE: two grammars, labelled
+     GLANCE: two grammars, labeled
      ================================================================ */
   .glancehead { display: flex; align-items: baseline; gap: 8px; flex: none; margin-bottom: 6px; }
   .glancehead .gt { font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
@@ -1209,9 +1209,9 @@
   /* ---- A DETAIL SCREEN IS THE WHOLE SCREEN ----------------------
      Sheets used to lay their content out at natural size against the
      top-left of a 1920px wall and leave two thirds of the glass empty.
-     Every overlay now runs a centred column that scales with the device
-     it is on, and its rows centre inside that column. -------------- */
-  /* chrome spans the glass; content runs down a centred column that scales
+     Every overlay now runs a centered column that scales with the device
+     it is on, and its rows center inside that column. -------------- */
+  /* chrome spans the glass; content runs down a centered column that scales
      with the device instead of hugging one corner of it */
   .sheet > .body, .full > .player, .full > .evstrip {
     width: 100%; max-width: 1180px; margin-inline: auto; }
@@ -1468,9 +1468,9 @@
   .poster .img { height: auto; aspect-ratio: 16 / 10; min-height: 74px; }
   .poster .pd { gap: 8px; }
 
-  /* ---- the favourites wall ----
+  /* ---- the favorites wall ----
      Album art is square, the way a record is. Letting it stretch to fill a tall
-     hero turned five playlists into five colour columns — a shape that says
+     hero turned five playlists into five color columns — a shape that says
      nothing about music and looks like a rendering fault. The wall sits at the
      top of the hero and stops. */
   .mw-favs { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
@@ -1797,7 +1797,7 @@
       <b>Bedroom — 15&#8243; wall, 8 columns, day / evening / night</b>
       <p>Bedroom · Media · House · Cameras. The frictions come out: hold-to-repeat on the thermostat,
       scenes inside the lights screen where a wall can afford them, sleep sounds and morning music as
-      one-tap favorites, aired blinds verbs with Stop centred and ringed. The night screen is the proof
+      one-tap favorites, aired blinds verbs with Stop centered and ringed. The night screen is the proof
       the phase system works and does not change.</p>
       <div class="parts"><span class="part">lights group + scenes</span><span class="part">thermostat ±</span>
         <span class="part">fan</span><span class="part">weather</span><span class="part">media favorites</span>
@@ -1818,7 +1818,7 @@
       <p>Media · Home · Cameras. Media is the hero: search the library, request through Overseerr,
       and run the Harmony → Plex → play chain from one button, server-side, single-flight. Power never
       touches the TV directly. Idle becomes the family photo frame and wakes on approach.</p>
-      <div class="parts"><span class="part">media command centre</span><span class="part">watch chain</span>
+      <div class="parts"><span class="part">media command center</span><span class="part">watch chain</span>
         <span class="part">Living Room TV</span><span class="part">speakers</span><span class="part">thermostat</span>
         <span class="part">lights + locks + garage</span><span class="part">photo-frame idle</span></div>
     </div>
@@ -2199,7 +2199,7 @@
 
   /* ============================================================
      the ring — the one big control every detail screen leads with.
-     270° sweep from 225°, dead zone centred on six o'clock.
+     270° sweep from 225°, dead zone centered on six o'clock.
      ============================================================ */
   function makeRing(o) {
     var wrap = el("div", "ringwrap");
@@ -2478,7 +2478,7 @@
     t.insertBefore(whead, t.firstChild);
     var room = c.room || "House";
     // ONE COLUMN OF GLASS IS NOT TWO. Below about 200px a card cannot hold two
-    // labelled blocks side by side; it can hold one line that says both, and
+    // labeled blocks side by side; it can hold one line that says both, and
     // then it still has the room for the week — which is the point of the card.
     var narrow = cardWidth(c) < 200;
     var now = el("div", "wxnow" + (narrow ? " pair" : ""));
@@ -3467,7 +3467,7 @@
       note: {
         h: "Kitchen — the most-used wall in the house",
         p: "A 15-inch panel on the wall, read from across the room and touched with a wet finger. It earns the most: the clock and scenes join the chrome, music arrives on its own tab, the timer finally sits beside Recipes, and at 2am it becomes a clock, the lights and the doors.",
-        l: ["Is the exception chip readable from three metres, and does it name its door?",
+        l: ["Is the exception chip readable from three meters, and does it name its door?",
             "Do the scene chips clear the touch floor with a wet finger?",
             "Hold Kitchen Lights — is the roster the right depth, or do you want the members on the face?",
             "Switch to night: is that the right handful of controls for 2am?"]
@@ -3540,7 +3540,7 @@
         l: ["Night phase: does anything on that screen glow brighter than the ink?",
             "Thermostat: tap steps one degree, hold keeps going — one call on release. Right ergonomics?",
             "Hold the lights group: scenes live inside that screen, not on the tile face (#122). Agree?",
-            "Blinds: Stop is centred and ringed, with real air between Open and Close."]
+            "Blinds: Stop is centered and ringed, with real air between Open and Close."]
       },
       tabs: [
         // the grid is authored to fill: 56 cells, 56 cells used, no holes
@@ -4079,7 +4079,7 @@
     // 2a2. THE MUSIC WINDOW'S RIGHT COLUMN sheds its furniture only once the
     //      library has already given back what it could: the grouping note is
     //      a sentence you can read off the chips, the "Play in" caption labels
-    //      something already labelled, and search is a slower road to rows
+    //      something already labeled, and search is a slower road to rows
     //      that are on the screen.
     Array.prototype.forEach.call(screenNode.querySelectorAll(".mw-side"), function (sd) {
       var over = function () { return innerBottom(sd) > sd.getBoundingClientRect().bottom -
@@ -4091,7 +4091,7 @@
 
     // 2b. shed-boxes drop trailing controls silently, measured against the card's
     //     own content limit — in the shipped order, so the search chip goes
-    //     before a favourite does.
+    //     before a favorite does.
     Array.prototype.forEach.call(tiles, function (t) {
       var boxes = t.querySelectorAll(".shedbox");
       if (!boxes.length) return;
@@ -4393,7 +4393,7 @@
     }, e.on ? "On · " + Math.round(e.pct) + "%" : "Off");
 
     // THREE COLUMNS, because there are exactly three decisions: how much,
-    // what colour, and what it is doing. Each gets a column of the screen
+    // what color, and what it is doing. Each gets a column of the screen
     // instead of a stack of chips in the corner of one.
     var split = el("div", "split lightsplit");
 
@@ -4419,9 +4419,9 @@
     colA.appendChild(steps);
     split.appendChild(colA);
 
-    /* 2 — what colour */
+    /* 2 — what color */
     var colB = el("div", "lcol");
-    colB.appendChild(el("div", "lab", "Colour temperature"));
+    colB.appendChild(el("div", "lab", "Color temperature"));
     var kelvin = el("div", "ktrack");
     var kdot = el("div", "kdot");
     kdot.style.left = (((e.kelvin || 2700) - 2000) / 4500 * 100) + "%";
@@ -4446,7 +4446,7 @@
       var lbl = el("span", "swname", c[0]);
       var cell = el("div", "swcell"); cell.appendChild(b); cell.appendChild(lbl);
       b.addEventListener("click", function () {
-        // colour and effect are mutually exclusive: the pick carries the stop
+        // color and effect are mutually exclusive: the pick carries the stop
         e.swatch = c[0]; e.fx = "None"; e.on = true;
         closeAll(); openLightSheet(id, cfg);
       });
@@ -4472,7 +4472,7 @@
       fxbox.appendChild(b);
     });
     colC.appendChild(fxbox);
-    colC.appendChild(el("p", "foot", "Changing brightness keeps the running effect — a dimmer Bermuda, never a sudden white. Picking a colour sends the effect stop in the same call."));
+    colC.appendChild(el("p", "foot", "Changing brightness keeps the running effect — a dimmer Bermuda, never a sudden white. Picking a color sends the effect stop in the same call."));
     split.appendChild(colC);
 
     s._body.appendChild(split);
@@ -4745,7 +4745,7 @@
     mount(sh);
   }
 
-  // A hold on the calendar card opens the day it was summarising.
+  // A hold on the calendar card opens the day it was summarizing.
   function openDaySheet() {
     OVER.kind = "day"; OVER.data = null;
     var sh = sheetShell("Today", "Back", function () { closeAll(); repaint(); },

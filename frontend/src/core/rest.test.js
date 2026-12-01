@@ -1,5 +1,5 @@
 /**
- * The shared rest flag and the interval that honours it — core/rest.js.
+ * The shared rest flag and the interval that honors it — core/rest.js.
  *
  * The contract under test is the one every periodic loader now leans on: no
  * tick lands while the panel rests, exactly one skipped tick is repaid on
@@ -34,7 +34,7 @@ describe('the rest flag', () => {
 
     setResting(true);
     expect(woke).not.toHaveBeenCalled();
-    // A repeated assertion of the same state is an acknowledgement, not an edge.
+    // A repeated assertion of the same state is an acknowledgment, not an edge.
     setResting(false);
     setResting(false);
     expect(woke).toHaveBeenCalledTimes(1);

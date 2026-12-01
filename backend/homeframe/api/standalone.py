@@ -4,7 +4,7 @@
   PUT    /api/standalone/mode                {"mode": "standalone" | "full"}
   POST   /api/standalone/calendars/test      try a link before saving it
   POST   /api/standalone/calendars           add a calendar (link or CalDAV)
-  PUT    /api/standalone/calendars/{id}      change its name, colour, person, refresh, link
+  PUT    /api/standalone/calendars/{id}      change its name, color, person, refresh, link
   DELETE /api/standalone/calendars/{id}
   POST   /api/standalone/calendars/{id}/refresh
   GET    /api/standalone/weather/search?q=   towns (Open-Meteo geocoding)
@@ -71,6 +71,9 @@ def _public(ctx: AppContext) -> dict[str, Any]:
         if config.weather is None
         else {
             **config.weather.model_dump(mode="json"),
+            # The units in use, and whether they follow the house's (none chosen).
+            "units": ctx.local.weather_units(config.weather),
+            "units_auto": config.weather.units is None,
             "entity_id": "weather.homeframe",
             "error": ctx.local.weather_error,
             "now": None
@@ -219,7 +222,7 @@ async def add_calendar(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "That is a lot of calendars: 30 at most."
         )
     name = (body.name or tried.get("name") or "Calendar").strip()[:60]
-    # Someone's calendar takes their colour from People, when they have one.
+    # Someone's calendar takes their color from People, when they have one.
     whose = ctx.people.get(body.person) if body.person else None
     colour = (
         body.colour
@@ -323,7 +326,7 @@ async def change_calendar(
         ctx.local.store.update(apply)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
-    # Read again only when where or how it is read changed, not for a new name or colour.
+    # Read again only when where or how it is read changed, not for a new name or color.
     how_changed = body.kind != existing.kind or body.username != existing.username
     if link_changed or body.password or how_changed:
         ctx.local.forget_feed(calendar_id)
@@ -381,6 +384,7 @@ async def refresh_calendar(
 async def search_weather_place(
     q: str = Query(..., min_length=2, max_length=80),
     language: str = Query(default="en", max_length=5),
+    ctx: AppContext = Depends(get_context),
     _admin: Any = Depends(require_admin),
 ) -> dict[str, Any]:
     try:
@@ -392,7 +396,8 @@ async def search_weather_place(
             {
                 **p,
                 "label": weather.place_label(p),
-                "units": weather.default_units(p.get("country_code", "")),
+                # What the place gets unless one is chosen: the house's units.
+                "units": ctx.local.weather_units(),
             }
             for p in places
         ]
@@ -422,7 +427,8 @@ async def set_weather(
         longitude=body.longitude,
         timezone=body.timezone,
         country_code=body.country_code.upper(),
-        units=body.units or weather.default_units(body.country_code),
+        # None follows the house's language and units (core/locale.py weather_units).
+        units=body.units,
         refresh_minutes=body.refresh_minutes,
     )
 

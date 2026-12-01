@@ -1,5 +1,5 @@
 {
- "total": 3608,
+ "total": 3606,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -173,7 +173,6 @@
   "src/pages/window-attention.js": 4,
   "src/pages/window-bedside.js": 8,
   "src/pages/window-chores.js": 14,
-  "src/pages/window-day.js": 2,
   "src/pages/window-event.js": 13,
   "src/pages/window-glance.js": 1,
   "src/pages/window-house.js": 7,

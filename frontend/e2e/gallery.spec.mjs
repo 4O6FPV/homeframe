@@ -337,7 +337,7 @@ test('no widget draws an icon with no shape in it', async ({ page }) => {
 test('no widget falls back to the unknown-entity icon', async ({ page }) => {
   await openGallery(page);
 
-  // `helpCircle` is what `iconForEntity` returns when it recognises nothing.
+  // `helpCircle` is what `iconForEntity` returns when it recognizes nothing.
   // On a tile that was configured correctly it means the widget has no single
   // entity to resolve from and never passed an explicit icon — which is how
   // four tiles came to be captioned with a question mark.

@@ -97,7 +97,7 @@ def type_keys(ctx: AppContext, panel: Panel, text: str | None, key: str | None) 
 def restart_screen(ctx: AppContext, panel_id: str, *, actor: str, request: Any) -> dict:
     """Power the panel's screen off and on again from its USB port.
 
-    For a monitor whose own controller hangs — the desk's 7" screen goes grey
+    For a monitor whose own controller hangs — the desk's 7" screen goes gray
     with its backlight on while the Pi still draws the page — the fix used to
     be pulling a cable. The agent asks its host's root to cycle the port the
     screen is on (agent screen-cycle unit, uhubctl). The port is the panel's

@@ -183,7 +183,7 @@ export function createActivity(doc = document, {
       const entry = { fn, since: now(), quietMs: options.quietMs, maxWaitMs: options.maxWaitMs };
       waits.set(key, entry);
       if (!checking && !isActive(options.quietMs ?? quietMs)) {
-        // Idle now: still asynchronous, so callers see one behaviour.
+        // Idle now: still asynchronous, so callers see one behavior.
         if (timer !== null) clearTimeout(timer);
         timer = setTimeout(check, 0);
       } else {

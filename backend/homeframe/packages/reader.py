@@ -86,7 +86,7 @@ class Package:
     sha256: str = ""
     #: Things the importer should know that do not stop the install.
     notes: list[str] = field(default_factory=list)
-    #: Licences and credits of the pictures, from the manifest.
+    #: Licenses and credits of the pictures, from the manifest.
     credits: dict[str, dict[str, str]] = field(default_factory=dict)
 
 

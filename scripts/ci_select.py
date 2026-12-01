@@ -39,7 +39,8 @@ tv-app/app, tv-app/tablet: that Gradle module's debug unit tests and lint; also
 custom_components/, ha_tests/: the HA integration suite (it is small).
 docs site (mkdocs.yml, docs/, tools/mkdocs/, the root CONTRIBUTING, SECURITY and
   CODE_OF_CONDUCT it includes): `mkdocs build --strict`, so a broken link is red.
-tools/<suite>/ (tvcrawl, uiqa: the device test kits; licences; demo; gallery): that kit's unit
+tools/<suite>/ (tvcrawl, uiqa: the device test kits; licenses; demo; gallery; ci: ci.sh's
+  lanes and locks, also run when scripts/ci.sh changes): that kit's unit
   tests (stdlib unittest, on the host, seconds). Their README.md files are docs.
 gallery/ (the community gallery's entries): the check every entry passes
   (backend/tests/unit/test_gallery.py, the server's own reader), the index
@@ -124,7 +125,7 @@ GENERIC_STEMS = {"index", "__init__", "main", "utils", "types", "config", "readm
 
 # Changed paths that no suite covers, said once so nobody assumes otherwise.
 # Repo tools with their own stdlib unit tests (tools/<name>/tests), run on the host.
-TOOL_SUITES = ("tvcrawl", "uiqa", "licences", "demo", "gallery")
+TOOL_SUITES = ("tvcrawl", "uiqa", "licences", "demo", "gallery", "ci")
 #: The community gallery's entries (gallery/<id>/): checked by this backend test.
 GALLERY_TEST = "backend/tests/unit/test_gallery.py"
 
@@ -352,7 +353,7 @@ def css_reading_tests(root: Path) -> tuple[str, ...]:
     return tuple(out)
 
 
-# What can change the third-party licences: the notices tooling, the dependency
+# What can change the third-party licenses: the notices tooling, the dependency
 # lockfiles and Gradle builds, and any font, sound, image or model file.
 LICENCE_FILES = ("scripts/third-party-notices.py", "frontend/package-lock.json",
                  "backend/requirements.lock", "LICENSE", "THIRD_PARTY_NOTICES.md",
@@ -394,7 +395,9 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
         if any(match(path, p) for p in DOCS_SITE):
             plan.docs.append(path)
         if is_licence_trigger(path):
-            plan.tools.add("licences")   # third-party licences: inventory and policy (docs/LICENSING.md)
+            plan.tools.add("licences")   # third-party licenses: inventory and policy (docs/LICENSING.md)
+        if path == "scripts/ci.sh":
+            plan.tools.add("ci")         # its lanes and locks (tools/ci/tests)
         for pattern, modules in APP_DEMO:
             if match(path, pattern):
                 for module in modules:

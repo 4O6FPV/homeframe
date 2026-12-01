@@ -173,7 +173,7 @@ function renderLogbook(entries, { entityId = '', deviceClass = undefined } = {})
  * Open the detail screen for any entity.
  *
  * Same signature the modal had. Domains with a designed screen of their own
- * are routed to it — a light asked for generically still deserves its colour
+ * are routed to it — a light asked for generically still deserves its color
  * wheel, and a speaker its rooms column — so this is the one opener every
  * hold-default and drill-in can share.
  *

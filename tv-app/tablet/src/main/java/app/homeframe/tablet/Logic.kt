@@ -137,7 +137,7 @@ object Policy {
         mode != LockdownMode.NONE && provisioned && !foreground && !maintenance &&
             !(frontPackage in SYSTEM_PROMPTS && frontForMs < SYSTEM_PROMPT_GRACE_MS)
 
-    /** Where Android's own prompts live: ADB authorisation, permissions, Wi-Fi. */
+    /** Where Android's own prompts live: ADB authorization, permissions, Wi-Fi. */
     val SYSTEM_PROMPTS = setOf(
         "com.android.systemui",
         "com.android.settings",

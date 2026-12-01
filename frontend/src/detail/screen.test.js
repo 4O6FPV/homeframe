@@ -3,7 +3,7 @@
  * bug (USER-REPORTED): the desk panel got physically stuck on the music
  * search sheet, and again on the long-press light detail. Escape needs a
  * keyboard and a scrim only works if you know it is a target, so EVERY
- * detail surface must mount with a labelled, reachable dismiss control —
+ * detail surface must mount with a labeled, reachable dismiss control —
  * one in the header flow (back) and one pinned to the screen's own corner
  * (close), which owes nothing to the body's layout. FR-R-5: a panel must
  * never trap.

@@ -214,7 +214,7 @@ test('a wake rule exits the screensaver without a touch', async ({ page }) => {
 
 
 test('an event that bypasses hit-testing is still swallowed', async ({ page }) => {
-  // The covering layer is not the whole defence. A synthesised event dispatched
+  // The covering layer is not the whole defense. A synthesized event dispatched
   // straight at the tile skips hit-testing entirely — which is what a stray
   // keystroke, a switch-access device, or an assistive tech click does. Only
   // the capture-phase listener stops those.

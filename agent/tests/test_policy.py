@@ -135,7 +135,7 @@ def test_a_missing_cache_is_not_an_error(tmp_path: Path) -> None:
 
 @pytest.mark.adversarial
 def test_an_unwritable_cache_directory_does_not_stop_the_agent(tmp_path: Path) -> None:
-    """Losing the cache degrades the offline behaviour; it must not take down
+    """Losing the cache degrades the offline behavior; it must not take down
     the screen control that still works."""
     blocked = tmp_path / "ro"
     blocked.mkdir()

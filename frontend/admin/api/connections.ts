@@ -140,7 +140,7 @@ export const serviceConnectionsApi = {
   /**
    * Anonymous viewer access (#75). Read for `local_network_configured`: the
    * home/away presence conditions only mean anything when a trusted LAN CIDR
-   * is set on the server, so the rule editor greys them out otherwise.
+   * is set on the server, so the rule editor grays them out otherwise.
    */
   getAccess: () => request<AccessConfig>('GET', '/api/access'),
   /**

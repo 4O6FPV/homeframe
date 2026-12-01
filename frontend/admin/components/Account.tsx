@@ -304,7 +304,7 @@ function Language() {
       setChoice(user.locale ?? null);
       setPersonLocale(user.locale ?? null);
       // Dates and spelling in this admin follow at once.
-      applyHouseLanguage(await api.getAppearance().catch(() => null));
+      await applyHouseLanguage(await api.getAppearance().catch(() => null));
       setStatus({ tone: 'ok', message: t('admin.account.language.saved') });
     } catch (cause) {
       setStatus({ tone: 'error', message: cause instanceof ApiError ? cause.message : t('admin.account.language.failed') });

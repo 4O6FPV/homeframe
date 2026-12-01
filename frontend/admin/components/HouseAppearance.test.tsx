@@ -52,7 +52,7 @@ describe('contrastRatio', () => {
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 0);
     expect(contrastRatio('#b9ab95', '#05070c')).toBeCloseTo(8.9, 1);
     expect(contrastRatio('#333333', '#05070c')).toBeLessThan(4.5);
-    // Garbage is not a colour; the ratio says "unreadable" rather than throwing.
+    // Garbage is not a color; the ratio says "unreadable" rather than throwing.
     expect(contrastRatio('#zz', '#05070c')).toBe(1);
   });
 });

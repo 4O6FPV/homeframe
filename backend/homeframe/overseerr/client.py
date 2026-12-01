@@ -319,7 +319,7 @@ class OverseerrClient:
                 and (now - self._recent_failed_at) < RECENT_NEGATIVE_TTL_SECONDS
             )
             if failed_recently and not force:
-                # Inside the negative window nothing is dialled: the stale
+                # Inside the negative window nothing is dialed: the stale
                 # rail is served, and a rail that never existed stays absent.
                 if self._recent is not None:
                     return self._recent[:limit]

@@ -324,7 +324,7 @@ export function installAttention(w) {
         severity: 'info', popup: true }, directive.seconds));
       return true;
     }
-    // Somebody Frigate recognised at this screen: the gentle card, not this one
+    // Somebody Frigate recognized at this screen: the gentle card, not this one
     // (window-greet.js). Taken even when it shows nothing (night), so the
     // classic overlay does not show it instead.
     if (directive.type === 'greet') {

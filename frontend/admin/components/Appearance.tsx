@@ -50,7 +50,7 @@ const SWATCH_CURRENT = 'border-accent shadow-[0_0_0_1px_var(--color-accent)]';
  * Grounds worth offering, dark first.
  *
  * Chosen against the runtime's own palettes rather than picked for the swatch
- * grid: these are the colours the tiles were designed to sit on. A background
+ * grid: these are the colors the tiles were designed to sit on. A background
  * that fights the cards is worse than no background. They are *data* — the
  * value a board stores — not the admin's own paint, which is why they are hex
  * here and nowhere else in this file.
@@ -341,7 +341,7 @@ function ChromeBand({
  * were asked for directly — "is there a good way where the media thing at the
  * bottom only shows if media is playing?", "how do we pick which speakers" —
  * and both answers are defensible per room, which is exactly why they are
- * settings rather than a judgement in the runtime.
+ * settings rather than a judgment in the runtime.
  */
 function RoomSettings({
   dashboard,

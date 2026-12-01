@@ -4,11 +4,11 @@ A screen fills itself with a photo (`object-fit: cover`), so a portrait photo
 on a landscape wall loses its top and bottom, and a landscape photo on a
 portrait tablet its sides. Cropped from the middle, that is often the faces.
 This finds the busy part of the picture (edges: faces, people, things, not sky
-or wall) on a small greyscale copy, and the screens crop around it
+or wall) on a small grayscale copy, and the screens crop around it
 (`object-position`). Cheap: a 96-pixel thumbnail, a few milliseconds a photo,
 worked out once and kept in the cache.
 
-The answer is (x, y) in percent, pulled a little towards the upper middle
+The answer is (x, y) in percent, pulled a little toward the upper middle
 where photographers put what matters, and kept off the very edges.
 """
 

@@ -1,6 +1,6 @@
 // Runs in the wall shell's <head>, before the bundle: paints the board's last
 // photo straight away so a reload never flashes black. Only our own wallpaper
-// URLs are honoured — the value comes from localStorage.
+// URLs are honored — the value comes from localStorage.
 //
 // At night, or resting dark (frontend core/boot-look.js: what the board last
 // drew), it paints

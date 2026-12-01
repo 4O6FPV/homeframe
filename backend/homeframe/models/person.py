@@ -11,7 +11,7 @@ here, with the one piece of metadata that makes a photograph usable as an
 avatar.
 
 **Why a focal point rather than a crop box.** Household photos are almost never
-headshots. Crop a full-length portrait to a circle about its centre and you put
+headshots. Crop a full-length portrait to a circle about its center and you put
 somebody's shirt on the wall. The obvious fix is to store a pixel rectangle,
 but a rectangle is bound to the source image's dimensions and to one output
 size — and the same person appears at 36px in a card, 56px in the people tile,
@@ -24,7 +24,7 @@ It is also *editable without re-uploading*. Nudging somebody's face into frame
 is a metadata write, not a new file, which matters because getting it right
 takes three or four tries.
 
-**Why the default focal point is not the centre.** Faces sit above the middle
+**Why the default focal point is not the center.** Faces sit above the middle
 of almost every photograph a person takes of another person. 0.5/0.38 is right
 far more often than 0.5/0.5, so the first render of a fresh upload is usually
 close enough to leave alone.
@@ -205,7 +205,7 @@ class Person(BaseModel):
     # Larger text (models/text_size.py) on a screen that is theirs (their
     # signed-in phone). Unset, that screen's own step holds.
     text_size: TextSize | None = None
-    # Their colour on the screens (#rrggbb): their calendar's events, their
+    # Their color on the screens (#rrggbb): their calendar's events, their
     # chores, their dot. Unset, a screen picks one from their name.
     colour: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an

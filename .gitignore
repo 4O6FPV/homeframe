@@ -80,3 +80,7 @@ uiqa-runs/
 .demo-check/
 .media-promo/
 .media-voice/
+
+# APK signing lineage and the rotated key's properties (tools/signing/rotate-key.sh)
+*.lineage
+signing.properties

@@ -88,7 +88,7 @@ class TierCapabilities(BaseModel):
     #   --enable-gpu-rasterization     same: the distro's V3D tuning
     #   --force-renderer-accessibility harmful on a wall (a full AX tree for a
     #                                  page nobody reads with a screen reader);
-    #                                  cancelled by the served
+    #                                  canceled by the served
     #                                  --disable-renderer-accessibility
     #                                  (_COMMON_FLAGS), measured on glass
     #   --enable-remote-extensions     inert under --kiosk
@@ -251,7 +251,7 @@ _stripped_warned: set[str] = set()
 
 
 def capabilities_for(tier: str | None) -> TierCapabilities:
-    """The rung, defaulting to the middle for anything unrecognised.
+    """The rung, defaulting to the middle for anything unrecognized.
 
     Known-wedging browser flags are stripped before serving, whatever the
     table says: a comment was the only thing keeping Vulkan out of the ladder,

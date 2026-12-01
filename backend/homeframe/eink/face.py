@@ -65,7 +65,7 @@ class Face:
     alerts: list[str] = field(default_factory=list)
     note: str | None = None
     # The display's own line along the bottom: one of its notes for the day
-    # (`note_of_the_day`), centred in italics above the footer.
+    # (`note_of_the_day`), centered in italics above the footer.
     daily_note: str | None = None
     # The house's next trip, as every screen says it (trips/): "Vietnam in 4
     # days", "Vietnam · day 3 of 15". Under the date in the header.

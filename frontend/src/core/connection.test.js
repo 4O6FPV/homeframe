@@ -3,7 +3,7 @@ import { ConnectionState, PanelConnection } from './connection.js';
 
 /**
  * A WebSocket double. Real enough to exercise readyState transitions, which is
- * where most of this module's behaviour actually lives.
+ * where most of this module's behavior actually lives.
  */
 class FakeSocket {
   static instances = [];

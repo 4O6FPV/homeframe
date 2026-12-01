@@ -11,7 +11,7 @@
  * existed. Batch 1a deleted `MEDIA_ACTIVE_STATES`, the dock's `PLAYING` and
  * `HOLDING` and the dock's own `isMusic`, so the parity `it`s that named them
  * went with them: a parity test whose incumbent is gone is a copy of this
- * module comparing itself. Each was replaced by a behavioural test at the
+ * module comparing itself. Each was replaced by a behavioral test at the
  * consumer, in the same commit. `chooseActive` stays imported — it is still
  * live code, and the phase it now derives from is worth pinning.
  */
@@ -452,7 +452,7 @@ describe('entityIndex / entityFor — the bridge is a name', () => {
 
   it('tries the reachable players first, then every player the server has', () => {
     /* `prefer` is the ordering preference; the full list is the fall-through.
-     * Two players share a normalised name and only one is reachable. */
+     * Two players share a normalized name and only one is reachable. */
     const quiet = { id: 'RINCON_OLD', name: 'Kitchen', available: false };
     const live = { id: 'RINCON_NEW', name: 'Kitchen', available: true };
     const all = [quiet, live];

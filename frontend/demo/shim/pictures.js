@@ -20,7 +20,7 @@ function hash(text) {
   return h >>> 0;
 }
 
-/** An album cover, drawn: two colours and a few soft shapes from its name. */
+/** An album cover, drawn: two colors and a few soft shapes from its name. */
 export function coverArt(seed) {
   const h = hash(seed);
   const [a, b] = PALETTES[h % PALETTES.length];

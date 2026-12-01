@@ -13,7 +13,7 @@
  * is where nuanced work belongs.
  *
  * Three gestures, no chrome:
- *   tap   — toggle everything (any on → all off; covers honour travel limits)
+ *   tap   — toggle everything (any on → all off; covers honor travel limits)
  *   drag  — move the *average*, carrying every member with it **relatively**:
  *           0% and 100% at average 50 dragged to 60 leaves the full one full
  *           and lifts the dark one to 10. The face drag never flattens the
@@ -210,7 +210,7 @@ export default {
   render(ctx) {
     // Fetched, not awaited: the card draws immediately and the limits arrive a
     // moment later. Before they do a blind reads on its full scale, which is
-    // simply the behaviour without the feature.
+    // simply the behavior without the feature.
     loadCoverLimits();
     const entityIds = normaliseEntities(ctx.config);
     const domain = domainFor(ctx.config, entityIds);
@@ -344,7 +344,7 @@ export default {
             // The card itself, so the screen grows out of what was touched.
             origin: root,
             // From a member row straight into that one thing's own screen —
-            // the light's colour and effects if it is a light, and the generic
+            // the light's color and effects if it is a light, and the generic
             // more-info dialog otherwise.
             onOpenMember: (entityId) =>
               entityId.startsWith('light.')

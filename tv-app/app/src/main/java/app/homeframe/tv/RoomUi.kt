@@ -58,7 +58,7 @@ fun rememberTick(ms: Long = 1000): Long {
     return t
 }
 
-/** Small line icons for the one-press buttons, drawn in the theme colour. */
+/** Small line icons for the one-press buttons, drawn in the theme color. */
 @Composable
 fun QuickIcon(kind: String, color: Color, size: Dp = 24.dp) {
     Canvas(Modifier.size(size)) {
@@ -451,7 +451,7 @@ private fun BrightnessSlider(l: EntityState, actual: Int, look: Look) {
 fun buttonVisible(action: String, states: Map<String, EntityState>, now: Long, e: HouseEntities): Boolean = when (action) {
     "lock_up" -> e.front_lock.isNotBlank() && states[e.front_lock]?.state.let { it == null || it != "locked" }
     "garage_close" -> e.garage_door.isNotBlank() && states[e.garage_door]?.state.let { it == null || it == "open" || it == "opening" }
-    // evening buttons: from 7 PM to 3 AM, or while their countdown is running (so it can be cancelled)
+    // evening buttons: from 7 PM to 3 AM, or while their countdown is running (so it can be canceled)
     "bedtime" -> eveningNow(now) || states[e.bedtime.timer]?.state == "active"
     "bedroom_lights_off_30" -> eveningNow(now) || states[e.bedtime.lights_off_timer]?.state == "active"
     "dogs_fed" -> e.pets_fed.isNotBlank() && run {

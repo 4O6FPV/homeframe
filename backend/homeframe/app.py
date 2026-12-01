@@ -302,7 +302,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         # Held on app.state: a task nothing references can be collected mid-run.
         app.state.pictures_migration = asyncio.get_running_loop().create_task(_migrate())
-    # The update centre's daily check, and telling the optional updater
+    # The update center's daily check, and telling the optional updater
     # helper which version runs (system/server_update.py). The first check
     # waits a quarter of an hour; "off" makes no call at all.
     from homeframe.system.server_update import updates_of
@@ -373,7 +373,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=__version__,
         lifespan=lifespan,
         # The admin SPA is served same-origin, so there is no CORS story to
-        # get wrong. Docs are off in favour of not advertising the API surface
+        # get wrong. Docs are off in favor of not advertising the API surface
         # on a LAN appliance; re-enable behind auth if we want them.
         docs_url=None,
         redoc_url=None,

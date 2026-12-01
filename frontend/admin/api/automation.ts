@@ -28,7 +28,7 @@ export const rulesApi = {
   /**
    * Fire a rule by hand. The trigger is bypassed but the gates are not —
    * conditions, cooldown and quiet hours still apply — so `panels_reached`
-   * is the behaviour the author will actually get, including the reasons it
+   * is the behavior the author will actually get, including the reasons it
    * might land nowhere.
    */
   testRule: (id: string) => request<RuleTestResult>('POST', `/api/rules/${id}/test`),
@@ -72,7 +72,7 @@ export interface LiveAlert {
 
 // --- rules (mirror of models/rules.py ContextRule) -------------------------
 //
-// Hand-written against the backend model. `to_record()` serialises the trigger
+// Hand-written against the backend model. `to_record()` serializes the trigger
 // by alias, so the state fields arrive and go back as `from`/`to`, not
 // `from_state`/`to_state` — the server accepts either but round-trips these.
 

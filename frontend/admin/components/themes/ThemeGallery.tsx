@@ -4,7 +4,7 @@
  * board, at the stage chosen above the grid (Day, Evening, Night, Resting:
  * the frames move on a message, not a reload, so the switch is live).
  *
- * Per theme: use it for the house, a room or a screen; Customise a shipped
+ * Per theme: use it for the house, a room or a screen; Customize a shipped
  * theme (a copy you can change: shipped ones stay as they are); and for your
  * own, Edit, Compare with the original, Revert to the original and Delete.
  * Who wears what sits above the grid, each with its one-click way back.
@@ -286,7 +286,7 @@ function ThemeCard({
 
   const choices = picking === 'room' ? rooms.map((room) => ({ id: room.id, name: room.name })) : screens;
   // At most a few frames run the real runtime at once (each is a whole board): the
-  // others, out of sight or past the limit, show the theme's colours until their turn.
+  // others, out of sight or past the limit, show the theme's colors until their turn.
   const { ref: stageRef, live } = useLiveSlot<HTMLDivElement>();
 
   return (
@@ -372,7 +372,7 @@ function ThemeCard({
   );
 }
 
-/** No board to draw yet: the theme's own colours at that stage, honestly a swatch. */
+/** No board to draw yet: the theme's own colors at that stage, honestly a swatch. */
 function Swatches({ theme, stage }: { theme: ThemeSummary; stage: Stage }) {
   const swatch = theme.swatch[stage];
   return (

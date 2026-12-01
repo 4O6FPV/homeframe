@@ -49,6 +49,7 @@
       "image_download_size": 0,
       "image_download_sha256": "",
       "release_date": "",
+      "website": "@@WEBSITE@@",
       "init_format": "cloudinit-rpi",
       "devices": ["pi5-64bit", "pi4-64bit", "pi3-64bit"],
       "capabilities": []

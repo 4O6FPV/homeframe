@@ -111,7 +111,7 @@ describe('the qualifier under the outdoor figure', () => {
 
   it('does not invent a "feels like" from the numbers it does have', () => {
     // A heat index derived from the dew point is a specific formula with a
-    // specific validity range, and a number labelled "feels" that this house's
+    // specific validity range, and a number labeled "feels" that this house's
     // weather service never said is a number nobody can check.
     const root = renderCard({ attributes: { dew_point: 55, humidity: 28 } });
     expect(text(root, '.hd-weather__sub')).toBe('Sunny');

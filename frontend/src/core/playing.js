@@ -36,7 +36,7 @@ export const PHASES = Object.freeze(['playing', 'paused', 'idle', 'off', 'unavai
  *   anything else ('idle','on','unknown')-> 'idle'
  *
  * `buffering` is playing: a speaker that has been asked for a track and is
- * fetching it is not idle, and a transport that greys out for the second it
+ * fetching it is not idle, and a transport that grays out for the second it
  * spends buffering is the flicker nobody can explain. `standby` is off: it is
  * what a television says when it is off.
  */

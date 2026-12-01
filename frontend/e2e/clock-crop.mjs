@@ -24,7 +24,7 @@
  *
  * Touches nothing. The drift moves the clock ±24px every five minutes, so
  * the crop read over CDP is padded by 32px; a drift inside the window shows
- * as a burst of distinct pictures over ~6s and is labelled as such.
+ * as a burst of distinct pictures over ~6s and is labeled as such.
  *
  *   node e2e/clock-crop.mjs [host] [--port 9223] [--rect x,y,w,h] [--seconds 75] [--out dir]
  *
@@ -151,7 +151,7 @@ const tarball = ssh(`cd ${SHM} && tar cf - frames.log *.png | base64 -w0`).trim(
 execFileSync('tar', ['xf', '-', '-C', OUT], { input: Buffer.from(tarball, 'base64') });
 ssh(`rm -rf ${SHM}`);
 
-/* The sequence. Runs of one picture, labelled A, B, C… in order of first
+/* The sequence. Runs of one picture, labeled A, B, C… in order of first
  * appearance so a revert reads as "A again" rather than as a hash. */
 const logPath = join(OUT, 'frames.log');
 if (!existsSync(logPath)) { console.error('no frames captured — is the panel on Wayland with grim?'); process.exit(1); }

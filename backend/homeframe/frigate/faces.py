@@ -23,7 +23,7 @@ because which one a home sees first depends on its Frigate version and config:
 
 2. `<prefix>/events` (every version with face recognition): the tracked
    object's lifecycle, `{"type": "new"|"update"|"end", "before": {...},
-   "after": {...}}`. A recognised person is `after.label == "person"` with
+   "after": {...}}`. A recognized person is `after.label == "person"` with
    `after.sub_label == ["alex", 0.79]` — name and score — once Frigate's own
    threshold is met (null before). A plain-string sub label (an older Frigate,
    or a classification model's label) carries no score and is not a face

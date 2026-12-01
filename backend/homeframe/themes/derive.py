@@ -32,7 +32,7 @@ DEFAULT_MONO = "ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monos
 #: Motion personalities (lead decision 8): calm 220 ms (the runtime's own
 #: rhythm, root.css), snappy 140 ms with a
 #: slight overshoot on press, minimal fades only (the variant CSS drops the
-#: transforms). Reduced motion is honoured by root.css whatever the theme.
+#: transforms). Reduced motion is honored by root.css whatever the theme.
 MOTION = {
     "calm": {
         "--hd-motion-fast": "140ms",

@@ -3,7 +3,7 @@
  *
  * This is the one element every mature home dashboard has and ours did not.
  * Apple Home puts it under the title ("3 lights on, Front door unlocked");
- * Google Home puts it across the top of the Favourites view; the Echo Show
+ * Google Home puts it across the top of the Favorites view; the Echo Show
  * rotates it through the ambient screen. It is the same idea in all three: the
  * grid below tells you the state of everything, and this tells you the state of
  * the *house*, so that walking past the panel is enough.

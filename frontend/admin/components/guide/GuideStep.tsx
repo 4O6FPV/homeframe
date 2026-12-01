@@ -12,7 +12,7 @@ import { Button } from '../ui/ad';
 export function GuideStep({ number, total, labelId, title, lines, children, back, next, nextLabel = 'Next', nextDisabled }: {
   number: number;
   total: number;
-  /** The heading's id, which the step's group is labelled by. */
+  /** The heading's id, which the step's group is labeled by. */
   labelId: string;
   title: string;
   lines?: ReactNode[];

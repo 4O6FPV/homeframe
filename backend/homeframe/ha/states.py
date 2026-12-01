@@ -15,7 +15,7 @@ a panel loading twenty widgets causes one upstream change, not twenty.
 HA's compressed-state wire format is decoded here (`a` add / `c` change /
 `r` remove). The `+`/`-` inside a change are partial: `+` merges attributes,
 `-` deletes them. Treating `+` as a full replacement silently drops every
-attribute HA did not resend — which for a light means brightness and colour
+attribute HA did not resend — which for a light means brightness and color
 vanish on the first state change.
 """
 
@@ -332,7 +332,7 @@ def _apply_delta(
 
     `+` is a *merge*, not a replacement: HA sends only what changed. Replacing
     wholesale drops every attribute it did not resend, so a light loses its
-    brightness and colour on the first toggle.
+    brightness and color on the first toggle.
     """
     if not isinstance(delta, dict):
         return None

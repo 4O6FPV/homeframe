@@ -3,7 +3,7 @@
  * api/alarms.py): every alarm, the next time each one goes off, and which are
  * ringing now.
  *
- * A module-level cache modelled on core/cook.js, for the same reasons: the
+ * A module-level cache modeled on core/cook.js, for the same reasons: the
  * bedside face, its Alarms sheet and the ringing view all read one state, and
  * every screen is pushed the same `alarms` body (runtime/boot-directives.js).
  * Whatever answered last — a push, or the reply to this screen's own tap — is

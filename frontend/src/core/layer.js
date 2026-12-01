@@ -16,7 +16,7 @@
  *
  *   const layer = createLayer(node, { kind, enterClass, leaveClass, parkClass, maxMs, converge });
  *   layer.show() | layer.hide({ remove | park }) | layer.cover() | layer.uncover() | layer.swap()
- *     each → Promise<{ cancelled }>
+ *     each → Promise<{ canceled }>
  *   layer.state: detached | parked | entering | shown | covered | leaving
  *
  *   - **One layer per node.** `createLayer` on a node that has one returns it:
@@ -706,7 +706,7 @@ const moving = (layer) => Boolean(layer.pending) && Boolean(layer.node.isConnect
  *
  * What it is for: a change of the whole glass's look (day to night) waits
  * for the slide or fade it would otherwise land in. Switched mid-slide, the
- * sheet changed colour while it moved and its tiles' own transitions
+ * sheet changed color while it moved and its tiles' own transitions
  * restarted under it (crawl GLITCH THEME-MIDMOVE).
  */
 export function whenLayersStill(fn, { maxMs = 2000, busy = () => false, within = null } = {}) {

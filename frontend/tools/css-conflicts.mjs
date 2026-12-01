@@ -41,7 +41,7 @@ const DEFAULT_TARGET = RUNTIME_CSS_PATH;
  *
  * Exported so the suite can gate on it rather than only a human running it —
  * see `css-conflicts.test.js`. `css` is for planting a known defect and
- * checking the analyser still finds it; a report nobody can falsify is not
+ * checking the analyzer still finds it; a report nobody can falsify is not
  * evidence.
  *
  * @param {{ target?: string, css?: string }} [options]
@@ -146,7 +146,7 @@ export function analyse({ target = DEFAULT_TARGET, css: source = null } = {}) {
    * `:is(.a, .b) .c, .d` is two selectors, not four; splitting on every comma
    * turned the detail sheets' eight-state block — one `:is(...)` list per state
    * — into fragments like `.hd-pickchip` that then "fought" the real
-   * `.hd-pickchip` rule at equal specificity. The analyser was reporting its
+   * `.hd-pickchip` rule at equal specificity. The analyzer was reporting its
    * own parse, not the cascade. */
   function splitSelectors(prelude) {
     const out = [];

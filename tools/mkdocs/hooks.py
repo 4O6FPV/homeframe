@@ -18,7 +18,8 @@ things make that work:
 4. The Gallery page (`gallery/`): made from the repository's gallery/ folder
    (tools/gallery/gallery_index.py), with the published index beside it
    (`gallery/index.json`, which every Homeframe's Design → Gallery reads) and
-   each entry's package and preview picture under `gallery/<id>/`.
+   each entry's package and preview picture under `gallery/<id>/`, and each
+   theme compiled (`gallery/<id>/theme.json`) for the demo.
 
 A nav entry whose page is listed in OPTIONAL_PAGES and does not exist yet gets
 a stub page, so the nav can name a page another change is still writing.
@@ -152,6 +153,9 @@ def _gallery(files: Files, config) -> None:
     files.append(File.generated(config, "gallery/index.json", content=gallery_index.index_bytes(index)))
     for rel, source in gallery_index.files_of(GALLERY, index):
         files.append(File.generated(config, f"gallery/{rel}", abs_src_path=str(source)))
+    # Each theme compiled, for the demo published beside the site (?gallery=<id>).
+    for rel, body in gallery_index.compiled_themes(GALLERY, index, required=True):
+        files.append(File.generated(config, f"gallery/{rel}", content=body))
 
 
 def on_nav(nav, config, files, **kwargs):

@@ -1,7 +1,7 @@
 /**
  * The Backup and Single dashboard cards (#116).
  *
- * The behaviours worth pinning are the ones a person could get burned by:
+ * The behaviors worth pinning are the ones a person could get burned by:
  * the 409 confirm flow must not restore when declined, must pass
  * `replace`/`overwrite` only after an explicit yes, and a partial restore
  * must surface its problems rather than claim success.

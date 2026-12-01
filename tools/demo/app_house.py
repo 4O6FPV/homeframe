@@ -46,12 +46,12 @@ PICTURES = [
 PLEX_SENSOR = "sensor.homeframe_plex_new"
 QUICK_CONTROL_DOMAINS = ("light", "fan", "cover", "scene")
 
-# A made-up library. Two colours and a motif per title: DemoArt.kt paints the
+# A made-up library. Two colors and a motif per title: DemoArt.kt paints the
 # poster and the backdrop from them.
 FILMS: list[dict[str, Any]] = [
     {"rk": "9101", "type": "movie", "title": "The Orchard at Low Tide", "year": 2025,
      "colors": ["#1f4e5f", "#e9c46a"], "motif": "sun", "minutes": 104, "rating": "PG",
-     "genres": ["Drama", "Family"], "studio": "Harbour Lane Pictures",
+     "genres": ["Drama", "Family"], "studio": "Harbour Lane Pictures",  # a made-up name; us-spelling: ignore
      "tagline": "Some summers stay with you.",
      "summary": "Three siblings return to their grandmother's seaside orchard for one last "
                 "harvest, and find the letters she never sent."},
@@ -88,7 +88,7 @@ FILMS: list[dict[str, Any]] = [
                 "lamplighter finds one addressed to her."},
     {"rk": "9107", "type": "movie", "title": "Tidewater", "year": 2024,
      "colors": ["#14213d", "#8ecae6"], "motif": "waves", "minutes": 99, "rating": "PG-13",
-     "genres": ["Thriller"], "studio": "Grey Estuary",
+     "genres": ["Thriller"], "studio": "Grey Estuary",  # a made-up name; us-spelling: ignore
      "tagline": "The water always comes back.",
      "summary": "A ferry pilot races the tide to reach a stranded island before nightfall."},
     {"rk": "9108", "type": "episode", "title": "Field Notes", "year": 2025, "show_rk": "9208",
@@ -122,8 +122,8 @@ PLAYLISTS: list[dict[str, Any]] = [
 TRACKS = [
     ("Morning Light", "The Demo Band", "Quiet Hours", 214),
     ("Kettle Song", "The Demo Band", "Quiet Hours", 187),
-    ("Lantern Street", "Harbour Lane", "Small Weather", 243),
-    ("Seven Bridges", "Harbour Lane", "Small Weather", 205),
+    ("Lantern Street", "Harbour Lane", "Small Weather", 243),  # a made-up name; us-spelling: ignore
+    ("Seven Bridges", "Harbour Lane", "Small Weather", 205),  # a made-up name; us-spelling: ignore
     ("Paper Moon Waltz", "Ada Fern", "Late Windows", 176),
     ("Slow Orchard", "Ada Fern", "Late Windows", 228),
     ("Window Seat", "The Demo Band", "Quiet Hours", 199),

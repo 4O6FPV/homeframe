@@ -21,7 +21,7 @@ sealed interface Action {
  *
  * `applied` is the last target: [AWAKE], `off`, or a resting face the page wears
  * ([PAGE_MODES]). `powered` is the backlight. They are separate for the reason the Pi
- * learnt: the scheduler sends `screen_power on` beside every resting face, and reading
+ * learned: the scheduler sends `screen_power on` beside every resting face, and reading
  * that as a person waking the panel put the kitchen on "awake" with the wall resting.
  */
 class ScreenController(private val serverUrl: () -> String) {

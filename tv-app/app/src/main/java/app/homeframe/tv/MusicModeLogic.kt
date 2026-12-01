@@ -317,7 +317,7 @@ object MusicModeLogic {
      * Up/Down: [back] first, when given and in the row moved to (the screen passes the control
      * the last Up or Down came from, so Down undoes Up: from play/pause Down went to Join at the
      * far left and Up came back to previous, 2026-11-27 crawl); else the control in that row
-     * whose centre is nearest across ([centerX], the laid-out positions); else, before anything is
+     * whose center is nearest across ([centerX], the laid-out positions); else, before anything is
      * laid out, the same place in proportion.
      */
     fun moveFocus(rows: List<List<String>>, cur: String?, dir: Dir, centerX: Map<String, Float> = emptyMap(), back: String? = null): String {

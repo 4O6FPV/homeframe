@@ -13,8 +13,8 @@
  *   - **All-day events read as bars, timed events read as rows.** Lovelace
  *     renders both as list items, which is why a day with one all-day event and
  *     four meetings looks like five identical things.
- *   - **Colour is per-calendar and stable**, derived from the entity id, so the
- *     same calendar is the same colour every time without configuration.
+ *   - **Color is per-calendar and stable**, derived from the entity id, so the
+ *     same calendar is the same color every time without configuration.
  *   - **"Now" is visible.** A calendar that does not show where you are in the
  *     day makes you do the arithmetic yourself.
  *
@@ -22,7 +22,7 @@
  * call, not a state read, because an entity's state is only its *next* event.
  */
 
-import { NAME, el, setText } from '../core/dom.js';
+import { NAME, el, setText, wordGap } from '../core/dom.js';
 import { SHED_CLASS } from '../core/fit.js';
 import { entityList, formatTime, isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
@@ -44,7 +44,7 @@ const REFRESH_MS = 5 * 60 * 1000;
  * refresh correct them quietly. Keyed first by the session's `api` object —
  * one per panel, so on a wall this is one bucket, while every test's fresh
  * mock api gets its own and no test can see another's events — then by what
- * actually parameterises the query; capped so a board edited through many
+ * actually parameterizes the query; capped so a board edited through many
  * configs cannot grow it. */
 const warmCache = new WeakMap();
 const WARM_CACHE_MAX = 24;
@@ -74,7 +74,7 @@ const PALETTE = [
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
-/** A calendar's own colour (Homeframe's linked calendars carry one: backend
+/** A calendar's own color (Homeframe's linked calendars carry one: backend
  * standalone/), else one hashed from its entity so it is stable without setup. */
 function colourFor(entityId, own = '') {
   if (typeof own === 'string' && HEX.test(own)) return own;
@@ -184,10 +184,10 @@ export default {
      * else the board is watching. On a quiet house the card would say
      * "Nothing today" for as long as nothing else moved. */
     const paintCount = () => {
-      /* Normalised before counting. `state.events` holds what the API returned
+      /* Normalized before counting. `state.events` holds what the API returned
        * — raw rows whose `start` is a *string*, because Home Assistant reports
        * an all-day event as a bare date and a timed one as a datetime, and the
-       * whole layout turns on that distinction. `groupByDay` normalises at
+       * whole layout turns on that distinction. `groupByDay` normalizes at
        * render; counting the raw rows read `undefined` from every
        * `toDateString` and the card said "Nothing today" with three events
        * visible under it. */
@@ -373,7 +373,7 @@ function rangeFor(view, anchor, days) {
 
 /**
  * HA reports all-day events with date-only `start`, and timed events with a
- * full datetime. That distinction drives the whole layout, so it is normalised
+ * full datetime. That distinction drives the whole layout, so it is normalized
  * once here rather than re-derived at each render site.
  */
 export function normaliseEvent(raw) {
@@ -554,7 +554,7 @@ function buildAgenda(state, overflowLine) {
  *
  * This used to be a row of three spans — time, summary, location — laid out
  * left to right, so the first thing on every line was a number and the column
- * of numbers was what the eye landed on. The artifact's `.calev` is a coloured
+ * of numbers was what the eye landed on. The artifact's `.calev` is a colored
  * rail, the title in the body weight, and the time *underneath* it in the dim
  * ink. Which is the right way round: a calendar is read for what is happening;
  * the clock is the qualifier, the same way the weather card's condition sits
@@ -577,13 +577,14 @@ function buildEventRow(event) {
     class: ['hd-cal__event', event.allDay ? 'is-allday' : null],
     style: { '--event-colour': colour },
     // A row is a button — it opens the event — so the keyboard reaches it.
-    attrs: { role: 'button', tabindex: '0', 'aria-label': `${isolate(event.summary)}, ${when}` },
+    attrs: { role: 'button', tabindex: '0', 'aria-label': [`${isolate(event.summary)}, ${when}`, isolate(event.location)].filter(Boolean).join(' · ') },
     children: [
       el('span', { class: 'hd-cal__event-rail' }),
       el('span', {
         class: 'hd-cal__event-main',
         children: [
           el('b', { class: 'hd-cal__event-summary', text: event.summary, attrs: { ...NAME } }),
+          wordGap(),
           el('span', {
             class: 'hd-cal__event-when',
             text: [when, isolate(event.location)].filter(Boolean).join(' · '),

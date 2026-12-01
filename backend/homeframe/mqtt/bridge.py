@@ -516,7 +516,7 @@ class MqttBridge:
             # owns the applied-target cache, and a command it never hears
             # leaves that cache wrong — a dark panel the server believes
             # awake, whose next touch short-circuits on "no change". `awake`
-            # behaves like a tap; `off` is a sticky override the tick honours
+            # behaves like a tap; `off` is a sticky override the tick honors
             # rather than reverting five seconds later.
             if self._screens is not None:
                 self._screens.force(panel.id, "awake" if truthy else "off", source="mqtt")

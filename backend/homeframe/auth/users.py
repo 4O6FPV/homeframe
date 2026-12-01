@@ -55,7 +55,7 @@ class User:
     dashboard_id: str | None = None
     # The board this user's phone gets instead while their own person entity
     # says they are away (rules/presence.py, `choose_for_user`). None: the
-    # home board everywhere — exactly the behaviour before this field existed.
+    # home board everywhere — exactly the behavior before this field existed.
     # Only meaningful with a `dashboard_id`: a person with no home board is
     # refused, wherever they are.
     away_dashboard_id: str | None = None
@@ -267,6 +267,6 @@ class UserStore:
         return updated
 
 
-# A real Argon2 hash of a throwaway value, used only to equalise timing on the
+# A real Argon2 hash of a throwaway value, used only to equalize timing on the
 # "no such user" path.
 _DUMMY_HASH = hash_password("not-a-real-password-just-timing")

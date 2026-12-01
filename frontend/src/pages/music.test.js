@@ -435,7 +435,7 @@ describe('searching', () => {
   });
 
   it('the stand-in wears the record\'s own colour, the same one every time', async () => {
-    /* A shelf of album art with grey holes in it reads as broken, and the holes
+    /* A shelf of album art with gray holes in it reads as broken, and the holes
      * are permanent — some of this library has no artwork, and some of what it
      * has points at a host the panel cannot reach. Deterministic on purpose: a
      * random hue per render would make the shelf flicker on every repaint,
@@ -456,7 +456,7 @@ describe('searching', () => {
     const hue = art.style.getPropertyValue('--art-hue');
     expect(hue, 'the tile should carry a hue derived from the title').not.toBe('');
 
-    // Render it again: same record, same colour.
+    // Render it again: same record, same color.
     const second = await mount(ctxWith({
       api: { musicSearch: vi.fn(() => Promise.resolve(withoutArt)) },
     }));
@@ -968,7 +968,7 @@ describe('the tab opens ready to play, not asking a question', () => {
   });
 
   it('playlists and albums are a wall of covers; songs stay a list', async () => {
-    // A playlist is recognised by its artwork before its name is read; a track
+    // A playlist is recognized by its artwork before its name is read; a track
     // is identified by title and artist. Two shapes, on purpose.
     await mount(ctxWith({ api: { musicLibrary: vi.fn(() => Promise.resolve(SHELVES)) } }));
     const walls = [...document.querySelectorAll('.hd-results__list--wall')];

@@ -106,7 +106,10 @@ function WeatherSection({ state, onChange }: { state: StandaloneState; onChange:
     return found.places.length ? '' : t('admin.solo.weather.none');
   });
   const pick = (place: WeatherPlace) => run(t('admin.solo.saving'), async () => {
-    onChange(await api.setWeatherPlace({ ...place, name: place.name }));
+    // A new town keeps units someone chose; otherwise they follow the house's
+    // language and units (no units sent), not a guess from the town's country.
+    const chosen = weather && !weather.units_auto ? weather.units : undefined;
+    onChange(await api.setWeatherPlace({ ...place, name: place.name, units: chosen }));
     setPlaces(null);
     setQuery('');
     return t('admin.solo.weather.saved', { place: place.label ?? place.name });
@@ -258,7 +261,7 @@ function CalendarRow({ calendar, people, onChange }: {
             }} />
           </Field>
           <Field label={t('admin.solo.cal.whose')}>
-            {/* Someone's calendar takes their colour from People, when they have one. */}
+            {/* Someone's calendar takes their color from People, when they have one. */}
             <Select value={calendar.person} onChange={(event) => {
               const whose = people.find((person) => person.id === event.target.value);
               void save({ person: event.target.value, ...(whose?.colour ? { colour: whose.colour } : {}) });

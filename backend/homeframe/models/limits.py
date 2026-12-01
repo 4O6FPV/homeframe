@@ -8,7 +8,7 @@ So a cover can be given a range, and the panel never asks for a position outside
 it. Two things make this worth doing properly rather than as a slider minimum:
 
 **`open_cover` has to stop being used.** A service that means "all the way"
-cannot honour a limit, so where a limit exists the panel sends
+cannot honor a limit, so where a limit exists the panel sends
 `set_cover_position` at the maximum instead. This is the part that would be
 silently missed by clamping only the sliders — the buttons are how most people
 open a blind.

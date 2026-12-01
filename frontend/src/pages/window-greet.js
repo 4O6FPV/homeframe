@@ -1,6 +1,6 @@
 /**
  * The window's greeting (pages/window.js): "Hello Alex" and a line or two for
- * them, when Frigate recognised them at this screen (backend rules/looking.py).
+ * them, when Frigate recognized them at this screen (backend rules/looking.py).
  *
  * A gentle card, not the attention card: no amber, no backdrop, nothing to
  * dismiss before the screen can be used. It goes after `seconds` (8 when
@@ -73,7 +73,7 @@ export function installGreet(w) {
   }
 
   /** Their face, decoded before the card is shown (UI-STANDARDS MOT-9). The
-   *  card rose with a bare <img> still loading: an empty grey circle, then the
+   *  card rose with a bare <img> still loading: an empty gray circle, then the
    *  photo popped in a few frames to a second later (crawl GLITCH IMG-POP).
    *  Now the card waits for it (at most PHOTO_WAIT_MS, then the initial) and
    *  rises whole, the picture fading in with it. Already decoded, or where

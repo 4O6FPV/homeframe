@@ -130,7 +130,7 @@ def _immich_key() -> str:
 
 
 class NotAPicture(ValueError):
-    """Bytes no image decoder recognises (a video, a PDF, a HEIC without its codec)."""
+    """Bytes no image decoder recognizes (a video, a PDF, a HEIC without its codec)."""
 
 
 def open_picture(data: bytes) -> Image.Image:

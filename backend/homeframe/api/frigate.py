@@ -278,7 +278,7 @@ async def webrtc_offer(
 ) -> dict:
     """Relay a WHEP offer to go2rtc (NFR-3: hardware-decoded WebRTC first).
 
-    Only the signalling crosses this endpoint. Media flows directly from
+    Only the signaling crosses this endpoint. Media flows directly from
     go2rtc to the panel, so we never become a video relay — which is what
     would actually be expensive.
     """
@@ -315,7 +315,7 @@ async def mjpeg_stream(
     """MJPEG relay — the CPU-bound last resort (NFR-3).
 
     Unlike WebRTC, MJPEG genuinely does flow through us, because it is a plain
-    HTTP multipart response and there is no signalling to hand off. That is
+    HTTP multipart response and there is no signaling to hand off. That is
     another reason it is last: it costs the *server* bandwidth as well as
     costing the panel a CPU core.
 

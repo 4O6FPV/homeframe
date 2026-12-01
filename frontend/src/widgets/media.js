@@ -8,7 +8,7 @@
  * removes it.
  *
  * The tile's stylesheet is still `runtime/css/widgets/media.css`, which also
- * carries the global `[hidden]` rule and the camera's colour — two things that
+ * carries the global `[hidden]` rule and the camera's color — two things that
  * are not the media tile, and that a split of that file must re-home first.
  */
 
@@ -139,7 +139,7 @@ export const mediaWidget = {
     const artist = el('div', { class: 'hd-media__artist', attrs: { ...NAME } });
     const playPause = iconButton('Play/pause', ICONS.play, (event) => call('media_play_pause', {}, event.currentTarget));
     // The one control you should never hunt for, drawn the way the artifact's
-    // now-playing bar draws it: a round accent button, not a grey glyph
+    // now-playing bar draws it: a round accent button, not a gray glyph
     // hiding between prev and next.
     playPause.classList.add('hd-media__playpause');
     // The artifact's thin progress line — the accent strip riding the card's
@@ -152,7 +152,7 @@ export const mediaWidget = {
 
     // No volume on the board face. The artifact's dock carries art, title and
     // transport and nothing else; per-room volume lives one hold away in the
-    // media detail, labelled and next to the room it belongs to. The unlabelled
+    // media detail, labeled and next to the room it belongs to. The unlabelled
     // amber bar on the kitchen card — indistinguishable from the progress
     // line above it — is exactly what this face must not grow back.
 
@@ -429,7 +429,7 @@ export const mediaWidget = {
       setBackground(refs.artwork, url);
       refs.artwork.classList.toggle('is-empty', !url);
       // Nothing playing, or a source with no artwork: show the speaker rather
-      // than an empty grey rectangle that reads as a broken image.
+      // than an empty gray rectangle that reads as a broken image.
       refs.artwork.replaceChildren(
         ...(url ? [] : [iconEl(ICONS.speaker, { size: 28 })]),
       );

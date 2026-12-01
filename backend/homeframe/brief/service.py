@@ -1,6 +1,6 @@
 """The morning brief, read for a wall, a phone or a TV (brief/assemble.py says what is in it).
 
-- **A wall or the tablet** (`for_panel`): the person the screen recognised
+- **A wall or the tablet** (`for_panel`): the person the screen recognized
   (its viewer), else everyone where is everyone puts in its room (one: their
   brief; several, like two people in bed in the bedroom: `for_people`, all
   of theirs together), else the house's brief, with the screen's board's

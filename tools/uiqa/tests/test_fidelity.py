@@ -1,4 +1,4 @@
-"""tools/uiqa/fidelity.py: the judgements on captured frames (no panel needed)."""
+"""tools/uiqa/fidelity.py: the judgments on captured frames (no panel needed)."""
 import unittest
 
 from tools.uiqa import fidelity as F

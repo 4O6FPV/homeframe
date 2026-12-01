@@ -11,7 +11,7 @@
  *   is pushed to a device from this page.
  *
  * Each display draws the same house its room's wall shows (the room's board),
- * at its own size and greys; the preview is that picture, drawn now.
+ * at its own size and grays; the preview is that picture, drawn now.
  */
 
 import { goTo } from '../lib/utils';

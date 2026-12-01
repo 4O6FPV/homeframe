@@ -9,7 +9,7 @@ panel and its ink is black. What a theme can still give it is
   face     the clock axis as a header: `editorial` sets the day large in the
            display face over a heavier rule, `minimal` drops the rule to a
            hairline, the rest keep the house's header;
-  greys    the theme's secondary ink mapped onto the theme's own grey ramp
+  grays    the theme's secondary ink mapped onto the theme's own gray ramp
            (`devices.eink.greys` levels), which the panel then snaps to its own;
   corners  the theme's radius on the boxes (0 squares them);
   status   how a state that wants a look is marked: inverted (pill, field),
@@ -52,7 +52,7 @@ class Style:
     # Secondary ink, and the note's ground, before the panel snaps them.
     dark: int = DARK
     light: int = LIGHT
-    # The theme's grey ramp (devices.eink.greys) its palette was mapped onto.
+    # The theme's gray ramp (devices.eink.greys) its palette was mapped onto.
     greys: int = 4
     # The theme's corners against the house's 16px.
     corner: float = 1.0
@@ -81,7 +81,7 @@ def _luminance(hex_colour: str | None) -> float | None:
 
 
 def _grey(lum: float) -> int:
-    """A luminance as an 8-bit grey, perceptually (L*)."""
+    """A luminance as an 8-bit gray, perceptually (L*)."""
     lstar = 116 * lum ** (1 / 3) - 16 if lum > 216 / 24389 else lum * 24389 / 27
     return round(max(0.0, min(100.0, lstar)) * 2.55)
 

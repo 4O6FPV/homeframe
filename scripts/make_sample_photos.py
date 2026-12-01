@@ -6,7 +6,7 @@ A new install has no photos yet, so its resting screens would be plain dark.
 These eight scenes (dawn, a lake, dusk over the sea, a night sky, …) fill the
 built-in album until the household adds its own. They are drawn here, from
 gradients and layered ridgelines, so they belong to the project and carry no
-one else's licence or anyone's home (licensing/inventory.toml).
+one else's license or anyone's home (licensing/inventory.toml).
 
 Deterministic: the same script makes the same files. Needs numpy and Pillow
 (run it in a python image: `pip install numpy pillow`).
@@ -32,7 +32,7 @@ def hex_rgb(h: str) -> np.ndarray:
 
 
 def sky(stops: list[tuple[float, str]]) -> np.ndarray:
-    """A vertical gradient through (position 0..1, colour) stops."""
+    """A vertical gradient through (position 0..1, color) stops."""
     y = np.linspace(0, 1, H, dtype=np.float32)
     pos = [p for p, _ in stops]
     cols = np.stack([hex_rgb(c) for _, c in stops])
@@ -67,7 +67,7 @@ def ridge(seed: int, base: float, amp: float, rough: float) -> np.ndarray:
 
 
 def layer(img: np.ndarray, top: np.ndarray, colour: str, haze: float = 0.0, haze_colour: str = "#ffffff") -> None:
-    """Fill below a ridgeline, soft-edged; with `haze`, lighter towards the
+    """Fill below a ridgeline, soft-edged; with `haze`, lighter toward the
     layer's top (measured from its mean height, so peaks cast no streaks)."""
     yy = np.arange(H, dtype=np.float32)[:, None] / H
     edge = np.clip((yy - top[None, :]) * H / 1.5 + 0.5, 0, 1)

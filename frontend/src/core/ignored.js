@@ -50,7 +50,7 @@ export function loadIgnored(fetcher = fetch) {
     .catch(() => {
       // Empty rather than null: retrying every render turns one unreachable
       // endpoint into a request per frame, and showing everything is the
-      // behaviour without this feature.
+      // behavior without this feature.
       cache = new Set();
       return cache;
     })

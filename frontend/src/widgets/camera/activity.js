@@ -53,11 +53,11 @@ export function applyActivity(root, chip, ctx) {
 
   // The ring's entrance is keyed to `[data-activity]` *existing*, which is
   // what makes it one-shot for free — and also what made an escalation
-  // silent: motion -> person kept the attribute, so the ring recoloured
+  // silent: motion -> person kept the attribute, so the ring recolored
   // without arriving. The exact event the ranking prioritises — a person
   // turning up during ambient motion — got no announcement. Dropping the
   // attribute and forcing one reflow restarts the arrival; a de-escalation
-  // (person fading back to motion) still recolours quietly.
+  // (person fading back to motion) still recolors quietly.
   if (activityEscalated(root.dataset.activity, kind)) {
     delete root.dataset.activity;
     void root.offsetWidth;

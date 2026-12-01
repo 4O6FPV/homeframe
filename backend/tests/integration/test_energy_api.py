@@ -106,7 +106,7 @@ def test_an_entity_tracked_price_without_cost_sensors_yields_no_cost(
     # The state store only streams entities panels are showing, so a live read
     # of the price entity would usually be absent and sometimes stale — and a
     # stale price times real consumption is a confident wrong number. Real HA
-    # materialises `stat_cost` for priced flows, so this config is a corner.
+    # materializes `stat_cost` for priced flows, so this config is a corner.
     ha.energy_prefs = grid_prefs(
         stat_cost=None, entity_energy_price="sensor.bedroom_temperature"
     )

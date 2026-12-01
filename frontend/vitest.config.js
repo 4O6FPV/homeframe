@@ -41,7 +41,7 @@ export default defineConfig({
     // so `main.js` had never been tested at all. That is the file where a fatal
     // boot error is either caught or turns three wall panels into empty shells.
     include: ['src/**/*.test.js', 'runtime/**/*.test.js', 'admin/**/*.test.{js,ts,tsx}',
-      // The cascade gate lives beside the analyser it gates on.
+      // The cascade gate lives beside the analyzer it gates on.
       'tools/**/*.test.js',
       // The in-browser demo's stand-in server (demo/shim).
       'demo/**/*.test.js'],

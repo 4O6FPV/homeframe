@@ -118,9 +118,7 @@ def test_notices_come_from_the_forecast_and_follow_the_units() -> None:
     assert [n["kind"] for n in cold] == ["heavy_snow", "cold"]
 
 
-def test_units_default_by_country() -> None:
-    assert weather.default_units("US") == "imperial"
-    assert weather.default_units("de") == "metric"
+def test_imperial_asks_open_meteo_for_us_units() -> None:
     params = weather.forecast_params(37.2, -93.3, "imperial")
     assert (
         params["temperature_unit"],

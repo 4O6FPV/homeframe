@@ -112,7 +112,7 @@ describe('the surface', () => {
   });
 
   it('routes a light and a speaker to their own designed screens', () => {
-    // Asked for generically, a light still deserves its colour wheel.
+    // Asked for generically, a light still deserves its color wheel.
     const c = ctx({
       states: {
         'light.desk': {

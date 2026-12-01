@@ -8,6 +8,9 @@
 
 The data directory is whatever HOMEFRAME_DATA_DIR says; the demo image points
 it at a fresh directory, so every start is a new demo house.
+
+HOMEFRAME_DEMO_NOW sets the clock all of it runs on (demo/clock.py): the capture
+sets it, so its answers are the same whenever it runs.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from pathlib import Path
 from tests.doubles import mock_ha
 from websockets.asyncio.client import connect
 
-from demo import house, seed
+from demo import clock, house, seed
 
 log = logging.getLogger("homeframe.demo")
 HA_PORT = 8123
@@ -79,9 +82,13 @@ async def main() -> int:
     # The seeder's pass through the read-only guard (core/demo.py): made here,
     # given to the server and the seeder only, never printed.
     os.environ.setdefault("HOMEFRAME_DEMO_SEED_KEY", secrets.token_urlsafe(32))
+    # The demo's clock, when one is set: here (the house's dates, the seeder's)
+    # and in the server, which starts on the same time (demo/clock.py).
+    frozen = clock.freeze()
     await start_house()
     log.info("demo: the demo house's Home Assistant is up (mock, 127.0.0.1:%d)", HA_PORT)
-    server = subprocess.Popen([sys.executable, "-m", "homeframe"])  # noqa: S603
+    command = ["-m", "demo.clock", "homeframe"] if frozen else ["-m", "homeframe"]
+    server = subprocess.Popen([sys.executable, *command])  # noqa: S603
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

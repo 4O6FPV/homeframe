@@ -1,4 +1,4 @@
-"""Themes (§16.4): the schema, the colour maths, the gates every shipped theme
+"""Themes (§16.4): the schema, the color math, the gates every shipped theme
 passes in every stage and season, Fix contrast, and what a screen is sent."""
 
 from __future__ import annotations
@@ -157,7 +157,7 @@ def test_night_ink_is_capped_at_seventy_percent() -> None:
 
 @pytest.mark.parametrize("theme_id", sorted(LAUNCH))
 def test_compiled_values_are_safe_css(theme_id: str) -> None:
-    """Every value a screen is sent is a hex colour, a length, a time, a
+    """Every value a screen is sent is a hex color, a length, a time, a
     curve or a font stack: nothing that could close a rule."""
     c = compile_theme(_theme(theme_id))
     maps = [c["base"], *c["stages"].values()]

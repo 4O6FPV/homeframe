@@ -104,7 +104,7 @@ export interface EinkPreview {
   sample?: boolean;
 }
 
-/** An image URL for an `<img>`: the admin session's cookie authorises it. */
+/** An image URL for an `<img>`: the admin session's cookie authorizes it. */
 export function previewUrl(options: EinkPreview, nonce = 0): string {
   const params = new URLSearchParams({
     width: String(options.width),

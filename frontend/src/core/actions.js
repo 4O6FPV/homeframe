@@ -94,7 +94,7 @@ export function isReportOnly(entityId) {
 /**
  * The tap a tile performs when its dashboard did not name one.
  *
- * Everything commandable toggles, which is the behaviour every actionable tile
+ * Everything commandable toggles, which is the behavior every actionable tile
  * has always had. Everything read-only does nothing at all.
  */
 export function defaultTapAction(entityId) {
@@ -222,7 +222,7 @@ export function attachGestures(element, { onTap, onHold, onDoubleTap } = {}) {
   // native <button> was focusable but inert to the keyboard.
   //
   // Native controls are left alone: a real <button> (roster rows, member
-  // names) synthesises its own click on Enter/Space, and those rows already
+  // names) synthesizes its own click on Enter/Space, and those rows already
   // route the keyboard click through their own handlers — a second path here
   // would double-fire them.
   const onKeyDown = (event) => {
@@ -331,7 +331,7 @@ export async function runAction(action, ctx, entityId) {
 
     case 'dimmer':
       // Opened by the widget, which is the only thing that knows the entity's
-      // supported colour modes and its current level.
+      // supported color modes and its current level.
       ctx.openDimmer?.();
       break;
 
@@ -410,7 +410,7 @@ const OPTIMISTIC_DOMAINS = new Set([
  * authoritative state. Without the revert, a failed call leaves a light
  * showing "on" that is actually off, which is worse than no optimism at all.
  *
- * Never rethrows: the flip itself is the acknowledgement a tap needs, and the
+ * Never rethrows: the flip itself is the acknowledgment a tap needs, and the
  * failure path is fully handled here — a caller that must observe failure
  * (the roster's row-level optimism) takes the plain path instead.
  */
@@ -464,7 +464,7 @@ export async function toggleEntity(ctx, entityId, guard = {}) {
    * The full round trip is tap → backend → HA → state push → 50ms flush →
    * paint, and a tile that sits inert through all of it reads as a missed
    * press, which earns a second tap and a light that blinks. The flip here is
-   * the acknowledgement; the state push remains the source of truth when it
+   * the acknowledgment; the state push remains the source of truth when it
    * arrives, and a refused call reverts.
    *
    * Only the tile's *own* entity, on its own element. The group roster routes
@@ -502,7 +502,7 @@ export async function toggleEntity(ctx, entityId, guard = {}) {
  * `runAction`, or a board republished with a new guard under a page that has
  * not reloaded. Rather than every such caller learning about PINs, the one
  * wrapper the runtime hands out asks once and retries once. A second refusal
- * (wrong PIN) or a cancelled prompt rejects with the original error, so the
+ * (wrong PIN) or a canceled prompt rejects with the original error, so the
  * widget's optimistic update reverts exactly as for any other refusal; a call
  * that already carried a PIN is never re-prompted, which is what keeps this
  * from looping.

@@ -628,9 +628,13 @@ class AppContext:
         from homeframe.standalone.hub import LocalSources
         from homeframe.standalone.store import StandaloneStore
 
-        context.local = LocalSources(StandaloneStore(
-            store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION), secret_store,
-        ))
+        context.local = LocalSources(
+            StandaloneStore(
+                store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION),
+                secret_store,
+            ),
+            house_appearance=context.appearance.get,
+        )
         ha.local = context.local
         states.attach_local(context.local)
         context.local.on_sources_changed(context.refresh_local_registry)

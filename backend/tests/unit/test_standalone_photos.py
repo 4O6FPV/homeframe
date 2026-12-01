@@ -92,7 +92,7 @@ async def test_an_icloud_album_keeps_its_photos_when_apple_stops_answering() -> 
 def test_the_focus_finds_the_busy_part_and_stays_off_the_edges(tmp_path: Path) -> None:
     with Image.open(io.BytesIO(_jpeg(600, 900, spot=(450, 150)))) as image:
         x, y = focus.point_of(image)
-    # Right of and above the middle, pulled a little towards it.
+    # Right of and above the middle, pulled a little toward it.
     assert x > 55 and y < 40
     with Image.open(io.BytesIO(_jpeg(600, 400))) as plain:
         assert focus.point_of(plain) == focus.PRIOR

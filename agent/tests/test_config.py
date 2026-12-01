@@ -162,7 +162,7 @@ def test_a_configured_cache_dir_is_warned_about(caplog) -> None:
     """The kitchen's toml pointed the cache under another user's home; the
     unit runs as `hadash` under ProtectSystem=strict, so the offline policy
     cache the design rests on had never been written once. The knob is
-    honoured (odd boards, tests) but it is a warning, not a setting."""
+    honored (odd boards, tests) but it is a warning, not a setting."""
     with caplog.at_level("WARNING"):
         cfg = AgentConfig.from_dict(
             tomllib.loads('cache_dir = "/home/piuser/hadash"\n' + _minimal())

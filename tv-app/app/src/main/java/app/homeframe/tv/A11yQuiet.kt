@@ -16,7 +16,7 @@ import androidx.core.view.ViewCompat
  * While the only enabled services are this app's own and touch exploration is off, this tells
  * Compose's accessibility delegate that no service is listening (its list of enabled services,
  * the one thing its isEnabled reads besides the system switch). Any other service (TalkBack, a
- * UI test's UiAutomation, a remote-control app) turns it back to the normal behaviour at once.
+ * UI test's UiAutomation, a remote-control app) turns it back to the normal behavior at once.
  *
  * Found by value, not by name (the field is private and R8 may rename it): the List field of the
  * view's accessibility delegate that equals the system's list of enabled services. If Compose

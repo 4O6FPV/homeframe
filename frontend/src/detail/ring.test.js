@@ -1,7 +1,7 @@
 /**
  * The ring.
  *
- * Almost all of this is the angle maths, which is the part that is easy to get
+ * Almost all of this is the angle math, which is the part that is easy to get
  * subtly wrong — mirrored, or rotated a quarter turn — and which nothing else
  * would catch, because a mirrored dial still moves when you drag it.
  */
@@ -38,7 +38,7 @@ describe('where a point sits on the dial', () => {
 
   it('is not mirrored', () => {
     // The specific bug this exists for: a dial where dragging right lowers the
-    // value. Left of centre must be less than right of centre.
+    // value. Left of center must be less than right of center.
     expect(angleToFraction(-1, 0)).toBeLessThan(angleToFraction(1, 0));
   });
 });
@@ -47,8 +47,8 @@ describe('the control', () => {
   function ring(options = {}) {
     const control = createRing({ value: 40, ...options });
     document.body.append(control.root);
-    // jsdom gives every element a zero-sized box, so the centre has to be
-    // stubbed for pointer maths to mean anything.
+    // jsdom gives every element a zero-sized box, so the center has to be
+    // stubbed for pointer math to mean anything.
     control.root.getBoundingClientRect = () => ({
       left: 0, top: 0, width: 200, height: 200, right: 200, bottom: 200, x: 0, y: 0,
     });
@@ -75,7 +75,7 @@ describe('the control', () => {
   it('sets the value from where the finger landed', () => {
     const onCommit = vi.fn();
     const control = ring({ onCommit });
-    // Straight up from the centre of a 200x200 box is the halfway point.
+    // Straight up from the center of a 200x200 box is the halfway point.
     drag(control.root, 100, 10);
     expect(control.value).toBeCloseTo(50, 0);
   });
@@ -194,7 +194,7 @@ describe('a dial that only sends on release', () => {
     at(root, 'pointerup', points.at(-1));
   };
 
-  /** A dial with a real box, since the angle is computed from the centre. */
+  /** A dial with a real box, since the angle is computed from the center. */
   const mount = (options) => {
     const control = createRing({ value: 0, label: 'Blinds level', ...options });
     document.body.append(control.root);
@@ -209,7 +209,7 @@ describe('a dial that only sends on release', () => {
     const onCommit = vi.fn();
     const control = mount({ stream: false, onCommit });
 
-    // Straight up from the centre is the top of the dial.
+    // Straight up from the center is the top of the dial.
     drag(control.root, [{ clientX: 100, clientY: 40 }, { clientX: 160, clientY: 100 }]);
 
     expect(onCommit).toHaveBeenCalledTimes(1);
@@ -317,7 +317,7 @@ describe('the dial does not swallow a vertical pan (RUNTIME-FIX #1)', () => {
    * dial used to preventDefault + capture + set the value on the first touch,
    * so any swipe that began on it was eaten. Now a press on the rim is
    * provisional: it previews but sends nothing and stops nothing until the
-   * finger has travelled the tiles' 8px, at which point a rotational drag
+   * finger has traveled the tiles' 8px, at which point a rotational drag
    * engages and a vertical pan the browser has already claimed cancels.
    */
   function mount(options = {}) {
@@ -341,14 +341,14 @@ describe('the dial does not swallow a vertical pan (RUNTIME-FIX #1)', () => {
     const control = mount();
     const capture = vi.fn();
     control.root.setPointerCapture = capture;
-    // Straight up from centre is on the band.
+    // Straight up from center is on the band.
     const down = fire(control.root, 'pointerdown', 100, 10);
     expect(down.defaultPrevented).toBe(false);
     expect(capture).not.toHaveBeenCalled();
   });
 
   it('a press in the centre is not a dial grab — it leaves the value alone', () => {
-    // The centre holds the readout and the on/off tap; a swipe that starts
+    // The center holds the readout and the on/off tap; a swipe that starts
     // there must be free to scroll, so the dial never engages from it.
     const onCommit = vi.fn();
     const control = mount({ onCommit });
@@ -365,7 +365,7 @@ describe('the dial does not swallow a vertical pan (RUNTIME-FIX #1)', () => {
     const control = mount({ onCommit });
     fire(control.root, 'pointerdown', 100, 10); // on the band, previews ~50
     expect(control.value).toBeCloseTo(50, 0);
-    // The browser recognises the vertical pan and cancels the pointer before
+    // The browser recognizes the vertical pan and cancels the pointer before
     // the 8px dial-intent is reached.
     fire(control.root, 'pointercancel', 100, 16);
     expect(onCommit).not.toHaveBeenCalled();
@@ -475,7 +475,7 @@ describe('a state update that travels (#113)', () => {
   });
 
   it('snaps on the low tier — instant state, as promised', () => {
-    // Adversarial pin: route the low tier through the travelling path and
+    // Adversarial pin: route the low tier through the traveling path and
     // this fails on the pending-frames assertion.
     document.documentElement.dataset.tier = 'low';
     const clock = installFrames();

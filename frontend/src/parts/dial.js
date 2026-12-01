@@ -4,7 +4,7 @@
  * drawing for every tile that has a fraction to show (a light group's level, a
  * timer's run, a speaker's volume), so the instruments read alike.
  *
- * Geometry only: the colours are the stylesheet's (themes/board.css), the
+ * Geometry only: the colors are the stylesheet's (themes/board.css), the
  * ticks and the frame the ink, the needle the accent. The needle turns by a
  * transform, so a change is one attribute and never a redraw.
  */

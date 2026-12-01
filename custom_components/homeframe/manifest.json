@@ -1,6 +1,7 @@
 {
   "domain": "homeframe",
   "name": "Homeframe",
+  "categories": ["messaging_notifications", "media_entertainment.tv_streaming"],
   "codeowners": ["@homeframe"],
   "config_flow": true,
   "dependencies": [],

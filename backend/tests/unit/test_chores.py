@@ -140,7 +140,7 @@ def test_the_household_is_ha_people_plus_kid_profiles(house) -> None:
     assert members["local_robin"].kid and members["local_robin"].slug == "robin"
     assert members["person_sam"].kid and members["person_sam"].slug == "sam"
     assert not members["person_alex"].kid
-    # Their colour from People rings their face on the chart.
+    # Their color from People rings their face on the chart.
     assert members["local_robin"].public()["colour"] == "#e4572e"
     assert members["person_alex"].public()["colour"] is None
 

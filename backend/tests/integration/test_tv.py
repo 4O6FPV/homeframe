@@ -78,7 +78,7 @@ def test_tv_endpoints_need_token(tv) -> None:
     assert tv.get("/api/tv/config", headers={"x-device-token": "nope"}).status_code == 401
 
 
-# --- the hub's behaviour, unchanged ----------------------------------------------
+# --- the hub's behavior, unchanged ----------------------------------------------
 
 
 def test_create_tv_config_and_socket(admin_client, tv) -> None:

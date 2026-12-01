@@ -13,14 +13,14 @@ import kotlinx.serialization.Serializable
 /*
  * The screens' themes (the server's themes/tv.py `world`) as this app wears them.
  *
- * One object, [Look], carries every colour, face and rhythm the screens draw with. Its
+ * One object, [Look], carries every color, face and rhythm the screens draw with. Its
  * defaults are today's literals, so with no `world` in the bundle (an older server, or no
  * theme library) [lookFor] returns exactly the look the app always had: nothing moves.
  *
  * With a world, the theme's `window` axis decides how much of it the TV takes:
  *  - "photos" (Artifact, Bloom, Cinema: the house's own look): the photo, its scrims, the
- *    glass and today's text and attention colours stay. The theme gives the accent (focus
- *    rings, active fills), the faces, the menus' sheet colour and the motion, each only when
+ *    glass and today's text and attention colors stay. The theme gives the accent (focus
+ *    rings, active fills), the faces, the menus' sheet color and the motion, each only when
  *    it reads on the dark glass (a light theme's day accent is taken from its dark stage).
  *  - "theme": no photo; the theme's ground, cards, ink, accent, alert and ok, its radius,
  *    type scale, focus ring and motion. Screens that draw over media of their own (the film
@@ -88,7 +88,7 @@ data class Look(
     val scrim: Float, val text: Color, val sub: Color, val accent: Color, val surface: Color, val warm: Boolean,
     /** window "theme": the theme's paper instead of the photo (null: the photo). */
     val ground: Color? = null,
-    /** A soft field of colour over the ground (gradient surfaces), null: none. */
+    /** A soft field of color over the ground (gradient surfaces), null: none. */
     val field: Color? = null,
     /** Text that was pure white (over the glass and the sheets). */
     val ink: Color = Color.White,
@@ -103,7 +103,7 @@ data class Look(
     val cardFocused: Color = Color.Black.copy(alpha = .45f),
     val edge: Color? = null,
     /** Menus and dialogs (Lights, Sleep, the editor's pickers, Announce) in the theme's card
-     *  colour (null: each keeps its own literal); see [sheet]. */
+     *  color (null: each keeps its own literal); see [sheet]. */
     val sheetTint: Color? = null,
     /** Banners and the alert chips, and a focused chip. */
     val chip: Color = Color(0xE6141820),
@@ -168,12 +168,12 @@ fun legacyLook(theme: String, accentHex: String, parse: (String) -> Color?): Loo
     }
 }
 
-/** The Android colour parser the app always used for the TV's own accent ("#RRGGBB", names). */
+/** The Android color parser the app always used for the TV's own accent ("#RRGGBB", names). */
 private fun androidColor(s: String): Color? = runCatching { Color(android.graphics.Color.parseColor(s)) }.getOrNull()
 
 /**
  * The TV's own accent, when it has one. "#FFFFFF" (the default) means none: the theme's
- * accent wins. Any other colour is the TV's explicit choice and wins over the theme's
+ * accent wins. Any other color is the TV's explicit choice and wins over the theme's
  * (the admin's TV editor says which is in use).
  */
 fun ownAccent(cfg: TvConfig): Color? =

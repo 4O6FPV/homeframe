@@ -144,7 +144,7 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
     Column(Modifier.fillMaxSize().background(look.veil(.7f)).padding(horizontal = SAFE_X, vertical = SAFE_Y)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // DPAD-3: focused, the box turns white with dark text, a 3 dp accent ring and a little
-            // growth (it was a 2 dp outline on a barely lighter grey: hard to see from the sofa)
+            // growth (it was a 2 dp outline on a barely lighter gray: hard to see from the sofa)
             // The box is always there and the field is drawn over it while typing (as the music search does):
             // the highlight can always go back to the box (DPAD-7: Back on the keyboard, then Back leaves)
             Box(Modifier.weight(1f)) {

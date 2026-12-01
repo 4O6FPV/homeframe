@@ -97,7 +97,7 @@ export class PhotoFrame {
      *
      * The clock carries a text shadow, which is enough over a busy image and
      * not enough over a bright evenly-lit one — a white sky takes the shadow and
-     * gives back a grey smudge. The artifact's answer is a scrim, and it is why
+     * gives back a gray smudge. The artifact's answer is a scrim, and it is why
      * its clock is readable over every photograph rather than most of them. */
     const scrim = el('div', { class: 'hd-photoframe__scrim' });
     // "Idle faces report too": the same exceptions the ambient face carries, in

@@ -85,7 +85,7 @@ def test_events_merge_across_calendars(connected: AdminClient) -> None:
 
     assert len(body["events"]) == 4
     # Each event knows which calendar it came from, which is what lets the
-    # widget colour-code by source.
+    # widget color-code by source.
     sources = {event["entity_id"] for event in body["events"]}
     assert sources == {"calendar.family", "calendar.work"}
 
@@ -122,7 +122,7 @@ def test_events_are_returned_in_time_order(connected: AdminClient) -> None:
 
 def test_all_day_events_keep_their_date_only_form(connected: AdminClient) -> None:
     """The widget distinguishes all-day from timed by the absence of a time,
-    so the backend must not normalise that away."""
+    so the backend must not normalize that away."""
     body = connected.get(
         "/api/ha/calendar",
         params={"entity_ids": "calendar.family"},

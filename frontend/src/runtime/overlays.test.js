@@ -152,7 +152,7 @@ describe('FR-R-5: the panel can never be trapped', () => {
   });
 
   it('dismiss_on: timeout still permits a tap', () => {
-    // Honoured as "also expires", never as "tapping is forbidden".
+    // Honored as "also expires", never as "tapping is forbidden".
     const overlay = host.showPopup(popup({ dismiss_on: 'timeout' }));
     overlay.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(host.isShowing).toBe(false);

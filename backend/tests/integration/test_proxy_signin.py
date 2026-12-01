@@ -274,7 +274,7 @@ def test_a_proxy_session_is_re_signed_while_vouched_and_lapses_on_its_own(
     assert session_cookie(response) is not None
 
     # Past its hour the old cookie is not taken as it is: a new one is signed
-    # (the proxy still vouches) rather than the stale one honoured.
+    # (the proxy still vouches) rather than the stale one honored.
     much_later = time.time() + 2 * 3600
     monkeypatch.setattr(proxy_signin.time, "time", lambda: much_later)
     stale = client_from(app, PROXY)
@@ -434,7 +434,7 @@ def test_setup_saves(app: FastAPI) -> None:
 
 def test_a_proxy_session_is_no_ordinary_session_to_an_older_build(app: FastAPI) -> None:
     """Signed under its own salt: a rollback to a build without proxy sign-in
-    sees a bad signature, not a fourteen-day session it would honour anywhere."""
+    sees a bad signature, not a fourteen-day session it would honor anywhere."""
     from itsdangerous import BadSignature, URLSafeTimedSerializer
 
     from homeframe.auth.sessions import SESSION_SIGNING_KEY

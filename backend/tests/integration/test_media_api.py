@@ -336,7 +336,7 @@ def test_the_rail_survives_a_failing_refresh(
     assert again.json()["items"] == first
     assert recorder.count("overseerr_recent_stale") == 1
 
-    # Inside the negative window nothing is dialled.
+    # Inside the negative window nothing is dialed.
     dialled = len(overseerr.requests)
     assert configured.get("/api/media/recent").json()["items"] == first
     assert len(overseerr.requests) == dialled

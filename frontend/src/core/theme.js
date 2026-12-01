@@ -202,7 +202,7 @@ export class ThemeController {
    * When this panel considers it deep night.
    *
    * Without one, a board that enables `night` never reaches it — which is the
-   * honest behaviour: "night" here means the hours the room is actually asleep,
+   * honest behavior: "night" here means the hours the room is actually asleep,
    * and nothing else in the system knows that except the panel's own schedule.
    */
   setNightWindow(window) {
@@ -308,8 +308,8 @@ export class ThemeController {
       // A second axis, deliberately not a third palette.
       //
       // A bedroom at eleven at night wants the dashboard it always had, only
-      // quieter: the TV controls still readable, the colours pulled most of
-      // the way to grey, nothing emitting more light than it must. That is a
+      // quieter: the TV controls still readable, the colors pulled most of
+      // the way to gray, nothing emitting more light than it must. That is a
       // *modifier* on the dark palette, not a separate theme — making it one
       // would mean every rule written since gets a third variant to keep in
       // step, and the two would drift the first time somebody added a tile.

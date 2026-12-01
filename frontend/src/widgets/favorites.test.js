@@ -3,7 +3,7 @@
  *
  * Three things carry the weight. The chips only exist when tapping one would
  * work: a house without Music Assistant, an empty favorites config, or an
- * active player each mean no chips, not chips that apologise. The HA-entity →
+ * active player each mean no chips, not chips that apologize. The HA-entity →
  * MA-player bridge is by *name* and never fuzzy, because a guess that starts
  * music in the wrong room is worse than an error that names the mismatch. And
  * a tap that cannot play says so out loud — an unavailable speaker or a match
@@ -122,7 +122,7 @@ describe('naming the Music Assistant player', () => {
       { id: 'a', name: 'Office', available: true },
       { id: 'b', name: 'office', available: true },
     ];
-    // Two players normalise to the stripped name: no guess, no match.
+    // Two players normalize to the stripped name: no guess, no match.
     expect(matchMusicPlayer(twins, 'Office Sonos')).toBeNull();
     // And a non-suffix word is never stripped: "Office North" is a place.
     expect(matchMusicPlayer(PLAYERS, 'Office North')).toBeNull();

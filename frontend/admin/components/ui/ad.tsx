@@ -6,7 +6,7 @@
  * attributes slightly differently. A `Button` carries its eight states through
  * `state` and `disabled`; a `Field` stacks its label, control, hint and error
  * the same way every time; a `Status` is the one place feedback lands. None of
- * them own behaviour — the screens keep their own state and API calls — and
+ * them own behavior — the screens keep their own state and API calls — and
  * none of them use a class the runtime styles.
  */
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -367,7 +367,7 @@ export function useSavedTick(ms = 2500): [boolean, () => void] {
   return [show, saved];
 }
 
-/** A status as a word with a dot (§10.3): colour never stands alone. */
+/** A status as a word with a dot (§10.3): color never stands alone. */
 export function StatusWord({
   tone,
   children,
@@ -445,7 +445,7 @@ export function Id({ children, className }: { children: ReactNode; className?: s
 /** A table with the house's heads and rows. Wrap long ones for horizontal scroll. */
 /**
  * Each body cell's column name, as `data-label`, so the table can become
- * labelled cards on a phone (primitives.css) without every page writing the
+ * labeled cards on a phone (primitives.css) without every page writing the
  * labels by hand. A cell that sets its own label keeps it; a column whose head
  * is only for screen readers (Actions) gets none.
  */
@@ -465,7 +465,7 @@ function labelCells(table: HTMLTableElement) {
 }
 
 /**
- * Table or cards: a table while its columns fit, labelled cards when they do
+ * Table or cards: a table while its columns fit, labeled cards when they do
  * not (or on a phone-width column). Measured, not guessed from a breakpoint,
  * so a wide table (Screens) turns into cards on a laptop and a narrow one
  * stays a table on a tablet. Set as `data-cards`, which React does not own,

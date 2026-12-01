@@ -1,7 +1,7 @@
 """Admin-only test triggers: check what the screens do without waiting for the
 house to do it (docs/UI-QUALITY.md, "Test triggers").
 
-Each puts a clearly labelled TEST on the glass, through the same path the real
+Each puts a clearly labeled TEST on the glass, through the same path the real
 thing takes, and nothing else:
 
 - `POST /api/admin/test/alert` — a house alert (info, warn or critical) on the

@@ -97,7 +97,7 @@ let errors;
 const sockets = [];
 
 // The registry is module state and refuses a second registration, which is the
-// right behaviour — a duplicate type is always a mistake. So once, not per test.
+// right behavior — a duplicate type is always a mistake. So once, not per test.
 beforeAll(() => {
   registerBuiltinWidgets();
 });
@@ -325,7 +325,7 @@ describe('a presence move reaches a signed-in phone (#75, the live half)', () =>
    * saver tests leave their savers active, and a leftover saver's document-
    * capture wake handler stopImmediatePropagation()s pointer events — so a
    * later-registered mount gate in this file never hears the pointerdown the
-   * finger test dispatches. Only a test-order artefact: on a panel there is
+   * finger test dispatches. Only a test-order artifact: on a panel there is
    * one runtime per document, and its gate registers before any saver. */
   const deliver = (payload) => {
     const socket = sockets.at(-1);

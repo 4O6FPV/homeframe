@@ -17,7 +17,7 @@
  * they are happy with just because they were made to change a password.
  *
  * The form itself is `PasswordForm`, and the Account screen renders the same
- * one: somebody who has been made to change a password once should recognise
+ * one: somebody who has been made to change a password once should recognize
  * the fields when they come back to do it on purpose.
  */
 

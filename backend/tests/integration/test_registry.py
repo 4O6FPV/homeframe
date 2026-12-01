@@ -273,7 +273,7 @@ async def test_syncs_and_searches_a_full_size_instance() -> None:
             await client.stop()
 
 
-# --- resync behaviour ------------------------------------------------------
+# --- resync behavior ------------------------------------------------------
 
 
 async def test_resyncs_on_registry_updated_event(ha: MockHA, fast_resync, monkeypatch) -> None:

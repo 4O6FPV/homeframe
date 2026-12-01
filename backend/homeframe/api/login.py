@@ -111,7 +111,7 @@ def login_page(
 ) -> HTMLResponse | RedirectResponse:
     """The form. Already-signed-in callers are sent on rather than shown it."""
     if user is not None:
-        # Honour a safe `next`, mirroring the form's own check: a signed-in
+        # Honor a safe `next`, mirroring the form's own check: a signed-in
         # viewer opening `/login?next=/panel` should land on their board, not
         # on an admin screen their role refuses (#75). Same-origin paths only —
         # this is attacker-supplied and must not become an open redirect.

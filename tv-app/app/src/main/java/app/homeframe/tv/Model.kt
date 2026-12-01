@@ -39,7 +39,7 @@ data class TvConfig(
     val info_panel: List<String> = emptyList(),
     val sensor_chips: List<String> = emptyList(),
     val quick_controls: List<String> = emptyList(),
-    /** The cameras this TV shows, in order: its favourites first, then Frigate's (the hub works it out). */
+    /** The cameras this TV shows, in order: its favorites first, then Frigate's (the hub works it out). */
     val cameras: List<String> = emptyList(),
     /** Favourited on this TV (hold OK on a camera tile), in the order they were. */
     val camera_favorites: List<String> = emptyList(),
@@ -71,7 +71,7 @@ data class TvConfig(
     val calendar_hide: List<String> = emptyList(),
     /** Whose calendar, shown after an Up Next event ("· Alex"); shared calendars aren't listed. */
     val calendar_names: Map<String, String> = emptyMap(),
-    /** Colour + icon per calendar, so events read at a glance (sports green ⚽, birthdays 🎂, ...). */
+    /** Color + icon per calendar, so events read at a glance (sports green ⚽, birthdays 🎂, ...). */
     val calendar_styles: Map<String, CalStyle> = emptyMap(),
     /** Remote buttons (KEYCODE_ names) that open the sleep-timer menu over any app. */
     val sleep_keys: List<String> = emptyList(),
@@ -206,7 +206,7 @@ data class HouseEntities(
 
 @Serializable data class CalStyle(val color: String = "", val icon: String = "")
 
-/** An event's calendar colour (falls back to [fallback]) and icon. */
+/** An event's calendar color (falls back to [fallback]) and icon. */
 fun calStyle(cfg: TvConfig, calendar: String, fallback: androidx.compose.ui.graphics.Color): Pair<androidx.compose.ui.graphics.Color, String> {
     val st = cfg.calendar_styles["calendar.$calendar"]
     val c = st?.color?.takeIf { it.isNotBlank() }?.let { runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
@@ -299,7 +299,7 @@ object BriefText {
     fun joinNames(names: List<String>): String =
         if (names.size < 2) names.joinToString("") else names.dropLast(1).joinToString(", ") + " and " + names.last()
 
-    /** One line of the brief under the calendar; [leave] ones are drawn in the leave-by colour. */
+    /** One line of the brief under the calendar; [leave] ones are drawn in the leave-by color. */
     data class Line(val text: String, val leave: Boolean = false)
 
     /**

@@ -48,7 +48,7 @@ it('returns the same map untouched when nothing is ignored', async () => {
 });
 
 it('hides nothing when it cannot reach the server', async () => {
-  // Showing everything is the behaviour without this feature.
+  // Showing everything is the behavior without this feature.
   await loadIgnored(() => Promise.reject(new Error('offline')));
   expect(isIgnored(TESLA)).toBe(false);
 });

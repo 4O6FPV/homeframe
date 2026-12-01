@@ -1,6 +1,6 @@
 /**
  * The status strip's builder fields. Split out of the widget object in
- * `widget.js` so the strip's behaviour reads without its form.
+ * `widget.js` so the strip's behavior reads without its form.
  */
 
 import { DEFAULT_CATEGORIES } from './categories.js';

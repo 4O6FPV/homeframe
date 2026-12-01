@@ -1,4 +1,4 @@
-/** The editor's colour maths (lib/oklch.ts): only ever the schema's own string. */
+/** The editor's color math (lib/oklch.ts): only ever the schema's own string. */
 
 import { describe, expect, it } from 'vitest';
 

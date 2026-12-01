@@ -164,7 +164,7 @@ describe('surfacing after time in a pocket', () => {
 
   it('reads the profile at resume, not at construction', () => {
     // The profile arrives over `hello`; a phone hidden since before its first
-    // hello must still be recognised as held when it surfaces.
+    // hello must still be recognized as held when it surfaces.
     let deviceClass = null;
     const { doc, clock, replace } = build({ held: () => deviceClass === 'phone' });
     doc.hide();

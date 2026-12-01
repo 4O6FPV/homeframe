@@ -1,6 +1,6 @@
 /**
  * A greeting from the server (`greet`, backend rules/looking.py): Frigate
- * recognised somebody at this screen. It never cuts in: it waits behind an
+ * recognized somebody at this screen. It never cuts in: it waits behind an
  * open sheet, the keyboard or a finger on the glass (the runtime's
  * user-active gate, core/activity.js), and one that waited past a minute is
  * stale — whoever it was for has walked on — and is dropped.

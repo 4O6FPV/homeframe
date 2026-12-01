@@ -17,7 +17,7 @@
  *   - **Interruptible.** A held finger on a dimmer produces a new target every
  *     frame. A tween that queues, or that restarts from its origin, produces a
  *     number that lurches backwards.
- *   - **Cheap.** One `requestAnimationFrame` loop per element, cancelled on the
+ *   - **Cheap.** One `requestAnimationFrame` loop per element, canceled on the
  *     next change, and nothing at all when the value has not moved.
  *   - **Skippable.** A large jump — a panel booting, a page arriving, a sensor
  *     coming back from `unavailable` — should not count up from zero. Counting

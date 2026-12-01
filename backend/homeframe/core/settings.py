@@ -199,7 +199,7 @@ class Settings(BaseSettings):
     # config rather than a stored record because it describes the network the
     # server sits on, not the household. Empty (the default) means the
     # local/remote signal is *unknown*: `network:` rules never match and no
-    # anonymous phone is ever served, which is exactly the pre-#75 behaviour.
+    # anonymous phone is ever served, which is exactly the pre-#75 behavior.
     trusted_local_cidrs: str = ""
 
     @property

@@ -10,7 +10,7 @@
  * room's tiles stay below as the bedroom board has them.
  *
  * At night (the window's own night: the sleep entity, else the clock window)
- * the face is the window's warm dark, with the clock in a deep red: the colour
+ * the face is the window's warm dark, with the clock in a deep red: the color
  * that disturbs dark-adapted eyes least, and the one a bedside clock is
  * expected to be (runtime/css/pages/alarms.css).
  *

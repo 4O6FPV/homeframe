@@ -1,8 +1,8 @@
-"""Grey levels for e-paper: ordered (Bayer) and Floyd–Steinberg dithering, and
+"""Gray levels for e-paper: ordered (Bayer) and Floyd–Steinberg dithering, and
 the nearest-level quantizer text goes through instead.
 
-An e-paper panel shows 2, 4 or 16 greys. Flat grey fills (a cloud, a panel's
-background) are dithered so they read as grey; text and lines are never
+An e-paper panel shows 2, 4 or 16 grays. Flat gray fills (a cloud, a panel's
+background) are dithered so they read as gray; text and lines are never
 dithered — a letter drawn as a speckle pattern is unreadable at arm's length —
 so they are quantized to the nearest level, which keeps every edge clean.
 
@@ -19,8 +19,8 @@ from PIL import Image, ImageChops
 Dither = Literal["ordered", "floyd"]
 LEVELS = (2, 4, 16)
 
-# The 8x8 Bayer index matrix: thresholds spread so a flat grey becomes an even,
-# stable pattern (an e-paper refresh of the same grey gives the same dots).
+# The 8x8 Bayer index matrix: thresholds spread so a flat gray becomes an even,
+# stable pattern (an e-paper refresh of the same gray gives the same dots).
 _BAYER8 = (
     (0, 32, 8, 40, 2, 34, 10, 42),
     (48, 16, 56, 24, 50, 18, 58, 26),
@@ -40,7 +40,7 @@ def check_levels(levels: int) -> int:
 
 
 def grey_values(levels: int) -> list[int]:
-    """The 0..255 values a panel with `levels` greys can show, black first."""
+    """The 0..255 values a panel with `levels` grays can show, black first."""
     check_levels(levels)
     return [round(i * 255 / (levels - 1)) for i in range(levels)]
 
@@ -52,13 +52,13 @@ def _quantize_lut(levels: int) -> tuple[int, ...]:
 
 
 def quantize_nearest(image: Image.Image, levels: int) -> Image.Image:
-    """Each pixel to the nearest grey the panel has: no dithering, crisp edges."""
+    """Each pixel to the nearest gray the panel has: no dithering, crisp edges."""
     return image.convert("L").point(list(_quantize_lut(levels)))
 
 
 @lru_cache(maxsize=8)
 def _threshold_tile(levels: int) -> Image.Image:
-    """The Bayer thresholds scaled to one step between greys."""
+    """The Bayer thresholds scaled to one step between grays."""
     step = 255 / (levels - 1)
     tile = Image.new("L", (8, 8))
     tile.putdata([int((_BAYER8[y][x] + 0.5) / 64 * step) for y in range(8) for x in range(8)])
@@ -78,7 +78,7 @@ def _thresholds(size: tuple[int, int], levels: int) -> Image.Image:
 
 
 def ordered(image: Image.Image, levels: int) -> Image.Image:
-    """Ordered (Bayer) dithering to `levels` greys.
+    """Ordered (Bayer) dithering to `levels` grays.
 
     The standard form: level = floor(v / step + t), t the cell's threshold in
     [0, 1). Adding the scaled threshold and flooring is two Pillow operations.
@@ -92,14 +92,14 @@ def ordered(image: Image.Image, levels: int) -> Image.Image:
     out = lifted.point(lut)
     # The ends stay exactly themselves: `add` clips at 255, and a threshold of
     # almost a whole step could otherwise lift a black pixel a level, which on
-    # a flat black fill would sprinkle it with grey.
+    # a flat black fill would sprinkle it with gray.
     out.paste(0, mask=grey.point(lambda v: 255 if v == 0 else 0))
     out.paste(255, mask=grey.point(lambda v: 255 if v == 255 else 0))
     return out
 
 
 def floyd_steinberg(image: Image.Image, levels: int) -> Image.Image:
-    """Error-diffusion dithering to `levels` greys (Pillow's own Floyd–Steinberg).
+    """Error-diffusion dithering to `levels` grays (Pillow's own Floyd–Steinberg).
 
     Better for photographs than ordered dithering; worse for flat fills, which
     it turns into drifting worms.

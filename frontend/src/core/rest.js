@@ -67,7 +67,7 @@ export function setResting(value) {
   resting = next;
   if (next) return;
   // Copied first: a listener that unsubscribes itself mid-notify must not
-  // silently skip its neighbour.
+  // silently skip its neighbor.
   for (const listener of [...wakeListeners]) {
     try {
       listener();

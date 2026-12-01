@@ -606,7 +606,7 @@ describe('attachGestures: the tap/drag boundary (v2)', () => {
 
   it('Enter and Space act on a role=button div — the keyboard contract', () => {
     // interactions.keyboard: "tiles have role=button tabindex=0; Enter/Space
-    // trigger click". The browser synthesises no click for a div, so the
+    // trigger click". The browser synthesizes no click for a div, so the
     // gesture layer answers the keys itself.
     const onTap = vi.fn();
     const element = surface();

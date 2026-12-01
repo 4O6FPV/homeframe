@@ -59,11 +59,11 @@ export function buildChipSpecs(root, ctx, {
   if (panelDown.length) {
     specs.push({
       tone: 'alert',
-      /* Not `critical`. That colour is reserved for the house being unsafe
+      /* Not `critical`. That color is reserved for the house being unsafe
        * (`worstSeverity`), and the rule's own severity is `warning`
        * (backend/homeframe/models/alert.py). A dark panel is urgent, not
-       * dangerous, and borrowing the loudest colour is how the loudest
-       * colour stops meaning anything. */
+       * dangerous, and borrowing the loudest color is how the loudest
+       * color stops meaning anything. */
       critical: false,
       label: panelPhrase(panelDown),
       icon: ICONS.alert,
@@ -129,7 +129,7 @@ export function buildChipSpecs(root, ctx, {
      * `off` is the honest test and it was already in the data: a category
      * with a service behind it can be acted on, and one without cannot. A
      * door is not a thing you close from a chip; it is a thing you are being
-     * told about. So it keeps its words and its colour and loses the
+     * told about. So it keeps its words and its color and loses the
      * affordance, and the sheet that could not have worked never opens. */
     const actionable = Boolean(entry.category.off);
     specs.push({

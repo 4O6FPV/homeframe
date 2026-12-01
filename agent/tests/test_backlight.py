@@ -176,11 +176,11 @@ def test_a_panel_with_no_dpms_tool_installed_says_so_at_startup(monkeypatch) -> 
 
 
 class FakeDisplay:
-    """A display that only changes when a command it recognises is run.
+    """A display that only changes when a command it recognizes is run.
 
-    Modelling it this way rather than as a canned sequence of readings is what
+    Modeling it this way rather than as a canned sequence of readings is what
     makes the "exits 0 but does nothing" case expressible at all — which is the
-    real Pi 5 behaviour these tests exist for.
+    real Pi 5 behavior these tests exist for.
     """
 
     def __init__(self) -> None:

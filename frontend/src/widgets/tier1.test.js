@@ -768,7 +768,7 @@ describe('thermostat mode labels never ellipsize', () => {
 // --- the button's confirm guard ---------------------------------------------
 
 describe('the button confirm guard', () => {
-  /* "Confirm before running" used to be honoured only by an `onAction` hook
+  /* "Confirm before running" used to be honored only by an `onAction` hook
    * that nothing called, so a guarded script ran on first tap. The guard now
    * rides the tap action itself, through `runAction` — the path taps actually
    * travel. */
@@ -876,7 +876,7 @@ describe('the thermostat ring is the control, not a chart', () => {
     const preview = vi.fn();
     const commit = vi.fn();
     attachRingDrag(node, { band: [0.55, 1.3], preview, commit });
-    fire(node, 'pointerdown', 100, 100); // dead centre — radius 0
+    fire(node, 'pointerdown', 100, 100); // dead center — radius 0
     fire(node, 'pointermove', 120, 120);
     fire(node, 'pointerup', 120, 120);
     expect(preview).not.toHaveBeenCalled();

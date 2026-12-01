@@ -1,7 +1,7 @@
 /**
  * Users & phones (the screen that ends curl-only enrollment).
  *
- * The behaviours worth pinning are the two security rules the card exists to
+ * The behaviors worth pinning are the two security rules the card exists to
  * keep: no password is ever shown or asked for — creation sends a generated
  * throwaway and goes straight to an invite — and an admin account is never
  * offered a delete button, because the server refuses it and a button that
@@ -275,7 +275,7 @@ describe('home and away boards', () => {
  * Guest access on the LAN (#75) had a PUT and no control: the only way to
  * name a guest board was curl. The contract worth pinning is that the save
  * sends exactly the record — `null` to turn it off — and that the screen says
- * when the server cannot honour it yet.
+ * when the server cannot honor it yet.
  */
 describe('guest access on the LAN', () => {
   it('saves the chosen published board, and null to turn it off', async () => {

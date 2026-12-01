@@ -3,7 +3,7 @@
 A rule that reached no screen used to look exactly like a rule that never ran:
 the engine counted `fired` and `suppressed`, and the reason lived only in the
 log. The camera rule makes that worse, because most of its decisions are not
-to act — a dog, a neighbour on the pavement, somebody who lives here — and
+to act — a dog, a neighbor on the pavement, somebody who lives here — and
 each of those is the rule working.
 
 So every decision is kept here with its reason: fired (and where), or held

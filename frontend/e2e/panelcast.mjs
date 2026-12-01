@@ -16,7 +16,7 @@
  * "it flashed a ton" should not.
  *
  * Frames are compared as PICTURES, not as file sizes. Each is reduced on the
- * panel to an 8x8 greyscale fingerprint, and a flash means the fingerprint
+ * panel to an 8x8 grayscale fingerprint, and a flash means the fingerprint
  * moved a long way and then came back to near where it started. This is the
  * correction the sibling probe needed: compressed size cannot tell "returned"
  * from "moved to somewhere else of similar density", and it duly reported a

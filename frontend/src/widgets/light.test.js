@@ -4,11 +4,11 @@
  * The light is the most-used widget on a house panel and the one with the most
  * interaction packed into a single surface: a tap toggles, a vertical drag
  * dims, and a hold opens the dimmer sheet. All three share one element, so the
- * interesting behaviour is the *discrimination* between them — and none of it
+ * interesting behavior is the *discrimination* between them — and none of it
  * was covered.
  *
  * jsdom cannot lay anything out, so `getBoundingClientRect` is stubbed to a
- * real tile's height. That is honest here: the drag maths only needs a height,
+ * real tile's height. That is honest here: the drag math only needs a height,
  * and what is being tested is the arithmetic and the call pattern, not the
  * layout.
  */
@@ -256,7 +256,7 @@ describe('drag to dim', () => {
     }));
     const before = brightnessCalls(ctx).length;
     root.dispatchEvent(pointer('pointercancel', { bubbles: true, pointerId: 1 }));
-    // A cancelled gesture is a system interruption — a phone call, a scroll
+    // A canceled gesture is a system interruption — a phone call, a scroll
     // handoff — and must not commit a brightness the user did not choose.
     expect(brightnessCalls(ctx)).toHaveLength(before);
   });
@@ -400,7 +400,7 @@ describe('hold opens the dimmer', () => {
 
   it('exposes the opener the action layer calls, and it opens the detail screen', () => {
     // The dimmer sheet is gone: a sheet caps its height at half the panel,
-    // which is exactly where a colour wheel does not fit.
+    // which is exactly where a color wheel does not fit.
     const root = render();
     expect(typeof root._openDimmer).toBe('function');
     root._openDimmer();

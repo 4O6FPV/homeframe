@@ -89,7 +89,7 @@ class FakeViewerSocket:
 
 
 class ObedientViewerSocket(FakeViewerSocket):
-    """A phone that honours every reroute immediately — the flap harness."""
+    """A phone that honors every reroute immediately — the flap harness."""
 
     def _on_directive(self, directive: dict) -> None:
         super()._on_directive(directive)

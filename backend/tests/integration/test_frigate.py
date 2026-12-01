@@ -177,7 +177,7 @@ async def test_a_stale_camera_list_is_served_while_frigate_is_down(
     await client._refresh_task
     assert config_requests() == baseline + 1
 
-    # Hammered while down: the stale list every time, and no further dialling
+    # Hammered while down: the stale list every time, and no further dialing
     # inside the negative window.
     for _ in range(5):
         assert [camera.name for camera in await client.cameras()] == names
@@ -298,7 +298,7 @@ def test_event_snapshot_is_proxied(configured: AdminClient) -> None:
 
 
 def test_webrtc_offer_is_relayed(configured: AdminClient, frigate: MockFrigate) -> None:
-    """NFR-3: WebRTC first. Only signalling passes through us."""
+    """NFR-3: WebRTC first. Only signaling passes through us."""
     response = configured.post(
         "/api/frigate/webrtc",
         json={"stream": "frontdoor_sub", "sdp": "v=0\r\no=- panel\r\n", "type": "offer"},
@@ -401,7 +401,7 @@ def test_unknown_camera_rejected(configured: AdminClient, camera: str) -> None:
 
 @pytest.mark.adversarial
 def test_dot_segments_normalise_rather_than_traverse(configured: AdminClient) -> None:
-    """`frontdoor/../driveway` is collapsed to `driveway` by URL normalisation
+    """`frontdoor/../driveway` is collapsed to `driveway` by URL normalization
     before routing, so it resolves to a real camera rather than escaping the
     path. Asserting a 404 here would be asserting the wrong thing — what
     matters is that it cannot reach anything outside the camera allowlist."""
@@ -594,7 +594,7 @@ def test_a_camera_list_survives_frigate_being_down(admin_client, frigate) -> Non
 
     Frigate is failed *before* the first successful fetch, because the config
     is cached: a list that keeps working from cache after Frigate dies is the
-    desired behaviour, not the case under test.
+    desired behavior, not the case under test.
     """
     frigate.fail_config = True
     admin_client.post("/api/frigate/config", json={"base_url": frigate.base_url})

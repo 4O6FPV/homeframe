@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Make the alarm sounds: a small library of wake sounds synthesised here, from
+Make the alarm sounds: a small library of wake sounds synthesized here, from
 nothing but arithmetic, so the repo carries no recorded or licensed audio.
 What this script writes is dedicated to the public domain (CC0 1.0); see
 backend/homeframe/alarms/sounds/LICENSE.md.
@@ -562,7 +562,7 @@ def classic(seconds):
     return ring
 
 
-# --- the catalogue -----------------------------------------------------------
+# --- the catalog -----------------------------------------------------------
 
 SOUNDS = [
     # id, name, description, loop seconds, maker

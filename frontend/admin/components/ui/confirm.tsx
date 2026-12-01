@@ -6,7 +6,7 @@
  * windows — sometimes off behind the window the person is looking at. A
  * destructive action deserves the house's own voice: the thing being deleted
  * named in the title, the consequence in the body, and the destructive button
- * wearing the danger colour rather than being whichever of OK/Cancel the
+ * wearing the danger color rather than being whichever of OK/Cancel the
  * platform put on the right.
  *
  * The call shape stays one line — `if (!(await confirmDialog({…}))) return;` —
@@ -102,7 +102,7 @@ export function ConfirmHost() {
     <DialogPrimitive.Root open={pending !== null} onOpenChange={(open) => { if (!open) dismiss(); }}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="hda-dialog__scrim">
-          {/* The content sits inside the overlay so the scrim centres it; Radix
+          {/* The content sits inside the overlay so the scrim centers it; Radix
               keeps focus trapped and Escape wired either way. */}
           <DialogPrimitive.Content
             className="hda-dialog"

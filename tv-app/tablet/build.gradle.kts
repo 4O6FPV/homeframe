@@ -123,7 +123,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.1")
     // JSON through kotlinx's tree API (no compiler plugin): it also runs in plain JVM
     // unit tests, where Android's org.json is a stub.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

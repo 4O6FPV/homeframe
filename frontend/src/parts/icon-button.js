@@ -15,7 +15,7 @@ import { el, icon as iconEl } from '../core/dom.js';
  * The glyph and the name, the two children every `.hd-iconbtn` has.
  *
  * The name is always in the DOM and usually hidden. A row of anonymous
- * glyphs is readable once you have learnt it and opaque before that, so
+ * glyphs is readable once you have learned it and opaque before that, so
  * where a button has room for its name it should say it — but whether it
  * has room is a question about the strip it sits in, not about the button,
  * so CSS decides and the markup just makes it possible.
@@ -75,13 +75,13 @@ export function iconButton(label, path, onClick) {
  * It keeps the class `hd-iconbtn` deliberately: every existing rule, every
  * `design-rules.test.js` literal pin and `motion.css`'s press/low-tier/
  * reduced-motion block already name it, so a consumer switching over in batch
- * 1b keeps its press, its focus ring and its motion behaviour. It does NOT
+ * 1b keeps its press, its focus ring and its motion behavior. It does NOT
  * keep its shape: the part declares its own border, radius and background at
  * a specificity that wins, so that the shape it renders today survives
  * buttons.css's retirement unchanged. That swap is visible in the commit that
  * makes it and measured by `e2e/parts.spec.mjs`, which is the trade — a
  * change you can see beats one that arrives on the glass a batch later.
- * Behaviour matches the legacy function above exactly — both `click` and
+ * Behavior matches the legacy function above exactly — both `click` and
  * `pointerdown` stop propagation, because the tile underneath has its own tap
  * action — so the swap is a swap.
  *

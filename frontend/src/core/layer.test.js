@@ -322,7 +322,7 @@ describe('the layer primitive (core/layer.js)', () => {
     vi.advanceTimersByTime(60);
     expect(later).toHaveBeenCalledTimes(1);
 
-    // Cancelled: never. Stuck: at the latest after maxMs.
+    // Canceled: never. Stuck: at the latest after maxMs.
     layer.hide({ remove: true, maxMs: 5000 });
     const cancelled = vi.fn();
     whenLayersStill(cancelled)();

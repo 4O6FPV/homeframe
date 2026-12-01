@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Homeframe's own icon set: one-colour marks drawn in the theme's text colour, so a row of
+ * Homeframe's own icon set: one-colour marks drawn in the theme's text color, so a row of
  * apps reads as one family instead of nine competing logos. Apps not listed here fall back
  * to the adaptive-icon glyph, then to a monogram.
  */

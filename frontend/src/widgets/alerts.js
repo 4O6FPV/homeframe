@@ -40,14 +40,14 @@ function alertRow(alert, live) {
    * in the middle of an outage. There is no service that reboots a Pi from
    * here. So the row is a <div> and not a button, the same answer the strip's
    * panel-health sheet settled on, and for the same reason it is not a
-   * `disabled` button: disabling greys the most urgent thing on the card so it
+   * `disabled` button: disabling grays the most urgent thing on the card so it
    * reads as the least available, and still announces a control that is not
    * there. The row keeps `.hd-alerts__item` — it is the same line, at full
    * strength — and adds a modifier that only takes the pointer away. */
   const report = isFleetAlert(alert);
   return el(report ? 'div' : 'button', {
-    // Severity is a colour, not a badge — a word saying "critical" takes longer
-    // to parse than the colour it is written in.
+    // Severity is a color, not a badge — a word saying "critical" takes longer
+    // to parse than the color it is written in.
     class: [
       'hd-alerts__item',
       `is-${alert.severity ?? 'warning'}`,

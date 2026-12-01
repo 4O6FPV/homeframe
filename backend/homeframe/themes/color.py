@@ -1,4 +1,4 @@
-"""OKLCH colour maths for themes: parsing, sRGB, WCAG 2 contrast, mixing.
+"""OKLCH color math for themes: parsing, sRGB, WCAG 2 contrast, mixing.
 
 Contrast is measured, never assumed: an OKLCH value is converted to sRGB
 (clipped to the gamut, as a browser draws it) and scored with the WCAG 2
@@ -141,7 +141,7 @@ def with_alpha(value: str, a: float) -> str:
 
 
 def over(fg: str, bg: str) -> str:
-    """A translucent colour composited over an opaque one (in oklab, as mixing)."""
+    """A translucent color composited over an opaque one (in oklab, as mixing)."""
     a = parse(fg)[3]
     if a >= 1:
         return fg

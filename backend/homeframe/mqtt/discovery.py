@@ -26,7 +26,7 @@ MANUFACTURER = "Homeframe"
 def slugify(value: str) -> str:
     """HA object ids allow [a-z0-9_]; anything else becomes an underscore.
 
-    Also the sanitiser that keeps a panel id out of MQTT's topic wildcards: an
+    Also the sanitizer that keeps a panel id out of MQTT's topic wildcards: an
     id containing `+` or `#` would otherwise let one panel subscribe to every
     other panel's commands.
     """
@@ -152,7 +152,7 @@ def viewer_messages(topics: Topics, common: dict) -> list[tuple[str, dict]]:
     screen (rules/looking.py), "none" once they have gone for a while.
 
     Only for a panel with a face camera set, so a screen nobody can be
-    recognised at does not grow an entity that reads "none" forever.
+    recognized at does not grow an entity that reads "none" forever.
     """
     return [
         (

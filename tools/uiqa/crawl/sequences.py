@@ -27,7 +27,7 @@ def entry(key: str) -> str:
     return f"{TOP} [data-entry='{key}']"
 
 
-# Where a selector's element is, if it is on the glass and the top thing under its centre.
+# Where a selector's element is, if it is on the glass and the top thing under its center.
 AT = r"""((sel) => {
   const hidden = (e) => e.closest('[hidden], [inert], .is-parked, .is-closing');
   for (const e of document.querySelectorAll(sel)) {
@@ -284,7 +284,7 @@ def run_one(crawl, name: str) -> dict:
 
 
 def _press(crawl, at, hold, dy, cancel):
-    """A finger down at `at`, still for `hold` s, then dragged `dy` px over ~250 ms and lifted (or cancelled)."""
+    """A finger down at `at`, still for `hold` s, then dragged `dy` px over ~250 ms and lifted (or canceled)."""
     x, y = at
     call = crawl.c.call
     call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})

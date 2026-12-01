@@ -13,7 +13,7 @@ from homeframe.core.demo import READ_ONLY_MESSAGE, DemoReadOnlyMiddleware
 from tests.doubles.mock_ha import MockHA, ServiceCall
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from demo import house  # noqa: E402
+from demo import clock, house  # noqa: E402
 
 
 def _app(seed_key: str = "") -> FastAPI:
@@ -170,3 +170,22 @@ async def test_demo_house_timer_runs_out_like_home_assistants():
     assert fired == ["timer.started", "timer.finished"]
     assert mock.state.states["timer.oven"]["state"] == "idle"
     assert house._seconds("0:20:00") == 1200 and house._seconds(5) == 5
+
+
+def test_demo_clock_runs_on_from_the_moment_set():
+    """The capture's clock (demo/clock.py): HOMEFRAME_DEMO_NOW at _SINCE, then the
+    real pace, so every process of the demo agrees on the time."""
+    env = {clock.NOW: "2026-06-16T09:00:00-04:00", clock.SINCE: "1000"}
+    start = 1_781_614_800  # 2026-06-16 13:00 UTC
+    assert clock.moment(env, real=1000) == start
+    assert clock.moment(env, real=1090.5) == start + 90.5
+    # No SINCE yet: the clock reads the moment set now.
+    assert clock.moment({clock.NOW: env[clock.NOW]}, real=5) == start
+    assert clock.moment({}, real=5) is None
+    with pytest.raises(ValueError, match="UTC offset"):
+        clock.moment({clock.NOW: "2026-06-16T09:00:00"})
+
+
+def test_demo_clock_is_the_real_one_when_unset(monkeypatch):
+    monkeypatch.delenv(clock.NOW, raising=False)
+    assert clock.freeze() is False

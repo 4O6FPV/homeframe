@@ -1,4 +1,4 @@
-"""Themes over the API: shipped themes are read-only, Customise forks, a fork
+"""Themes over the API: shipped themes are read-only, Customize forks, a fork
 reverts to its original, a house/room/screen wears a theme with one-click
 revert, and the house keeps its look on upgrade (the migration)."""
 

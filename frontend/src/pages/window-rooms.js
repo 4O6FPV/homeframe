@@ -45,7 +45,7 @@ export function installRooms(w) {
           w.live.callService?.('light', 'toggle', { target: { entity_id: id } });
         })
       : el('span', { class: 'hd-win__meter', children: [meter] });
-    // The name opens the member's own sheet, for what the room sheet leaves out (colour, tilt).
+    // The name opens the member's own sheet, for what the room sheet leaves out (color, tilt).
     // The member's own sheet, in the window; Back returns to the room.
     const open = rowOpen([name, level], () => w.openEntity(id, { back }));
     const line = row([open, control], [`hd-win__row--${domain}`]);

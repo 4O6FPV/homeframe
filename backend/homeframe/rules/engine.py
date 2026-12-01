@@ -6,7 +6,7 @@ executes". That placement is what lets a rule target *"whichever panel is in the
 occupied room"* — a panel cannot know that about itself.
 
 The engine subscribes to exactly the entities its rules watch, evaluates on
-change, and emits directives. Four behaviours carry the weight, and each exists
+change, and emits directives. Four behaviors carry the weight, and each exists
 because of a specific failure §6½ or the requirements call out:
 
 - **Cooldown** (FR-R-4). A motion sensor that chatters is normal hardware.

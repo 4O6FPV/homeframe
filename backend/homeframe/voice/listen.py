@@ -129,7 +129,7 @@ SILENCE_PATTERNS = (
 
 
 def silence_phrase(text: str) -> bool:
-    """True for a recognised text that is only a speech-to-text's silence line."""
+    """True for a recognized text that is only a speech-to-text's silence line."""
     kept = "".join(c for c in text.lower().replace("’", "'") if c.isalnum() or c in " '.-")
     line = " ".join(kept.strip(" .").split())
     if line.replace("-", " ") in SILENCE_PHRASES or line in SILENCE_PHRASES:
@@ -351,7 +351,7 @@ class VoiceListen:
                                  "stt_unavailable") from exc
             if stopped.done():
                 raise VoiceError(409, "Stopped listening", "cancelled")
-            # Not cancelled with the request: the watchdog needs to know when
+            # Not canceled with the request: the watchdog needs to know when
             # Home Assistant answers, whoever is still waiting.
             task = asyncio.ensure_future(self._ask(entity_id))
             self._watch(task, entity_id, self._watchdog - (self._clock() - started))

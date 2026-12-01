@@ -1,4 +1,4 @@
-"""Themes: the library, Customise (fork), edit, revert, and who wears what.
+"""Themes: the library, Customize (fork), edit, revert, and who wears what.
 
 Reads are for any signed-in viewer (a panel styles itself); writes are admin.
 Every change that alters what a screen wears reloads the screens, as the

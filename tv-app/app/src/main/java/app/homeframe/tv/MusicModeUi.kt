@@ -80,7 +80,7 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
     val reqs = remember { HashMap<String, FocusRequester>() }
     fun req(id: String) = reqs.getOrPut(id) { FocusRequester() }
     var returnTo by remember { mutableStateOf<String?>(null) }
-    // the stage controls' laid-out centres (Up/Down go to the nearest across) and the last
+    // the stage controls' laid-out centers (Up/Down go to the nearest across) and the last
     // vertical move (from, to, direction), which the opposite key undoes
     val centers = remember { HashMap<String, Float>() }
     var undo by remember { mutableStateOf<Triple<String, String, MusicModeLogic.Dir>?>(null) }
@@ -637,7 +637,7 @@ fun MusicModeChip(look: Look, onOpen: () -> Unit) {
 }
 
 
-/** A volume control while OK has it changing: its own colour, nothing else uses it. */
+/** A volume control while OK has it changing: its own color, nothing else uses it. */
 private val ADJUSTING = Color(0xFF1C2B4A)
 
 private val MEDIA_AND_VOLUME_KEYS = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,

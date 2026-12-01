@@ -1,65 +1,82 @@
 # Getting Homeframe into Raspberry Pi Imager's own list
 
 Nothing has been submitted. This says what Raspberry Pi asks for, what we
-already meet and what is missing. Checked 2026-11-29 against:
+already meet and what is missing. Checked 2026-12-01 against:
 
-- `doc/schema-notes.md` in [rpi-imager](https://github.com/raspberrypi/rpi-imager),
-  section "Requesting an addition to the official Raspberry Pi Imager OS List"
-  (re-read on 2026-11-29), and `doc/os_customisation_formats.md` there
+- `doc/schema-notes.md` in [rpi-imager](https://github.com/raspberrypi/rpi-imager)
+  (last changed 2026-10-29, Imager v2.0.12), section "Requesting an addition
+  to the official Raspberry Pi Imager OS List", and
+  `doc/json-schema/os-list-schema.json`
+- the request form itself, https://forms.gle/U6JkxVfhHkn5ok2X7 ("Request an
+  addition to the Raspberry Pi Imager OS List"), open on 2026-12-01
 - Raspberry Pi's article [How to add your own images to Imager](https://www.raspberrypi.com/news/how-to-add-your-own-images-to-imager/) (11 December 2025)
+
+There is no pull request route: the list is Raspberry Pi's own, and the form
+is the only way in. Raspberry Pi review each request and decide; they have
+historically added few outside OSes, so a listing is not guaranteed.
 
 ## How a listing works
 
 Raspberry Pi's list does not hold third-party images. A listed OS is an entry
-in a community category whose `subitems_url` points to a **sublist JSON** that
-we host and update with each release. A sublist has only `os_list`: the
-`imager` block belongs in the top-level list only. `fill_os_list.py` writes
-ours as `os_sublist_homeframe.json`.
+in a category whose `subitems_url` points to a **sublist JSON** that we host
+and update with each release (a minimal OS list: only `os_list`, no `imager`
+block; trees can be at most 4 levels deep). `fill_os_list.py` writes ours as
+`os_sublist_homeframe.json`, and the images workflow attaches it to every
+release, so the stable address is:
 
-## What they ask for
+    https://github.com/homeframe/homeframe/releases/latest/download/os_sublist_homeframe.json
 
-Principles: follow the schema strictly (`doc/json-schema/os-list-schema.json`),
-test with several Imager versions, accurate metadata, sensible compression,
-reliable hosting, small icons (40x40 recommended). Each entry needs `name`,
-`description`, `icon`, `url`, `extract_size`, `extract_sha256`,
-`image_download_size`, `release_date` and `devices`.
+Each release's sublist points at that release's own image (`releases/download/<tag>/`).
 
-Their testing checklist: validates against the schema, works in Imager, the
-URLs download, the SHA-256 sums match, customization works when `init_format`
-is set, the icon shows.
+## What the form asks
+
+1. Email (a contact). The form's preface: "You must include a named point of
+   contact (ideally two) for your OS" and "correct device annotations".
+2. Name: `Homeframe` (UTF-8, shown in bold).
+3. Category: **Other specific-purpose OS > Home assistants and Home
+   automation**.
+4. Website (optional): `https://homeframe.github.io/homeframe/`.
+5. Icon URL: "a 40x40px PNG or SVG". Ours:
+   `https://github.com/homeframe/homeframe/releases/latest/download/homeframe-icon.svg`
+   (square SVG, so it scales to 40x40).
+6. Description: the entry's `description` (below).
+7. Sublist URL: the address above.
+
+## What schema-notes asks
+
+Principles: follow the schema strictly, test with several Imager versions,
+accurate metadata, sensible compression, reliable hosting, small icons. Each
+entry needs `name`, `description`, `icon`, `url`, `extract_size`,
+`extract_sha256`, `image_download_size`, `release_date` and `devices`.
 
 ## Already met
 
 - All required fields, filled per release by `fill_os_list.py` (also
-  `image_download_sha256`, `init_format`); a sublist without `imager`.
-- `.img.xz` compression, hosted on GitHub Releases.
+  `image_download_sha256`, `init_format`, `website`); a sublist without
+  `imager`. The filled entry validates against `os-list-schema.json`
+  (checked by hand with `jsonschema`, 2026-12-01).
+- `.img.xz` compression, hosted on GitHub Releases; the sublist and the icon
+  are release assets.
 - `"init_format": "cloudinit-rpi"`: built on Raspberry Pi OS with pi-gen, so
   cloud-init (NoCloud on the boot partition), netplan network config and
-  `rpi-cloud-init-mods` are there unchanged.
+  `rpi-cloud-init-mods` are there unchanged. Not `user_required`: the image
+  is usable without an Imager-made account.
 - `devices`: pi5-64bit, pi4-64bit, pi3-64bit.
+- A public project page (the docs site) and a public repository.
 
 ## Missing
 
-- **A 40x40 PNG icon.** Ours is `homeframe-icon.svg`; render a 40x40 PNG and
-  point `icon` at it.
-- **Schema validation** of the filled sublist against
-  `os-list-schema.json` (a test or a release step).
+- **A release with the images.** The sublist URL above 404s until the first
+  release (v0.1.0) has run the images workflow.
 - **Testing**: several releases, each written with Imager 2.x and its
   customization (Wi-Fi, hostname, user, SSH) on a Pi 5, a Pi 4 and a Pi 3;
   also older Imager versions. Imager 1.x cannot apply `cloudinit-rpi` (it
   writes its older firstrun method, which the image ignores): say "Raspberry
   Pi Imager 2.0 or newer" in the description and the help.
-- **A stable sublist URL**, e.g.
-  `https://github.com/<owner>/<repo>/releases/latest/download/os_sublist_homeframe.json`
-  (needs the public repository).
-- **A public project page** (the entry's `website`).
-
-## Where to submit
-
-The form linked from schema-notes: https://forms.gle/U6JkxVfhHkn5ok2X7 (the
-article links https://forms.gle/khSteUmzGCb49wrr6; use the one current then).
-Raspberry Pi review each request and decide; there is no published checklist
-beyond the above.
+- **Named contacts**: one, ideally two, people Raspberry Pi can reach about
+  the OS (the maintainer's choice; a project address is fine).
+- **Schema validation in CI** (optional): the hand check above as a test or a
+  release step (needs `jsonschema`, which the image tests do not have).
 
 ## Until then
 

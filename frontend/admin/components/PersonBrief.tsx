@@ -3,7 +3,7 @@
  * says when to leave for their first event with a place, the sleep sensor
  * that says how they slept, and who may see it. Both sensors are optional;
  * unset, the brief leaves that line out. A brief shows on the screens in the
- * room they are in, on a screen that recognises them and on their own phone;
+ * room they are in, on a screen that recognizes them and on their own phone;
  * "every screen" lets it show house-wide.
  */
 

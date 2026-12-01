@@ -23,7 +23,7 @@ export interface SoundInfo {
   source: SoundSource;
   /** Its length; null when the server does not know (an upload). */
   seconds: number | null;
-  /** Who recorded it and its licence, for a recording. */
+  /** Who recorded it and its license, for a recording. */
   credit: string | null;
   /** Where its file plays from, no sign-in needed. */
   url: string;

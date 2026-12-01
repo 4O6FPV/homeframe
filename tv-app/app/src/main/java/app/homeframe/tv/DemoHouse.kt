@@ -99,7 +99,7 @@ class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), 
         return JsonObject(bundle + mapOf("type" to JsonPrimitive("config"), "config" to config))
     }
 
-    /** A change made on the TV (favourites, layout, theme): merged as the server merges it, kept until the demo ends. */
+    /** A change made on the TV (favorites, layout, theme): merged as the server merges it, kept until the demo ends. */
     @Synchronized fun patchConfig(patch: JsonObject) {
         config = JsonObject(config + patch.mapValues { (k, v) ->
             val base = config[k]
@@ -268,7 +268,7 @@ class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), 
                 .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))))
     }
 
-    /** What to paint for a poster, backdrop or cover key: its title, two colours and a motif. */
+    /** What to paint for a poster, backdrop or cover key: its title, two colors and a motif. */
     data class Art(val title: String, val colors: List<String>, val motif: String)
 
     fun plexArt(key: String): Art? = art(plex["art"]?.jsonObject?.get(key))

@@ -90,7 +90,7 @@ export function overflowOf(box) {
    *
    * `scrollHeight` measures the scrollable extent, which starts at the box's
    * own top edge — anything laid out above it simply is not counted. A box
-   * that centres its children and is shorter than they are overflows equally
+   * that centers its children and is shorter than they are overflows equally
    * in both directions, so it spills at the top, spills at the bottom, and
    * reports zero.
    *
@@ -271,7 +271,7 @@ export function keepFitted(box, plan, { observe = box } = {}) {
    * sliced at the bottom, for as long as the tab stayed open. Calling
    * `reflow()` by hand fixed it instantly, which is what pointed here.
    *
-   * So a request during a pass is remembered and honoured once the pass ends.
+   * So a request during a pass is remembered and honored once the pass ends.
    * It converges because `shedToFit` restores everything first and re-derives
    * from the same box: the second pass reaches the same answer, the box does
    * not change, and nothing asks for a third. The cap is a backstop against a
@@ -286,7 +286,7 @@ export function keepFitted(box, plan, { observe = box } = {}) {
         /* Only if the box actually moved.
          *
          * A pass sheds, the shed changes the layout, the observer fires, and
-         * the observer's request lands back here mid-pass. Honouring every one
+         * the observer's request lands back here mid-pass. Honoring every one
          * of those is an oscillation, not a correction: restore (overflows) →
          * shed (fits) → observer → restore (overflows) → …, and each cycle
          * paints the restored, overflowing state for a frame. On a wall that
@@ -441,7 +441,7 @@ export function contentBoxOf(box) {
  * overruling it.
  *
  * Nothing uses this yet; the batches that migrate the glance, the weather
- * columns, the strip chips and the music favourites adopt it one at a time.
+ * columns, the strip chips and the music favorites adopt it one at a time.
  *
  * @param {HTMLElement} container   the box whose height is the budget
  * @param {HTMLElement[]} items     the candidates, in the order they give way

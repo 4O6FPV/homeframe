@@ -273,14 +273,14 @@ class DirectiveBus:
         needed: the agent cuts the backlight, this stops the page rendering
         behind it. Either one alone leaves half the cost — a dark backlight over
         a live dashboard still burns CPU, and a black overlay over a lit
-        backlight is the wallpanel behaviour FR-P-2 exists to replace.
+        backlight is the wallpanel behavior FR-P-2 exists to replace.
 
         There was a `dim` here and it was never once sent as anything but zero:
         a second implementation of dimming that could not work, because dimming
         is a backlight concern and this directive drives a page. The real one is
         `ScreenPolicy.dim_percent`, and the `dim` screen mode is handled by
         `rules/screen.py` leaving the page entirely alone — sending the page a
-        `dim` mode it does not recognise once made a bedroom panel go fully
+        `dim` mode it does not recognize once made a bedroom panel go fully
         black, which is precisely what dim exists not to do.
         """
         return self.send(
@@ -325,7 +325,7 @@ class DirectiveBus:
         Rejected here rather than at the panel when it is not http(s): a
         `javascript:` or `file:` URL arriving over MQTT would turn a broker
         foothold into code running in the panel's browser session, and the
-        panel should never have to be the last line of defence for something
+        panel should never have to be the last line of defense for something
         the server could refuse outright.
         """
         if not isinstance(url, str) or not url.startswith(("http://", "https://")):

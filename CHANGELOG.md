@@ -10,6 +10,12 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Arabic screens:** the screens' words (greetings, who is home, commutes, notes
+  after a press) are available in Arabic with `?locale=ar`, or on a device set
+  to Arabic when the house follows each device's language. The admin, the
+  Android apps and a full right-to-left layout are not translated yet.
+  A language other than English is fetched only by a screen that says it, and
+  a sentence not yet translated is said in English.
 - **US English, and British English:** Homeframe's words, docs and dates are
   US English ("color", "Monday, December 1", °F and miles where Homeframe picks
   the unit). Design → Look → Language and units chooses English (US), English

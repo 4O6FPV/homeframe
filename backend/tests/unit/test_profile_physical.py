@@ -1,7 +1,7 @@
 """Touch targets are physical, not pixel (#100).
 
 The approved design language, verbatim: "44px on a 15in 1080p panel and 44px on a
-5in 800x480 are wildly different objects. The unit is millimetres of glass: ~9mm
+5in 800x480 are wildly different objects. The unit is millimeters of glass: ~9mm
 minimum, resolved per panel from its declared physical size."
 
 DeviceProfile carried resolution, orientation, grid and tier — and no physical

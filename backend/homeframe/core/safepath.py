@@ -4,8 +4,8 @@ Every route that serves or removes a file by an id it was given (a picture ref,
 an icon's package, a test build's version) builds the path here, so a name like
 `..` or `a/../../etc` can never reach outside the folder it is meant for.
 
-`inside()` normalises the joined path and checks it still starts with the
-folder: the check code scanners (CodeQL's py/path-injection) recognise, so the
+`inside()` normalizes the joined path and checks it still starts with the
+folder: the check code scanners (CodeQL's py/path-injection) recognize, so the
 guard is visible to them as well as to a reader. It does not resolve symlinks:
 a bundled-pictures folder may hold links to the house's own photo share, and
 those keep working.
@@ -21,7 +21,7 @@ class PathEscape(ValueError):
 
 
 def inside(base: str | os.PathLike[str], *parts: str) -> str:
-    """`base` joined with `parts`, normalised; `PathEscape` if that leaves `base`
+    """`base` joined with `parts`, normalized; `PathEscape` if that leaves `base`
     (or is `base` itself: a name always names something in it)."""
     root = os.path.normpath(os.path.abspath(os.fspath(base)))
     path = os.path.normpath(os.path.join(root, *parts))

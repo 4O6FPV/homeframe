@@ -23,7 +23,7 @@ class RuleStore:
                 rules.append(ContextRule.model_validate(record))
             except Exception as exc:  # noqa: BLE001
                 # One malformed rule must not disable every other rule — the
-                # reactive engine losing all behaviour because of a typo in an
+                # reactive engine losing all behavior because of a typo in an
                 # unrelated rule would be a poor failure mode.
                 log.error("rule_load_failed", record_id=record.get("id"), error=str(exc))
         return sorted(rules, key=lambda rule: (-rule.priority, rule.id))

@@ -75,7 +75,7 @@ class PersonUpdate(BaseModel):
     kid: bool | None = None
     # Larger text on their own screens; "" clears it back to each screen's.
     text_size: Literal["standard", "large", "larger", ""] | None = None
-    # Their colour on the screens; "" clears it.
+    # Their color on the screens; "" clears it.
     colour: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6})?$")
 
 
@@ -266,7 +266,7 @@ def add_person(
     ctx: AppContext = Depends(get_context),
     _user: User = Depends(require_admin),
 ) -> dict:
-    """A household member kept by Homeframe: a name, a colour, a photo later.
+    """A household member kept by Homeframe: a name, a color, a photo later.
 
     For a house without Home Assistant, or someone it does not track (a
     grandparent who visits, a child). Their calendars, chores and photo work

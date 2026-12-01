@@ -418,7 +418,7 @@ PanelKind = Literal["agent", "fully"]
 # `black`, which is the page switched off behind a lit backlight.
 # `night` is the bedroom answer and `dim` is its blunter cousin. `dim` keeps
 # the dashboard and lowers the backlight, which is still cameras and graphs and
-# six domain colours at eight per cent. `night` replaces the page with a
+# six domain colors at eight per cent. `night` replaces the page with a
 # near-black face: the time, and three or four outlined things you can press
 # without looking. Everything below applies to both.
 #
@@ -436,7 +436,7 @@ ScreenMode = Literal["ambient", "clock", "black", "dim", "night", "off", "photos
 
 
 class ScreenPolicy(BaseModel):
-    """Per-panel screen behaviour — the settings that differ room to room.
+    """Per-panel screen behavior — the settings that differ room to room.
 
     A kitchen panel and a bedroom panel want opposite things from the same
     hardware and the same code: the kitchen shows a clock after a long idle and
@@ -449,7 +449,7 @@ class ScreenPolicy(BaseModel):
     what someone means and it should not move twice a year.
     """
 
-    # 0 disables idle behaviour entirely.
+    # 0 disables idle behavior entirely.
     idle_seconds: int = Field(default=0, ge=0, le=86_400)
     # Ambient by default: a wall panel spends most of its life idle, and what
     # it looks like idle is what the product looks like.
@@ -475,7 +475,7 @@ class ScreenPolicy(BaseModel):
     # that learning always wins — this is the fallback for the one blind
     # spot: a backend restarted mid-dim, facing a tablet wearing the night
     # level, with no memory of what it wore before. `None` keeps the old
-    # behaviour (restore to full).
+    # behavior (restore to full).
     day_brightness: int | None = Field(default=None, ge=1, le=100)
     # How long the panel waits inside the night window before it sleeps.
     #
@@ -531,7 +531,7 @@ class ScreenPolicy(BaseModel):
     # the sensor clears and the normal `idle_seconds` countdown starts from
     # that moment rather than from the last twitch.
     #
-    # Off by default because it is a real behaviour change for every existing
+    # Off by default because it is a real behavior change for every existing
     # panel, and because a sensor stuck `on` would otherwise pin a screen at
     # full brightness forever with nothing in the UI explaining why. Night is
     # unaffected: this defers to `wake_on_during_night` exactly as waking does.
@@ -607,9 +607,9 @@ FRIGATE_CAMERA = r"^[A-Za-z0-9_-]{1,64}$"
 class LookingPolicy(BaseModel):
     """Who is looking at this screen, from Frigate's face recognition.
 
-    `face_camera` is the Frigate camera whose recognised faces count as "at
+    `face_camera` is the Frigate camera whose recognized faces count as "at
     this screen": a tablet's own stream, or a room camera facing a wall
-    panel. Unset (or `enabled` off), nobody is recognised here. A recognition
+    panel. Unset (or `enabled` off), nobody is recognized here. A recognition
     at or above `min_score` wakes the screen and greets the person, at most
     once per `cooldown_minutes` per person, and makes them the screen's viewer
     for a while, so board rules naming them apply.
@@ -987,7 +987,7 @@ class Room(BaseModel):
     # rooms that share one share a floor, and a move between floors wants
     # more evidence. Unset: no floor, never a floor change.
     floor: str | None = Field(default=None, max_length=32)
-    # Frigate cameras that look into this room: a face one of them recognises
+    # Frigate cameras that look into this room: a face one of them recognizes
     # puts that person here.
     cameras: list[str] = Field(default_factory=list, max_length=16)
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an

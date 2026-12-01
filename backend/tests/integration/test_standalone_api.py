@@ -139,7 +139,8 @@ def test_a_calendar_is_changed_and_removed(admin_client: AdminClient, offline: d
 def test_weather_by_town_with_no_key(admin_client: AdminClient, offline: dict) -> None:
     found = admin_client.get("/api/standalone/weather/search", params={"q": "Berlin"}).json()
     place = found["places"][0]
-    assert (place["label"], place["units"]) == ("Berlin, Land Berlin, Germany", "metric")
+    # The units a place gets unless one is chosen: the house's (a new house is US English).
+    assert (place["label"], place["units"]) == ("Berlin, Land Berlin, Germany", "imperial")
     saved = admin_client.put(
         "/api/standalone/weather",
         json={
@@ -152,6 +153,10 @@ def test_weather_by_town_with_no_key(admin_client: AdminClient, offline: dict) -
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["weather"]["now"]["condition"] == "cloudy"
+    assert (saved.json()["weather"]["units"], saved.json()["weather"]["units_auto"]) == (
+        "imperial",
+        True,
+    )
 
     forecast = admin_client.get(
         "/api/ha/weather/forecast",
@@ -311,3 +316,23 @@ def test_a_screen_before_the_question_is_answered_gets_no_board(
     made = asyncio.run(starter.ensure_for_panel(ctx, "spare", admin=None, house=True))
     assert made is None
     assert ctx.dashboards.get_published(starter.HOUSE_BOARD) is None
+
+
+def test_the_weather_units_follow_the_house_language_until_chosen(
+    admin_client: AdminClient, offline: dict
+) -> None:
+    from homeframe.models.appearance import Appearance
+
+    ctx = admin_client.raw.app.state.ctx
+    ctx.appearance.save(Appearance(locale="en-GB"))
+    town = {"name": "Leeds", "latitude": 53.8, "longitude": -1.5, "country_code": "GB"}
+    saved = admin_client.put("/api/standalone/weather", json=town).json()["weather"]
+    assert (saved["units"], saved["units_auto"]) == ("metric", True)
+    assert ctx.local.store.get().weather.units is None
+    assert saved["now"]["unit"] == "°C"
+
+    chosen = admin_client.put("/api/standalone/weather", json={**town, "units": "imperial"})
+    assert chosen.status_code == 200, chosen.text
+    weather = chosen.json()["weather"]
+    assert (weather["units"], weather["units_auto"]) == ("imperial", False)
+    assert weather["now"]["unit"] == "°F"
