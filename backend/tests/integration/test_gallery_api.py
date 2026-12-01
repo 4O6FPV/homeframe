@@ -227,8 +227,14 @@ def test_an_unreachable_gallery_is_said_in_words(
 def test_a_copy_without_a_gallery_address_says_so(
     admin_client: AdminClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from homeframe.api import gallery as gallery_api
+
     monkeypatch.delenv("HOMEFRAME_GALLERY_URL", raising=False)
     monkeypatch.delenv("HADASH_GALLERY_URL", raising=False)
+    # A copy before set-owner has run. Spelled in parts so set-owner, which
+    # fills the real DEFAULT_URL at publish, leaves this test's value alone.
+    monkeypatch.setattr(gallery_api, "DEFAULT_URL",
+                        "https://" + "replace_" + "owner.github.io/" + "REPLACE_" + "REPO/gallery/")
     admin_client.put("/api/features/community_gallery", json={"enabled": True})
     out = admin_client.get("/api/gallery")
     assert out.status_code == 503
