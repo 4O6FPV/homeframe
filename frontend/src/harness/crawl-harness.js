@@ -15,7 +15,7 @@ import { getSurfaceManager } from '../core/surface-manager.js';
 import { setResting } from '../core/rest.js';
 import { setAlerts } from '../core/alerts.js';
 import { offerAttention } from '../core/attention.js';
-import { apiFor, BOARDS, edgeApi, edgeBoard, edgeStates, frigateFor, houseStates, slowPicture } from './crawl-fixtures.js';
+import { apiFor, BOARDS, edgeApi, edgeBoard, edgeStates, frigateFor, houseStates, slowPicture, standaloneApi } from './crawl-fixtures.js';
 import { setMusicMode } from '../core/music-mode.js';
 import { createMockMusicServer } from '../pages/music-mode/mock.js';
 import { wearWorld } from '../core/world.js';
@@ -117,7 +117,8 @@ const ctx = {
   mode: 'runtime',
   config: board.config,
   states,
-  api: withTv(edge ? edgeApi(apiFor(musicServer?.api)) : apiFor(musicServer?.api)),
+  // A house without Home Assistant answers from its own sources (crawl-fixtures.js standaloneApi).
+  api: withTv(edge ? edgeApi(apiFor(musicServer?.api)) : apiFor({ ...musicServer?.api, ...(name === 'standalone' ? standaloneApi() : {}) })),
   frigate: frigateFor(),
   panelId: null,
   dashboard: scopedBoard(board.config.speakers?.entities ?? []),

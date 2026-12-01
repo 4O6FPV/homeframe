@@ -202,6 +202,9 @@ class AppContext:
     house: HouseContracts = None  # type: ignore[assignment]
     # A board's Home Assistant timer ringing the walls (alerts/ha_timers.py). Set at startup.
     ha_timers: Any = None
+    # Homeframe's own calendars, weather and lists, for a house without Home
+    # Assistant or beside it (standalone/hub.py); set in build().
+    local: Any = None
     # The last screenshot of each panel, for the admin's remote view:
     # panel id -> (bytes, media type, ISO time). In memory; it is a view.
     screenshots: dict = field(default_factory=dict)
@@ -621,6 +624,16 @@ class AppContext:
         # panel is told once in its hello and cannot notice the difference
         # afterwards — its own socket to *us* stays perfectly healthy while
         # every tile on it quietly ages.
+        # The local sources answer before Home Assistant does (standalone/hub.py).
+        from homeframe.standalone.hub import LocalSources
+        from homeframe.standalone.store import StandaloneStore
+
+        context.local = LocalSources(StandaloneStore(
+            store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION), secret_store,
+        ))
+        ha.local = context.local
+        states.attach_local(context.local)
+        context.local.on_sources_changed(context.refresh_local_registry)
         ha.on_connect(lambda: context.directives.ha_status(True))
         ha.on_disconnect(lambda: context.directives.ha_status(False))
         return context
@@ -704,6 +717,42 @@ class AppContext:
             return
         self.ha.configure(connection.base_url, token)
         await self.ha.start()
+
+    async def refresh_local_registry(self) -> None:
+        """Tell the registry about the local sources' entities (the pickers
+        find them), with or without Home Assistant."""
+        try:
+            self.registry.set_local(self.local.registry_entries(), self.local.states())
+        except Exception as exc:  # noqa: BLE001 - the pickers catch up on the next change
+            log.info("local_registry_refresh_failed", error=str(exc))
+
+    def adopt_local_timezone(self) -> None:
+        """No Home Assistant to ask: local time is the weather town's
+        (core/timezone.py; an explicit TZ still wins)."""
+        if self.ha_config.is_configured:
+            return
+        place = self.local.config().weather
+        if place is not None and place.timezone:
+            timezone.adopt(place.timezone)
+
+    @property
+    def house_answering(self) -> bool:
+        """What a screen's "Home Assistant isn't answering" pill asks: with no
+        Home Assistant set up there is nothing to be down (standalone)."""
+        return self.ha.is_connected or not self.ha.is_configured
+
+    def mode(self) -> str:
+        """"standalone" or "full": what the admin and the screens adapt to.
+
+        Home Assistant set up means full, whatever was answered; an answer of
+        "no" means standalone; nobody answered and no Home Assistant reads as
+        full too, so an install from before the question keeps every page."""
+        if self.ha_config.is_configured:
+            return "full"
+        try:
+            return "standalone" if self.local.mode() == "standalone" else "full"
+        except Exception:  # noqa: BLE001
+            return "full"
 
     async def stop_ha(self) -> None:
         await self.ha.stop()

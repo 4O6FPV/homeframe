@@ -68,7 +68,7 @@
  *   face:       "bedside" — the bedside clock (window-bedside.js): the time very large,
  *               the next alarm on this screen under it, and the Alarms sheet; the
  *               clock goes deep red at night. Unset: the window's usual glance
- *   menu_hide:  ["recipes", "meals", "shopping", "chores"] — entries the More menu leaves out
+ *   menu_hide:  ["recipes", "meals", "shopping", "chores", "timers"] — entries the More menu leaves out
  *               (window-menu.js): a bedroom has no use for the kitchen's
  *
  * Every entity the face reads is named in its config (locks, people, weather):

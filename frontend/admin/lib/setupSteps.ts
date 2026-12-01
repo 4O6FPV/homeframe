@@ -23,9 +23,11 @@ export interface SetupStep {
   later: string;
   /** A connection step asked only when this "What do you have?" answer is ticked. */
   needs?: string;
+  /** Asked only in this mode: `standalone` (no Home Assistant) or `full` (docs/STANDALONE.md). */
+  mode?: 'standalone' | 'full';
 }
 
-export type SetupGroupId = 'welcome' | 'ha' | 'rooms' | 'people' | 'have' | 'connections' | 'pictures' | 'screen' | 'done';
+export type SetupGroupId = 'welcome' | 'ha' | 'rooms' | 'people' | 'have' | 'sources' | 'connections' | 'pictures' | 'screen' | 'done';
 
 export const SETUP_GROUPS: { id: SetupGroupId; label: string }[] = [
   { id: 'welcome', label: 'Welcome' },
@@ -33,6 +35,7 @@ export const SETUP_GROUPS: { id: SetupGroupId; label: string }[] = [
   { id: 'rooms', label: 'Rooms' },
   { id: 'people', label: 'People' },
   { id: 'have', get label() { return t('admin.guide.step.have'); } },
+  { id: 'sources', get label() { return t('admin.guide.step.sources'); } },
   { id: 'connections', label: 'Connections' },
   { id: 'pictures', label: 'Pictures' },
   { id: 'screen', label: 'First screen' },
@@ -42,9 +45,11 @@ export const SETUP_GROUPS: { id: SetupGroupId; label: string }[] = [
 export const SETUP_STEPS: SetupStep[] = [
   { id: 'welcome', label: 'Welcome', group: 'welcome', optional: false, later: '#/settings/guide' },
   { id: 'ha', label: 'Home Assistant', group: 'ha', optional: false, later: '#/settings' },
-  { id: 'rooms', label: 'Rooms', group: 'rooms', optional: true, later: '#/rooms' },
-  { id: 'people', label: 'People and accounts', group: 'people', optional: true, later: '#/people/accounts' },
+  // Rooms come from Home Assistant's areas, people from its persons: not asked without it.
+  { id: 'rooms', label: 'Rooms', group: 'rooms', optional: true, later: '#/rooms', mode: 'full' },
+  { id: 'people', label: 'People and accounts', group: 'people', optional: true, later: '#/people/accounts', mode: 'full' },
   { id: 'have', get label() { return t('admin.guide.step.have'); }, group: 'have', optional: true, later: '#/features' },
+  { id: 'sources', get label() { return t('admin.guide.step.sources'); }, group: 'sources', optional: true, later: '#/settings/sources', mode: 'standalone' },
   { id: 'frigate', label: 'Frigate', group: 'connections', optional: true, later: '#/settings', needs: 'cameras',
     adds: 'Cameras: live camera views on the screens.' },
   { id: 'immich', label: 'Immich', group: 'connections', optional: true, later: '#/settings', needs: 'photos',
@@ -71,7 +76,8 @@ export function setupStep(id: SetupStepId): SetupStep {
  * answers ask for (the server's `steps`; null before they were given, when
  * every step is asked).
  */
-export function asked(step: SetupStep, steps: Set<string> | null): boolean {
+export function asked(step: SetupStep, steps: Set<string> | null, standalone = false): boolean {
+  if (step.mode && step.mode !== (standalone ? 'standalone' : 'full')) return false;
   return !step.needs || steps === null || steps.has(step.id);
 }
 

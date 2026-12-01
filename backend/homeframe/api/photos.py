@@ -14,6 +14,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import time
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -25,7 +27,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.errors import Invalid
 from homeframe.core.screensavers import manifest_refs
 from homeframe.models.panel import Panel
-from homeframe.pictures import library, send
+from homeframe.pictures import focus, library, send
 
 router = APIRouter(prefix="/api/photos", tags=["photos"])
 
@@ -47,9 +49,11 @@ async def manifest(
     # picture library; an admin previewing gets the default's.
     panel = _user if isinstance(_user, Panel) else None
     profile = ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
-    entries = manifest_refs(await library.album_items(profile.albums))
+    entries = photo_of_the_day(with_focus(manifest_refs(await library.album_items(profile.albums))),
+                               date.today())
     fingerprint = hashlib.sha256(
-        ("|".join(e["id"] for e in entries) + f"@{profile.interval_seconds}").encode()
+        ("|".join(f"{e['id']}{e.get('focus', '')}" for e in entries)
+         + f"@{profile.interval_seconds}").encode()
     ).hexdigest()[:32]
     etag = f'"album-{fingerprint}"'
     headers = {
@@ -61,12 +65,79 @@ async def manifest(
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
 
-    body = {"photos": entries, "interval_seconds": profile.interval_seconds}
+    body = {"photos": entries, "interval_seconds": profile.interval_seconds,
+            "today": entries[0]["id"] if entries else None}
     return Response(
         content=json.dumps(body),
         media_type="application/json",
         headers=headers,
     )
+
+
+def photo_of_the_day(entries: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
+    """The rotation starting from today's photo: a different one each day, the
+    same one all day on every screen (the one a screen shows first when it rests)."""
+    if not entries:
+        return entries
+    start = today.toordinal() % len(entries)
+    return entries[start:] + entries[:start]
+
+
+# Crop focus (pictures/focus.py) is learned in the background, one batch at a
+# time for the whole server: never more than one worker, so a big library is
+# worked through slowly instead of every screen's poll starting its own. A
+# picture that would not load is not tried again for a while (Immich down, a
+# broken file), and each batch writes focus.json once.
+_FOCUS_BATCH = 40
+_FOCUS_RETRY_SECONDS = 6 * 3600
+_FOCUS_FAILED: dict[str, float] = {}
+_FOCUS_TASKS: set[asyncio.Task] = set()
+
+
+def with_focus(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each entry with the point to crop around (`focus`, CSS object-position),
+    where it is known; the rest are worked out in the background for next time."""
+    cache = library.cache_dir()
+    now = time.monotonic()
+    missing: list[str] = []
+    for entry in entries:
+        ref = entry["id"].replace("_", "/", 1)
+        point = focus.known(cache, ref)
+        if point is not None:
+            entry["focus"] = f"{point[0]}% {point[1]}%"
+        elif _FOCUS_FAILED.get(ref, 0.0) <= now:
+            missing.append(ref)
+    if missing and not _FOCUS_TASKS:
+        task = asyncio.get_running_loop().create_task(
+            _work_out_focus(cache, missing[:_FOCUS_BATCH])
+        )
+        _FOCUS_TASKS.add(task)
+        task.add_done_callback(_FOCUS_TASKS.discard)
+    return entries
+
+
+async def _work_out_focus(cache: str, refs: list[str]) -> None:
+    learned = False
+    try:
+        for ref in refs:
+            kind, _, name = ref.partition("/")
+            try:
+                path = await library.image_path(kind, name, "hd")
+            except Exception:  # noqa: BLE001 - a picture that will not load has no focus
+                path = None
+            point = (
+                await asyncio.to_thread(focus.work_out, cache, ref, path, save=False)
+                if path
+                else None
+            )
+            if point is None:
+                _FOCUS_FAILED[ref] = time.monotonic() + _FOCUS_RETRY_SECONDS
+            else:
+                _FOCUS_FAILED.pop(ref, None)
+                learned = True
+    finally:
+        if learned:
+            await asyncio.to_thread(focus.flush, cache)
 
 
 # --- a photo from a phone ---------------------------------------------------------

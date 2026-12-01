@@ -59,3 +59,17 @@ describe('requestKey', () => {
     expect(requestKey(new URL('http://x/api/a'))).toBe('/api/a');
   });
 });
+
+describe('the house without Home Assistant', () => {
+  it('has its own calendars, weather and list, and a board with nothing to control', async () => {
+    const { standaloneBoard, standaloneStates, countdownsFrom, STANDALONE_BOARD } = await import('./server.js');
+    const states = standaloneStates({ 'weather.forecast_home': { entity_id: 'weather.forecast_home', state: 'rainy', attributes: { temperature: 9 } } });
+    expect(states['weather.homeframe']).toMatchObject({ state: 'rainy', attributes: { temperature: 9, source: 'open_meteo' } });
+    expect(states['calendar.homeframe_family'].attributes.colour).toMatch(/^#/);
+    const board = standaloneBoard({ id: 'livingroom-window', pages: [{ widgets: [{ type: 'window', config: { tiles: [{ kind: 'light' }] } }] }] });
+    expect(board.id).toBe(STANDALONE_BOARD);
+    expect(board.pages[0].widgets[0].config).toMatchObject({ tiles: [], todo: 'todo.homeframe_shopping', weather: { entity: 'weather.homeframe' } });
+    const soon = countdownsFrom(new Date(2026, 11, 1));
+    expect(soon.map((c) => [c.title, c.days, c.date])).toEqual([["Mia's birthday", 4, '2026-12-05'], ['Lisbon', 19, '2026-12-20']]);
+  });
+});

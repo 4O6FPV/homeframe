@@ -9,6 +9,9 @@ Alex (shadow mode), and three screens:
   - Office screen: added, never opened (Setting up).
 A board template installed from a shared file ("Calm evenings") sits beside
 the built-in ones under Design → Templates.
+`standalone`: the fresh house answering "No" to Home Assistant
+(docs/STANDALONE.md): a countdown, a household member and a list of its own.
+Run between fresh and seeded (seeded's Home Assistant makes the house full).
 `firstrun`: on its own server, an admin and Home Assistant only, connected to
 the realistic house (mock_ha `build_house_state`, seven areas): the state a
 newcomer is in on the guide's "What do you have?", their first screen and the
@@ -57,6 +60,15 @@ def session() -> httpx.Client:
     r.raise_for_status()
     c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
     return c
+
+
+def standalone() -> None:
+    c = session()
+    c.put("/api/standalone/mode", json={"mode": "standalone"}).raise_for_status()
+    c.post("/api/standalone/countdowns", json={"title": "Sam's birthday", "date": "2019-06-14",
+                                               "yearly": True, "show_days": 30}).raise_for_status()
+    c.post("/api/standalone/lists", json={"name": "Camping trip", "kind": "todo"}).raise_for_status()
+    c.post("/api/people", json={"name": "Robin"}).raise_for_status()
 
 
 def seed() -> None:
@@ -150,12 +162,23 @@ def firstrun() -> None:
         time.sleep(0.5)
 
 
+def firstrun_solo() -> None:
+    """A newcomer with no Home Assistant (docs/STANDALONE.md): an admin, the
+    guide at Home Assistant, nothing answered yet (the gates answer No)."""
+    c = session()
+    c.put("/api/setup/progress", json={"current_step": "ha", "steps": {"welcome": "done"}}).raise_for_status()
+
+
 if __name__ == "__main__":
     what = sys.argv[1]
     if what == "fresh":
         session()
+    elif what == "standalone":
+        standalone()
     elif what == "firstrun":
         firstrun()
+    elif what == "firstrun-solo":
+        firstrun_solo()
     elif what == "seeded":
         seed()
     elif what == "heartbeat":

@@ -1,0 +1,419 @@
+/**
+ * Settings → Calendars & weather: Homeframe's own sources (docs/STANDALONE.md).
+ *
+ * Without Home Assistant these are the house's calendars, weather and lists;
+ * with it they sit beside Home Assistant's own. Each is a paste-a-link or
+ * type-a-town form with the steps for each provider, and nothing here needs an
+ * account. The links are secrets: the server keeps them and sends back only
+ * the website they point at.
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+
+import { api, ApiError } from '../../api';
+import type {
+  CalendarInput, CalendarTry, LocalCalendar, StandaloneState, WeatherPlace,
+} from '../../api/standalone';
+import type { PersonInfo } from '../../api';
+import { t } from '../../../src/core/i18n.js';
+import { useAction, StatusLine } from '../action';
+import { HelpLink } from '../help/HelpSheet';
+import { Section } from '../Shell';
+import { refreshFeatures } from '../features/useFeatures';
+import { Button, Field, Input, Note, Segmented, Select } from '../ui/ad';
+
+type Provider = 'google' | 'icloud' | 'outlook' | 'other' | 'caldav';
+const PROVIDERS: Provider[] = ['google', 'icloud', 'outlook', 'other', 'caldav'];
+/** How many steps each provider's help has in the catalog (admin.solo.cal.<provider>.step.<n>). */
+const STEPS: Record<Provider, number> = { google: 4, icloud: 3, outlook: 3, other: 1, caldav: 2 };
+const REFRESH = [5, 15, 30, 60, 180, 720];
+
+export function useStandalone(): [StandaloneState | null, (next: StandaloneState) => void, () => Promise<void>] {
+  const [state, setState] = useState<StandaloneState | null>(null);
+  const load = async () => {
+    try {
+      setState(await api.standalone());
+    } catch {
+      setState(null);
+    }
+  };
+  useEffect(() => { void load(); }, []);
+  const set = (next: StandaloneState) => {
+    setState(next);
+    void refreshFeatures();
+  };
+  return [state, set, load];
+}
+
+export function StandaloneSources() {
+  const [state, setState] = useStandalone();
+  const [people, setPeople] = useState<PersonInfo[]>([]);
+  useEffect(() => {
+    api.listPeople().then((answer) => setPeople(answer.people)).catch(() => setPeople([]));
+  }, []);
+  if (!state) return null;
+  return (
+    <>
+      <ModeSection state={state} onChange={setState} />
+      <WeatherSection state={state} onChange={setState} />
+      <CalendarsSection state={state} onChange={setState} people={people} />
+      <ListsSection state={state} onChange={setState} />
+    </>
+  );
+}
+
+// --- mode ---------------------------------------------------------------------
+
+function ModeSection({ state, onChange }: { state: StandaloneState; onChange: (next: StandaloneState) => void }) {
+  const { status, run } = useAction();
+  if (state.ha_configured) {
+    return (
+      <Section id="standalone-mode" title={t('admin.solo.mode.title')} hint={t('admin.solo.mode.full')} />
+    );
+  }
+  const standalone = state.effective_mode === 'standalone';
+  const flip = () => run(t('admin.solo.saving'), async () => {
+    onChange(await api.setStandaloneMode(standalone ? 'full' : 'standalone'));
+    return standalone ? t('admin.solo.mode.nowFull') : t('admin.solo.mode.nowStandalone');
+  });
+  return (
+    <Section
+      id="standalone-mode"
+      title={t('admin.solo.mode.title')}
+      hint={<>{standalone ? t('admin.solo.mode.standalone') : t('admin.solo.mode.unset')}{' '}
+        <HelpLink article="without-home-assistant">{t('admin.solo.mode.help')}</HelpLink></>}
+    >
+      <div className="hda-actions">
+        <Button onClick={flip}>{standalone ? t('admin.solo.mode.showAll') : t('admin.solo.mode.useWithout')}</Button>
+        <a className="hda-btn hda-btn--quiet" href="#/settings">{t('admin.solo.mode.connect')}</a>
+      </div>
+      <StatusLine status={status} />
+    </Section>
+  );
+}
+
+// --- weather ------------------------------------------------------------------
+
+function WeatherSection({ state, onChange }: { state: StandaloneState; onChange: (next: StandaloneState) => void }) {
+  const [query, setQuery] = useState('');
+  const [places, setPlaces] = useState<WeatherPlace[] | null>(null);
+  const { status, run } = useAction();
+  const weather = state.weather;
+
+  const search = () => run(t('admin.solo.weather.searching'), async () => {
+    const found = await api.searchTowns(query, navigator.language?.slice(0, 2) || 'en');
+    setPlaces(found.places);
+    return found.places.length ? '' : t('admin.solo.weather.none');
+  });
+  const pick = (place: WeatherPlace) => run(t('admin.solo.saving'), async () => {
+    onChange(await api.setWeatherPlace({ ...place, name: place.name }));
+    setPlaces(null);
+    setQuery('');
+    return t('admin.solo.weather.saved', { place: place.label ?? place.name });
+  });
+  const units = (next: 'metric' | 'imperial') => weather && run(t('admin.solo.saving'), async () => {
+    onChange(await api.setWeatherPlace({ ...weather, units: next }));
+    return '';
+  });
+  const clear = () => run(t('admin.solo.saving'), async () => {
+    onChange(await api.clearWeatherPlace());
+    return t('admin.solo.weather.cleared');
+  });
+
+  return (
+    <Section
+      id="standalone-weather"
+      title={t('admin.solo.weather.title')}
+      hint={<>{t('admin.solo.weather.hint')} <HelpLink article="weather-open-meteo">{t('admin.solo.howItWorks')}</HelpLink></>}
+    >
+      {weather ? (
+        <div className="hda-fields">
+          <p className="m-0">
+            <strong>{weather.name}</strong>
+            {weather.now?.temperature != null
+              ? ` · ${t('admin.solo.weather.now', { temperature: Math.round(weather.now.temperature), unit: weather.now.unit, condition: t(`admin.solo.condition.${weather.now.condition}`) })}`
+              : ''}
+          </p>
+          {weather.error ? <Note tone="alert">{t('admin.solo.weather.failing')}</Note> : null}
+          {weather.now?.notices?.length ? (
+            <Note tone="accent">{weather.now.notices.map((notice) => t(`admin.solo.notice.${notice.kind}`, { day: notice.day })).join(' ')}</Note>
+          ) : null}
+          <Field as="div" label={t('admin.solo.weather.units')}>
+            <Segmented
+              label={t('admin.solo.weather.units')}
+              value={weather.units}
+              onChange={(next) => void units(next as 'metric' | 'imperial')}
+              options={[
+                { value: 'metric', label: t('admin.solo.weather.metric') },
+                { value: 'imperial', label: t('admin.solo.weather.imperial') },
+              ]}
+            />
+          </Field>
+        </div>
+      ) : null}
+      <div className="hda-fields hda-fields--pair">
+        <Field label={weather ? t('admin.solo.weather.change') : t('admin.solo.weather.town')}>
+          <Input
+            value={query}
+            placeholder={t('admin.solo.weather.placeholder')}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter' && query.trim().length >= 2) void search(); }}
+          />
+        </Field>
+      </div>
+      <div className="hda-actions">
+        <Button variant={weather ? 'default' : 'primary'} disabled={query.trim().length < 2} onClick={search}>
+          {t('admin.solo.weather.find')}
+        </Button>
+        {weather ? <Button variant="quiet" onClick={clear}>{t('admin.solo.weather.remove')}</Button> : null}
+      </div>
+      {places?.length ? (
+        <ul className="hda-list" aria-label={t('admin.solo.weather.results')}>
+          {places.map((place) => (
+            <li key={`${place.latitude},${place.longitude}`} className="hda-list__row">
+              <span>{place.label}</span>
+              <Button size="sm" onClick={() => pick(place)}>{t('admin.solo.weather.use')}</Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <StatusLine status={status} />
+    </Section>
+  );
+}
+
+// --- calendars ------------------------------------------------------------------
+
+function CalendarsSection({ state, onChange, people }: {
+  state: StandaloneState; onChange: (next: StandaloneState) => void; people: PersonInfo[];
+}) {
+  const [adding, setAdding] = useState(state.calendars.length === 0);
+  return (
+    <Section
+      id="standalone-calendars"
+      title={t('admin.solo.cal.title')}
+      hint={<>{t('admin.solo.cal.hint')} <HelpLink article="calendar-links">{t('admin.solo.howItWorks')}</HelpLink></>}
+      actions={adding ? null : <Button onClick={() => setAdding(true)}>{t('admin.solo.cal.add')}</Button>}
+    >
+      {state.calendars.length ? (
+        <ul className="hda-list" aria-label={t('admin.solo.cal.title')}>
+          {state.calendars.map((calendar) => (
+            <CalendarRow key={calendar.id} calendar={calendar} people={people} onChange={onChange} />
+          ))}
+        </ul>
+      ) : null}
+      {adding ? <AddCalendar people={people} onDone={(next) => { if (next) onChange(next); setAdding(false); }} /> : null}
+    </Section>
+  );
+}
+
+function personName(people: PersonInfo[], id: string): string {
+  if (!id) return t('admin.solo.cal.everyone');
+  return people.find((person) => person.id === id)?.name ?? id;
+}
+
+function CalendarRow({ calendar, people, onChange }: {
+  calendar: LocalCalendar; people: PersonInfo[]; onChange: (next: StandaloneState) => void;
+}) {
+  const { status, run } = useAction();
+  const [editing, setEditing] = useState(false);
+  const word = t(`admin.solo.cal.state.${calendar.status.state}`);
+  const save = (patch: Partial<CalendarInput>) => run(t('admin.solo.saving'), async () => {
+    onChange(await api.changeCalendar(calendar.id, {
+      name: calendar.name, kind: calendar.kind, colour: calendar.colour, person: calendar.person,
+      refresh_minutes: calendar.refresh_minutes, username: calendar.username,
+      on_screens: calendar.on_screens, countdown: calendar.countdown, ...patch,
+    }));
+    return t('admin.solo.saved');
+  });
+  return (
+    <li className="hda-list__row hda-solo-cal">
+      <span className="hda-solo-swatch" style={{ background: calendar.colour }} aria-hidden="true" />
+      <span className="hda-solo-cal__lead">
+        <strong>{calendar.name}</strong>
+        <span className="hda-hint">
+          {personName(people, calendar.person)} · {calendar.link_host} · {word}
+          {calendar.status.error ? ` · ${calendar.status.error}` : ''}
+        </span>
+      </span>
+      <Button size="sm" variant="quiet" onClick={() => run(t('admin.solo.cal.reading'), async () => {
+        onChange(await api.readCalendarNow(calendar.id));
+        return t('admin.solo.cal.read');
+      })}>{t('admin.solo.cal.readNow')}</Button>
+      <Button size="sm" variant="quiet" aria-expanded={editing} onClick={() => setEditing((open) => !open)}>
+        {t('admin.solo.edit')}
+      </Button>
+      {editing ? (
+        <div className="hda-fields hda-fields--pair hda-solo-cal__edit">
+          <Field label={t('admin.solo.cal.name')}>
+            <Input defaultValue={calendar.name} maxLength={60} onBlur={(event) => {
+              const name = event.target.value.trim();
+              if (name && name !== calendar.name) void save({ name });
+            }} />
+          </Field>
+          <Field label={t('admin.solo.cal.colour')}>
+            {/* Saved when the picker closes, not on every step of a drag. */}
+            <Input key={calendar.colour} type="color" defaultValue={calendar.colour} onBlur={(event) => {
+              if (event.target.value.toLowerCase() !== calendar.colour) void save({ colour: event.target.value });
+            }} />
+          </Field>
+          <Field label={t('admin.solo.cal.whose')}>
+            {/* Someone's calendar takes their colour from People, when they have one. */}
+            <Select value={calendar.person} onChange={(event) => {
+              const whose = people.find((person) => person.id === event.target.value);
+              void save({ person: event.target.value, ...(whose?.colour ? { colour: whose.colour } : {}) });
+            }}>
+              <option value="">{t('admin.solo.cal.everyone')}</option>
+              {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+            </Select>
+          </Field>
+          <Field label={t('admin.solo.cal.refresh')}>
+            <Select value={String(calendar.refresh_minutes)} onChange={(event) => void save({ refresh_minutes: Number(event.target.value) })}>
+              {REFRESH.map((minutes) => <option key={minutes} value={minutes}>{refreshWords(minutes)}</option>)}
+            </Select>
+          </Field>
+          <div className="hda-actions">
+            <Button variant="danger" onClick={() => run(t('admin.solo.saving'), async () => {
+              onChange(await api.removeCalendar(calendar.id));
+              return t('admin.solo.cal.removed', { name: calendar.name });
+            })}>{t('admin.solo.cal.remove')}</Button>
+          </div>
+        </div>
+      ) : null}
+      <StatusLine status={status} />
+    </li>
+  );
+}
+
+function refreshWords(minutes: number): string {
+  return minutes < 60
+    ? t('admin.solo.cal.everyMinutes', { count: minutes })
+    : t('admin.solo.cal.everyHours', { count: minutes / 60 });
+}
+
+function AddCalendar({ people, onDone }: { people: PersonInfo[]; onDone: (next: StandaloneState | null) => void }) {
+  const [provider, setProvider] = useState<Provider>('google');
+  const [url, setUrl] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [person, setPerson] = useState('');
+  const [tried, setTried] = useState<CalendarTry | null>(null);
+  const { status, run } = useAction();
+  const kind = provider === 'caldav' ? 'caldav' : 'ics';
+  const steps = useMemo(
+    () => Array.from({ length: STEPS[provider] }, (_, index) => t(`admin.solo.cal.${provider}.step.${index + 1}`)),
+    [provider],
+  );
+
+  const tryIt = () => run(t('admin.solo.cal.trying'), async () => {
+    const answer = await api.tryCalendar({ url, kind, username, password });
+    setTried(answer);
+    if (!answer.ok) throw new ApiError(answer.error ?? t('admin.solo.cal.failed'), 422);
+    if (answer.name && !name) setName(answer.name);
+    return t('admin.solo.cal.found', { count: answer.upcoming ?? 0 });
+  });
+  const add = () => run(t('admin.solo.saving'), async () => {
+    const next = await api.addCalendar({ url, kind, username, password: password || undefined, name, person });
+    onDone(next);
+    return t('admin.solo.cal.added');
+  });
+
+  return (
+    <div className="hda-solo-add" aria-label={t('admin.solo.cal.add')}>
+      <Field as="div" label={t('admin.solo.cal.where')}>
+        <Segmented
+          label={t('admin.solo.cal.where')}
+          value={provider}
+          onChange={(next) => { setProvider(next as Provider); setTried(null); }}
+          options={PROVIDERS.map((value) => ({ value, label: t(`admin.solo.cal.${value}.label`) }))}
+        />
+      </Field>
+      <ol className="hda-solo-steps">
+        {steps.map((step) => <li key={step}>{step}</li>)}
+      </ol>
+      <div className="hda-fields hda-fields--pair">
+        <Field label={kind === 'caldav' ? t('admin.solo.cal.caldavUrl') : t('admin.solo.cal.link')}>
+          <Input mono value={url} autoComplete="off" spellCheck={false}
+            placeholder={t('admin.solo.cal.paste')}
+            onChange={(event) => { setUrl(event.target.value); setTried(null); }} />
+        </Field>
+        {kind === 'caldav' ? (
+          <>
+            <Field label={t('admin.solo.cal.username')}>
+              <Input value={username} autoComplete="off" onChange={(event) => setUsername(event.target.value)} />
+            </Field>
+            <Field label={t('admin.solo.cal.appPassword')} hint={t('admin.solo.cal.appPasswordHint')}>
+              <Input type="password" value={password} autoComplete="off" onChange={(event) => setPassword(event.target.value)} />
+            </Field>
+          </>
+        ) : null}
+      </div>
+      {tried?.ok ? (
+        <>
+          {tried.next?.length ? (
+            <ul className="hda-solo-preview" aria-label={t('admin.solo.cal.next')}>
+              {tried.next.map((event) => <li key={`${event.start}${event.summary}`}>{event.summary} · {event.start.slice(0, 16).replace('T', ' ')}</li>)}
+            </ul>
+          ) : <Note>{t('admin.solo.cal.empty')}</Note>}
+          <div className="hda-fields hda-fields--pair">
+            <Field label={t('admin.solo.cal.name')}>
+              <Input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} />
+            </Field>
+            <Field label={t('admin.solo.cal.whose')}>
+              <Select value={person} onChange={(event) => setPerson(event.target.value)}>
+                <option value="">{t('admin.solo.cal.everyone')}</option>
+                {people.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </Select>
+            </Field>
+          </div>
+        </>
+      ) : null}
+      <div className="hda-actions">
+        {tried?.ok
+          ? <Button variant="primary" onClick={add}>{t('admin.solo.cal.save')}</Button>
+          : <Button variant="primary" disabled={!url.trim()} onClick={tryIt}>{t('admin.solo.cal.try')}</Button>}
+        <Button variant="quiet" onClick={() => onDone(null)}>{t('admin.solo.cancel')}</Button>
+      </div>
+      <Note>{t('admin.solo.cal.secret')}</Note>
+      <StatusLine status={status} />
+    </div>
+  );
+}
+
+// --- lists ----------------------------------------------------------------------
+
+function ListsSection({ state, onChange }: { state: StandaloneState; onChange: (next: StandaloneState) => void }) {
+  const [name, setName] = useState('');
+  const { status, run } = useAction();
+  return (
+    <Section id="standalone-lists" title={t('admin.solo.lists.title')} hint={t('admin.solo.lists.hint')}>
+      <ul className="hda-list" aria-label={t('admin.solo.lists.title')}>
+        {state.lists.map((list) => (
+          <li key={list.id} className="hda-list__row">
+            <span><strong>{list.name}</strong> <span className="hda-hint">{t('admin.solo.lists.open', { count: list.open })}</span></span>
+            {list.id !== 'shopping' && list.id !== 'todo' ? (
+              <Button size="sm" variant="quiet" onClick={() => run(t('admin.solo.saving'), async () => {
+                onChange(await api.removeLocalList(list.id));
+                return t('admin.solo.lists.removed', { name: list.name });
+              })}>{t('admin.solo.lists.remove')}</Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <div className="hda-fields hda-fields--pair">
+        <Field label={t('admin.solo.lists.new')}>
+          <Input value={name} maxLength={60} placeholder={t('admin.solo.lists.placeholder')} onChange={(event) => setName(event.target.value)} />
+        </Field>
+      </div>
+      <div className="hda-actions">
+        <Button disabled={!name.trim()} onClick={() => run(t('admin.solo.saving'), async () => {
+          onChange(await api.addLocalList(name.trim(), 'todo'));
+          setName('');
+          return t('admin.solo.lists.added');
+        })}>{t('admin.solo.lists.add')}</Button>
+      </div>
+      <StatusLine status={status} />
+    </Section>
+  );
+}

@@ -80,7 +80,7 @@ ROUTES = [
     "/household", "/household/brief", "/household/brief/alex-s-mornings", "/household/music", "/household/alarms", "/household/chores", "/household/seasons",
     "/features", "/automations", "/automations/rules",
     "/settings", "/settings/network", "/settings/backup", "/settings/system", "/settings/activity", "/settings/advanced",
-    "/settings/guide", "/account",
+    "/settings/guide", "/settings/sources", "/household/countdowns", "/account",
 ]
 #: The first-run crawl: the guide at each of its steps (`<route>@<step>` puts the
 #: guide there first), then the pages a newcomer goes to next.
@@ -88,6 +88,14 @@ FIRSTRUN_ROUTES = [
     "/settings/guide@have", "/settings/guide@frigate", "/settings/guide@screen", "/settings/guide@done",
     "/home", "/rooms", "/screens/add", "/features",
 ]
+#: The first run with no Home Assistant (docs/STANDALONE.md): the guide's own
+#: steps for it, then the pages that house uses.
+SOLO_ROUTES = [
+    "/settings/guide@ha", "/settings/guide@have", "/settings/guide@sources", "/settings/guide@screen",
+    "/settings/guide@done", "/home", "/features", "/settings/sources", "/household/countdowns", "/people",
+    "/design/pictures",
+]
+SOLO_SHOTS = {"/settings/guide@ha", "/settings/guide@sources", "/home", "/features", "/settings/sources"}
 FIRSTRUN_SHOTS = {"/settings/guide@have", "/settings/guide@screen", "/settings/guide@done", "/home", "/rooms"}
 
 # (width, height, scheme): the phone and the desk in each theme, and the narrowest phone.
@@ -259,6 +267,12 @@ def gates(page: Page, state: str) -> list[str]:
     counts = status["counts"]
     open_route(page, "/home")
     body = page.inner_text("body")
+    if state == "firstrun-solo":
+        try:
+            return solo_gates(page)
+        except Exception as error:  # noqa: BLE001 - a step that could not be done is a failure
+            page.screenshot(path=str(OUT_DIR[0] / "firstrun-solo-gate-error-1440-light.png"), full_page=True)
+            return [f"firstrun-solo: the walk stopped: {str(error).splitlines()[0][:200]}"]
     if state == "firstrun":
         try:
             return firstrun_gates(page)
@@ -269,6 +283,23 @@ def gates(page: Page, state: str) -> list[str]:
         empty = page.locator("[data-empty-state]")
         if empty.count() == 0 or empty.first.locator("a[href], button").count() == 0:
             failures.append("health: a fresh Home has no 'Add your first screen' action")
+        return failures
+    if state == "standalone":
+        # A house without Home Assistant: what needs it is hidden, and listed
+        # once, on the "More with Home Assistant" card (docs/STANDALONE.md).
+        if "More with Home Assistant" not in body:
+            failures.append("standalone: Home has no 'More with Home Assistant' card")
+        catalog = page.request.get(f"{BASE}/api/features").json()
+        if catalog.get("mode") != "standalone":
+            failures.append(f"standalone: /api/features says mode {catalog.get('mode')!r}")
+        open_route(page, "/features")
+        listed = page.locator("li.hda-feature").all_inner_texts()
+        hidden = [f["name"] for f in catalog["features"] if f.get("standalone") == "no"]
+        for name in hidden:
+            if any(text.startswith(name + "\n") or text == name for text in listed):
+                failures.append(f"standalone: Features lists {name!r}, which needs Home Assistant")
+        if "Home Assistant isn" in page.inner_text("body"):
+            failures.append("standalone: the admin says Home Assistant is down in a house without it")
         return failures
     # Health truth: a browser screen that checked in is Working, everywhere.
     hall = next((s for s in status["screens"] if s["id"] == "hall"), None)
@@ -393,6 +424,69 @@ def firstrun_gates(page: Page) -> list[str]:
     return failures
 
 
+def solo_gates(page: Page) -> list[str]:
+    """A newcomer with no Home Assistant, walked: the guide asks, No says what
+    is lost and needs no connection, Rooms and People (Home Assistant's) are
+    passed over for Calendars & weather, the admin hides what needs Home
+    Assistant behind one card, and a screen paired with no room comes up on the
+    house board built from Homeframe's own weather, calendars and list."""
+    failures: list[str] = []
+    out = OUT_DIR[0]
+    page.request.put(f"{BASE}/api/standalone/mode", data={"mode": "full"}, headers=CSRF)
+    open_route(page, "/settings/guide@ha")
+    next_button = page.get_by_role("button", name="Next")
+    if next_button.is_enabled():
+        failures.append("firstrun-solo: Next was open at Home Assistant before anything was answered")
+    page.get_by_role("button", name="No, not yet").click()
+    page.wait_for_timeout(800)
+    body = page.inner_text("main") if page.locator("main").count() else page.inner_text("body")
+    if "does a lot less" not in body:
+        failures.append("firstrun-solo: No did not say what is lost without Home Assistant")
+    page.screenshot(path=str(out / "firstrun-solo-ha-no-1440-light.png"), full_page=True)
+    if not next_button.is_enabled():
+        failures.append("firstrun-solo: Next stayed shut after No")
+        return failures
+    next_button.click()
+    page.wait_for_timeout(1000)
+    step = page.inner_text("h3[tabindex]")
+    if "What do you have" not in step:
+        failures.append(f"firstrun-solo: Next after No went to {step!r}, not 'What do you have?'")
+    page.get_by_role("button", name="Next").click()
+    page.wait_for_timeout(1500)
+    step = page.inner_text("h3[tabindex]")
+    if "Calendars & weather" not in step:
+        failures.append(f"firstrun-solo: 'What do you have?' went to {step!r}, not Calendars & weather")
+    if page.request.get(f"{BASE}/api/features").json().get("mode") != "standalone":
+        failures.append("firstrun-solo: the house is not standalone after No")
+    open_route(page, "/home")
+    if "More with Home Assistant" not in page.inner_text("body"):
+        failures.append("firstrun-solo: Home has no 'More with Home Assistant' card")
+    # A screen paired by its code with no room: the house board, from the house's own sources.
+    device = page.context.browser.new_context()
+    try:
+        code = device.request.post(f"{BASE}/api/pair/start",
+                                   data={"kind": "browser", "label": "Kitchen tablet"}).json().get("code", "")
+    finally:
+        device.close()
+    if not code:
+        return [*failures, "firstrun-solo: no pairing code to type"]
+    open_route(page, "/screens/add")
+    page.get_by_placeholder("ACD-3FG").fill(code)
+    page.get_by_role("button", name="Find the screen").click()
+    page.get_by_placeholder("Hall screen").wait_for(timeout=8000)
+    page.get_by_placeholder("Hall screen").fill("Kitchen tablet")
+    page.screenshot(path=str(out / "firstrun-solo-pair-1440-light.png"), full_page=True)
+    page.get_by_role("button", name="Pair").click()
+    page.wait_for_timeout(2500)
+    panels = page.request.get(f"{BASE}/api/panels").json()["panels"]
+    paired = next((p for p in panels if p["name"] == "Kitchen tablet"), None)
+    if paired is None:
+        failures.append("firstrun-solo: the screen was not paired")
+    elif (paired.get("board") or {}).get("board_id") != "house-window":
+        failures.append(f"firstrun-solo: the paired screen shows {paired.get('board')}, not the house board")
+    return failures
+
+
 OUT_DIR: list[Path] = []
 
 
@@ -450,8 +544,8 @@ def main() -> int:
     update = "--update-baseline" in sys.argv
     out.mkdir(parents=True, exist_ok=True)
     OUT_DIR.append(out)
-    routes = FIRSTRUN_ROUTES if state == "firstrun" else ROUTES
-    shots = FIRSTRUN_SHOTS if state == "firstrun" else SHOTS
+    routes = {"firstrun": FIRSTRUN_ROUTES, "firstrun-solo": SOLO_ROUTES}.get(state, ROUTES)
+    shots = {"firstrun": FIRSTRUN_SHOTS, "firstrun-solo": SOLO_SHOTS}.get(state, SHOTS)
     seen: set[str] = set()
     page_errors: list[str] = []
     gate_failures: list[str] = []

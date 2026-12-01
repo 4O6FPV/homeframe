@@ -87,6 +87,20 @@ export const BOARDS = {
   livingtab: { config: { ...COMMON, glance: 'full', tiles: WALL_TILES }, tier: 'standard' },
   phone: { config: { ...COMMON, phone: { context: 'home', cameras: ['front', 'yard'] } }, tier: 'standard', held: 'phone' },
   'phone-away': { config: { ...COMMON, menu_hide: ['recipes', 'meals', 'chores'], phone: { context: 'away', cameras: ['front'] } }, tier: 'standard', held: 'phone' },
+  // A house without Home Assistant (docs/STANDALONE.md): Homeframe's own
+  // calendars, weather and list (backend standalone/), and nothing to control.
+  standalone: {
+    config: {
+      calendars: ['calendar.homeframe_family', 'calendar.homeframe_school'],
+      weather: { entity: 'weather.homeframe' },
+      todo: 'todo.homeframe_shopping',
+      glance: 'full',
+      rest: 'photo',
+      menu_hide: ['recipes', 'meals'],
+      tiles: [],
+    },
+    tier: 'standard',
+  },
 };
 
 const on = (attributes = {}) => ({ state: 'on', attributes });
@@ -126,6 +140,11 @@ export function houseStates() {
     'calendar.family': off({ friendly_name: 'Family' }),
     'todo.shopping': { state: '3', attributes: { friendly_name: 'Shopping list' } },
     'input_select.sleep_state': { state: 'awake', attributes: { options: ['awake', 'asleep'] } },
+    // Homeframe's own (backend standalone/hub.py), as a house without Home Assistant has them.
+    'weather.homeframe': { state: 'rainy', attributes: { friendly_name: 'Springfield', temperature: 11.5, temperature_unit: '°C', wind_speed: 14, wind_speed_unit: 'km/h', source: 'open_meteo' } },
+    'calendar.homeframe_family': off({ friendly_name: 'Family', colour: '#4f8ef7', source: 'ics' }),
+    'calendar.homeframe_school': off({ friendly_name: 'School', colour: '#e8796b', source: 'ics' }),
+    'todo.homeframe_shopping': { state: '2', attributes: { friendly_name: 'Shopping', supported_features: 7 } },
   };
   for (const [id, st] of Object.entries(states)) st.entity_id = id;
   return states;
@@ -267,4 +286,26 @@ export function edgeApi(api) {
       playlists: Array.from({ length: 10 }, (_, i) => ({ uri: `p://${i}`, name: `${EDGE_NAMES[i % EDGE_NAMES.length]} mix ${i}`, kind: 'playlists' })),
     } }),
   }, { get: (target, name) => (name in target ? target[name] : api[name]) });
+}
+
+/** What a house without Home Assistant's server answers (backend standalone/):
+ *  its linked calendars' events with their colours, the Open-Meteo forecast,
+ *  the countdowns. Times are relative to now, so the glance always has them. */
+export function standaloneApi() {
+  const at = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
+  const day = (days) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
+  return {
+    getCalendarEvents: async () => [
+      { summary: 'Swim lessons', start: at(2), end: at(3), location: 'Community pool', entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
+      { summary: 'Parents evening', start: at(5), end: at(6), entity_id: 'calendar.homeframe_school', colour: '#e8796b' },
+      { summary: 'Grandma visiting', start: day(1), end: day(3), entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
+    ],
+    getForecast: async (_id, kind) => (kind === 'hourly'
+      ? Array.from({ length: 12 }, (_, i) => ({ datetime: at(i), condition: i > 3 ? 'rainy' : 'cloudy', temperature: 11 + (i % 4), precipitation_probability: i > 3 ? 70 : 10 }))
+      : Array.from({ length: 7 }, (_, i) => ({ datetime: day(i), condition: ['rainy', 'cloudy', 'sunny'][i % 3], temperature: 13 + i, templow: 6 + i, precipitation_probability: [70, 20, 0][i % 3] }))),
+    countdowns: async () => [
+      { id: 'a', title: "Mia's birthday", emoji: '🎂', days: 4, date: day(4) },
+      { id: 'b', title: 'Lisbon', emoji: '✈', days: 19, date: day(19) },
+    ],
+  };
 }

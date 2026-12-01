@@ -24,5 +24,19 @@
   "window.sheet.room": "Room",
   "brief.commute.place": "{place} {minutes, number} min",
   "brief.commute.today": "To {place} today: {minutes, number} min",
-  "brief.commute.whose": "{name} · {line}"
+  "brief.commute.whose": "{name} · {line}",
+  "countdown.today": "Today: {title}",
+  "countdown.tomorrow": "Tomorrow: {title}",
+  "countdown.in": "{title} in {count, plural, one {# day} other {# days}}",
+  "timers.title": "Timers",
+  "timers.start": "Start a timer",
+  "timers.none": "No timers running",
+  "timers.minutes": "{count} min",
+  "timers.done": "Done",
+  "timers.paused": "{left} · paused",
+  "timers.pause": "Pause {name}",
+  "timers.resume": "Carry on with {name}",
+  "timers.stop": "Stop {name}",
+  "timers.failed": "That did not go through",
+  "timers.notStarted": "The timer did not start"
 }

@@ -40,6 +40,8 @@ import { freeId } from '../lib/ids';
 import { SETUP_GROUPS, SETUP_STEPS, asked, setupStep, type SetupStep } from '../lib/setupSteps';
 import { t } from '../../src/core/i18n.js';
 import { WhatYouHave, type HaveSaver } from './guide/WhatYouHave';
+import { HaChoice } from './standalone/HaChoice';
+import { StandaloneSources } from './standalone/Sources';
 import { HomeAssistant, Frigate, Immich, Mealie, Mqtt, MusicAssistant, Overseerr, Plex } from './Connections';
 import { Pictures } from './Pictures';
 import { Section } from './Shell';
@@ -444,6 +446,10 @@ export function SetupGuide() {
   /** The "What do you have?" answers: which connection steps are asked (null: all). */
   const [have, setHave] = useState<Set<string> | null>(null);
   const saver: HaveSaver = useRef(null);
+  /** "Do you use Home Assistant?" answered No (docs/STANDALONE.md): its steps are passed over. */
+  const [standalone, setStandalone] = useState(false);
+  // Home Assistant already set up (if not answering yet): the question is not asked.
+  const [haConfigured, setHaConfigured] = useState(false);
 
   useEffect(() => {
     api.getSetupProgress()
@@ -462,6 +468,12 @@ export function SetupGuide() {
       .then((list) => { if (list?.saved) setHave(new Set(list.steps)); })
       .catch(() => undefined);
     Promise.resolve().then(api.getHaConnection).then((ha) => setHaViaAddon(ha.via === 'addon')).catch(() => undefined);
+    Promise.resolve().then(api.standalone)
+      .then((state) => {
+        setStandalone(state?.effective_mode === 'standalone');
+        setHaConfigured(Boolean(state?.ha_configured));
+      })
+      .catch(() => undefined);
   }, []);
 
   // Focus the step's heading when the step changes (not on first paint), so a
@@ -501,7 +513,7 @@ export function SetupGuide() {
     const chosen = new Set(saved);
     setHave(chosen);
     const from = SETUP_STEPS.findIndex((entry) => entry.id === 'have');
-    const after = SETUP_STEPS.slice(from + 1).find((entry) => asked(entry, chosen));
+    const after = SETUP_STEPS.slice(from + 1).find((entry) => asked(entry, chosen, standalone));
     go(after?.id ?? target, 'done');
   };
 
@@ -529,14 +541,14 @@ export function SetupGuide() {
   const index = SETUP_STEPS.findIndex((entry) => entry.id === step);
   const current = setupStep(step);
   // Steps the answers to "What do you have?" did not ask for are passed over.
-  const shown = (entry: SetupStep) => asked(entry, have);
+  const shown = (entry: SetupStep) => asked(entry, have, standalone);
   const previous = SETUP_STEPS.slice(0, Math.max(0, index)).reverse().find(shown);
   // Forward passes over Home Assistant when the add-on is already connected.
   const following = SETUP_STEPS.slice(index + 1).find((entry) => shown(entry) && !(entry.id === 'ha' && haViaAddon));
   const next = following;
   const groupIndex = SETUP_GROUPS.findIndex((group) => group.id === current.group);
   const inGroup = SETUP_STEPS.filter((entry) => entry.group === current.group && shown(entry));
-  const blocked = step === 'ha' && !haReady && !haViaAddon;
+  const blocked = step === 'ha' && !haReady && !haViaAddon && !standalone;
 
   const groupState = (group: string): SetupStepState | null => {
     const members = SETUP_STEPS.filter((entry) => entry.group === group && shown(entry));
@@ -549,10 +561,16 @@ export function SetupGuide() {
   const body = (() => {
     switch (current.group) {
       case 'welcome': return <Welcome />;
-      case 'ha': return <HaStep onReady={() => setHaReady(true)} viaAddon={haViaAddon} />;
+      case 'ha': return (
+        <>
+          {haViaAddon || haReady || haConfigured ? null : <HaChoice standalone={standalone} onChange={setStandalone} />}
+          {standalone ? null : <HaStep onReady={() => setHaReady(true)} viaAddon={haViaAddon} />}
+        </>
+      );
       case 'rooms': return <RoomsStep />;
       case 'people': return <PeopleStep />;
       case 'have': return <WhatYouHave saver={saver} onSaved={() => undefined} />;
+      case 'sources': return <StandaloneSources />;
       case 'connections': return <ConnectionStep key={current.id} step={current} />;
       case 'pictures': return <PicturesStep />;
       case 'screen': return <ScreenStep onChoose={() => go('done', 'done')} />;

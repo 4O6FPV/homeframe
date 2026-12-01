@@ -40,7 +40,7 @@ create table if not exists tvs (
 create table if not exists albums (
   id text primary key,
   name text not null,
-  kind text not null,             -- upload | immich | bundled
+  kind text not null,             -- upload | immich | bundled | icloud | links
   immich_album_id text default '',
   created real not null
 );
@@ -120,7 +120,12 @@ def db() -> sqlite3.Connection:
 
 # Columns added after the hub's schema: `create table if not exists` leaves an
 # older hub.db without them, so each is added in place when missing.
-_ADDED = {"tvs": (("pending_token_hash", "text"),)}
+_ADDED = {
+    "tvs": (("pending_token_hash", "text"),),
+    # An album read from a link (pictures/remote.py): an iCloud shared album's
+    # link, or a list of picture links, one per line.
+    "albums": (("source", "text default ''"),),
+}
 
 
 def _add_columns(conn: sqlite3.Connection) -> None:

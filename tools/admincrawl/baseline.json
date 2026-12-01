@@ -1,4 +1,9 @@
 [
+ "firstrun-solo|data-like-placeholder|/settings/guide@done|http://homeassistant.local:#",
+ "firstrun-solo|data-like-placeholder|/settings/guide@have|http://homeassistant.local:#",
+ "firstrun-solo|data-like-placeholder|/settings/guide@ha|http://homeassistant.local:#",
+ "firstrun-solo|data-like-placeholder|/settings/guide@screen|http://homeassistant.local:#",
+ "firstrun-solo|data-like-placeholder|/settings/guide@sources|http://homeassistant.local:#",
  "fresh|data-like-placeholder|/screens/add/tablet|#.#.#.#",
  "fresh|data-like-placeholder|/settings/network|http://#.#.#.#:#",
  "fresh|data-like-placeholder|/settings/network|https://auth.example.com/logout",
@@ -20,5 +25,16 @@
  "seeded|data-like-placeholder|/settings|http://mealie.local:#",
  "seeded|data-like-placeholder|/settings|http://music.local:#",
  "seeded|data-like-placeholder|/settings|https://requests.example.com",
- "seeded|raw-id|/account|alex"
+ "seeded|raw-id|/account|alex",
+ "standalone|data-like-placeholder|/screens/add/tablet|#.#.#.#",
+ "standalone|data-like-placeholder|/settings/network|http://#.#.#.#:#",
+ "standalone|data-like-placeholder|/settings/network|https://auth.example.com/logout",
+ "standalone|data-like-placeholder|/settings|#.#.#.#",
+ "standalone|data-like-placeholder|/settings|http://frigate.local:#",
+ "standalone|data-like-placeholder|/settings|http://homeassistant.local:#",
+ "standalone|data-like-placeholder|/settings|http://immich.local:#",
+ "standalone|data-like-placeholder|/settings|http://mealie.local:#",
+ "standalone|data-like-placeholder|/settings|http://music.local:#",
+ "standalone|data-like-placeholder|/settings|https://requests.example.com",
+ "standalone|raw-id|/account|alex"
 ]

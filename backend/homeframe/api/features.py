@@ -120,6 +120,8 @@ def catalog(request: Request, ctx: AppContext) -> dict[str, Any]:
                 "tier": f.tier,
                 "maturity": f.maturity,
                 "maturity_note": f.maturity_note,
+                "standalone": f.standalone,
+                "standalone_note": f.standalone_note,
                 "summary": f.summary,
                 "devices": list(f.devices),
                 "where": f.where,
@@ -142,6 +144,8 @@ def catalog(request: Request, ctx: AppContext) -> dict[str, Any]:
     attention = [_attention(reg, dep_id, fs, deps[dep_id]) for dep_id, fs in broken.items()]
     attention.extend(board_problems)
     return {
+        # "standalone": the admin hides what needs Home Assistant (docs/STANDALONE.md).
+        "mode": ctx.mode(),
         "migrated": gates.migrated(),
         "features": features,
         "dependencies": [

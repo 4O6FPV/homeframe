@@ -12,6 +12,16 @@ Start small: Home Assistant and one screen. Then add one piece at a time for wha
 
 You get boards for each room, alerts (locks, garage, leaks, smoke, offline screens), photos on resting screens (sample photos), notes, night mode, the PIN for locks and backups (`boards`, `rooms`, `alerts`, `photos`, `notes`, `night_mode`, `security_pin`, `backup`, `phone_view`, `send_photo`).
 
+## Without Home Assistant
+
+**Homeframe + one screen**, no Home Assistant at all ([Without Home Assistant](STANDALONE.md)):
+
+1. Homeframe with `docker compose up -d` ([INSTALL.md](INSTALL.md)); answer **No, not yet** to "Do you use Home Assistant?" in the guided setup.
+2. Settings → Calendars & weather: your town ([Weather without Home Assistant](help/weather-open-meteo.md)) and your calendars' links ([Calendar links](help/calendar-links.md)).
+3. One screen, as above.
+
+You get `calendar`, `weather`, `todo_lists`, `photos`, `notes`, `chores`, `countdowns`, `morning_brief` (weather, events, countdowns, notes) and screens dark at night on a clock. Add [Immich](help/immich.md) or an iCloud shared album for your photos, [Mealie](help/mealie.md) for meals, [Plex](help/plex.md) for the TVs. Connect Home Assistant later for everything else; nothing set up is lost.
+
 ## Things most households add next
 
 These need nothing new beyond a stock Home Assistant, so the admin offers them under Finish setting up:

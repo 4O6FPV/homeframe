@@ -54,6 +54,11 @@
 #                          "What beta means"). When only part of a feature is new
 #                          (one setting of the tablet app), the feature is beta and
 #                          the note names that part.
+#   standalone             full | limited | no (required): how much of it works with no
+#                          Home Assistant at all (docs/STANDALONE.md). The admin hides
+#                          "no" features in a house that answered "No" to "Do you use
+#                          Home Assistant?", and badges "limited" ones with the note.
+#   standalone_note        required for limited: what is left without Home Assistant.
 #   maturity_note          required for beta, empty for stable: what is built and
 #                          tested, what has not run on a real device yet, what to
 #                          expect and how to report. Plain words, shown as-is.
@@ -80,6 +85,40 @@
 schema: homeframe-features/v1
 
 dependencies:
+
+  # --- Homeframe's own sources (no Home Assistant needed) ------------------
+
+  - id: calendar_links
+    name: Calendar links
+    kind: service
+    what_it_is: A calendar's own link (Google's secret address in iCal format, an iCloud public calendar, an Outlook published calendar) or a CalDAV calendar with an app password.
+    why_you_might_want_it: Your family calendars on the screens without Home Assistant.
+    setup_link: help:calendar-links
+    help_article: calendar-links
+    detect:
+      found: {method: server_check, check: local_calendars_set}
+      working: {method: server_check, check: local_calendars_answering}
+
+  - id: open_meteo
+    name: Open-Meteo weather
+    kind: service
+    what_it_is: A free weather service with no account or key. Homeframe asks it about the town you pick and nothing else.
+    why_you_might_want_it: The weather and forecast on the screens without Home Assistant.
+    setup_link: help:weather-open-meteo
+    help_article: weather-open-meteo
+    detect:
+      found: {method: server_check, check: local_weather_set}
+      working: {method: server_check, check: local_weather_answering}
+
+  - id: homeframe_lists
+    name: Homeframe's own lists
+    kind: service
+    what_it_is: Shopping and to-do lists kept by Homeframe itself, ticked off on any screen or phone.
+    why_you_might_want_it: A shopping list on the kitchen screen without Home Assistant.
+    setup_link: help:without-home-assistant
+    help_article: without-home-assistant
+    detect:
+      found: {method: server_check, check: local_lists}
 
   # --- Home Assistant and what comes with it -------------------------------
 
@@ -817,6 +856,8 @@ features:
     name: Boards on screens
     tier: core
     maturity: stable
+    standalone: limited
+    standalone_note: "Boards have the clock, calendar, weather, photos, lists, chores and notes, but no devices to control."
     summary: Each screen shows a board of its room's lights, blinds, speakers, scenes and sensors, which you can tap to control.
     devices: [wall, tablet, phone, tv]
     enable:
@@ -824,11 +865,13 @@ features:
     help_article: getting-started
     depends_on:
       - id: home_assistant
-        required: true
-        user_explanation: Boards show and control what Home Assistant knows.
-        when_missing: The setup wizard asks for Home Assistant first. If it disconnects later, screens keep the last board and show "Home Assistant not connected".
+        required: false
+        adds: The lights, blinds, speakers, scenes and sensors on each board, to tap and control.
+        user_explanation: Boards show and control what Home Assistant knows. Without it a board has the clock, calendar, weather, photos, lists and notes.
+        when_missing: Boards show the clock, calendar, weather, photos, lists, chores and notes. If Home Assistant disconnects later, screens keep the last board and show "Home Assistant not connected".
       - id: ha_areas
-        required: true
+        required: false
+        adds: Rooms made for you from Home Assistant's areas.
         user_explanation: Rooms come from your Home Assistant areas.
         when_missing: With no areas, every device is in "No room" and starter boards are empty.
 
@@ -836,6 +879,8 @@ features:
     name: Rooms
     tier: core
     maturity: stable
+    standalone: limited
+    standalone_note: "Rooms are made in Homeframe by hand; there are no devices in them to control."
     summary: Rooms come from Home Assistant's areas. A screen in a room shows that room's board and gets that room's alerts.
     devices: [admin]
     enable:
@@ -843,7 +888,8 @@ features:
     help_article: rooms-and-areas
     depends_on:
       - id: ha_areas
-        required: true
+        required: false
+        adds: Rooms made for you from Home Assistant's areas, with their devices.
         user_explanation: Add areas in Home Assistant and assign your devices to them.
         when_missing: Rooms list is empty; screens can still show a board you pick.
 
@@ -851,6 +897,8 @@ features:
     name: Homeframe on phones
     tier: core
     maturity: stable
+    standalone: limited
+    standalone_note: "Each person gets one board; it does not switch when they leave home."
     summary: Each person signs in on their phone and gets their own home and away boards.
     devices: [phone]
     enable:
@@ -878,6 +926,7 @@ features:
     name: Alerts
     tier: core
     maturity: stable
+    standalone: "no"
     summary: Screens show what needs attention, such as a door left unlocked, the garage open, a leak, smoke or a screen that went offline.
     devices: [wall, tablet, tv, phone]
     enable:
@@ -908,6 +957,7 @@ features:
     name: Photos and resting screens
     tier: core
     maturity: stable
+    standalone: full
     summary: When nobody is using a screen it shows photos, a clock or a calm picture, and TVs get a photo screensaver.
     devices: [wall, tablet, tv]
     enable:
@@ -924,6 +974,7 @@ features:
     name: Send a photo to a screen
     tier: core
     maturity: stable
+    standalone: full
     summary: Send a photo from your phone to one screen or every screen.
     devices: [phone, wall, tablet, tv]
     enable:
@@ -935,6 +986,7 @@ features:
     name: Family notes and messages
     tier: core
     maturity: stable
+    standalone: full
     summary: A short note ("Pick up milk") shown quietly on screens and TVs until it expires.
     devices: [wall, tablet, tv, eink, phone]
     enable:
@@ -951,6 +1003,8 @@ features:
     name: Screens at night
     tier: core
     maturity: stable
+    standalone: limited
+    standalone_note: "Screens dim and sleep on a clock schedule, not when the house goes to bed."
     summary: Screens dim at night and bedroom screens go fully dark, waking on a touch.
     devices: [wall, tablet, tv]
     enable:
@@ -972,6 +1026,7 @@ features:
     name: PIN for locks, garage and alarm
     tier: core
     maturity: stable
+    standalone: "no"
     summary: Unlocking, opening the garage or disarming from a screen asks for a PIN.
     devices: [wall, tablet, phone]
     enable:
@@ -983,6 +1038,7 @@ features:
     name: Backup and restore
     tier: core
     maturity: stable
+    standalone: full
     summary: Export the whole setup to a file and restore it on a new server.
     devices: [admin]
     enable:
@@ -998,6 +1054,7 @@ features:
     name: Raspberry Pi wall screens
     tier: recommended
     maturity: stable
+    standalone: full
     summary: A Raspberry Pi behind a monitor or touchscreen becomes a wall screen that turns off, wakes on touch and is managed from the admin.
     devices: [wall]
     enable:
@@ -1023,6 +1080,7 @@ features:
     name: Homeframe tablet app
     tier: recommended
     maturity: beta
+    standalone: full
     maturity_note: >-
       The app itself runs every day on real tablets. Four newer parts are built
       and unit-tested but have not yet run on a real tablet: waking when it sees
@@ -1054,6 +1112,8 @@ features:
     name: Tablet battery care
     tier: optional
     maturity: stable
+    standalone: limited
+    standalone_note: "Only on tablets that limit their own charge (Samsung); a smart plug needs Home Assistant."
     summary: Keeps an always-plugged-in tablet between about 40 and 80 percent and warns about heat or a failing battery.
     devices: [tablet]
     builds_on: [tablet_app]
@@ -1071,6 +1131,7 @@ features:
     name: Fully Kiosk tablets (older)
     tier: optional
     maturity: stable
+    standalone: "no"
     legacy: true
     summary: Run a tablet with Fully Kiosk Browser instead of the Homeframe app.
     devices: [tablet]
@@ -1087,6 +1148,7 @@ features:
     name: Homeframe on TVs
     tier: recommended
     maturity: stable
+    standalone: full
     summary: A TV home screen with your apps, the weather, alerts, cameras, photos and the room's buttons, plus a sleep timer and "continue in another room".
     devices: [tv]
     enable:
@@ -1116,6 +1178,7 @@ features:
     name: TV one-press buttons
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Buttons on the TV home screen for the room's lights, a 10-minute timer, lock up, close the garage, Goodnight and your own scenes.
     devices: [tv]
     builds_on: [tv_app]
@@ -1138,6 +1201,7 @@ features:
     name: TV remote on tablets and phones
     tier: optional
     maturity: stable
+    standalone: full
     summary: Control the room's TV from a tablet or phone, and open its apps.
     devices: [tablet, phone]
     builds_on: [tv_app]
@@ -1154,6 +1218,7 @@ features:
     name: E-ink displays
     tier: optional
     maturity: beta
+    standalone: full
     maturity_note: >-
       Homeframe draws the pictures and speaks both ways of connecting a display,
       TRMNL's bring-your-own-server and ESPHome. Both are tested against their
@@ -1180,6 +1245,7 @@ features:
     name: Screens in Home Assistant
     tier: recommended
     maturity: stable
+    standalone: "no"
     summary: Each screen appears in Home Assistant, so automations can turn it off, change brightness or wake it.
     devices: [wall, tablet, tv]
     enable:
@@ -1199,30 +1265,32 @@ features:
     name: Weather
     tier: recommended
     maturity: stable
+    standalone: full
     summary: The weather now and the forecast on screens, TVs and e-ink.
     devices: [wall, tablet, tv, phone, eink]
     enable:
       admin: "Look → Weather (picks your weather entity)"
     help_article: weather
     depends_on:
-      - id: ha_weather
+      - any_of: [ha_weather, open_meteo]
         required: true
-        user_explanation: Needs a weather service in Home Assistant. New installs have Met.no.
+        user_explanation: Pick your town (Open-Meteo, no key needed), or use a weather service in Home Assistant. New Home Assistant installs have Met.no.
         when_missing: The weather tile and lines are left out. A forecast that fails keeps the last good one.
 
   - id: calendar
     name: Calendar
     tier: recommended
     maturity: stable
+    standalone: full
     summary: Today's and the week's events from your calendars, on screens and phones.
     devices: [wall, tablet, phone, eink, tv]
     enable:
       admin: "Boards → Calendar tile; People → each person's calendars"
     help_article: calendars
     depends_on:
-      - id: ha_calendar
+      - any_of: [ha_calendar, calendar_links]
         required: true
-        user_explanation: Add your calendars to Home Assistant (Google, CalDAV or Local Calendar).
+        user_explanation: Paste your calendar's link (Google, iCloud, Outlook, CalDAV), or add your calendars to Home Assistant.
         when_missing: The calendar tile says "No calendars selected".
     house_specific: The window prefers calendars whose id starts with calendar.family.
 
@@ -1230,6 +1298,7 @@ features:
     name: Add and edit events on a screen
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Add, move or delete calendar events from a wall screen or phone.
     devices: [wall, tablet, phone]
     builds_on: [calendar]
@@ -1246,21 +1315,24 @@ features:
     name: Shopping and to-do lists
     tier: recommended
     maturity: stable
+    standalone: full
     summary: The shopping list on the kitchen screen, with check-off and add.
     devices: [wall, tablet, phone]
     enable:
       admin: "Boards → To-do tile"
     help_article: todo-lists
     depends_on:
-      - id: ha_todo
+      - any_of: [homeframe_lists, ha_todo]
         required: true
-        user_explanation: Needs a to-do list in Home Assistant. The built-in Shopping list works.
+        user_explanation: Homeframe keeps a shopping list and a to-do list of its own; Home Assistant's lists work too.
         when_missing: The menu leaves Shopping list out.
 
   - id: morning_brief
     name: Morning brief
     tier: recommended
     maturity: stable
+    standalone: limited
+    standalone_note: "The weather, events, countdowns and notes, for the whole house; no leave-by or sleep."
     summary: Each person's morning on the screen in the room they are in, with the weather, their first events, when to leave and how they slept.
     devices: [wall, tablet, tv, phone]
     builds_on: [weather, calendar]
@@ -1269,9 +1341,10 @@ features:
     help_article: getting-started
     depends_on:
       - id: home_assistant
-        required: true
-        user_explanation: The brief is built from what Home Assistant knows.
-        when_missing: No brief.
+        required: false
+        adds: Leave-by times, how people slept, and the brief of whoever is in the room.
+        user_explanation: Without Home Assistant the brief has the weather, today's events, countdowns and notes.
+        when_missing: The brief has the weather, events, countdowns and notes, for the whole house.
       - id: ha_calendar
         required: false
         adds: The person's first events.
@@ -1309,21 +1382,36 @@ features:
     name: Trip countdown
     tier: optional
     maturity: stable
+    standalone: full
     summary: "\"Lisbon in 4 days\" on screens and in the brief, from a travel calendar."
     devices: [wall, tablet, tv, phone, eink]
     enable:
       admin: "Look → Trips (pick travel calendars)"
     help_article: calendars
     depends_on:
-      - id: ha_calendar
+      - any_of: [ha_calendar, calendar_links]
         required: true
         user_explanation: Pick the calendar your trips are on.
         when_missing: No trip line.
+
+  - id: countdowns
+    name: Countdowns
+    tier: recommended
+    maturity: beta
+    standalone: full
+    maturity_note: "Built and unit-tested; not yet run on a real screen. Birthdays, trips and other dates you type in, counted down on the screens' glance and in the morning brief. Report anything odd on GitHub."
+    summary: Birthdays, holidays and big days you type in, counted down on the screens ("Mia's birthday in 4 days").
+    devices: [wall, tablet, phone, tv]
+    enable:
+      admin: "Household → Countdowns"
+    help_article: without-home-assistant
+    depends_on: []
 
   - id: commute
     name: Commute and leave-by
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: How long the drive takes now, on a tile and in the brief.
     devices: [wall, tablet, tv, phone]
     enable:
@@ -1339,6 +1427,7 @@ features:
     name: Car on the screens
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: The car's battery, range, charging and lock on screens and the TV.
     devices: [wall, tablet, tv, phone]
     enable:
@@ -1358,6 +1447,7 @@ features:
     name: Blinds and garage
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Open and close blinds, shades and the garage door from a screen, with safe limits for each.
     devices: [wall, tablet, phone, tv]
     enable:
@@ -1374,6 +1464,7 @@ features:
     name: Heating and cooling
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: See and set the temperature from a screen.
     devices: [wall, tablet, phone]
     enable:
@@ -1389,6 +1480,7 @@ features:
     name: Robot vacuum
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Start, pause and send the vacuum home from a screen.
     devices: [wall, tablet, phone]
     enable:
@@ -1404,6 +1496,7 @@ features:
     name: Energy use
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Today's electricity use and cost on a screen.
     devices: [wall, tablet, phone]
     enable:
@@ -1419,6 +1512,7 @@ features:
     name: Rules
     tier: recommended
     maturity: stable
+    standalone: "no"
     summary: Make screens react, for example wake the screen when someone walks in or switch the board when someone is home.
     devices: [wall, tablet, tv, phone]
     enable:
@@ -1439,6 +1533,8 @@ features:
     name: Guest board
     tier: optional
     maturity: stable
+    standalone: limited
+    standalone_note: "The guest board shows the clock, weather and photos, with no controls."
     summary: Anyone on your home Wi-Fi can open a simple board without an account.
     devices: [phone, tablet]
     enable:
@@ -1458,6 +1554,7 @@ features:
     name: Where is everyone
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Homeframe works out which room each person is in, so screens greet the right person and alerts reach you where you are.
     devices: [wall, tablet, tv, phone, admin]
     enable:
@@ -1493,6 +1590,7 @@ features:
     name: Sleep and occupancy
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Knows when a room is occupied and when the people in it are asleep, so screens go dark, calls wait and the brief knows how you slept.
     devices: [wall, tablet, tv, admin]
     enable:
@@ -1518,6 +1616,7 @@ features:
     name: People and pets seen by a tablet
     tier: optional
     maturity: beta
+    standalone: "no"
     maturity_note: >-
       Counting people and dogs on the tablet is built and unit-tested, but has
       not yet run on a real tablet. Expect the counts to be rough at first,
@@ -1543,6 +1642,7 @@ features:
     name: Cameras on screens
     tier: optional
     maturity: stable
+    standalone: full
     summary: Live cameras on screens, tablets, phones and TVs.
     devices: [wall, tablet, phone, tv]
     enable:
@@ -1563,6 +1663,8 @@ features:
     name: Camera popups
     tier: optional
     maturity: stable
+    standalone: limited
+    standalone_note: "Popups from Frigate work; the room checks that use occupancy sensors do not."
     summary: When a person or a package is at a camera, it pops up on the screens and TVs in rooms where someone is.
     devices: [wall, tablet, tv, phone]
     builds_on: [cameras]
@@ -1618,6 +1720,7 @@ features:
     name: Show a camera from an automation
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Your doorbell or any automation can put a camera on chosen screens and TVs.
     devices: [wall, tablet, tv]
     builds_on: [cameras]
@@ -1638,6 +1741,8 @@ features:
     name: Greeting by name
     tier: optional
     maturity: stable
+    standalone: limited
+    standalone_note: "The greeting works; showing that person's own brief needs Home Assistant."
     summary: A screen with a camera facing it says "Hello" to the person looking, with their next event, and shows their view for ten minutes.
     devices: [tablet, wall]
     enable:
@@ -1665,6 +1770,7 @@ features:
     # (Samsung Tab A11) through seven away windows over four days, with no
     # stream while anyone was home (docs/FEATURES.md, Evidence).
     maturity: stable
+    standalone: full
     summary: A Homeframe tablet's front camera streams to Frigate, always or only when nobody is home.
     devices: [tablet]
     builds_on: [tablet_app]
@@ -1690,6 +1796,7 @@ features:
     name: Intercom
     tier: optional
     maturity: stable
+    standalone: full
     summary: Call another room from a tablet or phone; on a voice speaker the message plays and you can reply.
     devices: [tablet, phone, speaker]
     enable:
@@ -1731,6 +1838,8 @@ features:
     name: Wake-up alarms and sleep sounds
     tier: recommended
     maturity: stable
+    standalone: limited
+    standalone_note: "Alarms ring on the screens; they cannot turn on lights or speakers."
     summary: Alarm clocks that ring on the bedroom screen, fade the lights up and open the blinds, plus sleep sounds at night.
     devices: [tablet, wall, phone, speaker]
     enable:
@@ -1768,6 +1877,7 @@ features:
     name: Announcements from automations
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: An automation puts a big message on every screen, with a chime on the TVs ("Dinner is ready").
     devices: [wall, tablet, tv]
     enable:
@@ -1787,6 +1897,7 @@ features:
     name: Music on screens
     tier: optional
     maturity: stable
+    standalone: full
     summary: Search your music, play it on a room's speaker and see what is playing.
     devices: [wall, tablet, phone]
     enable:
@@ -1802,6 +1913,7 @@ features:
     name: Whole-home music
     tier: optional
     maturity: stable
+    standalone: full
     summary: One queue playing in any set of rooms, with each room's volume, and TVs that play along where there is no speaker.
     devices: [wall, tablet, phone, tv]
     builds_on: [music]
@@ -1833,6 +1945,7 @@ features:
     name: Music on the TV and "move it here"
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: The TV's music card shows what is playing, adds or removes this room's speaker, and moves the music to this room.
     devices: [tv]
     builds_on: [tv_app]
@@ -1858,6 +1971,7 @@ features:
     name: Seasonal rows on TVs
     tier: optional
     maturity: stable
+    standalone: full
     summary: '"For Halloween" and "Christmas films" rows on the TVs, from your Plex library, while the season is on.'
     devices: [tv]
     builds_on: [tv_app]
@@ -1880,6 +1994,7 @@ features:
     name: Plex rows on TVs
     tier: optional
     maturity: stable
+    standalone: full
     summary: New, Continue watching, This week, Watchlist and Leaving soon from Plex on the TV home screen.
     devices: [tv]
     builds_on: [tv_app]
@@ -1911,6 +2026,7 @@ features:
     name: Requests and Coming soon
     tier: optional
     maturity: stable
+    standalone: full
     summary: Request a film from the TV or a screen, and see what is on its way.
     devices: [tv, wall, tablet, phone]
     enable:
@@ -1926,6 +2042,7 @@ features:
     name: Watch on TV
     tier: optional
     maturity: stable
+    standalone: full
     summary: Pick a film on a tablet and it starts on the room's TV, turning the TV on first.
     devices: [tablet, wall, phone, tv]
     enable:
@@ -1957,6 +2074,7 @@ features:
     name: Media centre tile
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Recently added films and shows, with search and requests, on a screen.
     devices: [wall, tablet, phone]
     enable:
@@ -1981,6 +2099,7 @@ features:
     name: Chores and rewards
     tier: optional
     maturity: stable
+    standalone: full
     summary: Chores and routines for each person, with points that an adult approves.
     devices: [wall, tablet, phone]
     enable:
@@ -2002,6 +2121,7 @@ features:
     name: Kids' profiles
     tier: optional
     maturity: stable
+    standalone: full
     summary: Children get their own chores and points without a Home Assistant account; they tap their photo, and an adult approves with a PIN.
     devices: [wall, tablet]
     builds_on: [chores]
@@ -2014,6 +2134,7 @@ features:
     name: Meal plan
     tier: optional
     maturity: stable
+    standalone: full
     summary: The week's meals on the screens and phones, tonight's dinner on the glance, and the ingredients sent to your shopping list.
     devices: [wall, tablet, phone]
     enable:
@@ -2034,6 +2155,7 @@ features:
     name: Recipes and cook mode
     tier: optional
     maturity: stable
+    standalone: full
     summary: Look up a recipe on the kitchen screen and cook step by step with timers.
     devices: [wall, tablet, phone]
     enable:
@@ -2058,6 +2180,7 @@ features:
     name: Search by voice
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Press the microphone on a TV or screen and the room's voice speaker listens for what to search.
     devices: [tv, wall, tablet, phone]
     enable:
@@ -2086,6 +2209,7 @@ features:
     # Tab A11 over four nights, ten of them through Assist to a spoken reply
     # (docs/FEATURES.md, Evidence).
     maturity: stable
+    standalone: "no"
     summary: A Homeframe tablet listens for a wake word and works as a Home Assistant voice speaker in its room.
     devices: [tablet]
     builds_on: [tablet_app]
@@ -2106,6 +2230,7 @@ features:
     name: Your own scripts
     tier: optional
     maturity: stable
+    standalone: "no"
     summary: Swap Homeframe's built-in behaviour for your own Home Assistant scripts, one hook at a time.
     devices: [admin]
     enable:
@@ -2125,6 +2250,7 @@ features:
     name: Use Homeframe away from home
     tier: optional
     maturity: stable
+    standalone: full
     summary: Open your boards and the admin from anywhere, over HTTPS.
     devices: [phone, admin]
     enable:
@@ -2149,6 +2275,7 @@ features:
     name: Found on the network
     tier: recommended
     maturity: stable
+    standalone: full
     summary: Home Assistant, screens and TVs find Homeframe by itself, and keep finding it after its address changes.
     devices: [admin, wall, tv]
     enable:

@@ -31,6 +31,7 @@ from homeframe.models.dashboard import ID_PATTERN
 from homeframe.pictures import library
 from homeframe.seasons.plex import PlexError, said
 from homeframe.tv import deploy, devices, health, notes, pictures, tvs
+from homeframe.tv import store as tv_db
 from homeframe.tv.deploy import resume_idle_updates as resume_idle_updates
 from homeframe.tv.devices import REMOTE_KEYS as REMOTE_KEYS
 from homeframe.tv.devices import AdbTarget
@@ -190,18 +191,24 @@ async def upload_apk(file: UploadFile = File(...)) -> dict[str, Any]:
 # -- albums, images, icons, notes ------------------------------------------------
 class NewAlbum(BaseModel):
     name: str = Field(min_length=1, max_length=128)
-    kind: Literal["upload", "immich"] = "upload"
+    kind: Literal["upload", "immich", "icloud", "links"] = "upload"
     immich_album_id: str = Field(default="", max_length=128)
+    # icloud: the shared album's public link; links: picture links, one per line.
+    source: str = Field(default="", max_length=200_000)
 
 
 @router.get("/albums")
 async def albums() -> list[dict[str, Any]]:
+    from homeframe.pictures import remote
+
+    for album in tv_db.q("select * from albums where kind in ('icloud', 'links')"):
+        await remote.album_keys(dict(album))
     return pictures.albums()
 
 
 @router.post("/albums")
 async def new_album(body: NewAlbum) -> dict[str, Any]:
-    return {"id": pictures.new_album(body.name, body.kind, body.immich_album_id)}
+    return {"id": pictures.new_album(body.name, body.kind, body.immich_album_id, body.source)}
 
 
 @router.delete("/albums/{album_id}")

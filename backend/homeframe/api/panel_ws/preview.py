@@ -36,7 +36,9 @@ class PreviewConnection(PanelConnection):
             {
                 "type": "hello",
                 "preview": True,
-                "ha_connected": self._ctx.ha.is_connected,
+                "ha_connected": self._ctx.house_answering,
+                # "standalone": no Home Assistant; the screen leaves out what needs it.
+                "mode": self._ctx.mode(),
             }
         )
         await self._send(

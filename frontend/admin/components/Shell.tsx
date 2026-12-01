@@ -56,6 +56,8 @@ export interface Section {
   /** False for a place reached from elsewhere (Account, from the rail's foot). */
   rail?: boolean;
   icon?: LucideIcon;
+  /** The feature the whole area is about: hidden from the rail when it is (Automations, without Home Assistant). */
+  feature?: string;
 }
 
 /**
@@ -103,10 +105,11 @@ export const SECTIONS: [Section, ...Section[]] = [
       { value: 'alarms', get label() { return t('admin.nav.household.tab.alarms.label'); }, feature: 'alarms' },
       { value: 'chores', get label() { return t('admin.nav.household.tab.chores.label'); }, feature: 'chores' },
       { value: 'seasons', get label() { return t('admin.nav.household.tab.seasons.label'); }, feature: 'seasons' },
+      { value: 'countdowns', get label() { return t('admin.nav.household.tab.countdowns.label'); }, feature: 'countdowns' },
     ] },
   { id: 'features', get label() { return t('admin.nav.features.label'); }, icon: Blocks,
     get hint() { return t('admin.nav.features.hint'); } },
-  { id: 'automations', get label() { return t('admin.nav.automations.label'); }, icon: Zap,
+  { id: 'automations', get label() { return t('admin.nav.automations.label'); }, icon: Zap, feature: 'alerts',
     get hint() { return t('admin.nav.automations.hint'); },
     tabs: [
       { value: '', get label() { return t('admin.nav.automations.tab.main.label'); } },
@@ -120,6 +123,7 @@ export const SECTIONS: [Section, ...Section[]] = [
       { value: 'backup', get label() { return t('admin.nav.settings.tab.backup.label'); } },
       { value: 'system', get label() { return t('admin.nav.settings.tab.system.label'); } },
       { value: 'activity', get label() { return t('admin.nav.settings.tab.activity.label'); } },
+      { value: 'sources', get label() { return t('admin.nav.settings.tab.sources.label'); } },
       { value: 'advanced', get label() { return t('admin.nav.settings.tab.advanced.label'); } },
       // Reached from Home and System's "Run setup again", not a tab of its own.
       { value: 'guide', get label() { return t('admin.nav.settings.tab.guide.label'); }, hidden: true },
@@ -310,7 +314,7 @@ export function Shell({
     setMore(false);
     onSection(id);
   };
-  const areas = SECTIONS.filter((entry) => entry.rail !== false);
+  const areas = SECTIONS.filter((entry) => entry.rail !== false && (!entry.feature || isOn(catalog, entry.feature) || entry.id === section));
   const inMore = !BOTTOM_BAR.includes(section);
   const count = (id: string, small = false) => (badges[id] ? (
     <b className={small ? 'hda-count hda-count--small' : 'hda-count'} aria-label={`${badges[id]} need attention`}>{badges[id]}</b>

@@ -30,6 +30,7 @@ import { activityApi } from './api/activity';
 import { themesApi } from './api/themes';
 import { packagesApi } from './api/packages';
 import { systemApi } from './api/system';
+import { standaloneApi } from './api/standalone';
 import { starterApi } from './api/starter';
 
 export {
@@ -74,6 +75,7 @@ export const api = {
   ...themesApi,
   ...packagesApi,
   ...systemApi,
+  ...standaloneApi,
   ...starterApi,
 };
 

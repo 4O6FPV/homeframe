@@ -75,6 +75,16 @@ class PersonUpdate(BaseModel):
     kid: bool | None = None
     # Larger text on their own screens; "" clears it back to each screen's.
     text_size: Literal["standard", "large", "larger", ""] | None = None
+    # Their colour on the screens; "" clears it.
+    colour: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6})?$")
+
+
+class NewPerson(BaseModel):
+    """Someone in the household with no Home Assistant person (docs/STANDALONE.md)."""
+
+    name: str = Field(min_length=1, max_length=64)
+    kid: bool = False
+    colour: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
 
 
 def _person_out(person: Person, *, name: str, entity_id: str) -> dict:
@@ -107,6 +117,7 @@ def _person_out(person: Person, *, name: str, entity_id: str) -> dict:
         # Chores: a child, and whether this is a kid profile (no HA person at all).
         "kid": person.kid,
         "text_size": person.text_size,
+        "colour": person.colour,
         "local": not entity_id,
     }
 
@@ -249,6 +260,38 @@ def delete_photo(
                        entity_id=person.entity_id)
 
 
+@router.post("", status_code=status.HTTP_201_CREATED)
+def add_person(
+    body: NewPerson,
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_admin),
+) -> dict:
+    """A household member kept by Homeframe: a name, a colour, a photo later.
+
+    For a house without Home Assistant, or someone it does not track (a
+    grandparent who visits, a child). Their calendars, chores and photo work
+    like anyone's; only home or away needs Home Assistant.
+    """
+    from homeframe.chores.household import LOCAL_PREFIX
+    from homeframe.chores.service import chores_of
+    from homeframe.standalone.model import PALETTE
+    from homeframe.standalone.model import slug as make_slug
+
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A person needs a name")
+    taken = {p.id for p in ctx.people.list()}
+    locals_taken = {t[len(LOCAL_PREFIX):] for t in taken if t.startswith(LOCAL_PREFIX)}
+    candidate = make_slug(name, locals_taken)
+    colour = body.colour or PALETTE[len(taken) % len(PALETTE)]
+    person = ctx.people.save(Person(
+        id=f"{LOCAL_PREFIX}{candidate}", entity_id="", display_name=name, kid=body.kid,
+        colour=colour.lower(),
+    ))
+    chores_of(ctx).refresh()
+    return {**_person_out(person, name=name, entity_id=""), "in_ha": False}
+
+
 @router.patch("/{person_id}")
 def update_person(
     person_id: str,
@@ -288,6 +331,8 @@ def update_person(
         person.where = payload.where
     if payload.kid is not None:
         person.kid = payload.kid
+    if payload.colour is not None:
+        person.colour = payload.colour.lower() or None
     wanted = payload.text_size or None
     text_size_moved = payload.text_size is not None and wanted != person.text_size
     if payload.text_size is not None:

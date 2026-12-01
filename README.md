@@ -62,6 +62,21 @@ Everything beyond Home Assistant and one screen is **optional**: each feature
 says what it needs, and the admin tells you what is missing and links to help
 ([docs/FEATURES.md](docs/FEATURES.md)).
 
+## Without Home Assistant
+
+No Home Assistant yet? Homeframe still runs, as a free, self-hosted family wall
+calendar and photo frame: your Google, iCloud or Outlook calendars by their
+link, the weather for your town (Open-Meteo, no key), photos (uploads, iCloud
+shared albums, Immich), a shopping list and to-dos, chores, notes, countdowns
+and a morning brief, on walls, tablets, TVs, phones and e-ink. No accounts and
+no telemetry: the server only calls the sources you add, plus Open-Meteo.
+
+Answer **No, not yet** to "Do you use Home Assistant?" in the guided setup. The admin
+then hides what needs Home Assistant (lights, locks, sensors, alerts, presence)
+and lists it once, under **More with Home Assistant**. Connect it later
+and everything you set up stays
+([docs/STANDALONE.md](docs/STANDALONE.md)).
+
 ## See it move
 
 | | |
@@ -88,8 +103,8 @@ All screenshots are from the demo house.
 
 ## Quick start
 
-You need **Home Assistant** (2024.4 or later) and **one screen**. Pick one way
-to run the server.
+You need **one screen**, and **Home Assistant** (2024.4 or later) for the full
+product ([or none at all](docs/STANDALONE.md)). Pick one way to run the server.
 
 ### As a Home Assistant add-on (Home Assistant OS)
 
@@ -266,6 +281,7 @@ built from [docs/](docs/):
 | Add an Android TV | [docs/ADD-A-TV.md](docs/ADD-A-TV.md) |
 | Add an e-ink display | [docs/E-INK.md](docs/E-INK.md) |
 | Use it with Home Assistant (add-on, integration) | [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) |
+| Use it without Home Assistant (calendar links, weather, photos) | [docs/STANDALONE.md](docs/STANDALONE.md) |
 | Back up, or move to a new server | [docs/BACKUP-AND-RESTORE.md](docs/BACKUP-AND-RESTORE.md) |
 | Upgrade, or go back a version | [docs/UPGRADE.md](docs/UPGRADE.md) |
 | Get help with a dependency (Frigate, MQTT, Music Assistant…) | [docs/help/](docs/help/index.md) |

@@ -57,7 +57,9 @@ def house(tmp_path: Path):
     store = JsonStore(tmp_path / "store")
     people = PeopleStore(store, tmp_path / "people")
     people.save(Person(id="person_sam", entity_id="person.sam", kid=True))
-    people.save(Person(id="local_robin", entity_id="", display_name="Robin", kid=True))
+    people.save(
+        Person(id="local_robin", entity_id="", display_name="Robin", kid=True, colour="#e4572e")
+    )
     ctx = SimpleNamespace(
         store=store,
         people=people,
@@ -138,6 +140,9 @@ def test_the_household_is_ha_people_plus_kid_profiles(house) -> None:
     assert members["local_robin"].kid and members["local_robin"].slug == "robin"
     assert members["person_sam"].kid and members["person_sam"].slug == "sam"
     assert not members["person_alex"].kid
+    # Their colour from People rings their face on the chart.
+    assert members["local_robin"].public()["colour"] == "#e4572e"
+    assert members["person_alex"].public()["colour"] is None
 
 
 def test_only_grown_ups_approve(house) -> None:

@@ -431,6 +431,11 @@ async def album_items(album_ids: list[str]) -> list[str]:
             found = await immich_assets(album["immich_album_id"])
             came_up_empty = came_up_empty or not found
             out += [f"i/{a}" for a in found]
+        elif album["kind"] in ("icloud", "links"):
+            # Read from a link (pictures/remote.py): an iCloud shared album, picture links.
+            from homeframe.pictures import remote
+
+            out += [f"r/{key}" for key in await remote.album_keys(dict(album))]
         else:
             out += [
                 f"u/{r['id']}"
@@ -485,6 +490,10 @@ async def image_path(kind: str, ref: str, size: str) -> str | None:
     the TVs and the admin. `size` "sd" is the hd picture at SD_WIDTH."""
     if kind == "i":
         path = await immich_image(os.path.basename(ref))
+    elif kind == "r":
+        from homeframe.pictures import remote
+
+        path = await remote.image_path(os.path.basename(ref))
     elif kind in ("u", "b"):
         path = image_path_sync(kind, ref, "hd" if size == "sd" else size)
     else:

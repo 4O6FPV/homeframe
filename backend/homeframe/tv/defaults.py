@@ -26,6 +26,7 @@ from urllib.parse import quote, urlsplit
 
 from homeframe.core.logging import get_logger
 from homeframe.ha import vehicles
+from homeframe.ha.local import is_local
 from homeframe.tv.config import qa
 
 log = get_logger(__name__)
@@ -66,8 +67,14 @@ def _room_facts(registry: Any, room: str) -> dict[str, Any]:
 
 
 def _house_facts(registry: Any) -> dict[str, Any]:
-    calendars = sorted(e.entity_id for e in registry.search(domains=["calendar"]))
-    weather = sorted(e.entity_id for e in registry.search(domains=["weather"]))
+    def found(domain: str) -> list[str]:
+        # Home Assistant's own first: Homeframe's (`weather.homeframe`) is the fallback.
+        return sorted(
+            (e.entity_id for e in registry.search(domains=[domain], include_local=True)),
+            key=lambda entity_id: (is_local(entity_id), entity_id),
+        )
+
+    calendars, weather = found("calendar"), found("weather")
     return {"calendars": calendars, "weather_entity": weather[0] if weather else ""}
 
 
@@ -275,4 +282,7 @@ async def gather(ctx: Any, room: str) -> dict[str, Any]:
         facts.update(_house_facts(registry))
         facts.update(_room_facts(registry, room))
         facts["entities"] = house_entities(registry)
+    elif registry is not None:
+        # No Home Assistant: Homeframe's own calendars and weather (standalone/).
+        facts.update({k: v for k, v in _house_facts(registry).items() if v})
     return facts

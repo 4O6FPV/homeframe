@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from homeframe.frigate.config import camera_label
+from homeframe.ha.local import LOCAL_SHOPPING, LOCAL_WEATHER, is_local
 
 SKIP_CATEGORIES = ("config", "diagnostic")
 GARAGE_CLASSES = ("garage", "gate")
@@ -485,7 +486,15 @@ def house_context(
         return None
 
     phones = [{"person": p, "entity": b} for p in people if (b := phone_battery(p))]
-    weather = next(iter(sorted(k for k in states if k.startswith("weather."))), None)
+    # Home Assistant's weather first; Homeframe's own (standalone/) when it has none.
+    house_weather = sorted(k for k in states if k.startswith("weather.") and not is_local(k))
+    weather = house_weather[0] if house_weather else (
+        LOCAL_WEATHER if LOCAL_WEATHER in states else None)
+    # Homeframe's linked calendars that are for the screens, beside Home Assistant's.
+    local_calendars = sorted(
+        k for k in states if k.startswith("calendar.") and is_local(k)
+        and (states[k].get("attributes") or {}).get("on_screens", True))
+    house_calendars = [k for k in states if k.startswith("calendar.") and not is_local(k)]
     context: dict[str, Any] = {
         "speakers": {"entities": speakers},
         "cameras": [{"camera": c, "label": camera_label(c, camera_names)} for c in frigate_cameras],
@@ -493,9 +502,13 @@ def house_context(
         "climate": {"entities": climate},
         "people": {"entities": people, "phones": phones},
         # Google's shared "Family" calendar where the house has one, else its first.
-        "calendars": sorted(k for k in states if k.startswith("calendar.family"))
-        or sorted(k for k in states if k.startswith("calendar."))[:1],
+        "calendars": (sorted(k for k in house_calendars if k.startswith("calendar.family"))
+                      or sorted(house_calendars)[:1]) + local_calendars,
     }
+    # No list in Home Assistant: the shopping list is Homeframe's own.
+    house_lists = any(k.startswith("todo.") and not is_local(k) for k in states)
+    if not house_lists and LOCAL_SHOPPING in states:
+        context["todo"] = LOCAL_SHOPPING
     if weather:
         context["weather"] = {"entity": weather}
     if car and (car.get("battery") or car.get("range")):

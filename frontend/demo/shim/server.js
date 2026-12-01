@@ -35,6 +35,68 @@ const SPEAKERS = [
   ['media_player.bedroom_speaker', 'bedroom', 'Bedroom'],
 ];
 
+/* --- the house without Home Assistant (docs/STANDALONE.md) ------------------
+ * Its board is the house board built from Homeframe's own sources: the calendars
+ * by link, the Open-Meteo weather, Homeframe's shopping list and the countdowns.
+ * Here the demo family's calendars and forecast stand in for them. */
+export const STANDALONE_BOARD = 'standalone-window';
+/** Homeframe's own calendar ids (backend standalone/), each the demo calendar it shows, and its colour. */
+export const LOCAL_CALENDARS = {
+  'calendar.homeframe_family': ['calendar.family', 'Family', '#4f8ef7'],
+  'calendar.homeframe_school': ['calendar.school', 'School', '#e8796b'],
+};
+
+/** The standalone house's own entities, as the server's local sources state them. */
+export function standaloneStates(states) {
+  const weather = Object.values(states).find((s) => s?.entity_id?.startsWith('weather.'));
+  const out = {
+    'weather.homeframe': {
+      entity_id: 'weather.homeframe', state: weather?.state ?? 'partlycloudy',
+      attributes: { ...(weather?.attributes ?? {}), friendly_name: 'Springfield', source: 'open_meteo',
+        attribution: 'Weather data by Open-Meteo.com' },
+    },
+    'todo.homeframe_shopping': {
+      entity_id: 'todo.homeframe_shopping', state: '3', attributes: { friendly_name: 'Shopping', supported_features: 7 },
+    },
+  };
+  for (const [id, [, name, colour]] of Object.entries(LOCAL_CALENDARS)) {
+    out[id] = { entity_id: id, state: 'off', attributes: { friendly_name: name, colour, source: 'ics' } };
+  }
+  return out;
+}
+
+/** A board's window as the standalone house's starter gives it: no tiles, its own sources. */
+export function standaloneBoard(dashboard) {
+  const board = JSON.parse(JSON.stringify(dashboard));
+  board.id = STANDALONE_BOARD;
+  board.name = 'Home';
+  for (const page of board.pages ?? []) {
+    for (const widget of page.widgets ?? []) {
+      if (widget.type !== 'window') continue;
+      widget.config = {
+        calendars: Object.keys(LOCAL_CALENDARS),
+        weather: { entity: 'weather.homeframe' },
+        todo: 'todo.homeframe_shopping',
+        glance: 'full',
+        rest: 'photo',
+        menu_hide: ['recipes', 'meals'],
+        tiles: [],
+      };
+    }
+  }
+  return board;
+}
+
+/** The household's countdowns (backend standalone/countdowns.py), from today. */
+export function countdownsFrom(now) {
+  const day = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return [
+    { id: 'birthday', title: "Mia's birthday", emoji: '🎂', days: 4, date: iso(day(4)), yearly: true, person: '' },
+    { id: 'trip', title: 'Lisbon', emoji: '✈', days: 19, date: iso(day(19)), yearly: false, person: '' },
+  ];
+}
+
 const json = (body, status = 200) => ({ status, body });
 const copy = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
@@ -104,7 +166,8 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
   }
 
   function hello(boardId) {
-    const frames = sockets[boardId] ?? sockets[DEVICES[device].board];
+    const solo = boardId === STANDALONE_BOARD;
+    const frames = (!solo && sockets[boardId]) || sockets[DEVICES[device].board] || sockets['livingroom-window'];
     const captured = frames.find((f) => f.type === 'hello');
     const spec = DEVICES[device] ?? DEVICES.wall;
     const profile = { ...(profiles[spec.profile] ?? captured.profile), ...(spec.override ?? {}) };
@@ -116,7 +179,11 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     if (theme) out.appearance = { ...out.appearance, theme };
     out.build = 'demo';
     out.ha_connected = true;
-    return { out, frames };
+    if (solo) {
+      out.dashboard = standaloneBoard(out.dashboard);
+      out.mode = 'standalone';
+    }
+    return { out, frames, solo };
   }
 
   /* --- sockets ---------------------------------------------------------- */
@@ -154,11 +221,15 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
 
   function panelSocket(url, peer) {
     const boardId = url.searchParams.get('dashboard_id') ?? DEVICES[device].board;
-    const { out, frames } = hello(boardId);
-    const mine = new Set(Object.keys(frames.find((f) => f.type === 'states')?.states ?? {}));
-    for (const [id] of SPEAKERS) mine.add(id);
-    mine.add('todo.shopping_list');
-    const statesNow = () => Object.fromEntries([...mine].filter((id) => house.states[id]).map((id) => [id, house.states[id]]));
+    const { out, frames, solo } = hello(boardId);
+    const mine = new Set(solo ? [] : Object.keys(frames.find((f) => f.type === 'states')?.states ?? {}));
+    if (!solo) for (const [id] of SPEAKERS) mine.add(id);
+    if (!solo) mine.add('todo.shopping_list');
+    const own = solo ? standaloneStates(house.states) : {};
+    const statesNow = () => ({
+      ...Object.fromEntries([...mine].filter((id) => house.states[id]).map((id) => [id, house.states[id]])),
+      ...own,
+    });
     const session = {
       kind: 'panel',
       push: (m) => peer.receive(m),
@@ -287,8 +358,18 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
 
   const ROUTES = [
     ['GET', /^\/api\/provision\/found$/, () => json(copy(FOUND))],
-    ['GET', /^\/api\/ha\/calendar$/, (u) => json({ events: eventsBetween(
-      (u.searchParams.get('entity_ids') ?? '').split(',').filter(Boolean), u.searchParams.get('start'), u.searchParams.get('end'), clock()) })],
+    ['GET', /^\/api\/ha\/calendar$/, (u) => {
+      const asked = (u.searchParams.get('entity_ids') ?? '').split(',').filter(Boolean);
+      // Homeframe's own calendars show the demo calendar each stands for, in its colour.
+      const behind = Object.fromEntries(Object.entries(LOCAL_CALENDARS).map(([id, [demo]]) => [demo, id]));
+      const ids = asked.map((id) => LOCAL_CALENDARS[id]?.[0] ?? id);
+      const events = eventsBetween(ids, u.searchParams.get('start'), u.searchParams.get('end'), clock()).map((event) => {
+        const local = asked.includes(behind[event.entity_id]) ? behind[event.entity_id] : null;
+        return local ? { ...event, entity_id: local, colour: LOCAL_CALENDARS[local][2] } : event;
+      });
+      return json({ events });
+    }],
+    ['GET', /^\/api\/standalone\/countdowns\/next$/, () => json({ countdowns: countdownsFrom(clock()) })],
     ['GET', /^\/api\/ha\/weather\/forecast$/, (u) => json({ entity_id: u.searchParams.get('entity_id'),
       type: u.searchParams.get('forecast_type') ?? 'daily', forecast: forecast(u.searchParams.get('forecast_type'), clock()) })],
     ['GET', /^\/api\/ha\/todo$/, () => json({ items: house.todoItems() })],

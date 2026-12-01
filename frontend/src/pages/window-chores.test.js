@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { choreLine, choresSheet, firstPerson, windowWords } from './window-chores.js';
+import { choreLine, choresSheet, firstPerson, personColour, windowWords } from './window-chores.js';
 
 /** A made-up family: Robin (a kid profile) and Alex (a grown-up with one chore). */
 function today({ adult = false, robinPoints = 2 } = {}) {
@@ -78,6 +78,18 @@ describe('the chore chart', () => {
     faces[0].click();
     expect(items(root).map((r) => r.textContent)).toEqual([expect.stringContaining('Bins')]);
     expect(io.today).toHaveBeenCalledTimes(1);
+    built.destroy();
+  });
+
+  it('rings a face in the person’s colour from People, and only a real colour', async () => {
+    const data = today();
+    data.people[0].colour = '#e4572e';
+    data.people[1].colour = 'red; background: url(x)';
+    const { root, built } = await mount({ today: vi.fn(async () => data) });
+    const circles = [...root.querySelectorAll('.hd-chores__person .hd-win__facecircle')];
+    expect(circles[0].style.getPropertyValue('--hd-person-colour')).toBe('#e4572e');
+    expect(circles[1].style.getPropertyValue('--hd-person-colour')).toBe('');
+    expect(personColour({})).toBeNull();
     built.destroy();
   });
 

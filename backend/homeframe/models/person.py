@@ -205,6 +205,9 @@ class Person(BaseModel):
     # Larger text (models/text_size.py) on a screen that is theirs (their
     # signed-in phone). Unset, that screen's own step holds.
     text_size: TextSize | None = None
+    # Their colour on the screens (#rrggbb): their calendar's events, their
+    # chores, their dot. Unset, a screen picks one from their name.
+    colour: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
     #: edit sent from an older one is refused rather than saved over this.
     revision: int = Field(default=0, ge=0)

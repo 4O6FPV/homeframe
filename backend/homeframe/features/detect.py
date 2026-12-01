@@ -573,10 +573,25 @@ _SERVER_CHECKS: dict[str, Callable[[Probe], Answer]] = {
     "vehicle_found": lambda probe: _vehicle_found(probe),
     "served_over_https": lambda probe: _served_over_https(probe),
     "public_address_set": lambda probe: _public_address_set(probe),
+    # Homeframe's own sources (standalone/hub.py).
+    "local_calendars_set": lambda probe: bool(probe.ctx.local.config().calendars),
+    "local_calendars_answering": lambda probe: _local_calendars_answering(probe),
+    "local_weather_set": lambda probe: probe.ctx.local.config().weather is not None,
+    "local_weather_answering": lambda probe: probe.ctx.local.weather_now() is not None,
+    "local_lists": lambda probe: bool(probe.ctx.local.config().lists),
     "allowed_hosts_has_ipv4": lambda probe: any(
         host.replace(".", "").isdigit() for host in probe.ctx.settings.allowed_hosts_list
     ),
 }
+
+
+def _local_calendars_answering(probe: Probe) -> Answer:
+    """Every calendar link has been read, and none is failing outright."""
+    local = probe.ctx.local
+    states = [local.feed_status(c.id)["state"] for c in local.config().calendars]
+    if not states or "pending" in states:
+        return None
+    return "failed" not in states
 
 
 def server_check(probe: Probe, p: dict[str, Any]) -> Answer:

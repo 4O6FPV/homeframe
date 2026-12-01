@@ -13,6 +13,7 @@
 - [Alerts on phones](phone-notifications.md) · [MQTT broker](mqtt.md)
 
 ## The day
+- [Without Home Assistant](without-home-assistant.md) · [Calendar links](calendar-links.md) · [Weather without Home Assistant](weather-open-meteo.md)
 - [Weather](weather.md) · [Calendars](calendars.md) · [Shopping and to-do lists](todo-lists.md) · [Travel time](travel-time.md) · [Your car](car.md)
 
 ## The home

@@ -19,7 +19,7 @@ import { ChipButton, Empty, Input, Status, Switch } from '../ui/ad';
 import { BetaBadge, BetaNote } from './BetaBadge';
 import { inSentence, NeedLine } from './DependencyBadge';
 import { TurnOn } from './TurnOn';
-import { refreshFeatures, useFeatures } from './useFeatures';
+import { hiddenStandalone, isStandalone, refreshFeatures, useFeatures } from './useFeatures';
 import { t } from '../../../src/core/i18n.js';
 
 type Filter = 'all' | 'on' | 'off';
@@ -42,7 +42,11 @@ const READY_OFF = { word: 'Ready', tone: 'ok' };
 /** Off and not set up: the house chose not to use it, so nothing to fix. */
 const offWord = () => ({ word: t('admin.features.off'), tone: 'idle' });
 
-function FeatureRow({ feature, onStatus, focused }: { feature: FeatureInfo; onStatus: (status: Feedback) => void; focused: boolean }) {
+function FeatureRow({ feature, onStatus, focused, standalone = false }: {
+  feature: FeatureInfo; onStatus: (status: Feedback) => void; focused: boolean;
+  /** A house without Home Assistant: a feature that works with less says what is left. */
+  standalone?: boolean;
+}) {
   const [open, setOpen] = useState(focused);
   const panelId = `feature-${feature.id}-needs`;
   const rowRef = useRef<HTMLLIElement | null>(null);
@@ -97,6 +101,11 @@ function FeatureRow({ feature, onStatus, focused }: { feature: FeatureInfo; onSt
             <BetaBadge feature={feature} open={betaOpen} onToggle={() => setBetaOpen((current) => !current)} />
           </span>
           <span className="hda-feature__summary">{feature.summary}</span>
+          {standalone && feature.standalone === 'limited' && feature.standalone_note ? (
+            <span className="hda-feature__summary hda-feature__limited">
+              {t('admin.solo.feature.limited', { note: feature.standalone_note })}
+            </span>
+          ) : null}
           <BetaNote feature={feature} open={betaOpen} />
         </div>
         {feature.tier !== 'core' || feature.state !== 'ready' ? (
@@ -159,13 +168,14 @@ export function Features({ focus }: { focus?: string } = {}) {
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return (catalog?.features ?? []).filter((feature) => (
-      (filter === 'all' || (filter === 'on') === feature.enabled)
+      !hiddenStandalone(catalog, feature)
+      && (filter === 'all' || (filter === 'on') === feature.enabled)
       && (!needle || `${feature.name} ${feature.summary}`.toLowerCase().includes(needle))
     ));
   }, [catalog, filter, query]);
 
   const counts = useMemo(() => {
-    const optional = (catalog?.features ?? []).filter((f) => f.tier !== 'core');
+    const optional = (catalog?.features ?? []).filter((f) => f.tier !== 'core' && !hiddenStandalone(catalog, f));
     return { on: optional.filter((f) => f.enabled).length, total: optional.length };
   }, [catalog]);
 
@@ -205,7 +215,7 @@ export function Features({ focus }: { focus?: string } = {}) {
         return (
           <Section key={tier} id={`features-${tier}`} title={TIER_TITLE[tier].title} hint={TIER_TITLE[tier].hint}>
             <ul className="hda-features">
-              {list.map((feature) => <FeatureRow key={feature.id} feature={feature} onStatus={setStatus} focused={feature.id === focus} />)}
+              {list.map((feature) => <FeatureRow key={feature.id} feature={feature} onStatus={setStatus} focused={feature.id === focus} standalone={isStandalone(catalog)} />)}
             </ul>
           </Section>
         );

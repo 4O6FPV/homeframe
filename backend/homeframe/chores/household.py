@@ -29,6 +29,8 @@ class Member:
     kid: bool = False
     photo_url: str | None = None
     crop: dict[str, Any] = field(default_factory=dict)
+    # Their colour (#rrggbb, People): the ring round their face on the chart.
+    colour: str | None = None
 
     @property
     def slug(self) -> str:
@@ -40,7 +42,8 @@ class Member:
 
     def public(self) -> dict[str, Any]:
         return {"id": self.id, "name": self.name, "kid": self.kid,
-                "photo_url": self.photo_url, "crop": self.crop, "local": not self.entity_id}
+                "photo_url": self.photo_url, "crop": self.crop, "local": not self.entity_id,
+                "colour": self.colour}
 
 
 def _member(person: Person, name: str, entity_id: str) -> Member:
@@ -53,6 +56,7 @@ def _member(person: Person, name: str, entity_id: str) -> Member:
             f"/api/people/{person.id}/photo?v={person.photo.revision}" if person.photo else None
         ),
         crop=person.crop.model_dump(),
+        colour=person.colour,
     )
 
 

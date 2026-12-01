@@ -40,7 +40,8 @@ export function progressText(done, count) {
 
 /** Where a timer was started from, for the strip: "Chili · step 3 · 25–30 min". */
 export function timerWhere(timer) {
-  return [isolate(timer.recipe), Number.isInteger(timer.step) ? `step ${timer.step + 1}` : '', isolate(timer.label)]
+  // A timer with no recipe (the menu's Timers, window-timers.js) has no step to name.
+  return [isolate(timer.recipe), timer.recipe && Number.isInteger(timer.step) ? `step ${timer.step + 1}` : '', isolate(timer.label)]
     .filter(Boolean).join(' · ');
 }
 

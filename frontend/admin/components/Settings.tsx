@@ -46,6 +46,9 @@ import { Screens } from './Screens';
 import { Screensavers } from './Screensavers';
 import { RunSetupAgain } from './SetupGuide';
 import { Users } from './Users';
+import { StandaloneSources } from './standalone/Sources';
+import { Countdowns } from './standalone/Countdowns';
+import { UnlockCard } from './standalone/UnlockCard';
 import { Where } from './Where';
 
 // --- the screen ------------------------------------------------------------
@@ -86,9 +89,9 @@ export function SettingsSection({
   function renderSection() {
   switch (section) {
     case 'features':
-      return <Features focus={route[0]} />;
+      return <><UnlockCard /><Features focus={route[0]} /></>;
     case 'home':
-      return <Home />;
+      return <><Home /><UnlockCard /></>;
     case 'screens':
       return <Screens dashboards={dashboards} tab={tab} route={route} go={go} onProfilesChanged={onProfilesChanged} />;
     case 'rooms':
@@ -115,6 +118,7 @@ export function SettingsSection({
         : tab === 'music' ? <><DependencyBadge feature="music_mode" /><MusicMode /></>
         : tab === 'alarms' ? <Alarms />
         : tab === 'chores' ? <Chores />
+        : tab === 'countdowns' ? <Countdowns />
         : tab === 'seasons' ? <><DependencyBadge feature="seasons" /><Seasons /></>
         : <Messages />;
     case 'automations':
@@ -133,6 +137,7 @@ export function SettingsSection({
       }
       if (tab === 'system') return <><UpdateCentre /><RunSetupAgain /><ScreenSoftware /><TvApp /><ReportProblem /><About /></>;
       if (tab === 'activity') return <Activity />;
+      if (tab === 'sources') return <StandaloneSources />;
       if (tab === 'advanced') {
         // What a household does not need day to day: kept, folded out of the way.
         return <><Ignored /><Profiles onChanged={onProfilesChanged} /><AuditTrail /></>;

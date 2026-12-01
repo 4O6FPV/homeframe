@@ -106,6 +106,7 @@ nav:
       - Try the demo: DEMO.md
       - Install the server: INSTALL.md
       - Choosing your features: help/choosing-your-features.md
+      - Without Home Assistant: STANDALONE.md
       - Connecting Home Assistant: help/home-assistant.md
       - Rooms and areas: help/rooms-and-areas.md
       - People: help/people.md
@@ -163,6 +164,9 @@ nav:
       - The day:
           - Weather: help/weather.md
           - Calendars: help/calendars.md
+          - Without Home Assistant: help/without-home-assistant.md
+          - Calendar links: help/calendar-links.md
+          - Weather without Home Assistant: help/weather-open-meteo.md
           - Shopping and to-do lists: help/todo-lists.md
           - Travel time: help/travel-time.md
           - Your car: help/car.md

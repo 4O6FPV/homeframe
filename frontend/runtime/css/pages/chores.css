@@ -17,6 +17,8 @@
   background: var(--hd-win-fg-a6); color: inherit; font: inherit; cursor: pointer; text-align: left;
 }
 .hd-chores__person .hd-win__facecircle { width: 2.6em; height: 2.6em; flex: none; }
+/* Their colour from People, when they have one: the ring round their face. */
+.hd-chores__person .hd-win__facecircle { border-color: var(--hd-person-colour, var(--hd-win-fg-a20)); }
 .hd-chores__person.is-chosen { background: var(--hd-win-warm-a18); border-color: var(--hd-win-warm-a70); }
 .hd-chores__who { display: grid; line-height: 1.15; }
 .hd-chores__who span { color: var(--hd-win-fg-a62); font-size: .8em; }
@@ -71,3 +73,8 @@
 
 [data-tier='low'] .hd-chores__tick,
 [data-tier='low'] .hd-chores__tick::after { transition: none; }
+
+/* Timers (src/pages/window-timers.js): a window sheet of its own, styled with the chart. */
+.hd-timers { display: grid; gap: 1.1em; min-width: 0; }
+.hd-timers__row .hd-win__row-level { font-variant-numeric: tabular-nums; font-size: 1.15em; }
+.hd-timers__empty { margin: 0; padding: 1em 0; color: var(--hd-win-fg-a62); }

@@ -46,7 +46,7 @@ docker run --rm "${LIMITS[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp \
   >"$OUT/build.log" 2>&1 || { tail -20 "$OUT/build.log"; exit 2; }
 
 FIRST="$NAME-first"
-cleanup() { docker rm -f "$NAME" "$FIRST" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -f "$NAME" "$FIRST" "$NAME-solo" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 # A server and its fake houses, from the source tree, data on a tmpfs: the
@@ -83,6 +83,8 @@ docker run --rm -v "$PW_VOLUME":/pylib alpine chown "$(id -u):$(id -g)" /pylib >
 rc=0
 house fresh
 crawl fresh /out ${UPDATE:+"$UPDATE"} || rc=1
+house standalone
+crawl standalone /out ${UPDATE:+"$UPDATE"} || rc=1
 house seeded
 docker exec -d "$NAME" /venv/bin/python /repo/tools/admincrawl/house.py heartbeat
 crawl seeded /out ${UPDATE:+"$UPDATE"} || rc=1
@@ -91,5 +93,11 @@ docker rm -f "$NAME" >/dev/null 2>&1 || true
 server "$FIRST"
 docker exec "$FIRST" /venv/bin/python /repo/tools/admincrawl/house.py firstrun
 crawl_on "$FIRST" firstrun /out ${UPDATE:+"$UPDATE"} || rc=1
-[ "$rc" -eq 0 ] && echo "admin-crawl: green" || { echo "admin-crawl: red"; docker logs --tail 30 "$FIRST" 2>&1 | sed 's/^/  server| /'; }
+# And with no Home Assistant at all (docs/STANDALONE.md), on a server of its own.
+docker rm -f "$FIRST" >/dev/null 2>&1 || true
+SOLO="$NAME-solo"
+server "$SOLO"
+docker exec "$SOLO" /venv/bin/python /repo/tools/admincrawl/house.py firstrun-solo
+crawl_on "$SOLO" firstrun-solo /out ${UPDATE:+"$UPDATE"} || rc=1
+[ "$rc" -eq 0 ] && echo "admin-crawl: green" || { echo "admin-crawl: red"; docker logs --tail 30 "$SOLO" 2>&1 | sed 's/^/  server| /'; }
 exit "$rc"

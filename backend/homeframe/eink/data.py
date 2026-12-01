@@ -37,6 +37,7 @@ from homeframe.core.logging import get_logger
 from homeframe.eink.face import Event, Face, Person, State, Weather, clock, note_of_the_day
 from homeframe.eink.models import EinkDisplay
 from homeframe.eink.refresh import SEVERITY_RANK, Presence, Watched
+from homeframe.ha.local import is_local
 
 log = get_logger(__name__)
 
@@ -428,7 +429,9 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         )
 
     weather_id = _id_of(config.get("weather")) or next(
-        iter(sorted(k for k in states if k.startswith("weather."))), None
+        # Home Assistant's own first: Homeframe's (`weather.homeframe`) is the fallback.
+        iter(sorted((k for k in states if k.startswith("weather.")),
+                    key=lambda k: (is_local(k), k))), None
     )
     calendars = [c for c in (config.get("calendars") or []) if isinstance(c, str)][:10]
 

@@ -126,3 +126,28 @@ def test_the_directory_puts_each_speaker_in_its_room_and_names_the_cameras() -> 
         {"camera": "frontdoor", "label": "Patio"},
         {"camera": "front_porch", "label": "Front door"},
     ]
+
+
+def test_a_house_without_home_assistant_gets_its_own_calendars_weather_and_list() -> None:
+    """Homeframe's own sources (standalone/): the window names them like Home Assistant's."""
+    from homeframe.core.window_plan import house_context
+
+    local = {
+        "weather.homeframe": {"state": "rainy", "attributes": {}},
+        "calendar.homeframe_family": {"state": "off", "attributes": {"on_screens": True}},
+        "calendar.homeframe_work": {"state": "off", "attributes": {"on_screens": False}},
+        "todo.homeframe_shopping": {"state": "0", "attributes": {}},
+    }
+    context = house_context(local, [])
+    assert context["weather"] == {"entity": "weather.homeframe"}
+    assert context["calendars"] == ["calendar.homeframe_family"]
+    assert context["todo"] == "todo.homeframe_shopping"
+
+    # Beside Home Assistant: its weather and list first, both calendars' kinds.
+    beside = {**local, "weather.home": {"state": "sunny", "attributes": {}},
+              "calendar.family": {"state": "off", "attributes": {}},
+              "todo.shopping_list": {"state": "0", "attributes": {}}}
+    context = house_context(beside, [])
+    assert context["weather"] == {"entity": "weather.home"}
+    assert context["calendars"] == ["calendar.family", "calendar.homeframe_family"]
+    assert "todo" not in context

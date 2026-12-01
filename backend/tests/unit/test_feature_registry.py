@@ -235,7 +235,7 @@ MATURITIES = {"stable", "beta"}
 # What docs/ROADMAP.md and the competitive analysis mark as built but not yet
 # run on a real device. A feature leaves this set only when it has, with the
 # docs (FEATURES.md, HARDWARE.md) changed in the same commit.
-BETA = {"tablet_app", "tablet_presence", "eink_displays"}
+BETA = {"tablet_app", "tablet_presence", "eink_displays", "countdowns"}
 
 
 def test_every_feature_declares_its_maturity() -> None:
@@ -250,6 +250,29 @@ def test_every_feature_declares_its_maturity() -> None:
             assert "GitHub" in note, f"{where}: the note says how to report"
         else:
             assert not note, f"{where}: a stable feature has no maturity_note"
+
+
+STANDALONE = {"full", "limited", "no"}
+
+
+def test_every_feature_says_how_much_works_without_home_assistant() -> None:
+    for feat in _features():
+        where = f"feature {feat['id']}"
+        assert feat.get("standalone") in STANDALONE, f"{where}: standalone is full, limited or no"
+        note = str(feat.get("standalone_note") or "").strip()
+        assert bool(note) == (feat["standalone"] == "limited"), (
+            f"{where}: only a limited feature has a standalone_note, and it must"
+        )
+        if feat["standalone"] == "full":
+            # Nothing it requires may be Home Assistant's.
+            for ref in feat.get("depends_on", []):
+                if not ref["required"]:
+                    continue
+                ids = ref.get("any_of") or [ref["id"]]
+                kinds = {_deps()[i]["kind"] for i in ids}
+                assert kinds - {"homeassistant", "ha_integration"}, (
+                    f"{where}: full without Home Assistant, but it requires {ids}"
+                )
 
 
 def test_the_beta_set_is_what_has_not_run_on_a_real_device() -> None:

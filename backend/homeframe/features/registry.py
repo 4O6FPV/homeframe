@@ -23,6 +23,9 @@ TIERS = ("core", "recommended", "optional")
 # beta = built and unit-tested, not yet run on a real device. A beta feature
 # carries a plain-language maturity_note the admin shows beside its "Beta" badge.
 MATURITIES = ("stable", "beta")
+# How much of a feature works with no Home Assistant at all (docs/STANDALONE.md):
+# the admin hides "no" ones in a standalone house and badges "limited" ones.
+STANDALONE = ("full", "limited", "no")
 
 
 @dataclass(frozen=True)
@@ -74,6 +77,9 @@ class Feature:
     # For beta: what is built and tested, what has not run on a real device,
     # what to expect and how to report. Empty for stable.
     maturity_note: str = ""
+    standalone: str = "no"
+    # For limited: what is left without Home Assistant. Empty otherwise.
+    standalone_note: str = ""
 
     @property
     def beta(self) -> bool:
@@ -133,6 +139,12 @@ def parse(data: dict[str, Any]) -> Registry:
         maturity_note = " ".join(str(f.get("maturity_note") or "").split())
         if maturity == "beta" and not maturity_note:
             raise ValueError(f"feature registry: {f['id']} is beta with no maturity_note")
+        standalone = str(f.get("standalone", "no"))
+        if standalone not in STANDALONE:
+            raise ValueError(f"feature registry: {f['id']} has standalone {standalone!r}")
+        standalone_note = " ".join(str(f.get("standalone_note") or "").split())
+        if standalone == "limited" and not standalone_note:
+            raise ValueError(f"feature registry: {f['id']} is limited standalone with no note")
         enable = f.get("enable") or {}
         features[f["id"]] = Feature(
             id=f["id"],
@@ -148,6 +160,8 @@ def parse(data: dict[str, Any]) -> Registry:
             legacy=bool(f.get("legacy", False)),
             maturity=maturity,
             maturity_note=maturity_note,
+            standalone=standalone,
+            standalone_note=standalone_note,
         )
     return Registry(dependencies=deps, features=features)
 

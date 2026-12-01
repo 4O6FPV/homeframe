@@ -25,6 +25,7 @@ from homeframe.brief import assemble
 from homeframe.core.calendar_read import get_events
 from homeframe.core.logging import get_logger
 from homeframe.core.timezone import start_of_day
+from homeframe.ha.local import LOCAL_WEATHER
 from homeframe.models.person import Person, person_id_for
 
 log = get_logger(__name__)
@@ -277,6 +278,18 @@ class BriefService:
             trip = None
         if trip and trip.get("text"):
             brief["trip"] = trip["text"]
+        # The household's countdowns (standalone/countdowns.py): birthdays and big days.
+        local = getattr(self._ctx, "local", None)
+        if local is not None:
+            try:
+                from homeframe.standalone.countdowns import showing
+
+                shown = showing(local.config().countdowns, self._now().date())
+            except Exception as exc:  # noqa: BLE001 - a brief without them is still a brief
+                log.info("brief_countdowns_failed", error=str(exc))
+                shown = []
+            if shown:
+                brief["countdowns"] = shown
         return brief
 
     async def _house_trip(self) -> dict[str, Any] | None:
@@ -349,8 +362,16 @@ class BriefService:
             subscribed = self._ctx.states.subscribed_entities
             found = sorted(e for e in subscribed if e.startswith("weather."))
         except Exception:  # noqa: BLE001
+            found = []
+        if found:
+            return found[0]
+        # Homeframe's own weather (standalone/), which is never subscribed upstream.
+        local = getattr(self._ctx, "local", None)
+        try:
+            has_own = local is not None and local.config().weather is not None
+            return LOCAL_WEATHER if has_own else None
+        except Exception:  # noqa: BLE001
             return None
-        return found[0] if found else None
 
     async def _weather(self, wanted: str | None, now: datetime) -> dict[str, Any] | None:
         entity = self._weather_entity(wanted)

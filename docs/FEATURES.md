@@ -6,7 +6,7 @@ Help for each dependency is in [docs/help](help/index.md). Install recipes by go
 
 ## The rule
 
-Homeframe needs **Home Assistant and one screen**. Everything else is optional, off until someone turns it on, and says what it needs when they do.
+Homeframe needs **one screen**. With **Home Assistant** it is the whole product; without it, it is a family wall calendar and photo frame (calendars by link, weather by town, photos, lists, chores, notes, countdowns), and each feature below says how much of it works without Home Assistant ([Without Home Assistant](STANDALONE.md)). Everything else is optional, off until someone turns it on, and says what it needs when they do.
 
 - **Core**: always on. Needs only Home Assistant (and what a stock Home Assistant has: areas, people, a weather service, helpers).
 - **Recommended**: offered under Home → Finish setting up, because most households want it and most already have what it needs.
@@ -20,12 +20,12 @@ A feature marked **Beta** is built and covered by tests, but has not yet run on 
 
 When only part of a feature is new, the whole feature carries the badge and the note names the part. The Homeframe tablet app, for example, runs every day, but its face wake, burn-in shift, auto brightness and motion sensor have not yet run on a real tablet.
 
-Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion sensor (`tablet_app`), people and pets seen by a tablet (`tablet_presence`), and e-ink displays, both TRMNL and ESPHome (`eink_displays`). Installing Homeframe as a Home Assistant add-on is also new: it is marked experimental in Home Assistant's add-on store until it has had real installs (see [HARDWARE.md](HARDWARE.md)). So is the Homeframe integration from HACS: it is tested under Home Assistant's own test harness, but has not yet been installed from a published release.
+Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion sensor (`tablet_app`), people and pets seen by a tablet (`tablet_presence`), e-ink displays, both TRMNL and ESPHome (`eink_displays`), and countdowns (`countdowns`). Installing Homeframe as a Home Assistant add-on is also new: it is marked experimental in Home Assistant's add-on store until it has had real installs (see [HARDWARE.md](HARDWARE.md)). So is the Homeframe integration from HACS: it is tested under Home Assistant's own test harness, but has not yet been installed from a published release.
 
 ## Features by tier
 
 - **Core** (10): `boards` Boards on screens · `rooms` Rooms · `phone_view` Homeframe on phones · `alerts` Alerts · `photos` Photos and resting screens · `send_photo` Send a photo to a screen · `notes` Family notes and messages · `night_mode` Screens at night · `security_pin` PIN for locks, garage and alarm · `backup` Backup and restore
-- **Recommended** (11): `wall_screens` Raspberry Pi wall screens · `tablet_app` Homeframe tablet app (beta) · `tv_app` Homeframe on TVs · `screens_in_home_assistant` Screens in Home Assistant · `weather` Weather · `calendar` Calendar · `todo_lists` Shopping and to-do lists · `morning_brief` Morning brief · `rules` Rules · `alarms` Wake-up alarms and sleep sounds · `network_discovery` Found on the network
+- **Recommended** (12): `wall_screens` Raspberry Pi wall screens · `tablet_app` Homeframe tablet app (beta) · `tv_app` Homeframe on TVs · `screens_in_home_assistant` Screens in Home Assistant · `weather` Weather · `calendar` Calendar · `todo_lists` Shopping and to-do lists · `morning_brief` Morning brief · `countdowns` Countdowns (beta) · `rules` Rules · `alarms` Wake-up alarms and sleep sounds · `network_discovery` Found on the network
 - **Optional** (40): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `calendar_editing` Add and edit events on a screen · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media centre tile · `chores` Chores and rewards · `kids` Kids' profiles · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `your_own_scripts` Your own scripts · `remote_access` Use Homeframe away from home
 
 ## The external systems
@@ -133,25 +133,28 @@ The tests check that every feature references known dependencies, every dependen
 Each screen shows a board of its room's lights, blinds, speakers, scenes and sensors, which you can tap to control.
 
 - **Tier:** Core · **Shows on:** wall, tablet, phone, tv
+- **Without Home Assistant:** Works, with less. Boards have the clock, calendar, weather, photos, lists, chores and notes, but no devices to control.
 - **Turn it on:** Boards; a screen's board comes from its room
-- **Needs:**
-  - Home Assistant (`home_assistant`). Missing: The setup wizard asks for Home Assistant first. If it disconnects later, screens keep the last board and show "Home Assistant not connected".
-  - Rooms (Home Assistant areas) (`ha_areas`). Missing: With no areas, every device is in "No room" and starter boards are empty.
+- **Better with:**
+  - Home Assistant (`home_assistant`): The lights, blinds, speakers, scenes and sensors on each board, to tap and control. Missing: Boards show the clock, calendar, weather, photos, lists, chores and notes. If Home Assistant disconnects later, screens keep the last board and show "Home Assistant not connected".
+  - Rooms (Home Assistant areas) (`ha_areas`): Rooms made for you from Home Assistant's areas. Missing: With no areas, every device is in "No room" and starter boards are empty.
 
 ### Rooms (`rooms`)
 
 Rooms come from Home Assistant's areas. A screen in a room shows that room's board and gets that room's alerts.
 
 - **Tier:** Core · **Shows on:** admin
+- **Without Home Assistant:** Works, with less. Rooms are made in Homeframe by hand; there are no devices in them to control.
 - **Turn it on:** Household → Rooms
-- **Needs:**
-  - Rooms (Home Assistant areas) (`ha_areas`). Missing: Rooms list is empty; screens can still show a board you pick.
+- **Better with:**
+  - Rooms (Home Assistant areas) (`ha_areas`): Rooms made for you from Home Assistant's areas, with their devices. Missing: Rooms list is empty; screens can still show a board you pick.
 
 ### Homeframe on phones (`phone_view`)
 
 Each person signs in on their phone and gets their own home and away boards.
 
 - **Tier:** Core · **Shows on:** phone
+- **Without Home Assistant:** Works, with less. Each person gets one board; it does not switch when they leave home.
 - **Turn it on:** People → invite a person
 - **Needs:** nothing beyond Homeframe and Home Assistant
 - **Better with:**
@@ -164,6 +167,7 @@ Each person signs in on their phone and gets their own home and away boards.
 Screens show what needs attention, such as a door left unlocked, the garage open, a leak, smoke or a screen that went offline.
 
 - **Tier:** Core · **Shows on:** wall, tablet, tv, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Alerts (built-in rules are on from the start)
 - **Needs:**
   - Home Assistant (`home_assistant`). Missing: No alerts are raised.
@@ -177,6 +181,7 @@ Screens show what needs attention, such as a door left unlocked, the garage open
 When nobody is using a screen it shows photos, a clock or a calm picture, and TVs get a photo screensaver.
 
 - **Tier:** Core · **Shows on:** wall, tablet, tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Look → Resting screen; Pictures
 - **Needs:** nothing beyond Homeframe and Home Assistant
 - **Better with:**
@@ -187,6 +192,7 @@ When nobody is using a screen it shows photos, a clock or a calm picture, and TV
 Send a photo from your phone to one screen or every screen.
 
 - **Tier:** Core · **Shows on:** phone, wall, tablet, tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** People (each person can send from their phone)
 - **Needs:** nothing beyond Homeframe and Home Assistant
 
@@ -195,6 +201,7 @@ Send a photo from your phone to one screen or every screen.
 A short note ("Pick up milk") shown quietly on screens and TVs until it expires.
 
 - **Tier:** Core · **Shows on:** wall, tablet, tv, eink, phone
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Household → Notes
 - **Needs:** nothing beyond Homeframe and Home Assistant
 - **Better with:**
@@ -205,6 +212,7 @@ A short note ("Pick up milk") shown quietly on screens and TVs until it expires.
 Screens dim at night and bedroom screens go fully dark, waking on a touch.
 
 - **Tier:** Core · **Shows on:** wall, tablet, tv
+- **Without Home Assistant:** Works, with less. Screens dim and sleep on a clock schedule, not when the house goes to bed.
 - **Turn it on:** Household → Bedtime; each screen's Night
 - **Needs:** nothing beyond Homeframe and Home Assistant
 - **Better with:**
@@ -216,6 +224,7 @@ Screens dim at night and bedroom screens go fully dark, waking on a touch.
 Unlocking, opening the garage or disarming from a screen asks for a PIN.
 
 - **Tier:** Core · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** your account → PIN; the board's action → Ask for PIN
 - **Needs:** nothing beyond Homeframe and Home Assistant
 
@@ -224,6 +233,7 @@ Unlocking, opening the garage or disarming from a screen asks for a PIN.
 Export the whole setup to a file and restore it on a new server.
 
 - **Tier:** Core · **Shows on:** admin
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Settings → Backup
 - **Needs:** nothing beyond Homeframe and Home Assistant
 
@@ -232,6 +242,7 @@ Export the whole setup to a file and restore it on a new server.
 A Raspberry Pi behind a monitor or touchscreen becomes a wall screen that turns off, wakes on touch and is managed from the admin.
 
 - **Tier:** Recommended · **Shows on:** wall
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Screens → Add a screen → Raspberry Pi
 - **Needs:**
   - A Raspberry Pi behind a screen (`raspberry_pi`). Missing: Any computer with a browser can still be a plain screen, without screen-off or remote restart.
@@ -244,6 +255,7 @@ A Raspberry Pi behind a monitor or touchscreen becomes a wall screen that turns 
 An Android tablet becomes a screen that turns off, wakes when you walk up or look at it, and looks after its battery.
 
 - **Tier:** Recommended · **Shows on:** tablet
+- **Without Home Assistant:** Works fully
 - **Beta:** The app itself runs every day on real tablets. Four newer parts are built and unit-tested but have not yet run on a real tablet: waking when it sees a face, the one-pixel shift that guards against burn-in, brightness that follows the room, and the motion sensor read from the front camera. If one of them misbehaves (the screen not waking, or waking when nobody is there), turn that part off on the tablet's page under Screens, and tell us on GitHub which tablet it was.
 - **Turn it on:** Screens → Add a screen → Android tablet
 - **Needs:**
@@ -257,6 +269,7 @@ An Android tablet becomes a screen that turns off, wakes when you walk up or loo
 Keeps an always-plugged-in tablet between about 40 and 80 percent and warns about heat or a failing battery.
 
 - **Tier:** Optional · **Shows on:** tablet
+- **Without Home Assistant:** Works, with less. Only on tablets that limit their own charge (Samsung); a smart plug needs Home Assistant.
 - **Turn it on:** Screens → the tablet → Battery care
 - **Builds on:** `tablet_app`
 - **Needs:**
@@ -268,6 +281,7 @@ Keeps an always-plugged-in tablet between about 40 and 80 percent and warns abou
 Run a tablet with Fully Kiosk Browser instead of the Homeframe app.
 
 - **Tier:** Optional · **Shows on:** tablet
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Screens → Add a screen → Fully Kiosk tablet
 - **Needs:**
   - Fully Kiosk Browser (older tablets) (`fully_kiosk`). Missing: Test connection says Fully did not answer.
@@ -277,6 +291,7 @@ Run a tablet with Fully Kiosk Browser instead of the Homeframe app.
 A TV home screen with your apps, the weather, alerts, cameras, photos and the room's buttons, plus a sleep timer and "continue in another room".
 
 - **Tier:** Recommended · **Shows on:** tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Screens → Add a screen → TV
 - **Needs:**
   - An Android TV or Google TV box (`android_tv`). Missing: The TV cannot run Homeframe. Fire TV is not supported.
@@ -290,6 +305,7 @@ A TV home screen with your apps, the weather, alerts, cameras, photos and the ro
 Buttons on the TV home screen for the room's lights, a 10-minute timer, lock up, close the garage, Goodnight and your own scenes.
 
 - **Tier:** Optional · **Shows on:** tv
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Screens → the TV → Buttons
 - **Builds on:** `tv_app`
 - **Needs:** nothing beyond Homeframe
@@ -302,6 +318,7 @@ Buttons on the TV home screen for the room's lights, a 10-minute timer, lock up,
 Control the room's TV from a tablet or phone, and open its apps.
 
 - **Tier:** Optional · **Shows on:** tablet, phone
+- **Without Home Assistant:** Works fully
 - **Turn it on:** on by default for rooms with a Homeframe TV
 - **Builds on:** `tv_app`
 - **Needs:**
@@ -312,6 +329,7 @@ Control the room's TV from a tablet or phone, and open its apps.
 A battery e-ink display shows the day (weather, calendar, who is home, open doors, the note) and refreshes a few times an hour.
 
 - **Tier:** Optional · **Shows on:** eink
+- **Without Home Assistant:** Works fully
 - **Beta:** Homeframe draws the pictures and speaks both ways of connecting a display, TRMNL's bring-your-own-server and ESPHome. Both are tested against their protocols, but they have not yet run on a real display. Expect the first setup to take some patience. If the display shows an error or a blank picture, tell us on GitHub which display and firmware it is.
 - **Turn it on:** Screens → Add a screen → E-ink
 - **Needs:**
@@ -324,6 +342,7 @@ A battery e-ink display shows the day (weather, calendar, who is home, open door
 Each screen appears in Home Assistant, so automations can turn it off, change brightness or wake it.
 
 - **Tier:** Recommended · **Shows on:** wall, tablet, tv
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Settings → Connections → MQTT broker, or the Homeframe integration
 - **Needs:**
   - MQTT broker (`mqtt_broker`) or Homeframe integration for Home Assistant (`homeframe_integration`). Missing: Home Assistant does not see the screens.
@@ -333,18 +352,20 @@ Each screen appears in Home Assistant, so automations can turn it off, change br
 The weather now and the forecast on screens, TVs and e-ink.
 
 - **Tier:** Recommended · **Shows on:** wall, tablet, tv, phone, eink
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Look → Weather (picks your weather entity)
 - **Needs:**
-  - A weather service in Home Assistant (`ha_weather`). Missing: The weather tile and lines are left out. A forecast that fails keeps the last good one.
+  - Open-Meteo weather (`open_meteo`) or a weather service in Home Assistant (`ha_weather`). Missing: The weather tile and lines are left out. A forecast that fails keeps the last good one.
 
 ### Calendar (`calendar`)
 
 Today's and the week's events from your calendars, on screens and phones.
 
 - **Tier:** Recommended · **Shows on:** wall, tablet, phone, eink, tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Boards → Calendar tile; People → each person's calendars
 - **Needs:**
-  - Calendars in Home Assistant (`ha_calendar`). Missing: The calendar tile says "No calendars selected".
+  - Calendars in Home Assistant (`ha_calendar`) or calendar links (`calendar_links`). Missing: The calendar tile says "No calendars selected".
 - **House-specific today:** The window prefers calendars whose id starts with calendar.family.
 
 ### Add and edit events on a screen (`calendar_editing`)
@@ -352,6 +373,7 @@ Today's and the week's events from your calendars, on screens and phones.
 Add, move or delete calendar events from a wall screen or phone.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Boards → the board → Allow calendar edits
 - **Builds on:** `calendar`
 - **Needs:**
@@ -362,20 +384,21 @@ Add, move or delete calendar events from a wall screen or phone.
 The shopping list on the kitchen screen, with check-off and add.
 
 - **Tier:** Recommended · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Boards → To-do tile
 - **Needs:**
-  - To-do and shopping lists in Home Assistant (`ha_todo`). Missing: The menu leaves Shopping list out.
+  - Homeframe's own lists (`homeframe_lists`) or to-do and shopping lists in Home Assistant (`ha_todo`). Missing: The menu leaves Shopping list out.
 
 ### Morning brief (`morning_brief`)
 
 Each person's morning on the screen in the room they are in, with the weather, their first events, when to leave and how they slept.
 
 - **Tier:** Recommended · **Shows on:** wall, tablet, tv, phone
+- **Without Home Assistant:** Works, with less. The weather, events, countdowns and notes, for the whole house; no leave-by or sleep.
 - **Turn it on:** Household → Morning brief; People → each person's brief
 - **Builds on:** `weather`, `calendar`
-- **Needs:**
-  - Home Assistant (`home_assistant`). Missing: No brief.
 - **Better with:**
+  - Home Assistant (`home_assistant`): Leave-by times, how people slept, and the brief of whoever is in the room. Missing: The brief has the weather, events, countdowns and notes, for the whole house.
   - Calendars in Home Assistant (`ha_calendar`): The person's first events. Missing: The events line is left out.
   - A weather service in Home Assistant (`ha_weather`): Weather now, high, low and rain. Missing: The weather line is left out.
   - A travel-time sensor (`travel_time`): "Leave by" for the first event with a place. Missing: No leave-by line.
@@ -389,15 +412,27 @@ Each person's morning on the screen in the room they are in, with the weather, t
 "Lisbon in 4 days" on screens and in the brief, from a travel calendar.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, tv, phone, eink
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Look → Trips (pick travel calendars)
 - **Needs:**
-  - Calendars in Home Assistant (`ha_calendar`). Missing: No trip line.
+  - Calendars in Home Assistant (`ha_calendar`) or calendar links (`calendar_links`). Missing: No trip line.
+
+### Countdowns (`countdowns`)
+
+Birthdays, holidays and big days you type in, counted down on the screens ("Mia's birthday in 4 days").
+
+- **Tier:** Recommended · **Shows on:** wall, tablet, phone, tv
+- **Without Home Assistant:** Works fully
+- **Beta:** Built and unit-tested; not yet run on a real screen. Birthdays, trips and other dates you type in, counted down on the screens' glance and in the morning brief. Report anything odd on GitHub.
+- **Turn it on:** Household → Countdowns
+- **Needs:** nothing beyond Homeframe
 
 ### Commute and leave-by (`commute`)
 
 How long the drive takes now, on a tile and in the brief.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, tv, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Boards → Commute tile
 - **Needs:**
   - A travel-time sensor (`travel_time`). Missing: The tile says "Add a travel-time sensor in Home Assistant".
@@ -407,6 +442,7 @@ How long the drive takes now, on a tile and in the brief.
 The car's battery, range, charging and lock on screens and the TV.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, tv, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Boards → Car tile; Screens → the TV → Car
 - **Needs:**
   - A car integration (`car_integration`). Missing: No car tile.
@@ -416,6 +452,7 @@ The car's battery, range, charging and lock on screens and the TV.
 Open and close blinds, shades and the garage door from a screen, with safe limits for each.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone, tv
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** on when the room has blinds; limits under Household → Blinds
 - **Needs:**
   - Blinds, shades and garage doors (`covers`). Missing: No blinds tile.
@@ -426,6 +463,7 @@ Open and close blinds, shades and the garage door from a screen, with safe limit
 See and set the temperature from a screen.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Boards → Climate tile
 - **Needs:**
   - A thermostat (`climate`). Missing: No climate tile.
@@ -436,6 +474,7 @@ See and set the temperature from a screen.
 Start, pause and send the vacuum home from a screen.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Boards → add the vacuum
 - **Needs:**
   - A robot vacuum (`vacuum_integration`). Missing: No vacuum tile.
@@ -445,6 +484,7 @@ Start, pause and send the vacuum home from a screen.
 Today's electricity use and cost on a screen.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Boards → Energy tile
 - **Needs:**
   - Energy in Home Assistant (`ha_energy`). Missing: The tile says "Energy data unavailable".
@@ -454,6 +494,7 @@ Today's electricity use and cost on a screen.
 Make screens react, for example wake the screen when someone walks in or switch the board when someone is home.
 
 - **Tier:** Recommended · **Shows on:** wall, tablet, tv, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Rules
 - **Needs:**
   - Home Assistant (`home_assistant`). Missing: Rules do not run.
@@ -465,6 +506,7 @@ Make screens react, for example wake the screen when someone walks in or switch 
 Anyone on your home Wi-Fi can open a simple board without an account.
 
 - **Tier:** Optional · **Shows on:** phone, tablet
+- **Without Home Assistant:** Works, with less. The guest board shows the clock, weather and photos, with no controls.
 - **Turn it on:** Household → Guests
 - **Needs:**
   - Your home network (`trusted_network`). Missing: Nobody gets in without an account.
@@ -474,6 +516,7 @@ Anyone on your home Wi-Fi can open a simple board without an account.
 Homeframe works out which room each person is in, so screens greet the right person and alerts reach you where you are.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, tv, phone, admin
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Household → Where is everyone; People → each person's watch or phone
 - **Needs:**
   - Bermuda (Bluetooth room presence) (`bermuda`) or A bed or sleep sensor (`bed_sensor`). Missing: A person with nothing set is left out without a word; the build should say why.
@@ -488,6 +531,7 @@ Homeframe works out which room each person is in, so screens greet the right per
 Knows when a room is occupied and when the people in it are asleep, so screens go dark, calls wait and the brief knows how you slept.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, tv, admin
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Household → Rooms → the room → Sleep
 - **Needs:**
   - A bed or sleep sensor (`bed_sensor`) or Room presence sensors (mmWave) (`mmwave`). Missing: The room has no sleep state.
@@ -500,6 +544,7 @@ Knows when a room is occupied and when the people in it are asleep, so screens g
 A Homeframe tablet counts people and dogs in front of it, on the tablet itself, and tells Home Assistant.
 
 - **Tier:** Optional · **Shows on:** tablet
+- **Without Home Assistant:** Needs Home Assistant
 - **Beta:** Counting people and dogs on the tablet is built and unit-tested, but has not yet run on a real tablet. Expect the counts to be rough at first, especially in a dim room. Tell us on GitHub how close they are, with the tablet's model.
 - **Turn it on:** Screens → the tablet → Presence
 - **Builds on:** `tablet_app`
@@ -511,6 +556,7 @@ A Homeframe tablet counts people and dogs in front of it, on the tablet itself, 
 Live cameras on screens, tablets, phones and TVs.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone, tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Settings → Connections → Frigate
 - **Needs:**
   - Frigate (`frigate`). Missing: The camera tile says "Camera not found" today; it should say Frigate is not connected (see gaps).
@@ -522,6 +568,7 @@ Live cameras on screens, tablets, phones and TVs.
 When a person or a package is at a camera, it pops up on the screens and TVs in rooms where someone is.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, tv, phone
+- **Without Home Assistant:** Works, with less. Popups from Frigate work; the room checks that use occupancy sensors do not.
 - **Turn it on:** Rules → "Person at a camera"
 - **Builds on:** `cameras`
 - **Needs:**
@@ -541,6 +588,7 @@ When a person or a package is at a camera, it pops up on the screens and TVs in 
 Your doorbell or any automation can put a camera on chosen screens and TVs.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, tv
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Install the Homeframe integration in Home Assistant
 - **Builds on:** `cameras`
 - **Needs:**
@@ -552,6 +600,7 @@ Your doorbell or any automation can put a camera on chosen screens and TVs.
 A screen with a camera facing it says "Hello" to the person looking, with their next event, and shows their view for ten minutes.
 
 - **Tier:** Optional · **Shows on:** tablet, wall
+- **Without Home Assistant:** Works, with less. The greeting works; showing that person's own brief needs Home Assistant.
 - **Turn it on:** Screens → the screen → Who's looking; People → face name
 - **Needs:**
   - Frigate face recognition (`frigate_face_recognition`). Missing: Nothing happens and nothing says why (see gaps).
@@ -564,6 +613,7 @@ A screen with a camera facing it says "Hello" to the person looking, with their 
 A Homeframe tablet's front camera streams to Frigate, always or only when nobody is home.
 
 - **Tier:** Optional · **Shows on:** tablet
+- **Without Home Assistant:** Works fully
 - **Evidence (stable since 2026-11-30):** streaming runs every day on a real tablet (Samsung Tab A11). "Only when nobody is home" was checked against Home Assistant's person history and the tablet's own camera events through seven away windows over four days: on within 8–32 s of the house emptying, off within 3–16 s of someone coming home, and never on while anyone was home. When the tablet stops hearing the server it stops streaming within 3 minutes: unknown is never empty.
 - **Turn it on:** Screens → the tablet → Camera
 - **Builds on:** `tablet_app`
@@ -578,6 +628,7 @@ A Homeframe tablet's front camera streams to Frigate, always or only when nobody
 Call another room from a tablet or phone; on a voice speaker the message plays and you can reply.
 
 - **Tier:** Optional · **Shows on:** tablet, phone, speaker
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Screens → the tablet → Intercom
 - **Needs:** nothing beyond Homeframe
 - **Better with:**
@@ -593,6 +644,7 @@ Call another room from a tablet or phone; on a voice speaker the message plays a
 Alarm clocks that ring on the bedroom screen, fade the lights up and open the blinds, plus sleep sounds at night.
 
 - **Tier:** Recommended · **Shows on:** tablet, wall, phone, speaker
+- **Without Home Assistant:** Works, with less. Alarms ring on the screens; they cannot turn on lights or speakers.
 - **Turn it on:** Household → Alarms
 - **Needs:** nothing beyond Homeframe
 - **Better with:**
@@ -608,6 +660,7 @@ Alarm clocks that ring on the bedroom screen, fade the lights up and open the bl
 An automation puts a big message on every screen, with a chime on the TVs ("Dinner is ready").
 
 - **Tier:** Optional · **Shows on:** wall, tablet, tv
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Install the Homeframe integration in Home Assistant
 - **Needs:**
   - Homeframe integration for Home Assistant (`homeframe_integration`). Missing: The action is not available in Home Assistant.
@@ -617,6 +670,7 @@ An automation puts a big message on every screen, with a chime on the TVs ("Dinn
 Search your music, play it on a room's speaker and see what is playing.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Settings → Connections → Music Assistant
 - **Needs:**
   - Music Assistant (`music_assistant`). Missing: The music search is hidden.
@@ -626,6 +680,7 @@ Search your music, play it on a room's speaker and see what is playing.
 One queue playing in any set of rooms, with each room's volume, and TVs that play along where there is no speaker.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone, tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Household → Music (rooms, speakers, volumes)
 - **Builds on:** `music`
 - **Needs:**
@@ -640,6 +695,7 @@ One queue playing in any set of rooms, with each room's volume, and TVs that pla
 The TV's music card shows what is playing, adds or removes this room's speaker, and moves the music to this room.
 
 - **Tier:** Optional · **Shows on:** tv
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Screens → the TV → Speakers on the music card
 - **Builds on:** `tv_app`
 - **Needs:**
@@ -652,6 +708,7 @@ The TV's music card shows what is playing, adds or removes this room's speaker, 
 "For Halloween" and "Christmas films" rows on the TVs, from your Plex library, while the season is on.
 
 - **Tier:** Optional · **Shows on:** tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Screens → Seasons (Plex address and token)
 - **Builds on:** `tv_app`
 - **Needs:**
@@ -665,6 +722,7 @@ The TV's music card shows what is playing, adds or removes this room's speaker, 
 New, Continue watching, This week, Watchlist and Leaving soon from Plex on the TV home screen.
 
 - **Tier:** Optional · **Shows on:** tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Screens → the TV → Plex row (Plex itself: Connections → Plex)
 - **Builds on:** `tv_app`
 - **Needs:**
@@ -679,6 +737,7 @@ New, Continue watching, This week, Watchlist and Leaving soon from Plex on the T
 Request a film from the TV or a screen, and see what is on its way.
 
 - **Tier:** Optional · **Shows on:** tv, wall, tablet, phone
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Settings → Connections → Overseerr; the TV → Coming soon
 - **Needs:**
   - Seerr / Overseerr / Jellyseerr (`overseerr`). Missing: No request tiles and no Coming soon tab.
@@ -688,6 +747,7 @@ Request a film from the TV or a screen, and see what is on its way.
 Pick a film on a tablet and it starts on the room's TV, turning the TV on first.
 
 - **Tier:** Optional · **Shows on:** tablet, wall, phone, tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** on for rooms with a Homeframe TV; other TVs under Advanced
 - **Needs:**
   - Plex Media Server (`plex`). Missing: The first step says "Plex is not set up on this server".
@@ -702,6 +762,7 @@ Pick a film on a tablet and it starts on the room's TV, turning the TV on first.
 Recently added films and shows, with search and requests, on a screen.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Boards → Media centre tile
 - **Needs:**
   - Plex in Home Assistant (`ha_plex`). Missing: The tile has nothing to show.
@@ -713,6 +774,7 @@ Recently added films and shows, with search and requests, on a screen.
 Chores and routines for each person, with points that an adult approves.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Household → Chores
 - **Needs:** nothing beyond Homeframe
 - **Better with:**
@@ -724,6 +786,7 @@ Chores and routines for each person, with points that an adult approves.
 Children get their own chores and points without a Home Assistant account; they tap their photo, and an adult approves with a PIN.
 
 - **Tier:** Optional · **Shows on:** wall, tablet
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Household → Chores → Add a child
 - **Builds on:** `chores`
 - **Needs:** nothing beyond Homeframe
@@ -733,6 +796,7 @@ Children get their own chores and points without a Home Assistant account; they 
 The week's meals on the screens and phones, tonight's dinner on the glance, and the ingredients sent to your shopping list.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Settings → Connections → Mealie
 - **Needs:**
   - Mealie (`mealie`). Missing: Meals says "Connect Mealie in the admin".
@@ -744,6 +808,7 @@ The week's meals on the screens and phones, tonight's dinner on the glance, and 
 Look up a recipe on the kitchen screen and cook step by step with timers.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Settings → Connections → Mealie
 - **Needs:**
   - Mealie (`mealie`). Missing: Recipes says "Mealie is not configured".
@@ -755,6 +820,7 @@ Look up a recipe on the kitchen screen and cook step by step with timers.
 Press the microphone on a TV or screen and the room's voice speaker listens for what to search.
 
 - **Tier:** Optional · **Shows on:** tv, wall, tablet, phone
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** on when the room has a voice speaker
 - **Needs:**
   - Voice assistant speakers (`assist_satellite`). Missing: The microphone button is hidden.
@@ -767,6 +833,7 @@ Press the microphone on a TV or screen and the room's voice speaker listens for 
 A Homeframe tablet listens for a wake word and works as a Home Assistant voice speaker in its room.
 
 - **Tier:** Optional · **Shows on:** tablet
+- **Without Home Assistant:** Needs Home Assistant
 - **Evidence (stable since 2026-11-30):** a bedside Samsung Tab A11, found by Home Assistant through ESPHome, heard its wake word thirteen times over four nights; ten of those went through Assist to a spoken reply, three ended without a request. How far away it hears you still depends on the tablet's microphone: if it misses you, try the other wake word, and tell us on GitHub with the tablet's model.
 - **Turn it on:** Screens → the tablet → Voice
 - **Builds on:** `tablet_app`
@@ -779,6 +846,7 @@ A Homeframe tablet listens for a wake word and works as a Home Assistant voice s
 Swap Homeframe's built-in behaviour for your own Home Assistant scripts, one hook at a time.
 
 - **Tier:** Optional · **Shows on:** admin
+- **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Settings → Connections → Home Assistant → Your own scripts
 - **Needs:**
   - Your own Home Assistant scripts (`ha_hook_scripts`). Missing: Homeframe uses its built-in behaviour.
@@ -788,6 +856,7 @@ Swap Homeframe's built-in behaviour for your own Home Assistant scripts, one hoo
 Open your boards and the admin from anywhere, over HTTPS.
 
 - **Tier:** Optional · **Shows on:** phone, admin
+- **Without Home Assistant:** Works fully
 - **Turn it on:** Settings → Network
 - **Needs:**
   - A reverse proxy for remote access (`reverse_proxy`). Missing: Homeframe works on your home network only.
@@ -800,6 +869,7 @@ Open your boards and the admin from anywhere, over HTTPS.
 Home Assistant, screens and TVs find Homeframe by itself, and keep finding it after its address changes.
 
 - **Tier:** Recommended · **Shows on:** admin, wall, tv
+- **Without Home Assistant:** Works fully
 - **Turn it on:** on with host networking or the add-on
 - **Needs:**
   - Discovery on your network (`host_networking`). Missing: Type Homeframe's address where it is asked for.

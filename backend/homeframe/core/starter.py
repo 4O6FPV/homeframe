@@ -617,7 +617,11 @@ async def ensure_for_panel(
     already has a board, when Home Assistant is not connected, or when the
     board cannot be made; a failure never fails the adoption."""
     panel = ctx.panels.get(panel_id)
-    if panel is None or not ctx.ha.is_connected:
+    # Without Home Assistant (standalone) the board is the house's own sources:
+    # calendars, weather and lists (standalone/hub.py answers get_states). A
+    # house that has not answered yet ("Set up later") gets none: the board
+    # made now would be pinned, and Home Assistant's would never follow.
+    if panel is None or not (ctx.ha.is_connected or ctx.mode() == "standalone"):
         return None
     if ctx.presence.choose_for_panel(panel).board_id:
         return None

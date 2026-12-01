@@ -198,6 +198,8 @@ describe('the small pieces', () => {
 
   it('timerWhere and timerFor', () => {
     expect(timerWhere({ recipe: 'Rice', step: 0, label: '18 min' })).toBe('Rice · step 1 · 18 min');
+    // The menu's Timers have no recipe, so no step either.
+    expect(timerWhere({ recipe: '', step: 0, label: '5 min' })).toBe('5 min');
     const cook = { timers: [{ id: 'x', slug: 's', key: '0:0' }, { id: 'y', slug: 's', key: '0:0' }] };
     expect(timerFor(cook, 's', '0:0').id).toBe('y');
     expect(timerFor(cook, 's', '1:0')).toBeNull();

@@ -18,7 +18,7 @@ generated, checked by CI, copied into the server image as
 | --- | --- | --- | --- |
 | npm, shipped | the admin and the screen runtime (bundled JavaScript and CSS) | 110 | MIT 101, ISC 8, 0BSD 1 |
 | npm, build and test only | nowhere (build tools) | 271 | MIT, Apache-2.0, ISC, BSD, BlueOak-1.0.0, MPL-2.0 (axe-core, lightningcss), Python-2.0 |
-| pip | the server image (and the add-on and demo images) | 36 | MIT 15, BSD-3-Clause 10, Apache-2.0, PSF-2.0, MPL-2.0 (certifi), MIT-CMU (Pillow), dual-licensed packages; **EPL-2.0 (asyncssh)** and **LGPL-2.1+ (zeroconf)** below |
+| pip | the server image (and the add-on and demo images) | 42 | MIT 15, BSD-3-Clause 10, Apache-2.0, PSF-2.0, MPL-2.0 (certifi), MIT-CMU (Pillow), dual-licensed packages; **EPL-2.0 (asyncssh)**, **LGPL-2.1+ (zeroconf)** and **LGPL-3.0+ (recurring-ical-events, x-wr-timezone)** below |
 | Gradle (Android) | the TV app and the tablet app (APKs) | 161 | Apache-2.0 157, BSD-3-Clause 2 (protobuf), MIT 1 (checker-qual), GPL-2.0-with-classpath-exception **or** MIT 1 (checker-compat-qual, taken as MIT) |
 | Code copied into the repo | the tablet app | 4 | Apache-2.0 (Ava, TensorFlow Lite Micro), MIT (aioesphomeapi protos), BSD-3-Clause (KISS FFT) |
 | Fonts | screen runtime, TV app, e-ink renderer; design comps | 7 families | all SIL OFL-1.1 |
@@ -103,6 +103,10 @@ licence, apart from the items flagged below.
   published.
 - **zeroconf** (pip) is LGPL-2.1-or-later, imported unmodified. The LGPL is
   satisfied: the source is in the image, and a user can swap the package.
+- **recurring-ical-events** and its helper **x-wr-timezone** (pip) are
+  LGPL-3.0-or-later, imported unmodified for calendars by link without Home
+  Assistant (`homeframe/standalone/ics.py`). As with zeroconf, the source is in
+  the image and a user can swap the package.
 - **certifi** (MPL-2.0, pip) and the MPL-2.0 build tools (axe-core,
   lightningcss): file-level copyleft, used unmodified.
 - **CC-BY-4.0 sounds** in the tablet app need their credit, which the tablet's

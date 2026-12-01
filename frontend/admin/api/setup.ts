@@ -46,7 +46,7 @@ export const setupGuideApi = {
 };
 
 export type SetupStepId =
-  | 'welcome' | 'ha' | 'rooms' | 'people' | 'have'
+  | 'welcome' | 'ha' | 'rooms' | 'people' | 'have' | 'sources'
   | 'frigate' | 'immich' | 'media' | 'music' | 'mqtt' | 'mealie'
   | 'pictures' | 'screen' | 'done';
 

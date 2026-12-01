@@ -207,6 +207,17 @@ def test_a_finished_timer_raises_one_house_alert(tmp_path):
     assert len(ctx.house.wire()) == 1, "raised once, not every tick"
 
 
+def test_a_timer_with_no_recipe_says_only_itself(tmp_path):
+    # The screens' Timers (window-timers.js): no recipe, so no step in the alert or the sentence.
+    service, ctx, clock, _ = make(tmp_path)
+    service.start(slug="timer", recipe="", step=0, key="5m", label="5 min", seconds=300)
+    clock.t += 301
+    service.tick()
+    text = ctx.house.wire()[0]["text"]
+    assert "5 min" in text and "step" not in text
+    assert done_message({"label": "5 min", "recipe": "", "step": 0}) == "The 5 min timer is done"
+
+
 def test_dismissing_the_alert_anywhere_takes_the_timer_away(tmp_path):
     service, ctx, clock, _ = make(tmp_path)
     timer = start(service, seconds=60)

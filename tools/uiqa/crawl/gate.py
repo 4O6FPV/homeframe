@@ -115,6 +115,8 @@ PROFILES = {
     "livingtab": {"w": 1280, "h": 800, "dpr": 1.5, "touch": 48},
     "phone": {"w": 390, "h": 844, "dpr": 3, "touch": 44, "mobile": True},
     "phone-away": {"w": 390, "h": 844, "dpr": 3, "touch": 44, "mobile": True},
+    # A house without Home Assistant (docs/STANDALONE.md) on a wall tablet.
+    "standalone": {"w": 1280, "h": 800, "dpr": 1.5, "touch": 48},
 }
 # The fast set runs in scripts/ci.sh on every UI change; the full set on demand
 # (scripts/ci.sh --full: before a release or after a big UI change). Screens are
@@ -166,7 +168,7 @@ MATRIX = [
     {"name": "after-cycles", "query": "photo=1", "prelude": "cycles:50"},
 ]
 SETS = {
-    "fast": {"boards": ["kitchen", "phone", "livingtab"], "depth": 2, "steps": 45, "trace": False,
+    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone"], "depth": 2, "steps": 45, "trace": False,
              "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO], "phone": [BASE, LARGE_TEXT],
                           "livingtab": [STAGE, REDUCED]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},

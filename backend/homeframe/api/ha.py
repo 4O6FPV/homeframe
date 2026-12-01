@@ -76,6 +76,8 @@ def search_entities(
         device_class=device_class,
         include_hidden=include_hidden,
         include_disabled=include_disabled,
+        # A picker offers Homeframe's own calendars, weather and lists too.
+        include_local=True,
     )
     return {
         "total": len(results),

@@ -9,7 +9,9 @@ About ten minutes, most of it the first build.
   plugin (`docker compose version` should answer). A Linux host is what this is
   tested on. See [Known limits](#known-limits) for Docker Desktop and ARM.
 - Home Assistant running, and its address (for example
-  `http://homeassistant.local:8123`).
+  `http://homeassistant.local:8123`). No Home Assistant? Homeframe still works,
+  as a calendar, weather and photo frame: see
+  [Without Home Assistant](STANDALONE.md).
 
 ## In Home Assistant (easiest)
 
@@ -68,7 +70,8 @@ name or IP address.
    - **Home Assistant** — type the address and paste a long-lived access token
      (in Home Assistant: your name at the bottom of the sidebar → **Security** →
      **Long-lived access tokens** → **Create token**). Press **Test**, then
-     **Save**. This is the one step you cannot skip.
+     **Save**. No Home Assistant? Answer **No, not yet** to the question
+     above the form ([Without Home Assistant](STANDALONE.md)).
      *Find it* asks the network for Home Assistant; from inside Docker it often
      finds nothing, so typing the address is normal.
    - **Rooms** — your Home Assistant areas, ticked to become rooms.

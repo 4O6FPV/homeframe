@@ -79,6 +79,7 @@ export function agendaDays(events = [], now = new Date(), days = 14) {
         time: allDay ? 'All day' : formatTime(start),
         summary: String(event.summary ?? '').replace(/!+$/, '').trim() || 'Busy',
         entityId: event.entity_id ?? '',
+        colour: event.colour ?? '',
         allDay,
         event,
       });
@@ -131,7 +132,7 @@ export function calendarSheet(api, calendars, nameOf = (id) => id, { open = null
       class: 'hd-win__agenda-day',
       children: [label(d.name), rows(d.items.map((item) => {
         const parts = [
-          el('span', { class: 'hd-win__agenda-dot', style: { background: colourFor(item.entityId) } }),
+          el('span', { class: 'hd-win__agenda-dot', style: { background: colourFor(item.entityId, item.colour) } }),
           el('span', { class: 'hd-win__agenda-time', text: item.time }),
           rowName(item.summary),
           calendars.length > 1 ? Object.assign(rowLevel(), { textContent: isolate(nameOf(item.entityId)) }) : null,

@@ -155,6 +155,12 @@ admin, built from the same source as the server's, over a stand-in server that
 runs in the visitor's browser. Nothing is sent anywhere: no server, no Home
 Assistant, no network request outside the page.
 
+**Without Home Assistant** (a switch beside the screens) shows the board a home
+with no Home Assistant gets ([STANDALONE.md](STANDALONE.md)): its calendars by
+link in their own colours, the weather for its town, a shopping list,
+countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
+`frontend/demo/shim/server.js`). `?solo=1` opens the demo on it.
+
 - **Where the house comes from:** `frontend/demo/fixtures/capture.json`, what
   the real server answered about this demo house: every JSON answer the screens
   and the admin asked for, and the opening frames of every screen's socket.

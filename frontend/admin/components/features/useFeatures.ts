@@ -40,7 +40,18 @@ export function useFeatures(): FeatureCatalog | null {
  *  nothing disappears while the admin is still finding out. */
 export function isOn(catalog: FeatureCatalog | null, id: string): boolean {
   const feature = catalog?.features.find((entry) => entry.id === id);
+  if (feature && hiddenStandalone(catalog, feature)) return false;
   return feature ? feature.enabled : true;
+}
+
+/** A house that answered "No" to "Do you use Home Assistant?" (docs/STANDALONE.md). */
+export function isStandalone(catalog: FeatureCatalog | null): boolean {
+  return catalog?.mode === 'standalone';
+}
+
+/** In a standalone house, a feature that needs Home Assistant is hidden, not shown broken. */
+export function hiddenStandalone(catalog: FeatureCatalog | null, feature: FeatureInfo): boolean {
+  return isStandalone(catalog) && feature.standalone === 'no';
 }
 
 export function featureById(catalog: FeatureCatalog | null, id: string): FeatureInfo | undefined {

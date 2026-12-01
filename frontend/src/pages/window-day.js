@@ -380,3 +380,22 @@ export function roomBriefLines(brief, { now = new Date(), dayWeather = '', budge
 export function tripLine(trip, brief = null) {
   return String(trip?.text ?? brief?.trip ?? '').trim();
 }
+
+/**
+ * The household's countdowns (backend standalone/countdowns.py), soonest
+ * first: "Mia's birthday in 4 days", "Tomorrow: Lisbon", "Today: Mia's
+ * birthday". At most `max` lines; [] with none showing.
+ */
+export function countdownLines(countdowns, max = 1) {
+  const out = [];
+  for (const item of Array.isArray(countdowns) ? countdowns : []) {
+    const title = isolate(`${item?.emoji ? `${item.emoji} ` : ''}${String(item?.title ?? '').trim()}`);
+    const days = Number(item?.days);
+    if (!String(item?.title ?? '').trim() || !Number.isFinite(days) || days < 0) continue;
+    out.push(days === 0 ? t('countdown.today', { title })
+      : days === 1 ? t('countdown.tomorrow', { title })
+      : t('countdown.in', { title, count: days }));
+    if (out.length >= max) break;
+  }
+  return out;
+}

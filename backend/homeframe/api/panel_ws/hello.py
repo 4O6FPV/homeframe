@@ -136,7 +136,9 @@ class HelloMixin:
                 # Larger text: the screen's step and its person's (text-size.js).
                 "text_size": self._text_size(),
                 "page_id": self._page_id,
-                "ha_connected": self._ctx.ha.is_connected,
+                "ha_connected": self._ctx.house_answering,
+                # "standalone": no Home Assistant; the screen leaves out what needs it.
+                "mode": self._ctx.mode(),
                 # Which room each of this panel's entities is in.
                 #
                 # Sent because the panel cannot work it out: an entity's area is

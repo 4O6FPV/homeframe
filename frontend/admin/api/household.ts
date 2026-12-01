@@ -34,6 +34,9 @@ export const ignoredApi = {
 export const peopleApi = {
   // --- people -----------------------------------------------------------
   listPeople: () => request<{ people: PersonInfo[] }>('GET', '/api/people'),
+  /** Someone with no Home Assistant person: a name and a colour (docs/STANDALONE.md). */
+  addPerson: (body: { name: string; kid?: boolean; colour?: string }) =>
+    request<PersonInfo>('POST', '/api/people', body),
   /** Reframing is a metadata write, so it costs no upload and no re-download. */
   updatePerson: (
     id: string,
@@ -44,6 +47,8 @@ export const peopleApi = {
       /** Their morning brief's sources and reach: replaces the whole of it. */
       brief?: PersonBrief;
       kid?: boolean;
+      /** Their colour on the screens (#rrggbb); '' picks one from their name. */
+      colour?: string;
       /** Larger text on their own phone; '' is each screen's own. */
       text_size?: 'standard' | 'large' | 'larger' | '';
       /** Where is everyone: replaces the whole of it. */
@@ -373,6 +378,8 @@ export interface PhotoCrop {
 
 export interface PersonInfo {
   id: string;
+  /** Their colour on the screens (#rrggbb), or null for one picked from their name. */
+  colour?: string | null;
   /** Moved on by each save; sent back so a save from an older copy is refused (api/http.ts `ifRevision`). */
   revision?: number;
   entity_id: string;

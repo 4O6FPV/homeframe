@@ -227,6 +227,19 @@ export function createApi() {
       }
     },
 
+    /**
+     * The household's countdowns showing today (backend standalone/countdowns.py):
+     * `[{ title, emoji, days, date }]`, soonest first; [] when none or unreadable.
+     */
+    async countdowns() {
+      try {
+        const body = await getJson('/api/standalone/countdowns/next');
+        return Array.isArray(body?.countdowns) ? body.countdowns : [];
+      } catch {
+        return [];
+      }
+    },
+
     /** The room's TV (api/tv_remote.py): status, its remote keys, its own apps. */
     roomTv: (room) => getJson(`/api/rooms/${encodeURIComponent(room)}/tv`),
     roomTvKey: (room, key) => postJson(`/api/rooms/${encodeURIComponent(room)}/tv/key`, { key }),

@@ -60,15 +60,23 @@ export function firstPerson(people = []) {
   return ranked[0]?.id ?? null;
 }
 
+/** Their colour from People (#rrggbb), or null: the ring round their face. */
+export function personColour(person) {
+  return /^#[0-9a-f]{6}$/i.test(person?.colour ?? '') ? person.colour : null;
+}
+
 function face(person) {
   const initial = el('span', { text: firstChars(person.name || '?'), attrs: { ...NAME } });
-  if (!person.photo_url) return faceCircle([initial]);
-  // Whole once decoded, never drawn in (UI-STANDARDS MOT-9): the circle holds its place meanwhile.
-  return faceCircle([revealWhenDecoded(el('img', {
-    attrs: { alt: '', decoding: 'async', src: person.photo_url },
-    style: avatarStyle(person),
-    on: { error: (event) => event.target.replaceWith(initial) },
-  }))]);
+  const circle = !person.photo_url ? faceCircle([initial])
+    // Whole once decoded, never drawn in (UI-STANDARDS MOT-9): the circle holds its place meanwhile.
+    : faceCircle([revealWhenDecoded(el('img', {
+      attrs: { alt: '', decoding: 'async', src: person.photo_url },
+      style: avatarStyle(person),
+      on: { error: (event) => event.target.replaceWith(initial) },
+    }))]);
+  const colour = personColour(person);
+  if (colour) circle.style.setProperty('--hd-person-colour', colour);
+  return circle;
 }
 
 /** The tick a row carries: a ring, filled when done (drawn in CSS). */

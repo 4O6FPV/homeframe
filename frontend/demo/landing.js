@@ -40,6 +40,8 @@ const state = {
   room: ROOMS.some(([id]) => id === params.get('room')) ? params.get('room') : null,
   theme: THEMES.some((t) => t.id === params.get('theme')) ? params.get('theme') : 'artifact',
   phase: PHASES.some(([id]) => id === params.get('phase')) ? params.get('phase') : 'auto',
+  // The house without Home Assistant (docs/STANDALONE.md): its own calendars, weather, lists.
+  solo: params.get('solo') === '1',
 };
 if (params.get('stage') === '1') document.documentElement.dataset.stageOnly = '';
 
@@ -65,7 +67,7 @@ function roomOf() {
 
 function frameUrl() {
   if (state.device === 'admin') return './admin/#/home';
-  const board = ROOMS.find(([id]) => id === roomOf())?.[2] ?? 'livingroom-window';
+  const board = state.solo ? 'standalone-window' : ROOMS.find(([id]) => id === roomOf())?.[2] ?? 'livingroom-window';
   const query = new URLSearchParams({ as: state.device, theme: state.theme, device: DEVICES[state.device].themeDevice });
   if (state.phase !== 'auto') query.set('phase', state.phase);
   return `./dashboards/${board}?${query}`;
@@ -75,6 +77,7 @@ function remember() {
   const query = new URLSearchParams({ device: state.device, theme: state.theme });
   if (state.room) query.set('room', state.room);
   if (state.phase !== 'auto') query.set('phase', state.phase);
+  if (state.solo) query.set('solo', '1');
   if (params.get('stage') === '1') query.set('stage', '1');
   window.history.replaceState(null, '', `?${query}`);
 }
@@ -172,7 +175,15 @@ function paint() {
   }
   room.value = roomOf();
   const screen = state.device !== 'admin';
-  $('room-group').hidden = !screen;
+  $('room-group').hidden = !screen || state.solo;
+  $('solo-group').hidden = !screen;
+  const solo = $('solo');
+  solo.checked = state.solo;
+  if (!solo.dataset.bound) {
+    solo.dataset.bound = '1';
+    solo.addEventListener('change', () => { state.solo = solo.checked; load(); });
+  }
+  $('solo-about').hidden = !state.solo;
   $('phase-group').hidden = !screen;
   $('theme-group').hidden = !screen;
   const themes = $('themes');

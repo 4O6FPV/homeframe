@@ -291,8 +291,12 @@ export interface TvInfo {
 export interface TvAlbum {
   id: string;
   name: string;
-  kind: 'upload' | 'immich' | 'bundled';
+  kind: 'upload' | 'immich' | 'bundled' | 'icloud' | 'links';
   immich_album_id?: string;
+  /** icloud: the shared album's public link; links: picture links, one per line. */
+  source?: string;
+  /** An album read from a link that did not answer last time. */
+  error?: string;
   count: number;
   /** Image refs: `u/<id>` uploaded, `b/<file>` built in, `i/<asset>` Immich. */
   images: string[];
@@ -488,7 +492,7 @@ export const tvHub = {
 
   // --- albums and photos --------------------------------------------------
   listAlbums: () => request<TvAlbum[]>('GET', `${BASE}/albums`),
-  createAlbum: (body: { name: string; kind?: 'upload' | 'immich'; immich_album_id?: string }) =>
+  createAlbum: (body: { name: string; kind?: 'upload' | 'immich' | 'icloud' | 'links'; immich_album_id?: string; source?: string }) =>
     request<{ id: string }>('POST', `${BASE}/albums`, body),
   /** Uploaded albums lose their photos with them; an Immich link only unlinks. */
   deleteAlbum: (id: string) => request<{ ok: boolean }>('DELETE', `${BASE}/albums/${enc(id)}`),

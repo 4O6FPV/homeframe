@@ -169,6 +169,13 @@ class Registry:
         # not known). The feature detection asks it ("is there a notify
         # service for a phone?") without a call of its own on page load.
         self.services: dict[str, frozenset[str]] | None = None
+        # Homeframe's own entities (standalone/hub.py): found by the pickers
+        # with or without Home Assistant, but never making the registry
+        # "synced" (that means Home Assistant's is known).
+        self._local: dict[str, EntityInfo] = {}
+
+    def set_local(self, entries: list[dict[str, Any]], states: list[dict[str, Any]]) -> None:
+        self._local = build_snapshot(entries, [], [], states).entities
 
     @property
     def snapshot(self) -> RegistrySnapshot:
@@ -305,7 +312,7 @@ class Registry:
     # --- queries (the entity picker) --------------------------------------
 
     def get_entity(self, entity_id: str) -> EntityInfo | None:
-        return self._snapshot.entities.get(entity_id)
+        return self._snapshot.entities.get(entity_id) or self._local.get(entity_id)
 
     def get_area(self, area_id: str) -> AreaInfo | None:
         return self._snapshot.areas.get(area_id)
@@ -330,14 +337,19 @@ class Registry:
         include_hidden: bool = False,
         include_disabled: bool = False,
         limit: int | None = None,
+        include_local: bool = False,
     ) -> list[EntityInfo]:
         """Filter for FR-B-4's picker. Linear scan — at 2,199 entities that is
-        well under a millisecond, and it keeps filter semantics obvious."""
+        well under a millisecond, and it keeps filter semantics obvious.
+        `include_local`: Homeframe's own entities too (standalone/), for a
+        picker; off for code that reasons about what Home Assistant has."""
         needle = query.strip().lower()
         domain_set = set(domains) if domains else None
 
         results = []
-        for entity in self._snapshot.entities.values():
+        mine = self._snapshot.entities
+        local = [e for key, e in self._local.items() if key not in mine] if include_local else []
+        for entity in [*mine.values(), *local]:
             if not include_disabled and entity.disabled:
                 continue
             if not include_hidden and entity.hidden:

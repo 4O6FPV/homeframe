@@ -20,6 +20,8 @@ import { Section } from './Shell';
 import { useAction } from './action';
 import { isolate } from '../../src/core/format.js';
 import { withBase } from '../lib/base';
+import { t } from '../../src/core/i18n.js';
+import { LinkedAlbum } from './standalone/LinkedAlbum';
 
 /** Thumbnails drawn per album until "Show all"; past this the grid is a scroll nobody makes. */
 const SHOWN = 60;
@@ -29,6 +31,8 @@ const KIND: Record<TvAlbum['kind'], string> = {
   immich: 'Immich album',
   bundled: 'Built in',
   upload: 'Uploaded',
+  get icloud() { return t('admin.solo.photos.kind.icloud'); },
+  get links() { return t('admin.solo.photos.kind.links'); },
 };
 
 function Dropzone({ album, onDone }: { album: TvAlbum; onDone: () => void }) {
@@ -257,6 +261,7 @@ export function Pictures() {
         )}
         <Status status={status} />
       </Section>
+      <LinkedAlbum onDone={load} />
       {albums === null ? (
         <Empty>Loading albums…</Empty>
       ) : (

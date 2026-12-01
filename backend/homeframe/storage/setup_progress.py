@@ -37,6 +37,8 @@ STEP_IDS: tuple[str, ...] = (
     "rooms",
     "people",
     "have",
+    # Without Home Assistant: the weather town and the calendar links (standalone/).
+    "sources",
     "frigate",
     "immich",
     "media",

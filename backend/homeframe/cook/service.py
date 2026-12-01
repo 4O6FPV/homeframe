@@ -101,7 +101,8 @@ def done_message(timer: dict[str, Any]) -> str:
     label = str(timer.get("label") or "").strip()
     what = f"The {label} timer" if label else "The timer"
     recipe = str(timer.get("recipe") or "").strip()
-    step = int(timer.get("step", -1))
+    # A timer with no recipe (the screens' Timers) has no step worth saying.
+    step = int(timer.get("step", -1)) if recipe else -1
     where = ", ".join(p for p in (
         f"for {recipe}" if recipe else "", f"step {step + 1}" if step >= 0 else "",
     ) if p)
@@ -318,11 +319,17 @@ class CookService:
             elif timer["id"] not in self._raised:
                 self._raised.add(timer["id"])
                 if house is not None:
-                    recipe = timer.get("recipe") or "Timer"
+                    recipe = timer.get("recipe") or ""
+                    label = timer.get("label") or "Timer"
                     house.raise_alert(
                         key=key,
-                        title=f"{recipe}: step {timer['step'] + 1} timer done",
-                        message=f"{timer.get('label') or 'Timer'} is up",
+                        # A timer with no recipe (the screens' Timers) says only itself.
+                        title=(
+                            f"{recipe}: step {timer['step'] + 1} timer done"
+                            if recipe
+                            else f"{label} timer done"
+                        ),
+                        message=f"{label} is up",
                         kind="timer",
                         severity="warn",
                         seconds=DONE_KEEP_SECONDS,
@@ -344,7 +351,8 @@ class CookService:
             return
         data = {
             "recipe": timer.get("recipe") or "",
-            "step": int(timer.get("step", 0)) + 1,
+            # 0 for a timer with no recipe (the screens' Timers): no step to say.
+            "step": int(timer.get("step", 0)) + 1 if timer.get("recipe") else 0,
             "label": timer.get("label") or "",
             "timer_id": timer["id"],
             "message": done_message(timer),

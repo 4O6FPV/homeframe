@@ -39,21 +39,46 @@ def albums() -> list[dict[str, Any]]:
             "images": [f"b/{f}" for f in library.bundled()],
         }
     ]
+    from homeframe.pictures import remote
+
     for a in db.q("select * from albums order by created"):
+        if a["kind"] in ("icloud", "links"):
+            # As last read (the admin's listing reads it first: tv/admin.py).
+            keys = remote.cached_keys(a["id"])
+            out.append({**a, "count": len(keys), "images": [f"r/{k}" for k in keys],
+                        "error": remote.album_error(a["id"])})
+            continue
         imgs = db.q("select id from images where album_id = ? order by created", a["id"])
         out.append({**a, "count": len(imgs), "images": [f"u/{i['id']}" for i in imgs]})
     return out
 
 
-def new_album(name: str, kind: str, immich_album_id: str) -> str:
+def new_album(name: str, kind: str, immich_album_id: str, source: str = "") -> str:
+    """A new album. `source` is where an icloud or links album reads from
+    (pictures/remote.py), checked here so a typo is said at once."""
+    if kind == "icloud":
+        from homeframe.standalone.icloud_album import AlbumError, token_from_link
+
+        try:
+            token_from_link(source)
+        except AlbumError as exc:
+            raise Invalid(str(exc)) from exc
+    elif kind == "links":
+        from homeframe.pictures.remote import parse_links
+
+        if not parse_links(source):
+            raise Invalid("Paste at least one picture link (https://…), one per line.")
+        source = "\n".join(parse_links(source))
     aid = uuid.uuid4().hex[:10]
     db.x(
-        "insert into albums (id, name, kind, immich_album_id, created) values (?,?,?,?,?)",
+        "insert into albums (id, name, kind, immich_album_id, created, source)"
+        " values (?,?,?,?,?,?)",
         aid,
         name,
         kind,
         immich_album_id,
         time.time(),
+        source.strip(),
     )
     return aid
 

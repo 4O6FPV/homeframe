@@ -26,6 +26,8 @@ const capture = JSON.parse(readFileSync(resolve(here, 'demo/fixtures/capture.jso
 const boards = [...new Set([
   ...Object.values(capture.panels ?? {}),
   ...(capture.http['/api/dashboards']?.body?.dashboards ?? []).map((b) => b.id),
+  // The house without Home Assistant (demo/shim/server.js STANDALONE_BOARD).
+  'standalone-window',
 ])].filter((id) => /^[a-z0-9-]+$/.test(id ?? ''));
 const SAMPLES = resolve(here, '../backend/homeframe/pictures/samples');
 const BRAND = resolve(here, '../docs/brand');

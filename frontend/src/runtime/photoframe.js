@@ -38,6 +38,9 @@ import { decodeWithin } from '../core/picture-bg.js';
 import { formatTime } from '../core/format.js';
 import { motionProfile, settleRepaint } from '../core/motion.js';
 
+/** A crop point as the server writes it: two percentages. */
+const FOCUS = /^\d{1,3}(\.\d)?% \d{1,3}(\.\d)?%$/;
+
 /** How long each photo holds the wall. Slow on purpose: this is furniture. */
 export const DWELL_MS = 45_000;
 /** How often to ask whether the album changed. The ETag makes this cheap. */
@@ -201,7 +204,7 @@ export class PhotoFrame {
         const nextIndex = (this._index + 1 + attempt) % count;
         const url = this._photos[nextIndex]?.url;
         if (!url) continue;
-        if (await this._show(url)) {
+        if (await this._show(url, this._photos[nextIndex]?.focus)) {
           this._index = nextIndex;
           return;
         }
@@ -213,9 +216,12 @@ export class PhotoFrame {
     }
   }
 
-  /** Load `url` into the back buffer and swap. True when it made it up. */
-  async _show(url) {
+  /** Load `url` into the back buffer and swap. True when it made it up.
+   * `focus`: where to crop it ("48% 30%", backend pictures/focus.py), so a
+   * portrait photo on a landscape wall keeps its faces; the middle without one. */
+  async _show(url, focus = '') {
     const back = this._refs.buffers[1 - this._front];
+    back.style.objectPosition = typeof focus === 'string' && FOCUS.test(focus) ? focus : '';
     back.src = url;
     try {
       // Decoded before it is shown — the swap must be paint-ready, never a

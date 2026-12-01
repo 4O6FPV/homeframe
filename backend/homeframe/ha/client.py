@@ -55,6 +55,7 @@ from homeframe.ha.errors import (
     HANotConnected,
     command_error_from_result,
 )
+from homeframe.ha.local import NOT_LOCAL
 from homeframe.ha.urls import websocket_url
 
 log = get_logger(__name__)
@@ -137,6 +138,9 @@ class HAClient:
         # is the one holding the socket.
         self._on_disconnect: list[Callable[[], Any]] = []
         self._lock = asyncio.Lock()
+        # The local sources (standalone/hub.py `LocalSources`), set at startup;
+        # None in a bare client (tests, the setup probe).
+        self.local: Any = None
 
     # --- configuration -----------------------------------------------------
 
@@ -463,6 +467,18 @@ class HAClient:
         satellite listening: voice/listen.py); every other caller keeps the
         client's own request timeout.
         """
+        # Homeframe's own calendars, weather and lists (standalone/hub.py)
+        # answer first: with no Home Assistant at all, or beside it.
+        if self.local is not None:
+            answer = await self.local.handle(self, command_type, payload)
+            if answer is not NOT_LOCAL:
+                return answer
+        return await self._send_remote(command_type, reply_timeout=reply_timeout, **payload)
+
+    async def _send_remote(
+        self, command_type: str, *, reply_timeout: float | None = None, **payload: Any
+    ) -> Any:
+        """`send_command` without the local sources: straight to Home Assistant."""
         wait = self._request_timeout if reply_timeout is None else reply_timeout
         connection = self._connection
         if connection is None or not self.is_connected:

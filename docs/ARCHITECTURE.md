@@ -21,7 +21,10 @@ the end.
 
 ## The pieces
 
-**Server** (`backend/`, Python, FastAPI). The only thing that talks to Home
+**Server** (`backend/`, Python, FastAPI). Without Home Assistant, its own
+sources (`standalone/`: calendar links, Open-Meteo weather, lists) answer the
+same calendar, weather and list reads Home Assistant would, so the rest of the
+server does not tell the two apart ([STANDALONE.md](STANDALONE.md)). The only thing that talks to Home
 Assistant: it holds one WebSocket connection and the token, keeps the house's
 areas, people and entities in step, and forwards the screens' button presses as
 service calls. It also proxies cameras from Frigate's go2rtc, photos from Immich,
@@ -126,7 +129,8 @@ a new address finds it again.
 
 | To | Used for | Required |
 | --- | --- | --- |
-| Home Assistant | Everything: states, controls, areas, people, calendars | Yes |
+| Home Assistant | Everything: states, controls, areas, people, calendars | No, but without it Homeframe is a calendar, weather and photo frame ([STANDALONE.md](STANDALONE.md)) |
+| Calendar links (ICS, CalDAV) and Open-Meteo | Calendars and weather without Home Assistant (`standalone/`, answered as `calendar.homeframe_*` and `weather.homeframe`) | No |
 | Frigate (go2rtc) | Live camera views | No |
 | Frigate over MQTT | Who's looking: face recognition at a screen greets the person and follows their view (`rules/looking.py`); the camera rule: someone at a camera shown where people are (`rules/camera.py`) | No |
 | Immich | Photo albums on screens and TVs | No |

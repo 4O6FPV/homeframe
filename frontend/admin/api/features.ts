@@ -45,6 +45,9 @@ export interface FeatureNeed {
   dependency: DependencyState;
 }
 
+/** How much of a feature works with no Home Assistant at all (docs/STANDALONE.md). */
+export type Standalone = 'full' | 'limited' | 'no';
+
 export interface FeatureInfo {
   id: string;
   name: string;
@@ -52,6 +55,9 @@ export interface FeatureInfo {
   maturity: Maturity;
   /** For beta: what is new, what to expect and how to report. Empty for stable. */
   maturity_note: string;
+  /** Without Home Assistant: works fully, with less (the note says what is left), or not at all. */
+  standalone?: Standalone;
+  standalone_note?: string;
   summary: string;
   devices: string[];
   /** Where in the admin it is set up, in words. */
@@ -76,6 +82,8 @@ export interface AttentionItem {
 }
 
 export interface FeatureCatalog {
+  /** "standalone": a house without Home Assistant; the admin hides what needs it. */
+  mode?: 'standalone' | 'full';
   migrated: 'existing' | 'fresh' | 'manual' | null;
   features: FeatureInfo[];
   dependencies: DependencyState[];

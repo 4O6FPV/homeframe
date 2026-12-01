@@ -32,6 +32,11 @@
           <h2 id="device-label">Screen</h2>
           <div class="segmented" role="radiogroup" aria-labelledby="device-label" id="devices"></div>
         </div>
+        <div class="group" id="solo-group">
+          <h2 id="solo-label">Home Assistant</h2>
+          <label class="toggle"><input type="checkbox" id="solo" aria-describedby="solo-about" /> Without Home Assistant</label>
+          <p class="theme-about" id="solo-about" hidden>The house board a home without Home Assistant gets: calendars by their link, the weather for its town, a shopping list, countdowns and photos. No lights or locks to control.</p>
+        </div>
         <div class="group" id="room-group">
           <h2><label for="room">Room</label></h2>
           <select id="room"></select>

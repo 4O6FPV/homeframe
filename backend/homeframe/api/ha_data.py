@@ -28,6 +28,7 @@ from homeframe.core.calendar_filter import shown
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.ha.errors import HAError, HANotConnected
+from homeframe.ha.local import is_local
 from homeframe.ha.service import ServiceCallError, ServiceCallResult
 from homeframe.ha.urls import rest_url
 from homeframe.models.dashboard import ENTITY_ID_RE
@@ -198,9 +199,12 @@ async def calendar_events(
     events: list[dict[str, Any]] = []
     hide = ctx.appearance.get().calendar_hide
     for entity_id, payload in response.items():
+        # A linked calendar's own colour (standalone/), so the screens match the admin.
+        colour = _local_colour(ctx, entity_id)
         for event in (payload or {}).get("events", []):
             if shown(event, hide):
-                events.append({**event, "entity_id": entity_id})
+                extra = {"colour": colour} if colour else {}
+                events.append({**event, "entity_id": entity_id, **extra})
 
     events.sort(key=lambda event: str(event.get("start", "")))
     body: dict[str, Any] = {
@@ -547,6 +551,14 @@ async def weather_forecast(
     )
     forecast = (response.get(entity_id) or {}).get("forecast", []) if response else []
     return {"entity_id": entity_id, "type": forecast_type, "forecast": forecast}
+
+
+def _local_colour(ctx: AppContext, entity_id: str) -> str:
+    if not is_local(entity_id):
+        return ""
+    state = ctx.states.get(entity_id) or {}
+    colour = (state.get("attributes") or {}).get("colour")
+    return colour if isinstance(colour, str) else ""
 
 
 def _parse_time(value: str | None) -> datetime | None:

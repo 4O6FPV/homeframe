@@ -31,6 +31,7 @@ from homeframe.core.logging import get_logger
 from homeframe.ha.client import HAClient
 from homeframe.ha.entity_ids import valid_entity_id
 from homeframe.ha.errors import HAError
+from homeframe.ha.local import is_local
 
 log = get_logger(__name__)
 
@@ -66,14 +67,41 @@ class StateStore:
     # --- reads -------------------------------------------------------------
 
     def get(self, entity_id: str) -> StateDict | None:
-        return self._states.get(entity_id)
+        local = self._local_state(entity_id)
+        return local if local is not None else self._states.get(entity_id)
 
     def get_many(self, entity_ids: Iterable[str]) -> dict[str, StateDict]:
-        return {
-            entity_id: self._states[entity_id]
-            for entity_id in entity_ids
-            if entity_id in self._states
-        }
+        out: dict[str, StateDict] = {}
+        for entity_id in entity_ids:
+            state = self.get(entity_id)
+            if state is not None:
+                out[entity_id] = state
+        return out
+
+    # --- Homeframe's own entities (standalone/hub.py) ------------------------
+
+    def attach_local(self, local: Any) -> None:
+        """Serve the local sources' entities beside Home Assistant's: read
+        here, never subscribed upstream, their changes fanned out the same way."""
+        self._local = local
+        local.listen(self._emit_local)
+
+    def _local_state(self, entity_id: str) -> StateDict | None:
+        local = getattr(self, "_local", None)
+        if local is None or not is_local(entity_id):
+            return None
+        return local.get(entity_id)
+
+    def _owned_locally(self, entity_id: str) -> bool:
+        local = getattr(self, "_local", None)
+        if local is None or not is_local(entity_id):
+            return False
+        owns = getattr(local, "owns", None)
+        return owns(entity_id) if owns is not None else local.get(entity_id) is not None
+
+    def _emit_local(self, changes: dict[str, StateDict | None]) -> None:
+        wanted = {e: s for e, s in changes.items() if e in self._interest}
+        self._emit(wanted)
 
     @property
     def subscribed_entities(self) -> frozenset[str]:
@@ -162,8 +190,10 @@ class StateStore:
         stream meanwhile, which is the whole point.
         """
         wanted = self._desired()
-        desired = frozenset(e for e in wanted if valid_entity_id(e))
-        rejected = wanted - desired
+        # Homeframe's own entities are never asked of Home Assistant; an id that
+        # only looks like one (HA's own `todo.homeframe_x`) is.
+        desired = frozenset(e for e in wanted if valid_entity_id(e) and not self._owned_locally(e))
+        rejected = frozenset(e for e in wanted - desired if not self._owned_locally(e))
         if rejected and rejected != self._rejected_logged:
             log.error("entity_ids_rejected", entity_ids=sorted(rejected))
         self._rejected_logged = rejected

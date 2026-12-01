@@ -1,0 +1,5 @@
+{"items":{
+  "0aaa2":{"url_expiry":"2026-12-01T12:00:00Z","url_location":"cvws.icloud-content.com","url_path":"/S/AAAA/IMG_0001.JPG?o=abc"},
+  "0bbb2":{"url_expiry":"2026-12-01T12:00:00Z","url_location":"cvws.icloud-content.com","url_path":"/S/BBBB/IMG_0002.JPG?o=def"},
+  "0zzz9":{"url_expiry":"2026-12-01T12:00:00Z","url_location":"evil.example.com","url_path":"/x"}
+ },"locations":{}}

@@ -51,6 +51,22 @@ describe('PhotoFrame', () => {
     expect(root.querySelector('.hd-photoframe__time').textContent).not.toBe('');
   });
 
+  it('crops each photo around its focus point, and the middle without one', async () => {
+    const photos = [
+      { id: 'ph_a', url: '/api/photos/ph_a/file?v=1', focus: '62.5% 30.0%' },
+      { id: 'ph_b', url: '/api/photos/ph_b/file?v=1', focus: 'url(evil)' },
+    ];
+    frame = new PhotoFrame({ api: makeApi({ photos, interval_seconds: 10 }) });
+    const root = frame.render();
+    await settle();
+    const shown = () => root.querySelector('.hd-photoframe__img.is-shown');
+    expect(shown().style.objectPosition).toMatch(/^62\.5% 30(\.0)?%$/);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(shown().getAttribute('src')).toBe('/api/photos/ph_b/file?v=1');
+    expect(shown().style.objectPosition).toBe('');
+  });
+
   it('turns at the screensaver profile\'s pace when the manifest carries one', async () => {
     frame = new PhotoFrame({ api: makeApi({ photos: album('ph_a', 'ph_b'), interval_seconds: 10 }) });
     const root = frame.render();

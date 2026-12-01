@@ -71,7 +71,12 @@ const PALETTE = [
   '#a371f7', '#31c7c7', '#f778ba', '#d29922',
 ];
 
-function colourFor(entityId) {
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** A calendar's own colour (Homeframe's linked calendars carry one: backend
+ * standalone/), else one hashed from its entity so it is stable without setup. */
+function colourFor(entityId, own = '') {
+  if (typeof own === 'string' && HEX.test(own)) return own;
   let hash = 0;
   for (let index = 0; index < entityId.length; index += 1) {
     hash = (hash * 31 + entityId.charCodeAt(index)) >>> 0;
@@ -383,6 +388,7 @@ export function normaliseEvent(raw) {
     description: raw.description ?? '',
     location: raw.location ?? '',
     entityId: raw.entity_id ?? '',
+    colour: typeof raw.colour === 'string' && HEX.test(raw.colour) ? raw.colour : '',
     allDay,
     start,
     end,
@@ -557,7 +563,7 @@ function buildAgenda(state, overflowLine) {
  * cannot say in words without spending a line on it.
  */
 function buildEventRow(event) {
-  const colour = colourFor(event.entityId);
+  const colour = colourFor(event.entityId, event.colour);
   const when = event.allDay
     ? 'All day'
     : [formatTime(event.start), event.end && event.end > event.start ? formatTime(event.end) : null]
@@ -622,7 +628,7 @@ function buildMonth(state) {
             children: events.slice(0, 3).map((event) =>
               el('span', {
                 class: 'hd-cal__dot',
-                style: { '--event-colour': colourFor(event.entityId) },
+                style: { '--event-colour': colourFor(event.entityId, event.colour) },
                 attrs: { title: event.summary },
                 on: {
                   click: (native) => {

@@ -1,0 +1,9 @@
+{"streamName":"Family frame","userFirstName":"Sam","userLastName":"Example","streamCtag":"FT;1;","itemsReturned":"3","locations":{},
+ "photos":[
+  {"photoGuid":"01A1B2C3-0000-4000-8000-000000000001","batchGuid":"b1","dateCreated":"2026-11-02T18:04:11Z","batchDateCreated":"2026-11-02T18:05:00Z","width":"4032","height":"3024","caption":"Pumpkin patch","mediaAssetType":"image",
+   "derivatives":{"342":{"fileSize":"30000","checksum":"0aaa1","width":"342","height":"256"},"2049":{"fileSize":"600000","checksum":"0aaa2","width":"2049","height":"1536"},"4032":{"fileSize":"3000000","checksum":"0aaa3","width":"4032","height":"3024"}}},
+  {"photoGuid":"01A1B2C3-0000-4000-8000-000000000002","batchGuid":"b1","dateCreated":"2026-11-03T09:00:00Z","width":"3024","height":"4032","caption":"","mediaAssetType":"image",
+   "derivatives":{"342":{"fileSize":"30000","checksum":"0bbb1","width":"256","height":"342"},"2048":{"fileSize":"600000","checksum":"0bbb2","width":"1536","height":"2048"}}},
+  {"photoGuid":"01A1B2C3-0000-4000-8000-000000000003","batchGuid":"b2","dateCreated":"2026-11-04T09:00:00Z","width":"1920","height":"1080","caption":"","mediaAssetType":"video",
+   "derivatives":{"PosterFrame":{"fileSize":"30000","checksum":"0ccc1","width":"1920","height":"1080"}}}
+ ]}

@@ -14,7 +14,7 @@ import { pictureFor } from '../widgets/people.js';
 import { glyph, idOf, idsOf } from './window-common.js';
 import {
   briefLeaveLine, briefNames, dayWeatherLine, hourStrip, isMorningFor, joinNames, leaveByLine, nextEventLines,
-  personBriefLines, roomBriefLines, splitClock, todayLines, tripLine, weatherLine, withBriefEvents,
+  countdownLines, personBriefLines, roomBriefLines, splitClock, todayLines, tripLine, weatherLine, withBriefEvents,
 } from './window-day.js';
 import { faceCircle, lineWords } from './window-parts.js';
 import { contactName } from './window-sheets.js';
@@ -101,6 +101,8 @@ export function installGlance(w) {
     // The house's next trip, morning and evening: "Vietnam in 4 days".
     const trip = tripLine(w.trip, w.brief);
     if (trip) out.push(['airplane', trip]);
+    // Birthdays and big days the household typed in (Household → Countdowns).
+    for (const text of countdownLines(w.countdowns, w.roomy() ? 2 : 1)) out.push(['calendar', text]);
     // Tonight's dinner from the meal plan (window-meals.js), morning and evening.
     for (const text of w.mealLines?.(morning) ?? []) out.push(['food', text]);
     // What this room is playing leads the lines, at rest too.
@@ -248,6 +250,7 @@ export function installGlance(w) {
   async function refreshTrip() {
     if (typeof w.live.api?.trip !== 'function') return;
     w.trip = await w.live.api.trip();
+    if (typeof w.live.api?.countdowns === 'function') w.countdowns = await w.live.api.countdowns();
     paintLines(w.live.states);
   }
 

@@ -65,6 +65,7 @@ from homeframe.api import rules as rules_api
 from homeframe.api import screen_updates as screen_updates_api
 from homeframe.api import screensavers as screensavers_api
 from homeframe.api import sleep as sleep_api
+from homeframe.api import standalone as standalone_api
 from homeframe.api import starter as starter_api
 from homeframe.api import status as status_api
 from homeframe.api import themes as themes_api
@@ -191,6 +192,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Non-blocking: if HA is down at boot the app still serves, so panels can
     # load cached dashboards and the admin can fix the config (NFR-5).
     await ctx.start_ha()
+    # Homeframe's own calendars, weather and lists (standalone/hub.py): with
+    # no Home Assistant they are the house's; beside it they are extras.
+    ctx.adopt_local_timezone()
+    await ctx.local.start()
+    await ctx.refresh_local_registry()
     await ctx.start_mqtt()
     await ctx.start_rules()
     # As a Home Assistant add-on: offer the integration, token included, so
@@ -342,6 +348,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if (voice := getattr(ctx, "_voice_listen", None)) is not None:
             await voice.aclose()
         await alarms_of(ctx).stop()
+        await ctx.local.stop()
         await ctx.fully.stop()
         await ctx.where.stop()
         await ctx.panel_liveness.stop()
@@ -496,6 +503,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(problem_report_api.router)
     app.include_router(admin_events_api.router)
     app.include_router(trips_api.router)
+    app.include_router(standalone_api.router)
     app.include_router(chores_api.router)
     app.include_router(intercom_api.router)
     app.include_router(voice_api.router)

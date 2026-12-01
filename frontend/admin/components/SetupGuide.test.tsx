@@ -54,6 +54,8 @@ vi.mock('../api', () => {
       listPeople: vi.fn(),
       listUsers: vi.fn(),
       me: vi.fn(),
+      standalone: vi.fn(),
+      setStandaloneMode: vi.fn(),
     },
   };
 });
@@ -92,6 +94,15 @@ const HAVE = {
   steps: ['frigate'],
 };
 
+/** The standalone record (backend api/standalone.py) in a given mode. */
+function SOLO(mode: 'unset' | 'standalone' | 'full') {
+  return {
+    mode, effective_mode: mode === 'standalone' ? 'standalone' : 'full', ha_configured: false,
+    calendars: [], weather: null, countdowns: [],
+    lists: [{ id: 'shopping', name: 'Shopping', kind: 'shopping', entity_id: 'todo.homeframe_shopping', open: 0 }],
+  };
+}
+
 function progress(patch: Partial<SetupProgress> = {}): SetupProgress {
   return { current_step: 'welcome', steps: {}, started_at: null, updated_at: null, finished_at: null, ...patch };
 }
@@ -105,6 +116,8 @@ beforeEach(() => {
     progress({ current_step: (patch.current_step ?? 'welcome') as SetupProgress['current_step'] }));
   mocked.resetSetupProgress.mockResolvedValue(progress());
   mocked.haStatus.mockResolvedValue({ configured: false, connected: false, state: 'idle', ha_version: null });
+  mocked.standalone.mockResolvedValue(SOLO('unset'));
+  mocked.setStandaloneMode.mockImplementation(async (mode: 'standalone' | 'full') => SOLO(mode));
   mocked.getHaConnection.mockResolvedValue({ configured: false, base_url: null, token_set: false, verified: false });
   mocked.getFrigate.mockResolvedValue({ configured: false, base_url: null, credentials_set: false, verified: false });
   mocked.getImmich.mockResolvedValue({ configured: false, base_url: '', verified: false, has_api_key: false });
@@ -401,5 +414,39 @@ describe('plain errors', () => {
     expect(plainError(new ApiError('Internal Server Error', 500))).toMatch(/server ran into a problem/);
     expect(plainError(new ApiError('nope', 401))).toMatch(/signed out/);
     expect(plainError(new TypeError('Failed to fetch'))).toMatch(/Could not reach the server/);
+  });
+});
+
+describe('without Home Assistant', () => {
+  beforeEach(() => {
+    mocked.getSetupProgress.mockResolvedValue(progress({ current_step: 'ha' }));
+    mocked.listPeople.mockResolvedValue({ people: [] });
+  });
+
+  it('No says what is lost, needs no connection, and asks for calendars and weather instead of rooms', async () => {
+    render(<SetupGuide />);
+    await waitFor(() => expect(heading().textContent).toBe('Home Assistant'));
+    expect(button('Next').disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'No, not yet' }));
+    await waitFor(() => expect(mocked.setStandaloneMode).toHaveBeenCalledWith('standalone'));
+    expect(screen.getByText(/does a lot less/)).toBeTruthy();
+    expect(screen.queryByText(/long-lived access token/)).toBeNull();
+    await waitFor(() => expect(button('Next').disabled).toBe(false));
+    fireEvent.click(button('Next'));
+    // Rooms and People come from Home Assistant: passed over.
+    await waitFor(() => expect(heading().textContent).toMatch(/What do you have/));
+    fireEvent.click(button('Next'));
+    await waitFor(() => expect(heading().textContent).toMatch(/^Calendars & weather/));
+    expect(await screen.findByRole('textbox', { name: 'Your town' })).toBeTruthy();
+  });
+
+  it('a house that already answered No opens on its own steps', async () => {
+    mocked.standalone.mockResolvedValue(SOLO('standalone'));
+    render(<SetupGuide />);
+    await waitFor(() => expect(button('Next').disabled).toBe(false));
+    expect(screen.getByRole('button', { name: 'No, not yet' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, connect it' }));
+    await waitFor(() => expect(mocked.setStandaloneMode).toHaveBeenCalledWith('full'));
+    expect(button('Next').disabled).toBe(true);
   });
 });

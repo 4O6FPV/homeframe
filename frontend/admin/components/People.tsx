@@ -36,6 +36,7 @@ import { PersonBrief } from './PersonBrief';
 import { PersonLooking } from './PersonLooking';
 import { isolate } from '../../src/core/format.js';
 import { withBase } from '../lib/base';
+import { AddPerson, PersonColour } from './standalone/AddPerson';
 
 /** Longest edge after downscaling. The biggest avatar we ever draw is 96px;
  *  640 leaves room to zoom in and to survive a HiDPI panel. */
@@ -428,6 +429,7 @@ function PersonRow({
               {local.local ? <Chip tone="accent">kid profile</Chip>
                 : !local.in_ha && <Chip tone="warn">not in Home Assistant</Chip>}
               <Check label="Kid" checked={Boolean(local.kid)} onChange={(event) => void setKid(event.target.checked)} />
+              <PersonColour person={local} onSaved={onSaved} onStatus={onStatus} />
               {local.in_ha && (
                 <label className="flex items-center gap-2xs">
                   <span>Text on their phone</span>
@@ -538,6 +540,7 @@ export function People() {
         </ul>
       )}
 
+      <AddPerson onAdded={refresh} />
       <Status status={status} />
     </Section>
   );

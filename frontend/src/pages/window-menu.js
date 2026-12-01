@@ -21,6 +21,8 @@ import { todoListFace } from '../widgets/tier2.js';
 import mealsWidget from './meals.js';
 import recipesWidget from './recipes.js';
 import { choresIo, choresSheet } from './window-chores.js';
+import { timersSheet } from './window-timers.js';
+import { t } from '../core/i18n.js';
 import { intercomSheet } from './window-intercom.js';
 import { hasVolume, volumeSheet } from './window-volume.js';
 import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
@@ -373,6 +375,9 @@ export function installMenu(w) {
   };
   const openChores = () => w.openBuilt(choresSheet(choresIo, { say: (text) => w.showNote?.(text, 'info') }), { back: openHouse, route: 'chores' });
 
+  // Kitchen timers with no recipe (window-timers.js): on every screen that has the menu.
+  const openTimers = () => w.openBuilt(timersSheet(w.live.api, { say: (text) => w.showNote?.(text, 'info') }), { back: openHouse, route: 'timers' });
+
   // Entries this board leaves out of the menu (window.js `menu_hide`).
   const hidden = new Set(config.menu_hide ?? []);
   const shown = (key) => !hidden.has(key);
@@ -421,6 +426,7 @@ export function installMenu(w) {
       houseWeather() && entry('Weather', 'weather', openWeather, 'weather'),
       housePeople().length && entry('People', 'person', () => openPeople(openHouse), 'people'),
       shown('chores') && choresHere() && entry('Chores', 'checkboxMarked', openChores, 'chores'),
+      shown('timers') && w.live.api?.cookTimerStart && entry(t('timers.title'), 'timer', openTimers, 'timers'),
       w.houseClimate().length && entry('Heating & cooling', 'climate', () => w.openClimate(), 'climate'),
       w.houseRooms().length && entry('Rooms', 'home', () => openRooms(), 'rooms'),
     ].filter(Boolean);
@@ -482,6 +488,7 @@ export function installMenu(w) {
     weather: () => houseWeather() && openWeather(),
     people: () => openPeople(openHouse),
     chores: () => openChores(),
+    timers: () => openTimers(),
     climate: () => w.openClimate(),
     rooms: () => openRooms(),
   };

@@ -36,3 +36,13 @@ reason = "An operating system image we redistribute: GPL source obligations appl
 ecosystem = "image"
 name = "Alpine packages in the updater image (python:3.13-alpine base, docker-cli, docker-cli-compose)"
 reason = "Separate programs aggregated in the optional updater helper's container image (BusyBox and apk-tools are GPL-2.0): they do not affect Homeframe's licence. The GPL source obligation for the image is met as for the server image: the release lists every package and version (updater-<arch>-packages.txt) and docs/SOURCE-OFFER.md points at Alpine's sources (docs/LICENSING.md, M1)."
+
+[[exception]]
+ecosystem = "pip"
+name = "recurring-ical-events"
+reason = "LGPL-3.0-or-later: imported unmodified as a separate Python package (calendars by link without Home Assistant, homeframe/standalone/ics.py), which the LGPL permits from any licence. Its source ships in the image and a user can replace it (pip install another version), as the LGPL requires. Modifying it would mean publishing those changes."
+
+[[exception]]
+ecosystem = "pip"
+name = "x-wr-timezone"
+reason = "LGPL-3.0-or-later: a dependency of recurring-ical-events, imported unmodified as a separate Python package, under the same terms as recurring-ical-events above."
