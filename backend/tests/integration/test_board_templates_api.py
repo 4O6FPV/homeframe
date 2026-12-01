@@ -12,6 +12,7 @@ def test_the_templates_are_listed(connected: AdminClient) -> None:  # noqa: F811
         "kitchen",
         "bedroom",
         "bedside",
+        "living",
         "office",
         "hallway",
         "kids",

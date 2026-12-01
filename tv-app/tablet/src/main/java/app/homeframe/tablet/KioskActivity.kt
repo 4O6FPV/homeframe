@@ -67,6 +67,8 @@ class KioskActivity : Activity(), KioskHost {
     private lateinit var waiting: TextView
     private lateinit var overlay: View
     private var web: WebView? = null
+    /** The after-pairing permissions screen while it shows. */
+    private var access: AccessPanel? = null
     private var senses: Senses? = null
     private val ui = Handler(Looper.getMainLooper())
     private val exitTaps = ExitTapDetector()
@@ -131,10 +133,9 @@ class KioskActivity : Activity(), KioskHost {
             web = newWebView()
             goHome()
         } else {
-            root.addView(TextView(this).apply {
-                text = getString(R.string.not_provisioned)
-                setTextColor(Color.GRAY); textSize = 20f; gravity = Gravity.CENTER
-            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // Nobody has set this tablet up: pair it by a code (Pairing.kt). The ADB guide's
+            // ProvisionActivity still works over this screen and brings the panel in.
+            root.addView(PairPanel(this) { showAccess() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         root.addView(waiting, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -144,7 +145,12 @@ class KioskActivity : Activity(), KioskHost {
             Panel.lightLux = auto.lux
         }) { kind -> sensed(kind) }
         registerReceiver(power, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
+        }
         if (Prefs.provisioned) startForegroundService(Intent(this, AgentService::class.java))
+        if (intent?.getBooleanExtra(EXTRA_ACCESS, false) == true && Prefs.provisioned) showAccess()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -153,18 +159,44 @@ class KioskActivity : Activity(), KioskHost {
         if (intent.getBooleanExtra(EXTRA_HOME, false)) {
             if (web == null && Prefs.provisioned) recreate() else goHome()
         }
+        // The access screen again on a set-up tablet (ProvisionActivity `--ez access true`)
+        if (intent.getBooleanExtra(EXTRA_ACCESS, false) && Prefs.provisioned && access == null) showAccess()
     }
 
     override fun onResume() {
         super.onResume()
         Panel.host = this
         Panel.foreground = true
+        access?.refresh()
         immersive()
         Lockdown.syncLockTask(this)
         blackout(!Panel.screen.powered)
         senses?.start()
         ui.removeCallbacks(tick)
         ui.post(tick)
+    }
+
+    /** Just paired: what the tablet may use (AccessPanel), then the panel. */
+    private fun showAccess() {
+        root.removeAllViews()
+        access = AccessPanel(this) {
+            access = null
+            startForegroundService(Intent(this, AgentService::class.java))
+            recreate()
+        }
+        root.addView(access, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        access?.refresh()
+    }
+
+    @Deprecated("Only the home-role request comes back here")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        access?.refresh()
     }
 
     override fun onPause() {
@@ -194,7 +226,14 @@ class KioskActivity : Activity(), KioskHost {
 
     @Deprecated("Back stays inside the panel")
     @Suppress("DEPRECATION")
-    override fun onBackPressed() {
+    override fun onBackPressed() = back()
+
+    /**
+     * Back, from either path: [onBackPressed] before Android 13, the back-invoked callback
+     * from 13 on (the manifest opts in, so a build targeting 36, where onBackPressed is no
+     * longer called, behaves as one targeting 35).
+     */
+    private fun back() {
         if (licences != null) { closeLicences(); return }
         // A home screen has nowhere to go back to; the page's own history is all there is.
         web?.takeIf { it.canGoBack() }?.goBack()
@@ -579,6 +618,8 @@ class KioskActivity : Activity(), KioskHost {
         private const val CORNER_DP = 96f
         private const val TICK_MS = 500L
         const val EXTRA_HOME = "home"
+        /** Show the access screen (what the tablet may use) over the panel. */
+        const val EXTRA_ACCESS = "access"
         private const val LICENCES_IDLE_MS = 120_000L
         private val TEXT = Color.rgb(0xE6, 0xE8, 0xEC)
         private val SUB = Color.rgb(0x8A, 0x8F, 0x98)

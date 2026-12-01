@@ -9,14 +9,16 @@
  * server hands the device its key over the device's own connection. The key
  * never passes through this page.
  *
- * A room that has no board yet gets one here too, from a board template, so
- * the screen does not come up "has no board" a moment later.
+ * A room that has no board yet gets its starter board here too
+ * (components/StarterBoard.tsx: shown first, "Use this board" or "Start
+ * blank"), and a screen in no room the house board, so the screen does not
+ * come up "has no board" a moment later.
  */
 
 import { useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api';
-import type { BoardTemplate, DashboardSummary, PairWaiting, PanelInfo, RoomInfo } from '../api';
+import type { DashboardSummary, PairWaiting, PanelInfo, RoomInfo, StarterChoice } from '../api';
 import { tvHub, type TvInfo } from '../tvhub';
 import { isWindowBoard } from '../lib/boards';
 import { slugify } from '../lib/ids';
@@ -24,6 +26,8 @@ import { Button, Check, Field, Input, Note, Segmented, Select, Status } from './
 import { Section } from './Shell';
 import { useAction } from './action';
 import { useServerOrigin } from '../lib/serverOrigin';
+import { StarterBoard } from './StarterBoard';
+import { t } from '../../src/core/i18n.js';
 
 type Mode = 'new' | 'existing';
 
@@ -41,8 +45,6 @@ export function formatSetupKey(typed: string): string {
   const plain = typed.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
   return plain.length > 4 ? `${plain.slice(0, 4)}-${plain.slice(4)}` : plain;
 }
-
-const NO_TEMPLATE = '';
 
 /** `Hall screen` → `hall-screen`, or `hall-screen-2` when that is taken. */
 export function newId(name: string, taken: Iterable<string>, fallback: string): string {
@@ -76,7 +78,8 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
   const [name, setName] = useState('');
   const [room, setRoom] = useState('');
   const [board, setBoard] = useState('');
-  const [template, setTemplate] = useState(NO_TEMPLATE);
+  const [starter, setStarter] = useState<StarterChoice>('starter');
+  const [house, setHouse] = useState<string | null>(null);
   const [existing, setExisting] = useState('');
   const [paired, setPaired] = useState<string | null>(null);
 
@@ -84,8 +87,6 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
   const [panels, setPanels] = useState<PanelInfo[]>([]);
   const [tvs, setTvs] = useState<TvInfo[]>([]);
   const [boards, setBoards] = useState<DashboardSummary[]>([]);
-  const [templates, setTemplates] = useState<BoardTemplate[]>([]);
-  const [suggested, setSuggested] = useState<string | null>(null);
 
   const find = useAction();
   const claim = useAction();
@@ -94,25 +95,15 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
     api.listRooms().then(({ rooms: list }) => setRooms(list)).catch(() => undefined);
     api.listPanels().then(({ panels: list }) => setPanels(list)).catch(() => undefined);
     api.listDashboards().then(({ dashboards }) => setBoards(dashboards.filter(isWindowBoard))).catch(() => undefined);
-    api.windowTemplates().then(({ templates: list }) => setTemplates(list)).catch(() => undefined);
     tvHub.listTvs().then(setTvs).catch(() => undefined);
   }, []);
 
   const tv = waiting?.kind === 'tv';
   const chosenRoom = rooms.find((entry) => entry.id === room);
-  // A room with no board: offer to make one from a template, the room's
-  // name's suggestion first.
+  // A room with no board: its starter board, shown before it is made. A
+  // screen in no room and with no board of its own: the house board.
   const needsBoard = !tv && mode === 'new' && Boolean(room) && !board && !chosenRoom?.board_id;
-  useEffect(() => {
-    if (!needsBoard) { setSuggested(null); return undefined; }
-    let live = true;
-    api.roomWindow(room).then((plan) => {
-      if (!live) return;
-      setSuggested(plan.suggested_template ?? null);
-      setTemplate(plan.suggested_template ?? templates[0]?.id ?? NO_TEMPLATE);
-    }).catch(() => live && setSuggested(null));
-    return () => { live = false; };
-  }, [needsBoard, room, templates]);
+  const needsHouse = !tv && mode === 'new' && !room && !board;
 
   const taken = useMemo(() => (tv ? tvs.map((entry) => entry.id) : panels.map((entry) => entry.id)), [tv, tvs, panels]);
   const id = newId(name, taken, tv ? 'tv' : 'screen');
@@ -151,11 +142,6 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
 
   const pair = () =>
     claim.run('Pairing…', async () => {
-      if (needsBoard && template) {
-        // The room's board first, so the screen has something to show the
-        // moment it is paired.
-        await api.publishRoomWindow(room, { tiles: [], scenes: [], assign: true, template });
-      }
       const key = { ...(needsSetupKey ? { setup_key: setupPlain } : {}), ...(elsewhere ? { confirm_address: true } : {}) };
       const result = await api.pairClaim(mode === 'existing'
         ? { code, existing, ...key }
@@ -167,6 +153,13 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
           ...(board && !tv ? { dashboard_id: board } : {}),
           ...key,
         });
+      // The server gave the screen its room's starter board (or the house board)
+      // as it paired; the choice made here is applied to it now, so nothing is
+      // made for a pairing that failed.
+      if (needsBoard) await api.makeStarter(room, starter).catch(() => undefined);
+      else if (needsHouse && house === 'none' && starter === 'blank') {
+        await api.makeStarter('house', 'blank').catch(() => undefined);
+      }
       setPaired(result.name);
       reset();
       onPaired?.();
@@ -291,18 +284,6 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
                     </Select>
                   </Field>
                 )}
-                {needsBoard && (
-                  <Field label="Start the room's board from" hint="A starting point; change it any time on the room's Window page.">
-                    <Select aria-label="Board template" value={template} onChange={(event) => setTemplate(event.target.value)}>
-                      {templates.map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.name}{entry.id === suggested ? ' (suggested)' : ''}
-                        </option>
-                      ))}
-                      <option value={NO_TEMPLATE}>Nothing — I will make it later</option>
-                    </Select>
-                  </Field>
-                )}
               </div>
             ) : (
               <Field label={tv ? 'TV' : 'Screen'} hint="It gets a new key; whatever showed it before stops.">
@@ -312,6 +293,12 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
                 </Select>
               </Field>
             )}
+            {mode === 'new' && (needsBoard || needsHouse) ? (
+              <div className="grid gap-2xs">
+                <p className="m-0 text-sm font-semibold">{t('admin.starter.pair.label')}</p>
+                <StarterBoard key={room || 'house'} scope={room || 'house'} deferred choice={starter} onChoose={setStarter} onState={room ? undefined : setHouse} />
+              </div>
+            ) : null}
             <div className="hda-row">
               <Button variant="primary" disabled={!ready || claim.busy} state={claim.busy ? 'loading' : 'idle'} onClick={() => void pair()}>
                 Pair

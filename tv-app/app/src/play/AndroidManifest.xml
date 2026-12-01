@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Google Play build (docs/store/README.md, "What the Play build leaves out"):
+     merged over src/main/AndroidManifest.xml, taking out what Play does not allow a store
+     app or what only ADB could grant. The direct build keeps all of it. -->
+<!-- Lint reads this overlay on its own as well as merged: the removals below look like
+     declarations to it, and the activities and services it expects live in main. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MissingLeanbackLauncher,ImpliedTouchscreenHardware,ProtectedPermissions,QueryAllPackagesPermission">
+
+    <!-- Only ADB can grant it; its users (wireless debugging, the key service's rebinding)
+         are off in this build (AdbKeeper.allowed). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
+    <!-- A Play permission declaration; the launcher only needs apps with a launcher entry,
+         and the home apps (the "Google TV Home" tile), which these queries cover. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
+
+    <!-- A TV app on Play: offered to TVs only (the direct build also runs elsewhere). -->
+    <uses-feature android:name="android.software.leanback" android:required="true"
+        tools:replace="android:required" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- As in main; stated here too so lint, reading this file, sees the service's type -->
+        <service android:name=".HubService" android:foregroundServiceType="specialUse" />
+        <!-- The remote's volume keys in other apps: an AccessibilityService, which Play
+             allows a launcher only with a declaration, a video and an in-app consent. -->
+        <service android:name=".KeyService" tools:node="remove" />
+        <!-- Other apps' media sessions: a notification listener, whose switch Google TV hides. -->
+        <service android:name=".MediaWatch" tools:node="remove" />
+    </application>
+</manifest>

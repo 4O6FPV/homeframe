@@ -296,6 +296,20 @@ def test_reinstalling_a_running_app_puts_it_back_on_the_glass(
     assert "am start -n app.homeframe.tablet/.KioskActivity" in fake_adb.shells()
 
 
+def test_a_tablet_from_google_play_is_never_installed_over(
+    admin_client: AdminClient, fake_adb
+) -> None:
+    token = _tablet(admin_client)
+    _report(admin_client, token, **ANDROID, distribution="play")
+    assert admin_client.get("/api/panels/hall").json()["android"]["distribution"] == "play"
+    admin_client.post("/api/panels/android/apk", files={"file": ("x.apk", APK)})
+    refused = admin_client.post(
+        "/api/panels/hall/android/install", json={"ip": "10.0.0.7", "port": 37123}
+    )
+    assert refused.status_code == 409 and "Google Play" in refused.json()["detail"]
+    assert not any(" install " in call for call in fake_adb.calls)
+
+
 # --- provisioning: the token -----------------------------------------------------------
 
 

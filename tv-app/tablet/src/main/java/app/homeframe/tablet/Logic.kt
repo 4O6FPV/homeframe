@@ -277,6 +277,8 @@ data class DeviceState(
     val crashes: Int? = null,
     /** The last crash's stack trace: sent only when [crashes] moved since the last report. */
     val lastCrash: String? = null,
+    /** How this app was installed: `play` updates from Google Play, never over ADB. */
+    val distribution: String? = null,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("screen_state", screenState)
@@ -309,6 +311,7 @@ data class DeviceState(
         voice?.let { put("voice", it.toJson()) }
         crashes?.let { put("crashes", it.coerceAtLeast(0)) }
         lastCrash?.takeIf { it.isNotBlank() }?.let { put("last_crash", CrashText.trim(it)) }
+        distribution?.let { put("distribution", it) }
     }
 
     companion object {

@@ -21,7 +21,7 @@ A debug build and the unit tests, unsigned, with no keys:
 docker build -t homeframe-android -f build-env/Dockerfile.android build-env
 docker run --rm -v "$PWD":/src -v homeframe-gradle:/home/gradle/.gradle \
   -e GRADLE_USER_HOME=/home/gradle/.gradle -w /src homeframe-android \
-  gradle --no-daemon testDebugUnitTest assembleDebug
+  gradle --no-daemon testDirectDebugUnitTest assembleDirectDebug
 ```
 
 A signed release, copied into the running server's APK store:
@@ -51,7 +51,7 @@ design and its current state are in [docs/TABLET-APP.md](../docs/TABLET-APP.md).
 It shares nothing with the TV app but the toolchain and the signing key.
 
 The debug build and tests above cover both modules; one module alone is
-`gradle --no-daemon :tablet:testDebugUnitTest :tablet:assembleDebug`. A signed
+`gradle --no-daemon :tablet:testDirectDebugUnitTest :tablet:assembleDirectDebug`. A signed
 release into the server's tablet APK store (`/data/tablet/apk/`):
 
 ```

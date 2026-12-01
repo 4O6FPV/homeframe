@@ -28,7 +28,7 @@ What is collected:
   server image. The screen agent has no dependencies outside the standard
   library.
 - **gradle**: the TV and tablet apps' release runtime classpaths (the output of
-  `gradle :<module>:dependencies --configuration releaseRuntimeClasspath`),
+  `gradle :<module>:dependencies --configuration directReleaseRuntimeClasspath`),
   each artifact's licence read from its POM in the Gradle cache (following
   parent POMs). Without a fresh `--in` for it, `report` uses the committed
   snapshot licensing/android-deps.json and says so.

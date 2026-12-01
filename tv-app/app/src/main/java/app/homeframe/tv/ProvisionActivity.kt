@@ -9,6 +9,11 @@ import android.os.Bundle
  *   am start -n app.homeframe.tv/.ProvisionActivity --es room office --es hub_url ...
  *     --es tv_token ... --es ha_url ... --es ha_token ...
  * Tokens are stored encrypted and never logged.
+ *
+ * The manifest guards this activity with android.permission.DUMP, which the ADB shell holds
+ * and an ordinary app cannot (as the tablet app's): another app on the TV must not be able to
+ * point Homeframe, and its keys, at a server of its choosing. A TV without ADB is set up by
+ * its code instead (Pairing.kt).
  */
 class ProvisionActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,6 +24,7 @@ class ProvisionActivity : Activity() {
         intent.getStringExtra("ha_url")?.let { Prefs.haUrl = it }
         intent.getStringExtra("ha_token")?.let { Prefs.haToken = it }
         intent.getStringExtra("keep_adb_wifi")?.let { Prefs.keepAdbWifi = it == "1" }
+        PairState.changed.intValue++
         // Reconnect in place. Stopping the service here killed the app on every deploy: the
         // fresh process had just asked for it (HomeframeApp), and a foreground service stopped
         // before it declares itself is a crash (2026-10-28).

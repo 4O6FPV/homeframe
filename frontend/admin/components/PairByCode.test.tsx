@@ -12,9 +12,8 @@ const mocks = vi.hoisted(() => ({
   listRooms: vi.fn(),
   listPanels: vi.fn(),
   listDashboards: vi.fn(),
-  windowTemplates: vi.fn(),
-  roomWindow: vi.fn(),
-  publishRoomWindow: vi.fn(),
+  starterPreview: vi.fn(),
+  makeStarter: vi.fn(),
   listTvs: vi.fn(),
 }));
 
@@ -28,7 +27,18 @@ vi.mock('../tvhub', async (importOriginal) => {
   return { ...real, tvHub: { ...real.tvHub, listTvs: mocks.listTvs } };
 });
 
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin.json';
 import { formatCode, formatSetupKey, newId, PairByCode } from './PairByCode';
+
+registerCatalog('en', adminWords);
+
+const PREVIEW = {
+  scope: 'room', room: { id: 'hall', name: 'Hall' }, board_id: 'hall-window', kind: 'hallway', template: 'hallway',
+  tiles: [{ kind: 'light', label: 'Hall lights' }], scenes: ['Bright'], notes: ['doors_status'],
+  house: { weather: true, calendars: 1, people: 2, doors: 1, cameras: 0 },
+  state: 'none', current_board: null, choice: null, accepted: false, can_make: true,
+};
 
 const WAITING = { kind: 'browser', kind_label: 'A browser', label: 'Chromium on Linux', address: '192.0.2.40', expires_in: 540 };
 
@@ -44,12 +54,10 @@ describe('pairing a screen by its code', () => {
       { id: 'tab', name: 'Fully tab', kind: 'fully' },
     ] });
     mocks.listDashboards.mockResolvedValue({ dashboards: [{ id: 'kitchen-window', name: 'Kitchen (window)', kind: 'window' }] });
-    mocks.windowTemplates.mockResolvedValue({ templates: [
-      { id: 'kitchen', name: 'Kitchen', description: '' },
-      { id: 'hallway', name: 'Hallway', description: '' },
-    ] });
-    mocks.roomWindow.mockResolvedValue({ suggested_template: 'hallway' });
-    mocks.publishRoomWindow.mockResolvedValue({ ok: true });
+    mocks.starterPreview.mockImplementation((scope: string) => Promise.resolve(
+      scope === 'house' ? { ...PREVIEW, scope: 'house', room: null, board_id: 'house-window' } : PREVIEW,
+    ));
+    mocks.makeStarter.mockImplementation((scope: string) => Promise.resolve({ ...PREVIEW, ok: true, board_id: scope === 'house' ? 'house-window' : 'hall-window' }));
     mocks.listTvs.mockResolvedValue([{ id: 'den', name: 'Den TV' }]);
     mocks.pairLookup.mockResolvedValue(WAITING);
     mocks.pairClaim.mockResolvedValue({ ok: true, kind: 'browser', id: 'hall-screen', name: 'Hall screen', new: true });
@@ -62,7 +70,7 @@ describe('pairing a screen by its code', () => {
     expect(newId('Hall screen', ['hall-screen'], 'screen')).toBe('hall-screen-2');
   });
 
-  it('finds the screen, makes the room a board from the suggested template, and pairs it', async () => {
+  it('finds the screen, shows the room its starter board, makes it and pairs', async () => {
     render(<PairByCode />);
     fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'acd3fg' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find the screen' }));
@@ -71,24 +79,25 @@ describe('pairing a screen by its code', () => {
 
     fireEvent.change(screen.getByPlaceholderText('Hall screen'), { target: { value: 'Hall screen' } });
     fireEvent.change(screen.getByRole('combobox', { name: /Room/ }), { target: { value: 'hall' } });
-    const template = await screen.findByLabelText('Board template') as HTMLSelectElement;
-    await waitFor(() => expect(template.value).toBe('hallway'));
-    expect(screen.getByRole('option', { name: 'Hallway (suggested)' })).toBeTruthy();
+    expect(await screen.findByText('Hall lights')).toBeTruthy();
+    expect(mocks.starterPreview).toHaveBeenCalledWith('hall', 'starter');
+    fireEvent.click(screen.getByRole('button', { name: 'Start blank' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this board' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }));
-    await waitFor(() => expect(mocks.pairClaim).toHaveBeenCalled());
-    expect(mocks.publishRoomWindow).toHaveBeenCalledWith('hall', { tiles: [], scenes: [], assign: true, template: 'hallway' });
+    await waitFor(() => expect(mocks.makeStarter).toHaveBeenCalledWith('hall', 'starter'));
+    expect(mocks.pairClaim.mock.invocationCallOrder[0]).toBeLessThan(mocks.makeStarter.mock.invocationCallOrder[0]!);
     expect(mocks.pairClaim).toHaveBeenCalledWith({ code: 'ACD-3FG', id: 'hall-screen', name: 'Hall screen', room_id: 'hall' });
     expect(await screen.findByText(/Hall screen is paired\. The screen is opening its board now\./)).toBeTruthy();
   });
 
-  it('a room that has a board needs no template; a Fully tablet cannot be replaced', async () => {
+  it('a room that has a board needs no starter; a Fully tablet cannot be replaced', async () => {
     render(<PairByCode />);
     fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'ACD-3FG' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find the screen' }));
     await screen.findByText(/Chromium on Linux/);
     fireEvent.change(screen.getByRole('combobox', { name: /Room/ }), { target: { value: 'kitchen' } });
-    expect(screen.queryByLabelText('Board template')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use this board' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Replace a screen' }));
     const options = screen.getAllByRole('option').map((option) => option.textContent);
@@ -111,7 +120,20 @@ describe('pairing a screen by its code', () => {
     fireEvent.change(screen.getByRole('combobox', { name: /Room/ }), { target: { value: 'hall' } });
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }));
     await waitFor(() => expect(mocks.pairClaim).toHaveBeenCalledWith({ code: 'ACD-3FG', id: 'den-tv', name: 'Den TV', room_id: 'hall' }));
-    expect(mocks.publishRoomWindow).not.toHaveBeenCalled();
+    expect(mocks.makeStarter).not.toHaveBeenCalled();
+  });
+
+  it('a screen in no room gets the house board, blank if chosen, after it pairs', async () => {
+    render(<PairByCode />);
+    fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'ACD-3FG' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find the screen' }));
+    await screen.findByText(/Chromium on Linux/);
+    fireEvent.change(screen.getByPlaceholderText('Hall screen'), { target: { value: 'Spare' } });
+    expect(await screen.findByText('The house board')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start blank' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }));
+    await waitFor(() => expect(mocks.pairClaim).toHaveBeenCalledWith({ code: 'ACD-3FG', id: 'spare', name: 'Spare' }));
+    await waitFor(() => expect(mocks.makeStarter).toHaveBeenCalledWith('house', 'blank'));
   });
 
   it('says what the server said when the code is wrong', async () => {

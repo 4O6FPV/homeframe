@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Google Play build (docs/store/README.md, "What the Play build leaves out"):
+     merged over src/main/AndroidManifest.xml. The direct build keeps all of it. -->
+<!-- Lint reads this overlay on its own as well as merged: the removals below look like
+     declarations to it, and the components it expects live in main. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="ProtectedPermissions,ExactAlarm">
+
+    <!-- Only ADB can grant it, and keeping wireless debugging on is not a store app's to do. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
+    <!-- For apps whose core is an alarm clock or a calendar (Play's policy); the panel's
+         alarms ask for "Alarms and reminders" instead, on every Android version. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" tools:node="remove" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        tools:remove="android:maxSdkVersion" />
+    <!-- A restricted permission on Play; the setup screen opens the battery settings instead. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+
+    <application>
+        <!-- As in main; stated here too so lint, reading this file, sees the service's types -->
+        <service android:name=".AgentService" android:foregroundServiceType="specialUse|camera|microphone" />
+        <!-- Device owner (dpm set-device-owner): Play Protect allowlists device policy
+             controllers. The Play build holds the glass as the home app (Lockdown). -->
+        <receiver android:name=".AdminReceiver" tools:node="remove" />
+    </application>
+</manifest>

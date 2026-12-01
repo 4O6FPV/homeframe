@@ -953,3 +953,8 @@ def build_large_state(entity_count: int = LIVE_ENTITY_COUNT) -> MockHAState:
             "context": {"id": "01", "parent_id": None, "user_id": None},
         }
     return base
+
+
+
+# A realistic multi-area house (tests/doubles/mock_house.py), where the tests find it.
+from tests.doubles.mock_house import build_house_state  # noqa: E402,F401

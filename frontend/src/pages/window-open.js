@@ -146,7 +146,7 @@ export function installOpen(w) {
 
   function openLocks() {
     const locks = idsOf(config.locks) ?? Object.keys(w.live.states ?? {}).filter((x) => x.startsWith('lock.'));
-    if (locks.length) openBuilt(locksSheet(w.live, locks, lockouts()), { route: 'locks' });
+    if (locks.length) openBuilt(locksSheet(w.live, locks, lockouts(), { readOnly: config.locks?.read_only === true }), { route: 'locks' });
   }
 
   /** One camera's live picture (widgets/camera.js), for a sheet or the attention card. */

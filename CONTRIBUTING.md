@@ -94,7 +94,7 @@ In the toolchain container (nothing to install on the host), or with Gradle
 
 ```bash
 cd tv-app
-gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
+gradle --no-daemon testDirectDebugUnitTest lintDirectDebug assembleDirectDebug
 ```
 
 [tv-app/README.md](tv-app/README.md) has the container command and the signed

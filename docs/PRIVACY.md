@@ -1,0 +1,92 @@
+# Privacy policy
+
+*Homeframe for TV (`app.homeframe.tv`), Homeframe Wall Panel
+(`app.homeframe.tablet`) and the Homeframe server. Last updated 2026-12-01.*
+
+Homeframe is open-source software you run yourself. **The people who make
+Homeframe do not receive, collect, store or sell any data from your apps,
+your server or your home.** There is no Homeframe account, no Homeframe cloud,
+no analytics, no advertising and no tracking.
+
+## Where your data goes
+
+The apps talk only to:
+
+- **your own Homeframe server**, on your own network (or wherever you run it);
+- **your own Home Assistant**, at the address your server gives them;
+- the **addresses you configure** in the Homeframe admin, such as your camera
+  recorder or photo library.
+
+Nothing goes anywhere else. Data the apps send to your server stays on your
+server, under your control.
+
+## What the apps send to your server
+
+| | TV app | Tablet app |
+| --- | --- | --- |
+| Device details: model, Android and app version, battery and temperature (tablet), IP address on your network | yes | yes |
+| What is on screen: screen on or off, the home screen or another app in front, touches (tablet) | yes | yes |
+| Crash messages, so your admin can show what went wrong | yes | yes |
+| A screenshot of the panel, only when someone in your admin asks for one | — | yes |
+| Alarms set or snoozed on the panel | — | yes |
+
+## Camera (tablet app, optional)
+
+Off until you turn on a feature that uses it in the Homeframe admin **and**
+allow the camera on the tablet.
+
+- **Wake on approach** and **room occupancy**: the tablet looks at the front
+  camera's picture **on the tablet itself**. No picture is stored or sent; only
+  the result (someone is here; how many people or dogs) goes to your server.
+- **Camera stream**: if you turn it on, the tablet sends video to the address
+  you set (your own server or recorder), only in the mode you choose (for
+  example, only while everyone is out).
+
+## Microphone (tablet app, optional)
+
+Off until you turn on the voice assistant or the intercom **and** allow the
+microphone.
+
+- **Voice assistant**: the wake word is recognised on the tablet. What you say
+  after it is streamed to your own Home Assistant, as a smart speaker does.
+  The app does not record or keep it.
+- **Intercom**: calls between your own screens go through your own server.
+
+## Special access
+
+The apps may ask for Android's usage access (to know which app is in front, so
+the panel never covers a system question), display over other apps (to come
+back to the front), alarms and reminders, notifications, and battery
+settings. Each is explained in the app before you are asked, and each is
+optional.
+
+## Children
+
+The apps are made for adults setting up their own home. They are not directed
+at children.
+
+## Deleting your data
+
+Everything the apps send is on your own server:
+
+- **Remove a screen** in the Homeframe admin (Screens → the screen → Remove)
+  to delete its records on the server.
+- **Uninstall the app** (or clear its storage) to delete everything it kept on
+  the device: the server address, its key, cached settings.
+- Removing the Homeframe server, or its data folder, deletes the rest.
+
+## Security
+
+The apps keep their keys in app-private storage (the TV's encrypted with the
+Android Keystore). Talking to your server over plain HTTP on your home network
+is the default; set up HTTPS for your server to encrypt it
+([HTTPS and a domain](help/https-and-domain.md)). Report a security problem
+privately: [Security](security.md).
+
+## Changes
+
+Changes to this policy are made in the open, in this file, and dated above.
+
+## Contact
+
+Open an issue or a discussion on the project's GitHub repository.

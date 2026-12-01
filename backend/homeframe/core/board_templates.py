@@ -1,4 +1,5 @@
-"""Board templates: kitchen, bedroom, bedside, hallway, kids' room, guest — starting points.
+"""Board templates: kitchen, bedroom, bedside, living room, office, hallway, kids' room,
+guest — starting points.
 
 A window board is a pick from what Home Assistant says a room has
 (core/window_plan.py). A template is a way of picking, not a board: which
@@ -95,6 +96,18 @@ TEMPLATES: tuple[BoardTemplate, ...] = (
         # clock for the screen beside the bed is the household's call, not a guess.
     ),
     BoardTemplate(
+        id="living",
+        name="Living room",
+        description=(
+            "The TV and the music first, the lights and blinds; while something plays the "
+            "screen becomes what is playing, with the TV's remote beside it."
+        ),
+        tiles=("tv", "speaker", "lights", "blinds", "climate", "fan", "camera"),
+        scenes=("relax", "movie", "bright", "dimmed", "read"),
+        settings={"rest": "photo", "menu_hide": ["recipes", "meals"]},
+        words=("living", "lounge", "family room", "sitting", "tv room", "media room", "great room"),
+    ),
+    BoardTemplate(
         id="office",
         name="Office",
         description=(
@@ -153,11 +166,16 @@ def suggest(room_name: str, room_id: str = "") -> str | None:
     """The template a room's name suggests, or None ("Kids' room" → kids)."""
     text = f"{room_name} {room_id}".lower().replace("_", " ").replace("-", " ")
     # Kids' and guest rooms are bedrooms too: the more particular word wins.
-    for template_id in ("kids", "guest", "kitchen", "hallway", "bedroom"):
+    for template_id in ("kids", "guest", "kitchen", "living", "hallway", "bedroom"):
         template = BY_ID[template_id]
         if any(re.search(rf"\b{re.escape(word)}", text) for word in template.words):
             return template_id
     return None
+
+
+#: A template's kind and the candidate kinds that answer it: a room's speaker is its
+#: Music Assistant player, else any other player in the room (window_plan.py `player`).
+KIND_ALIASES = {"speaker": ("speaker", "player")}
 
 
 def _kind(candidate: dict[str, Any]) -> str:
@@ -176,7 +194,9 @@ def pick(
     tiles: list[dict[str, Any]] = []
     for kind in template.tiles:
         for candidate in candidates:
-            if _kind(candidate) == kind and candidate.get("default", True):
+            if _kind(candidate) in KIND_ALIASES.get(kind, (kind,)) and candidate.get(
+                "default", True
+            ):
                 tiles.append({"key": candidate["key"], "label": candidate["label"]})
     chosen: list[str] = []
     for word in template.scenes:

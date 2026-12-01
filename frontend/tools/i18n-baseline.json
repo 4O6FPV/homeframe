@@ -1,5 +1,5 @@
 {
- "total": 3614,
+ "total": 3609,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -53,7 +53,7 @@
   "admin/components/MusicMode.tsx": 76,
   "admin/components/NamedRow.tsx": 1,
   "admin/components/Network.tsx": 31,
-  "admin/components/PairByCode.tsx": 31,
+  "admin/components/PairByCode.tsx": 29,
   "admin/components/PanelConsole.tsx": 150,
   "admin/components/PanelHealth.tsx": 4,
   "admin/components/Panels.tsx": 39,
@@ -93,7 +93,7 @@
   "admin/components/ScreenSoftware.tsx": 47,
   "admin/components/ScreenStatus.tsx": 1,
   "admin/components/Seasons.tsx": 50,
-  "admin/components/SetupGuide.tsx": 63,
+  "admin/components/SetupGuide.tsx": 60,
   "admin/components/Shell.tsx": 11,
   "admin/components/SignIn.tsx": 12,
   "admin/components/TabletSetup.tsx": 79,

@@ -21,7 +21,8 @@ object AdbKeeper {
     private const val KEY = "adb_wifi_enabled"
     private const val PORT = 5555
 
-    fun allowed(ctx: Context) = ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+    /** Never in the Google Play build: it has no WRITE_SECURE_SETTINGS, and switching ADB on is not a Play app's to do. */
+    fun allowed(ctx: Context) = BuildConfig.DISTRIBUTION != "play" && ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
     fun enabled(ctx: Context) = Settings.Global.getInt(ctx.contentResolver, KEY, 0) == 1
 

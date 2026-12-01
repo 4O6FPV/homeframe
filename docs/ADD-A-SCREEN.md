@@ -132,8 +132,26 @@ answer then has `"update_key"`, `"pin_tag"` = HMAC(d, "pin\0" raw-key url) and
 in place of the plain token. The screen keeps the adoption and pins the key
 only when both check out.
 
-The apps do not speak this yet: the tablet app and the TV app are set up by
-their ADB guides, and the Pi agent by the Pi guide. A screen waiting with a
+The tablet app and the TV app speak it on their first screen: a TV or tablet
+nobody has set up looks for the server on the network (`_homeframe._tcp`, then
+`_hadash._tcp`), or takes a typed address, and shows a code (`kind: "tablet"`
+or `"tv"`). A TV's `paired` answer also carries `"hub_url"` (empty: the paired
+host on the announced `tv_port`), `"ha_url"`, `"ha_token"` and
+`"discovery_secret"`: everything the ADB deploy hands it. The tablet then asks,
+one by one and each with what it is for, for the camera, the microphone and
+the special access the ADB guide grants. What protects the TV's Home Assistant token and the discovery secret in
+that answer: the server hands it over only after an admin adopted the code,
+only to the holder of the start's `secret` (32 random bytes the app keeps in
+memory; a wrong one gets `expired` and changes nothing), and only once. The
+setup-key sealing above is not used: it needs a key the screen was made with
+(an image's), and an app from a store has none. So, as with the ADB deploy
+over network ADB, the answer crosses the home network in plain HTTP unless
+the server has HTTPS: someone already listening on that network could read
+it, and could equally read the TV's own later requests to Home Assistant,
+which carry the same token. Give the server HTTPS
+([HTTPS and a domain](help/https-and-domain.md)) where that matters. The ADB guides still work and are the
+only way to the extras that need ADB (device owner on a tablet, the remote's
+volume keys in other apps on a TV). The Pi agent is set up by the Pi guide. A screen waiting with a
 code may also announce `_homeframe-screen._tcp` so it appears under **Found
 on your network**.
 

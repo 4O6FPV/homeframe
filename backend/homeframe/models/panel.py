@@ -230,6 +230,10 @@ class AndroidHealth(BaseModel):
     # a grant or a test pass can reach it, before anyone needs one.
     adb_reachable: bool | None = None
     adb_checked_at: str | None = None
+    # How the app was installed: `direct` (the server's ADB install, a GitHub
+    # release) or `play` (Google Play, which updates it: the server never
+    # installs over it). `None` from an app before 0.17.
+    distribution: Literal["direct", "play"] | None = None
 
 
 # The tablet's front camera pushed to an RTSP server (go2rtc), which Frigate

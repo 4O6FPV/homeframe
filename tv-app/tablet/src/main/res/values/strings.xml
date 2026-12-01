@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="not_provisioned">Waiting for the Homeframe server to set this tablet up.\nAdd it from the admin: Screens, Add a screen, Android tablet.</string>
     <string name="reconnecting">Reconnecting…</string>
     <string name="exit_title">Admin PIN</string>
     <string name="exit_wrong">Wrong PIN</string>

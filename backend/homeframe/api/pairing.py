@@ -268,7 +268,11 @@ async def claim(
             delivery["pin_tag"] = setupkey.pin_tag(derived, pem, pending.setup_url or "")
             # The key and the proof the server knows the screen go in plain;
             # the token and the discovery secret only sealed.
-            hidden = {k: delivery.pop(k) for k in ("token", "discovery_secret") if k in delivery}
+            hidden = {
+                k: delivery.pop(k)
+                for k in ("token", "discovery_secret", "ha_token")
+                if k in delivery
+            }
             delivery["sealed"] = setupkey.seal(
                 derived, json.dumps(hidden).encode(), secrets.token_bytes(16)
             )
@@ -289,7 +293,16 @@ async def claim(
         },
         request=request,
     )
-    return {"ok": True, "kind": pending.kind, **bound}
+    made = None
+    if pending.kind != "tv" and bound.get("new"):
+        # A screen that would show nothing gets its room's starter board, or the
+        # house board when it is in no room (core/starter.py).
+        from homeframe.core import starter
+
+        made = await starter.ensure_for_panel(
+            ctx, bound["id"], admin=admin, request=request, house=True
+        )
+    return {"ok": True, "kind": pending.kind, **bound, **({"starter": made} if made else {})}
 
 
 def _audit_failure(ctx: AppContext, admin: User, request: Request, exc: PairingError) -> None:
@@ -355,7 +368,21 @@ async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any],
             )
         token = await tvs.create(body.id, body.room_id, body.name)
         tv_id, name, room, new = body.id, body.name, body.room_id, True
+    # What the ADB deploy hands the TV app beside its key (tv/adb.py provision): this
+    # server's address on the TVs' network, Home Assistant's address and the token
+    # for the TV's direct fallback, and the proof a server it finds must give. An
+    # empty hub_url means "the address you paired at, on the TV port".
+    connection = tvs._connection
     return (
         {"id": tv_id, "name": name, "new": new},
-        {"kind": "tv", "tv_id": tv_id, "room": room, "token": token},
+        {
+            "kind": "tv",
+            "tv_id": tv_id,
+            "room": room,
+            "token": token,
+            "hub_url": connection.lan_url() if connection else "",
+            "ha_url": connection.ha_url() if connection else "",
+            "ha_token": connection.ha_token() if connection else "",
+            "discovery_secret": discovery_secret(ctx.secrets),
+        },
     )

@@ -12,20 +12,63 @@ val keyProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+// The Google Play build is signed with the UPLOAD key (upload-keystore.properties, same
+// four keys, never committed); Play re-signs it with the app-signing key
+// (docs/store/README.md, "Signing"). Without the file the play AAB is unsigned.
+val uploadProps = Properties().apply {
+    val f = rootProject.file("upload-keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+// The version code from the version name, so every build of a release tag gets the
+// same, always-increasing number (docs/RELEASING.md, "Version codes"):
+// 1 MMM mmm ppp s  -> 1_000_000_000 + major·10^7 + minor·10^4 + patch·10 + stage,
+// stage 0-8 for -rc.N and 9 for the release itself. Above every timestamp code the
+// builds used before (yyDDDHHMM < 10^9), so installed apps take it as an update.
+// HF_VERSION_CODE still overrides it.
+fun versionCodeFor(name: String): Int {
+    val m = Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.?(\d+))?""").find(name) ?: return 1
+    val (major, minor, patch) = m.destructured
+    val rc = m.groupValues[4].toIntOrNull()
+    require(major.toInt() < 110 && minor.toInt() < 1000 && patch.toInt() < 1000) { "version $name out of range" }
+    // Nine release candidates at most per version (rc.1..rc.8 → 1..8); any other suffix is 0
+    require(rc == null || rc in 1..8) { "release candidates run from -rc.1 to -rc.8 ($name)" }
+    val stage = if (rc == null) (if (name.contains('-')) 0 else 9) else rc
+    return 1_000_000_000 + major.toInt() * 10_000_000 + minor.toInt() * 10_000 + patch.toInt() * 10 + stage
+}
 
 android {
     namespace = "app.homeframe.tablet"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.homeframe.tablet"
         minSdk = 30
         targetSdk = 35
-        versionCode = (System.getenv("HF_VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("HF_VERSION_NAME") ?: "0.1.0"
+        versionName = (System.getenv("HF_VERSION_NAME") ?: "0.1.0").removePrefix("v")
+        versionCode = System.getenv("HF_VERSION_CODE")?.toInt() ?: versionCodeFor(versionName!!)
         // Tablets are ARM. MediaPipe's native library is 7-15 MB per ABI; x86 builds of it
         // would more than double the APK for emulators only.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+    // `direct` (the server's ADB install, the GitHub release) and `play` (Google Play), as
+    // the TV app's (docs/store/README.md). The Play build leaves out device owner, keeping
+    // wireless debugging on, USE_EXACT_ALARM and the battery-optimisation request
+    // (src/play/AndroidManifest.xml), and targets the API level Play requires of phone and
+    // tablet apps (36 since 2026-08-31). Back is handled through OnBackInvokedCallback in
+    // both, so the two behave the same.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("direct") {
+            dimension = "distribution"
+            isDefault = true
+            buildConfigField("String", "DISTRIBUTION", "\"direct\"")
+        }
+        create("play") {
+            dimension = "distribution"
+            targetSdk = 36
+            buildConfigField("String", "DISTRIBUTION", "\"play\"")
+        }
     }
     signingConfigs {
         if (keyProps.isNotEmpty()) create("release") {
@@ -34,11 +77,20 @@ android {
             keyAlias = keyProps.getProperty("keyAlias")
             keyPassword = keyProps.getProperty("keyPassword")
         }
+        if (uploadProps.isNotEmpty()) create("upload") {
+            storeFile = file(uploadProps.getProperty("storeFile"))
+            storePassword = uploadProps.getProperty("storePassword")
+            keyAlias = uploadProps.getProperty("keyAlias")
+            keyPassword = uploadProps.getProperty("keyPassword")
+        }
     }
+    // Each flavor its own key; the release build type sets none, so these hold (debug
+    // keeps the debug key: a build type's own signing config wins over a flavor's).
+    if (keyProps.isNotEmpty()) productFlavors.getByName("direct").signingConfig = signingConfigs.getByName("release")
+    if (uploadProps.isNotEmpty()) productFlavors.getByName("play").signingConfig = signingConfigs.getByName("upload")
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (keyProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {

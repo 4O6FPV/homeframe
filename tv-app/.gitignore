@@ -1,4 +1,5 @@
 keystore.properties
+upload-keystore.properties
 *.jks
 build/
 .gradle/

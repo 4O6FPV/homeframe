@@ -152,6 +152,21 @@ class FeatureGates:
         log.info("features_migrated", kind=kind)
         return kind
 
+    def start_fresh(self, registry: Registry) -> bool:
+        """The first account was just made: this is a new install whatever else is
+        set (an add-on is connected to Home Assistant from its first second), so
+        only the core is on, and "What do you have?" turns on the rest. Never
+        over a record that exists."""
+        if self._record() is not None:
+            return False
+        enabled = {f.id: False for f in registry.features.values() if f.tier != "core"}
+        self._col.put(
+            RECORD_ID,
+            {"id": RECORD_ID, "enabled": enabled, "migrated": "fresh", "revision": REVISION},
+        )
+        log.info("features_migrated", kind="fresh", at="first_account")
+        return True
+
     @staticmethod
     def _unused_legacy(f: Feature, needs: dict[str, list[NeedState]] | None) -> bool:
         if not f.legacy or needs is None or f.id not in needs:

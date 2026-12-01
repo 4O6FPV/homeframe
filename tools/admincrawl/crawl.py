@@ -4,8 +4,11 @@ widths, light and dark, checked against the plan's craft rules.
     python3 crawl.py <state> <out_dir> [--update-baseline]
 
 `state` is the house the runner set up (tools/admincrawl/house.py): `fresh`
-(an account and nothing else) or `seeded` (Home Assistant, a board, three
-screens). Run against http://127.0.0.1:8080 (scripts/admin-crawl.sh). The
+(an account and nothing else), `seeded` (Home Assistant, a board, three
+screens) or `firstrun` (a newcomer: Home Assistant with a realistic house, no
+screens, the guide at "What do you have?"; its routes are the guide's steps,
+and its gates walk the first ten minutes: the checklist, a room's starter
+board, and a screen paired into a room). Run against http://127.0.0.1:8080 (scripts/admin-crawl.sh). The
 seeded house also crawls what a screen shows outside a board (SCREEN_STATES:
 the no-board page).
 
@@ -30,6 +33,7 @@ at the desk the keyboard walk (`focus-escape`, `focus-invisible`,
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -78,6 +82,14 @@ ROUTES = [
     "/settings", "/settings/network", "/settings/backup", "/settings/system", "/settings/activity", "/settings/advanced",
     "/settings/guide", "/account",
 ]
+#: The first-run crawl: the guide at each of its steps (`<route>@<step>` puts the
+#: guide there first), then the pages a newcomer goes to next.
+FIRSTRUN_ROUTES = [
+    "/settings/guide@have", "/settings/guide@frigate", "/settings/guide@screen", "/settings/guide@done",
+    "/home", "/rooms", "/screens/add", "/features",
+]
+FIRSTRUN_SHOTS = {"/settings/guide@have", "/settings/guide@screen", "/settings/guide@done", "/home", "/rooms"}
+
 # (width, height, scheme): the phone and the desk in each theme, and the narrowest phone.
 VIEWS = [(1440, 900, "light"), (390, 844, "light"), (768, 1024, "dark"), (320, 640, "dark")]
 
@@ -221,13 +233,20 @@ def normalise(detail: str) -> str:
     return re.sub(r"\d+", "#", re.sub(r"#_r_[\w#]*_", "#id", detail))
 
 
+CSRF: dict[str, str] = {}
+
+
 def login(page: Page) -> None:
     r = page.request.post(f"{BASE}/api/auth/login", data={"username": USER, "password": PASSWORD})
     if not r.ok:
         raise SystemExit(f"admincrawl: could not sign in ({r.status})")
+    CSRF["X-CSRF-Token"] = r.json()["csrf_token"]
 
 
 def open_route(page: Page, route: str) -> None:
+    route, _, step = route.partition("@")
+    if step:
+        page.request.put(f"{BASE}/api/setup/progress", data={"current_step": step}, headers=CSRF)
     page.goto(f"{BASE}/admin#{route}")
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(400)
@@ -240,6 +259,12 @@ def gates(page: Page, state: str) -> list[str]:
     counts = status["counts"]
     open_route(page, "/home")
     body = page.inner_text("body")
+    if state == "firstrun":
+        try:
+            return firstrun_gates(page)
+        except Exception as error:  # noqa: BLE001 - a step that could not be done is a failure
+            page.screenshot(path=str(OUT_DIR[0] / "firstrun-gate-error-1440-light.png"), full_page=True)
+            return [f"firstrun: the walk stopped: {str(error).splitlines()[0][:200]}"]
     if state == "fresh":
         empty = page.locator("[data-empty-state]")
         if empty.count() == 0 or empty.first.locator("a[href], button").count() == 0:
@@ -273,6 +298,102 @@ def gates(page: Page, state: str) -> list[str]:
     if row.count() == 0 or "Working" not in row.inner_text():
         failures.append("health: the Screens list does not say the browser screen is Working")
     return failures
+
+
+def firstrun_gates(page: Page) -> list[str]:
+    """A stranger's first ten minutes, walked: what Home Assistant has is found
+    and ticked, a room's starter board is shown before it is made and then
+    used, and a screen paired by its code into a room comes up on that room's
+    starter board. Screenshots of each step go beside the findings."""
+    failures: list[str] = []
+    out = OUT_DIR[0]
+    have = page.request.get(f"{BASE}/api/setup/have").json()
+    found = {i["id"] for i in have["items"] if i["detected"]}
+    for want in ("cameras", "plex", "music", "calendars", "tvs"):
+        if want not in found:
+            failures.append(f"firstrun: 'What do you have?' did not find {want} in Home Assistant")
+    open_route(page, "/settings/guide@have")
+    box = page.get_by_role("checkbox", name=re.compile("Cameras with Frigate"))
+    if box.count() == 0 or not box.first.is_checked():
+        failures.append("firstrun: the cameras Home Assistant has are not ticked on 'What do you have?'")
+    # Next saves the answers and goes to the first connection asked (Frigate).
+    page.get_by_role("button", name="Next").click()
+    page.wait_for_timeout(1200)
+    if "Frigate" not in page.inner_text("h3[tabindex]"):
+        failures.append(f"firstrun: Next on 'What do you have?' went to {page.inner_text('h3[tabindex]')!r}, not Frigate")
+    on = {f["id"] for f in page.request.get(f"{BASE}/api/features").json()["features"] if f["enabled"]}
+    for want in ("cameras", "watch_on_tv", "music", "calendar", "weather", "tv_app"):
+        if want not in on:
+            failures.append(f"firstrun: the starter set did not turn on {want}")
+    # Rooms: the kitchen's starter board, previewed, then used.
+    open_route(page, "/rooms")
+    with contextlib.suppress(Exception):  # said below when it never comes
+        page.get_by_role("button", name="Starter board").first.wait_for(timeout=10000)
+    # A room's name is an input (renamed in place): its row is the nearest
+    # ancestor of a "Starter board" button that holds the input saying Kitchen.
+    opened = page.evaluate("""() => {
+      for (const button of document.querySelectorAll('button')) {
+        if (button.textContent.trim() !== 'Starter board') continue;
+        for (let el = button.parentElement; el; el = el.parentElement) {
+          const named = [...el.querySelectorAll('input')].some((i) => i.value === 'Kitchen');
+          if (!named) continue;
+          if (el.querySelectorAll('input').length > 3) break;
+          button.click();
+          return true;
+        }
+      }
+      return false;
+    }""")
+    if not opened:
+        failures.append("firstrun: Rooms offers no starter board for the kitchen")
+    else:
+        use = page.get_by_role("button", name="Use this board")
+        try:
+            use.first.wait_for(timeout=8000)
+        except Exception:  # noqa: BLE001 - said as a gate failure
+            failures.append("firstrun: the kitchen's starter board never showed")
+        else:
+            page.screenshot(path=str(out / "firstrun-rooms-starter-1440-light.png"), full_page=True)
+            use.first.click()
+            page.wait_for_timeout(1500)
+            if "screens now show this board" not in page.inner_text("body"):
+                failures.append("firstrun: Use this board did not say the kitchen's screens show it")
+    rooms = {r["id"]: r for r in page.request.get(f"{BASE}/api/rooms").json()["rooms"]}
+    if not (rooms.get("kitchen") or {}).get("board_id"):
+        failures.append("firstrun: the kitchen has no board after Use this board")
+    # A screen paired by its code into the living room: the starter shown, then made.
+    device = page.context.browser.new_context()
+    try:
+        code = device.request.post(f"{BASE}/api/pair/start", data={"kind": "browser", "label": "Living room tablet"}).json().get("code", "")
+    finally:
+        device.close()
+    if not code:
+        failures.append("firstrun: no pairing code to type")
+        return failures
+    open_route(page, "/screens/add")
+    page.get_by_placeholder("ACD-3FG").fill(code)
+    page.get_by_role("button", name="Find the screen").click()
+    page.get_by_placeholder("Hall screen").wait_for(timeout=8000)
+    page.get_by_placeholder("Hall screen").fill("Living room screen")
+    page.get_by_role("combobox", name=re.compile("Room")).select_option(label="Living Room")
+    try:
+        page.get_by_role("button", name="Use this board").first.wait_for(timeout=8000)
+    except Exception:  # noqa: BLE001
+        failures.append("firstrun: pairing into the living room showed no starter board")
+        return failures
+    page.screenshot(path=str(out / "firstrun-pair-starter-1440-light.png"), full_page=True)
+    page.get_by_role("button", name="Pair").click()
+    page.wait_for_timeout(2500)
+    panels = page.request.get(f"{BASE}/api/panels").json()["panels"]
+    paired = next((p for p in panels if p["name"] == "Living room screen"), None)
+    if paired is None:
+        failures.append("firstrun: the screen was not paired")
+    elif (paired.get("board") or {}).get("board_id") != "livingroom-window":
+        failures.append(f"firstrun: the paired screen shows {paired.get('board')}, not the living room's starter")
+    return failures
+
+
+OUT_DIR: list[Path] = []
 
 
 #: Pages a screen shows outside a board, crawled on the seeded house with the
@@ -328,6 +449,9 @@ def main() -> int:
     state, out = sys.argv[1], Path(sys.argv[2])
     update = "--update-baseline" in sys.argv
     out.mkdir(parents=True, exist_ok=True)
+    OUT_DIR.append(out)
+    routes = FIRSTRUN_ROUTES if state == "firstrun" else ROUTES
+    shots = FIRSTRUN_SHOTS if state == "firstrun" else SHOTS
     seen: set[str] = set()
     page_errors: list[str] = []
     gate_failures: list[str] = []
@@ -344,7 +468,7 @@ def main() -> int:
             page = ctx.new_page()
             login(page)
             page.on("pageerror", lambda e, w=width: page_errors.append(f"{w}: {e}"))
-            for route in ROUTES:
+            for route in routes:
                 open_route(page, route)
                 for rule, detail in page.evaluate(CHECKS_JS, width < 768):
                     seen.add(f"{state}|{rule}|{route}|{normalise(detail)}")
@@ -352,8 +476,8 @@ def main() -> int:
                 # walks the keyboard too (a keyboard is a desk's).
                 for rule, detail in a11y_findings(page, axe, keyboard=width == 1440):
                     seen.add(f"{state}|{rule}|{route}|{normalise(detail)}")
-                if route in SHOTS and width in (1440, 390):
-                    name = route.strip("/").replace("/", "-")
+                if route in shots and width in (1440, 390):
+                    name = route.strip("/").replace("/", "-").replace("@", "-")
                     page.screenshot(path=str(out / f"{state}-{name}-{width}-{scheme}.png"), full_page=True)
                 if route == "/features" and width == 1440:
                     # The help sheet, opened from a feature's "What it needs".
@@ -381,7 +505,7 @@ def main() -> int:
         BASELINE.write_text(json.dumps(sorted((baseline - mine) | seen), indent=1) + "\n")
         print(f"admincrawl: baseline rewritten for {state}: {len(seen)} known")
         new = []
-    print(f"admincrawl {state}: {len(ROUTES)} routes x {len(VIEWS)} views; "
+    print(f"admincrawl {state}: {len(routes)} routes x {len(VIEWS)} views; "
           f"{len(seen)} ratchet findings ({len(new)} new, {len(gone)} fixed)")
     for key in gone:
         print(f"  fixed (shrink the baseline): {key}")

@@ -180,7 +180,7 @@ edge is measured on every frame (`tools/uiqa/progress.py`).
   app that draws nothing between presses therefore records each change late,
   up to the next press (office Streamer, 2026-11-26: a Back drawn in 30 ms
   recorded at 3.9 s; rail moves "one press behind"). Measure the Homeframe TV
-  app with its QA build (`gradle :app:assembleQa`, FramePulse.kt: a faint 2 px
+  app with its QA build (`gradle :app:assembleDirectQa`, FramePulse.kt: a faint 2 px
   dot that changes every 50 ms, below the 96x54 thresholds), which keeps frames
   flowing. The pulse costs a little GPU, so its numbers are pessimistic.
 - On TV, a focus move or a pane swap is an instant change by design: `pop`

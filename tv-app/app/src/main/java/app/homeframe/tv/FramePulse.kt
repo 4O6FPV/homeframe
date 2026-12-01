@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /**
- * QA builds only (`assembleQa`, BuildConfig.FRAME_PULSE): a 2-unit dot in a corner that changes
+ * QA builds only (`assembleDirectQa`, BuildConfig.FRAME_PULSE): a 2-unit dot in a corner that changes
  * shade every 50 ms, too small and faint to see or to register in tools/uiqa's 96x54 frame diff.
  *
  * Why: `screenrecord` stamps a frame when its encoder hands it out, and the TV's encoder hands

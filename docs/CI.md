@@ -31,7 +31,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | package data (`homeframe/pages/*`, fonts) | tests of the modules that read the file by name; the full suite if nothing names it |
 | `agent/hadash_agent/<module>` | the same import scan over the agent and backend tests |
 | `frontend/` sources | the full vitest suite (the invariant tests, such as component names, the design-rules ledger and the source scans, read the whole tree off disk, so `vitest related` cannot find them), `tsc --noEmit` only if a `.ts`/`.tsx` file changed, and eslint on the changed files that `npm run lint` covers |
-| `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDebugUnitTest` and `lintDebug` |
+| `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `bundlePlayRelease` (an unsigned AAB: the Play build still builds) |
 | `tools/tvcrawl/`, `tools/uiqa/` (not their README) | that kit's stdlib unit tests, `python3 -m unittest discover -t . -s tools/<kit>/tests`, on the host |
 | `custom_components/`, `ha_tests/` | `scripts/test-ha-integration.sh` |
 | `image/` (the Pi image, the mini-PC installer, the Imager list), `.github/workflows/` (image/tests checks the image workflow) | `pytest image/tests` (step `image-tests`, in the backend's test venv): the build files' checks, no build |
@@ -238,7 +238,7 @@ longer need a local host:
 | Root helper on Bookworm | `agent/tests/test_root_helper.py` on Python 3.11 and OpenSSL 3.0, what a Raspberry Pi OS Bookworm screen runs (also the local `pytest-bookworm` step) |
 | Home Assistant integration | `ha_tests/` under `pytest-homeassistant-custom-component` |
 | Home Assistant's own checks | `hassfest`, HACS's validation, the add-on linter |
-| TV and tablet apps | `testDebugUnitTest`, `lintDebug` and `assembleDebug` for `:app` and `:tablet` (debug APKs kept 7 days) |
+| TV and tablet apps | `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `assembleDirectDebug` for `:app` and `:tablet` (debug APKs kept 7 days) |
 | Shell scripts | `bash -n` and `shellcheck -S warning` |
 | Workflow files | actionlint |
 | Docker image builds | `deploy/Dockerfile`, not pushed |

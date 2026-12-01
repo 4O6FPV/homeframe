@@ -26,6 +26,11 @@ class AlarmActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        // Back does not silence an alarm, on either path (KioskActivity.back).
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { }
+        }
         val ring = AlarmRinging.current ?: return finish()
         // The same way up as the kiosk: a tablet in a case cannot turn.
         requestedOrientation = OrientationPolicy.requested(Panel.config.display.orientation)

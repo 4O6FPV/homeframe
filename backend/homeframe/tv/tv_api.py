@@ -425,6 +425,8 @@ async def tv_socket(ws: WebSocket) -> None:
                                 "safe_mode",
                                 "adb_keeper",
                                 "package",
+                                # `play`: updated by Google Play, never by deploy.py
+                                "distribution",
                             )
                         }
                     ),

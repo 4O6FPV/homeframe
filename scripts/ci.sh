@@ -481,7 +481,8 @@ android() {
   "${DOCKER_RUN[@]}" -v "$ROOT/tv-app:/src" -v "$GRADLE_VOLUME:/home/gradle/.gradle" \
     -e GRADLE_USER_HOME=/home/gradle/.gradle -w /src homeframe-android \
     nice -n "$NICE" gradle --no-daemon -q --max-workers="$gw" \
-    ":$module:testDebugUnitTest" ":$module:lintDebug"
+    ":$module:testDirectDebugUnitTest" ":$module:lintDirectDebug" ":$module:lintPlayDebug" \
+    ":$module:bundlePlayRelease"
 }
 
 # The device test kits' own unit tests (stdlib, on the host, seconds).

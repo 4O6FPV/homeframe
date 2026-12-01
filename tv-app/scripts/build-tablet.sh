@@ -2,7 +2,9 @@
 # Build a signed release APK of Homeframe for tablets (the :tablet module,
 # app.homeframe.tablet) in the toolchain container and hand it to the server's
 # tablet APK store.
-#   scripts/build-tablet.sh 0.1.1   (versionName; versionCode = UTC timestamp, always increasing)
+#   scripts/build-tablet.sh 0.1.1   (versionName; versionCode from it, tablet/build.gradle.kts)
+#
+# The `direct` build: what the server installs over ADB (docs/store/README.md).
 #
 # Signed with the same key as the TV app: keystore.properties and the keystore it
 # points at are mounted from $HOMEFRAME_KEYS (default ~/homeframe-keys) at build
@@ -20,12 +22,12 @@ docker build -q -t homeframe-android -f build-env/Dockerfile.android build-env >
 docker run --rm -v "$PWD":/src -v "$KEYS":/keys:ro \
   -v "$KEYS/keystore.properties":/src/keystore.properties:ro \
   -v homeframe-gradle:/home/gradle/.gradle -e GRADLE_USER_HOME=/home/gradle/.gradle \
-  -e HF_VERSION_NAME="$VERSION" -e HF_VERSION_CODE="$(date -u +%y%j%H%M | sed 's/^0*//')" \
-  -w /src homeframe-android gradle --no-daemon -q :tablet:testReleaseUnitTest :tablet:assembleRelease
+  -e HF_VERSION_NAME="$VERSION" \
+  -w /src homeframe-android gradle --no-daemon -q :tablet:testDirectReleaseUnitTest :tablet:assembleDirectRelease
 # Into the server's tablet APK store; then Admin -> Screens. Owned by uid 10001,
 # the server image's user.
 NAME="homeframe-tablet-$(date +%Y%m%d-%H%M%S).apk"
 docker exec -u 0 "$SERVER_CONTAINER" mkdir -p /data/tablet/apk
-docker cp tablet/build/outputs/apk/release/tablet-release.apk "$SERVER_CONTAINER:/data/tablet/apk/$NAME"
+docker cp tablet/build/outputs/apk/direct/release/tablet-direct-release.apk "$SERVER_CONTAINER:/data/tablet/apk/$NAME"
 docker exec -u 0 "$SERVER_CONTAINER" chown 10001:10001 /data/tablet/apk "/data/tablet/apk/$NAME"
 echo "$NAME ($VERSION)"

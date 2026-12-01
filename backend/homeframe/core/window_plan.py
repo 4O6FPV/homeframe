@@ -7,6 +7,7 @@ core/rooms.py) yields its candidate tiles from what HA already knows:
   lights   the area's lights, behind its light group when it has one
   blinds   the area's covers (a garage door is its own tile)
   speaker  the area's Music Assistant player
+  player   any other speaker in the area (Cast, Sonos), on when it has no Music Assistant one
   tv       the area's television, with its remote when a TV in screens is in this room
   climate  the area's thermostat, else any in the house (off by default)
   fan      the area's fans
@@ -111,6 +112,12 @@ def _is_speaker(state: dict | None) -> bool:
 def _is_tv(entity, state: dict | None) -> bool:
     attrs = (state or {}).get("attributes") or {}
     return entity.device_class == "tv" or attrs.get("device_class") == "tv"
+
+
+def _is_group(state: dict | None) -> bool:
+    """A media player group (HA's group integration): its members are the speakers."""
+    attrs = (state or {}).get("attributes") or {}
+    return isinstance(attrs.get("entity_id"), list)
 
 
 def _friendly(state: dict | None) -> str:
@@ -276,6 +283,28 @@ def plan_room(
                 entity=e.entity_id,
                 tv_room=area_id if area_id in tv_rooms else None,
                 default=index == 0,
+            )
+        )
+
+    # Any other player in the room (a Cast or Sonos speaker Music Assistant does
+    # not manage): a newcomer's speakers are rarely Music Assistant's yet. Offered,
+    # and on by default only where the room has no Music Assistant speaker.
+    players = [
+        e
+        for e in by_domain.get("media_player", [])
+        if e.entity_id not in speakers
+        and not _is_tv(e, states.get(e.entity_id))
+        and _available(states.get(e.entity_id))
+        and not _is_group(states.get(e.entity_id))
+    ]
+    for index, e in enumerate(players):
+        candidates.append(
+            Candidate(
+                f"player:{e.entity_id}",
+                "media",
+                _display_name(e, states, "Speaker"),
+                entity=e.entity_id,
+                default=index == 0 and not room_speakers,
             )
         )
 
@@ -510,6 +539,12 @@ def build_config(
     for key, value in (keep or {}).items():
         if key not in generated:
             config[key] = value
+    # Doors shown as status only (a starter board's, core/starter.py) stay so when
+    # the board is republished: which doors is generated, whether they are buttons
+    # is the board's own choice.
+    kept_locks = (keep or {}).get("locks")
+    if isinstance(kept_locks, dict) and kept_locks.get("read_only") and "locks" in config:
+        config["locks"] = {**config["locks"], "read_only": True}
     # Cameras: the board's order for the ones it has, then any camera Frigate has
     # added since; the names always the house's (Connections → camera names), so
     # renaming a camera renames it on every board.

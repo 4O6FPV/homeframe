@@ -16,7 +16,18 @@ That is the whole minimal install. Everything else (cameras, music, photos, pres
 2. **Create your account.** The first account is the admin.
 3. **Connect Home Assistant.** The add-on is connected already. Otherwise give its address and a long-lived token (see [Connecting Home Assistant](home-assistant.md)).
 4. **Check your rooms.** Homeframe makes a room for each Home Assistant area. Untick any you do not want.
-5. **Add a screen.** Screens → Add a screen, and pick what it is. A board for its room is made when the screen goes into a room.
+5. **Say what you have.** A short checklist: cameras, Plex, Music Assistant, calendars, photos, TVs, tablets, wall screens, recipes. What Home Assistant already shows is ticked. Homeframe turns on what goes with your answers and asks only about those; everything else stays under Features.
+6. **Add a screen.** Screens → Add a screen, and pick what it is. When you choose its room, Homeframe shows the room's starter board, made from what Home Assistant has in that area: **Use this board**, or **Start blank**. A screen in no room gets the house board.
+
+## Starter boards
+
+A starter board is an ordinary board, made from the room's Home Assistant area:
+
+- the room's lights and their scenes, blinds, the thermostat, its speaker or TV, and its camera;
+- on every board: the weather, today's events, who is home, and the doors and locks, shown but never unlocked from the screen (unlock from Home Assistant, or add a lock button yourself);
+- a kitchen leads with timers, with recipes when Mealie is connected; a bedroom is a bedside clock with the next alarm that dims to deep red at night; a living room shows what is playing, with the TV remote and Watch.
+
+Change any of it under Rooms → Tiles & scenes. A board you have made or changed is never replaced: starter boards are only made for rooms that have none.
 
 ## What is on from the start
 

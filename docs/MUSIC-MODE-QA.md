@@ -116,7 +116,7 @@ pull/commit message.
 
 ### TV, office Google TV Streamer, 0.16.1 performance pass (2026-11-26)
 
-Measured with the QA build (`assembleQa`, FramePulse: see tools/uiqa README on
+Measured with the QA build (`assembleDirectQa`, FramePulse: see tools/uiqa README on
 screenrecord stamping late when nothing redraws) and, on the device's own clock,
 atrace (key event to the app's frame drawn).
 

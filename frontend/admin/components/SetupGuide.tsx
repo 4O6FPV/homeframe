@@ -37,12 +37,14 @@ import {
   type SetupStepState,
 } from '../api';
 import { freeId } from '../lib/ids';
-import { SETUP_GROUPS, SETUP_STEPS, setupStep, type SetupStep } from '../lib/setupSteps';
+import { SETUP_GROUPS, SETUP_STEPS, asked, setupStep, type SetupStep } from '../lib/setupSteps';
+import { t } from '../../src/core/i18n.js';
+import { WhatYouHave, type HaveSaver } from './guide/WhatYouHave';
 import { HomeAssistant, Frigate, Immich, Mealie, Mqtt, MusicAssistant, Overseerr, Plex } from './Connections';
 import { Pictures } from './Pictures';
 import { Section } from './Shell';
 import { InviteDialog, throwawayPassword } from './Users';
-import { Button, Check, Chip, ChipButton, Empty, Note, Status } from './ui/ad';
+import { Button, Check, Chip, ChipButton, Empty, EmptyState, Note, Status } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
 import { isolate } from '../../src/core/format.js';
 
@@ -152,7 +154,12 @@ function RoomsStep() {
       </p>
       {areas === null && <Empty nothingToDo>Loading the areas…</Empty>}
       {areas !== null && areas.length === 0 && !status && (
-        <Empty nothingToDo>Home Assistant has no areas yet. Add them in Home Assistant (Settings → Areas), or skip this.</Empty>
+        <EmptyState
+          title={t('admin.guide.rooms.none.title')}
+          action={<a className="hda-btn hda-btn--sm" href="https://www.home-assistant.io/docs/organizing/areas/" target="_blank" rel="noreferrer">{t('admin.guide.rooms.none.action')}</a>}
+        >
+          {t('admin.guide.rooms.none.why')}
+        </EmptyState>
       )}
       {areas !== null && areas.length > 0 && (
         <fieldset className="m-0 grid gap-2xs border-0 p-0">
@@ -243,7 +250,12 @@ function PeopleStep() {
       </p>
       {people === null && <Empty nothingToDo>Loading the household…</Empty>}
       {people !== null && people.length === 0 && (
-        <Empty nothingToDo>Home Assistant has no people yet. Add them in Home Assistant (Settings → People), or skip this.</Empty>
+        <EmptyState
+          title={t('admin.guide.people.none.title')}
+          action={<a className="hda-btn hda-btn--sm" href="https://www.home-assistant.io/integrations/person/" target="_blank" rel="noreferrer">{t('admin.guide.people.none.action')}</a>}
+        >
+          {t('admin.guide.people.none.why')}
+        </EmptyState>
       )}
       {people !== null && people.length > 0 && (
         <ul className="m-0 grid list-none gap-0 p-0">
@@ -322,20 +334,9 @@ function PicturesStep() {
 
 function ScreenStep({ onChoose }: { onChoose: () => void }) {
   const card = 'hda-surface grid gap-2xs text-ink no-underline hover:text-accent-text focus-visible:[box-shadow:var(--ring-offset)] focus-visible:outline-none';
-  // Every room gets a board before its first screen does, or that screen comes
-  // up "has no board" at the end of its own guide. Rooms with one are left alone.
-  const [boards, setBoards] = useState<string | null>(null);
-  useEffect(() => {
-    api.makeStarterBoards().then(({ made, skipped }) => {
-      const parts = [];
-      if (made.length) parts.push(`Made a starter board for ${made.map((room) => room.name).join(', ')} — change it any time under Rooms → Tiles & scenes.`);
-      if (skipped.length) parts.push(`${skipped.map((room) => room.name).join(', ')}: no board yet (${skipped[0]?.why || 'nothing to show'}).`);
-      setBoards(parts.join(' ') || null);
-    }).catch(() => setBoards(null));
-  }, []);
   return (
     <div className="grid gap-sm">
-      {boards && <Note tone="ok">{boards}</Note>}
+      <Note>{t('admin.guide.screen.boards')}</Note>
       <p className="m-0">What is your first screen? Each opens the page that adds it; come back here when you are done.</p>
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-sm p-0">
         <li>
@@ -374,7 +375,7 @@ type Outcome = 'connected' | 'done' | 'skipped' | 'todo';
  * from the marks, which only say what was chosen — and what was skipped,
  * each with where to set it up later.
  */
-function DoneStep({ marks }: { marks: Marks }) {
+function DoneStep({ marks, have }: { marks: Marks; have: Set<string> | null }) {
   const [live, setLive] = useState<Partial<Record<SetupStepId, boolean>> | null>(null);
 
   useEffect(() => {
@@ -403,7 +404,7 @@ function DoneStep({ marks }: { marks: Marks }) {
   };
   const words: Record<Outcome, string> = { connected: 'Connected', done: 'Done', skipped: 'Skipped', todo: 'Not set up' };
   const tone: Record<Outcome, 'live' | 'ok' | 'idle'> = { connected: 'live', done: 'ok', skipped: 'idle', todo: 'idle' };
-  const rows = SETUP_STEPS.filter((step) => !['welcome', 'done'].includes(step.id));
+  const rows = SETUP_STEPS.filter((step) => !['welcome', 'done'].includes(step.id) && asked(step, have));
 
   return (
     <div className="grid gap-sm">
@@ -440,6 +441,9 @@ export function SetupGuide() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
+  /** The "What do you have?" answers: which connection steps are asked (null: all). */
+  const [have, setHave] = useState<Set<string> | null>(null);
+  const saver: HaveSaver = useRef(null);
 
   useEffect(() => {
     api.getSetupProgress()
@@ -454,6 +458,9 @@ export function SetupGuide() {
         setLoadError(plainError(cause));
       });
     Promise.resolve().then(api.haStatus).then((ha) => setHaReady(ha.connected)).catch(() => undefined);
+    Promise.resolve().then(api.getHave)
+      .then((list) => { if (list?.saved) setHave(new Set(list.steps)); })
+      .catch(() => undefined);
     Promise.resolve().then(api.getHaConnection).then((ha) => setHaViaAddon(ha.via === 'addon')).catch(() => undefined);
   }, []);
 
@@ -486,6 +493,18 @@ export function SetupGuide() {
       }));
   };
 
+  /** Next: on "What do you have?" the answers are saved first, and decide the next step. */
+  const advance = async (target: SetupStepId) => {
+    if (step !== 'have' || !saver.current) { go(target, 'done'); return; }
+    const saved = await saver.current();
+    if (saved === null) return;
+    const chosen = new Set(saved);
+    setHave(chosen);
+    const from = SETUP_STEPS.findIndex((entry) => entry.id === 'have');
+    const after = SETUP_STEPS.slice(from + 1).find((entry) => asked(entry, chosen));
+    go(after?.id ?? target, 'done');
+  };
+
   const startOver = async () => {
     const sure = await confirmDialog({
       title: 'Start setup over?',
@@ -509,16 +528,19 @@ export function SetupGuide() {
 
   const index = SETUP_STEPS.findIndex((entry) => entry.id === step);
   const current = setupStep(step);
-  const previous = SETUP_STEPS[index - 1];
+  // Steps the answers to "What do you have?" did not ask for are passed over.
+  const shown = (entry: SetupStep) => asked(entry, have);
+  const previous = SETUP_STEPS.slice(0, Math.max(0, index)).reverse().find(shown);
   // Forward passes over Home Assistant when the add-on is already connected.
-  const following = SETUP_STEPS[index + 1];
-  const next = following?.id === 'ha' && haViaAddon ? SETUP_STEPS[index + 2] : following;
+  const following = SETUP_STEPS.slice(index + 1).find((entry) => shown(entry) && !(entry.id === 'ha' && haViaAddon));
+  const next = following;
   const groupIndex = SETUP_GROUPS.findIndex((group) => group.id === current.group);
-  const inGroup = SETUP_STEPS.filter((entry) => entry.group === current.group);
+  const inGroup = SETUP_STEPS.filter((entry) => entry.group === current.group && shown(entry));
   const blocked = step === 'ha' && !haReady && !haViaAddon;
 
   const groupState = (group: string): SetupStepState | null => {
-    const members = SETUP_STEPS.filter((entry) => entry.group === group);
+    const members = SETUP_STEPS.filter((entry) => entry.group === group && shown(entry));
+    if (!members.length) return 'skipped';
     if (members.every((entry) => marks[entry.id]?.state === 'done')) return 'done';
     if (members.every((entry) => marks[entry.id])) return 'skipped';
     return null;
@@ -530,10 +552,11 @@ export function SetupGuide() {
       case 'ha': return <HaStep onReady={() => setHaReady(true)} viaAddon={haViaAddon} />;
       case 'rooms': return <RoomsStep />;
       case 'people': return <PeopleStep />;
+      case 'have': return <WhatYouHave saver={saver} onSaved={() => undefined} />;
       case 'connections': return <ConnectionStep key={current.id} step={current} />;
       case 'pictures': return <PicturesStep />;
       case 'screen': return <ScreenStep onChoose={() => go('done', 'done')} />;
-      default: return <DoneStep marks={marks} />;
+      default: return <DoneStep marks={marks} have={have} />;
     }
   })();
 
@@ -548,7 +571,8 @@ export function SetupGuide() {
         <ol className="m-0 flex list-none flex-wrap gap-xs p-0">
           {SETUP_GROUPS.map((group, at) => {
             const state = groupState(group.id);
-            const first = SETUP_STEPS.find((entry) => entry.group === group.id)!;
+            const first = SETUP_STEPS.find((entry) => entry.group === group.id && shown(entry))
+              ?? SETUP_STEPS.find((entry) => entry.group === group.id)!;
             return (
               <li key={group.id}>
                 <ChipButton
@@ -596,7 +620,7 @@ export function SetupGuide() {
               className="ml-auto"
               disabled={blocked}
               title={blocked ? 'Test and save the connection first' : undefined}
-              onClick={() => go(next.id, 'done')}
+              onClick={() => void advance(next.id)}
             >
               {step === 'welcome' ? 'Start' : 'Next'}
             </Button>

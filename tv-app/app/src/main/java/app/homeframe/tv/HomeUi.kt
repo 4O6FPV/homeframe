@@ -153,8 +153,10 @@ fun HomeRoot(activity: HomeActivity) {
             val onHome = screen == "home"
             SideEffect { HomeFocus.covered = !onHome }
             if (onHome) PlexBackdrop()
+            // read so a pairing (or an ADB provision) brings the home screen in at once
+            PairState.changed.intValue
             if (!Prefs.provisioned) {
-                T("Homeframe isn't set up yet. Install it from the Homeframe admin.", 28, look.text, modifier = Modifier.align(Alignment.Center))
+                PairScreen(look)
                 return@Box
             }
             // Home is never torn down: every other screen is drawn over it, and Home only fades.

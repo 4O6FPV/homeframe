@@ -121,6 +121,12 @@ def create_admin(
     # Log them straight in — the wizard continues to the HA step, which needs
     # an admin session.
     csrf_token = set_session_cookies(response, ctx, user, request=request)
+    # A new install starts with only the core features on, even as an add-on
+    # that is connected to Home Assistant already (features/gates.py).
+    from homeframe.api.features import gates_of
+    from homeframe.features import registry as feature_registry
+
+    gates_of(request, ctx).start_fresh(feature_registry.load())
     log.info("setup_admin_created", user_id=user.id)
     return {"user": user.public(), "csrf_token": csrf_token}
 

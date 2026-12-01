@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The admin crawl (tools/admincrawl, ADMIN-UX-PLAN §14.1): a real backend with
 # the repo's mock Home Assistant, the built admin, and a headless browser over
-# every admin route, first on a fresh install and then on a seeded demo house.
+# every admin route, first on a fresh install and then on a seeded demo house;
+# then, on a server of its own, a newcomer's first run against a realistic house.
 #
 #   scripts/admin-crawl.sh [OUT] [--update-baseline]
 #
@@ -44,23 +45,32 @@ docker run --rm "${LIMITS[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp \
   "$NODE_IMAGE" sh -c 'nice -n 10 npm run --silent build:runtime && nice -n 10 npm run --silent build:admin' \
   >"$OUT/build.log" 2>&1 || { tail -20 "$OUT/build.log"; exit 2; }
 
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
+FIRST="$NAME-first"
+cleanup() { docker rm -f "$NAME" "$FIRST" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-# The server and its fake house, from the source tree, data on a tmpfs.
-docker run -d --name "$NAME" --label homelab.ephemeral=true "${LIMITS[@]}" \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONPATH=/repo/backend -e PYTHONDONTWRITEBYTECODE=1 \
-  -e HOMEFRAME_DATA_DIR=/data -e HOMEFRAME_PORT=8080 -e HOMEFRAME_HOST=127.0.0.1 \
-  -e HOMEFRAME_LOG_LEVEL=warning -e HOMEFRAME_LOG_FORMAT=console \
-  --tmpfs /data:uid="$(id -u)",gid="$(id -g)" \
-  -v "$ROOT:/repo:ro" -v "$PY_VOLUME:/venv:ro" -w /repo/backend "$PY_IMAGE" sh -c '
-    /venv/bin/python -u /repo/tools/admincrawl/mockha.py >/tmp/mockha.log 2>&1 &
-    exec nice -n 10 /venv/bin/python -m homeframe' >/dev/null
+# A server and its fake houses, from the source tree, data on a tmpfs: the
+# small house on 8123 (fresh, seeded) and, for the first-run crawl's own
+# server, the realistic house on 8124.
+server() {
+  docker run -d --name "$1" --label homelab.ephemeral=true "${LIMITS[@]}" \
+    --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONPATH=/repo/backend -e PYTHONDONTWRITEBYTECODE=1 \
+    -e HOMEFRAME_DATA_DIR=/data -e HOMEFRAME_PORT=8080 -e HOMEFRAME_HOST=127.0.0.1 \
+    -e HOMEFRAME_LOG_LEVEL=warning -e HOMEFRAME_LOG_FORMAT=console \
+    --tmpfs /data:uid="$(id -u)",gid="$(id -g)" \
+    -v "$ROOT:/repo:ro" -v "$PY_VOLUME:/venv:ro" -w /repo/backend "$PY_IMAGE" sh -c '
+      /venv/bin/python -u /repo/tools/admincrawl/mockha.py /repo/backend default 8123 >/tmp/mockha.log 2>&1 &
+      /venv/bin/python -u /repo/tools/admincrawl/mockha.py /repo/backend house 8124 >/tmp/mockha-house.log 2>&1 &
+      exec nice -n 10 /venv/bin/python -m homeframe' >/dev/null
+}
+server "$NAME"
 
 house() { docker exec "$NAME" /venv/bin/python /repo/tools/admincrawl/house.py "$@"; }
-crawl() {
+crawl() { crawl_on "$NAME" "$@"; }
+crawl_on() {
+  local on="$1"; shift
   docker run --rm --label homelab.ephemeral=true "${LIMITS[@]}" --ipc=host \
-    --network "container:$NAME" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    --network "container:$on" --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$ROOT/tools/admincrawl:/crawl" -v "$OUT:/out" -v "$PW_VOLUME":/pylib \
     -v "$ROOT/tools/uiqa/crawl/a11y.py:/a11y/uiqa_a11y.py:ro" -v "$ROOT/frontend/node_modules/axe-core:/axe:ro" "$PW_IMAGE" \
     sh -c '[ -d /pylib/playwright ] || pip -q install --target /pylib playwright==1.49.1 >/tmp/pip.log 2>&1 || { cat /tmp/pip.log; exit 3; };
@@ -76,5 +86,10 @@ crawl fresh /out ${UPDATE:+"$UPDATE"} || rc=1
 house seeded
 docker exec -d "$NAME" /venv/bin/python /repo/tools/admincrawl/house.py heartbeat
 crawl seeded /out ${UPDATE:+"$UPDATE"} || rc=1
-[ "$rc" -eq 0 ] && echo "admin-crawl: green" || { echo "admin-crawl: red"; docker logs --tail 30 "$NAME" 2>&1 | sed 's/^/  server| /'; }
+# The first run on a server of its own: a newcomer's house, nothing set up yet.
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+server "$FIRST"
+docker exec "$FIRST" /venv/bin/python /repo/tools/admincrawl/house.py firstrun
+crawl_on "$FIRST" firstrun /out ${UPDATE:+"$UPDATE"} || rc=1
+[ "$rc" -eq 0 ] && echo "admin-crawl: green" || { echo "admin-crawl: red"; docker logs --tail 30 "$FIRST" 2>&1 | sed 's/^/  server| /'; }
 exit "$rc"

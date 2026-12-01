@@ -1,0 +1,273 @@
+package app.homeframe.tablet
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlarmManager
+import android.app.AppOpsManager
+import android.app.role.RoleManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.os.Process
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val TEXT = Color.rgb(0xE8, 0xEA, 0xED)
+private val SUB = Color.rgb(0x9A, 0xA0, 0xA6)
+
+private fun Activity.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+private fun Activity.label(text: String, size: Float, color: Int = SUB, bold: Boolean = false) = TextView(this).apply {
+    this.text = text; textSize = size; setTextColor(color)
+    if (bold) typeface = Typeface.DEFAULT_BOLD
+    setPadding(0, dp(6), 0, dp(6))
+}
+
+private fun Activity.button(text: String, onClick: () -> Unit) = Button(this).apply {
+    this.text = text; isAllCaps = false; textSize = 18f; setOnClickListener { onClick() }
+}
+
+/**
+ * The first-run screen of a tablet nobody has set up (Pairing.kt): find the server or
+ * take its address, show a code, wait for the admin to adopt it. [onPaired] runs on
+ * the main thread once the key is kept.
+ */
+class PairPanel(private val activity: Activity, private val onPaired: () -> Unit) : ScrollView(activity) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var job: Job? = null
+    private val box = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+        val pad = activity.dp(40); setPadding(pad, pad, pad, pad)
+    }
+
+    init {
+        setBackgroundColor(Color.BLACK); isFillViewport = true
+        addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        find()
+    }
+
+    override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
+
+    private fun screen(title: String, vararg views: View) {
+        box.removeAllViews()
+        box.addView(activity.label(title, 30f, TEXT, bold = true))
+        views.forEach { box.addView(it) }
+    }
+
+    private fun find() {
+        job?.cancel()
+        screen("Set up Homeframe", activity.label("Looking for your Homeframe server on this network…", 20f))
+        job = scope.launch {
+            val found = PairFinder.browse(activity)
+            when (found.size) {
+                0 -> type("No Homeframe server answered on this network.")
+                1 -> code(found.first())
+                else -> choose(found)
+            }
+        }
+    }
+
+    private fun choose(servers: List<FoundServer>) {
+        val views = mutableListOf<View>(activity.label("More than one Homeframe server answered. Which one is yours?", 20f))
+        servers.take(6).forEach { s -> views += activity.button("${s.name} · ${s.base.removePrefix("http://")}") { code(s) } }
+        views += activity.button("Type an address") { type("") }
+        screen("Set up Homeframe", *views.toTypedArray())
+    }
+
+    private fun type(note: String) {
+        job?.cancel()
+        val error = activity.label("", 18f, Color.rgb(0xF2, 0x8B, 0x82))
+        val field = EditText(activity).apply {
+            hint = "192.168.0.20:8080"; textSize = 22f; setTextColor(TEXT); setHintTextColor(SUB); isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_GO
+        }
+        fun go() {
+            val base = PairLogic.normalise(field.text.toString())
+            if (base == null) error.text = "That isn't an address. Try one like 192.168.0.20:8080."
+            else code(FoundServer(base.substringAfter("://"), base))
+        }
+        // Once per press: a hardware Enter sends a down and an up
+        field.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_GO || event?.action == android.view.KeyEvent.ACTION_DOWN) go()
+            true
+        }
+        val views = mutableListOf<View>()
+        if (note.isNotEmpty()) views += activity.label(note, 20f)
+        views += activity.label("Type the address you open the Homeframe admin at.", 20f)
+        views += field
+        views += error
+        views += activity.button("Connect") { go() }
+        views += activity.button("Search again") { find() }
+        screen("Set up Homeframe", *views.toTypedArray())
+    }
+
+    private fun code(server: FoundServer) {
+        job?.cancel()
+        val codeView = activity.label("··· ···", 72f, TEXT, bold = true).apply { gravity = Gravity.CENTER; letterSpacing = .08f }
+        val note = activity.label("", 18f)
+        screen("Set up Homeframe",
+            activity.label("In the Homeframe admin, open Screens → Add a screen → Enter the code on the screen, and type:", 20f),
+            codeView,
+            activity.label("Server: ${server.base.removePrefix("http://")}", 16f),
+            note,
+            activity.button("Use another server") { type("") })
+        job = scope.launch {
+            val client = PairClient(server.base)
+            var backoff = 2_000L
+            while (true) {
+                val started = try { client.start(Build.MODEL ?: "Android tablet") } catch (e: PairException) {
+                    note.text = e.message; delay(if (e.status == 429) 30_000 else 10_000); continue
+                } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    note.text = "Can't reach ${server.base.removePrefix("http://")}. Trying again…"
+                    delay(backoff); backoff = minOf(backoff * 2, 30_000); continue
+                }
+                backoff = 2_000L; codeView.text = PairLogic.spaced(started.code); note.text = ""
+                try {
+                    while (true) {
+                        when (val w = client.wait(started)) {
+                            PairLogic.Wait.Waiting -> Unit
+                            PairLogic.Wait.Expired -> break
+                            is PairLogic.Wait.Paired -> { PairLogic.save(server.base, w); onPaired(); return@launch }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    // leaving the screen: let the code go at once (never on the main thread's way out)
+                    CoroutineScope(Dispatchers.IO).launch { client.cancel(started) }; throw e
+                } catch (e: Exception) {
+                    note.text = "Lost the server for a moment. Asking for a new code…"; delay(backoff)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * After pairing: what the tablet may use, each with what it is for, before Android's own
+ * question (Google Play's prominent disclosure: in the app, in normal use, saying what is
+ * accessed and where it goes, and asking for a tap). Everything is optional; the panel
+ * works without any of it and the server only uses what it has turned on.
+ */
+class AccessPanel(private val activity: Activity, private val onDone: () -> Unit) : ScrollView(activity) {
+    private val box = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = activity.dp(40); setPadding(pad, pad, pad, pad)
+    }
+
+    init {
+        setBackgroundColor(Color.BLACK); isFillViewport = true
+        addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        refresh()
+    }
+
+    private class Item(val title: String, val why: String, val granted: Boolean, val action: String, val go: () -> Unit)
+
+    private fun items(): List<Item> = buildList {
+        val a = activity
+        add(Item("Camera",
+            "Only when you turn these on in the Homeframe admin: the front camera wakes the screen when someone walks up, " +
+                "and tells your server whether the room is occupied. Pictures are looked at on this tablet and never kept. " +
+                "If you turn on the camera stream, video goes only to the address you set in the admin (your own server or " +
+                "recorder), and only when you chose (for example, only while everyone is out). " +
+                "Nothing is ever sent to the people who make Homeframe.",
+            a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED, "Allow camera") {
+            a.requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST)
+        })
+        add(Item("Microphone",
+            "Only when you turn on the voice assistant or the intercom: the tablet listens for the wake word on the tablet " +
+                "itself, then sends what you say to your own Home Assistant. Intercom calls go to your own Homeframe server. " +
+                "Nothing is recorded or sent anywhere else.",
+            a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, "Allow microphone") {
+            a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST)
+        })
+        if (Build.VERSION.SDK_INT >= 33) add(Item("Notifications",
+            "Alarms ring over the lock screen, and Android shows that Homeframe is connected.",
+            a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, "Allow notifications") {
+            a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST)
+        })
+        val am = a.getSystemService(AlarmManager::class.java)
+        if (Build.VERSION.SDK_INT >= 31 && am != null) add(Item("Alarms and reminders",
+            "Alarms you set on this panel ring on time, even if the server is away.",
+            am.canScheduleExactAlarms(), "Open settings") {
+            open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${a.packageName}")))
+        })
+        add(Item("Home screen",
+            "Homeframe as the tablet's home screen, so the panel comes back after a restart and the Home button returns to it.",
+            homeIsUs(), "Make Homeframe the home screen") { askHome() })
+        add(Item("Display over other apps",
+            "Brings the panel back to the front when another app was left open.",
+            Settings.canDrawOverlays(a), "Open settings") {
+            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}")))
+        })
+        add(Item("Usage access",
+            "Only which app is in front, so the panel never covers a system question. Nothing about what you do in other apps is kept or sent.",
+            usageAccess(), "Open settings") { open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
+        val pm = a.getSystemService(PowerManager::class.java)
+        add(Item("Battery",
+            "Lets the connection to your server stay open while the screen rests. Choose \"Unrestricted\" or \"Don't optimise\" for Homeframe.",
+            pm?.isIgnoringBatteryOptimizations(a.packageName) == true, "Open settings") {
+            open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        })
+    }
+
+    private fun open(i: Intent) { runCatching { activity.startActivity(i) } }
+
+    private fun homeIsUs(): Boolean {
+        val home = activity.packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+        return home?.activityInfo?.packageName == activity.packageName
+    }
+
+    private fun askHome() {
+        val rm = activity.getSystemService(RoleManager::class.java)
+        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)) {
+            runCatching { activity.startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), REQUEST) }
+                .onFailure { open(Intent(Settings.ACTION_HOME_SETTINGS)) }
+        } else open(Intent(Settings.ACTION_HOME_SETTINGS))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun usageAccess(): Boolean {
+        val ops = activity.getSystemService(AppOpsManager::class.java) ?: return false
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), activity.packageName) == AppOpsManager.MODE_ALLOWED
+    }
+
+    /** Called on resume and after each answer: the rows show what is allowed now. */
+    fun refresh() {
+        val a = activity
+        box.removeAllViews()
+        box.addView(a.label("What Homeframe may use", 30f, TEXT, bold = true))
+        box.addView(a.label("All optional. You can change any of these later in Android's settings.", 18f))
+        for (it in items()) {
+            box.addView(a.label(it.title, 22f, TEXT, bold = true).apply { setPadding(0, a.dp(20), 0, 0) })
+            box.addView(a.label(it.why, 17f))
+            if (it.granted) box.addView(a.label("✓ Allowed", 17f, Color.rgb(0x81, 0xC9, 0x95)))
+            else box.addView(a.button(it.action, it.go), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        box.addView(a.button("Continue") { onDone() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(28) })
+    }
+
+    companion object { const val REQUEST = 4711 }
+}

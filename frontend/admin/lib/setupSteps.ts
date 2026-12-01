@@ -8,6 +8,7 @@
  */
 
 import type { SetupProgress, SetupStepId } from '../api';
+import { t } from '../../src/core/i18n.js';
 
 export interface SetupStep {
   id: SetupStepId;
@@ -20,15 +21,18 @@ export interface SetupStep {
   adds?: string;
   /** Where it is set up outside the guide, for "set up later". */
   later: string;
+  /** A connection step asked only when this "What do you have?" answer is ticked. */
+  needs?: string;
 }
 
-export type SetupGroupId = 'welcome' | 'ha' | 'rooms' | 'people' | 'connections' | 'pictures' | 'screen' | 'done';
+export type SetupGroupId = 'welcome' | 'ha' | 'rooms' | 'people' | 'have' | 'connections' | 'pictures' | 'screen' | 'done';
 
 export const SETUP_GROUPS: { id: SetupGroupId; label: string }[] = [
   { id: 'welcome', label: 'Welcome' },
   { id: 'ha', label: 'Home Assistant' },
   { id: 'rooms', label: 'Rooms' },
   { id: 'people', label: 'People' },
+  { id: 'have', get label() { return t('admin.guide.step.have'); } },
   { id: 'connections', label: 'Connections' },
   { id: 'pictures', label: 'Pictures' },
   { id: 'screen', label: 'First screen' },
@@ -40,17 +44,18 @@ export const SETUP_STEPS: SetupStep[] = [
   { id: 'ha', label: 'Home Assistant', group: 'ha', optional: false, later: '#/settings' },
   { id: 'rooms', label: 'Rooms', group: 'rooms', optional: true, later: '#/rooms' },
   { id: 'people', label: 'People and accounts', group: 'people', optional: true, later: '#/people/accounts' },
-  { id: 'frigate', label: 'Frigate', group: 'connections', optional: true, later: '#/settings',
+  { id: 'have', get label() { return t('admin.guide.step.have'); }, group: 'have', optional: true, later: '#/features' },
+  { id: 'frigate', label: 'Frigate', group: 'connections', optional: true, later: '#/settings', needs: 'cameras',
     adds: 'Cameras: live camera views on the screens.' },
-  { id: 'immich', label: 'Immich', group: 'connections', optional: true, later: '#/settings',
+  { id: 'immich', label: 'Immich', group: 'connections', optional: true, later: '#/settings', needs: 'photos',
     adds: 'Photos: your Immich albums on every screen.' },
-  { id: 'media', label: 'Plex and Overseerr', group: 'connections', optional: true, later: '#/settings',
+  { id: 'media', label: 'Plex and Overseerr', group: 'connections', optional: true, later: '#/settings', needs: 'plex',
     adds: 'What to watch: recently added, search and requests.' },
-  { id: 'music', label: 'Music Assistant', group: 'connections', optional: true, later: '#/settings',
+  { id: 'music', label: 'Music Assistant', group: 'connections', optional: true, later: '#/settings', needs: 'music',
     adds: 'Music: what is playing, and the controls for it.' },
-  { id: 'mqtt', label: 'MQTT', group: 'connections', optional: true, later: '#/settings',
+  { id: 'mqtt', label: 'MQTT', group: 'connections', optional: true, later: '#/settings', needs: 'mqtt',
     adds: 'Each screen shows up in Home Assistant as a device you can automate.' },
-  { id: 'mealie', label: 'Mealie', group: 'connections', optional: true, later: '#/settings',
+  { id: 'mealie', label: 'Mealie', group: 'connections', optional: true, later: '#/settings', needs: 'recipes',
     adds: 'Recipes: search the library and read a recipe on a wall.' },
   { id: 'pictures', label: 'Pictures', group: 'pictures', optional: true, later: '#/design/pictures' },
   { id: 'screen', label: 'First screen', group: 'screen', optional: true, later: '#/screens/add' },
@@ -59,6 +64,15 @@ export const SETUP_STEPS: SetupStep[] = [
 
 export function setupStep(id: SetupStepId): SetupStep {
   return SETUP_STEPS.find((step) => step.id === id) ?? SETUP_STEPS[0]!;
+}
+
+/**
+ * Whether the guide asks this step, given the steps the "What do you have?"
+ * answers ask for (the server's `steps`; null before they were given, when
+ * every step is asked).
+ */
+export function asked(step: SetupStep, steps: Set<string> | null): boolean {
+  return !step.needs || steps === null || steps.has(step.id);
 }
 
 /** The optional steps somebody chose to skip, in the guide's order. */

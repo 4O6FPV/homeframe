@@ -9,6 +9,10 @@ Alex (shadow mode), and three screens:
   - Office screen: added, never opened (Setting up).
 A board template installed from a shared file ("Calm evenings") sits beside
 the built-in ones under Design → Templates.
+`firstrun`: on its own server, an admin and Home Assistant only, connected to
+the realistic house (mock_ha `build_house_state`, seven areas): the state a
+newcomer is in on the guide's "What do you have?", their first screen and the
+Rooms page with its starter boards (core/starter.py).
 `heartbeat` keeps the two live ones checking in until killed.
 Demo data only (ADMIN-UX-PLAN: no PII).
 """
@@ -135,10 +139,23 @@ def beat(tokens: dict[str, str]) -> None:
         dev.post("/api/panels/kitchen/heartbeat", json={"screen_state": "on"}, headers={"X-Panel-Token": tokens["kitchen"]})
 
 
+def firstrun() -> None:
+    c = session()
+    c.post("/api/setup/ha", json={"base_url": "http://127.0.0.1:8124", "token": "valid-long-lived-token"}).raise_for_status()
+    # The guide's place: past Home Assistant, rooms and people.
+    c.put("/api/setup/progress", json={"current_step": "have", "steps": {"ha": "done", "rooms": "done", "people": "done"}}).raise_for_status()
+    for _ in range(60):
+        if len(c.get("/api/rooms").json()["rooms"]) >= 7:
+            break
+        time.sleep(0.5)
+
+
 if __name__ == "__main__":
     what = sys.argv[1]
     if what == "fresh":
         session()
+    elif what == "firstrun":
+        firstrun()
     elif what == "seeded":
         seed()
     elif what == "heartbeat":

@@ -15,6 +15,11 @@ import android.os.Bundle
  *
  *   am start -n app.homeframe.tablet/.ProvisionActivity --es voice_trial on|off
  *
+ * The access screen (camera, microphone and the special access, each with what it is
+ * for) on a tablet that is already set up, to review or change them:
+ *
+ *   am start -n app.homeframe.tablet/.ProvisionActivity --ez access true
+ *
  * And, from ADB, out of lockdown for maintenance (the same window the hidden exit opens):
  *
  *   am start -n app.homeframe.tablet/.ProvisionActivity --ez maintenance true
@@ -30,13 +35,15 @@ class ProvisionActivity : Activity() {
         val changed = apply(intent)
         val maintenance = intent.getBooleanExtra("maintenance", false)
         if (maintenance) Lockdown.beginMaintenance(this)
+        val access = intent.getBooleanExtra("access", false)
         if (Prefs.provisioned) {
             if (changed) startForegroundService(Intent(this, AgentService::class.java).setAction(AgentService.RECONNECT))
             // The kiosk drops lock task itself: only the locked task can leave it.
             startActivity(
                 Intent(this, KioskActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                    .putExtra(KioskActivity.EXTRA_HOME, !maintenance),
+                    .putExtra(KioskActivity.EXTRA_HOME, !maintenance && !access)
+                    .putExtra(KioskActivity.EXTRA_ACCESS, access),
             )
         }
         finish()

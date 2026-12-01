@@ -55,9 +55,11 @@
         </activity>
 
         <!-- Deploy step: am start -n .../.ProvisionActivity -\-es room ... -\-es hub_url ... -->
+        <!-- DUMP: held by the ADB shell and by no ordinary app, so only ADB can provision -->
         <activity
             android:name=".ProvisionActivity"
             android:exported="true"
+            android:permission="android.permission.DUMP"
             android:theme="@style/Theme.Homeframe" />
 
         <activity

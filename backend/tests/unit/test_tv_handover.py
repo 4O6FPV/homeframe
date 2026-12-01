@@ -172,3 +172,16 @@ def test_a_crashed_or_unbound_key_service_is_bound_again(
     if reset:
         assert f"settings put secure enabled_accessibility_services {SVC}" in calls
         assert "settings put secure accessibility_enabled 1" in calls
+
+
+def test_a_tv_from_google_play_is_never_installed_over(tv, monkeypatch) -> None:
+    """Play updates it (tv/deploy.py from_play): no ADB install, and Update all says so."""
+    import json
+
+    from homeframe.core.errors import Conflict
+
+    db.x("update tvs set state = ?, last_ip = ? where id = 'den'",
+         json.dumps({"distribution": "play"}), "10.0.0.9")
+    with pytest.raises(Conflict, match="Google Play"):
+        asyncio.run(deploy._deploy(tv, deploy.AdbTarget()))
+    assert asyncio.run(deploy.deploy_all())["results"] == {"den": "updated by Google Play"}

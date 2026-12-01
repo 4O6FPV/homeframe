@@ -176,7 +176,7 @@ name = "Documentation screenshots and design comps (demo data)"
 kind = "media"
 licence = "LicenseRef-Project"
 where = "repository and docs site"
-paths = ["docs/admin-ux/*", "docs/images/*"]
+paths = ["docs/admin-ux/*", "docs/images/*", "docs/store/graphics/*", "docs/store/graphics/screenshots/*"]
 
 [[item]]
 name = "Promo music: \"Inspiration\" (FreePD)"

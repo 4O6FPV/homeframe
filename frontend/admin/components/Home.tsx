@@ -156,6 +156,14 @@ export function Home() {
   const houseError = useHouseStatusError();
   const features = useFeatures();
   const [state, setState] = useState<Omit<HouseState, 'screens' | 'haConnected' | 'haConfigured'> | null>(null);
+  // Features of what "What do you have?" was answered without: not nagged about.
+  const [declined, setDeclined] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    Promise.resolve().then(api.getHave).then((list) => {
+      if (!list?.saved) return;
+      setDeclined(new Set(list.items.filter((item) => !item.chosen).flatMap((item) => item.features)));
+    }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -190,7 +198,7 @@ export function Home() {
   const list = concerns({
     ...state,
     features: features?.attention ?? [],
-    recommended: (features?.features ?? []).filter((feature) => feature.tier === 'recommended' && !feature.enabled),
+    recommended: (features?.features ?? []).filter((feature) => feature.tier === 'recommended' && !feature.enabled && !declined.has(feature.id)),
     screens: house.screens,
     haConnected: house.ha.connected,
     haConfigured: house.ha.configured,

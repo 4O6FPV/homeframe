@@ -213,6 +213,10 @@ def test_a_tv_is_paired_into_its_room(admin_client: AdminClient, app: FastAPI) -
         ).json()
     assert body["status"] == "paired" and body["kind"] == "tv"
     assert body["tv_id"] == "den-tv" and body["room"] == "den" and body["token"]
+    # Everything the ADB deploy would have handed the app, so a TV set up by its
+    # code needs no ADB at all (tv/adb.py provision).
+    assert {"hub_url", "ha_url", "ha_token", "discovery_secret"} <= body.keys()
+    assert body["discovery_secret"]
 
 
 def _offer(key: str = "K7PQ4XM2") -> tuple[dict, bytes]:
@@ -320,3 +324,42 @@ def test_a_setup_offer_must_be_well_formed(admin_client: AdminClient) -> None:
 def test_a_browser_is_not_given_the_update_key(admin_client: AdminClient) -> None:
     started = _start(admin_client, kind="browser")
     assert "update_key" not in started and "key_check" not in started
+
+
+def test_a_tvs_secrets_go_only_to_the_device_that_started_the_pairing(
+    admin_client: AdminClient, app: FastAPI
+) -> None:
+    """The TV's answer carries Home Assistant's token and the discovery secret: only the
+    holder of the start's secret gets it, only after an admin's claim, and only once."""
+    app.state.ctx.panels.save_room(Room(id="den", name="Den"))
+    with without_session(admin_client) as raw:
+        started = _start(raw, kind="tv", label="Google TV")
+        # Somebody who saw the code on the screen (or the pair id) but not the secret
+        for wrong in ("", "x" * 43, started["code"]):
+            body = raw.post(
+                "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": wrong}
+            )
+            assert body.status_code in (200, 422)
+            if body.status_code == 200:
+                assert body.json() == {"status": "expired"}
+    claimed = admin_client.post(
+        "/api/pair/claim",
+        json={"code": started["code"], "id": "den-tv", "name": "Den TV", "room_id": "den"},
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert "ha_token" not in claimed.json() and "token" not in claimed.json(), (
+        "the admin's answer never carries the TV's secrets"
+    )
+    with without_session(admin_client) as raw:
+        stolen = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": "x" * 43}
+        ).json()
+        assert stolen == {"status": "expired"}
+        first = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        ).json()
+        again = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        ).json()
+    assert first["status"] == "paired" and "ha_token" in first and first["discovery_secret"]
+    assert again == {"status": "expired"}, "handed over once"

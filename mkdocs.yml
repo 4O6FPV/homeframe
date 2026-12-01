@@ -37,6 +37,7 @@ exclude_docs: |
   admin-ux/
   north-star/
   schema/
+  store/
 
 validation:
   nav:
@@ -201,6 +202,7 @@ nav:
           - Speech recognition and voice: help/voice-pipeline.md
   - Troubleshooting: troubleshooting.md
   - Security: security.md
+  - Privacy: PRIVACY.md
   - Contributing:
       - Contributing: contributing.md
       - Roadmap: ROADMAP.md

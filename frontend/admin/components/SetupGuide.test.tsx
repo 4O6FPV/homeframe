@@ -30,6 +30,8 @@ vi.mock('../api', () => {
       getRoomImport: vi.fn(),
       saveRoomImport: vi.fn(),
       makeStarterBoards: vi.fn(),
+      getHave: vi.fn(),
+      saveHave: vi.fn(),
       haStatus: vi.fn(),
       getHaConnection: vi.fn(),
       discoverHa: vi.fn(),
@@ -69,10 +71,26 @@ vi.mock('../tvhub', () => ({
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(async () => undefined) } }));
 
 import { api, ApiError, type SetupProgress } from '../api';
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin.json';
 import { haProblem } from './Connections';
 import { plainError, SetupGuide } from './SetupGuide';
 
 const mocked = api as unknown as Record<keyof typeof api, ReturnType<typeof vi.fn>>;
+registerCatalog('en', adminWords);
+
+const HAVE = {
+  items: [
+    { id: 'cameras', detected: true, chosen: true, features: ['cameras'], steps: ['frigate'] },
+    { id: 'plex', detected: false, chosen: false, features: ['watch_on_tv'], steps: ['media'] },
+    { id: 'music', detected: false, chosen: false, features: ['music'], steps: ['music'] },
+    { id: 'photos', detected: false, chosen: false, features: [], steps: ['immich'] },
+    { id: 'recipes', detected: false, chosen: false, features: ['recipes'], steps: ['mealie'] },
+  ],
+  basics: [{ id: 'lights', count: 12 }],
+  saved: false,
+  steps: ['frigate'],
+};
 
 function progress(patch: Partial<SetupProgress> = {}): SetupProgress {
   return { current_step: 'welcome', steps: {}, started_at: null, updated_at: null, finished_at: null, ...patch };
@@ -80,6 +98,8 @@ function progress(patch: Partial<SetupProgress> = {}): SetupProgress {
 
 beforeEach(() => {
   mocked.makeStarterBoards.mockResolvedValue({ made: [], skipped: [] });
+  mocked.getHave.mockResolvedValue(HAVE);
+  mocked.saveHave.mockResolvedValue({ chosen: ['cameras'], turned_on: ['cameras'], steps: ['frigate'] });
   mocked.getSetupProgress.mockResolvedValue(progress());
   mocked.saveSetupProgress.mockImplementation(async (patch: { current_step?: string }) =>
     progress({ current_step: (patch.current_step ?? 'welcome') as SetupProgress['current_step'] }));
@@ -257,7 +277,7 @@ describe('optional steps', () => {
   });
 
   it('every step after Home Assistant but Done offers Skip', async () => {
-    for (const step of ['rooms', 'people', 'frigate', 'immich', 'media', 'music', 'mqtt', 'mealie', 'pictures', 'screen'] as const) {
+    for (const step of ['rooms', 'people', 'have', 'frigate', 'immich', 'media', 'music', 'mqtt', 'mealie', 'pictures', 'screen'] as const) {
       mocked.getSetupProgress.mockResolvedValue(progress({ current_step: step }));
       mocked.getRoomImport.mockResolvedValue({ areas: [], registry_synced: true });
       mocked.listPeople.mockResolvedValue({ people: [] });
@@ -269,12 +289,27 @@ describe('optional steps', () => {
     }
   });
 
-  it('First screen makes each room a board first, and says so', async () => {
-    mocked.makeStarterBoards.mockResolvedValue({ made: [{ id: 'kitchen', name: 'Kitchen' }], skipped: [] });
+  it('First screen makes no board silently: a room gets its starter when a screen goes in it', async () => {
     mocked.getSetupProgress.mockResolvedValue(progress({ current_step: 'screen' }));
     render(<SetupGuide />);
-    expect(await screen.findByText(/Made a starter board for Kitchen/)).toBeTruthy();
-    expect(mocked.makeStarterBoards).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/shows you a starter board for it/)).toBeTruthy();
+    expect(mocked.makeStarterBoards).not.toHaveBeenCalled();
+  });
+
+  it('What do you have? ticks what was found, saves on Next and asks only for what was ticked', async () => {
+    mocked.getSetupProgress.mockResolvedValue(progress({ current_step: 'have' }));
+    render(<SetupGuide />);
+    const cameras = await screen.findByRole('checkbox', { name: /Cameras with Frigate/ }) as HTMLInputElement;
+    expect(cameras.checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: /Plex/ }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText('12 lights')).toBeTruthy();
+    fireEvent.click(button('Next'));
+    await waitFor(() => expect(mocked.saveHave).toHaveBeenCalledWith(['cameras']));
+    await waitFor(() => expect(heading().textContent).toMatch(/^Frigate/));
+    // Frigate's Next passes over the connections nobody ticked (and MQTT, which
+    // this Home Assistant has no broker for), to Pictures.
+    fireEvent.click(button('Next'));
+    await waitFor(() => expect(heading().textContent).toMatch(/^Pictures/));
   });
 
   it('can revisit an earlier step from the step list', async () => {

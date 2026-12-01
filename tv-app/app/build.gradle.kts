@@ -13,6 +13,30 @@ val keyProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+// The Google Play build is signed with the UPLOAD key (upload-keystore.properties, same
+// four keys, never committed); Play re-signs it with the app-signing key
+// (docs/store/README.md, "Signing"). Without the file the play AAB is unsigned.
+val uploadProps = Properties().apply {
+    val f = rootProject.file("upload-keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+// The version code from the version name, so every build of a release tag gets the
+// same, always-increasing number (docs/RELEASING.md, "Version codes"):
+// 1 MMM mmm ppp s  -> 1_000_000_000 + major·10^7 + minor·10^4 + patch·10 + stage,
+// stage 0-8 for -rc.N and 9 for the release itself. Above every timestamp code the
+// builds used before (yyDDDHHMM < 10^9), so installed apps take it as an update.
+// HF_VERSION_CODE still overrides it.
+fun versionCodeFor(name: String): Int {
+    val m = Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.?(\d+))?""").find(name) ?: return 1
+    val (major, minor, patch) = m.destructured
+    val rc = m.groupValues[4].toIntOrNull()
+    require(major.toInt() < 110 && minor.toInt() < 1000 && patch.toInt() < 1000) { "version $name out of range" }
+    // Nine release candidates at most per version (rc.1..rc.8 → 1..8); any other suffix is 0
+    require(rc == null || rc in 1..8) { "release candidates run from -rc.1 to -rc.8 ($name)" }
+    val stage = if (rc == null) (if (name.contains('-')) 0 else 9) else rc
+    return 1_000_000_000 + major.toInt() * 10_000_000 + minor.toInt() * 10_000 + patch.toInt() * 10 + stage
+}
 
 android {
     namespace = "app.homeframe.tv"
@@ -22,14 +46,32 @@ android {
         applicationId = "app.homeframe.tv"
         minSdk = 30
         targetSdk = 35
-        versionCode = (System.getenv("HF_VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("HF_VERSION_NAME") ?: "0.16.3"
+        versionName = (System.getenv("HF_VERSION_NAME") ?: "0.16.3").removePrefix("v")
+        versionCode = System.getenv("HF_VERSION_CODE")?.toInt() ?: versionCodeFor(versionName!!)
         // A test build that can show a pretend music mode session (MusicModeFake), never a store build
         buildConfigField("boolean", "MUSIC_FAKE", if (System.getenv("HF_MUSIC_FAKE") == "1") "true" else "false")
         buildConfigField("boolean", "FRAME_PULSE", "false")
         // A test build whose camera full screen starts with the sound off (silent checks on a TV
         // whose volume can't be lowered over adb); never a store build
         buildConfigField("boolean", "CAMERA_START_MUTED", if (System.getenv("HF_CAMERA_MUTED") == "1") "true" else "false")
+    }
+    // Two ways out (docs/store/README.md): `direct` is what the server installs over ADB and
+    // the GitHub release carries, everything included; `play` is the Google Play build,
+    // without what Play does not allow a store app (src/play/AndroidManifest.xml): the
+    // remote's key service (an AccessibilityService), the media-session listener, keeping
+    // wireless debugging on, and QUERY_ALL_PACKAGES. Play updates it; the server never
+    // installs over it (BuildConfig.DISTRIBUTION, reported in the hello).
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("direct") {
+            dimension = "distribution"
+            isDefault = true
+            buildConfigField("String", "DISTRIBUTION", "\"direct\"")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("String", "DISTRIBUTION", "\"play\"")
+        }
     }
     signingConfigs {
         if (keyProps.isNotEmpty()) create("release") {
@@ -38,7 +80,17 @@ android {
             keyAlias = keyProps.getProperty("keyAlias")
             keyPassword = keyProps.getProperty("keyPassword")
         }
+        if (uploadProps.isNotEmpty()) create("upload") {
+            storeFile = file(uploadProps.getProperty("storeFile"))
+            storePassword = uploadProps.getProperty("storePassword")
+            keyAlias = uploadProps.getProperty("keyAlias")
+            keyPassword = uploadProps.getProperty("keyPassword")
+        }
     }
+    // Each flavor its own key; the release build type sets none, so these hold (debug
+    // keeps the debug key: a build type's own signing config wins over a flavor's).
+    if (keyProps.isNotEmpty()) productFlavors.getByName("direct").signingConfig = signingConfigs.getByName("release")
+    if (uploadProps.isNotEmpty()) productFlavors.getByName("play").signingConfig = signingConfigs.getByName("upload")
     buildTypes {
         // Android's pseudo-locales (en-XA accented and longer, ar-XB right to left) in the builds
         // that are never deployed: tools/tvcrawl/scenarios/pseudo.json, docs/TRANSLATING.md.
@@ -48,7 +100,6 @@ android {
             // key-to-frame times unchanged (2026-11-27). HF_MINIFY=0 builds without it.
             isMinifyEnabled = System.getenv("HF_MINIFY") != "0"
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (keyProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }
         // The release build plus FramePulse, for measuring with tools/uiqa; never deployed.
         create("qa") {

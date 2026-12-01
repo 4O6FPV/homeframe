@@ -411,6 +411,9 @@ class AgentReport(BaseModel):
     call_volume: int | None = Field(default=None, ge=0, le=100)
     # The app can hold an intercom call (app ≥0.9.0).
     intercom: bool | None = None
+    # How the app was installed: `play` updates itself from Google Play and
+    # the server never installs over it (panels/android.py install).
+    distribution: Literal["direct", "play"] | None = None
     # Person/dog counting, absent while it is off (or from an older app).
     presence: PresenceReport | None = None
     # Counting is on but resting (app >=0.12.0: "dark", the room dark and the
@@ -459,6 +462,7 @@ class AgentReport(BaseModel):
             media_volume=self.media_volume,
             call_volume=self.call_volume,
             intercom=self.intercom,
+            distribution=self.distribution,
         )
 
 

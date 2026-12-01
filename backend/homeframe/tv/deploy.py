@@ -101,8 +101,21 @@ async def deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
         return await _deploy(tv_id, body)
 
 
+#: What a TV with Homeframe from Google Play says instead of an update.
+FROM_PLAY = "Homeframe on this TV came from Google Play, which keeps it up to date."
+
+
+def from_play(tv: dict[str, Any]) -> bool:
+    """Installed from Google Play: Play updates it, and an install over it from here would
+    swap a Play build for a sideloaded one behind the store's back (Play's policy)."""
+    return (db.tv_row(tv).get("state") or {}).get("distribution") == "play"
+
+
 async def _deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
     tv = tvs._tv(tv_id)
+    if from_play(tv):
+        _dequeue(tv_id)
+        raise Conflict(FROM_PLAY)
     target = await devices._target(tv, body)
     apks = _apks()
     if not apks:
@@ -196,6 +209,9 @@ async def deploy_all() -> dict[str, Any]:
     """Install the newest uploaded build on every TV that has been set up, one at a time."""
     out = {}
     for tv in db.q("select * from tvs where last_ip is not null and last_ip != ''"):
+        if from_play(tv):
+            out[tv["room"]] = "updated by Google Play"
+            continue
         try:
             r = await deploy(tv["id"], AdbTarget())
             out[tv["room"]] = "moved to the new TV app" if r.get("migrated") else "updated"
@@ -271,7 +287,11 @@ def deploy_when_idle(wanted: list[str] | None) -> list[str]:
     """Queue set-up TVs (all, or those `wanted`) for the newest build; each installs when it's
     next idle (checked every 2 min). The whole queue, sorted."""
     global _idle_task
-    ids = {t["id"] for t in db.q("select id from tvs where last_ip is not null and last_ip != ''")}
+    ids = {
+        t["id"]
+        for t in db.q("select * from tvs where last_ip is not null and last_ip != ''")
+        if not from_play(t)  # Google Play updates those
+    }
     want = set(wanted or ids)
     _idle_queue.update(ids & want)
     _save_queue()

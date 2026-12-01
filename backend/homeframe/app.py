@@ -65,6 +65,7 @@ from homeframe.api import rules as rules_api
 from homeframe.api import screen_updates as screen_updates_api
 from homeframe.api import screensavers as screensavers_api
 from homeframe.api import sleep as sleep_api
+from homeframe.api import starter as starter_api
 from homeframe.api import status as status_api
 from homeframe.api import themes as themes_api
 from homeframe.api import trips as trips_api
@@ -465,6 +466,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(wallpapers_api.router)
     app.include_router(tv_remote_api.router)
     app.include_router(window_api.router)
+    app.include_router(starter_api.router)
     app.include_router(packages_api.router)
     app.include_router(login_api.router)
     app.include_router(music_api.router)

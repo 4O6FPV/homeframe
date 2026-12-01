@@ -46,6 +46,7 @@ frontend/coverage/
 # The TV app's signing material is mounted at build time from ~/homeframe-keys
 # (tv-app/scripts/build.sh); it must never be committed.
 tv-app/keystore.properties
+tv-app/upload-keystore.properties
 *.jks
 *.keystore
 tv-app/local.properties

@@ -548,6 +548,10 @@ async def install(
     when it was already running there."""
     async with _lock(panel_id):
         panel = _panel(ctx, panel_id)
+        if from_play(panel):
+            _queue.discard(panel_id)
+            _save_queue()
+            raise Conflict(FROM_PLAY)
         name = newest()
         if name is None:
             raise BadRequest("no tablet APK uploaded")
@@ -947,7 +951,20 @@ def is_idle(ctx: AppContext, panel: Panel) -> bool:
 
 
 def _tablets(ctx: AppContext) -> set[str]:
-    return {p.id for p in ctx.panels.list() if p.platform == "android" and p.adb_address}
+    return {
+        p.id
+        for p in ctx.panels.list()
+        if p.platform == "android" and p.adb_address and not from_play(p)
+    }
+
+
+#: What a tablet with Homeframe from Google Play says instead of an update.
+FROM_PLAY = "Homeframe on this tablet came from Google Play, which keeps it up to date."
+
+
+def from_play(panel: Panel) -> bool:
+    """Installed from Google Play (the app says so): Play updates it, never ADB."""
+    return panel.android is not None and panel.android.distribution == "play"
 
 
 def update_when_idle(ctx: AppContext, wanted: list[str] | None) -> list[str]:

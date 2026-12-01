@@ -31,6 +31,8 @@ import { AddRow, NamedList, NamedRow, RowDrawer } from './NamedRow';
 import { Section } from './Shell';
 import { EntityName, EntityPicker } from './EntityPicker';
 import { RoomWindow } from './RoomWindow';
+import { StarterBoard } from './StarterBoard';
+import { t } from '../../src/core/i18n.js';
 import { isolate } from '../../src/core/format.js';
 import { ThemePick } from './themes/ThemePick';
 import { themeName, useThemes, type ThemeLibrary } from './themes/useThemes';
@@ -61,6 +63,8 @@ function RoomRow({
   const [windowOpen, setWindowOpen] = useState(false);
   const [windowDirty, setWindowDirty] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  // A room with no board: its starter board, offered from Home Assistant.
+  const [starterOpen, setStarterOpen] = useState(false);
   const ownTheme = library?.assignments.rooms[room.id] ?? null;
   const [boardSaved, savedBoard] = useSavedTick();
 
@@ -129,6 +133,16 @@ function RoomRow({
           )}
       </>}
       actions={<>
+          {!room.board_id || starterOpen || room.board_id === `${room.id.replace(/_/g, '')}-window` ? (
+            <Button
+              size="tiny"
+              aria-expanded={starterOpen}
+              aria-pressed={starterOpen}
+              onClick={() => setStarterOpen((current) => !current)}
+            >
+              {starterOpen ? t('admin.starter.close') : t('admin.starter.open')}
+            </Button>
+          ) : null}
           <Button
             size="tiny"
             aria-expanded={windowOpen}
@@ -186,6 +200,20 @@ function RoomRow({
           </Button>
       </>}
     >
+
+      {starterOpen && (
+        <RowDrawer>
+          <StarterBoard
+            scope={room.id}
+            onMade={() => {
+              api.listRooms().then(({ rooms }) => {
+                const next = rooms.find((entry) => entry.id === room.id);
+                if (next) onSaved(next);
+              }).catch(() => undefined);
+            }}
+          />
+        </RowDrawer>
+      )}
 
       {windowOpen && (
         <RowDrawer>

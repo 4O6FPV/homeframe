@@ -128,6 +128,8 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
             put("version", BuildConfig.VERSION_NAME)
             // Which install this is: the server moves a TV still on an older id to this one.
             put("package", BuildConfig.APPLICATION_ID)
+            // A Google Play install updates from Play; the server never installs over it.
+            put("distribution", BuildConfig.DISTRIBUTION)
             put("home_visible", Repo.homeVisible.value)
             put("screensaver_active", Repo.screensaverActive.value)
             // On the morning screen: the hub holds an update back and judges the morning by it.

@@ -336,6 +336,7 @@ class AgentService : LifecycleService() {
             screenState = Panel.screen.reportedState(),
             brightness = if (Panel.screen.powered) Panel.screen.brightness else 0,
             agentVersion = BuildConfig.VERSION_NAME,
+            distribution = BuildConfig.DISTRIBUTION,
             memoryMb = memoryMb(),
             touched = touched,
             pagePainting = painting,

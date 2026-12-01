@@ -1,6 +1,6 @@
 # Android build toolchain for Homeframe for TV: nothing is installed on the host.
 #   docker build -t homeframe-android -f build-env/Dockerfile.android build-env
-#   docker run --rm -v "$PWD":/src -v homeframe-gradle:/root/.gradle -w /src homeframe-android gradle assembleRelease
+#   docker run --rm -v "$PWD":/src -v homeframe-gradle:/root/.gradle -w /src homeframe-android gradle assembleDirectRelease
 FROM gradle:8.10.2-jdk17
 
 ENV ANDROID_HOME=/opt/android-sdk \
@@ -17,6 +17,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends unzip curl && r
  && sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 # AGP also wants build-tools 34; bake it in so builds don't download it every time.
 RUN sdkmanager "build-tools;34.0.0"
+# The tablet compiles against Android 16 (API 36): its Google Play build targets it.
+RUN sdkmanager "platforms;android-36"
 # The tablet's wake word front end (microfeatures, C via JNI) needs the NDK and CMake.
 # Pinned: AGP builds with the ndkVersion in tablet/microfeatures' build.gradle.kts.
 RUN sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"

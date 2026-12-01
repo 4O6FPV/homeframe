@@ -36,6 +36,7 @@ STEP_IDS: tuple[str, ...] = (
     "ha",
     "rooms",
     "people",
+    "have",
     "frigate",
     "immich",
     "media",

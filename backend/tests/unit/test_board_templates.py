@@ -11,7 +11,7 @@ from homeframe.core.board_templates import TEMPLATES, apply_settings, pick, sugg
 
 def test_the_templates_exist() -> None:
     assert [t.id for t in TEMPLATES] == [
-        "kitchen", "bedroom", "bedside", "office", "hallway", "kids", "guest",
+        "kitchen", "bedroom", "bedside", "living", "office", "hallway", "kids", "guest",
     ]
     for template in TEMPLATES:
         assert template.name and template.description and template.tiles
@@ -33,7 +33,9 @@ def test_a_rooms_name_suggests_its_template() -> None:
     assert suggest("Nursery") == "kids"
     assert suggest("Front hall") == "hallway"
     assert suggest("Entryway") == "hallway"
-    assert suggest("Living room") is None
+    assert suggest("Living room") == "living"
+    assert suggest("Family room") == "living"
+    assert suggest("Lounge") == "living"
     assert suggest("Office", "office") is None
 
 

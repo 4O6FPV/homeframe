@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Build a signed release APK of Homeframe for TV in the toolchain container and
 # hand it to the server's APK store.
-#   scripts/build.sh 0.15.0     (versionName; versionCode = UTC timestamp, always increasing)
+#   scripts/build.sh 0.15.0     (versionName; versionCode from it, app/build.gradle.kts versionCodeFor)
+#
+# The `direct` build: what the server installs over ADB. The Google Play build
+# (`play`, an AAB) is made by the release workflow (docs/store/README.md).
 #
 # The signing key never lives in this repository: keystore.properties and the
 # keystore it points at are mounted from $HOMEFRAME_KEYS (default ~/homeframe-keys)
@@ -21,12 +24,12 @@ docker build -q -t homeframe-android -f build-env/Dockerfile.android build-env >
 nice -n 10 docker run --rm --cpus=3 -v "$PWD":/src -v "$KEYS":/keys:ro \
   -v "$KEYS/keystore.properties":/src/keystore.properties:ro \
   -v homeframe-gradle:/home/gradle/.gradle -e GRADLE_USER_HOME=/home/gradle/.gradle \
-  -e HF_VERSION_NAME="$VERSION" -e HF_VERSION_CODE="$(date -u +%y%j%H%M | sed 's/^0*//')" \
-  -w /src homeframe-android gradle --no-daemon -q -Dorg.gradle.workers.max=3 testReleaseUnitTest assembleRelease
+  -e HF_VERSION_NAME="$VERSION" \
+  -w /src homeframe-android gradle --no-daemon -q -Dorg.gradle.workers.max=3 :app:testDirectReleaseUnitTest :app:assembleDirectRelease
 # Into the server's APK store (the old hub on :8521 is retired); then Admin -> TVs.
 # Owned by uid 10001, the server image's user (named hadash in images built
 # before the rename, homeframe after; the uid is the same).
 NAME="homeframe-$(date +%Y%m%d-%H%M%S).apk"
-docker cp app/build/outputs/apk/release/app-release.apk "$SERVER_CONTAINER:/data/tv/apk/$NAME"
+docker cp app/build/outputs/apk/direct/release/app-direct-release.apk "$SERVER_CONTAINER:/data/tv/apk/$NAME"
 docker exec -u 0 "$SERVER_CONTAINER" chown 10001:10001 "/data/tv/apk/$NAME"
 echo "$NAME ($VERSION)"

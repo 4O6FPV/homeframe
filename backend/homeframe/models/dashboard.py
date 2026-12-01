@@ -817,7 +817,35 @@ def control_scope(dashboard: Dashboard) -> tuple[set[str], set[str]]:
                 action.get("entity_id"), button.entity_id, action.get("target"), pin_required
             )
 
-    return allowed, pin_required
+    return allowed - _read_only(dashboard), pin_required
+
+
+def _read_only(dashboard: Dashboard) -> set[str]:
+    """The doors a window shows as status only (`locks.read_only`, a starter
+    board's): seen, never commanded from this board. A door some tile of the
+    board names is that tile's to command.
+
+    This is the scope of a *screen's* socket (a panel token, a guest): the
+    commands a wall or tablet may send. A signed-in household member is not
+    scoped by the board they look at: they may add a lock tile, or unlock from
+    their phone, and that is the household's choice to make, not the starter
+    board's (api/panel_ws/connection.py scopes only panel and guest callers).
+    Read-only here keeps a starter board from being a way to unlock a door from
+    a wall; it is not an account permission."""
+    out: set[str] = set()
+    for page in dashboard.pages:
+        for widget in page.widgets:
+            if widget.type != "window":
+                continue
+            locks = widget.config.get("locks")
+            if not isinstance(locks, dict) or not locks.get("read_only"):
+                continue
+            shown: set[str] = set()
+            _collect_from_value(locks, shown)
+            on_tiles: set[str] = set()
+            _collect_from_value(widget.config.get("tiles") or [], on_tiles)
+            out |= shown - on_tiles
+    return out
 
 
 def _add_pin_targets(explicit: Any, fallback: Any, target: Any, into: set[str]) -> None:

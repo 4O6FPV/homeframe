@@ -30,6 +30,7 @@ import { activityApi } from './api/activity';
 import { themesApi } from './api/themes';
 import { packagesApi } from './api/packages';
 import { systemApi } from './api/system';
+import { starterApi } from './api/starter';
 
 export {
   SIGNED_OUT_EVENT, ApiError, StaleError, STALE_MESSAGE, isStale, ifRevision, request, requestBytes, requestForm, requestUpload,
@@ -73,6 +74,7 @@ export const api = {
   ...themesApi,
   ...packagesApi,
   ...systemApi,
+  ...starterApi,
 };
 
 export type {
@@ -105,6 +107,7 @@ export type {
   MusicRoomSetting,
 } from './api/music';
 export type { ActivityItem } from './api/activity';
+export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {
   AddonUpdate, DeviceApp, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState,
   UpdateCentre, UpdateHelper, UpdatePolicy,

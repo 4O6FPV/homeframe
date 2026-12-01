@@ -75,12 +75,32 @@ def create_panel(
         actor=admin.id,
         request=request,
     )
+    made = _starter_for(ctx, panel.id, admin, request) if body.room_id else None
     return {
         "panel": panel.public(),
         "token": token,
         "kiosk_url": _kiosk_url(request, panel, token),
         "note": "This token is shown once. Store it now — it cannot be retrieved later.",
+        **({"starter": made} if made else {}),
     }
+
+
+def _starter_for(ctx: AppContext, panel_id: str, admin: User, request: Request) -> dict | None:
+    """A screen put in a room with no board: the room's starter board
+    (core/starter.py), so it never comes up blank. From a sync handler (a
+    worker thread), on the event loop; a failure never fails the change."""
+    from functools import partial
+
+    from anyio import from_thread
+
+    from homeframe.core import starter
+
+    try:
+        return from_thread.run(
+            partial(starter.ensure_for_panel, ctx, panel_id, admin=admin, request=request)
+        )
+    except RuntimeError:  # not on a worker thread (a direct call in a test)
+        return None
 
 
 # --- Fully Kiosk devices (#114) --------------------------------------------
@@ -129,7 +149,15 @@ async def create_fully_panel(
         actor=admin.id,
         request=request,
     )
+    from homeframe.core import starter
+
+    made = (
+        await starter.ensure_for_panel(ctx, panel.id, admin=admin, request=request)
+        if body.room_id
+        else None
+    )
     return {
+        **({"starter": made} if made else {}),
         "panel": panel.public(),
         "token": token,
         "kiosk_url": kiosk_url,
@@ -165,9 +193,10 @@ def update_panel(
     """FR-P-6: reassign a panel's dashboard without touching the Pi."""
     # What was sent, not what defaulted (panels/registry.py `update`).
     sent = body.model_dump(include=body.model_fields_set)
-    return registry.update(
-        ctx, panel_id, sent, actor=admin.id, request=request, edit=edit
-    ).public()
+    updated = registry.update(ctx, panel_id, sent, actor=admin.id, request=request, edit=edit)
+    if sent.get("room_id") and _starter_for(ctx, panel_id, admin, request):
+        updated = registry.get(ctx, panel_id)
+    return updated.public()
 
 
 @router.get("/panels/{panel_id}/events")

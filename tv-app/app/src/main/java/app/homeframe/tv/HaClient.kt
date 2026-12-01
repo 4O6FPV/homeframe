@@ -48,7 +48,9 @@ class HaClient(private val scope: CoroutineScope) {
             Repo.hubConnected.collectLatest { up -> if (up) hubUsable.value = true else { delay(60_000); hubUsable.value = false } }
         }
         scope.launch {
-            combine(Repo.bundle.map { it.config.ha_transport == "proxy" }, hubUsable) { proxy, hub -> proxy && hub }
+            // No Home Assistant address of its own (a TV paired by code with a server that did
+            // not hand one over): Home Assistant through the hub, whatever the config says.
+            combine(Repo.bundle.map { it.config.ha_transport == "proxy" || Prefs.haUrl.isEmpty() }, hubUsable) { proxy, hub -> proxy && hub }
                 .distinctUntilChanged()
                 .collectLatest { proxy -> if (proxy) proxyLoop() else connectLoop() }
         }
@@ -139,7 +141,11 @@ class HaClient(private val scope: CoroutineScope) {
         while (scope.isActive) {
             val done = CompletableDeferred<Unit>()
             val url = Prefs.haUrl.replaceFirst("http", "ws") + "/api/websocket"
-            ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+            // No address (or a broken one) is no reason to crash the home screen: wait for one.
+            // OkHttp throws on a URL without a scheme (a paired TV with no ha_url, 2026-12-01).
+            val request = runCatching { Request.Builder().url(url).build() }.getOrNull()
+            if (request == null) { delay(30_000); continue }
+            ws = http.newWebSocket(request, object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) = handle(webSocket, text)
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { done.complete(Unit) }

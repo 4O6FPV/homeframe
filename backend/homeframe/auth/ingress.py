@@ -101,10 +101,30 @@ def linked_account(ctx: Any, ha_user_id: str, username: str, display_name: str) 
     # The password is never shown or used: this account signs in through Home
     # Assistant. An admin can set one later from People → Accounts.
     name = display_name or username or "Home Assistant"
+    first = bool(getattr(ctx, "is_first_run", False))
     user = ctx.users.create(user_id, name, secrets.token_urlsafe(32))
+    if first:
+        # The install's first account, made here rather than by the first-run
+        # form: a new install all the same, so only the core features are on
+        # (features/gates.py `start_fresh`), though the add-on is connected to
+        # Home Assistant from its first second.
+        _start_fresh(ctx)
     links.put(ha_user_id, {"user_id": user.id, "linked_at": time.time()})
     log.info("ingress_account_made", user_id=user.id, ha_user_id=ha_user_id)
     return user
+
+
+def _start_fresh(ctx: Any) -> None:
+    from homeframe.features import registry
+    from homeframe.features.gates import FeatureGates
+    from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION
+
+    try:
+        config = ctx.store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
+        gates = FeatureGates(config)
+        gates.start_fresh(registry.load())
+    except Exception as exc:  # noqa: BLE001 - the sign-in matters more than the switches
+        log.warning("features_start_fresh_failed", error=str(exc)[:200])
 
 
 class IngressMiddleware:

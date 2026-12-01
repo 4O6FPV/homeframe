@@ -404,7 +404,9 @@ function contactLine(id) {
   return { line, paint };
 }
 
-export function locksSheet(live, ids, lockouts = []) {
+/** `readOnly` (a starter board's `locks.read_only`): each door's status and
+ *  nothing to press; the server refuses the commands too (models/dashboard.py). */
+export function locksSheet(live, ids, lockouts = [], { readOnly = false } = {}) {
   const st = live.states ?? {};
   const lockName = (id) => friendlyName(st[id], {}, id).replace(/ lock$/i, '').toLowerCase();
   // A contact whose door has a lock of the same name rides on that lock's row.
@@ -414,9 +416,9 @@ export function locksSheet(live, ids, lockouts = []) {
     if (lock) contactFor.set(lock, c);
   }
   const merged = new Set(contactFor.values());
-  const lines = ids.filter((id) => !merged.has(id)).map((id) => (id.startsWith('cover.') ? garageLine(live, id)
-    : id.startsWith('binary_sensor.') ? contactLine(id) : lockLine(live, id, contactFor.get(id))));
-  lines.push(...lockouts.map((id) => lockoutLine(live, id)));
+  const lines = ids.filter((id) => !merged.has(id)).map((id) => (id.startsWith('cover.') ? garageLine(live, id, readOnly)
+    : id.startsWith('binary_sensor.') ? contactLine(id) : lockLine(live, id, contactFor.get(id), readOnly)));
+  if (!readOnly) lines.push(...lockouts.map((id) => lockoutLine(live, id)));
   return {
     // Locks and the garage door: the doors a wall can act on.
     title: 'Doors',
@@ -426,7 +428,7 @@ export function locksSheet(live, ids, lockouts = []) {
   };
 }
 
-function lockLine(live, id, contact = null) {
+function lockLine(live, id, contact = null, readOnly = false) {
   const name = rowName();
   const status = rowLevel();
   let armed = null;
@@ -447,7 +449,7 @@ function lockLine(live, id, contact = null) {
     act.classList.add('is-armed');
     armed = setTimeout(() => { armed = null; act.classList.remove('is-armed'); paint(live.states); }, 4000);
   });
-  const line = row([name, status, act], ['hd-win__row--solo']);
+  const line = row(readOnly ? [name, status] : [name, status, act], ['hd-win__row--solo']);
   function paint(states) {
     const s = states?.[id];
     setText(name, friendlyName(s, {}, id).replace(/ lock$/i, ''));
@@ -492,7 +494,7 @@ function lockoutLine(live, id) {
 }
 
 /** A garage door opens and closes; opening it from a wall takes a second tap. */
-function garageLine(live, id) {
+function garageLine(live, id, readOnly = false) {
   const name = rowName();
   const status = rowLevel();
   let armed = null;
@@ -513,7 +515,7 @@ function garageLine(live, id) {
     act.classList.add('is-armed');
     armed = setTimeout(() => { armed = null; act.classList.remove('is-armed'); paint(live.states); }, 4000);
   });
-  const line = row([name, status, act], ['hd-win__row--solo']);
+  const line = row(readOnly ? [name, status] : [name, status, act], ['hd-win__row--solo']);
   function paint(states) {
     const s = states?.[id];
     setText(name, friendlyName(s, {}, id).replace(/^garage door garage door$/i, 'Garage door'));

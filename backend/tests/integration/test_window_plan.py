@@ -122,7 +122,12 @@ def test_publishing_a_pick_builds_the_window_and_moves_the_rooms_panels(
     assert response.status_code == 200, response.text
     out = response.json()
     assert out["board_id"] == "kitchen-window"
-    assert out["assigned"] == ["kitchen-wall"]
+    # Put in the kitchen, the screen got the room's starter board at once
+    # (core/starter.py), so publishing over it moves nothing: it is there already.
+    assert out["assigned"] == []
+    panels = connected.get("/api/panels").json()["panels"]
+    wall = next(p for p in panels if p["id"] == "kitchen-wall")
+    assert wall["board"]["board_id"] == "kitchen-window"
     board = connected.get("/api/dashboards/kitchen-window").json()
     window = board["pages"][0]["widgets"][0]
     assert window["type"] == "window"

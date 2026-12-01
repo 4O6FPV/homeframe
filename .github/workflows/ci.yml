@@ -161,16 +161,17 @@ jobs:
           gradle-version: "8.10.2"
       - name: Unit tests and unsigned debug builds (:app and :tablet)
         # No keystore.properties here, so nothing is signed with the release key.
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :tablet:testDebugUnitTest :tablet:assembleDebug
+        # `direct` is the sideloaded build; `play` the Google Play one (docs/store/README.md).
+        run: gradle --no-daemon :app:testDirectDebugUnitTest :app:assembleDirectDebug :tablet:testDirectDebugUnitTest :tablet:assembleDirectDebug
       - name: Android lint (:app and :tablet)
         # Errors fail the build (the plugin's abortOnError); warnings are in the report.
-        run: gradle --no-daemon :app:lintDebug :tablet:lintDebug
+        run: gradle --no-daemon :app:lintDirectDebug :tablet:lintDirectDebug :app:lintPlayDebug :tablet:lintPlayDebug
       - name: Android runtime licences (for the licences job)
         # The release classpaths and each library's POM from this job's Gradle
         # cache: the licences job has no Android toolchain (docs/LICENSING.md).
         run: |
-          gradle --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/app-deps.txt"
-          gradle --no-daemon -q :tablet:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/tablet-deps.txt"
+          gradle --no-daemon -q :app:dependencies --configuration directReleaseRuntimeClasspath > "$RUNNER_TEMP/app-deps.txt"
+          gradle --no-daemon -q :tablet:dependencies --configuration directReleaseRuntimeClasspath > "$RUNNER_TEMP/tablet-deps.txt"
           python3 ../scripts/third-party-notices.py gradle \
             --deps "app=$RUNNER_TEMP/app-deps.txt" --deps "tablet=$RUNNER_TEMP/tablet-deps.txt" \
             --cache "$HOME/.gradle/caches/modules-2/files-2.1" -o "$RUNNER_TEMP/android.json"
@@ -184,19 +185,19 @@ jobs:
         with:
           name: android-lint-reports
           path: |
-            tv-app/app/build/reports/lint-results-debug.html
-            tv-app/tablet/build/reports/lint-results-debug.html
+            tv-app/app/build/reports/lint-results-*.html
+            tv-app/tablet/build/reports/lint-results-*.html
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: homeframe-tv-debug-apk
-          path: tv-app/app/build/outputs/apk/debug/*.apk
+          path: tv-app/app/build/outputs/apk/direct/debug/*.apk
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: homeframe-tablet-debug-apk
-          path: tv-app/tablet/build/outputs/apk/debug/*.apk
+          path: tv-app/tablet/build/outputs/apk/direct/debug/*.apk
           retention-days: 7
 
   licences:

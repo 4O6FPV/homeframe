@@ -1,6 +1,8 @@
 # Choosing your features
 
-Homeframe does a lot, but nothing beyond the core is switched on until you ask for it. Open **Features** in the admin to see every feature, whether it is on, and what it needs.
+Homeframe does a lot, but nothing beyond the core is switched on until you ask for it. The guided setup's **What do you have?** asks about a handful of things (cameras, Plex, Music Assistant, calendars, photos, TVs, tablets, wall screens, recipes), with what Home Assistant already shows ticked, and turns on a starter set from your answers. It never turns anything off. Open **Features** in the admin to see every feature, whether it is on, and what it needs.
+
+Plex is the media server Homeframe works with today; Jellyfin and Emby are not supported yet.
 
 ## The three tiers
 
