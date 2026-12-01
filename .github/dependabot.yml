@@ -1,0 +1,56 @@
+# Dependabot on the public repository.
+#
+# The public repository is published from a private one (docs/RELEASING.md,
+# "Dependency updates"), so its pull requests are never merged here: a
+# maintainer applies the same bump in the private source, it ships with the
+# next publish, and the pull request is closed with a pointer to that commit.
+#
+# Version updates come once a week, one grouped pull request per ecosystem, to
+# keep that work to one pass. Security updates are not affected by the
+# schedule or the groups: Dependabot opens them as soon as an advisory lands.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        applies-to: version-updates
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directories: [/backend, /agent, /docs, /ha_tests]
+    schedule:
+      interval: weekly
+    groups:
+      pip:
+        applies-to: version-updates
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directory: /tv-app
+    schedule:
+      interval: weekly
+    groups:
+      gradle:
+        applies-to: version-updates
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/deploy, /deploy/updater, /tools/media]
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        applies-to: version-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ["*"]

@@ -25,12 +25,14 @@ export default defineConfig({
      *
      * `src/runtime/retention.test.js` asserts that a page change does not keep
      * the page it replaced, which can only be asked of a real garbage
-     * collector — and `globalThis.gc` exists only under `--expose-gc`. Set on
-     * the pool rather than per file because vitest runs each file in a forked
-     * worker and there is no per-file way to add a V8 flag. The test asserts
+     * collector — and `globalThis.gc` exists only under `--expose-gc`. Set for
+     * every worker rather than per file because vitest runs each file in a
+     * forked worker and there is no per-file way to add a V8 flag. (Vitest 4
+     * moved this from `poolOptions.forks.execArgv` to `test.execArgv`, and an
+     * unknown key is ignored silently: that is what the guard below is for.) The test asserts
      * the flag is present before it asserts anything else, so a config change
      * that loses this cannot turn it into a green no-op. */
-    poolOptions: { forks: { execArgv: ['--expose-gc'] } },
+    execArgv: ['--expose-gc'],
     // `.js` in admin too: the stylesheet-collision test reads files off disk,
     // so it is plain JavaScript, and a glob that only matched `.ts` silently
     // dropped it from the run when it was renamed — a test not running is
@@ -58,6 +60,15 @@ export default defineConfig({
     // calling a reset mock threw "reading 'then'" into the next test — the
     // SetupGuide resume flake (captured 2026-10-31).
     sequence: { hooks: 'list' },
+    // What `vi.useFakeTimers()` replaces: vitest 2's list. Vitest 3 and later
+    // fake every timer the environment has, requestAnimationFrame and
+    // performance included, so `vi.getTimerCount()` counted settleRepaint's
+    // frames (core/motion.js) and the screensaver's "no timer left behind"
+    // tests read 1 for 0. A test that wants frames faked asks for them.
+    fakeTimers: {
+      toFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate',
+        'setInterval', 'clearInterval', 'Date'],
+    },
     coverage: {
       provider: 'v8',
       include: ['src/**/*.js', 'runtime/**/*.js'],

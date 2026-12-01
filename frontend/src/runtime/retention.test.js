@@ -60,7 +60,7 @@ describe('page changes keep one surface per page, never a chain', () => {
   it('leaves one surface per page reachable, however many times you switch', async () => {
     expect(typeof globalThis.gc,
       'this test measures reachability and needs --expose-gc '
-      + '(vitest.config.js: test.poolOptions.forks.execArgv)').toBe('function');
+      + '(vitest.config.js: test.execArgv)').toBe('function');
 
     const container = document.createElement('div');
     document.body.appendChild(container);

@@ -209,3 +209,8 @@ Releases, version numbers and what counts as a breaking change:
 The public history starts at a single squashed commit; the development history
 before it stays private. [docs/RELEASING.md](docs/RELEASING.md) has how that
 first push is made.
+
+Dependabot's pull requests are not merged here either: maintainers apply the
+same update in the source the repository is published from, and close the pull
+request with a link to the commit that carries it
+([docs/RELEASING.md](docs/RELEASING.md), "Dependency updates").

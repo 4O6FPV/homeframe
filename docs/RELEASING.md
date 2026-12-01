@@ -75,6 +75,25 @@ git apply ../changes.patch && scripts/check-private.sh && git add -A && git comm
 Never fetch, merge or push between the two repositories: one shared commit
 would bring the private history with it.
 
+## Dependency updates
+
+Dependabot runs on the public repository (`.github/dependabot.yml`): security
+updates as soon as an advisory lands, version updates once a week, grouped per
+ecosystem. Never merge its pull requests on GitHub: the next publish from the
+private source would undo them. Instead:
+
+1. Read each pull request's diff: the package, the versions and the advisory.
+2. Make the same bump in the private source, on a branch (for npm,
+   `npm install --package-lock-only` in a `node:22` container, so the lockfile
+   changes only what the pull request changes), and run `scripts/ci.sh`.
+   Regenerate `THIRD_PARTY_NOTICES` if the licence check asks for it.
+3. Deploy and publish as usual.
+4. Close each pull request with a comment: "Applied in <public commit>; this
+   repository is published from a private source, so we apply updates there."
+
+A major version bump in a pull request is a hint, not an instruction: take the
+smallest version that fixes the advisory, and say so when closing.
+
 ## Releases after the first push
 
 1. Set the version, without the `v`, in all four places — the release refuses

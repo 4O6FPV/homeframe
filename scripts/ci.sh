@@ -456,7 +456,8 @@ fe_deps() {
 vitest_run() {
   local s=0 log="$LOGDIR/${VITEST_LOG:-vitest}.out"
   # vitest's default is one fork per visible core less one: every core of the host.
-  local par=(--pool=forks --poolOptions.forks.maxForks="$WORKERS" --poolOptions.forks.minForks=1)
+  # (Vitest 4 replaced --poolOptions.forks.maxForks/minForks with --maxWorkers.)
+  local par=(--pool=forks --maxWorkers="$WORKERS")
   if [ "$CI_FE_MODE" = full ]; then
     node_in npx vitest run "${par[@]}" ${CI_VITEST_ARGS:-} >"$log" 2>&1 || s=$?
   else
