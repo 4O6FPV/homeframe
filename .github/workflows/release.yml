@@ -188,16 +188,19 @@ jobs:
           apksigner="$(printf '%s\n' "${tools[@]}" | sort -V | tail -1)apksigner"
           for apk in tv-apk/*.apk tablet-apk/*.apk; do
             certs="$("$apksigner" verify --print-certs "$apk")"
-            n="$(grep -c '^Signer #[0-9]* certificate DN:' <<<"$certs" || true)"
-            [ "$n" = 1 ] || { echo "::error::$apk has $n signers, not 1"; exit 1; }
+            # "Signer #1 certificate ..." or, from newer build-tools, "Signer (minSdkVersion=..) certificate ...":
+            # every block must name the same one certificate.
+            digests="$(sed -n 's/^Signer[^:]* certificate SHA-256 digest: //p' <<<"$certs" | sort -u)"
+            n="$(grep -c . <<<"$digests" || true)"
+            [ "$n" = 1 ] || { echo "::error::$apk has $n signing certificates, not 1"; printf '%s\n' "$certs"; exit 1; }
             if "$apksigner" lineage --in "$apk" --print-certs >/dev/null 2>&1; then
               echo "::error::$apk carries a signing lineage (an earlier key's certificate)"; exit 1
             fi
-            sha="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$certs")"
+            sha="$digests"
             if [ -n "$WANT_SHA256" ] && [ "$sha" != "$WANT_SHA256" ]; then
               echo "::error::$apk is signed by $sha, not TV_SIGNING_CERT_SHA256 ($WANT_SHA256)"; exit 1
             fi
-            echo "$apk: $(sed -n 's/^Signer #1 certificate DN: //p' <<<"$certs"), SHA-256 $sha" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "$apk: $(sed -n 's/^Signer[^:]* certificate DN: //p' <<<"$certs" | head -1), SHA-256 $sha" | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
