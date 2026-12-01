@@ -196,6 +196,14 @@ paths = ["docs/media/*"]
 notes = "Made by tools/media/record.py from the in-browser demo: the project's own screens, the bundled sample pictures and the brand mark, set in Plus Jakarta Sans (SIL OFL 1.1). No music."
 
 [[item]]
+name = "In-browser demo pictures: the TV app's screens and the e-ink renders (demo house)"
+kind = "media"
+licence = "LicenseRef-Project"
+where = "docs site (the in-browser demo)"
+paths = ["frontend/demo/media/*", "frontend/demo/fixtures/eink/*"]
+notes = "frontend/demo/media: smaller copies of docs/store/graphics/screenshots/tv-*.png (the TV app in its built-in demo house), made by tools/demo/tv_shots.py. frontend/demo/fixtures/eink: the server's own e-ink renderer drawing the demo house, captured by tools/demo/capture.py."
+
+[[item]]
 name = "E-ink golden test images"
 kind = "media"
 licence = "LicenseRef-Project"

@@ -31,6 +31,7 @@ const boards = [...new Set([
 ])].filter((id) => /^[a-z0-9-]+$/.test(id ?? ''));
 const SAMPLES = resolve(here, '../backend/homeframe/pictures/samples');
 const BRAND = resolve(here, '../docs/brand');
+const MEDIA = resolve(here, 'demo/media');
 
 /** The sample pictures and the brand marks beside the demo, and a page per board. */
 function demoFiles() {
@@ -52,6 +53,27 @@ function demoFiles() {
         this.emitFile({ type: 'asset', fileName: `demo/dashboards/${id}.html`, source: page.source });
       }
       this.emitFile({ type: 'asset', fileName: 'demo/boards.json', source: JSON.stringify(boards) });
+      // The tablet app's bundle is the board alone: the landing page's files stay out of it.
+      if (process.env.DEMO_ONLY === 'app') return;
+      // The TV app's own screens (tools/demo/tv_shots.py) and the e-ink pictures the
+      // server's renderer drew (tools/demo/capture.py), fetched only when shown.
+      for (const name of readdirSync(MEDIA).filter((f) => /\.(webp|json)$/.test(f))) {
+        this.emitFile({ type: 'asset', fileName: `demo/media/${name}`, source: readFileSync(resolve(MEDIA, name)) });
+      }
+      for (const shot of capture.eink ?? []) {
+        if (!/^eink\/[\w.-]+\.png$/.test(shot.file ?? '')) continue;
+        this.emitFile({ type: 'asset', fileName: `demo/${shot.file}`, source: readFileSync(resolve(here, 'demo/fixtures', shot.file)) });
+      }
+      // The landing page's themes: the catalog, and each compiled theme on its own,
+      // so the landing page never loads the whole capture (a phone's first load).
+      const catalog = (capture.http['/api/themes']?.body?.themes ?? []).filter((t) => t.shipped)
+        .map(({ id, name, description, swatch }) => ({ id, name, description, swatch }));
+      this.emitFile({ type: 'asset', fileName: 'demo/themes.json', source: JSON.stringify({
+        themes: catalog, eink: capture.eink ?? [], rooms: capture.http['/api/rooms']?.body?.rooms?.map(({ id, name, board_id: board }) => ({ id, name, board })) ?? [] }) });
+      for (const { id } of catalog) {
+        const compiled = capture.http[`/api/themes/${id}`]?.body?.compiled;
+        if (compiled) this.emitFile({ type: 'asset', fileName: `demo/themes/${id}.json`, source: JSON.stringify(compiled) });
+      }
     },
   };
 }
@@ -81,6 +103,7 @@ export default defineConfig({
         landing: resolve(here, 'demo/index.html'),
         app: resolve(here, 'demo/app/index.html'),
         admin: resolve(here, 'demo/admin/index.html'),
+        pair: resolve(here, 'demo/pair/index.html'),
       },
     },
   },

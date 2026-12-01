@@ -96,7 +96,7 @@ class CalendarSource(BaseModel):
     @classmethod
     def _colour(cls, value: str) -> str:
         if not _COLOUR_RE.match(value or ""):
-            raise ValueError("colour must be #rrggbb")
+            raise ValueError("color must be #rrggbb")
         return value.lower()
 
     @field_validator("refresh_minutes")

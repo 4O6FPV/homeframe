@@ -38,7 +38,9 @@ try {
   // Storage refused: nothing cached to clear.
 }
 
-const server = createServer({ capture, base: root, device });
+const server = createServer({ capture, base: root, device, textSize: params.get('text'), fresh: ['welcome', 'ha', 'have'].includes(params.get('step')),
+  newRooms: params.has('step'),
+  night: params.get('phase') === 'night' });
 const ours = (url) => url.origin === window.location.origin
   && (url.pathname.startsWith(`${root}/api/`) || url.pathname.startsWith('/api/'));
 
@@ -203,8 +205,31 @@ wrapSetter(HTMLImageElement.prototype, 'srcset', () => '');
 const cssUrls = (value) => (typeof value === 'string'
   ? value.replace(/url\((['"]?)([^'")]+)\1\)/g, (all, quote, inner) => `url("${rewrite(inner)}")`)
   : value);
-wrapSetter(CSSStyleDeclaration.prototype, 'backgroundImage', cssUrls);
-wrapSetter(CSSStyleDeclaration.prototype, 'background', cssUrls);
+/* The prototype that owns a style property: CSSStyleDeclaration in older
+ * engines, CSSStyleProperties (its subclass) in newer ones. Wrapping the
+ * wrong one left `style.backgroundImage = url(server)` going to the network. */
+function styleOwner(property) {
+  for (let proto = Object.getPrototypeOf(document.createElement('i').style); proto; proto = Object.getPrototypeOf(proto)) {
+    if (Object.getOwnPropertyDescriptor(proto, property)) return proto;
+  }
+  return CSSStyleDeclaration.prototype;
+}
+for (const property of ['backgroundImage', 'background', 'cssText']) wrapSetter(styleOwner(property), property, cssUrls);
+/* Chromium keeps the style properties off every prototype (named properties),
+ * so `style.backgroundImage = url(server)` passes the setters above. A style
+ * attribute naming the server is put right before the next style recalc, so
+ * nothing is fetched: a mutation is answered in a microtask, before any frame. */
+const fixStyles = (records) => {
+  for (const record of records) {
+    const node = record.target;
+    const value = node.getAttribute?.('style');
+    if (value && value.includes('/api/') && value.includes('url(')) {
+      const fixed = cssUrls(value);
+      if (fixed !== value) realSetAttribute.call(node, 'style', fixed);
+    }
+  }
+};
+new MutationObserver(fixStyles).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['style'] });
 const realSetProperty = CSSStyleDeclaration.prototype.setProperty;
 CSSStyleDeclaration.prototype.setProperty = function setProperty(name, value, priority) {
   return realSetProperty.call(this, name, /^background|^--/.test(name) ? cssUrls(value) : value, priority);

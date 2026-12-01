@@ -1,0 +1,52 @@
+{
+ "shots": [
+  {
+   "id": "tv-home",
+   "file": "tv-home.webp",
+   "width": 1280,
+   "height": 720,
+   "source": "docs/store/graphics/screenshots/tv-home.png",
+   "sha256": "7cb0bd369bc5f6582959c7edd8e7526e0529ae907b72ed1106e3710f5b5b62c4"
+  },
+  {
+   "id": "tv-weather",
+   "file": "tv-weather.webp",
+   "width": 1280,
+   "height": 720,
+   "source": "docs/store/graphics/screenshots/tv-weather.png",
+   "sha256": "bc3681317d62fb669f6c3aef29d4e96acf3bbd0d1d65f819c819bb6a22e01e31"
+  },
+  {
+   "id": "tv-plex-preview",
+   "file": "tv-plex-preview.webp",
+   "width": 1280,
+   "height": 720,
+   "source": "docs/store/graphics/screenshots/tv-plex-preview.png",
+   "sha256": "393b43d2212d1c2af75bdd5a3dfa6809f95e87c5dce48a89aef3c03e5e78a397"
+  },
+  {
+   "id": "tv-music-playlists",
+   "file": "tv-music-playlists.webp",
+   "width": 1280,
+   "height": 720,
+   "source": "docs/store/graphics/screenshots/tv-music-playlists.png",
+   "sha256": "bdf9cc36217aec1b6f289de6968f2b0356d85dbd5aaae8fe7239ae093c93020f"
+  },
+  {
+   "id": "tv-music-mode",
+   "file": "tv-music-mode.webp",
+   "width": 1280,
+   "height": 720,
+   "source": "docs/store/graphics/screenshots/tv-music-mode.png",
+   "sha256": "184d8caa5f36f0b446d85d4d663ddff73aace3987c4ede1eeebe11d9e068a5c7"
+  },
+  {
+   "id": "tv-morning-brief",
+   "file": "tv-morning-brief.webp",
+   "width": 1280,
+   "height": 720,
+   "source": "docs/store/graphics/screenshots/tv-morning-brief.png",
+   "sha256": "c0f11eddffcc10835de140377ccb4b63c13e45171c5a530a076d11dbcfc2800d"
+  }
+ ]
+}

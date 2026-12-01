@@ -1,0 +1,152 @@
+/** The demo's living house, its in-memory admin and its words (docs/DEMO.md, "In-browser demo"). */
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { composeWindow, createServer } from './server.js';
+import { eventFrames, houseAlert } from './events.js';
+import words from '../../src/i18n/en/demo.json';
+
+const here = import.meta.dirname;
+const read = (path) => readFileSync(resolve(here, path), 'utf8');
+
+const board = {
+  id: 'kitchen-window',
+  version: 3,
+  pages: [{ id: 'home', widgets: [{ id: 'window', type: 'window', config: { tiles: [], scenes: [], weather: { entity: 'weather.home' } } }] }],
+};
+const plan = {
+  board_id: 'kitchen-window',
+  candidates: [
+    { key: 'light:kitchen', kind: 'light', label: 'Kitchen lights', entity: 'light.kitchen', entities: ['light.kitchen', 'light.counter'] },
+    { key: 'cover:blind', kind: 'cover', label: 'Blind', entity: 'cover.kitchen_blind' },
+  ],
+  scenes: [{ entity: 'scene.dinner', label: 'Dinner' }],
+};
+
+describe('building a board in the demo admin (api/window.py compose_board)', () => {
+  it('makes the picked candidates the tiles, as the server does (window_plan.py tile)', () => {
+    const made = composeWindow(board, plan, { tiles: [{ key: 'cover:blind', label: 'Window' }, { key: 'light:kitchen' }], scenes: ['scene.dinner', 'scene.gone'] });
+    const config = made.pages[0].widgets[0].config;
+    expect(config.tiles).toEqual([
+      { kind: 'cover', label: 'Window', entity: 'cover.kitchen_blind' },
+      { kind: 'light', label: 'Kitchen lights', entity: 'light.kitchen', entities: ['light.kitchen', 'light.counter'] },
+    ]);
+    expect(config.scenes).toEqual([{ entity: 'scene.dinner', label: 'Dinner' }]);
+    expect(config.weather).toEqual({ entity: 'weather.home' });
+    expect(made.version).toBe(4);
+    expect(board.pages[0].widgets[0].config.tiles).toEqual([]);
+  });
+
+  it('gives the bedside template its face', () => {
+    const made = composeWindow(board, plan, { tiles: [], scenes: [], template: 'bedside' });
+    expect(made.pages[0].widgets[0].config).toMatchObject({ face: 'bedside', rest: 'dark', job: 'bedside' });
+  });
+
+  it('names another template\'s job and keeps the face and a tile\'s own lights', () => {
+    const own = JSON.parse(JSON.stringify(board));
+    Object.assign(own.pages[0].widgets[0].config, { face: 'bedside', tiles: [{ kind: 'light', entity: 'light.kitchen', entities: ['light.kitchen'] }] });
+    const made = composeWindow(own, plan, { tiles: [{ key: 'light:kitchen' }], scenes: [], template: 'kitchen' });
+    const config = made.pages[0].widgets[0].config;
+    expect(config).toMatchObject({ face: 'bedside', job: 'kitchen' });
+    expect(config.tiles[0].entities).toEqual(['light.kitchen']);
+  });
+});
+
+describe('the living house (events.js)', () => {
+  it('sends a house alert in the shape the server sends it (alerts/house.py HouseAlert.to_wire)', () => {
+    const source = readFileSync(resolve(here, '../../../backend/homeframe/alerts/house.py'), 'utf8');
+    const wire = source.slice(source.indexOf('def to_wire'), source.indexOf('def _action'));
+    const keys = [...wire.matchAll(/^ {12}"(\w+)":/gm)].map((m) => m[1]);
+    expect(keys.length).toBeGreaterThan(8);
+    expect(Object.keys(houseAlert({ key: 'k', title: 'T' })).sort()).toEqual([...keys].sort());
+  });
+
+  it('rings the doorbell as the house alert with the front door\'s camera', () => {
+    const [frame] = eventFrames('doorbell');
+    expect(frame.type).toBe('alerts');
+    expect(frame.alerts[0]).toMatchObject({ kind: 'doorbell', camera: 'front_door', rule_id: 'house:doorbell' });
+  });
+
+  it('matches the doorbell the real server sent (capture.json events)', () => {
+    const capture = JSON.parse(read('../fixtures/capture.json'));
+    const real = capture.events?.doorbell?.find((f) => f.type === 'alerts')?.alerts?.[0];
+    if (!real) return;
+    expect(Object.keys(houseAlert({ key: 'k', title: 'T' })).sort()).toEqual(Object.keys(real).sort());
+    expect(real.camera).toBe(eventFrames('doorbell')[0].alerts[0].camera);
+  });
+
+  it('runs a timer out as a timer alert, with its Stop', () => {
+    const [frame] = eventFrames('timer');
+    expect(frame.type).toBe('alerts');
+    expect(frame.alerts[0]).toMatchObject({ kind: 'timer', rule_id: 'house:ha-timer-kitchen' });
+  });
+
+  it('adds a note to the notes the screen holds, and says it over the board', () => {
+    const frames = eventFrames('note', { notes: [{ id: 'a', text: 'Old' }], text: 'Back at six', now: 1_000_000 });
+    expect(frames[0].notes.map((n) => n.text)).toEqual(['Old', 'Back at six']);
+    expect(frames[1]).toMatchObject({ type: 'toast', message: 'Back at six' });
+  });
+
+  it('prefers the frames the real server sent when the capture has them', () => {
+    const captured = { timer: [{ type: 'alerts', alerts: [{ rule_id: 'house:real' }] }] };
+    expect(eventFrames('timer', { captured })).toBe(captured.timer);
+  });
+});
+
+describe('pairing a screen by its code, between two frames (shared.js)', () => {
+  const capture = { captured_at: new Date().toISOString(), http: { '/api/panels': { status: 200, body: { panels: [] } } }, sockets: {} };
+
+  it('shows a code on the new screen, finds it in the admin, and pairs it', async () => {
+    sessionStorage.clear();
+    const screen = createServer({ capture });
+    const admin = createServer({ capture });
+    const url = (path) => new URL(`http://demo${path}`);
+    const started = (await screen.request('POST', url('/api/pair/start'), '{"kind":"browser"}')).body;
+    expect(started.code).toMatch(/^[ACDEFGHJKMNPRTUVWXY34679]{3}-[ACDEFGHJKMNPRTUVWXY34679]{3}$/);
+    const waiting = (await admin.request('GET', url('/api/pair/waiting'), '')).body.waiting;
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]).not.toHaveProperty('code');
+    expect((await admin.request('POST', url('/api/pair/lookup'), '{"code":"AAA-AAA"}')).status).toBe(404);
+    const found = await admin.request('POST', url('/api/pair/lookup'), JSON.stringify({ code: started.code.toLowerCase() }));
+    expect(found.status).toBe(200);
+    const claimed = await admin.request('POST', url('/api/pair/claim'), JSON.stringify({ code: started.code, id: 'counter', name: 'Counter', room_id: 'kitchen' }));
+    expect(claimed.body).toMatchObject({ ok: true, id: 'counter', name: 'Counter' });
+    const done = (await screen.request('POST', url('/api/pair/wait'), JSON.stringify({ pair_id: started.pair_id }))).body;
+    expect(done.status).toBe('paired');
+    expect(done.next).toContain('/dashboards/');
+  });
+});
+
+describe('the demo pages', () => {
+  it('shows the server\'s own pairing page (backend pages/pair.html)', () => {
+    const main = (html) => html.slice(html.indexOf('<main'), html.indexOf('</main>')).replace(/\s+/g, ' ');
+    expect(main(read('../pair/index.html'))).toBe(main(read('../../../backend/homeframe/pages/pair.html')));
+  });
+
+  it('has every word it says in its catalog (src/i18n/en/demo.json)', () => {
+    const files = ['../landing.js', '../index.html', 'events.js', 'server.js', ...readdirSync(resolve(here, '../landing')).map((f) => `../landing/${f}`)];
+    const used = new Set();
+    for (const file of files) {
+      const text = read(file);
+      for (const m of text.matchAll(/(?:t\(|data-t(?:-label)?=)['"`](demo\.[\w.-]+)['"`]/g)) used.add(m[1]);
+    }
+    expect(used.size).toBeGreaterThan(60);
+    const missing = [...used].filter((id) => !(id in words));
+    expect(missing).toEqual([]);
+    // The ids built from a name: every device, time, event and tour step has its words.
+    for (const id of ['wall', 'tablet', 'bedside', 'phone', 'tv', 'eink', 'admin', 'setup', 'build']) expect(words[`demo.device.${id}`]).toBeTruthy();
+    for (const id of ['doorbell', 'timer', 'music', 'night', 'reminder', 'note']) {
+      expect(words[`demo.event.${id}.button`]).toBeTruthy();
+      expect(words[`demo.event.${id}.toast`]).toBeTruthy();
+    }
+    for (const id of ['glance', 'sheets', 'music', 'night', 'themes', 'phone', 'tv', 'admin', 'setup']) {
+      expect(words[`demo.tour.${id}.title`]).toBeTruthy();
+      expect(words[`demo.tour.${id}.body`]).toBeTruthy();
+    }
+  });
+
+  it('writes US English', () => {
+    const all = Object.values(words).join(' ');
+    expect(all).not.toMatch(/\b(colour|centre|favourite|grey|behaviour|organis|cancelled|licence|film|tick)/i);
+  });
+});

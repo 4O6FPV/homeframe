@@ -38,6 +38,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | `image/` (the Pi image, the mini-PC installer, the Imager list), `.github/workflows/` (image/tests checks the image workflow) | `pytest image/tests` (step `image-tests`, in the backend's test venv): the build files' checks, no build |
 | the docs site: `mkdocs.yml`, `docs/`, `tools/mkdocs/`, the root `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | `mkdocs build --strict` (step `docs-site`, MkDocs from `docs/requirements.txt` in its own volume): a broken link or a nav entry with no page is red |
 | what a board draws (`frontend/src`, `frontend/runtime`, the crawl page and gate; not tests or docs) | the UI crawl gate's fast set (`scripts/uiqa-crawl.sh fast`). It also runs when that tree differs from the last committed tree the crawl passed on (`$HOMEFRAME_CI_STATE/uiqa-crawled-tree`), whatever the diff against the base: a merge whose own diff touched no board can still ship board code the crawl never passed together |
+| what shapes the server's answers to the demo house: the API routes (`backend/homeframe/api/`), the models, `*/model.py`, `*/models.py`, `*/admin.py`, `panels/`, `alerts/`, the lockfile, the mock Home Assistant, `demo/`, the capture and the drift check, the committed fixtures | the demo drift check (step `demo-drift`, below) |
 | anything | `scripts/check-private.sh`, on every run |
 
 **Escalation to the full suite.** A change to a shared file runs that area's
@@ -111,6 +112,30 @@ lockfile hash changes. Gradle uses `homeframe-gradle-merge`, which
 `HOMEFRAME_CI_GRADLE_VOLUME` overrides. On a runner every volume but Gradle's
 is per lane (`homeframe-ci-py312-xdist-lane1`, ...), so two lanes on two lockfiles
 never reinstall a venv under each other.
+
+## Demo drift
+
+The in-browser demo replays `frontend/demo/fixtures/capture.json`, what the
+real server answered about the demo house ([DEMO.md](DEMO.md#in-browser-demo)).
+The `demo-drift` step makes sure it still is the product: it captures the demo
+house afresh from the tree under test (`scripts/demo-capture.sh --out`, in the
+run's own lane, with the lane's volumes) and compares the two with
+`tools/demo/drift.py`. Shapes only: keys, kinds of values, endpoints, socket and
+event frame types, the e-ink pictures listed; never the values, so the clock and
+the weather are no drift. A difference is red, listed one per line ("GET
+/api/panels .panels[].text_size: added (str)", "GET /api/updates: new"), with
+what to do: run `scripts/demo-capture.sh` and commit `frontend/demo/fixtures/`.
+The fresh capture is in the run's logs (`logs/<sha>/demo-drift/fresh/`).
+
+It takes about three and a half minutes on the runner (building the runtime and
+the admin, starting the demo, a headless browser through every screen and admin
+page), so it is selected, not run on every backend edit: `DEMO_DRIFT` in
+`scripts/ci_select.py` lists what shapes the answers (the table above). Anything
+it misses (a service deep in the backend that changes an answer) is caught by
+`--full`, which always runs it, and so by the nightly run, and by the release
+workflow, which captures the release's own server and stops before any image is
+pushed when the committed capture differs (the fresh one is the run's
+`demo-capture` artifact).
 
 ## Runner
 

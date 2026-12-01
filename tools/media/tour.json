@@ -299,6 +299,117 @@
       ]
     },
     {
+      "name": "living",
+      "gif": "living",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "The house speaks up when it matters.",
+          "sub": "The doorbell, a timer, a note for the kitchen."
+        },
+        {
+          "wait": 1.6
+        },
+        {
+          "happen": "doorbell"
+        },
+        {
+          "wait": 3.2
+        },
+        {
+          "tap": ".hd-win__attn-row.is-lead .hd-win__chip.is-solid >> nth=0"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "happen": "timer"
+        },
+        {
+          "wait": 3.0
+        },
+        {
+          "tap": ".hd-win__attn-stop >> nth=0"
+        },
+        {
+          "wait": 0.8
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.3
+        }
+      ]
+    },
+    {
+      "name": "bedside",
+      "gif": "bedside",
+      "setup": [
+        {
+          "stage": {
+            "device": "bedside",
+            "room": "bedroom",
+            "theme": "artifact",
+            "phase": "night"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Beside the bed, a clock that stays dark.",
+          "sub": "The next alarm, the lights, and deep red at night."
+        },
+        {
+          "wait": 3.6
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.3
+        }
+      ]
+    },
+    {
+      "name": "eink",
+      "gif": "eink",
+      "setup": [
+        {
+          "stage": {
+            "device": "eink",
+            "room": "hall",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "E-ink, too.",
+          "sub": "The hall's board, drawn by the server for a 7.5-inch panel."
+        },
+        {
+          "wait": 3.4
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.3
+        }
+      ]
+    },
+    {
       "name": "tv",
       "setup": [
         {
@@ -383,6 +494,41 @@
         },
         {
           "wait": 1.8
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.3
+        }
+      ]
+    },
+    {
+      "name": "setup",
+      "gif": "setup",
+      "setup": [
+        {
+          "stage": {
+            "device": "setup",
+            "setup": "pair",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Adding a screen is a code.",
+          "sub": "The screen shows it, you type it in the admin."
+        },
+        {
+          "wait": 2.0
+        },
+        {
+          "pair": true
+        },
+        {
+          "wait": 5.0
         },
         {
           "caption": null

@@ -136,8 +136,13 @@ class Tour:
             raise SystemExit("record: the demo stage never said it was ready")
         if not settle:
             return
-        if self.loaded and self.loaded.get("device") == "admin":
+        device = (self.loaded or {}).get("device")
+        if device == "admin":
             self.frame().get_by_text("Screens").first.wait_for(timeout=20000)
+        elif device in ("eink", "setup", "build") or (device == "tv" and (self.loaded or {}).get("tv") != "web"):
+            # No board of its own on the stage (the TV app's screens, e-ink's
+            # picture, the setup and build panes): ready is enough, then a beat.
+            self.page.wait_for_timeout(1500)
         else:
             self.frame().locator(".hd-canvas > *").first.wait_for(timeout=20000)
         self.page.wait_for_timeout(1200)
@@ -192,6 +197,13 @@ class Tour:
                               [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2])
                 page.wait_for_timeout(140)
             target.click()
+        elif "happen" in step:
+            # The living house (frontend/demo/shim/events.js): the doorbell, a timer, a note…
+            page.evaluate("([n, o]) => window.demoStage.happen(n, o)", [step["happen"], step.get("options", {})])
+            self.wait_ready(settle=False)
+        elif "pair" in step:
+            # Setup: adopt the new screen in the admin, the way a person would.
+            page.evaluate("() => window.demoStage.typeCode({ all: true })")
         elif "key" in step:
             self.frame().locator("body").press(step["key"])
         elif "admin" in step:

@@ -229,7 +229,7 @@ else
   # on: the screens and the admin it wraps, its stand-in server and its house.
   DEMO_STATE="$STATE/demo-site-tree"
   DEMO_TREE="$(git ls-tree -r HEAD -- frontend/demo frontend/src frontend/runtime frontend/admin \
-    frontend/vite.demo.config.js frontend/package.json frontend/package-lock.json backend/homeframe/pictures/samples \
+    frontend/vite.demo.config.js frontend/package.json frontend/package-lock.json backend/homeframe/pictures/samples backend/homeframe/pages \
     docs/brand tools/demo \
     scripts/demo-site.sh \
     | grep -Ev '\.test\.(m?js|tsx?)$|testutil|/__snapshots__/|\.md$' | sha256sum | cut -c1-16)"
@@ -548,6 +548,18 @@ admin_crawl() {
   CI_CPU_SHARES="$CPU_SHARES" scripts/admin-crawl.sh "$LOGDIR/admin-crawl"
 }
 
+# The demo drift check (docs/CI.md, "Demo drift"): the demo house captured afresh
+# from this tree's server (scripts/demo-capture.sh, here: in this lane) and
+# compared by shape with the committed capture. The fresh capture stays in the
+# logs (demo-drift/fresh/), ready to commit when the change is meant.
+demo_drift() {
+  local out="$LOGDIR/demo-drift"
+  mkdir -p "$out"
+  CI_RUNNER=local CI_CPU_SHARES="$CPU_SHARES" HOMEFRAME_DEMO_PY_VOLUME="homeframe-demo-py312$VOL_SUFFIX" \
+    scripts/demo-capture.sh --out "$out/fresh" || return 1
+  python3 tools/demo/drift.py frontend/demo/fixtures/capture.json "$out/fresh/capture.json"
+}
+
 # Every step but check-private, in order: here, or on the runner.
 run_steps() {
   case "$CI_RUFF_MODE" in
@@ -623,6 +635,7 @@ run_steps() {
       && [ "${CI_UIQA_MODE:-none}" = none ] && step npm-deps fe_deps
     step demo-site env CI_CPU_SHARES="$CPU_SHARES" scripts/demo-site.sh "$LOGDIR/demo-site"
   fi
+  [ "${CI_DEMO_DRIFT:-}" = 1 ] && step demo-drift demo_drift
   [ "$CI_HA_MODE" != none ] && step ha-integration nice -n "$NICE" scripts/test-ha-integration.sh
   [ "${CI_DOCS_MODE:-none}" != none ] && step docs-site docs_build
   # The device images' build files (image/, and the workflows image/tests reads):

@@ -43,6 +43,11 @@ tools/<suite>/ (tvcrawl, uiqa: the device test kits; licences; demo): that kit's
   (stdlib unittest, on the host, seconds). Their README.md files are docs.
 image/ (the Pi image and the mini-PC installer) and .github/workflows/ (the
   image build workflow they check): `pytest image/tests` (no build, seconds).
+demo drift (tools/demo/drift.py, scripts/demo-capture.sh): the demo house captured
+  afresh and compared, by shape, with the committed frontend/demo/fixtures/capture.json,
+  when what shapes the server's answers changes (DEMO_DRIFT: the API routes and the
+  models, the panels and alerts the screens are sent, the demo house, the capture
+  itself). Minutes, so not for every backend edit; `--full` always runs it.
 check-private: always.
 
 ESCALATE (below) lists the shared files that send an area to its full suite.
@@ -140,6 +145,21 @@ DOCS_SITE = ("mkdocs.yml", "docs/*", "tools/mkdocs/*", "CONTRIBUTING.md", "SECUR
 # The device images' build files, and the workflows that build them (image/tests
 # reads .github/workflows): a change runs `pytest image/tests`.
 IMAGE_FILES = ("image/*", ".github/workflows/*")
+
+
+# What shapes the server's answers to the demo house (docs/CI.md, "Demo drift"): a
+# change captures the demo afresh and compares it with the committed capture.
+DEMO_DRIFT = (
+    "backend/homeframe/api/*", "backend/homeframe/models/*", "backend/homeframe/*/model.py",
+    "backend/homeframe/*/models.py", "backend/homeframe/*/admin.py", "backend/homeframe/panels/*",
+    "backend/homeframe/alerts/*", "backend/requirements.lock", "backend/tests/doubles/mock_ha.py",
+    "demo/*", "tools/demo/capture.py", "tools/demo/drift.py", "scripts/demo-capture.sh",
+    "frontend/demo/fixtures/*",
+)
+
+
+def is_demo_drift_trigger(path: str) -> bool:
+    return any(match(path, p) for p in DEMO_DRIFT) and not path.endswith(".md")
 
 
 def is_image_trigger(path: str) -> bool:
@@ -286,6 +306,7 @@ class Plan:
         self.image: list[str] = []
         self.tools: set[str] = set()
         self.uiqa: list[str] = []
+        self.demo_drift: list[str] = []
         self.untested: list[str] = []
         self.notes: list[str] = []
 
@@ -348,7 +369,8 @@ def is_licence_trigger(path: str) -> bool:
 def build(changed: list[str], root: Path, full: bool) -> Plan:
     plan = Plan()
     if full:
-        for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image"):
+        for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
+                     "demo_drift"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
         plan.ruff = []  # full ruff runs over the whole python tree (see ci.sh)
@@ -374,6 +396,8 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
                     plan.android[module].append(path)
         if is_uiqa_trigger(path):
             plan.uiqa.append(path)
+        if is_demo_drift_trigger(path):
+            plan.demo_drift.append(path)
         if is_image_trigger(path):
             plan.image.append(path)
             # Backend tests that read the file by name too (test_ha_addon.py: release.yml).
@@ -641,6 +665,15 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
         why.append(f"uiqa crawl: fast set ({len(plan.uiqa)} file(s) a board draws with)")
     else:
         data["uiqa_mode"] = "none"
+    if plan.full.get("demo_drift"):
+        data["demo_drift"] = "1"
+        why.append("demo drift: the demo captured afresh and compared (--full)")
+    elif plan.demo_drift:
+        data["demo_drift"] = "1"
+        why.append(f"demo drift: the demo captured afresh and compared ({len(plan.demo_drift)} "
+                   f"file(s) that shape the server's answers: {', '.join(sorted(plan.demo_drift)[:3])})")
+    else:
+        data["demo_drift"] = ""
     why.append("check-private: always")
     for u in plan.untested:
         why.append(f"not tested: {u}")

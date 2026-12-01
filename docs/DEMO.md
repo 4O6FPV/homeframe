@@ -45,8 +45,12 @@ Nothing is kept: every start is a new demo house.
   - Hall tablet and Office desk: browsers checking in;
   - Bedside: added but never opened, so it shows "Setting up".
 - **Family:** Jamie is a kid with chores (feed the cat, homework, tidy your
-  room), a bedtime routine and a reward; Alex has a morning brief; a family
-  note ("Swimming bag is by the door") is on every screen.
+  room), a bedtime routine and a reward; Alex has a morning brief with two
+  commutes (the office and the studio, from travel-time sensors); a family
+  note ("Swimming bag is by the door") is on every screen, and two countdowns
+  (Jamie's birthday, a beach trip).
+- **Screens:** the Bedside screen's board is made from the bedside template
+  (the night face), and the Hall tablet is on larger text.
 
 What the demo cannot show: real cameras, photos from your library, music from
 Music Assistant, and the TV app (a TV needs a real Android TV, but the TV app
@@ -155,20 +159,57 @@ admin, built from the same source as the server's, over a stand-in server that
 runs in the visitor's browser. Nothing is sent anywhere: no server, no Home
 Assistant, no network request outside the page.
 
-**Without Home Assistant** (a switch beside the screens) shows the board a home
-with no Home Assistant gets ([STANDALONE.md](STANDALONE.md)): its calendars by
-link in their own colours, the weather for its town, a shopping list,
+**Home Assistant: without it** (a switch beside the screens) shows the board a
+home with no Home Assistant gets ([STANDALONE.md](STANDALONE.md)): its calendars
+by link in their own colors, the weather for its town, a shopping list,
 countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
-`frontend/demo/shim/server.js`). `?solo=1` opens the demo on it.
+`frontend/demo/shim/server.js`). `?ha=0` opens the demo on it.
 
 - **Where the house comes from:** `frontend/demo/fixtures/capture.json`, what
-  the real server answered about this demo house: every JSON answer the screens
-  and the admin asked for, and the opening frames of every screen's socket.
-  `scripts/demo-capture.sh` makes it: it runs `python -m demo.run`, opens every
-  screen, a phone and every admin page in a headless browser, and writes down
-  the answers (`tools/demo/capture.py`, which replaces the server's own
-  secrets, such as screen tokens, with stand-ins). Run it again when the server's
-  answers change shape, and commit the file.
+  the real server answered about this demo house. `scripts/demo-capture.sh`
+  makes it: it runs `python -m demo.run`, opens every screen, a phone and every
+  admin page in a headless browser, and writes down the answers
+  (`tools/demo/capture.py`, which replaces the server's own secrets, such as
+  screen tokens, with stand-ins). It runs on the CI runner when there is one
+  (in its own directory there, `~/ci/capture`, never a `ci.sh` lane) and copies
+  the files back; `CI_RUNNER=local` runs it here at a capped CPU, `--out DIR`
+  writes somewhere else. The file holds:
+  - `http`: every JSON GET the screens and the admin made, and every GET the
+    admin's sources name (scanned from `frontend/admin`), so a visitor clicking
+    around the admin finds the real answer: the update center, Report a
+    problem, each step of the setup guide ("What do you have?", standalone
+    mode, countdowns), pairing by code, each room's board editor with every
+    template (`/api/window/rooms/<room>?template=<id>`), each room's starter
+    and blank board, the help articles, each screen, board, brief and rule. A
+    GET asked again at another moment (a calendar polled every few seconds)
+    is kept once: the stand-in server computes calendars itself.
+  - `sockets`: the opening frames of every board's socket (hello, states, and
+    the rest, one of each kind), and the admin's.
+  - `eink`: the e-ink board for the hall and the kitchen at 800×480, in 2 and 4
+    greys (ordered dithering), drawn by the server's own renderer
+    (`/api/eink/preview.png`) and saved beside the file as
+    `fixtures/eink/<room>-<levels>.png`; each entry is `{file, room_id, width,
+    height, levels, dither}`.
+  - `events`: what the kitchen's screen is sent when the house does something,
+    each cleared before the next and captured last, so nothing else sees it:
+    `doorbell` (a Home Assistant house alert with the front door's camera),
+    `timer` (the oven timer running out: its states, then the timer alert the
+    server raises), `reminder` (a calendar reminder as a house alert) and
+    `note` (a note for the kitchen). The mock Home Assistant fires the events a
+    real one would (`demo/house.py`: `script.house_alert`, `timer.*`).
+  - `panels` (each screen's board), `pictures` (the image URLs asked for).
+
+  The demo house shows what is new: the Bedside screen's board is the
+  bedside template's night face, Alex's morning brief has two commutes, the
+  Hall tablet is on the largest text step, and there are two countdowns.
+- **Drift check:** `tools/demo/drift.py` compares the shapes (keys and kinds
+  of values, never the values) of the committed capture with a fresh one, per
+  GET, per socket and event frame type, and the e-ink list, and fails saying
+  what moved and to run `scripts/demo-capture.sh` and commit
+  `frontend/demo/fixtures/`. `scripts/ci.sh` runs it (step `demo-drift`) when
+  what shapes the server's answers changes and on `--full` (so nightly), and
+  a release runs it on its own server before pushing any image
+  ([CI.md](CI.md#demo-drift)).
 - **The stand-in server** (`frontend/demo/shim/`): `install.js` answers
   `fetch`, `WebSocket` and the pictures before the app starts; `server.js`
   replays the capture, moved to now; `house.js` is the house's states and how
@@ -176,21 +217,104 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
   calendar, the forecast and the sun on the visitor's own day, so the demo is
   daytime by day and dark at night wherever it is opened. Music mode runs on
   the music-mode stand-in (`pages/music-mode/mock.js`) and plays nothing.
-  A visitor can add a screen, pick a theme and switch features in the admin;
-  those changes last until the page closes. Anything else that would change the
-  house says the demo runs in the browser.
-- **The landing page** (`frontend/demo/index.html`): a device switcher (wall,
-  tablet, phone, TV, admin), the room, the time of day (now, day, evening,
-  night) and the eleven themes, which reach the screen the way the admin's
-  theme gallery does (`?theme=` and `homeframe:preview` messages).
+  `shared.js` is what the frames on one landing page share (sessionStorage and
+  a BroadcastChannel, in that tab only): a board built in the admin, a screen
+  waiting with a pairing code, the setup guide's answers. A visitor can add or
+  pair a screen, build a room's board, answer the setup guide, pick a theme and
+  switch features in the admin; those changes last until the tab closes.
+  Anything else that would change the house says the demo runs in the browser.
 - **Build:** `cd frontend && npm run build:demo` (`vite.demo.config.js`),
   into `.demo-site/demo/`. The docs workflow builds it and publishes it under
-  the docs site's `/demo/`.
-- **Check:** `scripts/demo-site.sh` builds it and runs `tools/demo/smoke.py`:
-  a headless browser with no network opens each device's screen, the landing
-  page's switches and the admin, and fails on a page error, a refused change
-  while booting, or any request that leaves the page. `scripts/ci.sh` runs it
-  when the frontend or the demo changes.
+  the docs site's `/demo/`. The landing page loads only `themes.json` (the
+  themes, the rooms, the e-ink pictures' list) and the frames on its stage,
+  when they are shown, so a phone's first load is small.
+- **Check:** `scripts/demo-site.sh` builds it and runs `tools/demo/smoke.py`
+  (below). `scripts/ci.sh` runs it when the frontend or the demo changes.
+
+### The landing page
+
+`frontend/demo/index.html` and `landing.js`, with `landing/scenes.js` (the
+devices and where they stand) and `landing/tour.js` (the tour). Its words are
+in `frontend/src/i18n/en/demo.json`, through `t()` like the product's.
+
+- **Every kind of screen, where it stands, at its real size and shape**
+  (`landing/scenes.js`, in centimeters): a 15.6-inch wall screen in its flush
+  frame beside a light switch, a 10-inch kitchen tablet over the backsplash, an
+  8-inch bedside tablet on a nightstand, a phone in a hand, a 55-inch TV over a
+  console, a 7.5-inch e-ink frame, and the admin in a plain browser window. The
+  switch plate (8.6 cm) is there for scale. No brand's device is drawn. The
+  room is lit for the time of day.
+- **The TV** shows the Android TV app's own screens: the store screenshots
+  (`docs/store/graphics/screenshots/tv-*.png`, the app in its built-in demo
+  house), made smaller for the web by `tools/demo/tv_shots.py` into
+  `frontend/demo/media/` and labeled "Android TV app · screenshot".
+  `tools/demo/tests/test_tv_shots.py` fails when a screenshot changed and the
+  copies were not made again. **Browser layout** switches to the board a TV
+  gets in a browser (`?tv=web`).
+- **E-ink** shows what the server's e-ink renderer drew for the demo house
+  (capture.json `eink`, `frontend/demo/fixtures/eink/`), black and white or 4
+  grays (`?eink=4`), with the panel's refresh flash.
+- **The bedside** is the bedroom's bedside face; at **Night** the screen gets
+  the window's own night the way the admin's "test the night face" gives it
+  (a `preview` directive), so the clock is the deep red one.
+- **Make something happen** (`shim/events.js`): the doorbell (the front door's
+  camera on the attention card, as Home Assistant's `display_request` asks for
+  it; the camera picture is painted, `pictures.js`), a timer running out (the
+  timer alert and its Stop), new music (music mode, opened from the screen's
+  menu), the night (the bedside face), a calendar reminder (a message held on
+  the screens) and a note to the kitchen screen (the note under the weather
+  and the announcement card). Each is the frame the real server sends, sent to
+  the screen's own socket, so the screen answers with its real parts; when the
+  capture holds the real server's frames for an event, those are sent.
+- **Set it up**, simulated in four steps: **Add a screen** (a new screen runs
+  the server's own pairing page, `demo/pair/`, and shows a code; Adopt in the
+  admin, type it, and the screen opens its board), **Home Assistant?** (the
+  guide's choice, as a new install sees it), **What you have** (the guide's
+  checklist) and **A starter board** (the kitchen's, with Use this board; the
+  tablet beside it shows the result).
+- **Build a board:** the admin's room editor (Rooms → Tiles & scenes) works in
+  memory; Publish changes and the room's board on a wall, a tablet and a phone
+  beside it reloads with it.
+- **The tour** (`landing/tour.js`): on a first visit, nine short notes, each
+  pinned to a real element (the screen, a tile in it, a switch) and placed
+  again every frame, so they never drift: the room at a glance, sheets, music,
+  day into night, themes, the phone, the TV, the admin and setup. Skip or
+  Escape ends it for good (localStorage); **Take the tour** starts it again.
+- **Links:** every view has one, kept in the address bar as you go, and
+  **Copy link to this view** copies it:
+
+  | Parameter | Values |
+  | --- | --- |
+  | `device` | `wall`, `tablet`, `bedside`, `phone`, `tv`, `eink`, `admin`, `setup`, `build` |
+  | `room` | a room's id (`living_room`, `kitchen`, `hall`, `bedroom`, `office`) |
+  | `theme` | a theme's id (`artifact`, `linen`, `cinema`…) |
+  | `time` | `auto` (the visitor's hour), `day`, `evening`, `night` |
+  | `ha` | `1` (with Home Assistant), `0` (without) |
+  | `text` | `standard`, `large`, `larger` (the screen's text size) |
+  | `tour` | a tour step, from 1 |
+  | `event` | `doorbell`, `timer`, `music`, `night`, `reminder`, `note`: starts it once the screen is up |
+  | `tv`, `eink`, `setup` | `web`; `4`; `pair`, `ha`, `have`, `starter` |
+
+  The first demo's `phase=` and `solo=1` still work.
+- **Phones and the keyboard:** under 900 px the stage comes first, then what
+  to make happen, then the switches; the phone is the default screen on a
+  phone. Every switch is a radio group with arrow keys, every frame has a
+  title, and motion stops with reduced motion.
+
+### The smoke test
+
+`tools/demo/smoke.py` serves the build as Pages does, with no network, and
+fails on a page error, a refused change while booting, or any request that
+leaves the page. It checks each board on its own, then the landing page: the
+tour (it starts, points at a real element, has a link per step, ends), the
+links (a deep link opens its view, Copy link gives it, `ha=0`, a theme with no
+reload), every screen (the bedside night face, the TV app's screens and its
+browser layout, e-ink's 800 × 480 render), every event on the screen's real
+parts, setup (a code shown, adopted, the screen appearing on its board; the
+guide's steps), Build a board (a tile removed and published reaches the
+wall), a phone's size (no sideways scroll) and the keyboard (names on every
+control, arrows in the radio groups). A last pass opens the phone in WebKit,
+Safari's engine, at an iPhone's size.
 
 ## In the apps
 
@@ -245,9 +369,9 @@ painted frame with Chrome's screencast, and writes into `docs/media/`:
 
 | File | What it is |
 | --- | --- |
-| `homeframe-tour.mp4` | The tour, about 70 seconds, H.264 1280×720, no sound, under 10 MB |
+| `homeframe-tour.mp4` | The tour, about 100 seconds, H.264 1280×720, no sound, under 10 MB |
 | `homeframe-tour.png` | Its poster frame |
-| `wall.webp`, `day-night.webp`, `themes.webp`, `music.webp`, `phone.webp`, `admin.webp` | Each scene as a short looping animated WebP, under 3 MB |
+| `wall.webp`, `day-night.webp`, `themes.webp`, `music.webp`, `phone.webp`, `living.webp`, `bedside.webp`, `eink.webp`, `admin.webp`, `setup.webp` | Each scene as a short looping animated WebP, under 3 MB |
 | `social-card.png` | 1280×640, for the repository's social preview (Settings → Social preview) |
 
 The tour's scenes, steps and captions are data (`tour.json`): edit the words

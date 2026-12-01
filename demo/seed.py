@@ -16,6 +16,7 @@ import logging
 import os
 import time
 from collections.abc import Callable
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -97,6 +98,10 @@ def seed(base: str, tokens_file: Path, ha_url: str = "http://127.0.0.1:8123") ->
     step("chores", lambda: _chores(c))
     step("morning brief", lambda: _brief(c))
     step("note", lambda: _note(c))
+    step("bedside board", lambda: _bedside(c))
+    step("commutes", lambda: _commutes(c))
+    step("larger text", lambda: _text_size(c))
+    step("countdowns", lambda: _countdowns(c))
     step("setup finished", lambda: c.put("/api/setup/progress", json={
         "current_step": "done", "finished": True}).raise_for_status())
     beat(base, tokens)
@@ -185,6 +190,52 @@ def _note(c: httpx.Client) -> None:
     with httpx.Client(base_url=str(c.base_url), timeout=20, headers=demo_headers()) as ha:
         ha.post("/api/integration/v1/note", headers={"Authorization": f"Bearer {token}"},
                 json={"text": "Swimming bag is by the door", "hours": 24 * 30}).raise_for_status()
+
+
+def _bedside(c: httpx.Client) -> None:
+    """The bedroom's board made from the bedside template (core/board_templates.py),
+    so the Bedside screen is the night face: the time, the next alarm, the lights."""
+    c.put("/api/window/rooms/bedroom", json={"template": "bedside", "assign": True}
+          ).raise_for_status()
+
+
+#: Alex's drive times, read by their morning brief (sensors in demo/house.py).
+COMMUTES = [
+    {"name": "Office", "sensor": "sensor.alex_travel_time_office", "keywords": ["work"]},
+    {"name": "Studio", "sensor": "sensor.alex_travel_time_studio", "keywords": ["pottery"]},
+]
+
+
+def _commutes(c: httpx.Client) -> None:
+    for person in c.get("/api/people").json()["people"]:
+        if person.get("entity_id") == "person.alex":
+            brief = {"travel_time": None, "sleep_duration": None, "everywhere": False,
+                     **(person.get("brief") or {}), "commutes": COMMUTES}
+            c.patch(f"/api/people/{person['id']}",
+                    json={"brief": brief, "entity_id": "person.alex"}).raise_for_status()
+            return
+    raise KeyError("person.alex")
+
+
+def _text_size(c: httpx.Client) -> None:
+    """The hall tablet on the largest text step (models/text_size.py)."""
+    c.patch("/api/panels/hall", json={"text_size": "larger"}).raise_for_status()
+
+
+def _countdowns(c: httpx.Client, today: date | None = None) -> None:
+    """Two dates the family counts down to (standalone/countdowns), relative to
+    today so they always show."""
+    today = today or date.today()
+    have = {item.get("title") for item in c.get("/api/standalone").json().get("countdowns", [])}
+    for title, days, emoji, yearly in (
+        ("Jamie's birthday", 12, "\N{BIRTHDAY CAKE}", True),
+        ("Beach trip", 23, "\N{WATER WAVE}", False),
+    ):
+        if title in have:
+            continue
+        c.post("/api/standalone/countdowns", json={
+            "title": title, "date": (today + timedelta(days=days)).isoformat(),
+            "yearly": yearly, "show_days": 30, "emoji": emoji}).raise_for_status()
 
 
 def _agent_version() -> str:

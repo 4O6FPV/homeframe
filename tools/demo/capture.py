@@ -7,14 +7,20 @@ Assistant and the seeder) at http://127.0.0.1:8080, by scripts/demo-capture.sh.
 A headless browser opens every demo screen, a family member's phone and every
 admin page, the way a visitor would, and writes down what the server answered:
 
-- every JSON GET under /api/ (path and query -> status and body);
+- every JSON GET under /api/ (path and query -> status and body): what the
+  pages asked for, every GET the admin's sources name (ADMIN_SRC, scanned), and
+  each room's board editor, starter boards and templates;
 - every frame each screen's socket received (hello, states, directives), per
   board, and the admin's own sockets;
-- the compiled themes (/api/themes/<id>), the device profiles.
+- the compiled themes (/api/themes/<id>), the device profiles;
+- the e-ink board as the server's own renderer draws it (`eink`: PNGs beside
+  OUT_JSON, in eink/);
+- what the kitchen's screen is sent when the house does something (`events`): a
+  doorbell, an oven timer running out, a reminder, a note for the kitchen.
 
 The in-browser demo (frontend/demo/shim) replays it: no server, no Home
 Assistant, nothing leaves the visitor's browser. Re-run it when the server's
-answers change shape (a release does it: docs/DEMO.md, "In-browser demo").
+answers change shape (tools/demo/drift.py says when).
 
 The house is made up (demo/house.py), but the server mints secrets of its own
 as it runs (screens' tokens, CSRF tokens, pairing codes, key ids): those are
@@ -28,36 +34,44 @@ import json
 import os
 import re
 import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from typing import TYPE_CHECKING
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 for extra in ("/pylib",):  # scripts/demo-capture.sh mounts playwright here
     if os.path.isdir(extra):
         sys.path.insert(0, extra)
 
-from playwright.sync_api import Page, sync_playwright  # noqa: E402
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
 
 BASE = os.environ.get("DEMO_BASE", "http://127.0.0.1:8080")
+#: The demo house's Home Assistant (the mock, demo/run.py) and its token: public,
+#: the mock accepts only it and listens on the demo container's loopback.
+HA_WS = os.environ.get("DEMO_HA_WS", "ws://127.0.0.1:8123/api/websocket")
+HA_TOKEN = "demo-house-token"  # noqa: S105 - demo/house.py DEMO_HA_TOKEN
+#: The admin's sources (frontend/admin), scanned for the GETs it can make.
+ADMIN_SRC = Path(os.environ.get("ADMIN_SRC", "/admin-src"))
 ADMIN = ("demo", "homeframe-demo")
 PHONE = ("sam", "homeframe-demo")
 
 #: The admin's pages a visitor is likely to open (the rail's sections and their
 #: tabs, and a drill-down into each kind of thing the demo house has).
 ADMIN_ROUTES = [
-    "/home", "/screens", "/screens/add", "/screens/add/pi", "/screens/add/tablet", "/screens/add/tv",
-    "/screens/add/browser", "/screens/add/adopt", "/screens/eink", "/screens/health",
+    "/home", "/screens", "/screens/add", "/screens/add/code", "/screens/add/pi",
+    "/screens/add/tablet", "/screens/add/tv", "/screens/add/browser", "/screens/add/adopt",
+    "/screens/eink", "/screens/health",
     "/screens/panel/kitchen", "/screens/panel/kitchen/device", "/screens/panel/hall",
     "/screens/panel/living-room", "/screens/panel/office", "/screens/panel/bedroom",
-    "/rooms", "/people", "/people/where", "/people/accounts",
+    "/rooms", "/rooms/kitchen", "/rooms/bedroom", "/people", "/people/where", "/people/accounts",
     "/design", "/design/themes", "/design/templates", "/design/look", "/design/pictures",
     "/design/screensavers",
     "/household", "/household/brief", "/household/brief/alex-s-mornings", "/household/music",
-    "/household/alarms", "/household/chores", "/household/seasons",
+    "/household/alarms", "/household/chores", "/household/seasons", "/household/countdowns",
     "/features", "/automations", "/automations/rules",
     "/settings", "/settings/network", "/settings/backup", "/settings/system", "/settings/activity",
-    "/settings/advanced", "/settings/guide", "/account",
+    "/settings/sources", "/settings/advanced", "/settings/guide", "/account",
 ]
 
 #: What a screen asks for as people use it (opening its sheets), asked for
@@ -69,7 +83,39 @@ RUNTIME_GETS = [
     "/api/alarms/sounds", "/api/intercom", "/api/voice", "/api/photos/manifest",
     "/api/photos/send/targets", "/api/ha/energy/summary", "/api/cover-limits", "/api/ignored",
     "/api/media/watch/targets", "/api/chores/board", "/api/chores", "/api/where",
+    "/api/standalone/countdowns/next",
 ]
+
+#: The admin's GETs whose paths the source builds from a variable, and those a
+#: page only makes after a click: asked for directly. ({room}, {template},
+#: {panel}, {board}, {brief}, {rule}, {article} are filled from the house.)
+ADMIN_GETS = [
+    "/api/updates", "/api/problem-report/settings", "/api/setup/progress", "/api/setup/have",
+    "/api/standalone", "/api/standalone/countdowns/next", "/api/pair/waiting",
+    "/api/window/templates", "/api/starter/house?choice=starter", "/api/starter/house?choice=blank",
+    "/api/starter/rooms/{room}?choice=starter", "/api/starter/rooms/{room}?choice=blank",
+    "/api/window/rooms/{room}", "/api/window/rooms/{room}?template={template}",
+    "/api/panels/{panel}", "/api/panels/{panel}/live", "/api/panels/{panel}/events?limit=100",
+    "/api/dashboards/{board}/versions",
+    "/api/briefs/{brief}", "/api/briefs/{brief}/preview?person=person.alex",
+    "/api/briefs/{brief}/shadow", "/api/brief/here?person=person.alex",
+    "/api/rules/{rule}", "/api/rules/{rule}/history",
+    "/api/help", "/api/help/{article}",
+    "/api/tv-hub/albums", "/api/tv-hub/health", "/api/tv-hub/icons", "/api/tv-hub/notes",
+    "/api/tv-hub/seasons", "/api/tv-hub/tvs", "/api/tv-hub/vehicles", "/api/tv-hub/immich/status",
+    "/api/tv-hub/immich/albums", "/api/tv-hub/deploy-when-idle", "/api/tv-hub/ha/entities",
+]
+
+#: GETs never asked for directly: they look for things on the network (the
+#: capture runs with no LAN), are a file rather than an answer, or are the
+#: whole house as a backup (`/api/backup`: an export, not a page's answer).
+SKIP_GETS = re.compile(
+    r"/discover|/provision/found|/scan|\.(png|jpg|yaml|apk)\b|/screenshot|^/api/backup$")
+
+#: The e-ink board at 800x480, drawn by the server's own renderer
+#: (backend eink/admin.py `preview`): (room, levels, dither).
+EINK = [("hall", 2, "ordered"), ("hall", 4, "ordered"),
+        ("kitchen", 2, "ordered"), ("kitchen", 4, "ordered")]
 
 #: Keys whose values are the server's own secrets: replaced, whatever they hold.
 SECRET_KEYS = re.compile(
@@ -80,6 +126,9 @@ SECRET_KEYS = re.compile(
 )
 #: Long random-looking runs (url-safe base64, hex) inside any string.
 RANDOM_RUN = re.compile(r"[A-Za-z0-9_\-]{32,}")
+#: A query value that is a moment (a calendar's window, tonight's date): two
+#: keys that differ only in one are the same question asked at another time.
+MOMENT = re.compile(r"^\d{4}-\d{2}-\d{2}([T ][\d:.]+)?(Z|[+-]\d{2}:?\d{2})?$")
 
 
 def scrub(value, key: str = ""):
@@ -114,11 +163,61 @@ def request_key(url: str) -> str:
     return parts.path + (f"?{urlencode(query)}" if query else "")
 
 
+def timeless_key(key: str) -> str:
+    """The key with its moments left out: what makes two answers the same question."""
+    parts = urlsplit(key)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if not MOMENT.match(v)]
+    return parts.path + (f"?{urlencode(query)}" if query else "")
+
+
+def drop_repeats(http: dict[str, dict]) -> dict[str, dict]:
+    """The answers without the ones asked again at another moment (a calendar
+    polled every few seconds): the first of each is kept, the shim computes the
+    rest itself."""
+    seen: set[str] = set()
+    out = {}
+    for key, entry in http.items():
+        same = timeless_key(key)
+        if same in seen:
+            continue
+        seen.add(same)
+        out[key] = entry
+    return out
+
+
+#: `request<T>('GET', '/api/x')` and `request('GET', `${BASE}/y`)`, over lines.
+_GET_CALL = re.compile(r"request(?:<[^()]*?>)?\(\s*'GET',\s*([`'])([^`']*)\1", re.S)
+_CONST = re.compile(r"const (\w+) = '(/api[^']*)'")
+
+
+def admin_gets(src: Path) -> list[str]:
+    """Every GET path the admin's sources name outright (`request('GET', ...)`),
+    a module constant (`${BASE}/x`) filled in; paths built from anything else
+    are left to ADMIN_GETS."""
+    found: set[str] = set()
+    if not src.is_dir():
+        return []
+    for path in sorted([*src.rglob("*.ts"), *src.rglob("*.tsx")]):
+        if ".test." in path.name:
+            continue
+        text = path.read_text(encoding="utf-8")
+        consts = dict(_CONST.findall(text))
+        for _quote, raw in _GET_CALL.findall(text):
+            for name, value in consts.items():
+                raw = raw.replace("${" + name + "}", value)
+            if raw.startswith("/api/") and "${" not in raw:
+                found.add(raw)
+    return sorted(found)
+
+
 class Recorder:
     def __init__(self) -> None:
         self.http: dict[str, dict] = {}
         self.sockets: dict[str, list] = {}
         self.images: set[str] = set()
+        #: Where every frame the event page's sockets receive goes, when set.
+        self.tap: list | None = None
 
     def attach(self, page: Page, label: str) -> None:
         page.on("response", self._response)
@@ -146,6 +245,19 @@ class Recorder:
         # The first answer wins: later ones are the page polling the same thing.
         self.http.setdefault(key, {"status": status, "body": scrub(body)})
 
+    def get(self, page: Page, path: str) -> dict | None:
+        """GET `path` as `page`'s session and keep the answer (JSON only)."""
+        try:
+            r = page.request.get(f"{BASE}{path}", timeout=20_000)
+        except Exception as error:  # noqa: BLE001 - one slow answer must not end the capture
+            print(f"capture: GET {path}: {error}")
+            return None
+        if not r.headers.get("content-type", "").startswith("application/json"):
+            return None
+        body = r.json()
+        self.store(f"{BASE}{path}", r.status, body)
+        return body
+
     def _socket(self, ws, label: str) -> None:
         parts = urlsplit(ws.url)
         query = dict(parse_qsl(parts.query))
@@ -161,10 +273,12 @@ class Recorder:
                 return
             if not isinstance(message, dict) or message.get("type") in ("pong", "result"):
                 return
-            # One of each kind per socket is the opening the demo replays.
-            if message.get("type") in seen and message.get("type") not in ("state_changed",):
+            if label == "events":  # the event screen's frames are its own (`events`)
+                if self.tap is not None:
+                    self.tap.append(scrub(message))
                 return
-            if message.get("type") == "state_changed":
+            # One of each kind per socket is the opening the demo replays.
+            if message.get("type") in seen or message.get("type") == "state_changed":
                 return
             seen.add(message.get("type"))
             frames.append(scrub(message))
@@ -172,10 +286,12 @@ class Recorder:
         ws.on("framereceived", received)
 
 
-def sign_in(page: Page, who: tuple[str, str]) -> None:
+def sign_in(page: Page, who: tuple[str, str]) -> dict:
+    """Signed in as `who`; the CSRF header its changes need."""
     r = page.request.post(f"{BASE}/api/auth/login", data={"username": who[0], "password": who[1]})
     if r.status != 200:
         raise SystemExit(f"capture: signing in as {who[0]} failed: {r.status}")
+    return {"X-CSRF-Token": r.json().get("csrf_token", "")}
 
 
 def settle(page: Page, seconds: float = 2.5) -> None:
@@ -183,10 +299,167 @@ def settle(page: Page, seconds: float = 2.5) -> None:
         page.wait_for_load_state("networkidle", timeout=int(seconds * 4000))
     except Exception:  # noqa: BLE001 - a page that polls is never idle
         pass
-    time.sleep(seconds)
+    # Waited out in Playwright, not time.sleep: the sync API hands a page's
+    # socket frames over only while one of its calls runs, and a frame that
+    # comes in during a sleep is lost when the page closes after it.
+    page.wait_for_timeout(seconds * 1000)
+
+
+def _ids(body, key: str, field: str = "id") -> list[str]:
+    items = body.get(key, []) if isinstance(body, dict) else body or []
+    return [str(item[field]) for item in items if isinstance(item, dict) and item.get(field)]
+
+
+def fill(template: str, house: dict[str, list[str]]) -> list[str]:
+    """`template` once for every combination of the house's ids it names."""
+    out = [template]
+    for name, values in house.items():
+        token = "{" + name + "}"
+        if token in template:
+            out = [t.replace(token, quote(v, safe="")) for t in out for v in values]
+    return out
+
+
+def the_guide(page: Page, rec: Recorder, csrf: dict) -> None:
+    """Every step of the guided setup, as the guide shows it, then back to done."""
+    progress = page.request.get(f"{BASE}/api/setup/progress").json()
+    for step in progress.get("step_ids", []):
+        page.request.put(f"{BASE}/api/setup/progress", headers=csrf,
+                         data={"current_step": step, "finished": False})
+        page.goto(f"{BASE}/admin#/settings/guide")
+        settle(page, 1.5)
+    page.request.put(f"{BASE}/api/setup/progress", headers=csrf,
+                     data={"current_step": "done", "finished": True})
+
+
+def eink(page: Page, out_dir: Path) -> list[dict]:
+    """The e-ink board as the server draws it, one PNG per EINK entry."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    listed = []
+    for room, levels, dither in EINK:
+        query = urlencode({"width": 800, "height": 480, "levels": levels, "dither": dither,
+                           "room_id": room})
+        r = page.request.get(f"{BASE}/api/eink/preview.png?{query}", timeout=60_000)
+        if r.status != 200 or not r.headers.get("content-type", "").startswith("image/png"):
+            print(f"capture: e-ink {room} {levels}: {r.status}")
+            continue
+        name = f"{room}-{levels}.png" if dither == "ordered" else f"{room}-{levels}-{dither}.png"
+        (out_dir / name).write_bytes(r.body())
+        listed.append({"file": f"eink/{name}", "room_id": room, "width": 800, "height": 480,
+                       "levels": levels, "dither": dither})
+    return listed
+
+
+#: Calls to the demo house's Home Assistant that make the server push something
+#: to the screens: what Home Assistant itself would do (demo/house.py `react`).
+_HA_CALLS = """async ({url, token, calls}) => {
+  const ws = new WebSocket(url);
+  let id = 0;
+  await new Promise((ok, bad) => {
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.type === 'auth_required') ws.send(JSON.stringify({type: 'auth', access_token: token}));
+      else if (msg.type === 'auth_ok') {
+        for (const c of calls) ws.send(JSON.stringify({id: ++id, type: 'call_service', ...c}));
+        ok();
+      } else if (msg.type === 'auth_invalid') bad(new Error('the mock refused its token'));
+    };
+    ws.onerror = () => bad(new Error('no mock Home Assistant at ' + url));
+  });
+  await new Promise((r) => setTimeout(r, 500));
+  ws.close();
+}"""
+
+ALERT = {"domain": "script", "service": "house_alert"}
+#: name -> (the calls that raise it, the calls that clear it, seconds to listen)
+EVENTS = {
+    "doorbell": (
+        [{**ALERT, "service_data": {
+            "key": "doorbell", "title": "Someone is at the front door", "message": "Doorbell",
+            "kind": "doorbell", "camera": "front_door", "severity": "warn", "rooms": ["all"],
+            "seconds": 120}}],
+        [{**ALERT, "service_data": {"key": "doorbell", "clear": True}}],
+        4,
+    ),
+    "timer": (
+        [{"domain": "timer", "service": "start", "target": {"entity_id": "timer.oven"},
+          "service_data": {"duration": "0:00:02"}}],
+        [{"domain": "timer", "service": "cancel", "target": {"entity_id": "timer.oven"}}],
+        8,
+    ),
+    "reminder": (
+        [{**ALERT, "service_data": {
+            "key": "reminder-dentist", "title": "Dentist (Sam) in 30 minutes",
+            "message": "Main Street Clinic", "kind": "reminder", "severity": "info",
+            "rooms": ["all"], "seconds": 1800}}],
+        [{**ALERT, "service_data": {"key": "reminder-dentist", "clear": True}}],
+        4,
+    ),
+}
+NOTE = {"text": "Oven is preheating for the pizza", "rooms": ["kitchen"], "hours": 1}
+
+
+def events(browser, rec: Recorder, tokens: dict[str, str]) -> dict[str, list]:
+    """What the kitchen's screen is sent after each of EVENTS (and a note for
+    the kitchen), each cleared again before the next."""
+    token = tokens.get("kitchen")
+    if not token:
+        return {}
+    ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    screen = ctx.new_page()
+    rec.attach(screen, "events")
+    screen.goto(f"{BASE}/panel?token={token}")
+    settle(screen, 4)
+    ha = ctx.new_page()  # a blank page: the mock is another origin, no CSP here
+    admin = ctx.new_page()
+    csrf = sign_in(admin, ADMIN)
+    out: dict[str, list] = {}
+
+    def listen(name: str, start, stop, seconds: float) -> None:
+        rec.tap = []
+        try:
+            start()
+            # Waited out in Playwright, not time.sleep: the sync API hands the
+            # page's socket frames over only while one of its calls runs.
+            screen.wait_for_timeout(seconds * 1000)
+        except Exception as error:  # noqa: BLE001 - an event missing is a demo still
+            print(f"capture: event {name}: {error}")
+        frames, rec.tap = rec.tap, None
+        # Only what the house said, not the clock's and the states' chatter.
+        frames = [f for f in frames if f.get("type") not in ("state_changed", "states")
+                  or name == "timer"]
+        if frames:
+            out[name] = frames
+        try:
+            stop()
+        except Exception as error:  # noqa: BLE001
+            print(f"capture: clearing event {name}: {error}")
+        screen.wait_for_timeout(2000)
+
+    def call(calls):
+        return lambda: ha.evaluate(_HA_CALLS, {"url": HA_WS, "token": HA_TOKEN, "calls": calls})
+
+    for name, (raise_it, clear_it, seconds) in EVENTS.items():
+        listen(name, call(raise_it), call(clear_it), seconds)
+
+    made: dict = {}
+
+    def add_note() -> None:
+        r = admin.request.post(f"{BASE}/api/tv-hub/notes", headers=csrf, data=NOTE)
+        made.update(r.json() if r.ok else {})
+
+    def drop_note() -> None:
+        if made.get("id"):
+            admin.request.delete(f"{BASE}/api/tv-hub/notes/{made['id']}", headers=csrf)
+
+    listen("note", add_note, drop_note, 3)
+    ctx.close()
+    return out
 
 
 def main(out: Path, tokens: dict[str, str]) -> int:
+    from playwright.sync_api import sync_playwright  # the capture's image has it, the tests do not
+
     rec = Recorder()
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -209,16 +482,14 @@ def main(out: Path, tokens: dict[str, str]) -> int:
         page.goto(f"{BASE}/panel")
         settle(page, 4)
         for path in RUNTIME_GETS:
-            r = page.request.get(f"{BASE}{path}")
-            if r.headers.get("content-type", "").startswith("application/json"):
-                rec.store(f"{BASE}{path}", r.status, r.json())
+            rec.get(page, path)
         ctx.close()
 
         # The admin, signed in as the demo's admin, page by page.
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
         rec.attach(page, "admin")
-        sign_in(page, ADMIN)
+        csrf = sign_in(page, ADMIN)
         for route in ADMIN_ROUTES:
             page.goto(f"{BASE}/admin#{route}")
             settle(page, 1.5)
@@ -233,12 +504,31 @@ def main(out: Path, tokens: dict[str, str]) -> int:
         # Every theme compiled, and each board's own record.
         catalog = page.request.get(f"{BASE}/api/themes").json()
         for theme in catalog.get("themes", []):
-            r = page.request.get(f"{BASE}/api/themes/{theme['id']}")
-            rec.store(f"{BASE}/api/themes/{theme['id']}", r.status, r.json())
+            rec.get(page, f"/api/themes/{theme['id']}")
         for board in boards:
-            r = page.request.get(f"{BASE}/api/dashboards/{board['id']}")
-            rec.store(f"{BASE}/api/dashboards/{board['id']}", r.status, r.json())
+            rec.get(page, f"/api/dashboards/{board['id']}")
+        # Every GET the admin can make: the ones its sources name, and the ones
+        # built from the house's own rooms, templates, screens and briefs.
+        house = {
+            "room": _ids(rec.get(page, "/api/rooms") or {}, "rooms"),
+            "template": _ids(rec.get(page, "/api/window/templates") or {}, "templates"),
+            "panel": list(tokens),
+            "board": [str(b["id"]) for b in boards],
+            "brief": _ids(rec.get(page, "/api/briefs") or {}, "briefs"),
+            "rule": _ids(rec.get(page, "/api/rules") or {}, "rules"),
+            "article": _ids(rec.get(page, "/api/help") or {}, "articles", "name"),
+        }
+        for template in [*admin_gets(ADMIN_SRC), *ADMIN_GETS]:
+            for path in fill(template, house):
+                if not SKIP_GETS.search(path) and request_key(path) not in rec.http:
+                    rec.get(page, path)
+        # The guided setup's every step, after the rest saw it finished.
+        the_guide(page, rec, csrf)
+        listed_eink = eink(page, out.parent / "eink")
         ctx.close()
+
+        # Last: the house doing things, so nothing above sees them.
+        happened = events(browser, rec, tokens)
         browser.close()
 
     panels = {}
@@ -247,18 +537,22 @@ def main(out: Path, tokens: dict[str, str]) -> int:
             body = entry["body"]
             for p in body.get("panels", body) if isinstance(body, dict) else body:
                 panels[p["id"]] = (p.get("board") or {}).get("board_id")
+    http = drop_repeats(dict(sorted(rec.http.items())))
     capture = {
         "captured_at": datetime.now(timezone.utc).isoformat(),
         "about": "The demo house (demo/house.py) as the real server answered it; "
                  "made by tools/demo/capture.py. Made up: no real house, no secrets.",
         "panels": panels,
-        "http": dict(sorted(rec.http.items())),
+        "http": http,
         "sockets": dict(sorted(rec.sockets.items())),
         "pictures": sorted(rec.images),
+        "eink": listed_eink,
+        "events": happened,
     }
     out.write_text(json.dumps(capture, indent=1, sort_keys=False, ensure_ascii=False) + "\n")
-    print(f"capture: {len(rec.http)} answers, {len(rec.sockets)} sockets, "
-          f"{len(rec.images)} pictures -> {out}")
+    print(f"capture: {len(http)} answers ({len(rec.http) - len(http)} repeats dropped), "
+          f"{len(rec.sockets)} sockets, {len(rec.images)} pictures, {len(listed_eink)} e-ink, "
+          f"events: {', '.join(happened) or 'none'} -> {out}")
     return 0
 
 

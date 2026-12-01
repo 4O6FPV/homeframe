@@ -1,8 +1,11 @@
 """The in-browser demo boots (docs/DEMO.md, "In-browser demo"): a headless
 browser opens the built demo the way GitHub Pages serves it, and checks that
 each device's screen draws the demo house and answers a tap, that the landing
-page switches devices and themes, that the admin opens on the demo house, and
-that nothing tried to reach any network.
+page shows every kind of screen, keeps every view in its link, runs the
+guided tour, the living house's events, the setup walk-through and Build a
+board, works at a phone's size and with the keyboard, that the admin opens on
+the demo house, and that nothing tried to reach any network. A second pass in
+WebKit (Safari's engine) opens the landing page at an iPhone's size.
 
     python3 smoke.py SITE_DIR [OUT_DIR]
 
@@ -16,9 +19,12 @@ from __future__ import annotations
 
 import functools
 import http.server
+import json
 import os
+import re
 import sys
 import threading
+import time
 from pathlib import Path
 
 for extra in ("/pylib",):
@@ -28,6 +34,7 @@ for extra in ("/pylib",):
 from playwright.sync_api import Page, sync_playwright  # noqa: E402
 
 PREFIX = "/homeframe"
+SITE = ""
 
 
 class PagesHandler(http.server.SimpleHTTPRequestHandler):
@@ -75,9 +82,296 @@ def watch(page: Page, origin: str, errors: list[str], outside: list[str]) -> Non
             outside.append(req.url)
 
     page.on("request", request)
+    # A file the demo asked for and does not have: said by its address, not only "404".
+    page.on("response", lambda r: r.status == 404 and errors.append(f"404: {r.url}"))
+
+
+LIVE = ":not(.is-next):not(.is-leaving)"
+
+
+def until(fn, timeout: float = 15) -> bool:
+    """Poll `fn` (the demo's CSP forbids the eval wait_for_function needs)."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            if fn():
+                return True
+        except Exception:  # noqa: BLE001 - a frame mid-swap
+            pass
+        time.sleep(0.25)
+    return False
+
+
+def frame_of(page: Page, selector: str = "#frame"):
+    """The content frame of an iframe on the landing page, once it is there."""
+    page.locator(selector).first.wait_for(timeout=20000)
+    return page.locator(selector).first.element_handle().content_frame()
+
+
+def wait_ready(page: Page, timeout: float = 20) -> bool:
+    """The landing page says every pane on its stage has drawn (window.demoStage.ready)."""
+    for _ in range(int(timeout * 4)):
+        if page.evaluate("() => Boolean(window.demoStage && window.demoStage.ready)"):
+            return True
+        page.wait_for_timeout(250)
+    return False
+
+
+def has(frame, selector: str, timeout: int = 8000) -> bool:
+    try:
+        frame.locator(selector).first.wait_for(timeout=timeout)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, origin) -> None:
+    """The landing page: the tour, the links, every screen, the living house, setup and Build a board."""
+    themes_json = json.loads((Path(SITE) / "demo/themes.json").read_text())
+
+    def new_page(width=1440, height=900, **kw):
+        ctx = browser.new_context(viewport={"width": width, "height": height}, **kw)
+        page = ctx.new_page()
+        watch(page, origin, errors, outside)
+        page.on("dialog", lambda d: d.accept())
+        return ctx, page
+
+    # A first visit: the tour starts on its own, pinned to the screen, and every step has a link.
+    ctx, page = new_page()
+    page.goto(f"{base}/demo/")
+    checks.check(page.get_by_text("nothing is real", exact=False).count() > 0,
+                 "landing: says this is a demo and nothing is real")
+    try:
+        page.locator(".tour").wait_for(timeout=20000)
+        toured = True
+    except Exception:  # noqa: BLE001
+        toured = False
+    checks.check(toured, "tour: starts on a first visit")
+    checks.check(has(frame_of(page), ".hd-canvas > *"), "landing: the wall screen draws in its frame")
+    checks.check(page.locator(".tour-ring").count() == 1, "tour: points at a real element (its ring is on the page)")
+    page.screenshot(path=str(out / "tour-1.png"))
+    page.locator("[data-tour=next]").click()
+    page.wait_for_timeout(2500)
+    checks.check("tour=2" in page.url, f"tour: each step has its own link ({page.url.split('?')[-1]})")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    checks.check(page.locator(".tour").count() == 0, "tour: Escape ends it")
+    page.reload()
+    page.wait_for_timeout(3000)
+    checks.check(page.locator(".tour").count() == 0, "tour: not again once ended")
+    page.goto(f"{base}/demo/?tour=5")
+    page.wait_for_timeout(2500)
+    checks.check("5 of" in (page.locator(".tour-count").text_content() or ""), "tour: ?tour=5 opens step 5")
+    ctx.close()
+
+    # Every state has a link, and "Copy link to this view" gives it.
+    ctx, page = new_page()
+    page.goto(f"{base}/demo/?device=tablet&room=office&theme=linen&time=night&text=larger&ha=1")
+    wait_ready(page)
+    src = page.locator("#frame").get_attribute("src") or ""
+    checks.check(all(part in src for part in ("office-window", "as=tablet", "theme=linen", "phase=night", "text=larger")),
+                 f"links: a deep link opens that view ({src.split('/')[-1][:90]})")
+    checks.check(page.locator("button[data-device=tablet][aria-checked=true]").count() == 1
+                 and page.locator("[data-theme-id=linen][aria-checked=true]").count() == 1,
+                 "links: the switches show the linked view")
+    said = []
+    page.on("dialog", lambda d: said.append(d.default_value))
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.locator("#copy-link").click()
+    page.wait_for_timeout(500)
+    copied = said[0] if said else page.evaluate("() => navigator.clipboard.readText().catch(() => '')")
+    checks.check("device=tablet" in copied and "theme=linen" in copied and "time=night" in copied,
+                 f"links: Copy link gives this view ({copied.split('?')[-1][:80]})")
+    page.goto(f"{base}/demo/?device=wall&ha=0")
+    wait_ready(page)
+    checks.check("standalone-window" in (page.locator("#frame").get_attribute("src") or ""),
+                 "links: ha=0 shows the house without Home Assistant")
+    themes = page.locator("[data-theme-id]").count()
+    checks.check(themes == 11, f"landing: all 11 themes offered ({themes})")
+    page.locator("[data-theme-id=cinema]").click()
+    worn = until(lambda: frame_of(page).evaluate("() => document.documentElement.dataset.thWorld") == "cinema", 8)
+    checks.check(worn, "themes: a theme reaches the screen without a reload")
+    ctx.close()
+
+    # Every kind of screen, as it really looks.
+    ctx, page = new_page()
+    for device in ("wall", "tablet", "bedside", "phone"):
+        page.goto(f"{base}/demo/?device={device}&time=day")
+        checks.check(wait_ready(page) and has(frame_of(page), ".hd-canvas > *"), f"devices: the {device} draws in its frame")
+        checks.check(page.locator(f".device--{device}").count() == 1, f"devices: the {device} stands in its own frame")
+        page.screenshot(path=str(out / f"landing-{device}.png"))
+    page.goto(f"{base}/demo/?device=bedside&time=night")
+    wait_ready(page)
+    checks.check(has(frame_of(page), ".hd-win--bedside.is-night", 10000), "devices: the bedside night face (dim, red)")
+    page.screenshot(path=str(out / "landing-bedside-night.png"))
+    page.goto(f"{base}/demo/?device=tv")
+    wait_ready(page)
+    shots = page.locator(".tv-app img")
+    checks.check(shots.count() >= 3 and page.locator(".tv-badge").count() == 1,
+                 f"devices: the TV shows the TV app's own screens, labeled ({shots.count()})")
+    page.screenshot(path=str(out / "landing-tv.png"))
+    page.locator("[data-tv-mode=web]").click()
+    wait_ready(page)
+    checks.check("as=tv" in (page.locator("#frame").get_attribute("src") or ""), "devices: the TV's browser layout, switched")
+    page.goto(f"{base}/demo/?device=eink")
+    page.wait_for_timeout(1500)
+    if themes_json.get("eink"):
+        size = page.evaluate("() => { const i = document.querySelector('.eink-picture'); return i ? [i.naturalWidth, i.naturalHeight] : null; }")
+        checks.check(size == [800, 480], f"devices: e-ink shows the server's 800x480 render ({size})")
+        page.locator("[data-eink-levels='4']").click()
+        page.wait_for_timeout(1200)
+        checks.check("-4" in (page.locator(".eink-picture").get_attribute("src") or ""), "devices: e-ink in 4 grays")
+    else:
+        checks.check(False, "devices: e-ink has the server's render (capture.json `eink` is empty)")
+    page.screenshot(path=str(out / "landing-eink.png"))
+    ctx.close()
+
+    # The living house: each event reaches the screen's own parts.
+    ctx, page = new_page()
+    events = {
+        "doorbell": ("wall", ".hd-win__attn-cam"),
+        "timer": ("wall", ".hd-win__attn-stop"),
+        "reminder": ("wall", ".hd-win__attn-row"),
+        "music": ("wall", ".hd-detail"),
+        "night": ("bedside", ".hd-win--bedside.is-night"),
+    }
+    for name, (_device, selector) in events.items():
+        page.goto(f"{base}/demo/?device=wall&time=day")
+        wait_ready(page)
+        page.locator(f"[data-event={name}]").click()
+        page.wait_for_timeout(1500)
+        wait_ready(page)
+        checks.check(has(frame_of(page), selector, 12000), f"events: {name} shows on the screen ({selector})")
+        page.screenshot(path=str(out / f"event-{name}.png"))
+    page.goto(f"{base}/demo/?device=wall&time=day")
+    wait_ready(page)
+    page.locator("[data-event=note]").click()
+    page.locator("#note-text").fill("Smoke test says hi")
+    page.locator("#note-form button[type=submit]").click()
+    reached = until(lambda: "kitchen-window" in (page.locator("#frame").get_attribute("src") or "")
+                    and frame_of(page).locator("text=Smoke test says hi").count() > 0, 20)
+    checks.check(reached, "events: a note reaches the kitchen screen")
+    page.goto(f"{base}/demo/?device=wall&event=timer")
+    wait_ready(page)
+    checks.check(has(frame_of(page), ".hd-win__attn-stop", 12000), "events: ?event=timer starts it from the link")
+    ctx.close()
+
+    # Setup, simulated: a code on a new screen, adopted in the admin.
+    ctx, page = new_page()
+    page.goto(f"{base}/demo/?device=setup&setup=pair")
+    wait_ready(page)
+    code = ""
+
+    def shown_code() -> bool:
+        nonlocal code
+        for frame in page.frames:
+            if frame.url.rstrip("/").endswith("/pair"):
+                code = (frame.locator("#code").text_content() or "").strip()
+        return bool(re.fullmatch(r"[A-Z0-9]{3}-[A-Z0-9]{3}", code))
+
+    until(shown_code, 15)
+    checks.check(bool(re.fullmatch(r"[A-Z0-9]{3}-[A-Z0-9]{3}", code)), f"setup: the new screen shows a pairing code ({code})")
+    until(lambda: page.locator(".browser iframe" + LIVE).first.element_handle().content_frame()
+          .get_by_role("button", name="Adopt").count() > 0, 15)
+    page.evaluate("() => window.demoStage.typeCode({ all: true })")
+    paired = until(lambda: page.locator(".pane.is-arrived").count() == 1
+                   and any("/dashboards/kitchen-window" in f.url for f in page.frames), 20)
+    checks.check(paired, "setup: adopted in the admin, the screen appears with its board")
+    page.screenshot(path=str(out / "setup-pair.png"))
+    for step, words in (("ha", "Do you use Home Assistant?"), ("have", "What else do you have?"), ("starter", "Use this board")):
+        page.goto(f"{base}/demo/?device=setup&setup={step}")
+        wait_ready(page)
+
+        def admin_text() -> str:
+            return page.locator(".browser iframe" + LIVE).first.element_handle().content_frame().locator("body").inner_text()
+
+        seen = until(lambda: words in admin_text(), 15)
+        checks.check(seen and "Not in the demo house" not in admin_text(), f"setup: {step} shows the guide's own step ({words!r})")
+        page.screenshot(path=str(out / f"setup-{step}.png"))
+    ctx.close()
+
+    # Build a board: the room editor in memory, the screens beside it follow.
+    ctx, page = new_page()
+    page.goto(f"{base}/demo/?device=build&room=living_room")
+    wait_ready(page)
+
+    def wall_tiles() -> int:
+        return page.locator(".pane--wall iframe" + LIVE).first.element_handle().content_frame().locator(".hd-win__tile").count()
+
+    until(lambda: wall_tiles() > 0, 15)
+    before = wall_tiles()
+    admin = page.locator(".browser iframe" + LIVE).first.element_handle().content_frame()
+    removed = False
+    try:
+        # The room editor's own rows: its tiles table, under the room's drawer.
+        editor = admin.locator("table:has(button[aria-label='Move up'])").first
+        editor.get_by_role("button", name="Remove").first.click(timeout=15000)
+        admin.get_by_role("button", name=re.compile("Publish changes|Create and publish")).first.click(timeout=5000)
+        removed = True
+    except Exception:  # noqa: BLE001
+        pass
+    until(lambda: wall_tiles() == before - 1, 20)
+    after = wall_tiles()
+    checks.check(removed and after == before - 1, f"build: a tile removed and published reaches the wall ({before} -> {after})")
+    checks.check(page.locator(".previews iframe").count() >= 3, "build: live previews on a wall, a tablet and a phone")
+    page.screenshot(path=str(out / "build.png"))
+    ctx.close()
+
+    # A phone: the stage first, nothing wider than the screen, the phone by default.
+    ctx, page = new_page(390, 844, is_mobile=True, has_touch=True, device_scale_factor=2)
+    page.goto(f"{base}/demo/?time=day")
+    wait_ready(page)
+    if page.locator("[data-tour=skip]").count():
+        page.locator("[data-tour=skip]").click()
+    wide = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+    checks.check(wide <= 1, f"phone: no sideways scroll ({wide}px)")
+    checks.check(page.locator("button[data-device=phone][aria-checked=true]").count() == 1, "phone: opens on the phone")
+    page.screenshot(path=str(out / "phone-landing.png"), full_page=True)
+    ctx.close()
+
+    # The keyboard and a screen reader: names on everything, arrows in a radio group.
+    ctx, page = new_page()
+    page.goto(f"{base}/demo/?device=wall")
+    wait_ready(page)
+    unnamed = page.evaluate("""() => [...document.querySelectorAll('button, a, select, input, iframe')]
+      .filter((n) => n.offsetParent !== null)
+      .filter((n) => !(n.getAttribute('aria-label') || n.title || n.textContent.trim() || n.labels?.length || n.querySelector('img[alt]')))
+      .map((n) => n.outerHTML.slice(0, 80))""")
+    checks.check(not unnamed, f"a11y: every control has a name ({unnamed[:3]})")
+    page.locator("button[data-device=wall]").focus()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(300)
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(300)
+    focused = page.evaluate("() => document.activeElement?.dataset?.device ?? null")
+    checks.check(page.locator("button[data-device=bedside][aria-checked=true]").count() == 1 and focused == "bedside",
+                 f"a11y: arrow keys move through the screens, focus kept ({focused})")
+    ctx.close()
+
+
+def webkit_checks(pw, base, out: Path, checks: Checks, errors, outside, origin) -> None:
+    """Safari's engine, at an iPhone's size: the landing page and its phone draw."""
+    try:
+        browser = pw.webkit.launch()
+    except Exception as error:  # noqa: BLE001
+        checks.check(False, f"webkit: launches ({str(error).splitlines()[0][:80]})")
+        return
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+                              device_scale_factor=3)
+    page = ctx.new_page()
+    watch(page, origin, errors, outside)
+    page.goto(f"{base}/demo/?device=phone&time=day")
+    checks.check(wait_ready(page, 40) and has(frame_of(page), ".hd-canvas > *", 20000), "webkit: the phone draws on an iPhone-sized page")
+    wide = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+    checks.check(wide <= 1, f"webkit: no sideways scroll ({wide}px)")
+    page.screenshot(path=str(out / "webkit-phone.png"))
+    ctx.close()
+    browser.close()
 
 
 def main(site: Path, out: Path) -> int:
+    global SITE  # noqa: PLW0603 - the landing checks read the built site's themes.json
+    SITE = str(site)
     out.mkdir(parents=True, exist_ok=True)
     server, base = serve(site)
     origin = base.split(PREFIX)[0]
@@ -122,31 +416,7 @@ def main(site: Path, out: Path) -> int:
                 checks.check(before != after, f"wall: tapping a light switches it ({before} -> {after})")
             ctx.close()
 
-        # The landing page: devices, themes, day and night.
-        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-        page = ctx.new_page()
-        watch(page, origin, errors, outside)
-        page.goto(f"{base}/demo/")
-        checks.check(page.get_by_text("nothing is real", exact=False).count() > 0,
-                     "landing: says this is a demo and nothing is real")
-        frame = page.frame_locator("#frame")
-        try:
-            frame.locator(".hd-canvas > *").first.wait_for(timeout=15000)
-            checks.check(True, "landing: the wall screen draws in its frame")
-        except Exception:  # noqa: BLE001
-            checks.check(False, "landing: the wall screen draws in its frame")
-        themes = page.locator("[data-theme-id]").count()
-        checks.check(themes == 11, f"landing: all 11 themes offered ({themes})")
-        page.locator("[data-device='phone']").click()
-        page.wait_for_timeout(4000)
-        checks.check("as=phone" in (page.locator("#frame").get_attribute("src") or ""),
-                     "landing: the phone switch loads the phone")
-        page.locator("[data-theme-id='linen']").click()
-        page.locator("[data-phase='night']").click()
-        page.wait_for_timeout(1500)
-        page.screenshot(path=str(out / "landing.png"))
-        ctx.close()
-
+        landing_checks(browser, base, out, checks, errors, outside, origin)
         # The admin, on the demo house.
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
@@ -176,9 +446,11 @@ def main(site: Path, out: Path) -> int:
         page.screenshot(path=str(out / "admin-theme.png"))
         ctx.close()
         browser.close()
+
+        webkit_checks(pw, base, out, checks, errors, outside, origin)
     server.shutdown()
 
-    real = [e for e in errors if "favicon" not in e]
+    real = [e for e in errors if "favicon" not in e and "Failed to load resource" not in e]
     for e in real[:20]:
         print(f"  error: {e}")
     checks.check(not real, f"no page errors ({len(real)})")

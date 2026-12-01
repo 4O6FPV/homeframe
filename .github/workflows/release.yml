@@ -21,6 +21,14 @@
 # 3. A GitHub release for the tag: the CHANGELOG section as its notes, the two
 #    APKs and their SHA-256 sums attached.
 #
+# 3b. The in-browser demo matches this server: the demo house is captured from
+#    this release's own server (scripts/demo-capture.sh) and compared, by shape,
+#    with the committed frontend/demo/fixtures/capture.json (tools/demo/drift.py).
+#    A difference stops the release before any image is pushed: the docs site
+#    publishes the demo from main, so the fix is a commit (the fresh capture is
+#    kept as the `demo-capture` artifact), not a demo rebuilt here that main
+#    would not have.
+#
 # 4. The Google Play builds (`play` flavor, docs/store/README.md): an AAB of
 #    each app signed with the Play UPLOAD key, kept as a workflow artifact for
 #    the Play Console. Only when the upload-key secrets are set; without them
@@ -81,6 +89,28 @@ jobs:
           fi
           scripts/set-owner.sh --check || fail=1
           exit "$fail"
+
+  demo-drift:
+    name: The in-browser demo matches this server
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Capture the demo house from this release's server
+        env:
+          CI_RUNNER: local
+          CI_CPUS: "0"
+        run: scripts/demo-capture.sh --out "$RUNNER_TEMP/demo-capture"
+      - name: Compare it with the committed capture
+        run: python3 tools/demo/drift.py frontend/demo/fixtures/capture.json "$RUNNER_TEMP/demo-capture/capture.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: demo-capture
+          path: ${{ runner.temp }}/demo-capture
+          retention-days: 14
 
   tv-app:
     name: Signed TV and tablet apps
@@ -241,7 +271,7 @@ jobs:
 
   image:
     name: Server image (x86-64 and ARM)
-    needs: tv-app
+    needs: [tv-app, demo-drift]
     runs-on: ubuntu-latest
     permissions:
       contents: read

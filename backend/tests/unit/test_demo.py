@@ -134,3 +134,39 @@ def test_demo_screens_file_is_a_file_in_the_data_directory(tmp_path):
     assert path == tmp_path / "demo-screens.json"
     path.write_text("{}")  # the data directory itself was written to, and died
     assert run.screens_file({}).name == "demo-screens.json"
+
+
+async def test_demo_house_fires_the_screens_contract_events():
+    """`script.house_alert` reaches the server as the event a real package fires."""
+    mock = MockHA(token=house.DEMO_HA_TOKEN, state=house.build_demo_state())
+    fired = []
+
+    async def emit(event_type, data=None):
+        fired.append((event_type, data))
+
+    mock.emit_event = emit
+    react = house.react(mock)
+    await react(ServiceCall("script", "house_alert", {"key": "doorbell", "title": "Door"}, {}))
+    assert fired == [("homeframe_alert", {"key": "doorbell", "title": "Door"})]
+
+
+async def test_demo_house_timer_runs_out_like_home_assistants():
+    import asyncio
+
+    mock = MockHA(token=house.DEMO_HA_TOKEN, state=house.build_demo_state())
+    fired = []
+
+    async def emit(event_type, data=None):
+        fired.append(event_type)
+
+    mock.emit_event = emit
+    react = house.react(mock)
+    await react(ServiceCall("timer", "start", {"duration": "0:00:00"}, {"entity_id": "timer.oven"}))
+    assert mock.state.states["timer.oven"]["state"] == "active"
+    for _ in range(50):
+        if "timer.finished" in fired:
+            break
+        await asyncio.sleep(0.01)
+    assert fired == ["timer.started", "timer.finished"]
+    assert mock.state.states["timer.oven"]["state"] == "idle"
+    assert house._seconds("0:20:00") == 1200 and house._seconds(5) == 5

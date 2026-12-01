@@ -4,72 +4,87 @@
     <meta charset="utf-8" />
     <!-- Nothing leaves the page: the demo's own files only (docs/DEMO.md, "In-browser demo"). -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'self'" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Try Homeframe in your browser: the real wall, tablet, phone and TV screens and the admin, on a made-up family's house. Nothing to install, nothing is real." />
+    <meta name="theme-color" content="#0f1419" />
+    <meta name="description" content="Try Homeframe in your browser: the real wall, tablet, bedside, phone, TV and e-ink screens and the admin, on a made-up family's house. Nothing to install, nothing is real." />
     <title>Homeframe live demo</title>
     <link rel="icon" href="./brand/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="./themes.json" as="fetch" crossorigin />
     <link rel="stylesheet" href="./landing.css" />
   </head>
   <body>
+    <a class="skip" href="#stage" data-t="demo.skip"></a>
     <header class="top">
-      <a class="brand" href="../" aria-label="Homeframe documentation">
-        <img src="./brand/lockup-dark.svg" alt="Homeframe" height="28" />
+      <a class="brand" href="../" data-t-label="demo.brand.label">
+        <img src="./brand/lockup-dark.svg" alt="Homeframe" width="132" height="28" />
       </a>
-      <p class="notice" role="note">
-        <strong>This is a demo, nothing is real.</strong>
-        A made-up family's house, running only in your browser: no server, no Home Assistant, nothing sent anywhere.
-      </p>
-      <nav class="links">
-        <a href="../">Docs</a>
-        <a href="../" data-repo>GitHub</a>
-      </nav>
+      <p class="notice" role="note"><strong data-t="demo.notice.strong"></strong> <span data-t="demo.notice.body"></span></p>
+      <div class="top-actions">
+        <button class="button quiet" type="button" id="tour-start" data-t="demo.tour.start"></button>
+        <button class="button quiet" type="button" id="copy-link" data-t="demo.link.copy"></button>
+        <nav class="links" data-t-label="demo.links.label">
+          <a href="../" data-t="demo.links.docs"></a>
+          <a href="../" data-repo data-t="demo.links.github"></a>
+        </nav>
+      </div>
     </header>
 
     <main class="layout">
-      <section class="controls" aria-label="What to show">
-        <div class="group">
-          <h2 id="device-label">Screen</h2>
-          <div class="segmented" role="radiogroup" aria-labelledby="device-label" id="devices"></div>
-        </div>
-        <div class="group" id="solo-group">
-          <h2 id="solo-label">Home Assistant</h2>
-          <label class="toggle"><input type="checkbox" id="solo" aria-describedby="solo-about" /> Without Home Assistant</label>
-          <p class="theme-about" id="solo-about" hidden>The house board a home without Home Assistant gets: calendars by their link, the weather for its town, a shopping list, countdowns and photos. No lights or locks to control.</p>
+      <section class="rail" data-t-label="demo.rail.label">
+        <div class="group" id="device-group">
+          <h2 id="device-label" data-t="demo.device.heading"></h2>
+          <div class="devices" role="radiogroup" aria-labelledby="device-label" id="devices"></div>
         </div>
         <div class="group" id="room-group">
-          <h2><label for="room">Room</label></h2>
+          <h2><label for="room" data-t="demo.room.heading"></label></h2>
           <select id="room"></select>
         </div>
-        <div class="group" id="phase-group">
-          <h2 id="phase-label">Time of day</h2>
-          <div class="segmented" role="radiogroup" aria-labelledby="phase-label" id="phases"></div>
+        <div class="group" id="time-group">
+          <h2 id="time-label" data-t="demo.time.heading"></h2>
+          <div class="segmented" role="radiogroup" aria-labelledby="time-label" id="times"></div>
+        </div>
+        <div class="group" id="ha-group">
+          <h2 id="ha-label" data-t="demo.ha.heading"></h2>
+          <div class="segmented" role="radiogroup" aria-labelledby="ha-label" id="has"></div>
+          <p class="about" id="ha-about"></p>
+        </div>
+        <div class="group" id="text-group">
+          <h2 id="text-label" data-t="demo.text.heading"></h2>
+          <div class="segmented" role="radiogroup" aria-labelledby="text-label" id="texts"></div>
         </div>
         <div class="group grow" id="theme-group">
-          <h2 id="theme-label">Theme</h2>
+          <h2 id="theme-label" data-t="demo.theme.heading"></h2>
           <div class="themes" role="radiogroup" aria-labelledby="theme-label" id="themes"></div>
-          <p class="theme-about" id="theme-about"></p>
+          <p class="about" id="theme-about"></p>
         </div>
         <div class="group actions">
-          <a class="button" id="open-full" target="_blank" rel="noopener">Open full screen</a>
-          <button class="button quiet" type="button" id="reset">Reset the house</button>
+          <a class="button" id="open-full" target="_blank" rel="noopener" data-t="demo.open.full"></a>
+          <button class="button quiet" type="button" id="reset" data-t="demo.reset"></button>
         </div>
       </section>
 
-      <section class="stage" id="stage" aria-label="The screen">
-        <div class="push" id="push">
-          <div class="device" id="device">
-            <iframe class="stage-frame" id="frame" title="A Homeframe screen in the demo house"></iframe>
-          </div>
+      <section class="stage-wrap">
+        <div class="stage" id="stage" role="region" tabindex="-1" data-t-label="demo.stage.label">
+          <div class="scene" id="scene"></div>
+          <div class="caption" id="caption" aria-live="polite" hidden></div>
         </div>
-        <div class="caption" id="caption" aria-live="polite" hidden></div>
+        <div class="happen" id="happen-group">
+          <h2 id="happen-label" data-t="demo.happen.heading"></h2>
+          <div class="happen-row" role="group" aria-labelledby="happen-label" id="happen"></div>
+          <form class="note-form" id="note-form" hidden>
+            <label for="note-text" data-t="demo.note.label"></label>
+            <input id="note-text" maxlength="120" autocomplete="off" />
+            <button class="button" type="submit" data-t="demo.note.send"></button>
+          </form>
+        </div>
       </section>
     </main>
 
     <footer class="foot">
-      <p>Tap the screen: lights, blinds and music answer, in this tab only. Music plays nothing.
-        The real thing runs on your own Home Assistant: <a href="../INSTALL/">install Homeframe</a>.</p>
+      <p><span data-t="demo.foot.body"></span> <a href="../INSTALL/" data-t="demo.foot.install"></a></p>
     </footer>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
     <script type="module" src="./landing.js"></script>
   </body>
 </html>

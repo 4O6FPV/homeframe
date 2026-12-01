@@ -76,11 +76,11 @@
 #     adds                 for wants: what it adds, one line
 #     user_explanation     the badge sentence, plain, in the §10.1 voice
 #     when_missing         what the household sees when it is missing (the graceful
-#                          behaviour the build must keep or fix; see docs/FEATURES.md gaps)
+#                          behavior the build must keep or fix; see docs/FEATURES.md gaps)
 #     help_article         optional: a more specific article than the dependency's own
 #     detect               optional: a feature-specific check that replaces the
 #                          dependency's own (same stage shape)
-#   house_specific         optional: notes on behaviour still tuned to one household
+#   house_specific         optional: notes on behavior still tuned to one household
 
 schema: homeframe-features/v1
 
@@ -228,7 +228,7 @@ dependencies:
     name: Your own Home Assistant scripts
     kind: hook
     core: false
-    what_it_is: Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what "Goodnight" does.
+    what_it_is: Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behavior, for example what "Goodnight" does.
     why_you_might_want_it: Keep your own routines, or add ones Homeframe cannot know, such as announcing a timer on your speakers.
     setup_link: https://www.home-assistant.io/docs/scripts/
     help_article: your-own-scripts
@@ -264,7 +264,7 @@ dependencies:
     name: Blinds, shades and garage doors
     kind: ha_integration
     core: false
-    what_it_is: Motorised blinds, shades, curtains or a garage door that Home Assistant controls.
+    what_it_is: Motorized blinds, shades, curtains or a garage door that Home Assistant controls.
     why_you_might_want_it: Open and close them from a screen, open the blinds with a wake-up alarm, and get an alert when the garage is left open.
     setup_link: https://www.home-assistant.io/integrations/cover/
     help_article: blinds-and-covers
@@ -309,7 +309,7 @@ dependencies:
     kind: ha_integration
     core: false
     what_it_is: Sonos speakers, added to Home Assistant with its Sonos integration.
-    why_you_might_want_it: Homeframe groups Sonos speakers natively when Music Assistant cannot, and recognises a Sonos soundbar's TV input.
+    why_you_might_want_it: Homeframe groups Sonos speakers natively when Music Assistant cannot, and recognizes a Sonos soundbar's TV input.
     setup_link: https://www.home-assistant.io/integrations/sonos/
     help_article: sonos
     detect:
@@ -439,7 +439,7 @@ dependencies:
     name: Frigate
     kind: service
     core: false
-    what_it_is: A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.
+    what_it_is: A self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages.
     why_you_might_want_it: Live cameras on screens and TVs, a camera popup when someone is at the door, and face greetings.
     setup_link: https://docs.frigate.video/
     help_article: frigate
@@ -495,7 +495,7 @@ dependencies:
     name: Frigate+ models
     kind: service
     core: false
-    what_it_is: A paid Frigate service that trains a detection model on your own cameras, and recognises extra things such as packages and delivery vans.
+    what_it_is: A paid Frigate service that trains a detection model on your own cameras, and recognizes extra things such as packages and delivery vans.
     why_you_might_want_it: Fewer false popups, and "package at the door" alerts. Homeframe uses whatever labels Frigate reports.
     setup_link: https://docs.frigate.video/plus/
     help_article: frigate-plus
@@ -800,7 +800,7 @@ dependencies:
     kind: device_app
     core: false
     what_it_is: A paid Android kiosk browser. Homeframe supported it before it had its own tablet app.
-    why_you_might_want_it: Only if a tablet cannot run the Homeframe app. Needs the Plus licence with Remote Administration on.
+    why_you_might_want_it: Only if a tablet cannot run the Homeframe app. Needs the Plus license with Remote Administration on.
     setup_link: https://www.fully-kiosk.com/en/#rest
     help_article: fully-kiosk
     detect:
@@ -1141,7 +1141,7 @@ features:
     depends_on:
       - id: fully_kiosk
         required: true
-        user_explanation: Needs Fully Kiosk Browser with the Plus licence and Remote Administration on, with a password.
+        user_explanation: Needs Fully Kiosk Browser with the Plus license and Remote Administration on, with a password.
         when_missing: Test connection says Fully did not answer.
 
   - id: tv_app
@@ -1374,7 +1374,7 @@ features:
         help_article: room-presence
       - id: frigate_face_recognition
         required: false
-        adds: A tablet that recognises your face shows only your brief.
+        adds: A tablet that recognizes your face shows only your brief.
         user_explanation: With face recognition, the tablet narrows the brief to you.
         when_missing: The brief covers everyone in the room.
     house_specific: Today a separate spoken brief and a "good morning" voice command live in the house's own Home Assistant YAML; the admin plan (§16.1) moves them into Homeframe.
@@ -1578,7 +1578,7 @@ features:
         when_missing: Placement rests on Bluetooth alone and changes more often.
       - id: frigate_face_recognition
         required: false
-        adds: A recognised face puts a person in that camera's room.
+        adds: A recognized face puts a person in that camera's room.
         user_explanation: Face recognition in Frigate adds another way to place people.
         when_missing: No face lane.
       - id: mqtt_broker
@@ -1704,7 +1704,7 @@ features:
       - id: frigate_plus
         required: false
         adds: Packages and fewer false alarms.
-        user_explanation: A Frigate+ model recognises packages.
+        user_explanation: A Frigate+ model recognizes packages.
         when_missing: Package rules need a model that reports packages.
       - id: ha_companion_app
         required: false
@@ -2232,7 +2232,7 @@ features:
     tier: optional
     maturity: stable
     standalone: "no"
-    summary: Swap Homeframe's built-in behaviour for your own Home Assistant scripts, one hook at a time.
+    summary: Swap Homeframe's built-in behavior for your own Home Assistant scripts, one hook at a time.
     devices: [admin]
     enable:
       admin: "Settings → Connections → Home Assistant → Your own scripts"
@@ -2241,7 +2241,7 @@ features:
       - id: ha_hook_scripts
         required: true
         user_explanation: Write the script in Home Assistant, then pick it here.
-        when_missing: Homeframe uses its built-in behaviour.
+        when_missing: Homeframe uses its built-in behavior.
 
   # ==========================================================================
   # Access

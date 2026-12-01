@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pair this screen · Homeframe</title>
+<style>@font-face { font-family: 'Plus Jakarta Sans'; src: url('../../runtime/fonts/plus-jakarta-sans-latin.woff2') format('woff2'); font-weight: 200 800; }</style>
+<script type="module" src="../pair.js"></script>
+</head>
+<body>
+<!-- The markup of backend/homeframe/pages/pair.html (shim.test.js keeps them the same). -->
+<main class="pair">
+  <h1>Homeframe<small>new screen</small></h1>
+  <p class="sub">In the admin, open <strong>Screens → Add a screen</strong> and
+  type this code under <strong>Enter the code on the screen</strong>.</p>
+  <p class="code" id="code" aria-live="polite">······</p>
+  <p class="hint" id="state">Asking the server for a code…</p>
+  <p class="error" id="err" hidden></p>
+</main>
+</body>
+</html>

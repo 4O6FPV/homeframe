@@ -13,6 +13,7 @@ always show the coming days.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -114,6 +115,12 @@ ENTITIES: list[tuple[str, str, str | None, str | None, str | None, str, dict[str
     ("sensor.solar_power", "Solar Power", None, "power", "W", "1840",
      {"state_class": "measurement"}),
     ("vacuum.downstairs", "Robot Vacuum", None, None, None, "docked", {"battery_level": 100}),
+    # Alex's drive times (a Waze-style travel-time sensor per place): the morning
+    # brief's commutes (demo/seed.py `_commutes`).
+    ("sensor.alex_travel_time_office", "Alex to the office", None, "duration", "min", "18",
+     {"state_class": "measurement"}),
+    ("sensor.alex_travel_time_studio", "Alex to the studio", None, "duration", "min", "26",
+     {"state_class": "measurement"}),
     ("sun.sun", "Sun", None, None, None, "above_horizon", {"elevation": 21.0}),
     # A made-up place: the demo house is nowhere in particular (0°, 0° is at sea).
     ("zone.home", "Home", None, None, None, "2",
@@ -213,6 +220,7 @@ def build_demo_state(now: datetime | None = None) -> MockHAState:
         "media_player": {"media_play": {}, "media_pause": {}, "media_play_pause": {},
                          "volume_set": {}, "turn_on": {}, "turn_off": {}},
         "notify": {"mobile_app_alex_phone": {}, "mobile_app_sam_phone": {}},
+        "timer": {"start": {}, "cancel": {}, "finish": {}},
     }
     return MockHAState(
         states=states, entity_registry=registry, device_registry=devices, area_registry=areas,
@@ -275,12 +283,78 @@ def next_state(call: ServiceCall, current: dict[str, Any]) -> tuple[str, dict[st
     return None
 
 
+#: The screens contract's scripts (packages/screens_contracts.yaml) and the
+#: event each fires on Home Assistant's bus, which the server listens for
+#: (backend alerts/house.py): `script.house_alert` raises or clears an alert on
+#: the screens, `script.display` puts a camera or a message on them.
+CONTRACT_SCRIPTS = {
+    "house_alert": "homeframe_alert",
+    "homeframe_alert": "homeframe_alert",
+    "display": "homeframe_display",
+    "homeframe_display": "homeframe_display",
+}
+
+
+def _seconds(value: Any) -> int:
+    """A timer's duration ("0:20:00", "00:00:05" or seconds) in seconds."""
+    if isinstance(value, int | float):
+        return max(0, int(value))
+    parts = [int(float(p)) for p in str(value or "0").split(":") if p.strip()]
+    total = 0
+    for part in parts:
+        total = total * 60 + part
+    return max(0, total)
+
+
+def _clock(seconds: int) -> str:
+    return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+
+
 def react(mock: MockHA):
     """A service-call hook for `mock`: the house answers what it was asked."""
+    running: dict[str, asyncio.Task] = {}
+
+    async def timer(call: ServiceCall) -> None:
+        # Home Assistant's timer helper: `active` while it runs, `idle` after,
+        # and `timer.started` / `timer.finished` / `timer.cancelled` on the bus
+        # (the server rings a wall when a Timer tile's timer finishes).
+        for entity_id in _targets(call):
+            current = mock.state.states.get(entity_id)
+            if current is None:
+                continue
+            attrs = dict(current["attributes"])
+            task = running.pop(entity_id, None)
+            if task is not None and task is not asyncio.current_task():
+                task.cancel()
+            if call.service == "start":
+                seconds = _seconds(call.service_data.get("duration") or attrs.get("duration"))
+                ends = datetime.now(UTC) + timedelta(seconds=seconds)
+                attrs.update(remaining=_clock(seconds), finishes_at=ends.isoformat())
+                await mock.set_state(entity_id, "active", attrs)
+                await mock.emit_event("timer.started", {"entity_id": entity_id})
+                running[entity_id] = asyncio.get_running_loop().create_task(
+                    _finish_later(entity_id, seconds))
+            elif call.service in ("finish", "cancel"):
+                attrs.pop("finishes_at", None)
+                attrs["remaining"] = attrs.get("duration", "0:00:00")
+                await mock.set_state(entity_id, "idle", attrs)
+                event = "timer.finished" if call.service == "finish" else "timer.cancelled"
+                await mock.emit_event(event, {"entity_id": entity_id})
+
+    async def _finish_later(entity_id: str, seconds: int) -> None:
+        await asyncio.sleep(seconds)
+        running.pop(entity_id, None)
+        await timer(ServiceCall("timer", "finish", {}, {"entity_id": entity_id}))
 
     async def on_call(call: ServiceCall) -> None:
         if call.domain == "todo":
             await _todo(mock, call)
+            return
+        if call.domain == "script" and call.service in CONTRACT_SCRIPTS:
+            await mock.emit_event(CONTRACT_SCRIPTS[call.service], dict(call.service_data))
+            return
+        if call.domain == "timer":
+            await timer(call)
             return
         for entity_id in _targets(call):
             current = mock.state.states.get(entity_id)

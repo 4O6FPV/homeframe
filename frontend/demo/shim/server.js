@@ -14,6 +14,9 @@
 import { createMockMusicServer } from '../../src/pages/music-mode/mock.js';
 import { createHouse } from './house.js';
 import { eventsBetween, forecast, shifter, sunUp } from './time.js';
+import { DOOR_CAMERA, eventFrames } from './events.js';
+import { hear, read, tell, write } from './shared.js';
+import { t } from '../../src/core/i18n.js';
 
 export const READ_ONLY = 'This demo runs in your browser, so changes like this one are switched off. '
   + 'Run the demo on your own computer to try them (docs/DEMO.md).';
@@ -22,6 +25,9 @@ export const READ_ONLY = 'This demo runs in your browser, so changes like this o
 export const DEVICES = {
   wall: { label: 'Wall', profile: 'pi-15in-1080p', tier: 'high', board: 'livingroom-window', size: [1920, 1080] },
   tablet: { label: 'Tablet', profile: 'ipad', tier: 'standard', board: 'kitchen-window', size: [1280, 800],
+    override: { width: 1280, height: 800, orientation: 'landscape' } },
+  // An 8-inch tablet on a nightstand, landscape: the bedroom's bedside board.
+  bedside: { label: 'Bedside', profile: 'ipad', tier: 'standard', board: 'bedroom-window', size: [1280, 800],
     override: { width: 1280, height: 800, orientation: 'landscape' } },
   phone: { label: 'Phone', profile: 'iphone', tier: 'standard', board: 'livingroom-window', size: [393, 852] },
   tv: { label: 'TV', profile: 'tv-35in-4k', tier: 'high', board: 'livingroom-window', size: [1920, 1080],
@@ -108,13 +114,58 @@ export function requestKey(url) {
   return url.pathname + (query ? `?${query}` : '');
 }
 
-export function createServer({ capture, base = '', device = 'wall', clock = () => new Date() }) {
+/** Text sizes a screen can be set to (backend models/text_size.py). */
+export const TEXT_SIZES = ['standard', 'large', 'larger'];
+
+/**
+ * A room's board from the room editor's pick (backend api/window.py
+ * compose_board, the parts a visitor can change): each picked candidate
+ * becomes a tile with its label, the scenes chosen become the board's
+ * scenes, and a template's face comes with it. Everything else on the board
+ * (its idle screen, its night, its theme) stays as it was, as there.
+ */
+export function composeWindow(dashboard, plan, pick) {
+  const board = JSON.parse(JSON.stringify(dashboard));
+  const candidates = Object.fromEntries((plan?.candidates ?? []).map((c) => [c.key, c]));
+  const scenes = Object.fromEntries((plan?.scenes ?? []).map((s) => [s.entity, s]));
+  for (const page of board.pages ?? []) {
+    for (const widget of page.widgets ?? []) {
+      if (widget.type !== 'window') continue;
+      const config = widget.config ?? {};
+      const before = config.tiles ?? [];
+      const tiles = [];
+      for (const { key, label } of pick.tiles ?? []) {
+        const c = candidates[key];
+        if (!c) continue;
+        const tile = { kind: c.kind, label: label || c.label || c.name || key };
+        for (const field of ['entity', 'entities', 'camera', 'tv_room']) if (c[field]) tile[field] = c[field];
+        // A tile the board already has keeps its own make-up (its chosen lights, its camera).
+        const had = before.find((old) => old.kind === tile.kind && (old.entity ?? old.camera) === (tile.entity ?? tile.camera));
+        for (const field of ['entities', 'camera', 'tv_room']) if (had?.[field]) tile[field] = had[field];
+        tiles.push(tile);
+      }
+      config.tiles = tiles.slice(0, 6);
+      config.scenes = (pick.scenes ?? []).filter((id) => scenes[id]).map((id) => ({ entity: id, label: scenes[id].label ?? scenes[id].name ?? id }));
+      // A template names the board's job (board_templates.apply_settings); the bedside
+      // template is the bedside face, resting dark. Any other face stays as it was.
+      if (pick.template) config.job = pick.template;
+      if (pick.template === 'bedside') Object.assign(config, { face: 'bedside', rest: 'dark' });
+      widget.config = config;
+    }
+  }
+  board.version = (board.version ?? 1) + 1;
+  return board;
+}
+
+export function createServer({ capture, base = '', device = 'wall', clock = () => new Date(), textSize = null, fresh = false, newRooms = false, night = false }) {
   const shift = shifter(capture.captured_at, clock().getTime());
   const http = {};
   for (const [key, entry] of Object.entries(capture.http)) http[key] = { status: entry.status, body: shift(entry.body) };
   const sockets = {};
   for (const [key, frames] of Object.entries(capture.sockets)) sockets[key] = shift(frames);
   const misses = [];
+  // The living house's frames as the server sent them, moved to now like the rest.
+  const capturedEvents = capture.events ? shift(capture.events) : null;
 
   // Every board's states, in one house.
   const initial = {};
@@ -172,7 +223,18 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     const spec = DEVICES[device] ?? DEVICES.wall;
     const profile = { ...(profiles[spec.profile] ?? captured.profile), ...(spec.override ?? {}) };
     const out = copy(captured);
-    out.dashboard = enrich(captured.dashboard);
+    // A board the visitor built in the admin (composeWindow), in any frame of this tab.
+    const built = read('boards', {})[captured.dashboard?.id];
+    out.dashboard = enrich(built ?? captured.dashboard);
+    if (device === 'bedside') {
+      // The bedside screen is the bedside face (backend board_templates `bedside`).
+      for (const page of out.dashboard.pages ?? []) {
+        for (const widget of page.widgets ?? []) {
+          if (widget.type === 'window' && !widget.config.face) Object.assign(widget.config, { face: 'bedside', rest: 'dark' });
+        }
+      }
+    }
+    if (TEXT_SIZES.includes(textSize)) out.text_size = { screen: textSize, person: null };
     out.profile = { ...profile, resolved_tier: spec.tier, ppi: null, touch_min_px: profile.touch_min_px ?? 44 };
     out.capabilities = { ...captured.capabilities, tier: spec.tier, blur: spec.tier === 'high' };
     const theme = themeFor(captured.dashboard);
@@ -264,9 +326,19 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       // Awake: the visitor is standing in front of it.
       { type: 'screen_power', on: true },
       ...frames.filter((f) => !['hello', 'states', 'screensaver', 'screen_power'].includes(f.type)),
-      { type: 'notes', notes: http['/api/notes/here']?.body?.notes ?? [] },
+      { type: 'notes', notes: copy(notes) },
+      { type: 'alerts', alerts: copy(liveAlerts) },
       { type: 'music_mode', state: music.state },
     ];
+    // Night asked for (the landing page's Night): the window's own night, the
+    // way the admin's "Test the night face" shows it (api/admin_test.py), held.
+    if (night) {
+      const dark = { type: 'preview', what: 'night', seconds: 600 };
+      opening.push(dark);
+      session.nightTimer = setInterval(() => peer.receive(copy(dark)), 540_000);
+      const close = session.close;
+      session.close = () => { clearInterval(session.nightTimer); close(); };
+    }
     opening.forEach((frame, i) => setTimeout(() => peer.receive(copy(frame)), 10 + i * 5));
     return session;
   }
@@ -356,6 +428,187 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     note: '',
   };
 
+  /* --- the living house (events.js) -------------------------------------
+   * The alerts and notes every open screen holds, so a Dismiss or a Stop on
+   * one takes the card off, and a note sent stays under the weather. */
+  let liveAlerts = copy(http['/api/alerts/live']?.body?.alerts ?? []);
+  let notes = copy(http['/api/notes/here']?.body?.notes ?? []);
+  const pushAlerts = () => pushAll({ type: 'alerts', alerts: copy(liveAlerts) });
+
+  /** Something happens in the house: `doorbell`, `timer`, `reminder`, `note`, `music`. */
+  async function fire(name, { text = '' } = {}) {
+    if (name === 'music') {
+      // A new playlist everywhere, as music mode starts it (docs/MUSIC-MODE.md).
+      const playlists = library().shelves.playlists;
+      const next = playlists[(musicTurn += 1) % playlists.length];
+      await music.api.musicModeStart('all', { uri: next.uri });
+      const track = TRACKS[musicTurn % TRACKS.length];
+      const speaker = house.states['media_player.living_room_speaker'];
+      if (speaker) {
+        Object.assign(speaker.attributes, { media_title: track[0], media_artist: track[1], media_album_name: track[2],
+          media_duration: 200, media_position: 0, entity_picture: null });
+        house.call('media_player', 'media_play', { entity_id: speaker.entity_id }, {});
+      }
+      return true;
+    }
+    const frames = eventFrames(name, { captured: capturedEvents, notes, now: clock().getTime(), text });
+    if (!frames.length) return false;
+    for (const frame of frames) {
+      if (frame.type === 'alerts') {
+        const keys = new Set(frame.alerts.map((a) => a.key ?? a.rule_id));
+        liveAlerts = [...frame.alerts, ...liveAlerts.filter((a) => !keys.has(a.key ?? a.rule_id))];
+        pushAlerts();
+      } else {
+        if (frame.type === 'notes') notes = copy(frame.notes);
+        pushAll(copy(frame));
+      }
+    }
+    return true;
+  }
+  let musicTurn = 0;
+
+  function dismissAlert(key) {
+    liveAlerts = liveAlerts.filter((a) => a.key !== key && a.rule_id !== `house:${key}`);
+    pushAlerts();
+    return json({ ok: true });
+  }
+
+  /* --- the admin's changes a visitor may make, kept in this tab ----------
+   * A room's board (the room editor), the setup guide's answers, a screen
+   * paired by its code. Shared with the other frames (shared.js), so a board
+   * built in the admin is the one the screens beside it show. */
+  const boardsBuilt = () => read('boards', {});
+
+  function roomBoardId(roomId) {
+    const plan = http[`/api/window/rooms/${roomId}`]?.body;
+    return plan?.board_id ?? `${roomId.replace('_', '')}-window`;
+  }
+
+  function roomWindow(u, roomId) {
+    const template = u.searchParams.get('template');
+    const hit = http[requestKey(u)] ?? http[`/api/window/rooms/${roomId}`];
+    if (!hit) return json({ detail: 'Not in the demo house' }, 404);
+    const plan = copy(hit.body);
+    const built = boardsBuilt()[plan.board_id];
+    if (built && !template) {
+      const config = built.pages?.[0]?.widgets?.find((w) => w.type === 'window')?.config ?? {};
+      const byEntity = Object.fromEntries((plan.candidates ?? []).map((c) => [c.entity ?? c.camera ?? c.key, c.key]));
+      plan.pick = {
+        tiles: (config.tiles ?? []).map((tile) => ({ key: byEntity[tile.entity ?? tile.camera] ?? tile.entity, label: tile.label })),
+        scenes: (config.scenes ?? []).map((sc) => sc.entity),
+      };
+    }
+    return json(plan);
+  }
+
+  function publishRoom(roomId, body) {
+    const plan = http[`/api/window/rooms/${roomId}`]?.body;
+    const boardId = roomBoardId(roomId);
+    const current = boardsBuilt()[boardId] ?? http[`/api/dashboards/${boardId}`]?.body;
+    if (!plan || !current) return json({ detail: 'Not in the demo house' }, 404);
+    let pick = { tiles: body.tiles ?? [], scenes: body.scenes ?? [], template: body.template ?? null };
+    if (body.template && !pick.tiles.length) {
+      const fromTemplate = http[`/api/window/rooms/${roomId}?template=${body.template}`]?.body?.pick;
+      if (fromTemplate) pick = { ...fromTemplate, template: body.template };
+    }
+    const board = composeWindow(current, plan, pick);
+    write('boards', { ...boardsBuilt(), [boardId]: board });
+    tell({ kind: 'board', id: boardId, room: roomId });
+    return json({ ok: true, board_id: boardId, version: board.version, panels_reloaded: 0, assigned: [], warnings: [] });
+  }
+
+  function saveBoard(id, body, publish) {
+    const current = boardsBuilt()[id] ?? http[`/api/dashboards/${id}`]?.body;
+    if (!current) return json({ detail: 'Not in the demo house' }, 404);
+    const board = publish ? current : { ...current, ...body, id, version: (current.version ?? 1) + 1 };
+    write('boards', { ...boardsBuilt(), [id]: board });
+    if (publish) tell({ kind: 'board', id });
+    return json(publish ? { ok: true, version: board.version, panels_reloaded: 0, warnings: [] } : board);
+  }
+
+  // The setup guide (frontend admin SetupGuide.tsx): where it is, and its answers.
+  const progress = () => read('setup-progress', null) ?? {
+    ...copy(http['/api/setup/progress']?.body ?? {}),
+    current_step: new URLSearchParams(globalThis.location?.search ?? '').get('step') ?? 'welcome',
+    finished: false,
+  };
+  function saveProgress(patch) {
+    const next = { ...progress(), ...patch, updated_at: clock().toISOString() };
+    if (patch.finished) next.finished_at = clock().toISOString();
+    write('setup-progress', next);
+    return json(next);
+  }
+  const have = () => read('have', null) ?? copy(http['/api/setup/have']?.body ?? { items: [], basics: [], saved: false, steps: [] });
+  function saveHave(chosen) {
+    const list = have();
+    for (const item of list.items ?? []) item.chosen = chosen.includes(item.id);
+    list.saved = true;
+    write('have', list);
+    const turnedOn = (list.items ?? []).filter((i) => i.chosen).flatMap((i) => i.features ?? []);
+    return json({ chosen, turned_on: turnedOn, steps: (list.items ?? []).filter((i) => i.chosen).flatMap((i) => i.steps ?? []) });
+  }
+  // `fresh`: the admin as a new install sees it (the landing page's setup walk-through):
+  // Home Assistant not set up yet, so the guide asks "Do you use Home Assistant?".
+  const standalone = () => {
+    const state = copy(http['/api/standalone']?.body ?? {});
+    const mode = read('standalone-mode');
+    if (mode) Object.assign(state, { mode, effective_mode: mode });
+    if (fresh) state.ha_configured = false;
+    return state;
+  };
+
+  /* Pairing by code (backend api/pairing.py): the new screen's page (demo/pair)
+   * asks for a code and waits; the admin looks the code up and claims it. */
+  const pending = () => read('pairing', null);
+  // The server's own codes (panels/pairing.py): six letters a person cannot misread, shown ACD-3FG.
+  const CODE_ALPHABET = 'ACDEFGHJKMNPRTUVWXY34679';
+  const plainCode = (typed) => String(typed ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  function pairStart(body) {
+    const raw = Array.from({ length: 6 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
+    const code = `${raw.slice(0, 3)}-${raw.slice(3)}`;
+    const entry = { pair_id: `demo-${raw}`, secret: 'demo', code: raw, shown: code, expires_in: 600, kind: body.kind ?? 'browser',
+      label: body.label ?? '', started: clock().getTime(), status: 'waiting' };
+    write('pairing', entry);
+    tell({ kind: 'pairing', code });
+    return json({ pair_id: entry.pair_id, secret: 'demo', code, expires_in: 600 });
+  }
+  async function pairWait(body) {
+    // Held, as the server holds it, but briefly: the page asks again.
+    for (let i = 0; i < 10; i += 1) {
+      const entry = pending();
+      if (!entry || entry.pair_id !== body.pair_id) return json({ status: 'expired' });
+      if (entry.status === 'paired') return json({ status: 'paired', next: entry.next });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    return json({ status: 'waiting' });
+  }
+  const waitingEntry = (entry) => ({
+    kind: 'agent', kind_label: t('demo.pair.kind'), label: t('demo.pair.label'), address: '192.0.2.41', expires_in: 600,
+    waiting_s: Math.round((clock().getTime() - entry.started) / 1000), shown: true,
+  });
+  function pairLookup(body) {
+    const entry = pending();
+    const code = plainCode(body.code);
+    if (!entry || entry.status !== 'waiting' || entry.code !== code) {
+      return json({ detail: t('demo.pair.unknown') }, 404);
+    }
+    return json(waitingEntry(entry));
+  }
+  function pairClaim(body) {
+    const entry = pending();
+    const code = plainCode(body.code);
+    if (!entry || entry.code !== code) return json({ detail: t('demo.pair.expired') }, 404);
+    const room = body.room_id || 'kitchen';
+    const board = body.dashboard_id || roomBoardId(room);
+    const id = body.existing || body.id || String(body.name ?? 'new-screen').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const name = body.name || t('demo.pair.name');
+    addScreen({ id, name, room_id: room });
+    const next = `${base}/dashboards/${board}?as=tablet&device=wall&theme=${assignments().house ?? 'artifact'}`;
+    write('pairing', { ...entry, status: 'paired', next, panel: id });
+    tell({ kind: 'paired', id, name, room, board });
+    return json({ ok: true, kind: 'agent', id, name, new: !body.existing });
+  }
+
   const ROUTES = [
     ['GET', /^\/api\/provision\/found$/, () => json(copy(FOUND))],
     ['GET', /^\/api\/ha\/calendar$/, (u) => {
@@ -415,7 +668,81 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     ['POST', /^\/api\/panels$/, (u, b) => addScreen(b)],
     ['POST', /^\/api\/auth\/(login|logout)$/, () => json({ ok: true, user: http['/api/auth/me']?.body?.user, csrf_token: 'demo' })],
     ['POST', /^\/api\/panels\/[^/]+\/heartbeat$/, () => json({ ok: true })],
-    ['POST', /^\/api\/alerts\/house\/[^/]+\/(dismiss|action)$/, () => json({ ok: true })],
+    ['POST', /^\/api\/alerts\/house\/([^/]+)\/(dismiss|action)$/, (u, b, m) => dismissAlert(decodeURIComponent(m[1]))],
+    ['GET', /^\/api\/alerts\/live$/, () => json({ alerts: copy(liveAlerts) })],
+    ['GET', /^\/api\/notes\/here$/, () => json({ notes: copy(notes) })],
+    // The made-up front door camera (pictures.js paints its picture); no stream.
+    ['GET', /^\/api\/frigate\/cameras$/, () => json({ cameras: [{ camera: DOOR_CAMERA, name: DOOR_CAMERA, label: t('demo.camera.front') }] })],
+    ['POST', /^\/api\/frigate\/webrtc$/, () => json({ detail: 'The demo has no camera stream.' }, 503)],
+    ['GET', /^\/api\/frigate\/events$/, () => json({ events: [] })],
+    // The room editor (admin RoomWindow.tsx), in memory.
+    ['GET', /^\/api\/window\/rooms\/([\w-]+)$/, (u, b, m) => roomWindow(u, m[1])],
+    ['PUT', /^\/api\/window\/rooms\/([\w-]+)$/, (u, b, m) => publishRoom(m[1], b)],
+    ['GET', /^\/api\/dashboards\/([\w-]+)$/, (u, b, m) => {
+      const built = boardsBuilt()[m[1]];
+      return built ? json(copy(built)) : http[`/api/dashboards/${m[1]}`] ?? json({ detail: 'Not found' }, 404);
+    }],
+    ['PUT', /^\/api\/dashboards\/([\w-]+)$/, (u, b, m) => saveBoard(m[1], b, false)],
+    ['POST', /^\/api\/dashboards\/([\w-]+)\/publish$/, (u, b, m) => saveBoard(m[1], b, true)],
+    ['GET', /^\/api\/ha\/status$/, () => json({ ...copy(http['/api/ha/status']?.body ?? {}), ...(fresh ? { connected: false } : {}) })],
+    ['GET', /^\/api\/setup\/ha$/, () => json({ ...copy(http['/api/setup/ha']?.body ?? {}), ...(fresh ? { configured: false, via: null } : {}) })],
+    // The setup guide, its "What do you have?" and the Home Assistant choice.
+    ['GET', /^\/api\/setup\/progress$/, () => json(progress())],
+    ['PUT', /^\/api\/setup\/progress$/, (u, b) => saveProgress(b)],
+    ['DELETE', /^\/api\/setup\/progress$/, () => { write('setup-progress', null); return json(progress()); }],
+    ['GET', /^\/api\/setup\/have$/, () => json(have())],
+    ['PUT', /^\/api\/setup\/have$/, (u, b) => saveHave(b.chosen ?? [])],
+    ['GET', /^\/api\/standalone$/, () => json(standalone())],
+    ['PUT', /^\/api\/standalone\/mode$/, (u, b) => {
+      write('standalone-mode', b.mode === 'standalone' ? 'standalone' : 'full');
+      tell({ kind: 'standalone', mode: b.mode });
+      return json(standalone());
+    }],
+    // Starter boards (api/starter.py). In the setup walk-through (`newRooms`) every room is
+    // still without a board, so the preview offers Use this board.
+    ['GET', /^\/api\/starter\/(house|rooms\/[\w-]+)$/, (u, b, m) => {
+      const hit = http[requestKey(u)] ?? http[`/api/starter/${m[1]}?choice=starter`];
+      if (!hit) return json({ detail: 'Not in the demo house' }, 404);
+      const preview = copy(hit.body);
+      const made = read('starters', {})[m[1]];
+      if (made) Object.assign(preview, { state: 'starter', accepted: true, choice: made, can_make: true });
+      else if (newRooms) Object.assign(preview, { state: 'none', can_make: true, current_board: null, accepted: false });
+      return json(preview);
+    }],
+    ['POST', /^\/api\/starter\/(house|rooms\/[\w-]+)$/, (u, b, m) => {
+      const choice = b.choice === 'blank' ? 'blank' : 'starter';
+      const preview = http[`/api/starter/${m[1]}?choice=${choice}`]?.body ?? {};
+      const room = m[1].startsWith('rooms/') ? m[1].slice(6) : null;
+      write('starters', { ...read('starters', {}), [m[1]]: choice });
+      if (room) {
+        // The starter board is the room's board as the server made it; a blank one has no tiles.
+        const id = preview.board_id ?? roomBoardId(room);
+        const built = { ...boardsBuilt() };
+        const current = http[`/api/dashboards/${id}`]?.body;
+        if (choice === 'blank' && current) built[id] = composeWindow(current, { candidates: [], scenes: [] }, { tiles: [], scenes: [] });
+        else delete built[id];
+        write('boards', built);
+        tell({ kind: 'board', id, room });
+      }
+      return json({ ...preview, ok: true, state: 'starter', choice, version: 1, assigned: [] });
+    }],
+    // Pairing a screen by its code.
+    ['POST', /^\/api\/pair\/start$/, (u, b) => pairStart(b)],
+    ['POST', /^\/api\/pair\/wait$/, (u, b) => pairWait(b)],
+    ['POST', /^\/api\/pair\/cancel$/, () => { write('pairing', null); return json({ ok: true }); }],
+    ['GET', /^\/api\/pair\/waiting$/, () => {
+      const entry = pending();
+      return json({ waiting: entry && entry.status === 'waiting' ? [waitingEntry(entry)] : [] });
+    }],
+    ['POST', /^\/api\/pair\/lookup$/, (u, b) => pairLookup(b)],
+    ['POST', /^\/api\/pair\/claim$/, (u, b) => pairClaim(b)],
+    // A screen's larger text (admin Screens → a screen → Text size).
+    ['PATCH', /^\/api\/panels\/([\w-]+)$/, (u, b, m) => {
+      const panel = http[`/api/panels/${m[1]}`]?.body;
+      if (!panel) return json({ detail: 'Not found' }, 404);
+      if (TEXT_SIZES.includes(b.text_size)) panel.text_size = b.text_size;
+      return json(copy(panel));
+    }],
     ['POST', /^\/api\/panels\/keyboard$/, () => json({ ok: true })],
   ];
 
@@ -455,9 +782,17 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     return json({ detail: READ_ONLY, demo: 'read-only' }, 403);
   }
 
+  // Another frame of this tab changed what is shared: a reset forgets the house too.
+  hear((message) => {
+    if (message.kind === 'reset') house.reset();
+  });
+
   return {
     request,
     socket,
+    fire,
+    /** A screen's board socket is open here (the landing page waits for it before an event). */
+    panelOpen: () => [...open].some((session) => session.kind === 'panel'),
     house,
     music,
     misses,

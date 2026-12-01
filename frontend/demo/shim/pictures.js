@@ -45,6 +45,26 @@ const BLANK = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 )}`;
 
 /**
+ * The made-up front door camera (events.js, the doorbell): a porch at dusk,
+ * painted here, with somebody waiting by the door and a parcel on the step.
+ * Drawn, not photographed: no real door, no real person.
+ */
+export const DOOR_PICTURE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" width="1280" height="720">'
+  + '<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3442"/><stop offset="1" stop-color="#46505c"/></linearGradient>'
+  + '<radialGradient id="l" cx=".5" cy=".1" r=".7"><stop offset="0" stop-color="#ffd79a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd79a" stop-opacity="0"/></radialGradient></defs>'
+  + '<rect width="160" height="90" fill="url(#s)"/>'
+  + '<rect x="0" y="62" width="160" height="28" fill="#3a3d40"/><rect x="0" y="62" width="160" height="2" fill="#55585b"/>'
+  + '<rect x="58" y="14" width="40" height="50" fill="#5d4636"/><rect x="62" y="18" width="32" height="44" fill="#6e5442"/>'
+  + '<rect x="66" y="22" width="11" height="17" fill="#7c614d"/><rect x="79" y="22" width="11" height="17" fill="#7c614d"/>'
+  + '<circle cx="89" cy="43" r="1.3" fill="#d8b46a"/><rect x="50" y="64" width="56" height="5" fill="#4a4d50"/>'
+  + '<rect x="100" y="24" width="7" height="9" rx="1" fill="#e9c27a"/><rect x="0" y="0" width="160" height="90" fill="url(#l)"/>'
+  + '<path d="M112 64 q0-22 9-26 q-6-3-6-9 a8 8 0 0 1 16 0 q0 6-6 9 q9 4 9 26z" fill="#1f2730"/>'
+  + '<rect x="70" y="58" width="14" height="9" fill="#b98b55"/><rect x="70" y="61" width="14" height="1.4" fill="#8c6538"/>'
+  + '</svg>',
+)}`;
+
+/**
  * Where a picture the app asked the server for really comes from in the demo,
  * or null when the URL is not the server's. `root` is the demo's own folder
  * (where pictures/ is).
@@ -53,6 +73,7 @@ export function pictureFor(url, root) {
   const path = url.pathname;
   const sample = path.match(/\/(?:wallpapers|tv-hub)\/img\/b\/([^/?]+)$/);
   if (sample && SAMPLES.includes(sample[1])) return `${root}/pictures/${sample[1]}`;
+  if (/\/api\/frigate\/(snapshot|mjpeg)\//.test(path)) return DOOR_PICTURE;
   if (/\/api\/media\/cover$/.test(path)) {
     const inner = url.searchParams.get('url') ?? path;
     const seed = decodeURIComponent(inner.split('/').pop() ?? inner).replace(/\.\w+$/, '');

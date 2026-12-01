@@ -12,6 +12,8 @@ on:
     paths:
       - "frontend/**"
       - "backend/homeframe/pictures/samples/**"
+      - "backend/homeframe/pages/pair.*"
+      - "backend/homeframe/pages/auth.css"
       - "tools/demo/**"
       - "docs/**"
       - "mkdocs.yml"
@@ -25,6 +27,8 @@ on:
     paths:
       - "frontend/**"
       - "backend/homeframe/pictures/samples/**"
+      - "backend/homeframe/pages/pair.*"
+      - "backend/homeframe/pages/auth.css"
       - "tools/demo/**"
       - "docs/**"
       - "mkdocs.yml"
@@ -70,7 +74,7 @@ jobs:
       - name: Check the demo boots (headless, offline)
         run: |
           pip install playwright==1.49.1
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
           python tools/demo/smoke.py "$RUNNER_TEMP/demo-site" "$RUNNER_TEMP/demo-smoke"
       - name: Put the demo under /demo/
         run: cp -r "$RUNNER_TEMP/demo-site/demo" _site/demo
