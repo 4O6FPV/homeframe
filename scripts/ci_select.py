@@ -398,6 +398,11 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             plan.tools.add("licences")   # third-party licenses: inventory and policy (docs/LICENSING.md)
         if path == "scripts/ci.sh":
             plan.tools.add("ci")         # its lanes and locks (tools/ci/tests)
+        if path.startswith("docs/help/") and path.endswith(".md"):
+            # The help articles the feature registry links to: their rules (no
+            # addresses or emails, every article a badge names exists) live in
+            # a backend test, so a help-only change still runs it.
+            plan.add_test("backend/tests/unit/test_feature_registry.py", "backend", "help articles (docs/help)")
         for pattern, modules in APP_DEMO:
             if match(path, pattern):
                 for module in modules:
