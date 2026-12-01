@@ -184,7 +184,8 @@ jobs:
         # maintainers' own devices (tv-app/scripts/sign-apk.sh), never a published APK.
         run: |
           set -euo pipefail
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          tools=("$ANDROID_HOME"/build-tools/*/)
+          apksigner="$(printf '%s\n' "${tools[@]}" | sort -V | tail -1)apksigner"
           for apk in tv-apk/*.apk tablet-apk/*.apk; do
             certs="$("$apksigner" verify --print-certs "$apk")"
             n="$(grep -c '^Signer #[0-9]* certificate DN:' <<<"$certs" || true)"
