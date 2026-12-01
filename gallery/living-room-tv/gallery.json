@@ -1,0 +1,28 @@
+{
+  "format": "homeframe-gallery/v1",
+  "id": "living-room-tv",
+  "kind": "board",
+  "title": "Living room TV",
+  "author": "homeframe",
+  "description": "Made for the big screen: what is playing, the speaker, then the lights and blinds, with movie and relax scenes a click away on the remote.",
+  "devices": [
+    "tv",
+    "wall"
+  ],
+  "requires": [
+    "home_assistant",
+    "media_players",
+    "covers"
+  ],
+  "license": "CC0-1.0",
+  "package": "living-room-tv.homeframe",
+  "preview": "preview.webp",
+  "preview_alt": "A TV showing the time, the weather and the day over a landscape, with light, blinds, TV and heat tiles.",
+  "demo": {
+    "device": "tv",
+    "room": "living_room",
+    "theme": "cinema",
+    "phase": "evening"
+  },
+  "based_on": null
+}

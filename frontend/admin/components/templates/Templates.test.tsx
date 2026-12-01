@@ -9,7 +9,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, type StagedPackage, type TemplateEntry } from '../../api';
+import { ApiError, type StagedPackage, type StagedTheme, type TemplateEntry } from '../../api';
 
 const mocks = vi.hoisted(() => ({
   boardTemplates: vi.fn(),
@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   showUndo: vi.fn(),
   download: vi.fn(),
+  galleryFolder: vi.fn(),
 }));
 vi.mock('../../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api')>();
@@ -31,12 +32,17 @@ vi.mock('../../api', async (importOriginal) => {
 });
 vi.mock('../ui/confirm', () => ({ confirmDialog: mocks.confirm }));
 vi.mock('../ui/UndoToast', () => ({ showUndo: mocks.showUndo, RESTORED_EVENT: 'hda-restored' }));
+vi.mock('../gallery/stub', () => ({ downloadGalleryFolder: mocks.galleryFolder }));
 vi.mock('./words', async (importOriginal) => {
   const real = await importOriginal<typeof import('./words')>();
   return { ...real, downloadPackage: mocks.download };
 });
 
 import { Templates } from './Templates';
+import { registerCatalog } from '../../../src/core/i18n.js';
+import adminWords from '../../../src/i18n/en/admin.json';
+
+registerCatalog('en', adminWords);
 
 const tiles = [
   { widget: 'timer', role: 'timer', describe: 'A timer in the room', optional: true, supported: true },
@@ -150,7 +156,9 @@ describe('share', () => {
     fireEvent.change(name, { target: { value: 'Quiet' } });
     fireEvent.click(screen.getByRole('button', { name: /Download/ }));
     await waitFor(() => expect(mocks.download).toHaveBeenCalled());
-    expect(mocks.exportPackage).toHaveBeenLastCalledWith({ template: 'kitchen', name: 'Quiet', description: 'Timers first.', author: '' });
+    expect(mocks.exportPackage).toHaveBeenLastCalledWith({
+      template: 'kitchen', name: 'Quiet', description: 'Timers first.', author: '',
+    });
     expect(mocks.download.mock.calls[0]?.[0]).toBe('quiet.homeframe');
   });
 });
@@ -194,5 +202,71 @@ describe('import', () => {
     chooseFile();
     fireEvent.click(await screen.findByRole('button', { name: 'Replace it' }));
     await waitFor(() => expect(mocks.installPackage).toHaveBeenLastCalledWith('tok', expect.objectContaining({ on_conflict: 'replace', dry_run: true })));
+  });
+});
+
+const SWATCH = { paper: 'oklch(97% 0.01 80)', card: 'oklch(99% 0.01 80)', ink: 'oklch(20% 0.02 60)', accent: 'oklch(55% 0.12 40)' };
+const THEME: StagedTheme = {
+  token: 'theme-tok',
+  summary: {
+    kind: 'theme', id: 'linen-dusk', name: 'Linen dusk', description: 'Warm paper.', author: 'a-neighbor',
+    license: 'CC0-1.0', min_homeframe: '0.1.0', line: '',
+    swatch: { day: SWATCH, evening: SWATCH, night: SWATCH, resting: SWATCH },
+    contrast: { ok: false, failing: ['night: Dim ink'] }, conflict: null,
+    privacy: { included: ['The name “Linen dusk”'], never: ['Rooms, people and addresses'], left_out: [] },
+    sha256: '0123456789abcdef', file_name: 'linen-dusk.homeframe', notes: [],
+  },
+};
+
+describe('themes', () => {
+  it('shares a custom theme, with its license, and exports a folder for the gallery', async () => {
+    render(<Templates route={['templates', 'share', 'theme', 'linen-custom']} go={go} />);
+    expect(await screen.findByText(/a .homeframe file of the theme/)).toBeTruthy();
+    expect(mocks.exportPackage).toHaveBeenCalledWith({ theme: 'linen-custom' });
+    fireEvent.click(screen.getByRole('button', { name: 'CC BY: credit me' }));
+    await waitFor(() => expect(mocks.exportPackage).toHaveBeenLastCalledWith(expect.objectContaining({ theme: 'linen-custom', license: 'CC-BY-4.0' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Export for the gallery' }));
+    await waitFor(() => expect(mocks.galleryFolder).toHaveBeenCalled());
+    expect(mocks.galleryFolder.mock.calls[0]?.[0]).toBe('theme');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to themes' }));
+    expect(go).toHaveBeenLastCalledWith('themes');
+  });
+
+  it('reviews a theme file: its colors, how readable they are, what is in it, then installs it', async () => {
+    mocks.inspectPackage.mockResolvedValue(THEME);
+    mocks.installPackage.mockImplementation(async (_token, body) => (body.dry_run
+      ? { changes: ['Adds the theme “Linen dusk”.', 'No screen changes until you choose it under Design → Themes.'] }
+      : { changes: [], theme: { id: 'linen-dusk', name: 'Linen dusk' } }));
+    render(<Templates route={['templates', 'import']} go={go} />);
+    chooseFile();
+    expect(await screen.findByRole('heading', { name: 'Linen dusk' })).toBeTruthy();
+    expect(screen.getByText(/By a-neighbor · license CC0-1.0 · checksum 0123456789ab/)).toBeTruthy();
+    expect(screen.getByText(/hard to read against each other \(night: Dim ink\)/)).toBeTruthy();
+    expect(screen.getByText('Rooms, people and addresses')).toBeTruthy();
+    expect(await screen.findByText('Adds the theme “Linen dusk”.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    expect(await screen.findByText(/^Installed “Linen dusk”/)).toBeTruthy();
+    expect(mocks.installPackage).toHaveBeenLastCalledWith('theme-tok', { on_conflict: null });
+    fireEvent.click(screen.getByRole('button', { name: 'See your themes' }));
+    expect(go).toHaveBeenLastCalledWith('themes');
+  });
+
+  it('asks keep both or replace for a theme it already has, and keeps both for a built-in one', async () => {
+    mocks.inspectPackage.mockResolvedValue({
+      ...THEME, summary: { ...THEME.summary, conflict: { id: 'linen-dusk', name: 'Linen dusk', builtin: false } },
+    });
+    mocks.installPackage.mockResolvedValue({ changes: ['Replaces the theme “Linen dusk”.'] });
+    render(<Templates route={['templates', 'import']} go={go} />);
+    chooseFile();
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace it' }));
+    await waitFor(() => expect(mocks.installPackage).toHaveBeenLastCalledWith('theme-tok', { on_conflict: 'replace', dry_run: true }));
+  });
+});
+
+describe('the gallery', () => {
+  it('is a click away from Templates', async () => {
+    render(<Templates route={['templates']} go={go} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Browse the gallery' }));
+    expect(go).toHaveBeenLastCalledWith('gallery');
   });
 });

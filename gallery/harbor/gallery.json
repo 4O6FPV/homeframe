@@ -1,0 +1,27 @@
+{
+  "format": "homeframe-gallery/v1",
+  "id": "harbor",
+  "kind": "theme",
+  "title": "Harbor",
+  "author": "homeframe",
+  "description": "Clear's high contrast and plain words with a deep sea-teal accent by day and a calm cyan at night. Easy to read from across the room.",
+  "devices": [
+    "wall",
+    "tablet",
+    "phone",
+    "tv",
+    "eink"
+  ],
+  "requires": [],
+  "license": "CC0-1.0",
+  "package": "harbor.homeframe",
+  "preview": "preview.webp",
+  "preview_alt": "A wall screen in white and black with outlined tiles, colored icons and large type.",
+  "demo": {
+    "device": "wall",
+    "room": "living_room",
+    "theme": "clear",
+    "phase": "day"
+  },
+  "based_on": "clear"
+}

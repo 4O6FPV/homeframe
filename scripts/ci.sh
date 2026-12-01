@@ -215,7 +215,7 @@ else
   ADMIN_STATE="$STATE/admin-crawled-tree"
   ADMIN_TREE="$(git ls-tree -r HEAD -- frontend/admin frontend/runtime/css backend/homeframe/api \
     backend/homeframe/auth backend/homeframe/core/screen_status.py backend/homeframe/panels/registry.py tools/admincrawl \
-    tools/uiqa/crawl/a11y.py scripts/admin-crawl.sh frontend/vite.admin.config.js \
+    tools/uiqa/crawl/a11y.py scripts/admin-crawl.sh frontend/vite.admin.config.js gallery tools/gallery/gallery_index.py \
     | grep -Ev '\.test\.(m?js|tsx?)$|testutil|/__snapshots__/|\.md$' | sha256sum | cut -c1-16)"
   ADMIN_CRAWLED="$(cat "$ADMIN_STATE" 2>/dev/null || true)"
   CI_ADMIN_CRAWL=0

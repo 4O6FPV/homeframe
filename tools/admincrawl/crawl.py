@@ -67,6 +67,7 @@ SHOTS = (
     "/settings/system", "/screens/panel/kitchen/device",
     "/design/themes", "/design/themes/edit/linen-custom",
     "/design/templates", "/design/templates/import", "/design/templates/share/board/kitchen",
+    "/design/gallery", "/design/gallery/harbor",
 )
 
 ROUTES = [
@@ -76,7 +77,9 @@ ROUTES = [
     "/people", "/people/where", "/people/accounts",
     "/design", "/design/themes", "/design/themes/edit/linen", "/design/themes/edit/linen-custom",
     "/design/templates", "/design/templates/import", "/design/templates/share/board/kitchen",
-    "/design/templates/share/template/calm-evenings", "/design/look", "/design/pictures", "/design/screensavers",
+    "/design/templates/share/template/calm-evenings", "/design/templates/share/theme/linen-custom",
+    "/design/gallery", "/design/gallery/kitchen-counter", "/design/gallery/harbor",
+    "/design/look", "/design/pictures", "/design/screensavers",
     "/household", "/household/brief", "/household/brief/alex-s-mornings", "/household/music", "/household/alarms", "/household/chores", "/household/seasons",
     "/features", "/automations", "/automations/rules",
     "/settings", "/settings/network", "/settings/backup", "/settings/system", "/settings/activity", "/settings/advanced",

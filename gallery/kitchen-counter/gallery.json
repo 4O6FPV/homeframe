@@ -1,0 +1,30 @@
+{
+  "format": "homeframe-gallery/v1",
+  "id": "kitchen-counter",
+  "kind": "board",
+  "title": "Kitchen counter",
+  "author": "homeframe",
+  "description": "For the screen by the stove: timers first, then music and the lights, cooking and dinner scenes, and the morning brief until ten.",
+  "devices": [
+    "tablet",
+    "wall"
+  ],
+  "requires": [
+    "home_assistant",
+    "ha_helpers",
+    "media_players",
+    "covers",
+    "climate"
+  ],
+  "license": "CC0-1.0",
+  "package": "kitchen-counter.homeframe",
+  "preview": "preview.webp",
+  "preview_alt": "A kitchen tablet: the time, the weather and the next event over timer and light tiles.",
+  "demo": {
+    "device": "tablet",
+    "room": "kitchen",
+    "theme": "linen",
+    "phase": "day"
+  },
+  "based_on": null
+}

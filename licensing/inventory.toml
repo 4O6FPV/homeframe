@@ -179,6 +179,14 @@ where = "repository and docs site"
 paths = ["docs/admin-ux/*", "docs/images/*", "docs/store/graphics/*", "docs/store/graphics/screenshots/*"]
 
 [[item]]
+name = "Community gallery previews (demo data)"
+kind = "media"
+licence = "CC0-1.0"
+where = "repository (gallery/) and the docs site's Gallery page"
+paths = ["gallery/*/preview.png", "gallery/*/preview.webp", "gallery/*/preview.jpg"]
+notes = "Each entry's picture is under its gallery.json license; the seed entries are CC0 screenshots of the in-browser demo. A submission's license is checked by `python -m homeframe.packages.gallery check`."
+
+[[item]]
 name = "Promo music: \"Inspiration\" (FreePD)"
 kind = "media"
 licence = "CC0-1.0"

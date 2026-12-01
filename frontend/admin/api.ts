@@ -29,6 +29,7 @@ import { briefsApi } from './api/briefs';
 import { activityApi } from './api/activity';
 import { themesApi } from './api/themes';
 import { packagesApi } from './api/packages';
+import { galleryApi } from './api/gallery';
 import { systemApi } from './api/system';
 import { standaloneApi } from './api/standalone';
 import { starterApi } from './api/starter';
@@ -74,6 +75,7 @@ export const api = {
   ...activityApi,
   ...themesApi,
   ...packagesApi,
+  ...galleryApi,
   ...systemApi,
   ...standaloneApi,
   ...starterApi,
@@ -115,8 +117,11 @@ export type {
   UpdateCentre, UpdateHelper, UpdatePolicy,
 } from './api/system';
 export type {
-  Conflict, ExportResult, InstallBody, PackageSummary, PackageTile, Privacy, RoleBinding, StagedPackage, TemplateEntry,
+  Conflict, ExportResult, InstallBody, PackageSummary, PackageTile, Privacy, RoleBinding, ShareKind, ShareLicense,
+  Staged, StagedFromGallery, StagedPackage, StagedTheme, TemplateEntry,
 } from './api/packages';
+export { isStagedTheme } from './api/packages';
+export type { GalleryEntry, GalleryListing } from './api/gallery';
 export type { Brief, BriefPreview, BriefSectionId, BriefTrigger, BriefTriggerKind, BriefGuardKind, ShadowEntry } from './api/briefs';
 export type { AuditEntry, AdminUser, BackupExport, RestoreResult } from './api/session';
 export type {

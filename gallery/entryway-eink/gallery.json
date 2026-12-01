@@ -1,0 +1,24 @@
+{
+  "format": "homeframe-gallery/v1",
+  "id": "entryway-eink",
+  "kind": "board",
+  "title": "Entryway e-ink",
+  "author": "homeframe",
+  "description": "For the display by the door: the day, the weather, what is coming up, who is home and whether the garage is open, all in one glance that lasts on a battery.",
+  "devices": [
+    "eink",
+    "wall"
+  ],
+  "requires": [
+    "home_assistant",
+    "eink_device",
+    "covers",
+    "climate"
+  ],
+  "license": "CC0-1.0",
+  "package": "entryway-eink.homeframe",
+  "preview": "preview.png",
+  "preview_alt": "An e-ink display in grays: the date, the weather, the next events and the home's doors and lights.",
+  "demo": null,
+  "based_on": null
+}

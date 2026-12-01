@@ -39,8 +39,11 @@ tv-app/app, tv-app/tablet: that Gradle module's debug unit tests and lint; also
 custom_components/, ha_tests/: the HA integration suite (it is small).
 docs site (mkdocs.yml, docs/, tools/mkdocs/, the root CONTRIBUTING, SECURITY and
   CODE_OF_CONDUCT it includes): `mkdocs build --strict`, so a broken link is red.
-tools/<suite>/ (tvcrawl, uiqa: the device test kits; licences; demo): that kit's unit tests
-  (stdlib unittest, on the host, seconds). Their README.md files are docs.
+tools/<suite>/ (tvcrawl, uiqa: the device test kits; licences; demo; gallery): that kit's unit
+  tests (stdlib unittest, on the host, seconds). Their README.md files are docs.
+gallery/ (the community gallery's entries): the check every entry passes
+  (backend/tests/unit/test_gallery.py, the server's own reader), the index
+  generator's tests (tools/gallery) and the docs site that publishes them.
 image/ (the Pi image and the mini-PC installer) and .github/workflows/ (the
   image build workflow they check): `pytest image/tests` (no build, seconds).
 demo drift (tools/demo/drift.py, scripts/demo-capture.sh): the demo house captured
@@ -121,7 +124,9 @@ GENERIC_STEMS = {"index", "__init__", "main", "utils", "types", "config", "readm
 
 # Changed paths that no suite covers, said once so nobody assumes otherwise.
 # Repo tools with their own stdlib unit tests (tools/<name>/tests), run on the host.
-TOOL_SUITES = ("tvcrawl", "uiqa", "licences", "demo")
+TOOL_SUITES = ("tvcrawl", "uiqa", "licences", "demo", "gallery")
+#: The community gallery's entries (gallery/<id>/): checked by this backend test.
+GALLERY_TEST = "backend/tests/unit/test_gallery.py"
 
 # What the apps' demo house is built from (tv-app/scripts/demo-assets.sh): a change
 # rebuilds the module that bundles it, besides whatever else the path is.
@@ -140,7 +145,7 @@ APP_DEMO: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 # What the docs site is built from (mkdocs.yml): a change rebuilds it, strict.
 DOCS_SITE = ("mkdocs.yml", "docs/*", "tools/mkdocs/*", "CONTRIBUTING.md", "SECURITY.md",
-             "CODE_OF_CONDUCT.md")
+             "CODE_OF_CONDUCT.md", "gallery/*", "tools/gallery/*")
 
 # The device images' build files, and the workflows that build them (image/tests
 # reads .github/workflows): a change runs `pytest image/tests`.
@@ -533,6 +538,12 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             continue
         if path.startswith("tv-app/tablet/"):
             plan.android["tablet"].append(path)
+            continue
+
+        # ---- the community gallery's entries
+        if path.startswith("gallery/"):
+            plan.add_test(GALLERY_TEST, "backend", "a gallery entry: every entry passes its check")
+            plan.tools.add("gallery")
             continue
 
         # ---- repo tools with unit tests

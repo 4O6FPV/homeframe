@@ -30,6 +30,7 @@ import { MusicMode } from './MusicMode';
 import { NetworkAndSignIn, TvLink } from './Network';
 import { ProxySignInSection } from './ProxySignIn';
 import { Templates } from './templates/Templates';
+import { CommunityGallery } from './gallery/CommunityGallery';
 import { People } from './People';
 import { Pictures } from './Pictures';
 import { Profiles } from './Profiles';
@@ -109,6 +110,7 @@ export function SettingsSection({
           : <ThemeGallery dashboards={dashboards} go={go} />;
       }
       return tab === 'templates' ? <Templates route={route} go={go} />
+        : tab === 'gallery' ? <CommunityGallery route={route} go={go} />
         : tab === 'look' ? <HouseAppearance />
         : tab === 'pictures' ? <Pictures />
         : tab === 'screensavers' ? <Screensavers />

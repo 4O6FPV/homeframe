@@ -281,6 +281,27 @@ class ThemeService:
         self._compiled.pop(theme.id, None)
         return theme
 
+    def origins(self) -> dict[str, dict]:
+        """Where each custom theme came from (a fork, a file, the gallery)."""
+        return {tid: dict(rec.get("origin") or {}) for tid, rec in self._custom().items()}
+
+    def install(self, theme: Theme, *, origin: dict, replace: bool = False) -> Theme:
+        """A theme from a shared file, beside the others: a custom theme that
+        keeps where it came from. `replace` puts it over the custom theme with
+        its id; a shipped theme is never replaced, and nothing is overwritten
+        unasked."""
+        if self.is_shipped(theme.id):
+            raise ThemeError(f"{theme.name} is a shipped theme and stays as it is.", 409)
+        exists = self._col.exists(theme.id)
+        if exists and not replace:
+            raise ThemeError(f"There is already a theme {theme.id!r}.", 409)
+        if replace and not exists:
+            raise ThemeError(f"There is no custom theme {theme.id!r} to replace.", 404)
+        self._col.put(theme.id, {"id": theme.id, "theme": theme.dump(), "origin": origin})
+        self._compiled.pop(theme.id, None)
+        log.info("theme_installed", id=theme.id, replace=replace)
+        return theme
+
     def revert_to_original(self, theme_id: str) -> Theme:
         if self.is_shipped(theme_id):
             raise ThemeError("A shipped theme is already the original.", 400)

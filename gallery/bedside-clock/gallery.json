@@ -1,0 +1,27 @@
+{
+  "format": "homeframe-gallery/v1",
+  "id": "bedside-clock",
+  "kind": "board",
+  "title": "Bedside clock",
+  "author": "homeframe",
+  "description": "A calm clock for the nightstand: the time large, the next alarm, the bedroom's lights and blinds, and nothing bright after bedtime.",
+  "devices": [
+    "tablet"
+  ],
+  "requires": [
+    "home_assistant",
+    "covers",
+    "media_players"
+  ],
+  "license": "CC0-1.0",
+  "package": "bedside-clock.homeframe",
+  "preview": "preview.webp",
+  "preview_alt": "A bedside tablet at night: the time and the bedroom's lights, blinds and fan, dim on black.",
+  "demo": {
+    "device": "tablet",
+    "room": "bedroom",
+    "theme": "night-hotel",
+    "phase": "night"
+  },
+  "based_on": null
+}

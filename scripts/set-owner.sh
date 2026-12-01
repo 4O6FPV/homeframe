@@ -32,6 +32,11 @@
 #                                           Pi and mini PC images (releases)
 #   backend/homeframe/system/server_update.py  the repository a source build
 #                                           checks for new releases
+#   backend/homeframe/api/gallery.py        the community gallery's address
+#                                           (the docs site's /gallery/)
+#                                           Its requests follow no redirect: a Pages
+#                                           site moved to a custom domain needs
+#                                           that domain here (or HOMEFRAME_GALLERY_URL)
 #   deploy/compose.release.yml              the release images, and the
 #                                           repository the updater helper trusts
 #   tools/media/tour.json                   the live demo's address on the
@@ -64,6 +69,7 @@ FILES=(
   frontend/admin/components/screen/DeviceImage.tsx
   image/imager/fill_os_list.py
   backend/homeframe/system/server_update.py
+  backend/homeframe/api/gallery.py
   deploy/compose.release.yml
   tools/media/tour.json
   tools/media/promo.json

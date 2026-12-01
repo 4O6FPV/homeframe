@@ -1,0 +1,156 @@
+{
+  "$schema": "https://homeframe.dev/schema/homeframe-theme/v1.json",
+  "kind": "homeframe-theme",
+  "version": 1,
+  "id": "meadow",
+  "name": "Meadow",
+  "description": "Linen's warm paper and oak, with a sage-green accent and a soft moss band.",
+  "author": "homeframe",
+  "license": "CC0-1.0",
+  "min_homeframe": "0.1.0",
+  "tokens": {
+    "type": {
+      "body": "plus-jakarta-sans",
+      "display": "plus-jakarta-sans",
+      "display_weight": 300,
+      "display_tracking": -0.04,
+      "body_weight": 400
+    },
+    "density": "comfortable",
+    "radius": {
+      "tile": 12.0
+    },
+    "motion": "calm",
+    "switches": {
+      "tile_tint": 0.0,
+      "border_width": 1.0,
+      "type_scale": 1.0,
+      "value_text": "hue",
+      "icon_disc": true
+    },
+    "stages": {
+      "day": {
+        "paper": "oklch(91% 0.014 82)",
+        "card": "oklch(97% 0.008 85)",
+        "ink": "oklch(25% 0.025 55)",
+        "dim": "oklch(46% 0.025 55)",
+        "accent": "oklch(47% 0.09 150)",
+        "on_accent": "oklch(97% 0.008 85)",
+        "accent_text": "oklch(47% 0.09 150)",
+        "alert": "oklch(48% 0.14 28)",
+        "ok": "oklch(47% 0.08 155)",
+        "hues": {
+          "light": "oklch(55% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(52% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(55% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        },
+        "band": "oklch(76% 0.07 112)",
+        "band_ink": "oklch(24% 0.03 55)"
+      },
+      "evening": {
+        "paper": "oklch(86% 0.022 70)",
+        "card": "oklch(93% 0.016 72)",
+        "ink": "oklch(23% 0.025 55)",
+        "dim": "oklch(43% 0.025 55)",
+        "accent": "oklch(45% 0.09 150)",
+        "on_accent": "oklch(96% 0.01 85)",
+        "accent_text": "oklch(45% 0.09 150)",
+        "alert": "oklch(46% 0.14 28)",
+        "ok": "oklch(45% 0.08 155)",
+        "hues": {
+          "light": "oklch(52% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(50% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(53% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        },
+        "band": "oklch(68% 0.08 102)",
+        "band_ink": "oklch(18% 0.03 55)"
+      },
+      "night": {
+        "paper": "oklch(14% 0.014 60)",
+        "card": "oklch(18% 0.016 60)",
+        "ink": "oklch(68% 0.03 72)",
+        "dim": "oklch(59% 0.025 72)",
+        "accent": "oklch(60% 0.07 150)",
+        "on_accent": "oklch(12% 0.01 60)",
+        "accent_text": "oklch(64% 0.07 150)",
+        "alert": "oklch(64% 0.1 30)",
+        "ok": "oklch(62% 0.06 155)",
+        "hues": {
+          "light": "oklch(64% 0.08 75)",
+          "cover": "oklch(62% 0.06 290)",
+          "presence": "oklch(62% 0.06 170)",
+          "camera": "oklch(62% 0.08 30)",
+          "climate": "oklch(63% 0.07 50)",
+          "media": "oklch(62% 0.06 255)"
+        },
+        "band": "oklch(24% 0.03 100)",
+        "band_ink": "oklch(68% 0.03 72)"
+      },
+      "resting": {
+        "paper": "oklch(91% 0.014 82)",
+        "card": "oklch(97% 0.008 85)",
+        "ink": "oklch(25% 0.025 55)",
+        "dim": "oklch(46% 0.025 55)",
+        "accent": "oklch(47% 0.09 150)",
+        "on_accent": "oklch(97% 0.008 85)",
+        "accent_text": "oklch(47% 0.09 150)",
+        "alert": "oklch(48% 0.14 28)",
+        "ok": "oklch(47% 0.08 155)",
+        "hues": {
+          "light": "oklch(55% 0.12 75)",
+          "cover": "oklch(52% 0.15 290)",
+          "presence": "oklch(52% 0.09 175)",
+          "camera": "oklch(52% 0.15 30)",
+          "climate": "oklch(55% 0.14 45)",
+          "media": "oklch(52% 0.14 260)"
+        },
+        "band": "oklch(76% 0.07 112)",
+        "band_ink": "oklch(24% 0.03 55)"
+      }
+    }
+  },
+  "variants": {
+    "chrome": "paper",
+    "surface": "texture",
+    "art": "none",
+    "icons": "line",
+    "icon_weight": "light",
+    "clock": "numeric",
+    "viz": "bars",
+    "sparklines": false,
+    "status": "dot",
+    "night_face": "dimmed",
+    "night_framed": false,
+    "rest_face": "clock",
+    "layout": "grid",
+    "window": "theme",
+    "sheets": "theme",
+    "tv_look": "theme"
+  },
+  "devices": {
+    "tv": {
+      "type_scale": 1.25,
+      "density": "spacious",
+      "focus_ring": 3.0
+    },
+    "phone": {
+      "columns": 2
+    },
+    "eink": {
+      "greys": 4
+    }
+  },
+  "notes": {
+    "line": "Linen's calm, in the colors of a summer field.",
+    "signature": "Starts from Linen; only the colors change.",
+    "tv": "The moss band runs full width with the clock; tiles three a row.",
+    "phone": "The moss band is the greeting header.",
+    "low": "The linen weave becomes solid linen color; calm motion becomes minimal."
+  }
+}

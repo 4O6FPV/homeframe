@@ -26,7 +26,7 @@ Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion 
 
 - **Core** (10): `boards` Boards on screens · `rooms` Rooms · `phone_view` Homeframe on phones · `alerts` Alerts · `photos` Photos and resting screens · `send_photo` Send a photo to a screen · `notes` Family notes and messages · `night_mode` Screens at night · `security_pin` PIN for locks, garage and alarm · `backup` Backup and restore
 - **Recommended** (12): `wall_screens` Raspberry Pi wall screens · `tablet_app` Homeframe tablet app (beta) · `tv_app` Homeframe on TVs · `screens_in_home_assistant` Screens in Home Assistant · `weather` Weather · `calendar` Calendar · `todo_lists` Shopping and to-do lists · `morning_brief` Morning brief · `countdowns` Countdowns (beta) · `rules` Rules · `alarms` Wake-up alarms and sleep sounds · `network_discovery` Found on the network
-- **Optional** (40): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `calendar_editing` Add and edit events on a screen · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `kids` Kids' profiles · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `your_own_scripts` Your own scripts · `remote_access` Use Homeframe away from home
+- **Optional** (41): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `calendar_editing` Add and edit events on a screen · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `kids` Kids' profiles · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `your_own_scripts` Your own scripts · `remote_access` Use Homeframe away from home · `community_gallery` Community gallery
 
 ## The external systems
 
@@ -236,6 +236,15 @@ Export the whole setup to a file and restore it on a new server.
 - **Without Home Assistant:** Works fully
 - **Turn it on:** Settings → Backup
 - **Needs:** nothing beyond Homeframe and Home Assistant
+
+### Community gallery (`community_gallery`)
+
+Browse boards and themes other people shared, try them in the demo, and install one in a click. Reads one list from the Homeframe website.
+
+- **Tier:** Optional · **Shows on:** admin
+- **Without Home Assistant:** Works fully
+- **Turn it on:** Design → Gallery
+- **Needs:** nothing beyond Homeframe, and a connection to the internet when you open the gallery
 
 ### Raspberry Pi wall screens (`wall_screens`)
 

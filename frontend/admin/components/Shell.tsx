@@ -92,6 +92,7 @@ export const SECTIONS: [Section, ...Section[]] = [
       { value: '', get label() { return t('admin.nav.design.tab.main.label'); } },
       { value: 'themes', get label() { return t('admin.nav.design.tab.themes.label'); } },
       { value: 'templates', get label() { return t('admin.nav.design.tab.templates.label'); } },
+      { value: 'gallery', get label() { return t('admin.nav.design.tab.gallery.label'); }, feature: 'community_gallery' },
       { value: 'look', get label() { return t('admin.nav.design.tab.look.label'); } },
       { value: 'pictures', get label() { return t('admin.nav.design.tab.pictures.label'); } },
       { value: 'screensavers', get label() { return t('admin.nav.design.tab.screensavers.label'); } },

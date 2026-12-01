@@ -8,6 +8,7 @@
  *   #/design/templates/import                 import a file (ImportTemplate)
  *   #/design/templates/share/template/<id>    share a template (ShareTemplate)
  *   #/design/templates/share/board/<id>       share a room's board
+ *   #/design/templates/share/theme/<id>       share a custom theme (from Design → Themes)
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -20,7 +21,7 @@ import { ImportTemplate } from './ImportTemplate';
 import { ShareTemplate } from './ShareTemplate';
 import { widgetName } from './words';
 import { isolate } from '../../../src/core/format.js';
-import { formatLocale } from '../../../src/core/i18n.js';
+import { formatLocale, t } from '../../../src/core/i18n.js';
 
 const NAME = 'm-0 min-w-0 text-md leading-(--leading-tight) font-[650] tracking-(--tracking-display) text-ink [overflow-wrap:anywhere] font-(family-name:--font-display)';
 
@@ -32,7 +33,7 @@ function installedOn(at: string): string {
 export function Templates({ route, go }: { route: string[]; go: (path: string) => void }) {
   const [view, kind, id] = route.slice(1);
   if (view === 'import') return <ImportTemplate go={go} />;
-  if (view === 'share' && (kind === 'template' || kind === 'board') && id) {
+  if (view === 'share' && (kind === 'template' || kind === 'board' || kind === 'theme') && id) {
     return <ShareTemplate kind={kind} id={id} go={go} />;
   }
   return <Gallery go={go} />;
@@ -83,7 +84,12 @@ function Gallery({ go }: { go: (path: string) => void }) {
         <div className="flex min-w-0 flex-wrap items-center gap-x-sm gap-y-xs">
           <h3 className={NAME} dir="auto">{entry.name}</h3>
           {entry.origin ? (
-            <Chip tone="idle" title={`From ${entry.origin.file_name}, installed ${installedOn(entry.origin.installed_at)}`}>
+            <Chip
+              tone="idle"
+              title={entry.origin.source === 'gallery'
+                ? t('admin.templates.fromGallery', { when: installedOn(entry.origin.installed_at) })
+                : `From ${entry.origin.file_name}, installed ${installedOn(entry.origin.installed_at)}`}
+            >
               Installed · {entry.release}
             </Chip>
           ) : null}
@@ -112,7 +118,10 @@ function Gallery({ go }: { go: (path: string) => void }) {
           A template is where a room’s board starts: which tiles lead, its scenes, and what it shows at rest.
           Pick one under Rooms, in a room’s tiles. Share one as a file, or import one somebody shared with you.
         </p>
-        <Button variant="primary" onClick={() => go('templates/import')}>Import a file…</Button>
+        <div className="flex flex-wrap gap-sm">
+          <Button onClick={() => go('gallery')}>{t('admin.templates.gallery')}</Button>
+          <Button variant="primary" onClick={() => go('templates/import')}>Import a file…</Button>
+        </div>
       </div>
       {status && <Status status={status} />}
       {templates === null && !status ? <p className="hda-empty" data-nothing-to-do="">Loading…</p> : null}

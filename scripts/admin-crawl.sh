@@ -57,10 +57,14 @@ server() {
     --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONPATH=/repo/backend -e PYTHONDONTWRITEBYTECODE=1 \
     -e HOMEFRAME_DATA_DIR=/data -e HOMEFRAME_PORT=8080 -e HOMEFRAME_HOST=127.0.0.1 \
     -e HOMEFRAME_LOG_LEVEL=warning -e HOMEFRAME_LOG_FORMAT=console \
+    -e HOMEFRAME_GALLERY_URL=http://127.0.0.1:8125/gallery/ \
     --tmpfs /data:uid="$(id -u)",gid="$(id -g)" \
     -v "$ROOT:/repo:ro" -v "$PY_VOLUME:/venv:ro" -w /repo/backend "$PY_IMAGE" sh -c '
       /venv/bin/python -u /repo/tools/admincrawl/mockha.py /repo/backend default 8123 >/tmp/mockha.log 2>&1 &
       /venv/bin/python -u /repo/tools/admincrawl/mockha.py /repo/backend house 8124 >/tmp/mockha-house.log 2>&1 &
+      # The community gallery as the docs site publishes it, built from gallery/ here.
+      /venv/bin/python /repo/tools/gallery/gallery_index.py build /repo/gallery /tmp/gallery-site/gallery >/tmp/gallery.log 2>&1 \
+        && /venv/bin/python -m http.server 8125 --bind 127.0.0.1 --directory /tmp/gallery-site >>/tmp/gallery.log 2>&1 &
       exec nice -n 10 /venv/bin/python -m homeframe' >/dev/null
 }
 server "$NAME"

@@ -1046,6 +1046,18 @@ features:
     help_article: getting-started
     depends_on: []
 
+  - id: community_gallery
+    name: Community gallery
+    tier: optional
+    maturity: stable
+    standalone: full
+    summary: Browse boards and themes other people shared, try them in the demo, and install one in a click. Reads one list from the Homeframe website.
+    devices: [admin]
+    enable:
+      admin: "Design → Gallery"
+    help_article: community-gallery
+    depends_on: []
+
   # ==========================================================================
   # Screens (device classes)
   # ==========================================================================

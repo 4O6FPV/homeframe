@@ -52,6 +52,8 @@ _COLLECTIONS: dict[str, tuple[str, ...]] = {
     "board": (DASHBOARD_COLLECTION, PUBLISHED_COLLECTION),
     # packages/store.py; named here, not imported, as that module imports this one's store.
     "template": ("board_packages",),
+    # themes/store.py: a custom theme a shared one replaced.
+    "theme": ("themes",),
 }
 # Collections a restore may open itself: after a restart nothing else may have
 # asked for them yet, and a template put back must not silently write nothing.

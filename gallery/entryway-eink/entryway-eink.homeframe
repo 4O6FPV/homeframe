@@ -1,0 +1,59 @@
+{
+  "kind": "homeframe-board",
+  "version": 1,
+  "id": "entryway-eink",
+  "name": "Entryway e-ink",
+  "description": "Everything worth a look on the way out: doors, the garage, the heating and the lights, at a glance.",
+  "author": "homeframe",
+  "license": "CC0-1.0",
+  "release": "1.0.0",
+  "min_homeframe": "0.1.0",
+  "device_classes": [
+    "eink",
+    "wall"
+  ],
+  "roles": {
+    "lights": {
+      "describe": "The room's lights",
+      "optional": false
+    },
+    "garage": {
+      "describe": "A garage door",
+      "optional": true
+    },
+    "climate": {
+      "describe": "The heating",
+      "optional": true
+    }
+  },
+  "layout": {
+    "tiles": [
+      {
+        "widget": "lights",
+        "bind": "lights"
+      },
+      {
+        "widget": "garage",
+        "bind": "garage"
+      },
+      {
+        "widget": "climate",
+        "bind": "climate"
+      }
+    ],
+    "scenes": [
+      "bright",
+      "dimmed"
+    ],
+    "settings": {
+      "rest": "clock",
+      "glance": "full",
+      "menu_hide": [
+        "recipes",
+        "meals"
+      ]
+    },
+    "night_states": []
+  },
+  "previews": []
+}

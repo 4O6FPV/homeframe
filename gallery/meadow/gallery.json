@@ -1,0 +1,27 @@
+{
+  "format": "homeframe-gallery/v1",
+  "id": "meadow",
+  "kind": "theme",
+  "title": "Meadow",
+  "author": "homeframe",
+  "description": "Linen's warm paper and oak with a sage-green accent and a soft moss band, for a calm kitchen or hall.",
+  "devices": [
+    "wall",
+    "tablet",
+    "phone",
+    "tv",
+    "eink"
+  ],
+  "requires": [],
+  "license": "CC0-1.0",
+  "package": "meadow.homeframe",
+  "preview": "preview.webp",
+  "preview_alt": "A kitchen tablet in warm linen colors with a sage-green band.",
+  "demo": {
+    "device": "tablet",
+    "room": "kitchen",
+    "theme": "linen",
+    "phase": "day"
+  },
+  "based_on": "linen"
+}

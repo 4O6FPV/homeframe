@@ -56,8 +56,10 @@ _SAID: dict[str, str] = {
     "screensaver.create": "added a screensaver",
     "screensaver.delete": "deleted a screensaver",
     "window.publish": "published a board",
-    "package.install": "added the template “{target}” from a file",
-    "package.replace": "replaced the template “{target}” from a file",
+    "package.install": "added the template “{target}” {source}",
+    "package.replace": "replaced the template “{target}” {source}",
+    "package.install_theme": "added the theme “{target}” {source}",
+    "package.replace_theme": "replaced the theme “{target}” {source}",
     "package.export": "shared “{target}” as a file",
     "trash.restore": "put back the {noun} “{target}”",
     "brief.create": "started the morning brief “{target}”",
@@ -192,6 +194,7 @@ def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
         at=f", at {detail['at']}" if detail.get("enabled") and detail.get("at") else "",
         version=detail.get("version") or "",
         for_an_hour=" for an hour" if detail.get("enabled") else "",
+        source="from the community gallery" if detail.get("source") == "gallery" else "from a file",
         policy={"notify": "tell me", "security": "install security fixes", "off": "off"}.get(
             str(detail.get("policy")), str(detail.get("policy"))
         ),

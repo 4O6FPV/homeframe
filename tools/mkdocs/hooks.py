@@ -15,6 +15,10 @@ things make that work:
    leaves a short note instead of failing the build.
 3. The troubleshooting page: `<!-- troubleshooting -->` is replaced by the
    "Common problems" section of every help article, grouped as in the nav.
+4. The Gallery page (`gallery/`): made from the repository's gallery/ folder
+   (tools/gallery/gallery_index.py), with the published index beside it
+   (`gallery/index.json`, which every Homeframe's Design → Gallery reads) and
+   each entry's package and preview picture under `gallery/<id>/`.
 
 A nav entry whose page is listed in OPTIONAL_PAGES and does not exist yet gets
 a stub page, so the nav can name a page another change is still writing.
@@ -24,12 +28,17 @@ from __future__ import annotations
 
 import posixpath
 import re
+import sys
 from pathlib import Path
 
 from mkdocs.structure.files import File, Files
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
+GALLERY = ROOT / "gallery"
+
+sys.path.insert(0, str(ROOT / "tools" / "gallery"))
+import gallery_index  # noqa: E402 - tools/gallery/gallery_index.py
 
 # Pages the nav names before they exist (written by other changes): a stub
 # stands in until they land.
@@ -130,9 +139,19 @@ def on_files(files: Files, config, **kwargs):
     for name, body in OPTIONAL_PAGES.items():
         if files.get_file_from_path(name) is None:
             files.append(File.generated(config, name, content=body))
+    _gallery(files, config)
     _site_pages.clear()
     _site_pages.update(f.src_uri for f in files.documentation_pages())
     return files
+
+
+def _gallery(files: Files, config) -> None:
+    """The Gallery page, its index and its entries' files (gallery_index.py)."""
+    index = gallery_index.build_index(GALLERY)
+    files.append(File.generated(config, "gallery/index.md", content=gallery_index.render_page(index)))
+    files.append(File.generated(config, "gallery/index.json", content=gallery_index.index_bytes(index)))
+    for rel, source in gallery_index.files_of(GALLERY, index):
+        files.append(File.generated(config, f"gallery/{rel}", abs_src_path=str(source)))
 
 
 def on_nav(nav, config, files, **kwargs):

@@ -258,7 +258,7 @@ class Manifest(_Closed):
 
     kind: Literal["homeframe-package"]
     version: Literal[1]
-    contains: Literal["homeframe-board"]
+    contains: Literal["homeframe-board", "homeframe-theme"]
     files: Annotated[list[ManifestFile], Field(min_length=1, max_length=24)]
 
 

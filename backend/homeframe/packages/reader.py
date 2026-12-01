@@ -1,10 +1,11 @@
 """Reading a `.homeframe` file (ADMIN-UX-PLAN §8.5). The file is untrusted.
 
-A package is either plain JSON (a board, nothing else) or a zip holding
-`manifest.json`, `board.json` and up to a few preview pictures under
-`assets/`. Nothing is ever extracted to disk and nothing in it is run: the
-reader checks, in this order, and refuses with a sentence at the first thing
-wrong —
+A package is either plain JSON (a board or a theme, nothing else) or a zip
+holding `manifest.json` and either `board.json` with up to a few preview
+pictures under `assets/`, or `theme.json` alone (a v1 theme names only
+bundled pictures, so it carries none). Nothing is ever extracted to disk and
+nothing in it is run: the reader checks, in this order, and refuses with a
+sentence at the first thing wrong —
 
 1. size: 5 MB for the whole file, before anything is parsed;
 2. for a zip, every entry before a byte is decompressed: at most 25, names
@@ -19,8 +20,9 @@ wrong —
    that cannot blow the stack;
 5. kind and format version: newer is refused ("needs a newer Homeframe"),
    older is migrated (MIGRATIONS), then `min_homeframe`;
-6. the schema (packages/schema.py): closed objects, no coercion, enums, text
-   with no markup, URLs or control characters;
+6. the schema (packages/schema.py for a board, themes/schema.py for a theme):
+   closed objects, no coercion, enums, text with no markup, URLs or control
+   characters (a theme's words get the board's text rule too);
 7. pictures: the magic bytes must say what the name says, the pixel count is
    capped before decoding, and each is re-encoded to WebP, which drops every
    bit of metadata (a phone photo's location among it).
@@ -43,6 +45,7 @@ from pydantic import ValidationError
 
 from homeframe import __version__
 from homeframe.packages import schema
+from homeframe.themes import schema as theme_schema
 
 MB = 1024 * 1024
 MAX_PACKAGE = 5 * MB
@@ -55,7 +58,7 @@ PREVIEW_EDGE = 1600
 
 ZIP_MAGIC = b"PK\x03\x04"
 _ENTRY = re.compile(
-    r"^(manifest\.json|board\.json|assets/[a-z0-9][a-z0-9_-]{0,40}\.(png|jpg|jpeg|webp))$"
+    r"^(manifest\.json|board\.json|theme\.json|assets/[a-z0-9][a-z0-9_-]{0,40}\.(png|jpg|jpeg|webp))$"
 )
 _MAGIC: dict[str, tuple[str, Callable[[bytes], bool]]] = {
     "png": ("PNG", lambda b: b.startswith(b"\x89PNG\r\n\x1a\n")),
@@ -67,6 +70,8 @@ _MAGIC: dict[str, tuple[str, Callable[[bytes], bool]]] = {
 #: Format migrations: version → a function from that version's dict to the
 #: next one's. Run before the schema, so the schema only ever knows the newest.
 MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
+#: The same for `homeframe-theme`.
+THEME_MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
 
 
 class PackageRefused(ValueError):
@@ -85,21 +90,39 @@ class Package:
     credits: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
-def read_package(data: bytes) -> Package:
+@dataclass
+class ThemePackage:
+    """A shared theme: tokens and closed choices, nothing else (themes/schema.py)."""
+
+    theme: theme_schema.Theme
+    sha256: str = ""
+    notes: list[str] = field(default_factory=list)
+
+
+def read_package(data: bytes) -> Package | ThemePackage:
     if len(data) > MAX_PACKAGE:
         raise PackageRefused("This file is bigger than 5 MB, the most a .homeframe file can be.")
     digest = hashlib.sha256(data).hexdigest()
     if data.startswith(ZIP_MAGIC):
-        package = _read_zip(data)
+        read = _read_zip(data)
     elif data.lstrip()[:1] == b"{":
         if len(data) > MAX_JSON:
-            raise PackageRefused("This board is bigger than 256 KB, the most a board can be.")
-        package = Package(doc=_board(_json(data, "This file")))
+            raise PackageRefused(
+                "This file is bigger than 256 KB, the most a board or theme can be."
+            )
+        raw = _json(data, "This file")
+        if isinstance(raw, dict) and raw.get("kind") == theme_schema.KIND:
+            read = ThemePackage(theme=theme_document(raw))
+        else:
+            read = Package(doc=_board(raw))
     else:
         raise PackageRefused(
             "This isn't a Homeframe file. Choose a .homeframe file someone shared."
         )
-    package.sha256 = digest
+    read.sha256 = digest
+    if isinstance(read, ThemePackage):
+        return read
+    package = read
     unknown = package.doc.unknown_widgets()
     if unknown:
         count = len(unknown)
@@ -197,6 +220,63 @@ def _semver(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"[0-9]+", text)[:3])
 
 
+def _theme_words(raw: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Every place a theme holds words someone typed, by where it is."""
+    out: list[tuple[str, Any]] = [(key, raw.get(key)) for key in ("name", "description", "author")]
+    notes = raw.get("notes")
+    if isinstance(notes, dict):
+        out += [(f"notes.{key}", value) for key, value in notes.items()]
+    tokens = raw.get("tokens")
+    seasons = tokens.get("seasons") if isinstance(tokens, dict) else None
+    if isinstance(seasons, dict):
+        out += [
+            (f"tokens.seasons.{key}.name", season.get("name"))
+            for key, season in seasons.items()
+            if isinstance(season, dict)
+        ]
+    return out
+
+
+def theme_document(raw: dict[str, Any]) -> theme_schema.Theme:
+    """A `homeframe-theme` document, as strictly as a board: its version and
+    the Homeframe it needs first, then the board's plain-text rule over every
+    word in it, then the theme schema with no coercion."""
+    version = raw.get("version")
+    if type(version) is not int:
+        raise PackageRefused("This theme can't be used: version is not a whole number.")
+    if version > theme_schema.VERSION:
+        raise PackageRefused(
+            f"This theme was made for a newer Homeframe (format {version}). "
+            "Update Homeframe, then import it again."
+        )
+    while version < theme_schema.VERSION:
+        migrate = THEME_MIGRATIONS.get(version)
+        if migrate is None:
+            raise PackageRefused(f"This theme's format ({version}) is too old to read.")
+        raw = migrate(raw)
+        version = raw.get("version") if isinstance(raw, dict) else None
+        if type(version) is not int:
+            raise PackageRefused("This theme can't be used: version is not a whole number.")
+    needs = raw.get("min_homeframe")
+    if isinstance(needs, str) and re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}", needs):
+        if _semver(needs) > _semver(__version__):
+            raise PackageRefused(
+                f"This theme needs Homeframe {needs} or newer; this is {__version__}. "
+                "Update Homeframe, then import it again."
+            )
+    for where, value in _theme_words(raw):
+        if value is None or not isinstance(value, str):
+            continue  # the schema says what is wrong with it
+        try:
+            schema.clean_text(value)
+        except ValueError as error:
+            raise PackageRefused(f"This theme can't be used: {said(where)} {error}.") from error
+    try:
+        return theme_schema.Theme.model_validate(raw, strict=True)
+    except ValidationError as error:
+        raise _refusal(error, "This theme") from error
+
+
 # --- zip -----------------------------------------------------------------------
 
 
@@ -260,7 +340,7 @@ def _read_entry(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
     return blob
 
 
-def _read_zip(data: bytes) -> Package:
+def _read_zip(data: bytes) -> Package | ThemePackage:
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
         infos = zf.infolist()
@@ -269,13 +349,18 @@ def _read_zip(data: bytes) -> Package:
     with zf:
         files = _check_entries(infos)
         names = {info.filename: info for info in files}
-        if "manifest.json" not in names or "board.json" not in names:
-            raise PackageRefused("This package has no manifest.json or no board.json.")
+        if "manifest.json" not in names or ("board.json" in names) == ("theme.json" in names):
+            raise PackageRefused(
+                "This package needs a manifest.json and one board.json or theme.json."
+            )
         blobs = {name: _read_entry(zf, info) for name, info in names.items()}
     try:
         manifest = schema.Manifest.model_validate(_json(blobs["manifest.json"], "manifest.json"))
     except ValidationError as error:
         raise _refusal(error, "manifest.json") from error
+    body = "theme.json" if manifest.contains == theme_schema.KIND else "board.json"
+    if body not in blobs:
+        raise PackageRefused(f"The manifest says it holds a {body}, and the package has none.")
     listed = {entry.path: entry for entry in manifest.files}
     present = set(blobs) - {"manifest.json"}
     if set(listed) != present:
@@ -290,6 +375,15 @@ def _read_zip(data: bytes) -> Package:
             raise PackageRefused(
                 f"“{path}” doesn't match the manifest's checksum, so it may have been changed."
             )
+    if body == "theme.json":
+        if any(name.startswith("assets/") for name in blobs):
+            raise PackageRefused(
+                "A theme package can't carry pictures; it uses the ones Homeframe has."
+            )
+        raw = _json(blobs["theme.json"], "theme.json")
+        if not isinstance(raw, dict) or raw.get("kind") != theme_schema.KIND:
+            raise PackageRefused("theme.json isn't a Homeframe theme.")
+        return ThemePackage(theme=theme_document(raw))
     doc = _board(_json(blobs["board.json"], "board.json"))
     assets: dict[str, bytes] = {}
     credits: dict[str, dict[str, str]] = {}

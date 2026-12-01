@@ -1,0 +1,73 @@
+{
+  "kind": "homeframe-board",
+  "version": 1,
+  "id": "bedside-clock",
+  "name": "Bedside clock",
+  "description": "The time large and the next alarm under it; the bedroom's lights and blinds; dark at rest and dim from bedtime.",
+  "author": "homeframe",
+  "license": "CC0-1.0",
+  "release": "1.0.0",
+  "min_homeframe": "0.1.0",
+  "device_classes": [
+    "tablet"
+  ],
+  "roles": {
+    "lights": {
+      "describe": "The room's lights",
+      "optional": false
+    },
+    "blinds": {
+      "describe": "The room's blinds",
+      "optional": true
+    },
+    "speaker": {
+      "describe": "The room's speaker",
+      "optional": true
+    },
+    "fan": {
+      "describe": "A fan in the room",
+      "optional": true
+    }
+  },
+  "layout": {
+    "tiles": [
+      {
+        "widget": "lights",
+        "bind": "lights"
+      },
+      {
+        "widget": "blinds",
+        "bind": "blinds"
+      },
+      {
+        "widget": "speaker",
+        "bind": "speaker"
+      },
+      {
+        "widget": "fan",
+        "bind": "fan"
+      }
+    ],
+    "scenes": [
+      "read",
+      "relax",
+      "nightlight",
+      "sleep"
+    ],
+    "settings": {
+      "face": "bedside",
+      "rest": "dark",
+      "menu_hide": [
+        "recipes",
+        "meals",
+        "shopping",
+        "chores"
+      ]
+    },
+    "night_states": [
+      "drowsy",
+      "asleep"
+    ]
+  },
+  "previews": []
+}

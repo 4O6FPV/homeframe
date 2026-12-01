@@ -1,0 +1,64 @@
+{
+  "kind": "homeframe-board",
+  "version": 1,
+  "id": "living-room-tv",
+  "name": "Living room TV",
+  "description": "The TV and the speaker lead, then the lights and blinds; movie and relax scenes; a photo at rest.",
+  "author": "homeframe",
+  "license": "CC0-1.0",
+  "release": "1.0.0",
+  "min_homeframe": "0.1.0",
+  "device_classes": [
+    "tv",
+    "wall"
+  ],
+  "roles": {
+    "tv": {
+      "describe": "The room's TV",
+      "optional": true
+    },
+    "speaker": {
+      "describe": "The room's speaker",
+      "optional": true
+    },
+    "lights": {
+      "describe": "The room's lights",
+      "optional": false
+    },
+    "blinds": {
+      "describe": "The room's blinds",
+      "optional": true
+    }
+  },
+  "layout": {
+    "tiles": [
+      {
+        "widget": "tv",
+        "bind": "tv"
+      },
+      {
+        "widget": "speaker",
+        "bind": "speaker"
+      },
+      {
+        "widget": "lights",
+        "bind": "lights"
+      },
+      {
+        "widget": "blinds",
+        "bind": "blinds"
+      }
+    ],
+    "scenes": [
+      "movie",
+      "relax",
+      "dimmed",
+      "party"
+    ],
+    "settings": {
+      "rest": "photo"
+    },
+    "night_states": []
+  },
+  "previews": []
+}

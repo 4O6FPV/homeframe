@@ -1,4 +1,4 @@
-"""Sharing boards as `.homeframe` files (ADMIN-UX-PLAN §8.4–8.5, P2-3). Admin only.
+"""Sharing boards and themes as `.homeframe` files (ADMIN-UX-PLAN §8.4–8.5, P2-3). Admin only.
 
   GET    /api/packages/schema/homeframe-board-v1.json  the published JSON Schema
   GET    /api/packages/templates                       built-in and installed templates
@@ -16,6 +16,11 @@
 An install goes beside what is there: a template with the same id asks
 "Keep both / Replace" (409 until answered), a built-in one is never replaced,
 and the board made for a room is a new board on no screen.
+
+A theme file goes through the same steps (inspect, then install) without a
+room: it becomes a custom theme beside the others, worn by nothing until
+someone chooses it, and a shipped theme of the same id is never replaced.
+The community gallery (api/gallery.py) stages its files here too.
 """
 
 from __future__ import annotations
@@ -37,10 +42,20 @@ from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.packages import export, schema
 from homeframe.packages.export import plural
-from homeframe.packages.reader import MAX_PACKAGE, Package, PackageRefused, read_package
+from homeframe.packages.reader import (
+    MAX_PACKAGE,
+    Package,
+    PackageRefused,
+    ThemePackage,
+    read_package,
+    theme_document,
+)
 from homeframe.packages.staging import Staged, new_preview_id, staging_of
 from homeframe.packages.store import installed_of, to_template
 from homeframe.storage.trash import trash_of
+from homeframe.themes.contrast import check as contrast_check
+from homeframe.themes.schema import Theme
+from homeframe.themes.store import ThemeError
 
 log = get_logger(__name__)
 
@@ -192,9 +207,12 @@ class ExportBody(BaseModel):
     model_config = {"extra": "forbid"}
     template: str | None = Field(default=None, max_length=32)
     board: str | None = Field(default=None, max_length=64)
+    theme: str | None = Field(default=None, max_length=48)
     name: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=600)
     author: str | None = Field(default=None, max_length=120)
+    #: The license it is shared under; the community gallery takes these two.
+    license: Literal["CC0-1.0", "CC-BY-4.0"] | None = None
 
 
 def _message(error: dict[str, Any]) -> str:
@@ -217,10 +235,13 @@ def export_one(
     ctx: AppContext = Depends(get_context),
     admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
-    if (body.template is None) == (body.board is None):
+    if sum(x is not None for x in (body.template, body.board, body.theme)) != 1:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "Share a board or a template, one of them."
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Share a board, a template or a theme, one of them.",
         )
+    if body.theme is not None:
+        return _export_theme(body, request, ctx, admin)
     left_out: list[str] = []
     pictures = 0
     if body.template is not None:
@@ -258,6 +279,8 @@ def export_one(
         raw = {**raw, "description": body.description}
     if body.author is not None:
         raw = {**raw, "author": body.author}
+    if body.license is not None:
+        raw = {**raw, "license": body.license}
     try:
         doc = schema.BoardDoc.model_validate(raw)
     except ValidationError as error:
@@ -281,6 +304,73 @@ def export_one(
     }
 
 
+def _export_theme(
+    body: ExportBody, request: Request, ctx: AppContext, admin: User
+) -> dict[str, Any]:
+    """A theme as a `homeframe-theme` file. A theme is tokens and closed
+    choices, so the only words in it are its name, description, author and
+    gallery notes; the file is read back through the importer's own rules
+    before it is offered, so what downloads is what another Homeframe takes."""
+    theme = ctx.themes.get(body.theme or "")
+    if theme is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such theme.")
+    raw = theme.dump()
+    raw.pop("$schema", None)
+    # The theme format's floor, not this server's version (as a board's).
+    raw["min_homeframe"] = THEME_FLOOR
+    if body.name is not None:
+        raw["name"] = body.name
+        raw["id"] = export.slug(body.name)
+    if body.description is not None:
+        raw["description"] = body.description
+    if body.author is not None:
+        raw["author"] = body.author
+    if body.license is not None:
+        raw["license"] = body.license
+    try:
+        shared = theme_document(raw)
+    except PackageRefused as refusal:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(refusal)) from refusal
+    ctx.audit.record(
+        actor=admin.id,
+        action="package.export",
+        target=shared.id,
+        detail={"name": shared.name, "kind": "theme"},
+        request=request,
+    )
+    return {
+        "document": shared.dump(),
+        "file_name": f"{shared.id}.homeframe",
+        "privacy": theme_privacy(shared),
+    }
+
+
+#: The first Homeframe that reads a theme file.
+THEME_FLOOR = schema.FORMAT_FLOOR
+
+
+def theme_privacy(theme: Theme) -> dict[str, list[str]]:
+    """What a theme file holds, said in full, and what it never does."""
+    typed = [
+        part
+        for part, there in (
+            ("its description", theme.description),
+            ("the author’s name", theme.author),
+        )
+        if there
+    ]
+    included = [
+        "The name “" + theme.name + "”" + ((", " + " and ".join(typed)) if typed else ""),
+        "Its colors for the day, evening, night and resting, and the six device colors",
+        "Its typefaces, shapes, spacing and motion, chosen from the ones Homeframe has",
+    ]
+    if any(theme.notes.model_dump().values()):
+        included.append("Its notes for the gallery")
+    if theme.photo:
+        included.append("The name of one of Homeframe’s own pictures, not the picture")
+    return {"included": included, "never": list(export.NEVER), "left_out": []}
+
+
 # --- import --------------------------------------------------------------------------
 
 
@@ -290,6 +380,96 @@ def _conflict(ctx: AppContext, template_id: str) -> dict[str, Any] | None:
         return {"id": builtin.id, "name": builtin.name, "builtin": True}
     doc = installed_of(ctx).doc(template_id)
     return {"id": doc.id, "name": doc.name, "builtin": False} if doc else None
+
+
+def _theme_conflict(ctx: AppContext, theme_id: str) -> dict[str, Any] | None:
+    theme = ctx.themes.get(theme_id)
+    if theme is None:
+        return None
+    return {"id": theme.id, "name": theme.name, "builtin": ctx.themes.is_shipped(theme_id)}
+
+
+def _theme_summary(ctx: AppContext, theme: Theme) -> dict[str, Any]:
+    report = contrast_check(theme)
+    stages = theme.tokens.stages
+    return {
+        "kind": "theme",
+        "id": theme.id,
+        "name": theme.name,
+        "description": theme.description,
+        "author": theme.author,
+        "license": theme.license,
+        "min_homeframe": theme.min_homeframe,
+        "line": theme.notes.line,
+        "swatch": {
+            stage: {
+                "paper": getattr(stages, stage).paper,
+                "card": getattr(stages, stage).card,
+                "ink": getattr(stages, stage).ink,
+                "accent": getattr(stages, stage).accent,
+            }
+            for stage in ("day", "evening", "night", "resting")
+        },
+        "contrast": {
+            "ok": report.ok,
+            "failing": [f"{p.stage}: {p.name}" for p in report.failures][:12],
+        },
+        "conflict": _theme_conflict(ctx, theme.id),
+        "privacy": theme_privacy(theme),
+    }
+
+
+def stage_package(
+    ctx: AppContext,
+    package: Package | ThemePackage,
+    file_name: str,
+    admin: User,
+    *,
+    source: str = "file",
+    entry: str | None = None,
+) -> dict[str, Any]:
+    """Hold a checked file for the next steps, and say what it is."""
+    token = staging_of(ctx).stage(package, file_name, admin.id, source=source, entry=entry)
+    if isinstance(package, ThemePackage):
+        return {
+            "token": token,
+            "summary": {
+                **_theme_summary(ctx, package.theme),
+                "sha256": package.sha256,
+                "file_name": file_name,
+                "notes": package.notes,
+                "source": source,
+            },
+        }
+    doc = package.doc
+    return {
+        "token": token,
+        "summary": {
+            **_summary(doc),
+            "kind": "board",
+            "sha256": package.sha256,
+            "file_name": file_name,
+            "notes": package.notes,
+            "conflict": _conflict(ctx, doc.id),
+            "previews": [
+                f"/api/packages/staged/{token}/assets/{p.removeprefix('assets/')}"
+                for p in doc.previews
+            ],
+            "credits": package.credits,
+            "privacy": export.privacy(doc, [], len(package.assets)),
+            "source": source,
+        },
+    }
+
+
+async def read_checked(data: bytes) -> Package | ThemePackage:
+    """The reader, one file at a time and off the loop; a refusal is a 422."""
+    try:
+        async with _READING:
+            return await asyncio.to_thread(read_package, data)
+    except PackageRefused as refusal:
+        log.info("package_refused", reason=str(refusal)[:200])
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(refusal)) from refusal
 
 
 def _file_name(name: str | None) -> str:
@@ -328,31 +508,8 @@ async def inspect(
     admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
     data = await _body(request)
-    try:
-        async with _READING:
-            package = await asyncio.to_thread(read_package, data)
-    except PackageRefused as refusal:
-        log.info("package_refused", reason=str(refusal)[:200])
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(refusal)) from refusal
-    file_name = _file_name(name)
-    token = staging_of(ctx).stage(package, file_name, admin.id)
-    doc = package.doc
-    return {
-        "token": token,
-        "summary": {
-            **_summary(doc),
-            "sha256": package.sha256,
-            "file_name": file_name,
-            "notes": package.notes,
-            "conflict": _conflict(ctx, doc.id),
-            "previews": [
-                f"/api/packages/staged/{token}/assets/{p.removeprefix('assets/')}"
-                for p in doc.previews
-            ],
-            "credits": package.credits,
-            "privacy": export.privacy(doc, [], len(package.assets)),
-        },
-    }
+    package = await read_checked(data)
+    return stage_package(ctx, package, _file_name(name), admin)
 
 
 def _staged(ctx: AppContext, token: str, admin: User) -> Staged:
@@ -364,6 +521,16 @@ def _staged(ctx: AppContext, token: str, admin: User) -> Staged:
     return staged
 
 
+def _board_staged(ctx: AppContext, token: str, admin: User) -> tuple[Staged, Package]:
+    """A staged board; a theme has no room or tiles to bind."""
+    staged = _staged(ctx, token, admin)
+    if not isinstance(staged.package, Package):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "This file is a theme; it has no tiles to place."
+        )
+    return staged, staged.package
+
+
 @router.get("/staged/{token}/assets/{name}")
 def staged_asset(
     token: str = Path(max_length=64),
@@ -371,7 +538,7 @@ def staged_asset(
     ctx: AppContext = Depends(get_context),
     admin: User = Depends(require_admin),
 ) -> Response:
-    return _webp(_staged(ctx, token, admin).package.assets.get(name))
+    return _webp(_board_staged(ctx, token, admin)[1].assets.get(name))
 
 
 class RoomBody(BaseModel):
@@ -418,11 +585,11 @@ async def bindings(
     ctx: AppContext = Depends(get_context),
     admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
-    staged = _staged(ctx, token, admin)
+    _staged_file, package = _board_staged(ctx, token, admin)
     inputs = await window._inputs(ctx, body.room)  # noqa: SLF001
     return {
         "room": {"id": body.room, "name": inputs["name"]},
-        "roles": _options(staged.package.doc, inputs["plan"]),
+        "roles": _options(package.doc, inputs["plan"]),
     }
 
 
@@ -487,13 +654,13 @@ async def preview(
     ctx: AppContext = Depends(get_context),
     admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
-    staged = _staged(ctx, token, admin)
+    _staged_file, package = _board_staged(ctx, token, admin)
     if not body.room:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a room to preview it in.")
-    doc = staged.package.doc
+    doc = package.doc
     dashboard, _config, labels = await _built(
         ctx,
-        staged.package,
+        package,
         body.room,
         body.bindings,
         board_id=new_preview_id(),
@@ -531,6 +698,8 @@ async def _install(
 ) -> dict[str, Any]:
     # Read again under the lock: a second install from the same file finds it gone.
     staged = _staged(ctx, token, admin)
+    if isinstance(staged.package, ThemePackage):
+        return await _install_theme(token, staged, staged.package, body, request, ctx, admin)
     package = staged.package
     doc = package.doc
     installed = installed_of(ctx)
@@ -605,7 +774,8 @@ async def _install(
         assets=package.assets,
         credits=package.credits,
         origin={
-            "source": "file",
+            "source": staged.source,
+            **({"entry": staged.entry} if staged.entry else {}),
             "file_name": staged.file_name,
             "sha256": package.sha256,
             "release": doc.release,
@@ -622,7 +792,13 @@ async def _install(
         actor=admin.id,
         action=action,
         target=template_id,
-        detail={"name": name, "release": doc.release, "board": board_id, "sha256": package.sha256},
+        detail={
+            "name": name,
+            "release": doc.release,
+            "board": board_id,
+            "sha256": package.sha256,
+            "source": staged.source,
+        },
         request=request,
     )
     log.info("package_installed", template=template_id, board=board_id, at=time.time())
@@ -630,4 +806,103 @@ async def _install(
         "template": {"id": template_id, "name": name},
         "board_id": board_id,
         "changes": changes,
+    }
+
+
+async def _install_theme(
+    token: str,
+    staged: Staged,
+    package: ThemePackage,
+    body: BindBody,
+    request: Request,
+    ctx: AppContext,
+    admin: User,
+) -> dict[str, Any]:
+    """A theme file becomes a custom theme beside the others, worn by nothing
+    until someone chooses it. Replacing one the house wears changes those
+    screens at once, and says so first."""
+    from homeframe.api.themes import _tell, _worn  # the themes page's own: who wears it
+
+    theme = package.theme
+    if body.room:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "A theme isn't installed for a room."
+        )
+    conflict = _theme_conflict(ctx, theme.id)
+    if conflict and body.on_conflict is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {
+                "message": f"You already have “{conflict['name']}”. Keep both, or replace it?",
+                "conflict": conflict,
+            },
+        )
+    if conflict and conflict["builtin"] and body.on_conflict == "replace":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "A built-in theme can't be replaced; keep both instead."
+        )
+    theme_id, name = theme.id, theme.name
+    changes: list[str] = []
+    replacing = bool(conflict and body.on_conflict == "replace")
+    worn = _worn(ctx, theme.id) if replacing else (False, False)
+    if conflict and not replacing:
+        theme_id = _free_id(lambda i: ctx.themes.get(i) is not None, theme.id, 48)
+        name = f"{theme.name} ({theme_id.rsplit('-', 1)[-1]})"[:60]
+        changes.append(f"Adds the theme “{name}” beside the one you have.")
+    elif replacing:
+        changes.append(
+            f"Replaces the theme “{conflict['name']}”. "
+            "The one it replaces stays in Activity for 30 days."
+        )
+        if any(worn):
+            changes.append("Screens wearing it change to the new one at once.")
+    else:
+        changes.append(f"Adds the theme “{name}”.")
+    if not replacing or not any(worn):
+        changes.append("No screen changes until you choose it under Design → Themes.")
+    if not contrast_check(theme).ok:
+        changes.append(
+            "Some of its colors are hard to read against each other. "
+            "The theme editor shows which, and Fix contrast mends them."
+        )
+    changes += package.notes
+    if body.dry_run:
+        return {"changes": changes, "conflict": conflict}
+
+    final = theme.model_copy(update={"id": theme_id, "name": name})
+    origin = {
+        "kind": "import",
+        "source": staged.source,
+        **({"entry": staged.entry} if staged.entry else {}),
+        "file_name": staged.file_name,
+        "sha256": package.sha256,
+        "installed_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "by": admin.id,
+    }
+    action = "package.install_theme"
+    kept = None
+    try:
+        if replacing:
+            kept = trash_of(ctx).keep("theme", theme.id, conflict["name"], by=admin.id)
+            action = "package.replace_theme"
+        ctx.themes.install(final, origin=origin, replace=replacing)
+    except ThemeError as error:
+        if kept:  # nothing was replaced: nothing to put back
+            trash_of(ctx)._drop(kept["id"])  # noqa: SLF001
+        raise HTTPException(error.status, str(error)) from error
+    staging_of(ctx).drop(token)
+    reloaded = await _tell(ctx, panels=worn[0], tvs=worn[1]) if any(worn) else 0
+    ctx.audit.record(
+        actor=admin.id,
+        action=action,
+        target=theme_id,
+        detail={"name": name, "sha256": package.sha256, "source": staged.source},
+        request=request,
+    )
+    log.info("theme_package_installed", theme=theme_id, at=time.time())
+    return {
+        "theme": {"id": theme_id, "name": name},
+        "board_id": None,
+        "changes": changes,
+        "panels_reloaded": reloaded,
     }

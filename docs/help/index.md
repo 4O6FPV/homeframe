@@ -38,5 +38,8 @@
 ## Network
 - [Found on the network](network-discovery.md) · [An address speakers can reach](speaker-address.md) · [Your home network](home-network.md) · [HTTPS and a domain](https-and-domain.md) · [Single sign-on](single-sign-on.md)
 
+## Boards and themes
+- [Community gallery](community-gallery.md)
+
 ## Keeping it running
 - [Updating Homeframe](server-updates.md) · [Screen updates](screen-updates.md) · [Reporting a problem](report-a-problem.md)

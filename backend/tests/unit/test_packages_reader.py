@@ -250,7 +250,9 @@ def test_an_unknown_widget_keeps_its_slot_with_a_note() -> None:
 
 
 def test_an_unknown_kind_is_refused() -> None:
-    assert "board" in refused(as_json(board(kind="homeframe-theme")))
+    assert "board" in refused(as_json(board(kind="homeframe-recipe")))
+    # A board's body under the theme's kind is read as a theme, and refused as one.
+    assert "This theme can't be used" in refused(as_json(board(kind="homeframe-theme")))
 
 
 # --- zip guards --------------------------------------------------------------------
@@ -446,3 +448,111 @@ def test_a_flat_picture_deflated_by_a_real_packer_is_not_a_bomb() -> None:
         zf.writestr("board.json", doc)
         zf.writestr("assets/flat.png", picture)
     assert list(read_package(data.getvalue()).assets) == ["flat.webp"]
+
+
+# --- themes --------------------------------------------------------------------------
+
+CATALOG = reader.__file__.rsplit("/packages/", 1)[0] + "/themes/catalog"
+
+
+def theme(**over: Any) -> dict[str, Any]:
+    """A shared theme: the shipped Clear, under a name of its own."""
+    with open(f"{CATALOG}/clear.json", encoding="utf-8") as handle:
+        doc: dict[str, Any] = json.load(handle)
+    doc.update(
+        {
+            "id": "harbor-light",
+            "name": "Harbor light",
+            "author": "a-neighbor",
+            "min_homeframe": "0.1.0",
+        }
+    )
+    doc.update(over)
+    return doc
+
+
+def theme_zip(doc: dict[str, Any], *, extra: dict[str, bytes] | None = None) -> bytes:
+    files = {"theme.json": as_json(doc), **(extra or {})}
+    manifest = {
+        "kind": "homeframe-package",
+        "version": 1,
+        "contains": "homeframe-theme",
+        "files": [
+            {"path": path, "sha256": hashlib.sha256(blob).hexdigest(), "size": len(blob)}
+            for path, blob in files.items()
+        ],
+    }
+    return zipped(files, manifest=manifest)
+
+
+def test_a_plain_json_theme_reads() -> None:
+    package = read_package(as_json(theme()))
+    assert isinstance(package, reader.ThemePackage)
+    assert package.theme.id == "harbor-light"
+    assert package.theme.name == "Harbor light"
+    assert package.sha256 == hashlib.sha256(as_json(theme())).hexdigest()
+
+
+def test_a_zipped_theme_reads() -> None:
+    package = read_package(theme_zip(theme()))
+    assert isinstance(package, reader.ThemePackage)
+    assert package.theme.tokens.stages.day.paper == theme()["tokens"]["stages"]["day"]["paper"]
+
+
+def test_every_shipped_theme_reads_as_a_shared_file() -> None:
+    import glob
+
+    for path in sorted(glob.glob(f"{CATALOG}/*.json")):
+        with open(path, encoding="utf-8") as handle:
+            doc = json.load(handle)
+        doc["min_homeframe"] = "0.1.0"
+        assert isinstance(read_package(as_json(doc)), reader.ThemePackage), path
+
+
+def test_a_theme_for_a_newer_homeframe_is_refused() -> None:
+    assert "newer Homeframe" in refused(as_json(theme(version=2)))
+    assert "needs Homeframe 9.0.0" in refused(as_json(theme(min_homeframe="9.0.0")))
+
+
+def test_a_themes_words_follow_the_boards_plain_text_rule() -> None:
+    assert "markup" in refused(as_json(theme(name="<b>Harbor</b>")))
+    assert "web address" in refused(as_json(theme(description="See www.example.test for more")))
+    assert "notes.line" in refused(as_json(theme(notes={"line": "Calm \u202eevening"})))
+    assert "control" in refused(as_json(theme(author="a\u200bneighbor")))
+
+
+def test_a_theme_is_read_without_coercion_or_extra_keys() -> None:
+    doc = theme()
+    doc["tokens"]["type"]["display_weight"] = "700"
+    assert "This theme can't be used" in refused(as_json(doc))
+    assert "isn't part of the format" in refused(as_json(theme(css="body{}")))
+    bad = theme()
+    bad["tokens"]["stages"]["day"]["paper"] = "url(x)"
+    assert "This theme can't be used" in refused(as_json(bad))
+
+
+def test_a_theme_package_carries_no_pictures_and_one_document() -> None:
+    assert "can't carry pictures" in refused(theme_zip(theme(), extra={"assets/p.png": png()}))
+    both = zipped({"board.json": as_json(board()), "theme.json": as_json(theme())})
+    assert "one board.json or theme.json" in refused(both)
+    # The manifest says theme; the package holds a board.
+    mismatched = zipped(
+        {"board.json": as_json(board())},
+        manifest={
+            "kind": "homeframe-package",
+            "version": 1,
+            "contains": "homeframe-theme",
+            "files": [
+                {
+                    "path": "board.json",
+                    "sha256": hashlib.sha256(as_json(board())).hexdigest(),
+                    "size": len(as_json(board())),
+                }
+            ],
+        },
+    )
+    assert "has none" in refused(mismatched)
+
+
+def test_a_zipped_theme_json_that_is_a_board_is_refused() -> None:
+    assert "isn't a Homeframe theme" in refused(theme_zip(board()))

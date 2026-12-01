@@ -37,6 +37,7 @@ from homeframe.api import dashboards as dashboards_api
 from homeframe.api import dependency_status as dependency_status_api
 from homeframe.api import features as features_api
 from homeframe.api import frigate as frigate_api
+from homeframe.api import gallery as gallery_api
 from homeframe.api import groups as groups_api
 from homeframe.api import ha as ha_api
 from homeframe.api import ha_data, health, panel_ws, runtime, setup
@@ -475,6 +476,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(window_api.router)
     app.include_router(starter_api.router)
     app.include_router(packages_api.router)
+    app.include_router(gallery_api.router)
     app.include_router(login_api.router)
     app.include_router(music_api.router)
     app.include_router(mealie_api.router)

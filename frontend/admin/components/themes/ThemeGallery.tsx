@@ -21,6 +21,7 @@ import { confirmDialog } from '../ui/confirm';
 import { DevicePreview, StageStrip, type DeviceKind, type Stage } from '../ui/DevicePreview';
 import { applyTheme, revertible, themeName, themeTargets, useThemes, wornBy, type ThemeTarget } from './useThemes';
 import { LiveSlots, useLiveSlot } from './liveSlots';
+import { t } from '../../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 
@@ -73,9 +74,12 @@ export function ThemeGallery({ dashboards, go }: { dashboards: DashboardSummary[
 
   return (
     <div className="hda-themes">
-      <p className="hda-themes__intro">
-        How screens look. Every screen wears the house theme unless you choose another for its room or for it.
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-sm">
+        <p className="hda-themes__intro">
+          How screens look. Every screen wears the house theme unless you choose another for its room or for it.
+        </p>
+        <Button size="sm" onClick={() => go('gallery')}>{t('admin.themes.gallery')}</Button>
+      </div>
 
       <WhoWears assignments={assignments} themes={themes} rooms={rooms} screens={screens} onChanged={changed} onError={fail} />
 
@@ -330,6 +334,7 @@ function ThemeCard({
                         { label: 'Compare with original', onSelect: () => go(`themes/edit/${theme.id}/compare`) },
                         { label: 'Revert to original', onSelect: () => void revertToOriginal() },
                       ] : []),
+                      { label: t('admin.share.theme.menu'), onSelect: () => go(`templates/share/theme/${theme.id}`) },
                       { label: 'Delete', onSelect: () => void remove(), danger: true },
                     ]),
               ]}

@@ -1,0 +1,75 @@
+name: Submit to the gallery
+description: Share a board or theme for the community gallery, without opening a pull request yourself.
+title: "Gallery: "
+labels: ["gallery"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing. The guide is docs/SUBMIT-TO-GALLERY.md ("Submit to the gallery" on the docs site). In short: export with **Share… → Export for the gallery**, make a preview from the demo house (never your own home), and attach both here. A maintainer opens the pull request for you.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - A board
+        - A theme
+    validations:
+      required: true
+  - type: input
+    id: title
+    attributes:
+      label: Title
+      description: Short, plain words. "Kitchen counter", "Harbor".
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: One or two sentences, what it is for and what makes it good. Shown on its card.
+    validations:
+      required: true
+  - type: checkboxes
+    id: devices
+    attributes:
+      label: Screens it suits
+      options:
+        - label: Wall
+        - label: Tablet
+        - label: Phone
+        - label: TV
+        - label: E-ink
+  - type: textarea
+    id: requires
+    attributes:
+      label: What it needs
+      description: Home Assistant, speakers, blinds, a thermostat, Frigate… or "nothing beyond Homeframe".
+  - type: textarea
+    id: files
+    attributes:
+      label: The files
+      description: Drag in the zip from "Export for the gallery" (the .homeframe file and gallery.json) and the preview picture.
+    validations:
+      required: true
+  - type: dropdown
+    id: license
+    attributes:
+      label: License
+      description: CC0 lets anyone use it for anything. CC BY asks them to credit you.
+      options:
+        - CC0-1.0
+        - CC-BY-4.0
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: The rules
+      options:
+        - label: It is my own work (or a remix of Homeframe's own boards and themes), and I offer it under the license above.
+          required: true
+        - label: Nothing personal is in it or in the picture: no names, rooms or streets from a real home, no addresses, entity ids, network addresses or photos of a real home. The preview shows the demo house.
+          required: true
+        - label: It doesn't imitate a brand's name, logo or look.
+          required: true

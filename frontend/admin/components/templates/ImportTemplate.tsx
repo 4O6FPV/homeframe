@@ -13,16 +13,25 @@
  *   5. Install. It goes beside what is there: the board for the room is a new
  *      board on no screen, and uninstalling (Design → Templates) is undone from
  *      Settings → Activity.
+ *
+ * A theme file goes to its own review (ThemeReview). The community gallery
+ * (components/gallery) opens this with the file it staged (`initial`), so a
+ * board from the gallery is reviewed and installed exactly as a file is.
  */
 
 import { useEffect, useMemo, useState } from 'react';
 
-import { api, ApiError, type Conflict, type RoleBinding, type RoomInfo, type StagedPackage } from '../../api';
+import {
+  api, ApiError, isStagedTheme, type Conflict, type RoleBinding, type RoomInfo, type StagedPackage, type StagedTheme,
+} from '../../api';
 import { useUnsaved } from '../../hooks/useUnsavedGuard';
 import { Button, Field, FileButton, Note, Segmented, Select, Status, Table } from '../ui/ad';
 import { DevicePreview, StageStrip, type Stage } from '../ui/DevicePreview';
 import { widgetName } from './words';
+import { ThemeReview } from './ThemeReview';
+import { fromGallery } from '../gallery/words';
 import { isolate } from '../../../src/core/format.js';
+import { t } from '../../../src/core/i18n.js';
 import { withBase } from '../../lib/base';
 
 type Feedback = { tone: 'busy' | 'ok' | 'error'; message: string } | null;
@@ -33,8 +42,15 @@ function short(sha: string): string {
   return sha.slice(0, 12);
 }
 
-export function ImportTemplate({ go }: { go: (path: string) => void }) {
-  const [staged, setStaged] = useState<StagedPackage | null>(null);
+export function ImportTemplate({ go, initial, back: backTo }: {
+  go: (path: string) => void;
+  /** A file staged already (the gallery's), reviewed without choosing one. */
+  initial?: StagedPackage;
+  /** Where Back and Cancel go; Design → Templates when not given. */
+  back?: { label: string; to: string };
+}) {
+  const [staged, setStaged] = useState<StagedPackage | null>(initial ?? null);
+  const [theme, setTheme] = useState<StagedTheme | null>(null);
   const [reading, setReading] = useState<Feedback>(null);
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [room, setRoom] = useState('');
@@ -48,17 +64,23 @@ export function ImportTemplate({ go }: { go: (path: string) => void }) {
   const [installing, setInstalling] = useState<Feedback>(null);
   const [done, setDone] = useState<{ name: string; board: string | null } | null>(null);
 
-  useUnsaved(staged !== null && done === null, 'the file you are importing');
+  // A file the admin chose is work in hand; one the gallery staged is a click away again.
+  useUnsaved(staged !== null && done === null && !initial, 'the file you are importing');
 
   useEffect(() => {
     api.listRooms().then(({ rooms: list }) => setRooms(list)).catch(() => undefined);
   }, []);
 
   const choose = async (file: File) => {
-    setStaged(null); setRoles(null); setRoom(''); setPreview(null); setChanges(null); setDone(null); setInstalling(null);
+    setStaged(null); setTheme(null); setRoles(null); setRoom(''); setPreview(null); setChanges(null); setDone(null); setInstalling(null);
     setReading({ tone: 'busy', message: `Checking ${file.name}…` });
     try {
       const out = await api.inspectPackage(file, file.name);
+      if (isStagedTheme(out)) {
+        setTheme(out);
+        setReading(null);
+        return;
+      }
       setStaged(out);
       setChoice('keep_both');
       setReading(null);
@@ -121,7 +143,14 @@ export function ImportTemplate({ go }: { go: (path: string) => void }) {
     }
   };
 
-  const back = <Button variant="quiet" size="sm" onClick={() => go('templates')}>Back to templates</Button>;
+  const leave = backTo?.to ?? 'templates';
+  const back = backTo
+    ? <Button variant="quiet" size="sm" onClick={() => go(leave)}>{backTo.label}</Button>
+    : <Button variant="quiet" size="sm" onClick={() => go('templates')}>Back to templates</Button>;
+
+  if (theme) {
+    return <ThemeReview staged={theme} go={go} back={backTo ?? { label: t('admin.import.back'), to: 'templates' }} />;
+  }
 
   if (done) {
     return (
@@ -146,7 +175,7 @@ export function ImportTemplate({ go }: { go: (path: string) => void }) {
     <div className="grid min-w-0 gap-lg">
       <div>{back}</div>
 
-      <section className="grid min-w-0 gap-xs" aria-labelledby="import-file">
+      {!initial && <section className="grid min-w-0 gap-xs" aria-labelledby="import-file">
         <h2 id="import-file" className="m-0 text-md font-[650]">Choose the file</h2>
         <p className="m-0 max-w-[65ch] text-sm text-ink-2">
           A .homeframe file holds a board somebody shared: its tiles, scenes and settings, never their house.
@@ -158,11 +187,12 @@ export function ImportTemplate({ go }: { go: (path: string) => void }) {
           </FileButton>
         </div>
         {reading && <Status status={reading} />}
-      </section>
+      </section>}
 
       {summary && (
         <section className="grid min-w-0 gap-xs" aria-labelledby="import-what">
           <h2 id="import-what" className="m-0 text-md font-[650]" dir="auto">“{summary.name}”</h2>
+          {summary.gallery ? <p className="m-0 text-sm text-ink-2">{fromGallery(summary.gallery)}</p> : null}
           {summary.description ? <p className="m-0 max-w-[65ch] text-sm">{summary.description}</p> : null}
           <p className="m-0 text-sm text-ink-2 tabular-nums">
             {[summary.author ? `By ${summary.author}` : 'No author given', `license ${summary.license}`,
@@ -173,6 +203,13 @@ export function ImportTemplate({ go }: { go: (path: string) => void }) {
             {summary.scenes.length ? `. Scenes: ${summary.scenes.map(isolate).join(', ')}` : ''}.
           </p>
           {summary.notes.map((note) => <Note key={note}>{note}</Note>)}
+          {summary.gallery ? (
+            <img
+              src={withBase(summary.gallery.preview)}
+              alt={summary.gallery.preview_alt}
+              className="h-auto w-full max-w-[32rem] rounded-(--radius-sm) border border-rule"
+            />
+          ) : null}
           {summary.previews.length > 0 && (
             <div className="flex flex-wrap gap-sm">
               {summary.previews.map((src) => (
@@ -282,7 +319,7 @@ export function ImportTemplate({ go }: { go: (path: string) => void }) {
             >
               Install
             </Button>
-            <Button variant="quiet" onClick={() => go('templates')}>Cancel</Button>
+            <Button variant="quiet" onClick={() => go(leave)}>Cancel</Button>
           </div>
           {installing && <Status status={installing} />}
         </section>

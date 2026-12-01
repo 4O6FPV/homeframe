@@ -1,0 +1,27 @@
+{
+  "format": "homeframe-gallery/v1",
+  "id": "ember",
+  "kind": "theme",
+  "title": "Ember",
+  "author": "homeframe",
+  "description": "Night Hotel's after-dark calm in walnut and copper instead of navy and brass: bone by day, warm and deep from evening.",
+  "devices": [
+    "wall",
+    "tablet",
+    "phone",
+    "tv",
+    "eink"
+  ],
+  "requires": [],
+  "license": "CC0-1.0",
+  "package": "ember.homeframe",
+  "preview": "preview.webp",
+  "preview_alt": "A wall screen in deep walnut with copper outlines and serif numbers.",
+  "demo": {
+    "device": "wall",
+    "room": "living_room",
+    "theme": "night-hotel",
+    "phase": "evening"
+  },
+  "based_on": "night-hotel"
+}

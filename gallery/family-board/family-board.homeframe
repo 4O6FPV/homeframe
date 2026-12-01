@@ -1,0 +1,55 @@
+{
+  "kind": "homeframe-board",
+  "version": 1,
+  "id": "family-board",
+  "name": "Family board",
+  "description": "The family's calendars, the weather, the shopping list and chores, with photos at rest. Works without Home Assistant.",
+  "author": "homeframe",
+  "license": "CC0-1.0",
+  "release": "1.0.0",
+  "min_homeframe": "0.1.0",
+  "device_classes": [
+    "wall",
+    "tablet"
+  ],
+  "roles": {
+    "lights": {
+      "describe": "The room's lights",
+      "optional": true
+    },
+    "speaker": {
+      "describe": "The room's speaker",
+      "optional": true
+    }
+  },
+  "layout": {
+    "tiles": [
+      {
+        "widget": "lights",
+        "bind": "lights"
+      },
+      {
+        "widget": "speaker",
+        "bind": "speaker"
+      }
+    ],
+    "scenes": [
+      "morning",
+      "evening"
+    ],
+    "settings": {
+      "rest": "photo",
+      "glance": "full",
+      "morning": {
+        "from": "06:30",
+        "until": "09:30"
+      },
+      "menu_hide": [
+        "recipes",
+        "meals"
+      ]
+    },
+    "night_states": []
+  },
+  "previews": []
+}

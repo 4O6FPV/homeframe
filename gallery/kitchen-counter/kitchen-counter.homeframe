@@ -1,0 +1,78 @@
+{
+  "kind": "homeframe-board",
+  "version": 1,
+  "id": "kitchen-counter",
+  "name": "Kitchen counter",
+  "description": "Timers first, then music and the lights; the morning brief until ten, and a photo at rest.",
+  "author": "homeframe",
+  "license": "CC0-1.0",
+  "release": "1.0.0",
+  "min_homeframe": "0.1.0",
+  "device_classes": [
+    "tablet",
+    "wall"
+  ],
+  "roles": {
+    "timer": {
+      "describe": "A timer in the room",
+      "optional": true
+    },
+    "speaker": {
+      "describe": "The room's speaker",
+      "optional": true
+    },
+    "lights": {
+      "describe": "The room's lights",
+      "optional": false
+    },
+    "blinds": {
+      "describe": "The room's blinds",
+      "optional": true
+    },
+    "climate": {
+      "describe": "The heating",
+      "optional": true
+    }
+  },
+  "layout": {
+    "tiles": [
+      {
+        "widget": "timer",
+        "bind": "timer"
+      },
+      {
+        "widget": "speaker",
+        "bind": "speaker"
+      },
+      {
+        "widget": "lights",
+        "bind": "lights"
+      },
+      {
+        "widget": "blinds",
+        "bind": "blinds"
+      },
+      {
+        "widget": "climate",
+        "bind": "climate"
+      }
+    ],
+    "scenes": [
+      "cooking",
+      "dinner",
+      "bright",
+      "morning",
+      "relax"
+    ],
+    "settings": {
+      "rest": "photo",
+      "glance": "full",
+      "morning": {
+        "from": "06:00",
+        "until": "10:00"
+      }
+    },
+    "night_states": []
+  },
+  "previews": []
+}

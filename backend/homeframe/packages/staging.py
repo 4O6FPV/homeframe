@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from homeframe.models.dashboard import Dashboard
-from homeframe.packages.reader import Package
+from homeframe.packages.reader import Package, ThemePackage
 
 TTL_SECONDS = 30 * 60
 MAX_STAGED = 8
@@ -26,10 +26,14 @@ PREVIEW_PREFIX = "preview-"
 
 @dataclass
 class Staged:
-    package: Package
+    package: Package | ThemePackage
     file_name: str
     by: str
     at: float = field(default_factory=time.monotonic)
+    #: Where it came from: a file the admin chose, or the community gallery
+    #: (api/gallery.py), with the gallery entry's id.
+    source: str = "file"
+    entry: str | None = None
 
 
 class Staging:
@@ -47,7 +51,15 @@ class Staging:
             if now - at > TTL_SECONDS:
                 self._previews.pop(board_id, None)
 
-    def stage(self, package: Package, file_name: str, by: str) -> str:
+    def stage(
+        self,
+        package: Package | ThemePackage,
+        file_name: str,
+        by: str,
+        *,
+        source: str = "file",
+        entry: str | None = None,
+    ) -> str:
         self._sweep()
         # Per admin: one admin's uploads never push out another's import.
         mine = [t for t, s in list(self._staged.items()) if s.by == by]
@@ -56,7 +68,7 @@ class Staging:
             self._staged.pop(oldest, None)
             mine.remove(oldest)
         token = secrets.token_urlsafe(18)
-        self._staged[token] = Staged(package, file_name, by)
+        self._staged[token] = Staged(package, file_name, by, source=source, entry=entry)
         return token
 
     def get(self, token: str, by: str) -> Staged | None:
