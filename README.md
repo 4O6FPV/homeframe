@@ -302,6 +302,17 @@ Bug reports, device reports, fixes, themes and translations are all welcome:
 checks to run. Please read the [code of conduct](CODE_OF_CONDUCT.md), and report
 security problems privately ([SECURITY.md](SECURITY.md)).
 
+## Verifying downloads
+
+Raspberry Pi and mini PC images are signed. The image-signing key's
+fingerprint is `62655b598fe7d5081fd2b8a7658ce0e500a9bac885ae892ea2755c246ce55ba7`; see
+[Checking a download](docs/help/images.md).
+
+## Support the project
+
+Homeframe is free and open source. If it makes your home nicer, you can
+[buy the project a coffee on Ko-fi](https://ko-fi.com/homeframe). Thank you!
+
 ## License
 
 Open source under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).

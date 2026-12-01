@@ -16,6 +16,12 @@ Next to each one are two small files:
 - **.sha256**: a fingerprint of the file. If what you downloaded has a different fingerprint, it is damaged or not ours: download it again.
 - **.sig**: our signature on that fingerprint, so you can check the file came from the project.
 
+The image-signing key's fingerprint is `62655b598fe7d5081fd2b8a7658ce0e500a9bac885ae892ea2755c246ce55ba7`
+(SHA-256 of the public key, `homeframe-images.pub.pem`, attached to each
+release). Check it with
+`openssl pkey -pubin -in homeframe-images.pub.pem -outform DER | sha256sum`:
+a release whose key has another fingerprint is not ours.
+
 The key to check the signatures with, **homeframe-images.pub.pem**, is attached to every release next to the images. Every release is signed with the same key, so keep the copy you first downloaded and compare a new one with it.
 
 Homeframe's **Add a screen** links to the images that match your server's version.

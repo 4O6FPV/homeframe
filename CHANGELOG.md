@@ -10,6 +10,10 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.1.0]
+
+The first public release.
+
 - **Arabic screens:** the screens' words (greetings, who is home, commutes, notes
   after a press) are available in Arabic with `?locale=ar`, or on a device set
   to Arabic when the house follows each device's language. The admin, the
@@ -34,10 +38,6 @@ would notice adds a line here; the release moves them under a new version.
   GitHub issue. TV and tablet app crashes are kept on the server and shown in
   Activity. Crash summaries can go to a self-hosted Sentry
   (`HOMEFRAME_CRASH_REPORT_DSN`), off by default.
-
-## [0.1.0]
-
-The first public release.
 
 - **Server** (Docker image for x86-64 and ARM, or the Home Assistant add-on):
   walls, tablets, phones and TVs from one server, set up from the admin at
