@@ -19,9 +19,33 @@ server drives all of them, and you set everything up from a web page.
 Home Assistant stays in charge of your house. Homeframe shows it and lets you
 control it; it never needs anything written in Home Assistant's YAML.
 
-[Get started](help/getting-started.md){ .md-button .md-button--primary }
-[Try the demo](DEMO.md){ .md-button }
+<p class="hf-demo-cta">
+  <a class="md-button md-button--primary hf-demo-button" href="demo/">Try the live demo</a>
+</p>
+
+[Get started](help/getting-started.md){ .md-button }
+[Run the demo yourself](DEMO.md){ .md-button }
 [Install the server](INSTALL.md){ .md-button }
+
+The live demo runs in your browser: the real wall, tablet, phone and TV
+screens and the admin, on a made-up family's house. Nothing to install, and
+nothing you do leaves your browser.
+
+## See it move
+
+<video controls muted playsinline preload="metadata" poster="media/homeframe-tour.png" width="100%">
+  <source src="media/homeframe-tour.mp4" type="video/mp4">
+  <a href="media/homeframe-tour.mp4">The Homeframe tour (MP4, 70 seconds)</a>
+</video>
+
+| | |
+| --- | --- |
+| ![Day, evening and night on a wall screen](media/day-night.webp) | ![The same wall in five of the eleven themes](media/themes.webp) |
+| **Calm by day, really dark at night** | **Eleven themes**, for the house, a room or one screen |
+| ![Music mode on a kitchen tablet](media/music.webp) | ![Closing the blinds from a phone](media/phone.webp) |
+| **Music mode**: one queue in any set of rooms | **On a phone**: the same house in your pocket |
+
+Filmed by a script on the demo house, never by hand (`tools/media/record.py`).
 
 ## Why Homeframe
 

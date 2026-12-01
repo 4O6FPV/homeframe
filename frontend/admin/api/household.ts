@@ -234,10 +234,22 @@ export interface RoomInfo {
   revision?: number;
 }
 
+/** One place a person goes (models/person.py `Commute`). */
+export interface Commute {
+  /** What the brief calls it. */
+  name: string;
+  /** A travel-time sensor to it (minutes). */
+  sensor: string;
+  /** Words in a calendar event's place or title meaning they go there today; the name always counts. */
+  keywords: string[];
+}
+
 /** A person's morning brief beyond their calendars (models/person.py `PersonBrief`). */
 export interface PersonBrief {
   /** A travel-time sensor (minutes): when to leave for their first event with a place. */
   travel_time: string | null;
+  /** The places they go, each with its own drive-time sensor (several allowed). */
+  commutes?: Commute[];
   /** A sleep duration sensor: how they slept. */
   sleep_duration: string | null;
   /** Their brief may show on every screen, not only in their room and on their phone. */

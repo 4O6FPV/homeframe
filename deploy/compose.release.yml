@@ -1,0 +1,95 @@
+# Homeframe from the published images, not built here.
+#
+# Put this file in an empty folder as `compose.yml` and run, from that folder:
+#
+#   docker compose up -d
+#
+# The server is the release image named by HOMEFRAME_IMAGE (in `.env`
+# beside this file; the newest release when unset). To update by hand: set
+# HOMEFRAME_IMAGE=ghcr.io/homeframe/homeframe:<version> in `.env`, then
+# `docker compose pull && docker compose up -d`. The admin's Settings → System
+# → Updates shows the exact lines for the newest version.
+#
+# One-tap updates from the admin (optional): start the updater helper too,
+#
+#   docker compose --profile updater up -d
+#
+# Read docs/help/server-updates.md first. The helper holds the Docker socket,
+# which is root on this machine: it installs only signed Homeframe releases
+# and goes back only to the version it replaced, but it is still a container
+# with that power. Without it, nothing here can change your containers.
+
+name: homeframe
+
+services:
+  server:
+    image: ${HOMEFRAME_IMAGE:-ghcr.io/homeframe/homeframe:latest}
+    container_name: homeframe
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - homeframe-data:/data
+      # Where the updater helper and the server leave each other notes (only
+      # used when the helper runs).
+      - homeframe-updates:/updates
+    environment:
+      HOMEFRAME_DATA_DIR: /data
+      HOMEFRAME_PORT: ${HOMEFRAME_PORT:-8080}
+      HOMEFRAME_TV_PORT: ${HOMEFRAME_TV_PORT:-8520}
+      TZ: ${TZ:-Etc/UTC}
+      HOMEFRAME_LOG_LEVEL: ${HOMEFRAME_LOG_LEVEL:-info}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${HOMEFRAME_PORT}/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options: {max-size: "10m", max-file: "5"}
+
+  announce:
+    image: ${HOMEFRAME_IMAGE:-ghcr.io/homeframe/homeframe:latest}
+    restart: unless-stopped
+    network_mode: host
+    depends_on: [server]
+    command: ["python", "-m", "homeframe.announce"]
+    environment:
+      HOMEFRAME_ANNOUNCE_PORT: ${HOMEFRAME_PORT:-8080}
+      HOMEFRAME_ANNOUNCE_TV_PORT: ${HOMEFRAME_TV_PORT:-8520}
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options: {max-size: "2m", max-file: "2"}
+
+  # The optional updater helper (backend/homeframe/system/helper.py). Off
+  # unless started with `--profile updater`.
+  updater:
+    image: ghcr.io/homeframe/homeframe-updater:latest
+    profiles: ["updater"]
+    restart: unless-stopped
+    # It runs `docker compose` on this folder, so it sees the folder at the
+    # same path as the host does.
+    working_dir: ${HOMEFRAME_DIR:-${PWD}}
+    environment:
+      # Only this repository's signed releases are installed.
+      HOMEFRAME_REPOSITORY: homeframe/homeframe
+      HOMEFRAME_PROJECT_DIR: ${HOMEFRAME_DIR:-${PWD}}
+      HOMEFRAME_DIR: ${HOMEFRAME_DIR:-${PWD}}
+      # 0: no copy of the data volume before an update (then a rollback
+      # cannot bring the data back with the older version).
+      HOMEFRAME_UPDATER_BACKUP: ${HOMEFRAME_UPDATER_BACKUP:-1}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HOMEFRAME_DIR:-${PWD}}:${HOMEFRAME_DIR:-${PWD}}
+      - homeframe-updates:/updates
+      - homeframe-data:/homeframe-data
+      - homeframe-updater:/state
+    logging:
+      options: {max-size: "2m", max-file: "2"}
+
+volumes:
+  homeframe-data:
+  homeframe-updates:
+  homeframe-updater:

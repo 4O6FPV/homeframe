@@ -106,12 +106,15 @@ def morning_brief(ctx: Any) -> DependencyStatus | None:
     """A person's brief line whose sensor is gone or unavailable, which drops silently."""
     gone: list[str] = []
     for person in ctx.people.list():
-        for what, entity in (("leave-by", person.brief.travel_time),
-                             ("sleep", person.brief.sleep_duration)):
+        lines = [("leave-by", person.brief.travel_time), ("sleep", person.brief.sleep_duration)]
+        commutes = getattr(person.brief, "commutes", None) or []
+        lines += [(f"{c.name} commute", c.sensor) for c in commutes]
+        for what, entity in lines:
             reason = _sensor_problem(ctx, entity)
             if reason:
                 gone.append(f"{person.display_name or person.id}'s {what} line ({entity} {reason})")
-    if not any(p.brief.travel_time or p.brief.sleep_duration for p in ctx.people.list()):
+    if not any(p.brief.travel_time or p.brief.sleep_duration or getattr(p.brief, "commutes", None)
+               for p in ctx.people.list()):
         return None
     if not gone:
         return status("feature.morning_brief", "ok")

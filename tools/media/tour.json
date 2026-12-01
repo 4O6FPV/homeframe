@@ -1,0 +1,423 @@
+{
+  "about": "The product tour tools/media/record.py films on the in-browser demo: scenes of steps, captions as data. Each scene's `setup` runs off camera; its `steps` are filmed. `gif` names the scene's own short loop for the README (docs/media/<gif>.webp). Captions stay short: they are read in two seconds, with no voice.",
+  "viewport": [
+    1280,
+    720
+  ],
+  "scale": 1.5,
+  "clock": "2026-06-12T09:41:00",
+  "outro_url": "homeframe.github.io/homeframe/demo",
+  "scenes": [
+    {
+      "name": "intro",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        },
+        {
+          "card": {
+            "title": "Every screen in your home, one calm system.",
+            "sub": "Walls, tablets, phones and TVs, run by your own Home Assistant."
+          }
+        },
+        {
+          "wait": 1.0
+        }
+      ],
+      "steps": [
+        {
+          "wait": 3.2
+        },
+        {
+          "card": null
+        },
+        {
+          "wait": 0.6
+        }
+      ]
+    },
+    {
+      "name": "wall",
+      "gif": "wall",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Your Home Assistant, on the wall.",
+          "sub": "The room's lights, blinds, heating and music. No YAML."
+        },
+        {
+          "wait": 2.4
+        },
+        {
+          "tap": ".hd-win__tile--light:visible >> nth=0"
+        },
+        {
+          "wait": 1.6
+        },
+        {
+          "tap": ".hd-win__switch:visible >> nth=0"
+        },
+        {
+          "wait": 1.2
+        },
+        {
+          "tap": ".hd-win__switch:visible >> nth=0"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "tap": "button[aria-label='Close']:visible >> nth=-1"
+        },
+        {
+          "wait": 1.2
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.4
+        }
+      ]
+    },
+    {
+      "name": "night",
+      "gif": "day-night",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Calm by day. Really dark at night.",
+          "sub": "Each screen follows the sun, its room and its own night."
+        },
+        {
+          "wait": 2.0
+        },
+        {
+          "clock": "19:20"
+        },
+        {
+          "phase": "evening"
+        },
+        {
+          "wait": 2.6
+        },
+        {
+          "clock": "23:40"
+        },
+        {
+          "phase": "night"
+        },
+        {
+          "wait": 2.8
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.4
+        }
+      ]
+    },
+    {
+      "name": "themes",
+      "gif": "themes",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "kitchen",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Eleven themes, for the house, a room or one screen."
+        },
+        {
+          "wait": 1.4
+        },
+        {
+          "theme": "linen"
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "theme": "cinema"
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "theme": "playroom"
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "theme": "paper"
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "theme": "night-hotel"
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.3
+        }
+      ]
+    },
+    {
+      "name": "music",
+      "gif": "music",
+      "setup": [
+        {
+          "stage": {
+            "device": "tablet",
+            "room": "kitchen",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Music mode: one queue, in any set of rooms.",
+          "sub": "The demo plays nothing: there is no sound."
+        },
+        {
+          "wait": 1.4
+        },
+        {
+          "tap": ".hd-win__more:visible >> nth=0"
+        },
+        {
+          "wait": 1.2
+        },
+        {
+          "tap": ".hd-win__chip:visible:has-text('Music mode') >> nth=0"
+        },
+        {
+          "wait": 1.4
+        },
+        {
+          "tap": ".hd-roomchip--house"
+        },
+        {
+          "wait": 0.8
+        },
+        {
+          "tap": ".hd-mm__startbtn"
+        },
+        {
+          "wait": 4.2
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.4
+        }
+      ]
+    },
+    {
+      "name": "phone",
+      "gif": "phone",
+      "setup": [
+        {
+          "stage": {
+            "device": "phone",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "The same house, in your pocket."
+        },
+        {
+          "wait": 1.6
+        },
+        {
+          "tap": ":text('Blinds'):visible >> nth=0"
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "tap": "button:has-text('Close all'):visible >> nth=0"
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "key": "Escape"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.3
+        }
+      ]
+    },
+    {
+      "name": "tv",
+      "setup": [
+        {
+          "stage": {
+            "device": "tv",
+            "room": "living_room",
+            "theme": "cinema",
+            "phase": "evening"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "caption": "And on the TV, from across the room."
+        },
+        {
+          "wait": 3.6
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.3
+        }
+      ]
+    },
+    {
+      "name": "admin",
+      "gif": "admin",
+      "setup": [
+        {
+          "stage": {
+            "device": "admin"
+          }
+        },
+        {
+          "admin": "#/home"
+        },
+        {
+          "wait": 1.0
+        }
+      ],
+      "steps": [
+        {
+          "caption": "One web page sets up every screen."
+        },
+        {
+          "wait": 2.0
+        },
+        {
+          "admin": "#/screens/add"
+        },
+        {
+          "wait": 2.4
+        },
+        {
+          "caption": "Pick a theme for the house."
+        },
+        {
+          "admin": "#/design/themes"
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "scroll": 380
+        },
+        {
+          "wait": 1.4
+        },
+        {
+          "caption": "Everything is opt-in. Each feature says what it needs."
+        },
+        {
+          "admin": "#/features"
+        },
+        {
+          "wait": 1.6
+        },
+        {
+          "scroll": 520
+        },
+        {
+          "wait": 1.8
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.3
+        }
+      ]
+    },
+    {
+      "name": "outro",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "evening"
+          }
+        },
+        {
+          "card": {
+            "title": "Try the live demo",
+            "sub": "{outro_url}"
+          }
+        },
+        {
+          "wait": 0.8
+        }
+      ],
+      "steps": [
+        {
+          "wait": 3.6
+        }
+      ]
+    }
+  ]
+}

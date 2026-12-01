@@ -1,6 +1,8 @@
 # The docs site (mkdocs.yml): built with --strict on every pull request and
 # push that touches the docs, so a broken link fails; published to GitHub
 # Pages from main. One-time setup: Settings → Pages → Source: GitHub Actions.
+# The in-browser demo (docs/DEMO.md, "In-browser demo") is built from the
+# frontend beside it and published under /demo/, after its smoke test passes.
 
 name: docs
 
@@ -8,6 +10,9 @@ on:
   push:
     branches: [main]
     paths:
+      - "frontend/**"
+      - "backend/homeframe/pictures/samples/**"
+      - "tools/demo/**"
       - "docs/**"
       - "mkdocs.yml"
       - "tools/mkdocs/**"
@@ -18,6 +23,9 @@ on:
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
+      - "frontend/**"
+      - "backend/homeframe/pictures/samples/**"
+      - "tools/demo/**"
       - "docs/**"
       - "mkdocs.yml"
       - "tools/mkdocs/**"
@@ -49,6 +57,23 @@ jobs:
         run: pip install -r docs/requirements.txt
       - name: Build
         run: mkdocs build --strict --site-dir _site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the in-browser demo
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          DEMO_OUT="$RUNNER_TEMP/demo-site" npm run build:demo
+      - name: Check the demo boots (headless, offline)
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+          python tools/demo/smoke.py "$RUNNER_TEMP/demo-site" "$RUNNER_TEMP/demo-smoke"
+      - name: Put the demo under /demo/
+        run: cp -r "$RUNNER_TEMP/demo-site/demo" _site/demo
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

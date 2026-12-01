@@ -31,3 +31,8 @@ reason = "An operating system image we redistribute: GPL source obligations appl
 ecosystem = "image"
 name = "Debian 13 netinst installer"
 reason = "An operating system image we redistribute: GPL source obligations apply (docs/LICENSING.md, H2). Not released yet; the ISO release must ship the source offer first."
+
+[[exception]]
+ecosystem = "image"
+name = "Alpine packages in the updater image (python:3.13-alpine base, docker-cli, docker-cli-compose)"
+reason = "Separate programs aggregated in the optional updater helper's container image (BusyBox and apk-tools are GPL-2.0): they do not affect Homeframe's licence. The GPL source obligation for the image is met as for the server image: the release lists every package and version (updater-<arch>-packages.txt) and docs/SOURCE-OFFER.md points at Alpine's sources (docs/LICENSING.md, M1)."

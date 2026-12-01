@@ -53,9 +53,12 @@ class AgentService : LifecycleService() {
     @Volatile private var cameraBlocked: String? = null
     /** The policy wants the camera running (so a streamer's own error is worth reporting). */
     @Volatile private var cameraWanted = false
+    /** The crash count whose trace was last sent: a trace rides one report, not all of them. */
+    @Volatile private var sentCrashes = -1
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         goForeground()
         Prefs.init(this)
         FaceSense.init(this)
@@ -328,6 +331,7 @@ class AgentService : LifecycleService() {
         val foreground = Panel.foreground
         val painting = if (foreground && Panel.screen.powered) probePainting() else null
         val motion = FaceSense.motionReport()
+        val crashCount = CrashLog.count(this)
         return DeviceState(
             screenState = Panel.screen.reportedState(),
             brightness = if (Panel.screen.powered) Panel.screen.brightness else 0,
@@ -356,6 +360,8 @@ class AgentService : LifecycleService() {
             presence = PresenceSense.report(FaceSense.presenceRunning),
             presencePaused = if (foreground && Panel.presencePaused && Panel.config.presence.enabled) DarkPause.REASON else null,
             voice = VoiceSatellite.report(this),
+            crashes = crashCount,
+            lastCrash = if (crashCount != sentCrashes) CrashLog.last(this).also { sentCrashes = crashCount } else null,
             lightLux = if (foreground) Panel.lightLux else null,
             glassBrightness = if (Panel.screen.powered && foreground) Panel.glassBrightness else null,
             mediaVolume = MediaVolume.percent(this),

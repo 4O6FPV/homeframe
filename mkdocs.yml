@@ -117,6 +117,8 @@ nav:
       - Your own scripts: help/your-own-scripts.md
       - Timers and helpers: help/home-assistant-helpers.md
       - Upgrade: UPGRADE.md
+      - Updating Homeframe: help/server-updates.md
+      - Reporting a problem: help/report-a-problem.md
       - Back up and restore: BACKUP-AND-RESTORE.md
       - Network:
           - Your home network: help/home-network.md
@@ -208,3 +210,6 @@ nav:
       - Translating: TRANSLATING.md
       - Source code for our images: SOURCE-OFFER.md
   - Architecture: ARCHITECTURE.md
+
+extra_css:
+  - stylesheets/demo.css

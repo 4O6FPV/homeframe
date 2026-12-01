@@ -57,6 +57,7 @@ from homeframe.api import panels as panels_api
 from homeframe.api import people as people_api
 from homeframe.api import photos as photos_api
 from homeframe.api import pictures as pictures_api
+from homeframe.api import problem_report as problem_report_api
 from homeframe.api import provision as provision_api
 from homeframe.api import provision_guide as provision_guide_api
 from homeframe.api import proxy_signin as proxy_signin_api
@@ -68,6 +69,7 @@ from homeframe.api import status as status_api
 from homeframe.api import themes as themes_api
 from homeframe.api import trips as trips_api
 from homeframe.api import tv_remote as tv_remote_api
+from homeframe.api import updates as updates_api
 from homeframe.api import users as users_api
 from homeframe.api import voice as voice_api
 from homeframe.api import wallpapers as wallpapers_api
@@ -292,6 +294,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         # Held on app.state: a task nothing references can be collected mid-run.
         app.state.pictures_migration = asyncio.get_running_loop().create_task(_migrate())
+    # The update centre's daily check, and telling the optional updater
+    # helper which version runs (system/server_update.py). The first check
+    # waits a quarter of an hour; "off" makes no call at all.
+    from homeframe.system.server_update import updates_of
+
+    await updates_of(ctx).start(ctx)
     # A stuck loop exits the process so the container is restarted
     # (core/watchdog.py); off in tests, where a debugger pause is not a wedge.
     watchdog = LoopWatchdog() if getenv("LOOP_WATCHDOG", "1") != "0" else None
@@ -319,6 +327,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if tv_runtime is not None:
             await tv_runtime.stop()
         await reprober.stop()
+        await updates_of(ctx).stop()
         local_time_daily.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await local_time_daily
@@ -481,6 +490,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(brief_api.router)
     app.include_router(briefs_api.router)
     app.include_router(activity_api.router)
+    app.include_router(updates_api.router)
+    app.include_router(problem_report_api.router)
     app.include_router(admin_events_api.router)
     app.include_router(trips_api.router)
     app.include_router(chores_api.router)

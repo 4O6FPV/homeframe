@@ -61,6 +61,14 @@ FROM python:3.13-slim AS runtime
 # pulled, and this host has never pulled them separately from a build.
 ARG HOMEFRAME_BUILD_SHA=unknown
 LABEL org.opencontainers.image.revision=$HOMEFRAME_BUILD_SHA
+# A release image says what it is (release.yml): its name, so the update
+# centre knows this is a published image and not a local build, and the
+# GitHub repository whose releases it checks (system/server_update.py). A
+# local build leaves both empty.
+ARG HOMEFRAME_RELEASE_IMAGE=
+ARG HOMEFRAME_REPOSITORY=
+ENV HOMEFRAME_IMAGE=$HOMEFRAME_RELEASE_IMAGE \
+    HOMEFRAME_REPOSITORY=$HOMEFRAME_REPOSITORY
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -159,6 +167,7 @@ FROM runtime AS demo
 COPY --chown=root:root backend/tests/doubles/__init__.py backend/tests/doubles/mock_ha.py /app/demo-house/tests/doubles/
 COPY --chown=root:root demo/__init__.py demo/house.py demo/seed.py demo/run.py /app/demo-house/demo/
 ENV PYTHONPATH=/app/demo-house \
+    HOMEFRAME_INSTALL=demo \
     HOMEFRAME_DATA_DIR=/tmp/homeframe-demo \
     HOMEFRAME_LOG_FORMAT=console \
     HOMEFRAME_LOG_LEVEL=warning

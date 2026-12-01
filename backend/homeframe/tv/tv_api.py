@@ -386,6 +386,18 @@ async def tv_socket(ws: WebSocket) -> None:
                 )
                 if (msg.get("crashes") or 0) > (prev.get("crashes") or 0):
                     health.log_event(tv["id"], "crash", (msg.get("last_crash") or "")[:400])
+                    # Kept for a problem report, and said in Activity (system/crashes.py).
+                    try:
+                        from homeframe.system import crashes
+
+                        crashes.note(
+                            ws.app.state.ctx, kind="tv", device_id=tv["id"],
+                            name=tv.get("name") or tv["id"],
+                            detail=str(msg.get("last_crash") or ""),
+                            app_version=str(msg.get("version") or "") or None,
+                        )
+                    except Exception:  # noqa: BLE001 - a heartbeat never fails on this
+                        log.exception("tv_crash_note_failed", tv=tv["id"])
                 db.x(
                     "update tvs set last_seen = ?, last_ip = ?, adb_port = coalesce(?, adb_port), "
                     "app_version = ?, "

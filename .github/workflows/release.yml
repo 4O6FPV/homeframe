@@ -175,7 +175,12 @@ jobs:
           provenance: mode=max
           sbom: true
           platforms: linux/amd64,linux/arm64
-          build-args: HOMEFRAME_BUILD_SHA=${{ github.sha }}
+          # The image's own name and the repository it checks for updates
+          # (system/server_update.py).
+          build-args: |
+            HOMEFRAME_BUILD_SHA=${{ github.sha }}
+            HOMEFRAME_RELEASE_IMAGE=${{ steps.name.outputs.image }}
+            HOMEFRAME_REPOSITORY=${{ github.repository }}
           push: true
           tags: |
             ${{ steps.name.outputs.image }}:${{ github.ref_name }}
@@ -214,6 +219,20 @@ jobs:
           tags: |
             ${{ steps.name.outputs.image }}-demo:${{ steps.name.outputs.version }}
             ${{ steps.name.outputs.image }}-demo:latest
+      # The optional updater helper (deploy/updater, system/helper.py): one-tap
+      # server updates for a Docker install that opts in.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: updater
+        with:
+          context: .
+          file: deploy/updater/Dockerfile
+          provenance: mode=max
+          sbom: true
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}-updater:${{ steps.name.outputs.version }}
+            ${{ steps.name.outputs.image }}-updater:latest
       # Sign each image by digest with Sigstore (keyless: GitHub's OIDC identity,
       # no key to keep). Anyone can check where an image came from:
       #   cosign verify ghcr.io/<owner>/homeframe:<version> \
@@ -226,13 +245,18 @@ jobs:
           SERVER: ${{ steps.server.outputs.digest }}
           ADDON: ${{ steps.addon.outputs.digest }}
           DEMO: ${{ steps.demo.outputs.digest }}
+          UPDATER: ${{ steps.updater.outputs.digest }}
         run: |
           set -euo pipefail
-          cosign sign --yes "$IMAGE@$SERVER" "$IMAGE-addon@$ADDON" "$IMAGE-demo@$DEMO"
+          cosign sign --yes "$IMAGE@$SERVER" "$IMAGE-addon@$ADDON" "$IMAGE-demo@$DEMO" \
+            "$IMAGE-updater@$UPDATER"
+          # The updater helper reads the server's line to know what to pull
+          # (system/helper.py parse_digests): keep the format.
           {
             echo "$SERVER  $IMAGE"
             echo "$ADDON  $IMAGE-addon"
             echo "$DEMO  $IMAGE-demo"
+            echo "$UPDATER  $IMAGE-updater"
           } > image-digests.txt
       # What each image contains, package by package, read from the image
       # itself: the release lists it beside the image, and docs/SOURCE-OFFER.md
@@ -243,6 +267,7 @@ jobs:
           SERVER: ${{ steps.server.outputs.digest }}
           DEMO: ${{ steps.demo.outputs.digest }}
           ADDON: ${{ steps.addon.outputs.digest }}
+          UPDATER: ${{ steps.updater.outputs.digest }}
         run: |
           set -euo pipefail
           for arch in amd64 arm64; do
@@ -250,6 +275,9 @@ jobs:
               docker run --rm --platform "linux/$arch" --entrypoint dpkg-query "${pair#*:}" \
                 -W -f '${Package} ${Version}\n' > "${pair%%:*}-$arch-packages.txt"
             done
+            # The updater helper is Alpine (deploy/updater/list-packages.sh).
+            docker run --rm -i --platform "linux/$arch" --entrypoint sh "$IMAGE-updater@$UPDATER" -s \
+              < deploy/updater/list-packages.sh > "updater-$arch-packages.txt"
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

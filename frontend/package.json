@@ -13,8 +13,9 @@
     "test:e2e": "playwright test --config playwright.config.mjs",
     "test:all": "npm run lint && npm run typecheck && vitest run && vite build && node scripts/check-bundle-budget.mjs && playwright test --config playwright.config.mjs",
     "budget": "node scripts/check-bundle-budget.mjs",
-    "lint": "eslint src runtime e2e",
+    "lint": "eslint src runtime e2e demo",
     "build:admin": "vite build --config vite.admin.config.js",
+    "build:demo": "vite build --config vite.demo.config.js",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

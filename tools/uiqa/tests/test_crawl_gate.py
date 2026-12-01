@@ -113,6 +113,45 @@ class WhatFails(unittest.TestCase):
         retime(Fake([380, 410, 390, 400]), slow, log=lambda s: None)
         self.assertEqual([f.split(" ")[0] for f in judge("x", slow)], ["LONG"])
 
+    def test_a_slow_way_back_is_gone_through_again_and_judged_on_the_median(self):
+        # "Window AC Off (back): still drawn 415.7 ms" at load 14.5 on the
+        # 8-core runner (2026-12-01): one late frame on a busy host, not a ghost.
+        from unittest import mock
+        load = {"now": 0.5}
+        patcher = mock.patch.object(gate, "host_load_per_core", lambda: load["now"])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        class Fake:
+            def __init__(self, leaves):
+                self.leaves = leaves
+            def retime(self, edge, times):
+                raise AssertionError("not a slow press")
+            def retime_back(self, edge, times):
+                return self.leaves[:times]
+        once = {"from": "board", "control": "Window AC Off", "cls": "hd-win__tile", "kind": "nav", "feedback_ms": 30,
+                "changed": True, "long_ms": 0, "path": [], "back": "hd-win__close", "back_lands": True,
+                "back_leave_ms": 415.7, "back_left_on": [], "back_open_layers": 0, "back_repainted": True}
+        noisy = board(edges=[dict(once)])
+        retime(Fake([170, 180, 165, 175]), noisy, log=lambda s: None)
+        self.assertEqual(judge("x", noisy), [])
+        self.assertEqual(noisy["edges"][0]["back_samples"], [415.7, 170, 180, 165, 175])
+        # Slow every time on a quiet host: a ghost.
+        slow = board(edges=[dict(once)])
+        retime(Fake([420, 430, 410, 440]), slow, log=lambda s: None)
+        self.assertEqual([f.split(" ")[0] for f in judge("x", slow)], ["GHOST"])
+        # Slow every time on a busy host: a warning, up to LEAVE_HARD_MS.
+        load["now"] = 2.6
+        busy = board(edges=[dict(once)])
+        retime(Fake([420, 430, 410, 440]), busy, log=lambda s: None)
+        self.assertEqual([f.split(" ")[0] for f in judge("x", busy)], ["WARN-GHOST"])
+        huge = board(edges=[dict(once)])
+        retime(Fake([900, 950, 1000, 990]), huge, log=lambda s: None)
+        self.assertEqual([f.split(" ")[0] for f in judge("x", huge)], ["GHOST"])
+        # A layer left on for good is never a timing.
+        left = board(edges=[{**once, "back_leave_ms": 120, "back_left_on": ["closing:Window AC"]}])
+        retime(Fake([]), left, log=lambda s: None)
+        self.assertEqual([f.split(" ")[0] for f in judge("x", left)], ["GHOST"])
+
     def test_below_the_fold_is_scrolling_not_a_fault(self):
         a = {"vw": 390, "offscreen": [["CTL x", "y", 20, 100, 1400]], "tinyText": []}
         self.assertEqual(judge("phone", board(surfaces={"board": {"audit": a}})), [])

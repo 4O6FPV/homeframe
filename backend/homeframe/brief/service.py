@@ -16,7 +16,8 @@ will not answer, a sensor that is unavailable, each leaves its piece out.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import weakref
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -31,6 +32,13 @@ log = get_logger(__name__)
 CalendarFetch = Callable[[list[str], datetime, datetime], Awaitable[list[dict[str, Any]]]]
 ForecastFetch = Callable[[str], Awaitable[list[dict[str, Any]]]]
 TripFetch = Callable[[], Awaitable[dict[str, Any] | None]]
+
+
+# The person sensors a brief reads (drive times, sleep) that this process has
+# asked Home Assistant for, per state store. A brief is read now and then, not
+# watched, so its sensors are held for the process's life rather than acquired
+# and released on every read (which would resubscribe each time).
+_HELD: weakref.WeakKeyDictionary[Any, set[str]] = weakref.WeakKeyDictionary()
 
 
 def _live_notes() -> list[dict[str, Any]]:
@@ -118,6 +126,7 @@ class BriefService:
         now = self._now()
         record = self._record(entity_id)
         calendars = record.own_calendars if record else []
+        await self._hold([record])
         return await self._with_trip(self._person(
             entity_id, record, now,
             weather=await self._weather(weather, now),
@@ -137,6 +146,7 @@ class BriefService:
         decided they may all see it."""
         now = self._now()
         records = {entity_id: self._record(entity_id) for entity_id in entity_ids}
+        await self._hold(records.values())
         theirs = {
             entity_id: record.own_calendars if record else []
             for entity_id, record in records.items()
@@ -181,9 +191,43 @@ class BriefService:
             events=events,
             hide=self._hide(),
             travel=self._state(record.brief.travel_time if record else None),
+            places=self._places(record),
             sleep=self._state(record.brief.sleep_duration if record else None),
             notes=notes,
         )
+
+    async def _hold(self, records: Iterable[Person | None]) -> None:
+        """Ask Home Assistant for these people's brief sensors, once each."""
+        states = getattr(self._ctx, "states", None)
+        acquire = getattr(states, "acquire", None)
+        if acquire is None:
+            return
+        wanted = set()
+        for record in records:
+            if record is None:
+                continue
+            brief = record.brief
+            wanted |= {brief.travel_time, brief.sleep_duration, *(c.sensor for c in brief.commutes)}
+        wanted.discard(None)
+        try:
+            held = _HELD.setdefault(states, set())
+        except TypeError:  # a store that cannot be weakly referenced
+            return
+        new = sorted(wanted - held)
+        if not new:
+            return
+        held.update(new)
+        try:
+            await acquire(new, wait_timeout=0.5)
+        except Exception as exc:  # noqa: BLE001 - a brief without a sensor is still a brief
+            held.difference_update(new)
+            log.info("brief_sensors_unavailable", error=str(exc))
+
+    def _places(self, record: Person | None) -> list[tuple[str, list[str], dict[str, Any] | None]]:
+        """Their commutes as `assemble.commutes` reads them: name, words, sensor state."""
+        if record is None:
+            return []
+        return [(c.name, list(c.keywords), self._state(c.sensor)) for c in record.brief.commutes]
 
     def _read_notes(self) -> list[dict[str, Any]]:
         try:
@@ -198,19 +242,21 @@ class BriefService:
         """The house's: the screen's calendars and the people who share theirs everywhere."""
         now = self._now()
         sharing = [p for p in self._people() if p.brief.everywhere]
+        await self._hold(sharing)
         shared = [c for p in sharing for c in p.own_calendars]
         wanted = list(dict.fromkeys([*(calendars or []), *shared]))
         events = await self._events(wanted, now)
         hide = self._hide()
         leaves = []
         for person in sharing:
-            if not person.brief.travel_time:
+            if not (person.brief.travel_time or person.brief.commutes):
                 continue
             theirs = [e for e in events if e.get("calendar") in person.own_calendars]
             leaves.append(assemble.leave_by(
                 assemble.todays_events(theirs, now, hide),
                 self._state(person.brief.travel_time),
                 now,
+                places=self._places(person),
                 name=assemble.first_name(self._name(person.entity_id, person), person.entity_id),
             ))
         return await self._with_trip(assemble.house_brief(

@@ -1,5 +1,10 @@
 # Upgrade
 
+**Settings → System → Updates** in the admin says when a new version is out
+and shows the exact lines for your install, or installs it with one tap if you
+run the optional updater helper ([Updating Homeframe](help/server-updates.md)).
+This page is the by-hand version for an install built from source.
+
 ## Before you upgrade
 
 Take a **volume copy** ([BACKUP-AND-RESTORE.md](BACKUP-AND-RESTORE.md#the-volume-copy)).

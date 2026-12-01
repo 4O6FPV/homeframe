@@ -108,6 +108,7 @@ class KioskActivity : Activity(), KioskHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         Prefs.init(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes = window.attributes.apply {
@@ -362,6 +363,7 @@ class KioskActivity : Activity(), KioskHost {
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 Log.w(TAG, "WebView renderer gone (crashed=${detail.didCrash()}); recreating")
+                if (detail.didCrash()) CrashLog.record(this@KioskActivity, "WebView renderer crashed")
                 root.removeView(view)
                 view.destroy()
                 if (web === view) {

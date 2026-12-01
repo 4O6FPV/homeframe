@@ -17,6 +17,7 @@
  */
 
 import { refreshGlass } from '../core/glass.js';
+import { decodeWithin } from '../core/picture-bg.js';
 import { el, setText } from '../core/dom.js';
 import { brightnessToPercent, friendlyName, isolate } from '../core/format.js';
 import { playerPhase } from '../core/playing.js';
@@ -623,6 +624,25 @@ function hasPicture(node) {
   return Boolean(video && video.readyState >= 2 && !video.paused);
 }
 
+/**
+ * The poster drawn whole or not at all (UI-STANDARDS MOT-9). One ready as its
+ * `src` was set (a still in the page's memory cache) is drawn in this frame,
+ * as the sheet always did. One still loading stays clear (motion.css
+ * `hd-decoding`) until this element has decoded it: a held still is an object
+ * URL, which the browser reads asynchronously, and on a busy host it was not
+ * there for the sheet's first frames and popped in under the switched-to
+ * camera's live layer (uiqa crawl IMG-POP, livingtab@stage "Front door#1 >
+ * Back yard", only under host load, 2026-11-30). A picture that fails is let
+ * go clear (a broken <img> with no alt draws nothing).
+ */
+export function posterWhenDecoded(img) {
+  if ((img.complete && img.naturalWidth > 0) || typeof img.decode !== 'function') return img;
+  img.classList.add('hd-decoding');
+  const shown = () => img.classList.remove('hd-decoding');
+  decodeWithin(img).then(shown, shown);
+  return img;
+}
+
 /** How long a camera's live picture must have been up before the snapshot behind it goes. */
 const LIVE_SETTLE_MS = 500;
 
@@ -665,6 +685,7 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
       const poster = el('img', { class: 'hd-win__camera-poster', attrs: { alt: '', decoding: 'sync', src: snap } });
       holder.querySelector('.hd-win__camera-poster')?.remove();
       holder.appendChild(poster);
+      posterWhenDecoded(poster);
     }
     const token = ++waiting;
     const started = performance.now();

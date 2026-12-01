@@ -30,6 +30,13 @@
 #   frontend/admin/components/screen/DeviceImage.tsx
 #                                           where Add a screen downloads the
 #                                           Pi and mini PC images (releases)
+#   backend/homeframe/system/server_update.py  the repository a source build
+#                                           checks for new releases
+#   deploy/compose.release.yml              the release images, and the
+#                                           repository the updater helper trusts
+#   tools/media/tour.json                   the live demo's address on the
+#                                           filmed tour's closing card
+#   tools/media/promo.json                  the same, on the promo's end card
 #
 # The image names are ghcr.io/<owner>/homeframe and .../homeframe-addon
 # whatever the repository is called: the release workflow builds them from the
@@ -56,6 +63,10 @@ FILES=(
   mkdocs.yml
   frontend/admin/components/screen/DeviceImage.tsx
   image/imager/fill_os_list.py
+  backend/homeframe/system/server_update.py
+  deploy/compose.release.yml
+  tools/media/tour.json
+  tools/media/promo.json
 )
 TOKENS='REPLACE_OWNER|replace_owner|REPLACE_REPO'
 

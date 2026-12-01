@@ -179,6 +179,23 @@ where = "repository and docs site"
 paths = ["docs/admin-ux/*", "docs/images/*"]
 
 [[item]]
+name = "Promo music: \"Inspiration\" (FreePD)"
+kind = "media"
+licence = "CC0-1.0"
+where = "repository (tools/media/music) and the promo videos"
+paths = ["tools/media/music/*"]
+url = "https://a.ocv.me/pub/stuff/music/freepd/upbeat/Inspiration.mp3"
+notes = "From FreePD (https://freepd.com/, offline since 2025), via its verbatim mirror; original sha256 a254227da398809c79a0c753073a3a92c7341672abc92bb0166b6326e126f0b4, re-encoded to 128 kb/s with its tags removed. FreePD: \"This music is all licensed CC0 1.0 Universal Public Domain Dedication\" (the site's Legal section, kept in the mirror's README). No attribution needed."
+
+[[item]]
+name = "Product tour video, loops and social card (filmed from the demo house)"
+kind = "media"
+licence = "LicenseRef-Project"
+where = "repository and docs site"
+paths = ["docs/media/*"]
+notes = "Made by tools/media/record.py from the in-browser demo: the project's own screens, the bundled sample pictures and the brand mark, set in Plus Jakarta Sans (SIL OFL 1.1). No music."
+
+[[item]]
 name = "E-ink golden test images"
 kind = "media"
 licence = "LicenseRef-Project"
@@ -224,6 +241,24 @@ licence = "LicenseRef-Debian-Mixed"
 url = "https://sources.debian.org"
 where = "server, add-on and demo images"
 notes = "Includes GPL and LGPL programs (bash, coreutils, glibc, ffmpeg as Debian builds it). adb is Debian's build of AOSP's Apache-2.0 source. Separate programs, aggregated: they do not affect Homeframe's licence, but redistributing the image carries their source obligations."
+
+[[item]]
+name = "Alpine packages in the updater image (python:3.13-alpine base, docker-cli, docker-cli-compose)"
+kind = "image"
+licence = "LicenseRef-Alpine-Mixed"
+url = "https://pkgs.alpinelinux.org"
+where = "updater helper image (optional; deploy/updater)"
+notes = "Alpine Linux userland: BusyBox and apk-tools (GPL-2.0), musl (MIT), OpenSSL (Apache-2.0) and the rest as Alpine builds them; CPython (PSF-2.0); Docker CLI and Compose (Apache-2.0, Alpine's builds). Separate programs, aggregated: they do not affect Homeframe's licence, but redistributing the image carries their source obligations. The release lists every package and version (updater-<arch>-packages.txt); Alpine's sources are at https://gitlab.alpinelinux.org/alpine/aports."
+
+[[item]]
+name = "cosign (Sigstore) in the updater image"
+kind = "image"
+licence = "Apache-2.0"
+version = "2.4.1"
+copyright = "The Sigstore Authors"
+url = "https://github.com/sigstore/cosign"
+where = "updater helper image (optional; deploy/updater)"
+notes = "The release binary from ghcr.io/sigstore/cosign/cosign, unchanged. A static Go program: its Go modules (Apache-2.0, BSD-3-Clause, MIT, MPL-2.0 and similar) are listed in its own repository's go.mod for that version."
 
 [[item]]
 name = "Raspberry Pi OS Lite (pi-gen), Raspberry Pi firmware"

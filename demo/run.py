@@ -30,6 +30,17 @@ log = logging.getLogger("homeframe.demo")
 HA_PORT = 8123
 
 
+def screens_file(environ: dict[str, str] | None = None) -> Path:
+    """Where the demo screens' tokens are kept: a file in the data directory.
+
+    The file name once sat inside the `# noqa` comment of this line, so the
+    path was the data directory itself and every start of the demo image died
+    on `IsADirectoryError` while seeding (found by the WebKit phone checks,
+    2026-12-01)."""
+    environ = os.environ if environ is None else environ
+    return Path(environ.get("HOMEFRAME_DATA_DIR", "/tmp")) / "demo-screens.json"  # noqa: S108
+
+
 async def start_house() -> mock_ha.MockHA:
     mock = mock_ha.MockHA(token=house.DEMO_HA_TOKEN, state=house.build_demo_state())
     mock.on_service_call = house.react(mock)
@@ -63,7 +74,7 @@ async def main() -> int:
     logging.getLogger("websockets").setLevel(logging.WARNING)
     port = int(os.environ.get("HOMEFRAME_PORT", "8080"))
     base = f"http://127.0.0.1:{port}"
-    tokens_file = Path(os.environ.get("HOMEFRAME_DATA_DIR", "/tmp"))  # noqa: S108 / "demo-screens.json"
+    tokens_file = screens_file()
 
     # The seeder's pass through the read-only guard (core/demo.py): made here,
     # given to the server and the seeder only, never printed.

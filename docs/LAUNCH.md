@@ -76,7 +76,8 @@ Status: ☐ open · ◐ in progress · ☑ done.
 - **What it is not.** Not a Home Assistant replacement, not a cloud service,
   not on Fire TV or Apple TV.
 - **Privacy.** No telemetry, no account, nothing leaves the house except the
-  calls to services the owner configures.
+  calls to services the owner configures and the daily release check (off in
+  one click, carries no identifier; the add-on makes none).
 
 ### Draft: Home Assistant community forum
 

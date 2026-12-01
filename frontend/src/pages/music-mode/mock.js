@@ -46,6 +46,8 @@ export function createMockMusicServer({
   latency = 120,
   now = () => Date.now() / 1000,
   images = true,
+  // The house's rooms, as mockRooms() shapes them (the in-browser demo's own).
+  rooms: roomsOf = mockRooms,
 } = {}) {
   let failing = null;
   const subscribers = new Set();
@@ -72,7 +74,7 @@ export function createMockMusicServer({
 
   let session = {
     active: false,
-    rooms: mockRooms(),
+    rooms: roomsOf(),
     volume: 0,
     now_playing: null,
     queue: { index: -1, items: [] },
@@ -224,7 +226,7 @@ export function createMockMusicServer({
       return ok();
     }),
     musicModeEnd: () => answer(() => {
-      session = { ...session, active: false, now_playing: null, queue: { index: -1, items: [] }, rooms: mockRooms() };
+      session = { ...session, active: false, now_playing: null, queue: { index: -1, items: [] }, rooms: roomsOf() };
       commit();
       return ok();
     }),

@@ -201,14 +201,25 @@ def leave_by(
     travel: Mapping[str, Any] | None,
     now: datetime,
     name: str | None = None,
+    places: Iterable[tuple[str, Iterable[str], Mapping[str, Any] | None]] = (),
 ) -> dict[str, Any] | None:
     """When to leave for the first of today's timed events that has a place,
-    from the travel-time sensor; None without one, or once it is past."""
-    minutes = travel_minutes(travel)
-    if minutes is None:
-        return None
+    from the travel-time sensor, or the drive time of the commute the event
+    names (`places`, as `commutes`); None without one, or once it is past."""
+    general = travel_minutes(travel)
+    places = list(places)
     for event in events:
         if event.get("all_day") or not event.get("location"):
+            continue
+        minutes = next(
+            (
+                travel_minutes(state)
+                for place, keywords, state in places
+                if travel_minutes(state) is not None and _goes_to(event, [place, *keywords])
+            ),
+            general,
+        )
+        if minutes is None:
             continue
         start = datetime.fromisoformat(event["start"])
         if start <= now:
@@ -226,6 +237,37 @@ def leave_by(
             out["name"] = name
         return out
     return None
+
+
+def _goes_to(event: Mapping[str, Any], words: Iterable[str]) -> bool:
+    text = f"{event.get('location') or ''} {event.get('title') or ''}".casefold()
+    return any(word and word.casefold() in text for word in words)
+
+
+def commutes(
+    events: list[dict[str, Any]],
+    places: Iterable[tuple[str, Iterable[str], Mapping[str, Any] | None]],
+) -> list[dict[str, Any]]:
+    """Each place they go, with its drive time now: `{"name", "minutes"}`, a
+    place whose sensor says nothing left out. `places` are (name, keywords,
+    sensor state). The one today's calendar names (an event's place or title
+    holds its name or one of its words) is marked `"today": True` and comes
+    first; with none named, or several, none is marked and the order is kept."""
+    out: list[dict[str, Any]] = []
+    for name, keywords, state in places:
+        minutes = travel_minutes(state)
+        if minutes is None:
+            continue
+        item: dict[str, Any] = {"name": name, "minutes": round(minutes)}
+        if any(_goes_to(event, [name, *keywords]) for event in events):
+            item["today"] = True
+        out.append(item)
+    going = [item for item in out if item.get("today")]
+    if len(going) != 1:
+        for item in going:
+            del item["today"]
+        return out
+    return [*going, *(item for item in out if not item.get("today"))]
 
 
 def sleep_minutes(state: Mapping[str, Any] | None) -> int | None:
@@ -283,6 +325,7 @@ def person_brief(
     events: Iterable[Mapping[str, Any]] = (),
     hide: Iterable[str] = (),
     travel: Mapping[str, Any] | None = None,
+    places: Iterable[tuple[str, Iterable[str], Mapping[str, Any] | None]] = (),
     sleep: Mapping[str, Any] | None = None,
     notes: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
@@ -296,9 +339,13 @@ def person_brief(
     today = todays_events(events, now, hide)
     if today:
         brief["events"] = today
-    leave = leave_by(today, travel, now)
+    places = list(places)
+    leave = leave_by(today, travel, now, places=places)
     if leave:
         brief["leave_by"] = [leave]
+    going = commutes(today, places)
+    if going:
+        brief["commutes"] = going
     slept = sleep_minutes(sleep)
     if slept:
         brief["sleep"] = {"minutes": slept}
@@ -386,7 +433,7 @@ def room_brief(
         if named:
             entry["leave_by"] = named
             leaves.extend(named)
-        for key in ("sleep", "notes"):
+        for key in ("commutes", "sleep", "notes"):
             if person.get(key):
                 entry[key] = person[key]
         theirs.append(entry)

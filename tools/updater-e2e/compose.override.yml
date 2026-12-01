@@ -1,0 +1,28 @@
+# TEST ONLY (tools/updater-e2e/run.sh): beside deploy/compose.release.yml,
+# saved as compose.yml in the run's project folder. `docker compose` reads
+# this file by itself, the helper's own calls included.
+name: hf-e2e
+
+services:
+  server:
+    container_name: hf-e2e-server
+    # Nothing on the host's network: the run needs only the healthcheck,
+    # which is inside the container.
+    network_mode: bridge
+  announce:
+    network_mode: bridge
+    # No mDNS from a test: a TV or tablet must never find this server.
+    command: ["sleep", "100000"]
+  updater:
+    image: ${E2E_UPDATER_IMAGE}
+    container_name: hf-e2e-updater
+    # cosign reaches the run's registry on localhost.
+    network_mode: host
+    entrypoint: ["python", "-I", "/e2e/shim.py"]
+    environment:
+      HOMEFRAME_REPOSITORY: e2e/homeframe-e2e
+      E2E_REGISTRY: ${E2E_REGISTRY}
+    volumes:
+      - ${E2E_DIR}/shim:/e2e:ro
+      - ${E2E_DIR}/keys/public:/e2e-keys:ro
+      - ${E2E_DIR}/release:/e2e-release:ro

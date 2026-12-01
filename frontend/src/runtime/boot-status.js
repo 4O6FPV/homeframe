@@ -54,6 +54,25 @@ export function wireStatus(rt) {
   let staleTimer = null;
   let showTimer = null;
   let lastState = null;
+  /* The board dims once it has been silent STALE_AFTER_MS since anybody could
+   * have seen it (countFrom): armed when the silence starts, and again when
+   * the page comes back on screen, which starts the count over. */
+  const armStale = () => {
+    clearTimeout(staleTimer);
+    const left = STALE_AFTER_MS - (Date.now() - countFrom());
+    if (left > 0) delete document.documentElement.dataset.stale;
+    staleTimer = setTimeout(() => {
+      document.documentElement.dataset.stale = 'true';
+    }, Math.max(0, left));
+  };
+  /* Only this module's own notices (they carry a level): the cached first
+   * paint's "Showing last known state…" stays until the socket answers. */
+  const hidePill = () => {
+    if (status.hidden || !status.dataset.level) return;
+    delete status.dataset.level;
+    status.textContent = '';
+    status.hidden = true;
+  };
   const repaintIn = (ms) => {
     if (showTimer !== null) return;
     showTimer = setTimeout(() => {
@@ -133,10 +152,7 @@ export function wireStatus(rt) {
       // From the last frame actually heard, when there was one: that is when
       // the board stopped being current, not when the socket noticed.
       offlineSince = connection.lastMessageAt ?? Date.now();
-      clearTimeout(staleTimer);
-      staleTimer = setTimeout(() => {
-        document.documentElement.dataset.stale = 'true';
-      }, Math.max(0, STALE_AFTER_MS - (Date.now() - countFrom())));
+      armStale();
     }
     // The notices count from when somebody could have seen the board: a phone
     // back from the pocket after ten minutes painted the full "Offline since
@@ -153,6 +169,9 @@ export function wireStatus(rt) {
     }
     if (silent < QUIET_AFTER_MS) {
       // Not yet: if the socket is back before then, nobody needed to know.
+      // Taken down too, when it is up: a notice painted while the phone was in
+      // the pocket (its timers ran as it woke) was the first thing seen on it.
+      hidePill();
       repaintIn(QUIET_AFTER_MS - silent);
       return;
     }
@@ -177,6 +196,22 @@ export function wireStatus(rt) {
     status.hidden = false;
     if (silent < STALE_AFTER_MS) repaintIn(STALE_AFTER_MS - silent);
   };
+  /* Back on screen after a while away (a phone out of the pocket): what was
+   * painted while nobody could see it is judged again from now, before the
+   * first frame, as `countFrom` says. The connection's own listener, added
+   * first, has already set `visibleSince` and started the reconnect. Without
+   * this the pill kept the "Offline since …" its timers painted in the
+   * pocket until the socket was back (WebKit phone check WK-2, 2026-12-01). */
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' || lastState === null || lastState === ConnectionState.CONNECTED) return;
+      if (offlineSince === null) return;
+      clearTimeout(showTimer);
+      showTimer = null;
+      armStale();
+      paintStatus(lastState);
+    });
+  }
   connection.on('status', ({ state, haConnected }) => {
     // Only what the server has said (hello, ha_status), and only while we can
     // hear it: with this socket down nothing is known about the house, and a

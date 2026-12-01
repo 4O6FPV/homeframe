@@ -66,7 +66,7 @@ Surfaces: Wall = kitchen and bedroom (Pi 5); Desk = Pi 3 low tier; Bedside = Tab
 | Pinch zoom left on a kiosk | fixed: reload at rest when zoomed (signoff-pinch); unit | same | WebView | WebView | n/a | – |
 | iOS input zoom (fields under 16 px) | – | – | – | – | gate ZOOM (new): all fields 17 px, pass | – |
 | Hover stuck on touch | code pass (all 25 `:hover` rules inside `@media (hover:hover)`) | same | same | same | same | – |
-| Keyboard over the field | gate [keyboard] pass | same | native keyboard | native | open (medium, suspected): phone sheets are `position:fixed; inset:0`, there is no `visualViewport` handling, so a Save at the foot of a sheet can sit under the Android keyboard | – |
+| Keyboard over the field | gate [keyboard] pass | same | native keyboard | native | WebKit check 3 (2026-12-01): Recipes and Find music pass; Send a photo's Send sat under the keyboard and now shares the caption's row. iOS's own keyboard pan is a hand check | – |
 | Rapid / multi-touch, mid-transition | gate sequences + soak | | | | | tvcrawl |
 
 ### Overlays and visual
@@ -167,7 +167,7 @@ image, with CPU capped. The scripts are kept with the evidence, outside the repo
 | Low-tier stage art | The crawl called the dimmed album art "half drawn" (9 times on the desk). It is dimmed on purpose; listed | signoff-inv |
 | A board unpublished in the admin (tablet, wall) | The screen showed the JSON 404, white, until somebody reloaded it. Now a dark page says so and looks again every minute; an API client keeps its JSON | signoff-missing-board |
 | A tablet page that stops answering | Nothing listened for the WebView's unresponsive reports, so a page stuck in a loop stayed frozen. Now the renderer is ended after 20 s and the board is loaded again | signoff-tablet-hang |
-| A phone on mobile data | Pages were built ahead in idle time, fetching the library, recipes and posters. Not on a cellular, 2G or 3G link, or with the data saver on. Safari does not say, so it builds ahead as before | signoff-save-data |
+| A phone on mobile data | Pages were built ahead in idle time, fetching the library, recipes and posters. Not on a cellular, 2G or 3G link, or with the data saver on. Safari does not say: a phone there now builds nothing ahead (WebKit check 5, 2026-12-01) | signoff-save-data |
 | Nothing playing (music sheet, stage) | The three choices were pushed to the end of an empty row, 250 px in from every other left edge. Now they start at the left | signoff-np-chips |
 | Arabic names (edge house) | "سارة 2" reads correctly: the number is on the name's left, as the bidi algorithm puts it. In the crawl container the letters are drawn unjoined because it has no Arabic font; check on a device with real Arabic names before calling it | – |
 | Phone recipe book with the keyboard up (mobile user agent; 390x844, 390x450 as a keyboard-shrunk window, 844x390 landscape) | Back, the close and the search field stay apart and on the glass at every size. The Back/close overlap seen earlier came from the wall's on-screen keyboard, which the crawl wrongly gave the phone (desktop user agent; fixed in the gate). A real phone keeps its layout height when its keyboard opens (Chrome and Safari resize only the visual viewport), and the search is at the top of the sheet, so the field stays in view | – |
@@ -204,28 +204,81 @@ is the same crawl or a probe on the real screen over DevTools or adb.
 | **Walls, Pi 5** (kitchen, bedroom; 1920x1080, high tier) | Every page and Back, fit, touch floor, raw words, press feedback, ghosts and layers, invariants after every settle, glitches between settles; day, night, music, alert, after a wake, after the heavy pages, after 50 cycles, edge data, cold first opens, the media stage. Clock on the glass, night boot, idle CPU, push without double exposure | Crawl, full set (kitchen in every state) and fast set on every UI change; soak (300 bursts); device: crawl round 4, grim against DevTools for the clock and the push, idle CPU over 60 s | The Pi 5's stale-buffer fault can only be seen with `staleglass.py` / grim on the panel, never in the crawl. The general board settle (core/settle.js) ships off; only clocks settle. The Weather Back in the traced full set (above). Evening `saturate` filter on tiles still costs the Pi 5s a pass (desk-perf follow-up) |
 | **Desk, Pi 3B** (1280x720, low tier, software compositing) | The same crawl at the low tier (no GHOST repaint judgement: nothing to converge), edge data, the House > Watch hang (fixed), touch floor 74 px including the TV remote | Crawl full and edge; device: the desk probe (`desk/dk.py`: long tasks, Event Timing) | Weak hardware. desk-perf (in production since 940cb8ed) took press feedback from 136 to ~48 ms and Back from Find music from a 490 ms task to none; heavy first opens (Find music, music mode) still take a few hundred ms. Frames are not judged on the low tier |
 | **Tablets** (bedside Tab A11 1006x601, living room 1280x800; app 0.10.2) | Crawl at both glasses, day, edge data and the media stage with an Android user agent (its own keyboard: Back puts it away first); device: both tablets crawled through the WebView (fit 63/63, press p50 14 ms on the living room tablet), hang watchdog (a stuck page is reloaded after 20 s), the unpublished-board page | Crawl full set; device crawl over adb; app unit tests | A tablet's WebView answers ~40 ms later than the walls (its first frame after a touch). Samsung can switch wireless debugging off on a Wi-Fi reconnect; the server now falls back to adb on 5555 |
-| **Phones** (web behind Authelia; 390x844 in the crawl, eight sizes for music mode) | Crawl with a mobile user agent (the phone's own keyboard), normal and edge data, the away board, the scroll-and-Back sequence; music mode on ten viewports including Safari's bars and landscape (MM-FIT, MM-HEAD, MM-NEST, MM-TABS, MM-ROW, MM-END, LEAK, SHEET); iOS input zoom (fields at 17 px); sign-in lapse → sign-in page (production, signed-in phone); gzip on a 3G link; no building ahead on cellular or data saver | Crawl full set + `phone_music.py --set full`; production checks over the LAN with DevTools throttling | Emulation is Chromium: Safari's own behaviour (Authelia redirect, bfcache resume, visual viewport with the keyboard, pinch) is only reasoned about, not measured. Those are the hand checks below |
+| **Phones** (web behind Authelia; 390x844 in the crawl, eight sizes for music mode) | Crawl with a mobile user agent (the phone's own keyboard), normal and edge data, the away board, the scroll-and-Back sequence; music mode on ten viewports including Safari's bars and landscape (MM-FIT, MM-HEAD, MM-NEST, MM-TABS, MM-ROW, MM-END, LEAK, SHEET); iOS input zoom (fields at 17 px); sign-in lapse → sign-in page (production, signed-in phone); gzip on a 3G link; no building ahead on cellular or data saver | Crawl full set + `phone_music.py --set full`; production checks over the LAN with DevTools throttling | The crawl is Chromium. Safari's engine is measured by the WebKit phone checks below (WebKit 26 at iPhone glasses); what WebKit on Linux cannot show (Authelia itself, iOS's keyboard and pinch, iOS freezing a tab) is left to the two hand checks |
 | **TVs** (2 Shields, 2 Google TV Streamers; app 0.16.x) | Home walk, focus graph both ways, key-to-frame latency (median 27–29 ms), every end state, music mode, alert chips, leaving for apps and back, the Sofabaton and Harmony remotes replayed, a 2 h soak (7,015 keys, memory flat) | `tools/tvcrawl` on the real TVs (adb), uiqa screenrecord with the QA build's frame pulse ([UI-QUALITY.md](UI-QUALITY.md), TV rounds 1–3, and the living room night pass) | Real playback only on the office and bedroom; the living room Shield's full end-state run was interrupted (the house slept it). screenrecord on a TV delays frames when nothing moves (see the uiqa README) |
 
 ## Checks only a person with a phone can make
 
-The crawl and the probes run Chromium, so these are left for the owner, each
-with what "right" looks like. A few minutes each:
+Both people in the house use iPhones, so the six checks below were first run in
+**WebKit** (Safari's engine), at iPhone glasses, on 2026-12-01:
+`scripts/uiqa-webkit.sh` (`tools/uiqa/crawl/webkit_phone.py`, the uiqa README
+says how). Checks 1, 2 and 5 run against a real server with the demo house and
+its public phone account, behind a stand-in for Authelia (`crawl/authgate.py`:
+a 302 to a sign-in origin on every request and on the socket's upgrade, as
+NPM's `auth_request` does); 3, 4 and 6 run on the crawl page. Devices: iPhone
+15/16 portrait (393x659 with Safari's bars), on its side (734x343, the
+island's 59 px and the home bar's 21 px written into `env(safe-area-inset-*)`)
+and the iPhone SE (375x548).
+
+| # | Check | WebKit result | What WebKit proves | What it does not |
+|---|---|---|---|---|
+| 1 | Session lapse → sign-in → board | Pass. Homeframe's session ended elsewhere: its sign-in form in 0.28 s, then the board. The proxy's session lapsed: the proxy's sign-in in 0.16 s, then straight back to the board. Both: the proxy's, then Homeframe's, then the board. No "Offline", no JSON | Safari's engine follows the proxy's 302s for the page, refuses the socket, and `fetch(redirect: 'manual')` gives the `opaqueredirect` the sign-in probe needs | Authelia itself (its cookie domain, its second factor, its own redirect page) |
+| 2 | Resume after 10+ min | Pass after a fix. Hidden, network gone, clock frozen and jumped 10.5 min, back: socket dropped, half-open, shown before or after the timers ran, and a back-forward navigation: connected and a fresh state in 0.03–0.41 s (a fresh state 1.06 s when half-open), no "Offline since" | The pill, the reconnect and the 5-minute resume reload in Safari's engine, timers and events in either order | iOS's own freezing and process kills; WebKit here loaded the page again rather than restoring it from the back-forward cache, so a restored page is not exercised |
+| 3 | Keyboard over a field | Pass after a fix (Send a photo). Recipes and Find music: the field and its row at 148–259 px, above the keyboard on both phones, the page behind still | With a 55 %-tall glass and the field brought into view, the field and its button both stay on the glass; nothing behind moves; the field keeps focus and takes text | The iOS keyboard keeps the layout and pans the visual viewport; that pan is not emulated |
+| 4 | Pinch-zoom, then rest | Pass for what WebKit can check: `initial-scale=1`, pinch not turned off, every field 16–17 px (no focus zoom), the scale still 1 after focusing each field, no surface with `touch-action` that blocks pinch | That nothing on the page stops a person zooming or makes Safari zoom by itself | A pinch and its release: WebKit on Linux has no visual-viewport scale |
+| 5 | iPhone on cellular / Low Data Mode | Pass after a fix. First 5 min of the board: 40 requests, ~925 KiB on Wi-Fi and on a 300 ms / 750 kbit/s link (the board in 4.3 s there); no library, recipes or posters until opened (before the fix: 46 requests, the recipes, the meal plan, recent media and the watch targets) | What the page fetches when the browser says nothing about the link, which is what Safari does (no `navigator.connection`, no Save-Data, no `prefers-reduced-data`) | iOS Low Data Mode itself, which a page cannot see. Of the ~925 KiB, ~430 KiB are the board's wallpapers rotating |
+| 6 | Landscape | Pass. Recipes (the book, a recipe) and music mode (now playing, the queue, the rooms): nothing under the island or the home bar, the music-mode audit clean, Close/Back inside the safe area and the top element at its centre | Layout, safe areas as written in the CSS, reach | The real notch's insets as iOS reports them |
+
+**Found and fixed** (each with tests):
+
+- *Resume:* a notice painted while the phone was in the pocket (its timers run
+  as it wakes) was the first thing seen on it: "Offline since …" until the
+  socket was back. The pill is now judged again the moment the page is shown,
+  and a notice younger than five seconds of being seen is taken down
+  (`runtime/boot-status.js`).
+- *Resume:* the tier's frame-rate sample (4 s after the first hello) taken
+  while the phone was locked measured "0fps" over the time in the pocket and
+  stepped the phone down to the low tier. A frame gap over 1 s or a hidden page
+  is no measurement now; it measures again (`core/tier.js`).
+- *Keyboard:* in Send a photo, Send sat two rows under the caption, under the
+  keyboard on every iPhone. The caption and Send now share one row
+  (`pages/window-photo.js`).
+- *Cellular:* Safari never says what the link is, so a phone built Recipes,
+  Meals and Watch ahead in its first seconds. A phone (the phone face, or a
+  person's browser with a touch pointer) now builds ahead only where the browser
+  says the link is not metered (`pages/window-keep.js`).
+- *The demo image* died on its first start (`IsADirectoryError`): the screens'
+  token file name had slipped into a `# noqa` comment (`demo/run.py`).
+
+**Left for a real iPhone: two checks, five minutes in all.**
+
+1. **The pocket and Authelia.** Open the board over mobile data, lock the
+   phone for 10+ minutes, unlock: no "Offline since …", tiles current within a
+   second or two. Then sign out at the Authelia portal in another tab and go
+   back to the board's tab: Authelia's sign-in within a few seconds, and after
+   it the board.
+2. **The keyboard, a pinch and the side.** Send a photo: choose one, tap the
+   caption: the caption and Send stay above the keyboard, the page behind does
+   not move. Close it, pinch the board bigger, let go and wait: back at 100 %.
+   Turn the phone on its side in music mode: Close reachable, nothing under the
+   island.
+
+The original wording of the six, for reference:
 
 1. **iOS Safari through Authelia.** Sign in, open the board, then let the
    session lapse (or sign out in another tab) and come back. It must land on
    the sign-in page within a few seconds and, after signing in, back on the
    board. Never "Offline" for ever, never raw JSON.
-2. **Resume after 10+ minutes** in the background, iOS and Android. The pill must
+2. **Resume after 10+ minutes** in the background. The pill must
    not show "Offline since …" before it reconnects, and the tiles must be
    current within a second or two.
 3. **The keyboard over a field.** Search in Recipes and in Find music, and the
    photo caption in Send a photo: the field and its Send or Save must stay above
    the keyboard, and the page behind must not scroll.
 4. **Pinch-zoom, then leave it.** It should be back to 100 % at rest.
-5. **Android on mobile data.** Open the board on mobile data and look at the
-   data used in the first 5 minutes: the library, recipes and posters must not
-   be fetched until opened.
+5. **An iPhone on cellular / Low Data Mode.** Open the board on mobile data and
+   look at the data used in the first 5 minutes: the library, recipes and
+   posters must not be fetched until opened.
 6. **Landscape.** Recipes, and music mode (now playing, the queue, the rooms):
    nothing cut, nothing under the notch, Close reachable.
 

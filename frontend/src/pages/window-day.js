@@ -5,6 +5,7 @@
  */
 
 import { formatTime, isolate, shortTime } from '../core/format.js';
+import { t } from '../core/i18n.js';
 import { previewPins } from '../runtime/preview-pins.js';
 
 const WET = new Set(['rainy', 'pouring', 'lightning-rainy', 'snowy', 'snowy-rainy', 'hail']);
@@ -238,6 +239,18 @@ export function briefLeaveLine(leave, now = new Date(), states = null) {
 }
 
 /**
+ * A person's drive times, compactly, from the brief's `commutes`: "Office 14
+ * min · Downtown 19 min"; the one today's calendar names first and said as
+ * where they go: "To Downtown today: 19 min · Office 14 min". '' without.
+ */
+export function commuteLine(commutes) {
+  const places = (commutes ?? []).filter((c) => c?.name && Number.isFinite(c.minutes) && c.minutes > 0);
+  if (!places.length) return '';
+  return places.map((c, i) => t(i === 0 && c.today ? 'brief.commute.today' : 'brief.commute.place',
+    { place: c.name, minutes: Math.round(c.minutes) })).join(' · ');
+}
+
+/**
  * A brief's events in the calendar shape the day's lines read (todayLines).
  * The brief has no ends: an all-day one lasts the day, a timed one counts as
  * under way for half an hour, and is not news after that.
@@ -279,6 +292,8 @@ export function personBriefLines(brief, { now = new Date(), dayWeather = '', cou
     const text = briefLeaveLine(leave, now, states);
     if (text) out.push(['car', text]);
   }
+  const commute = commuteLine(brief?.commutes);
+  if (commute) out.push(['car', commute]);
   for (const text of todayLines(briefEvents(brief), now, count)) out.push(['calendar', text]);
   for (const note of (brief?.notes ?? []).slice(0, 2)) out.push(['textBox', isolate(note)]);
   return out;
@@ -334,6 +349,8 @@ export function roomBriefLines(brief, { now = new Date(), dayWeather = '', budge
       const text = briefLeaveLine({ name, ...leave }, now, states);
       if (text) lines.push([0, 1, 'car', text]);
     }
+    const commute = commuteLine(person.commutes);
+    if (commute) lines.push([2, 1, 'car', name ? t('brief.commute.whose', { name, line: commute }) : commute]);
     const theirs = briefEvents(person).filter((event) => !said.has(eventKey(event)));
     todayLines(theirs, now, 3).forEach((text, i) => lines.push([i ? 4 : 1, 2 + i, 'calendar', name ? `${shown} · ${text}` : text]));
     (person.notes ?? []).slice(0, 2).forEach((note, i) => lines.push([i ? 5 : 3, 5 + i, 'textBox', name ? `${shown} · ${isolate(note)}` : isolate(note)]));

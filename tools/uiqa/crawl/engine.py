@@ -480,6 +480,25 @@ class Crawl:
         self.close_all()
         return samples
 
+    def retime_back(self, edge: dict, times: int) -> list[float | None] | None:
+        """The way back from `edge` again `times` times: how long what left
+        stayed drawn, per try (GHOST's leave, a timing like any other). None
+        when the way there is lost."""
+        samples = []
+        for _ in range(times):
+            if not self.replay(edge.get("path") or []):
+                return None
+            same = [k for k in self.hittable() if k["label"] == edge["control"] and k["cls"].split(" ")[0] == edge["cls"]]
+            if not same:
+                return None
+            self.tap(same[0]["x"], same[0]["y"])
+            time.sleep(1.4)
+            self.settle()
+            _, back, _ = self.go_back(edge["from"])
+            samples.append(back.get("leave_ms"))
+        self.close_all()
+        return samples
+
     def prelude(self, what: str):
         """Put the board where a wall has been before the crawl (gate.py MATRIX).
 

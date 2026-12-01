@@ -103,10 +103,22 @@ def _events(facts: Mapping[str, Any], *, short: bool) -> str | None:
     return ", then ".join(said) + "."
 
 
+def _commutes(facts: Mapping[str, Any]) -> str | None:
+    """"Downtown is 19 minutes away today." when the calendar says where they
+    go, else every place: "Drive times: Office 14 minutes, Downtown 19."""
+    places = [c for c in facts.get("commutes") or [] if c.get("name") and c.get("minutes")]
+    if not places:
+        return None
+    if places[0].get("today"):
+        return f"{places[0]['name']} is {places[0]['minutes']} minutes away today."
+    said = [f"{c['name']} {c['minutes']} minutes" for c in places]
+    return f"Drive times: {', '.join(said)}."
+
+
 def _leave(facts: Mapping[str, Any], *, short: bool) -> str | None:
     leaves = [leave for leave in facts.get("leave_by") or [] if leave.get("at")]
     if not leaves:
-        return None
+        return _commutes(facts)
     leave = leaves[0]
     if short or not leave.get("event"):
         return f"Leave by {_at(leave['at'])}."

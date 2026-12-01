@@ -125,3 +125,12 @@ async def test_demo_house_reacts_and_keeps_the_shopping_list():
     await react(ServiceCall("todo", "update_item", {"item": "Bread", "status": "completed"},
                             {"entity_id": "todo.shopping_list"}))
     assert mock.state.states["todo.shopping_list"]["state"] == "4"
+
+
+def test_demo_screens_file_is_a_file_in_the_data_directory(tmp_path):
+    from demo import run
+
+    path = run.screens_file({"HOMEFRAME_DATA_DIR": str(tmp_path)})
+    assert path == tmp_path / "demo-screens.json"
+    path.write_text("{}")  # the data directory itself was written to, and died
+    assert run.screens_file({}).name == "demo-screens.json"

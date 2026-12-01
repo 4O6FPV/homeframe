@@ -21,5 +21,8 @@
   "phone.at": "{name} is at {place}",
   "window.sheet.media": "Music in {room}",
   "window.sheet.lights": "Lights and blinds",
-  "window.sheet.room": "Room"
+  "window.sheet.room": "Room",
+  "brief.commute.place": "{place} {minutes, number} min",
+  "brief.commute.today": "To {place} today: {minutes, number} min",
+  "brief.commute.whose": "{name} · {line}"
 }

@@ -18,7 +18,7 @@ import { claimAttention } from '../core/attention.js';
 import { el, NAME } from '../core/dom.js';
 import { isolate, isolateIn } from '../core/format.js';
 import { createLayer, layerOf } from '../core/layer.js';
-import { preloadPicture } from '../core/picture-bg.js';
+import { decodeWithin, preloadPicture } from '../core/picture-bg.js';
 import { getSurfaceManager, LAYER } from '../core/surface-manager.js';
 import { chip, confirmChip, note, overlayFrame } from './window-parts.js';
 import { cameraSheet } from './window-sheets.js';
@@ -186,10 +186,32 @@ export function installAttention(w) {
       holder.classList.add('hd-win__attn-cam');
       // Until the live picture takes over, the snapshot keeps up a second at a
       // time; the camera sheet drops it, and this stops, once video plays.
+      // Each one decoded off the glass first, then put on the poster: set
+      // straight on it, the poster was a picture still loading every second
+      // (UI-STANDARDS MOT-9, the crawl's IMG-POP).
       w.snapshotTimer = setInterval(() => {
         const poster = holder.querySelector('.hd-win__camera-poster');
-        if (poster) poster.src = `${w.live.frigate.snapshotUrl(lead.camera)}?t=${Date.now()}`;
-        else clearInterval(w.snapshotTimer);
+        if (!poster) {
+          clearInterval(w.snapshotTimer);
+          return;
+        }
+        const url = `${w.live.frigate.snapshotUrl(lead.camera)}?t=${Date.now()}`;
+        if (typeof globalThis.Image !== 'function') {
+          poster.src = url;
+          return;
+        }
+        const next = new globalThis.Image();
+        next.decoding = 'async';
+        next.src = url;
+        // The newest asked for wins: a slow decode landing after a later one
+        // would step the picture back in time.
+        const ask = (w.snapshotAsk = (w.snapshotAsk ?? 0) + 1);
+        decodeWithin(next, 3000).then(() => {
+          if (poster.isConnected && ask > (w.snapshotShown ?? 0)) {
+            w.snapshotShown = ask;
+            poster.src = url;
+          }
+        }, () => {});
       }, 1000);
       children.push(holder, el('div', { class: 'hd-win__attn-live', text: 'LIVE' }));
     }

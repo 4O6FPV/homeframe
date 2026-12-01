@@ -38,6 +38,8 @@ import { MorningBrief } from './brief/MorningBrief';
 import { Activity } from './Activity';
 import { Messages, TvApp } from './Screens';
 import { ScreenSoftware } from './ScreenSoftware';
+import { ReportProblem } from './system/ReportProblem';
+import { UpdateCentre } from './system/UpdateCentre';
 import { Rooms } from './Rooms';
 import { Rules } from './Rules';
 import { Screens } from './Screens';
@@ -129,7 +131,7 @@ export function SettingsSection({
           </>
         );
       }
-      if (tab === 'system') return <><RunSetupAgain /><ScreenSoftware /><TvApp /><About /></>;
+      if (tab === 'system') return <><UpdateCentre /><RunSetupAgain /><ScreenSoftware /><TvApp /><ReportProblem /><About /></>;
       if (tab === 'activity') return <Activity />;
       if (tab === 'advanced') {
         // What a household does not need day to day: kept, folded out of the way.

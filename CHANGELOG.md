@@ -10,6 +10,18 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Updates in one place:** Settings → System → Updates lists the server, the
+  Raspberry Pi screens and every TV and tablet app with its version. The
+  add-on links to Home Assistant's update; a Docker install checks GitHub once
+  a day (Tell me / Install security fixes / Don't check) and shows the exact
+  commands, or installs and rolls back with one tap through the optional,
+  signature-checking updater helper (`deploy/compose.release.yml`).
+- **Report a problem:** a redacted diagnostic report (names, addresses,
+  tokens, entity ids replaced) to preview, download, or attach to a prefilled
+  GitHub issue. TV and tablet app crashes are kept on the server and shown in
+  Activity. Crash summaries can go to a self-hosted Sentry
+  (`HOMEFRAME_CRASH_REPORT_DSN`), off by default.
+
 ## [0.1.0]
 
 The first public release.

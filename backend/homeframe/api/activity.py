@@ -67,6 +67,9 @@ _SAID: dict[str, str] = {
     "where.settings": "changed where everyone is",
     "mqtt.configure": "connected the message broker",
     "auth.password_change": "changed a password",
+    "server.update": "asked the updater to install Homeframe {version}",
+    "server.rollback": "asked the updater to go back to the version before",
+    "server.update_policy": "set how Homeframe updates to “{policy}”",
 }
 
 
@@ -76,7 +79,12 @@ _HAPPENED: dict[str, str] = {
     "screens.update_failed": "The screen “{target}” did not update. {message}",
     "screens.test_build_done": "The screen “{target}” installed the test build {version}.",
     "screens.test_build_failed": "The screen “{target}” did not install the test build. {message}",
+    "server.auto_update": "Homeframe started installing {version}, a security fix, by itself.",
+    "device.crash": "The {kind} “{name}” crashed.",
 }
+
+#: How a crash names the device's kind (system/crashes.py).
+_CRASH_KIND = {"tv": "TV app on", "tablet": "tablet app on", "screen": "screen"}
 
 
 def _actor(ctx: AppContext, actor: str | None) -> str:
@@ -170,6 +178,8 @@ def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
             target=_target_name(ctx, action, entry.get("target")),
             version=detail.get("version") or "the new version",
             message=detail.get("message") or "",
+            kind=_CRASH_KIND.get(str(detail.get("kind")), "screen"),
+            name=detail.get("name") or "a screen",
         ).strip()
     said = _SAID.get(action)
     if said is None or entry.get("outcome", "ok") != "ok":
@@ -182,6 +192,9 @@ def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
         at=f", at {detail['at']}" if detail.get("enabled") and detail.get("at") else "",
         version=detail.get("version") or "",
         for_an_hour=" for an hour" if detail.get("enabled") else "",
+        policy={"notify": "tell me", "security": "install security fixes", "off": "off"}.get(
+            str(detail.get("policy")), str(detail.get("policy"))
+        ),
     )
     return f"{_actor(ctx, entry.get('actor'))} {text}."
 

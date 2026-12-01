@@ -417,6 +417,19 @@ class AgentReport(BaseModel):
     # screen asleep). The counts are unknown, never 0 (sleep/service.py).
     presence_paused: str | None = None
 
+    # The tablet app's own crashes since it was installed, and the last one's
+    # stack trace (newer apps): kept on the server (system/crashes.py).
+    crashes: int | None = Field(default=None, ge=0, le=1_000_000)
+    last_crash: str | None = None
+
+    @field_validator("last_crash", mode="before")
+    @classmethod
+    def _short_crash(cls, value: Any) -> Any:
+        # Cut, never a refused heartbeat.
+        from homeframe.system.redact import cut
+
+        return cut(value, 4000) if isinstance(value, str) else None
+
     @field_validator("presence_paused", mode="before")
     @classmethod
     def _short_reason(cls, value: Any) -> Any:
@@ -562,6 +575,7 @@ async def agent_report(
 
     if body.safe_mode is not None and bool(body.safe_mode) != bool(panel.health.safe_mode):
         ctx.events.record(panel.id, "safe_mode", on=bool(body.safe_mode))
+    _note_crashes(ctx, panel, body)
     if body.page_painting is not None and body.page_painting != panel.health.page_painting:
         ctx.events.record(panel.id, "page_painting", ok=body.page_painting)
     was_low = panel.health.disk_free_mb is not None and panel.health.disk_free_mb < DISK_LOW_MB
@@ -743,6 +757,23 @@ async def agent_report(
         "sleep_sound": _sleep_sound(ctx, updated),
         **software,
     }
+
+
+def _note_crashes(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
+    """A tablet app's crash, or a Pi whose browser kept failing until it went
+    into safe mode: kept for a problem report and said in Activity."""
+    from homeframe.system import crashes
+
+    try:
+        if body.platform == "android" and crashes.counted(ctx, panel.id, body.crashes):
+            crashes.note(ctx, kind="tablet", device_id=panel.id, name=panel.name,
+                         detail=body.last_crash or "", app_version=body.agent_version)
+        elif body.platform != "android" and body.safe_mode and not panel.health.safe_mode:
+            crashes.note(ctx, kind="screen", device_id=panel.id, name=panel.name,
+                         detail="The browser kept failing; the screen went into safe mode.",
+                         app_version=body.agent_version)
+    except Exception:  # noqa: BLE001 - a heartbeat never fails on this
+        log.exception("crash_note_failed", panel=panel.id)
 
 
 def _software(ctx: AppContext, panel: Panel, body: AgentReport) -> dict:

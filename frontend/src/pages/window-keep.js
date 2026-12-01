@@ -96,11 +96,14 @@ export function keepCap(tier) {
  *  Not on a metered or slow connection either (a phone on mobile data, the
  *  browser's data saver): building ahead fetches the music library, the
  *  recipes and the posters nobody has asked for yet, megabytes of somebody's
- *  plan (UI sign-off, phone on 3G). Where the browser does not say (Safari),
- *  it builds ahead as before. */
-export function prebuilds(tier, connection = globalThis.navigator?.connection) {
+ *  plan (UI sign-off, phone on 3G). Where the browser does not say (Safari
+ *  has no navigator.connection, nor Save-Data), a wall builds ahead as before
+ *  and a phone (`handheld`) does not: an iPhone on cellular, or in Low Data
+ *  Mode, looks exactly like one on Wi-Fi to the page, and it fetched all three
+ *  in its first seconds (WebKit phone check WK-5, 2026-12-01). */
+export function prebuilds(tier, connection = globalThis.navigator?.connection, { handheld = false } = {}) {
   if (tier === 'low') return false;
-  if (!connection) return true;
+  if (!connection) return !handheld;
   if (connection.saveData) return false;
   if (connection.type === 'cellular') return false;
   return !/(^|-)(2g|3g)$/.test(String(connection.effectiveType ?? ''));

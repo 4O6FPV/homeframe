@@ -1,0 +1,9 @@
+# Who reviews what (GitHub requests their review on every pull request).
+#
+# A placeholder until the organisation has a maintainers team: create the team
+# "maintainers" in the homeframe organisation (Organisation → Teams → New team),
+# give it Write access to this repository, then remove the "# " from the line
+# below. An owner GitHub cannot find is reported as an error on this file, so
+# the line stays commented until the team exists.
+#
+# * @homeframe/maintainers

@@ -26,6 +26,7 @@ import { confirmDialog, promptDialog } from '../ui/confirm';
 import { DevicePreview, type DeviceKind } from '../ui/DevicePreview';
 import { DependencyBadge } from '../features/DependencyBadge';
 import { BriefSensorNotes } from './BriefSensors';
+import { BriefCommutes } from './BriefCommutes';
 import { Advanced, Button, Check, Chip, EmptyState, Field, FieldGroup, Input, Note, SavedTick, Segmented, Select, Status, Switch, useSavedTick } from '../ui/ad';
 import { isolate } from '../../../src/core/format.js';
 
@@ -357,6 +358,7 @@ function BriefEditor({ initial, people, rooms, nameOf, onPersonSaved, onBack, on
           </FieldGroup>
 
           <Says draft={draft} edit={edit} />
+          <BriefCommutes people={peopleOf(draft.people, people)} onPersonSaved={onPersonSaved} />
           <Speaks draft={draft} edit={edit} />
           <When draft={draft} edit={edit} nameOf={nameOf} />
           <Where draft={draft} edit={edit} rooms={rooms} />

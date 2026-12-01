@@ -13,6 +13,7 @@ import sys
 import structlog
 
 from homeframe.core.settings import Settings
+from homeframe.system.recent_errors import remember as remember_recent
 
 # Keys whose values must never reach a log sink. The HA long-lived token and
 # friends are the whole point of FR-SEC-3; a stack trace or a debug dump is
@@ -93,6 +94,9 @@ def configure_logging(settings: Settings) -> None:
             _redact,
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
+            # A copy of each warning and error, for a problem report
+            # (system/recent_errors.py; redacted again before it is shown).
+            remember_recent,
             renderer,
         ],
         wrapper_class=structlog.make_filtering_bound_logger(level),

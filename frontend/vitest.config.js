@@ -40,7 +40,9 @@ export default defineConfig({
     // boot error is either caught or turns three wall panels into empty shells.
     include: ['src/**/*.test.js', 'runtime/**/*.test.js', 'admin/**/*.test.{js,ts,tsx}',
       // The cascade gate lives beside the analyser it gates on.
-      'tools/**/*.test.js'],
+      'tools/**/*.test.js',
+      // The in-browser demo's stand-in server (demo/shim).
+      'demo/**/*.test.js'],
     globals: true,
     // The suite runs on the house server beside its other work (camera
     // decoding, the screen crawler), where a jsdom render can take seconds.

@@ -20,6 +20,7 @@ import { BetaBadge, BetaNote } from './BetaBadge';
 import { inSentence, NeedLine } from './DependencyBadge';
 import { TurnOn } from './TurnOn';
 import { refreshFeatures, useFeatures } from './useFeatures';
+import { t } from '../../../src/core/i18n.js';
 
 type Filter = 'all' | 'on' | 'off';
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
@@ -38,6 +39,8 @@ const STATE_WORD: Record<FeatureInfo['state'], { word: string; tone: string }> =
   problem: { word: 'Problem', tone: 'alert' },
 };
 const READY_OFF = { word: 'Ready', tone: 'ok' };
+/** Off and not set up: the house chose not to use it, so nothing to fix. */
+const offWord = () => ({ word: t('admin.features.off'), tone: 'idle' });
 
 function FeatureRow({ feature, onStatus, focused }: { feature: FeatureInfo; onStatus: (status: Feedback) => void; focused: boolean }) {
   const [open, setOpen] = useState(focused);
@@ -58,7 +61,9 @@ function FeatureRow({ feature, onStatus, focused }: { feature: FeatureInfo; onSt
   const required = feature.needs.filter((need) => need.required);
   const wanted = feature.needs.filter((need) => !need.required);
   const unmet = required.find((need) => !need.satisfied);
-  const state = feature.state === 'ready' && !feature.enabled ? READY_OFF : (STATE_WORD[feature.state] ?? STATE_WORD.unavailable);
+  const state = feature.enabled
+    ? (STATE_WORD[feature.state] ?? STATE_WORD.unavailable)
+    : feature.state === 'ready' ? READY_OFF : offWord();
 
   async function flip(next: boolean) {
     setBusy(true);

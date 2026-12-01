@@ -96,6 +96,14 @@ RETRIES = 4
 # fails at any load: a regression that large is not the host.
 LOAD_SOFT_PER_CORE = 2.0
 LONG_HARD_MS = 600
+# The same for a layer still drawn after a Back (GHOST's leave): measured from
+# the touch to the last frame that drew it, so a busy host's late frames add to
+# it. Over LEAVE_MS it is gone through again RETRIES times and judged on the
+# median; a median over budget on a busy host is a warning up to LEAVE_HARD_MS
+# ("Window AC Off (back): still drawn 415.7 ms" at load 14.5 on 8 cores, and
+# 482 ms from Send a photo at 15.8, 2026-12-01). A layer left on the glass for
+# good (left_on) is never a timing and always fails.
+LEAVE_HARD_MS = 800
 
 # The glass each board is served to: CSS viewport, pixel ratio, touch floor,
 # phone (mobile + scrolls). The real devices' sizes (docs/UI-QUALITY.md).
@@ -311,7 +319,12 @@ def judge(board: str, result: dict) -> list[str]:
             fails.append(f"BACK {where}: landed on {e.get('back_landed_on')}")
         if e.get("back"):
             if e.get("back_leave_ms") is not None and e["back_leave_ms"] > LEAVE_MS:
-                fails.append(f"GHOST {where} (back): still drawn {e['back_leave_ms']} ms after the touch")
+                busy = (e.get("back_load_per_core") or 0) > LOAD_SOFT_PER_CORE
+                if busy and e["back_leave_ms"] <= LEAVE_HARD_MS:
+                    fails.append(f"WARN-GHOST {where} (back): still drawn {e['back_leave_ms']} ms after the touch "
+                                 f"at host load {e['back_load_per_core']}/core (not judged)")
+                else:
+                    fails.append(f"GHOST {where} (back): still drawn {e['back_leave_ms']} ms after the touch")
             if e.get("back_left_on"):
                 fails.append(f"GHOST {where} (back): left on {json.dumps(e['back_left_on'])[:120]}")
             if e.get("back_to_board") and (e.get("back_open_layers") or 0) > 0:
@@ -367,6 +380,20 @@ def retime(crawl, result: dict, log) -> None:
         if e["feedback_ms"] >= 10 ** 6:
             e["feedback_ms"] = None
         log(f"  retimed {e['from']} > {e['control']}: long {longs} feedback {feeds}")
+    for e in result["edges"]:
+        if (e.get("back_leave_ms") or 0) <= LEAVE_MS:
+            continue
+        samples = crawl.retime_back(e, RETRIES)
+        if not samples:
+            log(f"  retime lost: {e['from']} > {e['control']} (back)")
+            continue
+        # A try that lost its way back measured nothing: counted as over budget.
+        leaves = [e["back_leave_ms"]] + [s if s is not None else 10 ** 6 for s in samples]
+        e["back_first"] = e["back_leave_ms"]
+        e["back_samples"] = leaves
+        e["back_leave_ms"] = round(_median(leaves), 1)
+        e["back_load_per_core"] = host_load_per_core()
+        log(f"  retimed {e['from']} > {e['control']} (back): leave {leaves}")
 
 
 def crawl_board(pw, port: int, board: str, cfg: dict, out: str, log, variant: dict | None = None,

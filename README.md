@@ -1,7 +1,3 @@
-
-
-https://github.com/user-attachments/assets/644c55d0-af59-49b2-ac7a-6e26c31483d5
-
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
@@ -16,7 +12,13 @@ https://github.com/user-attachments/assets/644c55d0-af59-49b2-ac7a-6e26c31483d5
 Walls, tablets, phones, TVs and e-ink, run by your own Home Assistant. No
 subscription, no YAML.
 
-![A Homeframe wall screen in the kitchen, from the demo house](docs/images/hero-wall.png)
+https://github.com/user-attachments/assets/644c55d0-af59-49b2-ac7a-6e26c31483d5
+
+<p align="center">
+  <a href="https://homeframe.github.io/homeframe/demo/"><img src="docs/media/try-the-live-demo.svg" alt="Try the live demo" height="56"></a>
+</p>
+
+<p align="center"><sub>The live demo runs in your browser: the real wall, tablet, phone and TV screens and the admin, on a made-up family's house. Nothing to install.</sub></p>
 
 Homeframe turns Raspberry Pi touchscreens, old tablets, phones,
 Android TVs and e-ink displays into screens for your house: the lights, blinds,
@@ -59,6 +61,19 @@ and the TV app need the real thing ([docs/DEMO.md](docs/DEMO.md)).
 Everything beyond Home Assistant and one screen is **optional**: each feature
 says what it needs, and the admin tells you what is missing and links to help
 ([docs/FEATURES.md](docs/FEATURES.md)).
+
+## See it move
+
+| | |
+| --- | --- |
+| ![Day, evening and night on a wall screen](docs/media/day-night.webp) | ![The same wall in five of the eleven themes](docs/media/themes.webp) |
+| **Calm by day, really dark at night** — each screen follows the sun, its room and its own night | **Eleven themes** — for the house, a room or one screen |
+| ![Music mode on a kitchen tablet: every room, one queue](docs/media/music.webp) | ![Closing the blinds from a phone](docs/media/phone.webp) |
+| **Music mode** — one queue in any set of rooms | **On a phone** — the same house in your pocket |
+| ![The admin: adding a screen, the themes, the features](docs/media/admin.webp) | ![A Homeframe wall screen in the kitchen, from the demo house](docs/images/hero-wall.png) |
+| **The admin** — one web page sets up every screen | **On the wall** — the room, the day and the family at a glance |
+
+All of these are filmed by a script on the demo house (`tools/media/record.py`), never by hand.
 
 ## Screenshots
 
@@ -207,7 +222,10 @@ server, signed with the project's release key, not from an unknown store.
 
 **Privacy?**
 Everything runs in your home. The server talks only to the services you
-configure; there is no cloud, no account with us, and no telemetry. Face
+configure, plus (unless you turn it off) one request a day to GitHub for the
+newest release, which carries nothing about your home; there is no cloud, no
+account with us, and no telemetry. A problem report is built on your server,
+redacted, and shared only by you. Face
 detection on tablets runs on the device and stores nothing; the tablet camera is
 off by default.
 

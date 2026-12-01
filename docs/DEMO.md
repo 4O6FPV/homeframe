@@ -1,5 +1,12 @@
 # Try Homeframe without installing it
 
+**The quickest way: [the live demo](https://homeframe.github.io/homeframe/demo/)**,
+in your browser. It is the real wall, tablet, phone and TV screens and the
+real admin, on the made-up house below, with nothing to install: the server is
+played by your browser, so nothing you do leaves it (see
+[In-browser demo](#in-browser-demo)). To run the real server with the same
+house, read on.
+
 The demo is the real Homeframe server with a made-up house: the Rivera family
 (Alex, Sam and their kid Jamie) in a five-room home, played by the project's
 mock Home Assistant. You need nothing but Docker: no Home Assistant, no
@@ -140,21 +147,110 @@ To retake them: run the demo, open each page signed in (`demo` for the admin,
 screen's `/panel?token=…` link from Screens → Living room wall, tap once to
 wake it, and capture at 1920×1080.
 
-## Screen-recording script (60–90 seconds)
+## In-browser demo
 
-For a short video or GIF in the README and the launch posts. Record the demo
-container at 1440×900, cursor visible, no audio needed (captions below).
+The live demo on the docs site (`/demo/`) is the real screens and the real
+admin, built from the same source as the server's, over a stand-in server that
+runs in the visitor's browser. Nothing is sent anywhere: no server, no Home
+Assistant, no network request outside the page.
 
-| Time | Shot | Caption |
-| --- | --- | --- |
-| 0:00–0:06 | The kitchen wall's board, full screen: lights, weather, today's calendar, the family note | "Every screen in your home, one calm system." |
-| 0:06–0:14 | Tap the Kitchen Main light tile, then the Blinds in the living room board: the tiles change | "Your Home Assistant, on the wall. No YAML." |
-| 0:14–0:22 | Open the admin (Home): the five screens, one "Setting up" | "One web page sets up every wall, tablet, phone and TV." |
-| 0:22–0:32 | Screens → Kitchen wall: its state, its board, its room | "Each screen looks after itself: dark at night, wakes when you come close, updates when nobody is looking." |
-| 0:32–0:42 | Features: scroll the list; open one that needs something missing (e.g. camera popups → Frigate) | "Everything is opt-in, and each feature says what it needs." |
-| 0:42–0:54 | Rooms & people → Chores: Jamie's chores and the reward | "Family hub features, with no subscription." |
-| 0:54–1:04 | The phone view at phone size: the same rooms in your pocket | "The same house on your phone." |
-| 1:04–1:15 | Back to the wall board; end card with the repository URL and `docker run … homeframe-demo` | "Try it in one command." |
+- **Where the house comes from:** `frontend/demo/fixtures/capture.json`, what
+  the real server answered about this demo house: every JSON answer the screens
+  and the admin asked for, and the opening frames of every screen's socket.
+  `scripts/demo-capture.sh` makes it: it runs `python -m demo.run`, opens every
+  screen, a phone and every admin page in a headless browser, and writes down
+  the answers (`tools/demo/capture.py`, which replaces the server's own
+  secrets, such as screen tokens, with stand-ins). Run it again when the server's
+  answers change shape, and commit the file.
+- **The stand-in server** (`frontend/demo/shim/`): `install.js` answers
+  `fetch`, `WebSocket` and the pictures before the app starts; `server.js`
+  replays the capture, moved to now; `house.js` is the house's states and how
+  it answers a tap (the rules of `demo/house.py`); `time.js` makes the
+  calendar, the forecast and the sun on the visitor's own day, so the demo is
+  daytime by day and dark at night wherever it is opened. Music mode runs on
+  the music-mode stand-in (`pages/music-mode/mock.js`) and plays nothing.
+  A visitor can add a screen, pick a theme and switch features in the admin;
+  those changes last until the page closes. Anything else that would change the
+  house says the demo runs in the browser.
+- **The landing page** (`frontend/demo/index.html`): a device switcher (wall,
+  tablet, phone, TV, admin), the room, the time of day (now, day, evening,
+  night) and the eleven themes, which reach the screen the way the admin's
+  theme gallery does (`?theme=` and `homeframe:preview` messages).
+- **Build:** `cd frontend && npm run build:demo` (`vite.demo.config.js`),
+  into `.demo-site/demo/`. The docs workflow builds it and publishes it under
+  the docs site's `/demo/`.
+- **Check:** `scripts/demo-site.sh` builds it and runs `tools/demo/smoke.py`:
+  a headless browser with no network opens each device's screen, the landing
+  page's switches and the admin, and fails on a page error, a refused change
+  while booting, or any request that leaves the page. `scripts/ci.sh` runs it
+  when the frontend or the demo changes.
 
-Keep the cursor slow, pause about a second after each tap, and crop to the
-browser's content (no browser chrome, no bookmarks bar).
+## Video and loops for the README
+
+Filmed by a script, never by hand: `scripts/media-record.sh` builds the demo
+and runs `tools/media/record.py` in `tools/media/Dockerfile` (Chromium and
+ffmpeg), with no network. It plays `tools/media/tour.json` on the landing
+page's filming mode (`?stage=1`), where the captions are a lower third in the
+product's own type and the title cards are the brand lockup, records every
+painted frame with Chrome's screencast, and writes into `docs/media/`:
+
+| File | What it is |
+| --- | --- |
+| `homeframe-tour.mp4` | The tour, about 70 seconds, H.264 1280×720, no sound, under 10 MB |
+| `homeframe-tour.png` | Its poster frame |
+| `wall.webp`, `day-night.webp`, `themes.webp`, `music.webp`, `phone.webp`, `admin.webp` | Each scene as a short looping animated WebP, under 3 MB |
+| `social-card.png` | 1280×640, for the repository's social preview (Settings → Social preview) |
+
+The tour's scenes, steps and captions are data (`tour.json`): edit the words
+there. The clock is fixed and the page's randomness seeded, so every run films
+the same house at the same moment (frame timing still follows the machine's
+load).
+`--outro-url owner.github.io/repo/demo` names the live demo on the closing
+card (it is filmed in, so a tree still holding the owner placeholders must pass
+it); `--only music` films one scene's loop; `--music FILE` lays a soft track under
+the video (off by default, and none is shipped: use one you may share, such
+as a CC0 track). The `media` workflow films it again on each release and
+attaches the files to the run.
+
+GitHub's README shows a video player only for a file uploaded through
+GitHub's editor (a `user-attachments` link), not for an MP4 in the repository.
+So the README shows the loops (images, which GitHub animates) and links to the
+docs site's home, which plays the MP4 from the repository. To get a player in
+the README itself, drag `docs/media/homeframe-tour.mp4` into the README while
+editing it on github.com and keep the link it makes.
+
+## The promo (voiceover and music)
+
+`scripts/media-record.sh --promo [OUT]` makes a promo of 60 to 75 seconds with a
+voice and music, and the 30-second cuts for social posts, into `.media-promo/`
+(not committed):
+
+| File | What it is |
+| --- | --- |
+| `homeframe-promo.mp4` | The promo: 1920×1080, H.264 with AAC audio, under 15 MB |
+| `homeframe-promo-30s.mp4` | The 30-second cut, 16:9 |
+| `homeframe-promo-30s-square.mp4` | The same cut filmed at 1:1 (1080×1080), for feeds |
+| `*.png` | Their poster frames |
+
+- **The words** are in `tools/media/promo-script.md` (the script, for people to
+  edit) and `tools/media/promo.json` (the same words, with the shots, the
+  captions and the phrase of the voice each caption arrives with).
+- **The voice** is spoken first, on the machine you run the script on
+  (`tools/media/voice.py`). It uses `--tts kokoro` (the default: a local
+  Kokoro server at `KOKORO_URL`, voice `af_heart`, and nothing leaves the
+  network) or `--tts elevenlabs` (ElevenLabs, voice set in `promo.json`). The
+  ElevenLabs key is read from `~/.config/elevenlabs-key` only if that file
+  exists. It never goes into a container, a log, CI or the repository. Spoken
+  lines are kept in `.media-voice/<engine>/`, and a line is spoken again only
+  when its words change.
+- **The music** is `tools/media/music/inspiration.mp3`, "Inspiration" from
+  FreePD (CC0). `licensing/inventory.toml` records its source.
+- **The edit** is `tools/media/promo.py`:
+  - It finds the music's tempo and first beat.
+  - It gives each line a slot rounded to whole half-bars, so cuts land on the
+    beat.
+  - It films each slot with a slow push-in and kinetic captions that arrive
+    with their phrase, so the promo still works with the sound off.
+  - It ducks the music under the voice with a sidechain compressor, fades it
+    in and out, and normalises the loudness to -16 LUFS.
+

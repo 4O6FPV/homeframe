@@ -26,6 +26,7 @@ generated, checked by CI, copied into the server image as
 | Icons | admin (lucide-react, ISC, via npm), TV app (Meteocons, MIT), integration icon (ours) | | |
 | Models | tablet app | 6 | Apache-2.0 (microWakeWord models, MediaPipe EfficientDet-Lite0) |
 | Server image OS | server, add-on and demo images | | Debian packages (GPL, LGPL and permissive: bash, coreutils, glibc, ffmpeg, curl, CPython); **Google's adb prebuilt** on x86-64 |
+| Updater helper image OS (optional) | the updater helper image | | Alpine packages (BusyBox and apk-tools GPL-2.0, musl MIT, the Docker CLI and Compose Apache-2.0), CPython (PSF-2.0), cosign (Apache-2.0) |
 | Device images (not released yet) | Raspberry Pi image, mini PC installer ISO | | Raspberry Pi OS / Debian: GPL and LGPL, plus redistributable firmware |
 | Screen agent | Raspberry Pis | 0 | standard library only; the kiosk (Chromium, cage, labwc) is installed by the Pi from Debian's repositories, not redistributed by us |
 
@@ -72,7 +73,9 @@ licence, apart from the items flagged below.
   image does carry their source obligation; the usual and sufficient practice
   is a notice naming the Debian packages and versions, with Debian's sources
   (sources.debian.org, snapshot.debian.org) as where to get them.
-  THIRD_PARTY_NOTICES.md lists them. Done: each release attaches every
+  THIRD_PARTY_NOTICES.md lists them. The optional updater helper's image is
+  the same case on Alpine (BusyBox, apk-tools; `deploy/updater`), with its
+  own package list. Done: each release attaches every
   container image's package list (`*-packages.txt`, per architecture), the
   Raspberry Pi image's and the mini PC installer's (`pi-arm64-packages.txt`,
   `pc-amd64-packages.txt`, attached by `.github/workflows/images.yml`) and

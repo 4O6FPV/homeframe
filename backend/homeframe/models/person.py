@@ -102,6 +102,45 @@ class PersonPhoto(BaseModel):
 CALENDAR_PATTERN = r"^calendar\.[a-z0-9_]+$"
 
 
+class Commute(BaseModel):
+    """One place a person goes (work, a second office, school): its drive-time
+    sensor and the words that say, on their calendar, that today they go there."""
+
+    # What the brief calls it: "Office", "Downtown studio".
+    name: str = Field(min_length=1, max_length=40)
+    # A travel-time sensor to it (Waze or Google Maps travel time): minutes.
+    sensor: str = Field(max_length=255)
+    # Words in a calendar event's place or title that mean today they go here
+    # ("studio", "Main St"). The name itself always counts.
+    keywords: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("a commute needs a name")
+        return value
+
+    @field_validator("sensor")
+    @classmethod
+    def _sensor(cls, value: str) -> str:
+        value = value.strip()
+        if not valid_entity_id(value):
+            raise ValueError(f"{value!r} is not a valid Home Assistant entity id")
+        return value
+
+    @field_validator("keywords")
+    @classmethod
+    def _keywords(cls, values: list[str]) -> list[str]:
+        out: list[str] = []
+        for value in values:
+            value = value.strip()[:40]
+            if value and value.casefold() not in (v.casefold() for v in out):
+                out.append(value)
+        return out
+
+
 class PersonBrief(BaseModel):
     """What their morning brief reads beyond their calendars (brief/). All optional:
     an unset one leaves its line out of the brief, never shows as an error."""
@@ -109,6 +148,10 @@ class PersonBrief(BaseModel):
     # A travel-time sensor (minutes to wherever they go, e.g. Waze's): with it,
     # the brief says when to leave for their first event that has a place.
     travel_time: str | None = Field(default=None, max_length=255)
+    # The places they go, each with its own drive time (a person can have
+    # several). The brief shows them all, compactly, and puts first the one
+    # today's calendar says they are going to.
+    commutes: list[Commute] = Field(default_factory=list, max_length=6)
     # How they slept: a duration sensor (hours, minutes or seconds by its unit).
     sleep_duration: str | None = Field(default=None, max_length=255)
     # Their brief may show on every screen in the house, not only on the ones

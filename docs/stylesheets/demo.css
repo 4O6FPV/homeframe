@@ -1,0 +1,11 @@
+/* The docs home's "Try the live demo" button (docs/index.md): the brand's amber, big. */
+.hf-demo-cta { margin: 1.4rem 0 0.6rem; }
+.md-typeset .hf-demo-button {
+  font-size: 1.15rem;
+  padding: 0.85em 1.8em;
+  border-radius: 12px;
+  background: #eda63f;
+  border-color: #c97a10;
+  color: #1a1206;
+}
+.md-typeset .hf-demo-button:hover, .md-typeset .hf-demo-button:focus { background: #f2b65c; border-color: #c97a10; color: #1a1206; }

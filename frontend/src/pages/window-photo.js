@@ -213,11 +213,14 @@ export function photoSheet(api) {
       whereNote,
       where,
       hint,
-      caption,
       keepRow,
+      // The caption and its Send in one row: whatever brings the field above
+      // a phone's keyboard brings Send with it. Send sat two rows under the
+      // caption, below the keyboard on every iPhone (WebKit phone check WK-3,
+      // 2026-12-01), as Recipes' and Find music's search rows never were.
+      el('div', { class: 'hd-win__photo-send', children: [caption, sendButton] }),
       progress,
       status,
-      chips([sendButton]),
     ],
     start: () => { load(); },
     paint: () => {},

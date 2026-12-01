@@ -1096,7 +1096,9 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 .hd-win__photo-where { display: flex; flex-direction: column; gap: .5em; }
 .hd-win__photo-note { margin: 0; color: var(--hd-win-fg-a62); font-size: .9em; }
 .hd-win__photo-note:empty { display: none; }
-.hd-win__photo-caption { width: 100%; min-height: var(--hd-touch-min, 48px); margin-top: .4em; }
+.hd-win__photo-send { display: flex; align-items: center; gap: .5em; margin-top: .4em; }
+.hd-win__photo-caption { flex: 1 1 auto; min-width: 0; width: 100%; min-height: var(--hd-touch-min, 48px); }
+.hd-win__photo-send > .hd-win__chip { flex: 0 0 auto; }
 .hd-win__photo-progress { height: .35em; border-radius: var(--hd-win-r-pill); background: var(--hd-win-fg-a16); overflow: hidden; }
 .hd-win__photo-progress i {
   display: block; height: 100%; background: var(--hd-win-fg-a85);

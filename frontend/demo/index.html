@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Nothing leaves the page: the demo's own files only (docs/DEMO.md, "In-browser demo"). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Try Homeframe in your browser: the real wall, tablet, phone and TV screens and the admin, on a made-up family's house. Nothing to install, nothing is real." />
+    <title>Homeframe live demo</title>
+    <link rel="icon" href="./brand/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./landing.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="../" aria-label="Homeframe documentation">
+        <img src="./brand/lockup-dark.svg" alt="Homeframe" height="28" />
+      </a>
+      <p class="notice" role="note">
+        <strong>This is a demo, nothing is real.</strong>
+        A made-up family's house, running only in your browser: no server, no Home Assistant, nothing sent anywhere.
+      </p>
+      <nav class="links">
+        <a href="../">Docs</a>
+        <a href="../" data-repo>GitHub</a>
+      </nav>
+    </header>
+
+    <main class="layout">
+      <section class="controls" aria-label="What to show">
+        <div class="group">
+          <h2 id="device-label">Screen</h2>
+          <div class="segmented" role="radiogroup" aria-labelledby="device-label" id="devices"></div>
+        </div>
+        <div class="group" id="room-group">
+          <h2><label for="room">Room</label></h2>
+          <select id="room"></select>
+        </div>
+        <div class="group" id="phase-group">
+          <h2 id="phase-label">Time of day</h2>
+          <div class="segmented" role="radiogroup" aria-labelledby="phase-label" id="phases"></div>
+        </div>
+        <div class="group grow" id="theme-group">
+          <h2 id="theme-label">Theme</h2>
+          <div class="themes" role="radiogroup" aria-labelledby="theme-label" id="themes"></div>
+          <p class="theme-about" id="theme-about"></p>
+        </div>
+        <div class="group actions">
+          <a class="button" id="open-full" target="_blank" rel="noopener">Open full screen</a>
+          <button class="button quiet" type="button" id="reset">Reset the house</button>
+        </div>
+      </section>
+
+      <section class="stage" id="stage" aria-label="The screen">
+        <div class="push" id="push">
+          <div class="device" id="device">
+            <iframe class="stage-frame" id="frame" title="A Homeframe screen in the demo house"></iframe>
+          </div>
+        </div>
+        <div class="caption" id="caption" aria-live="polite" hidden></div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>Tap the screen: lights, blinds and music answer, in this tab only. Music plays nothing.
+        The real thing runs on your own Home Assistant: <a href="../INSTALL/">install Homeframe</a>.</p>
+    </footer>
+    <script type="module" src="./landing.js"></script>
+  </body>
+</html>

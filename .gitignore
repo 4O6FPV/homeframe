@@ -71,3 +71,9 @@ uiqa-runs/
 # The docs site build (mkdocs build)
 /site/
 /_site/
+
+# The in-browser demo's build and its check (frontend/vite.demo.config.js, scripts/demo-site.sh)
+.demo-site/
+.demo-check/
+.media-promo/
+.media-voice/

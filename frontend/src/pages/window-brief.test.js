@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  briefLeaveLine, briefNames, briefWeatherLine, joinNames, personBriefLines, roomBriefLines, sleepLine,
+  briefLeaveLine, briefNames, briefWeatherLine, commuteLine, joinNames, personBriefLines, roomBriefLines, sleepLine,
   tripLine, withBriefEvents,
 } from './window-day.js';
 
@@ -125,6 +125,25 @@ describe('the brief in words', () => {
     const merged = withBriefEvents(house, ALEX);
     expect(merged.map((e) => e.summary)).toEqual(['Dentist', 'Swim']);
     expect(withBriefEvents(house, null)).toEqual(house);
+  });
+});
+
+describe('commutes', () => {
+  const OFFICE = { name: 'Office', minutes: 14 };
+  const STUDIO = { name: 'Studio', minutes: 19.4 };
+
+  it('shows every place compactly, the one the calendar names first as where they go', () => {
+    expect(commuteLine([OFFICE, STUDIO])).toBe('Office 14 min · Studio 19 min');
+    expect(commuteLine([{ ...STUDIO, today: true }, OFFICE])).toBe('To Studio today: 19 min · Office 14 min');
+    expect(commuteLine([])).toBe('');
+    expect(commuteLine([{ name: 'Gone', minutes: null }])).toBe('');
+  });
+
+  it('is one of the person’s lines, named in a room brief', () => {
+    const lines = personBriefLines({ ...ALEX, leave_by: [], commutes: [OFFICE] }, { now: at('07:00') });
+    expect(lines).toContainEqual(['car', 'Office 14 min']);
+    const room = roomBriefLines({ person: null, people: [{ person: ALEX.person, commutes: [OFFICE] }] }, { now: at('07:00') });
+    expect(room).toContainEqual(['car', 'Alex · Office 14 min']);
   });
 });
 

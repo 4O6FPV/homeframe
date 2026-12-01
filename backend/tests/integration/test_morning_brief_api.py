@@ -37,6 +37,7 @@ def test_a_persons_calendars_and_brief_settings_round_trip(admin_client: AdminCl
     assert body["calendar"] is None
     assert body["brief"] == {
         "travel_time": "sensor.alex_travel",
+        "commutes": [],
         "sleep_duration": None,
         "everywhere": True,
     }

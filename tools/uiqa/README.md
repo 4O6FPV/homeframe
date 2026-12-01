@@ -326,3 +326,39 @@ screenshot per surface; `OUT/gate.json` is the summary. The same engine drives a
 real panel or a tablet's WebView over DevTools (`Crawl({"host", "port",
 "page_match"}, out)`), which is how docs/UI-QUALITY.md's device matrices were
 measured; on a real house it is navigation only, as above.
+
+## WebKit phone checks (Safari's engine)
+
+`tools/uiqa/crawl/webkit_phone.py` runs the sign-off's "real phone" checks
+(docs/UI-SIGNOFF.md) in Playwright's WebKit at iPhone glasses: iPhone 15/16
+portrait (393x659 with Safari's bars), on its side (734x343, the island's
+59 px and the home bar's 21 px emulated by rewriting `env(safe-area-inset-*)`)
+and the iPhone SE (375x548). Everything else here is Chromium.
+
+    scripts/uiqa-webkit.sh [OUT] [CHECKS]          # all six; on the CI runner
+    UIQA_WEBKIT_SERVER=0 scripts/uiqa-webkit.sh    # the crawl page's checks only
+
+| check | target | fails when |
+|---|---|---|
+| WK-1 session lapse | demo server, through `crawl/authgate.py` (a stand-in for Authelia behind the proxy) | back on screen after Homeframe's session, the proxy's or both ended, no sign-in page within 6 s, "Offline since" or JSON on the glass, or signing in does not land on the board |
+| WK-2 resume after 10+ min | demo server | hidden (visibilitychange, pagehide, freeze), the network gone, the clock frozen and jumped 10.5 min, then shown: "Offline since" after coming back, not connected or no fresh `states` within 2 s, or the tier changed over the time away. Variants: socket dropped, socket half-open, shown before the timers run, back-forward cache |
+| WK-3 keyboard over a field | crawl page | Recipes search, Find music search, Send a photo caption: with the layout 55 % tall and the field brought into view, the field or its button not wholly on the glass, the page behind moved, or the field lost focus |
+| WK-4 pinch-zoom | both | the meta viewport turns pinch off or lacks initial-scale=1, a field under 16 px, focusing a field leaves the scale off 1, touch-action turns pinch off on a large surface |
+| WK-5 cellular | demo server, authgate throttled (300 ms, 750 kbit/s) and not | the music library, recipes or posters fetched in the first 5 minutes before they were opened (the clock run forward); requests and bytes reported for both links |
+| WK-6 landscape | crawl page | Recipes (the book, a recipe) and music mode (now playing, the queue, the rooms): a control on the top layer under the notch or the home bar, a scroller whose end stays under the home bar, the music-mode audit, or Close/Back outside the safe area or covered |
+
+`crawl/authgate.py` is the network as well as the proxy: `lapse()`, `down()` /
+`up()`, `stall()` (sockets left open with nothing behind them), `throttle()`,
+and a log of every request with its bytes. WebKit has no network emulation in
+Playwright; this is it.
+
+What WebKit on Linux does not have, and so these do not prove: the iOS
+keyboard (it is emulated as a shorter viewport; iOS keeps the layout and pans
+the visual viewport), real safe-area insets (rewritten into the CSS), pinch
+(no visual-viewport scale control), iOS's own freezing of a backgrounded tab
+(emulated with events and a frozen clock) and its process killing, Low Data
+Mode (Safari tells a page nothing about the link), and Authelia itself
+(authgate behaves as NPM's `auth_request` does, a 302 on every request and on
+the socket's upgrade). The image is Playwright 1.62 (WebKit 26): 1.49's
+WebKit 18.2 renderer crashed on the runtime under `is_mobile`.
+

@@ -171,6 +171,18 @@ class LogicTest {
             assertFalse(k, r.containsKey(k))
         }
         assertEquals(JsonPrimitive("device_owner"), r["lockdown"])
+        assertFalse(r.containsKey("crashes"))
+        assertFalse(r.containsKey("last_crash"))
+    }
+
+    @Test fun a_report_carries_the_crash_count_and_the_trace_cut_to_size() {
+        val r = DeviceState("on", 50, "0.15.0", null, false, null, true, null, null, null, null,
+            LockdownMode.HOME_APP, true, crashes = 3, lastCrash = "x".repeat(CrashText.MAX + 50)).toJson()
+        assertEquals(JsonPrimitive(3), r["crashes"])
+        assertEquals(CrashText.MAX, (r["last_crash"] as JsonPrimitive).content.length)
+        val quiet = DeviceState("on", 50, "0.15.0", null, false, null, true, null, null, null, null,
+            LockdownMode.HOME_APP, true, crashes = 3, lastCrash = "").toJson()
+        assertFalse(quiet.containsKey("last_crash"))
     }
 
     @Test fun charging_is_android_s_battery_status() {

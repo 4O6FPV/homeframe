@@ -223,6 +223,12 @@ data class AgentConfig(
         "AgentConfig(kioskPath=$kioskPath, heartbeatSeconds=$heartbeatSeconds, exitPin=${if (exitPin == null) "none" else "set"}, camera=$camera, display=$display, alarms=$alarms, presence=$presence, voice=$voice, volume=$volume)"
 }
 
+/** A crash's stack trace, cut to what a heartbeat carries. */
+object CrashText {
+    const val MAX = 3000
+    fun trim(trace: String): String = trace.take(MAX)
+}
+
 /** Everything a report says, gathered by the service; [toJson] is the wire shape. */
 data class DeviceState(
     val screenState: String,
@@ -267,6 +273,10 @@ data class DeviceState(
     val presencePaused: String? = null,
     /** The voice satellite, while it is on ([VoiceReport]). */
     val voice: VoiceReport? = null,
+    /** Crashes since the app was installed ([CrashLog]). */
+    val crashes: Int? = null,
+    /** The last crash's stack trace: sent only when [crashes] moved since the last report. */
+    val lastCrash: String? = null,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("screen_state", screenState)
@@ -297,6 +307,8 @@ data class DeviceState(
         presence?.let { put("presence", it.toJson()) }
         if (presence == null) presencePaused?.let { put("presence_paused", it.take(32)) }
         voice?.let { put("voice", it.toJson()) }
+        crashes?.let { put("crashes", it.coerceAtLeast(0)) }
+        lastCrash?.takeIf { it.isNotBlank() }?.let { put("last_crash", CrashText.trim(it)) }
     }
 
     companion object {

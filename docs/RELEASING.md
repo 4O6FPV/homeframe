@@ -50,8 +50,8 @@ files that must name them carry placeholders, and `scripts/set-owner.sh
 
 | Placeholder | Means | Where |
 | --- | --- | --- |
-| `REPLACE_OWNER` | GitHub owner, as written | `repository.yaml` (url), `addon/config.yaml` (url), `custom_components/homeframe/manifest.json` (`codeowners`, `documentation`, `issue_tracker`), `README.md` (clone command), `agent/systemd/hadash-agent.service` (`Documentation=`), `.github/ISSUE_TEMPLATE/config.yml` (security and Discussions links), `mkdocs.yml` (`repo_url`), `frontend/admin/components/screen/DeviceImage.tsx` (the image downloads) |
-| `replace_owner` | the same, lower-case (container images must be) | `addon/config.yaml` (`image: ghcr.io/replace_owner/homeframe-addon`), `docs/INSTALL.md` (`ghcr.io/replace_owner/homeframe:latest`), `README.md` and `docs/DEMO.md` (`ghcr.io/replace_owner/homeframe-demo`), `README.md` (the docs site address), `mkdocs.yml` (`site_url: https://replace_owner.github.io/…`) |
+| `REPLACE_OWNER` | GitHub owner, as written | `repository.yaml` (url), `addon/config.yaml` (url), `custom_components/homeframe/manifest.json` (`codeowners`, `documentation`, `issue_tracker`), `README.md` (clone command), `agent/systemd/hadash-agent.service` (`Documentation=`), `.github/ISSUE_TEMPLATE/config.yml` (security and Discussions links), `mkdocs.yml` (`repo_url`), `frontend/admin/components/screen/DeviceImage.tsx` (the image downloads), `backend/homeframe/system/server_update.py` (`REPOSITORY`, the releases a source build checks), `deploy/compose.release.yml` (the updater helper's `HOMEFRAME_REPOSITORY`), `tools/media/tour.json` (the filmed tour's closing card) |
+| `replace_owner` | the same, lower-case (container images must be) | `addon/config.yaml` (`image: ghcr.io/replace_owner/homeframe-addon`), `docs/INSTALL.md` (`ghcr.io/replace_owner/homeframe:latest`), `README.md` and `docs/DEMO.md` (`ghcr.io/replace_owner/homeframe-demo`), `README.md` (the docs site address), `mkdocs.yml` (`site_url: https://replace_owner.github.io/…`), `deploy/compose.release.yml` (the server and updater images), the docs site and live demo addresses (`README.md`, `docs/DEMO.md`, `tools/media/tour.json`, `mkdocs.yml` `site_url`) |
 | `REPLACE_REPO` | the repository's name | the same URLs as `REPLACE_OWNER` |
 
 The image names themselves are fixed — `ghcr.io/<owner>/homeframe` and
@@ -84,7 +84,11 @@ would bring the private history with it.
      GitHub release by its tag, and Home Assistant reads the manifest)
    - `addon/config.yaml` (`version`: the Supervisor pulls `<image>:<version>`)
 2. Add a `## [X.Y.Z]` section to `CHANGELOG.md`. It becomes the release's
-   notes, and the release refuses a tag without one.
+   notes, and the release refuses a tag without one. A release that fixes a
+   security problem lists those fixes under a `### Security` heading: the
+   admin marks it, and an install set to "Install security fixes" with the
+   updater helper takes a PATCH release that has one by itself
+   (backend/homeframe/system/server_update.py).
 3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
 `.github/workflows/release.yml` then:
@@ -97,7 +101,10 @@ would bring the private history with it.
   `linux/arm64`) with both APKs inside, pushed as
   `ghcr.io/<owner>/homeframe:<version>`, `:vX.Y.Z` and `:latest`; and the
   add-on's image (the Dockerfile's `addon` stage) for the same two, as
-  `ghcr.io/<owner>/homeframe-addon:<version>`. Both are single multi-arch
+  `ghcr.io/<owner>/homeframe-addon:<version>`; and the optional updater
+  helper (`deploy/updater/Dockerfile`) as `ghcr.io/<owner>/homeframe-updater`.
+  `image-digests.txt` lists each image's digest: the helper installs the
+  server image by the digest on its line, after `cosign verify` for that tag. Both are single multi-arch
   images: Docker, and the Supervisor through it, picks the architecture;
   Every image carries build provenance and an SBOM, and is signed by digest
   with Sigstore (cosign, keyless: the signature names this repository's
@@ -295,6 +302,11 @@ from `main` when CI on that commit is green.
       a TV and a tablet take the new app.
 - [ ] Fresh install tested from the published docs: the demo image, Docker
       Compose, and the add-on on a clean Home Assistant OS.
+- [ ] When `deploy/updater`, `backend/homeframe/system/helper.py` or
+      `deploy/compose.release.yml` changed: `tools/updater-e2e/run.sh` is green
+      (the real updater image and release compose file: update, rollback, a
+      broken release put back, a wrongly signed one refused; ~10 minutes,
+      `E2E_RUNNER=user@host` runs it on the CI runner). Not part of CI.
 
 - [ ] The signing secrets are present (`gh secret list`: `HOMEFRAME_IMAGE_SIGNING_KEY`
       and the four `TV_*`), and the published image-key fingerprint matches the

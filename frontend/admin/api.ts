@@ -29,6 +29,7 @@ import { briefsApi } from './api/briefs';
 import { activityApi } from './api/activity';
 import { themesApi } from './api/themes';
 import { packagesApi } from './api/packages';
+import { systemApi } from './api/system';
 
 export {
   SIGNED_OUT_EVENT, ApiError, StaleError, STALE_MESSAGE, isStale, ifRevision, request, requestBytes, requestForm, requestUpload,
@@ -71,6 +72,7 @@ export const api = {
   ...activityApi,
   ...themesApi,
   ...packagesApi,
+  ...systemApi,
 };
 
 export type {
@@ -103,6 +105,10 @@ export type {
   MusicRoomSetting,
 } from './api/music';
 export type { ActivityItem } from './api/activity';
+export type {
+  AddonUpdate, DeviceApp, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState,
+  UpdateCentre, UpdateHelper, UpdatePolicy,
+} from './api/system';
 export type {
   Conflict, ExportResult, InstallBody, PackageSummary, PackageTile, Privacy, RoleBinding, StagedPackage, TemplateEntry,
 } from './api/packages';
@@ -183,6 +189,7 @@ export type {
   PhotoCrop,
   PersonInfo,
   PersonBrief,
+  Commute,
   PersonWhere,
   WhereSettings,
   WhereConfidence,

@@ -36,24 +36,55 @@ export function stepDown(tier) {
   return TIERS[Math.max(0, index - 1)];
 }
 
+/** A gap between two frames longer than this is not a frame rate: the page
+ *  was not drawing at all (hidden, a phone locked mid-sample, a frozen tab). */
+export const MAX_FRAME_GAP_MS = 1000;
+
 /**
  * Measure the panel's actual frame rate.
  *
- * @returns {Promise<number>} frames per second, rounded
+ * Resolves `null` when the sample is not a measurement: a frame arrived more
+ * than MAX_FRAME_GAP_MS after the one before, or the page is hidden. A phone
+ * locked during the sample (Safari stops requestAnimationFrame while hidden)
+ * measured "0fps" over the ten minutes in the pocket and stepped itself down
+ * to the low tier for the rest of the session (WebKit phone check WK-2,
+ * 2026-12-01).
+ *
+ * @returns {Promise<number|null>} frames per second, rounded
  */
-export function measureFps({ sampleMs = SAMPLE_MS, raf = requestAnimationFrame, now = () => performance.now() } = {}) {
+export function measureFps({
+  sampleMs = SAMPLE_MS,
+  raf = requestAnimationFrame,
+  now = () => performance.now(),
+  hidden = () => globalThis.document?.visibilityState === 'hidden',
+} = {}) {
   return new Promise((resolve) => {
     let frames = 0;
     const started = now();
+    let last = started;
+    if (hidden()) {
+      resolve(null);
+      return;
+    }
     const tick = () => {
       frames += 1;
-      const elapsed = now() - started;
+      const at = now();
+      if (at - last > MAX_FRAME_GAP_MS || hidden()) {
+        resolve(null);
+        return;
+      }
+      last = at;
+      const elapsed = at - started;
       if (elapsed < sampleMs) raf(tick);
       else resolve(Math.round(frames / (elapsed / 1000)));
     };
     raf(tick);
   });
 }
+
+/** Tries at a sample that is a measurement (measureFps's null), and the wait between them. */
+const VERIFY_TRIES = 3;
+const VERIFY_RETRY_MS = 4000;
 
 export class TierController {
   constructor({ document: doc = globalThis.document, onChange = null } = {}) {
@@ -88,8 +119,14 @@ export class TierController {
    */
   async verify(options = {}) {
     if (this.tier === 'low') return this.tier;
-    this.measured = await measureFps(options);
-    if (this.measured >= MIN_ACCEPTABLE_FPS) return this.tier;
+    const { tries = VERIFY_TRIES, retryMs = VERIFY_RETRY_MS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = options;
+    this.measured = null;
+    for (let attempt = 0; attempt < tries && this.measured === null; attempt += 1) {
+      if (attempt) await wait(retryMs);
+      this.measured = await measureFps(options);
+    }
+    // Never a measurement (hidden every time): the tier stays as it was asked.
+    if (this.measured === null || this.measured >= MIN_ACCEPTABLE_FPS) return this.tier;
     const next = stepDown(this.tier);
     // Logged loudly: a panel that silently downgrades looks like a panel that
     // was always plain, and nobody investigates a device that never had a

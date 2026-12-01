@@ -410,12 +410,18 @@ export function installOpen(w) {
     }
     return null;
   };
+  /* In somebody's hand: the phone face, or any person's browser (no screen
+   * token) with a finger for a pointer, which is a phone showing a wall's
+   * board too (the demo house's phone account, WK-5). */
+  const inHand = () => Boolean(w.phone)
+    || (!w.live?.panelId && globalThis.matchMedia?.('(pointer: coarse)')?.matches === true);
   function warmNext() {
     if (!settled || warmDone || stopWarm) return;
     const activity = w.live.activity;
     // The admin's preview and the tests have no activity clock: nothing is built ahead.
     if (!activity?.whenIdle) return;
-    if (!prebuilds(currentTier()) || keep.size >= keepCap(currentTier()) || !nextWarm()) {
+    if (!prebuilds(currentTier(), globalThis.navigator?.connection, { handheld: inHand() })
+        || keep.size >= keepCap(currentTier()) || !nextWarm()) {
       warmDone = true;
       return;
     }

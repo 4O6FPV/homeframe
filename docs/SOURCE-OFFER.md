@@ -6,6 +6,9 @@ other people's open-source software, unmodified:
 - the **server, add-on and demo container images** are built on Debian (the
   `python:3.13-slim` base) and include Debian packages such as `bash`,
   `coreutils`, the GNU C library, `ffmpeg` and `adb`;
+- the optional **updater helper image** is built on Alpine Linux (the
+  `python:3.13-alpine` base) and includes Alpine packages such as BusyBox,
+  `apk-tools`, musl and the Docker command-line tools, plus cosign;
 - the **Raspberry Pi image** is Raspberry Pi OS Lite (built with pi-gen), and
   the **mini PC installer** is Debian's installer, each with the Linux kernel
   and a whole operating system around Homeframe's screen software.
@@ -18,9 +21,10 @@ the right to their source code.
 
 Every release lists, beside each image, **exactly which packages and versions
 it contains** (`*-packages.txt`, one `name version` per line, read from the
-image itself with `dpkg-query`; for the mini PC installer, the installer's own
+image itself with `dpkg-query`, or Alpine's package database for the updater
+helper; for the mini PC installer, the installer's own
 packages and the ISO's package pool: what it downloads while it installs comes
-from Debian directly). The files are `server-`, `addon-` and `demo-<arch>-packages.txt`
+from Debian directly). The files are `server-`, `addon-`, `demo-` and `updater-<arch>-packages.txt`
 for the container images, `pi-arm64-packages.txt` for the Raspberry Pi image
 and `pc-amd64-packages.txt` for the mini PC installer. The source for each of those versions is
 published by the projects we take them from, and stays available:
@@ -28,6 +32,7 @@ published by the projects we take them from, and stays available:
 | Image | Source for the listed versions |
 | --- | --- |
 | Server, add-on and demo images | Debian: <https://sources.debian.org> and, for any past version, <https://snapshot.debian.org> (`apt-get source <package>=<version>`) |
+| Updater helper image | Alpine: each package's build recipe (its upstream source and Alpine's patches) at <https://gitlab.alpinelinux.org/alpine/aports>, on the branch of the Alpine release the image names; CPython at <https://www.python.org/downloads/source/>; cosign at <https://github.com/sigstore/cosign> (the listed tag) |
 | Raspberry Pi image | Raspberry Pi OS: <https://archive.raspberrypi.com/debian/> (`deb-src`), Debian as above, the Linux kernel at <https://github.com/raspberrypi/linux>, and pi-gen at <https://github.com/RPi-Distro/pi-gen> |
 | Mini PC installer | Debian, as above, including the installer at <https://salsa.debian.org/installer-team> |
 
@@ -51,4 +56,5 @@ section 3(b) of the GNU GPL version 2 and section 6(b) of version 3.
 
 The licence of each package is in the image itself, in
 `/usr/share/doc/<package>/copyright` (the images keep that folder for this
-reason), and THIRD_PARTY_NOTICES.md lists everything else Homeframe ships.
+reason; in the Alpine-based updater image, each package's licence is named in
+its package database, `apk info -a <package>`), and THIRD_PARTY_NOTICES.md lists everything else Homeframe ships.

@@ -199,7 +199,7 @@ else
     CI_WHY+=("uiqa crawl: fast set (the boards' code is not the tree the crawl last passed: ${UI_CRAWLED:-none} -> $UI_TREE)")
   fi
 
-  # CI_UIQA_SET (fast|full|none) picks the crawl's set whatever the plan says:
+  # CI_UIQA_SET (fast|full|webkit-phone|none) picks the crawl's set whatever the plan says:
   # `--full` with CI_UIQA_SET=fast is every suite with the fast crawl (the full
   # set is 26 board states, hours even several at once).
   if [ -n "${CI_UIQA_SET:-}" ]; then
@@ -222,6 +222,22 @@ else
   if [ "$FULL" -eq 1 ] || [ "$ADMIN_TREE" != "$ADMIN_CRAWLED" ]; then
     CI_ADMIN_CRAWL=1
     CI_WHY+=("admin crawl: the admin's tree is not the one the crawl last passed: ${ADMIN_CRAWLED:-none} -> $ADMIN_TREE")
+  fi
+
+  # The in-browser demo (docs/DEMO.md, "In-browser demo"): built and booted
+  # headless whenever what it is made of differs from the last tree it passed
+  # on: the screens and the admin it wraps, its stand-in server and its house.
+  DEMO_STATE="$STATE/demo-site-tree"
+  DEMO_TREE="$(git ls-tree -r HEAD -- frontend/demo frontend/src frontend/runtime frontend/admin \
+    frontend/vite.demo.config.js frontend/package.json frontend/package-lock.json backend/homeframe/pictures/samples \
+    docs/brand tools/demo \
+    scripts/demo-site.sh \
+    | grep -Ev '\.test\.(m?js|tsx?)$|testutil|/__snapshots__/|\.md$' | sha256sum | cut -c1-16)"
+  DEMO_PASSED="$(cat "$DEMO_STATE" 2>/dev/null || true)"
+  CI_DEMO_SITE=0
+  if [ "$FULL" -eq 1 ] || [ "$DEMO_TREE" != "$DEMO_PASSED" ]; then
+    CI_DEMO_SITE=1
+    CI_WHY+=("demo site: the demo's tree is not the one it last passed on: ${DEMO_PASSED:-none} -> $DEMO_TREE")
   fi
 
   dirty_note=""; [ "$DIRTY" -eq 1 ] && dirty_note=" + uncommitted changes"
@@ -551,12 +567,31 @@ run_steps() {
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && step npm-deps fe_deps
     # Boards at once: a browser each, two cores apiece, on a runner; one here.
     local jobs="${UIQA_JOBS:-$([ "$CI_CPUS" = 0 ] && echo $(( WORKERS / 2 > 4 ? 4 : (WORKERS / 2 < 1 ? 1 : WORKERS / 2) )) || echo 1)}"
+    # The runner's cores are shared with the other lanes: with both lanes'
+    # crawls at four browsers each, the 8-core runner sat at load 14-16 and the
+    # crawl's timings (GHOST, PRESS) went red on the host, not the code
+    # (2026-12-01). Lanes with containers running now split the browsers.
+    if [ -z "${UIQA_JOBS:-}" ] && [ "$CI_CPUS" = 0 ] && [ -n "${LANE:-}" ]; then
+      local others
+      others="$(docker ps --filter label=homeframe.ci.lane --format '{{.Label "homeframe.ci.lane"}}' 2>/dev/null \
+        | { grep -vx "$LANE" || true; } | sort -u | wc -l)" || others=0
+      if [ "${others:-0}" -gt 0 ]; then
+        jobs=$(( jobs / (others + 1) ))
+        [ "$jobs" -lt 1 ] && jobs=1
+        echo "ci.sh: $others other lane(s) at work on this runner: the crawl runs $jobs board(s) at once"
+      fi
+    fi
     step uiqa-crawl env CI_CPU_SHARES="$CPU_SHARES" UIQA_JOBS="$jobs" scripts/uiqa-crawl.sh "$CI_UIQA_MODE" "$LOGDIR/uiqa"
   fi
 
   if [ "$CI_ADMIN_CRAWL" -eq 1 ]; then
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && step npm-deps fe_deps
     step admin-crawl admin_crawl
+  fi
+  if [ "${CI_DEMO_SITE:-0}" -eq 1 ]; then
+    [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && [ "$CI_ADMIN_CRAWL" -ne 1 ] \
+      && [ "${CI_UIQA_MODE:-none}" = none ] && step npm-deps fe_deps
+    step demo-site env CI_CPU_SHARES="$CPU_SHARES" scripts/demo-site.sh "$LOGDIR/demo-site"
   fi
   [ "$CI_HA_MODE" != none ] && step ha-integration nice -n "$NICE" scripts/test-ha-integration.sh
   [ "${CI_DOCS_MODE:-none}" != none ] && step docs-site docs_build
@@ -603,7 +638,7 @@ else
   CI_UIQA_MODE="${CI_UIQA_MODE:-none}"
   {
     printf '%s\n' "$PLAN_SH"
-    declare -p CI_UIQA_MODE CI_ADMIN_CRAWL KEEP_GOING RED CI_DEB13
+    declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE KEEP_GOING RED CI_DEB13
     # LOGDIR and EXEC_FILES are expanded on the runner, where $HOME is the runner's.
     printf 'LANE=%q\nTAIL=%q\n' "$LANE" "$TAIL"
     printf 'LOGDIR="$HOME/%s/logs"\nEXEC_FILES="$HOME/%s/files.list"\n' "$RDIR" "$RDIR"
@@ -661,8 +696,10 @@ step_ok() {
   return 1
 }
 if [ "$DIRTY" -eq 0 ]; then
-  step_ok uiqa-crawl && printf '%s\n' "$UI_TREE" > "$UIQA_STATE"
+  # Only the Chromium crawl's sets pass a tree; the WebKit phone set alone does not.
+  case "${CI_UIQA_MODE:-none}" in fast|full) step_ok uiqa-crawl && printf '%s\n' "$UI_TREE" > "$UIQA_STATE" ;; esac
   step_ok admin-crawl && printf '%s\n' "$ADMIN_TREE" > "$ADMIN_STATE"
+  step_ok demo-site && printf '%s\n' "$DEMO_TREE" > "$DEMO_STATE"
 fi
 
 # --- result -------------------------------------------------------------------

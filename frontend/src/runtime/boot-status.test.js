@@ -90,6 +90,45 @@ describe('the connection pill', () => {
     expect(status.textContent).toMatch(/^Offline since .* — showing last known state$/);
   });
 
+  it('back on screen after ten minutes in the pocket: nothing painted while away is left up (WK-2)', () => {
+    let visibility = 'visible';
+    const spy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    try {
+      connection.lastMessageAt = Date.now();
+      visibility = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      connection.emit(ConnectionState.DISCONNECTED);
+      // The pocket: the timers run as the phone wakes, before it is shown.
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(status.textContent).toMatch(/^Offline since/);
+      expect(document.documentElement.dataset.stale).toBe('true');
+      // Shown: the connection's own listener says since when it is visible.
+      visibility = 'visible';
+      connection.visibleSince = Date.now();
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(status.hidden).toBe(true);
+      expect(status.textContent).toBe('');
+      expect(document.documentElement.dataset.stale).toBeUndefined();
+      // Still silent five seconds on: the quiet notice, as for any outage.
+      vi.advanceTimersByTime(5_100);
+      expect(status.hidden).toBe(false);
+      expect(status.textContent).toBe('Reconnecting…');
+      vi.advanceTimersByTime(120_000);
+      expect(document.documentElement.dataset.stale).toBe('true');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a cold boot\'s "Showing last known state…" stays until the socket answers', () => {
+    status.hidden = false;
+    status.textContent = 'Showing last known state…';
+    connection.emit(ConnectionState.CONNECTING);
+    vi.advanceTimersByTime(1000);
+    expect(status.textContent).toBe('Showing last known state…');
+    expect(status.hidden).toBe(false);
+  });
+
   it('still dims the board after two minutes, and clears it all on reconnect', () => {
     connection.emit(ConnectionState.DISCONNECTED);
     vi.advanceTimersByTime(121_000);

@@ -1,6 +1,6 @@
 # Homeframe's install images (docs/help/images.md), attached to the release.
 #
-# On a release tag `vX.Y.Z` (the agent's version: the admin links each server
+# On a release tag `vX.Y.Z` (the server's version: the admin links each server
 # to the images of its own version), or by hand (Actions, images, Run
 # workflow; give a tag to attach to that release, or none to keep the files
 # as a workflow artifact only).
@@ -65,7 +65,7 @@ jobs:
           ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || github.sha }}
           persist-credentials: false
 
-      - name: The tag is the agent's version, and what was checked out
+      - name: The tag is the server's version, and what was checked out
         if: env.TAG != ''
         run: |
           set -euo pipefail
@@ -76,9 +76,12 @@ jobs:
           if [ "$(git rev-parse HEAD)" != "$want" ]; then
             echo "::error::checked out $(git rev-parse HEAD), the tag $TAG is $want"; exit 1
           fi
-          agent="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' agent/hadash_agent/__init__.py)"
-          if [ "${TAG#v}" != "$agent" ]; then
-            echo "::error::agent/hadash_agent/__init__.py says $agent, the tag says $TAG"
+          # The server's version (docs/VERSIONING.md): the admin links each
+          # server to the images of its own version. The agent inside the
+          # image has its own version and is updated by the server.
+          server="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' backend/homeframe/__init__.py)"
+          if [ "${TAG#v}" != "$server" ]; then
+            echo "::error::backend/homeframe/__init__.py says $server, the tag says $TAG"
             exit 1
           fi
 
@@ -139,7 +142,7 @@ jobs:
           ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || github.sha }}
           persist-credentials: false
 
-      - name: The tag is the agent's version, and what was checked out
+      - name: The tag is the server's version, and what was checked out
         if: env.TAG != ''
         run: |
           set -euo pipefail
@@ -150,9 +153,12 @@ jobs:
           if [ "$(git rev-parse HEAD)" != "$want" ]; then
             echo "::error::checked out $(git rev-parse HEAD), the tag $TAG is $want"; exit 1
           fi
-          agent="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' agent/hadash_agent/__init__.py)"
-          if [ "${TAG#v}" != "$agent" ]; then
-            echo "::error::agent/hadash_agent/__init__.py says $agent, the tag says $TAG"
+          # The server's version (docs/VERSIONING.md): the admin links each
+          # server to the images of its own version. The agent inside the
+          # image has its own version and is updated by the server.
+          server="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' backend/homeframe/__init__.py)"
+          if [ "${TAG#v}" != "$server" ]; then
+            echo "::error::backend/homeframe/__init__.py says $server, the tag says $TAG"
             exit 1
           fi
 

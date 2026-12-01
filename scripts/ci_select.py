@@ -103,8 +103,8 @@ PY_AREAS = {
 PKG_AREA = {cfg["pkg"]: area for area, cfg in PY_AREAS.items()}
 REF_RE = re.compile(r"\b(?:" + "|".join(PKG_AREA) + r")(?:\.[A-Za-z_][A-Za-z0-9_]*)*")
 
-FE_SRC_DIRS = ("frontend/src/", "frontend/admin/", "frontend/runtime/", "frontend/tools/")
-FE_LINT_DIRS = ("frontend/src/", "frontend/runtime/", "frontend/e2e/")
+FE_SRC_DIRS = ("frontend/src/", "frontend/admin/", "frontend/runtime/", "frontend/tools/", "frontend/demo/")
+FE_LINT_DIRS = ("frontend/src/", "frontend/runtime/", "frontend/e2e/", "frontend/demo/")
 FE_CODE_EXT = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
 GENERIC_STEMS = {"index", "__init__", "main", "utils", "types", "config", "readme", "app",
                  "style", "styles", "test", "conftest", "setup", "constants"}

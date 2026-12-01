@@ -42,9 +42,11 @@ docker compose up -d
 
 The first run builds the image from source (a minute or two; longer on a small
 machine). Release images are also published, for x86-64 and ARM, with the TV
-app inside: to use one instead of building, set the `server` and `announce`
-services' `image:` to `ghcr.io/homeframe/homeframe:latest` (see the project's
-releases page) and run `docker compose pull && docker compose up -d`.
+app inside: to use one instead of building, save `deploy/compose.release.yml`
+as `compose.yml` in a folder of its own and run `docker compose up -d` there
+(it uses `ghcr.io/homeframe/homeframe`; see the project's releases page).
+That file also has the optional updater helper for one-tap updates from the
+admin ([Updating Homeframe](help/server-updates.md)).
 
 Check it is up:
 
@@ -162,6 +164,8 @@ the server is run; none of these needs changing on a normal install. A
 | `HOMEFRAME_SCAN_SOCKET`, `HOMEFRAME_ANNOUNCE`, `HOMEFRAME_ANNOUNCE_PORT`, `HOMEFRAME_ANNOUNCE_TV_PORT`, `HOMEFRAME_LOOP_WATCHDOG` | Wiring between the containers; set by `docker-compose.yml` and the add-on |
 | `HOMEFRAME_SESSION_COOKIE_NAME`, `HOMEFRAME_LOGIN_MAX_ATTEMPTS`, `HOMEFRAME_LOGIN_WINDOW_SECONDS`, `HOMEFRAME_SERVICE_CALL_MAX_PER_MINUTE`, `HOMEFRAME_STREAM_NEGOTIATIONS_PER_MINUTE`, `HOMEFRAME_HA_RECONNECT_INITIAL_SECONDS`, `HOMEFRAME_HA_RECONNECT_MAX_SECONDS`, `HOMEFRAME_HA_REQUEST_TIMEOUT_SECONDS` | Safety limits and timings, with defaults meant to be left alone |
 | `HOMEFRAME_TRUSTED_LOCAL_CIDRS`, `HOMEFRAME_ALLOWED_HOSTS`, `HOMEFRAME_TRUSTED_PROXY_IPS`, `HOMEFRAME_ALLOWED_EMBED_HOSTS`, `HOMEFRAME_COOKIE_SECURE`, `HOMEFRAME_SESSION_MAX_AGE_SECONDS`, `HOMEFRAME_SCAN_CIDRS` | Starting values only: **Settings → Network & sign-in** replaces them |
+| `HOMEFRAME_IMAGE`, `HOMEFRAME_REPOSITORY`, `HOMEFRAME_INSTALL`, `HOMEFRAME_UPDATES_DIR` | What the image is and where its releases are, for **Settings → System → Updates**; set by the release image ([Updating Homeframe](help/server-updates.md)) |
+| `HOMEFRAME_CRASH_REPORT_DSN` | Optional, for self-hosters: a Sentry DSN that **Send anonymous crash summaries** may send to. Unset, nothing is sent ([Reporting a problem](help/report-a-problem.md)) |
 | `IMMICH_URL`, `IMMICH_KEY_FILE`, `HUB_LAN_URL`, `HA_TV_TOKEN_FILE` | From the old TV hub, copied in once (Connections → Immich, Settings → Network & sign-in → TVs) and then unused |
 
 The TV hub's hand-made `bridge-token` and `activity-webhook` files are copied

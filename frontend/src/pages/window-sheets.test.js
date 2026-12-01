@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { cameraSheet, clockText, coverSheet, locksSheet, remainingSeconds, sheetFor } from './window-sheets.js';
+import { cameraSheet, clockText, coverSheet, locksSheet, posterWhenDecoded, remainingSeconds, sheetFor } from './window-sheets.js';
 import { _resetSurfaceManager } from '../core/surface-manager.js';
 
 // One arbiter per test (core/surface-manager.js): a board a test leaves open must not stand in front of the next.
@@ -215,6 +215,70 @@ describe('a camera sheet opens on a picture', () => {
     // Not left on top until the patio's stream draws (it was the front door under "Patio").
     expect(layers.front_porch.classList.contains('is-leaving')).toBe(true);
     expect(holder.querySelector('img.hd-win__camera-poster').getAttribute('src')).toBe('/snap/patio');
+  });
+});
+
+describe('a camera poster is drawn whole or not at all (GLITCH IMG-POP)', () => {
+  // A held still is an object URL, read asynchronously: on a busy host the
+  // poster was not loaded for the sheet's first frames and popped in under
+  // the switched-to camera (uiqa crawl, livingtab@stage, 2026-11-30).
+  const img = ({ complete, width = 0, decode }) => {
+    const i = document.createElement('img');
+    Object.defineProperty(i, 'complete', { configurable: true, get: () => complete });
+    Object.defineProperty(i, 'naturalWidth', { configurable: true, get: () => width });
+    if (decode) i.decode = decode;
+    return i;
+  };
+
+  it('one still loading stays clear until this element has decoded it', async () => {
+    let done;
+    const poster = img({ complete: false, decode: () => new Promise((resolve) => { done = resolve; }) });
+    posterWhenDecoded(poster);
+    expect(poster.classList.contains('hd-decoding')).toBe(true);
+    await Promise.resolve();
+    expect(poster.classList.contains('hd-decoding')).toBe(true);
+    done();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(poster.classList.contains('hd-decoding')).toBe(false);
+  });
+
+  it('one ready as it is set is drawn in this frame, never hidden for a frame', () => {
+    const decode = vi.fn(() => Promise.resolve());
+    const poster = img({ complete: true, width: 640, decode });
+    posterWhenDecoded(poster);
+    expect(poster.classList.contains('hd-decoding')).toBe(false);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it('one that fails is let go clear (a broken picture with no alt draws nothing)', async () => {
+    const poster = img({ complete: false, decode: () => Promise.reject(new Error('EncodingError')) });
+    posterWhenDecoded(poster);
+    expect(poster.classList.contains('hd-decoding')).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(poster.classList.contains('hd-decoding')).toBe(false);
+  });
+
+  it('the sheet puts every poster it mounts through it: switching to a camera not yet loaded', async () => {
+    const proto = globalThis.HTMLImageElement.prototype;
+    const had = Object.getOwnPropertyDescriptor(proto, 'decode');
+    let done;
+    proto.decode = () => new Promise((resolve) => { done = resolve; });
+    try {
+      const cams = [{ camera: 'front_porch', label: 'Front door' }, { camera: 'patio', label: 'Patio' }];
+      const built = cameraSheet({}, 'front_porch', cams, () => document.createElement('div'), (name) => `blob:x/${name}`);
+      built.start();
+      const [holder, switcher] = built.sections;
+      [...switcher.querySelectorAll('.hd-win__chip')].find((b) => b.textContent === 'Patio').click();
+      const poster = holder.querySelector('img.hd-win__camera-poster');
+      expect(poster.getAttribute('src')).toBe('blob:x/patio');
+      expect(poster.classList.contains('hd-decoding')).toBe(true);
+      done();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(poster.classList.contains('hd-decoding')).toBe(false);
+    } finally {
+      if (had) Object.defineProperty(proto, 'decode', had);
+      else delete proto.decode;
+    }
   });
 });
 

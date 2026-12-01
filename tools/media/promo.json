@@ -1,0 +1,429 @@
+{
+  "about": "The promo (scripts/media-record.sh --promo; tools/media/promo.py): beats of voiceover (vo), kinetic captions and shots, timed by the voice and cut on the music's beat. The words come from tools/media/promo-script.md: change them there, then here. A caption's `at` is the phrase of the voiceover it arrives with. `cut` lists the beats of the 30-second cutdown.",
+  "voice": {
+    "elevenlabs": "cjVigY5qzO86Huf0OWal",
+    "kokoro": "af_heart",
+    "speed": 1.0
+  },
+  "music": {
+    "file": "music/inspiration.mp3",
+    "volume": 0.55,
+    "duck_to": 0.22
+  },
+  "viewport": [
+    1280,
+    720
+  ],
+  "square": [
+    720,
+    720
+  ],
+  "scale": 1.5,
+  "clock": "2026-06-12T09:41:00",
+  "lead_in": 0.35,
+  "tail": 0.55,
+  "outro_url": "homeframe.github.io/homeframe/demo",
+  "cut": [
+    "title",
+    "wall",
+    "night",
+    "music",
+    "themes",
+    "end"
+  ],
+  "beats": [
+    {
+      "name": "title",
+      "vo": "Every screen in your home. One calm system.",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        },
+        {
+          "card": {
+            "title": "",
+            "sub": ""
+          }
+        }
+      ],
+      "card": {
+        "title": "Every screen in your home.",
+        "sub": "One calm system."
+      },
+      "captions": [],
+      "min": 4.2,
+      "cut_min": 3.5
+    },
+    {
+      "name": "problem",
+      "vo": "Tablets in drawers. A different app on every screen. A wall display that does one thing.",
+      "setup": [
+        {
+          "card": {
+            "kind": "screens",
+            "title": "",
+            "sub": ""
+          }
+        }
+      ],
+      "card": {
+        "kind": "screens",
+        "title": "Too many screens.",
+        "sub": "None of them talk to each other."
+      },
+      "captions": [],
+      "min": 6.5
+    },
+    {
+      "name": "wall",
+      "vo": "Homeframe turns them into one system. The room at a glance: the weather, the family calendar, and the lights, a tap away.",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "push": 1.07,
+      "captions": [
+        {
+          "text": "One system.",
+          "at": "Homeframe"
+        },
+        {
+          "text": "The room, at a glance.",
+          "at": "The room"
+        }
+      ],
+      "steps": [
+        {
+          "wait": 3.6
+        },
+        {
+          "tap": ".hd-win__tile--light:visible >> nth=0"
+        },
+        {
+          "wait": 1.3
+        },
+        {
+          "tap": ".hd-win__switch:visible >> nth=0"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "tap": ".hd-win__switch:visible >> nth=0"
+        }
+      ],
+      "min": 9.5,
+      "cut_min": 7
+    },
+    {
+      "name": "night",
+      "vo": "Calm by day. And at night, really dark.",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Calm by day.",
+          "at": "Calm by day"
+        },
+        {
+          "text": "Really dark at night.",
+          "at": "And at night",
+          "strong": true
+        }
+      ],
+      "steps": [
+        {
+          "wait": 1.0
+        },
+        {
+          "clock": "19:20"
+        },
+        {
+          "phase": "evening"
+        },
+        {
+          "wait": 0.6
+        },
+        {
+          "clock": "23:40"
+        },
+        {
+          "phase": "night"
+        }
+      ],
+      "min": 7.5,
+      "cut_min": 5,
+      "cut_steps": [
+        {
+          "wait": 0.8
+        },
+        {
+          "clock": "23:40"
+        },
+        {
+          "at": "And at night",
+          "phase": "night"
+        }
+      ]
+    },
+    {
+      "name": "music",
+      "vo": "Music mode puts one queue in any room, or every room.",
+      "setup": [
+        {
+          "stage": {
+            "device": "tablet",
+            "room": "kitchen",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        },
+        {
+          "tap": ".hd-win__more:visible >> nth=0"
+        },
+        {
+          "wait": 0.8
+        }
+      ],
+      "push": 1.05,
+      "captions": [
+        {
+          "text": "Music mode.",
+          "at": "Music mode"
+        },
+        {
+          "text": "One queue. Every room.",
+          "at": "one queue"
+        }
+      ],
+      "steps": [
+        {
+          "tap": ".hd-win__chip:visible:has-text('Music mode') >> nth=0"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "tap": ".hd-roomchip--house"
+        },
+        {
+          "wait": 0.5
+        },
+        {
+          "tap": ".hd-mm__startbtn"
+        }
+      ],
+      "min": 7.5,
+      "cut_min": 5
+    },
+    {
+      "name": "themes",
+      "vo": "Eleven themes, for the whole house, one room, or a single screen.",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "kitchen",
+            "theme": "linen",
+            "phase": "day"
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Eleven themes.",
+          "at": "Eleven",
+          "strong": true
+        },
+        {
+          "text": "For the house, a room, or one screen.",
+          "at": "for the whole"
+        }
+      ],
+      "steps": [
+        {
+          "wait": 1.0
+        },
+        {
+          "theme": "cinema"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "theme": "playroom"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "theme": "paper"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "theme": "night-hotel"
+        }
+      ],
+      "min": 7.5,
+      "cut_min": 5
+    },
+    {
+      "name": "devices",
+      "vo": "The same house on your phone. And on the TV.",
+      "setup": [
+        {
+          "stage": {
+            "device": "phone",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Your phone.",
+          "at": "The same house"
+        },
+        {
+          "text": "Your TV.",
+          "at": "And on the TV"
+        }
+      ],
+      "steps": [
+        {
+          "wait": 0.6
+        },
+        {
+          "tap": "button:has-text('Blinds'):visible >> nth=0"
+        },
+        {
+          "wait": 0.4
+        },
+        {
+          "at": "And on the TV",
+          "stage": {
+            "device": "tv",
+            "room": "living_room",
+            "theme": "cinema",
+            "phase": "evening"
+          }
+        }
+      ],
+      "min": 6.5
+    },
+    {
+      "name": "setup",
+      "vo": "Set it all up from one web page. Add a tablet or TV in minutes. Turn on only what you need.",
+      "setup": [
+        {
+          "stage": {
+            "device": "admin"
+          }
+        },
+        {
+          "admin": "#/screens/add"
+        },
+        {
+          "wait": 1.0
+        }
+      ],
+      "captions": [
+        {
+          "text": "Set up in minutes.",
+          "at": "Set it all up"
+        },
+        {
+          "text": "From one web page.",
+          "at": "Add a tablet"
+        }
+      ],
+      "steps": [
+        {
+          "at": "Turn on only",
+          "admin": "#/features"
+        },
+        {
+          "wait": 1.0
+        },
+        {
+          "scroll": 420
+        }
+      ],
+      "min": 8.5
+    },
+    {
+      "name": "open",
+      "vo": "Built on your Home Assistant. Free, and open source. No subscription.",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "evening"
+          }
+        }
+      ],
+      "push": 0.94,
+      "captions": [
+        {
+          "text": "Works with Home Assistant.",
+          "at": "Built on"
+        },
+        {
+          "text": "Free & open source.",
+          "at": "Free",
+          "strong": true
+        }
+      ],
+      "steps": [],
+      "min": 5.5
+    },
+    {
+      "name": "end",
+      "vo": "Try the live demo. Right in your browser.",
+      "setup": [
+        {
+          "card": {
+            "title": "",
+            "sub": ""
+          }
+        }
+      ],
+      "card": {
+        "title": "Try the live demo",
+        "sub": "{outro_url}",
+        "badges": [
+          "Free",
+          "Open source",
+          "For Home Assistant"
+        ]
+      },
+      "captions": [],
+      "min": 5,
+      "cut_min": 4
+    }
+  ]
+}

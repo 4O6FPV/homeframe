@@ -363,7 +363,12 @@ def role_assigned(probe: Probe, p: dict[str, Any]) -> Answer:
         return _face_matched(probe)
     if role in ("person.brief.travel_time", "person.brief.sleep_duration"):
         attr = role.rsplit(".", 1)[1]
-        return any(getattr(getattr(person, "brief", None), attr, None) for person in _people(ctx))
+        return any(
+            getattr(getattr(person, "brief", None), attr, None)
+            # Commutes are drive times too.
+            or (attr == "travel_time" and getattr(getattr(person, "brief", None), "commutes", None))
+            for person in _people(ctx)
+        )
     if role == "person.where.area_sensor":
         return any(
             getattr(person.where, "watch", None) or getattr(person.where, "phone", None)

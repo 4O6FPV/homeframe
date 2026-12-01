@@ -2,7 +2,11 @@
 # The UI regression gate (tools/uiqa/crawl/gate.py): build the crawl page from
 # the fixture house, then crawl every board of the set at its device's glass.
 #
-#   scripts/uiqa-crawl.sh [fast|full] [OUT]      fast: scripts/ci.sh; full: on demand (--full)
+#   scripts/uiqa-crawl.sh [fast|full|webkit-phone] [OUT]
+#     fast: scripts/ci.sh; full: on demand (--full), and it ends with the WebKit
+#     phone checks that need no server (scripts/uiqa-webkit.sh, checks 3, 4, 6);
+#     webkit-phone: the WebKit phone checks alone, all six, with the demo server
+#     (CI_UIQA_SET=webkit-phone scripts/ci.sh)
 #   UIQA_BOARDS=desk,phone scripts/uiqa-crawl.sh full    only those boards
 #   UIQA_JOBS=4 scripts/uiqa-crawl.sh                     four boards at once (default 1)
 #
@@ -25,6 +29,10 @@ LIMITS=(--cpu-shares="$SHARES")
 [ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL")
 NODE_IMAGE=node:22-bookworm
 PW_IMAGE=mcr.microsoft.com/playwright/python:v1.49.1-jammy
+# Safari's engine: its own script, its own image (docs/UI-SIGNOFF.md).
+if [ "$SET" = webkit-phone ]; then
+  exec scripts/uiqa-webkit.sh "$OUT"
+fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT" "$WORK/harness"
@@ -43,6 +51,7 @@ docker run --rm "${LIMITS[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CRAWL_
   nice -n 10 npx vite build --config vite.crawl.config.mjs >"$OUT/build.log" 2>&1 \
   || { tail -20 "$OUT/build.log"; exit 2; }
 
+rc=0
 docker run --rm --label homelab.ephemeral=true "${LIMITS[@]}" --ipc=host \
   -e UIQA_BOARDS="${UIQA_BOARDS:-}" -e UIQA_JOBS="${UIQA_JOBS:-1}" \
   -v "$ROOT/tools:/w/tools:ro" -v "$ROOT/frontend/node_modules/axe-core:/axe:ro" \
@@ -53,4 +62,11 @@ docker run --rm --label homelab.ephemeral=true "${LIMITS[@]}" --ipc=host \
            nice -n 10 python3 -m tools.uiqa.crawl.boardcheck /harness /out/boardcheck --devices wall,tablet,tv,phone || rc=1; \
            if [ "$0" = full ]; then tb=kitchen,livingtab,phone; else tb=kitchen; fi; \
            nice -n 10 python3 -m tools.uiqa.crawl.themecheck /harness /out/themecheck --boards "$tb" || rc=1; \
-         fi; chown -R '"$(id -u):$(id -g)"' /out /harness; exit $rc' "$SET"
+         fi; chown -R '"$(id -u):$(id -g)"' /out /harness; exit $rc' "$SET" || rc=$?
+
+# The full set ends in WebKit at iPhone glasses: the crawl page's checks
+# (the keyboard, pinch, landscape under the notch), not the server's.
+if [ "$SET" = full ] && [ -z "${UIQA_BOARDS:-}" ]; then
+  UIQA_WEBKIT_SERVER=0 scripts/uiqa-webkit.sh "$OUT/webkit" 3,4,6 || rc=1
+fi
+exit $rc

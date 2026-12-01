@@ -3,6 +3,7 @@ import {
   MIN_ACCEPTABLE_FPS,
   TierController,
   TIERS,
+  MAX_FRAME_GAP_MS,
   measureFps,
   normaliseTier,
   stepDown,
@@ -137,5 +138,56 @@ describe('a measured step down', () => {
     await expect(controller.verify({ raf, now, sampleMs: 500 })).resolves.toBe('low');
     expect(controller.apply('standard')).toBe('low');
     expect(document.documentElement.dataset.tier).toBe('low');
+  });
+});
+
+describe('a sample that is not a measurement (a phone locked mid-sample)', () => {
+  /** 60fps, then one frame after a long pause: what a page hidden for ten minutes draws. */
+  function frozenRaf(afterFrames, pauseMs) {
+    let time = 0;
+    let count = 0;
+    return {
+      raf: (callback) => {
+        count += 1;
+        time += count === afterFrames ? pauseMs : 1000 / 60;
+        queueMicrotask(callback);
+      },
+      now: () => time,
+    };
+  }
+
+  it('is no frame rate at all', async () => {
+    const { raf, now } = frozenRaf(5, 10 * 60_000);
+    await expect(measureFps({ raf, now, sampleMs: 500, hidden: () => false })).resolves.toBeNull();
+    const short = frozenRaf(5, MAX_FRAME_GAP_MS - 100);
+    await expect(measureFps({ raf: short.raf, now: short.now, sampleMs: 500, hidden: () => false })).resolves.not.toBeNull();
+  });
+
+  it('is not taken while the page is hidden', async () => {
+    const { raf, now } = fakeRaf(60);
+    await expect(measureFps({ raf, now, sampleMs: 500, hidden: () => true })).resolves.toBeNull();
+  });
+
+  it('keeps the tier and measures again, judging only a real sample', async () => {
+    const controller = new TierController();
+    controller.apply('high');
+    // First sample frozen, then (after the wait) a real 60fps one: the tier stays high.
+    let clock = frozenRaf(5, 10 * 60_000);
+    const wait = vi.fn(async () => { clock = fakeRaf(60); });
+    const raf = (cb) => clock.raf(cb);
+    const now = () => clock.now();
+    await expect(controller.verify({ raf, now, sampleMs: 500, wait, hidden: () => false })).resolves.toBe('high');
+    expect(wait).toHaveBeenCalledTimes(1);
+    expect(controller.measured).toBeGreaterThan(55);
+  });
+
+  it('never steps down on samples that were never measurements', async () => {
+    const controller = new TierController();
+    controller.apply('standard');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { raf, now } = fakeRaf(60);
+    await expect(controller.verify({ raf, now, sampleMs: 500, wait: async () => {}, hidden: () => true })).resolves.toBe('standard');
+    expect(controller.measured).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
   });
 });

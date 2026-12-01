@@ -169,7 +169,8 @@ the VM:
 - `docker.io`, `rsync`, `python3`, `git`, and a 4 GB swap file. Rotate Docker
   logs (20 MB).
 - Pre-pull the CI images: `python:3.12-slim`, `python:3.11-slim-bookworm`,
-  `python:3.13-slim`, `python:3.13`, `node:22-bookworm`, the Playwright image,
+  `python:3.13-slim`, `python:3.13`, `node:22-bookworm`, the Playwright images
+  (v1.49.1 for the Chromium crawl, v1.62.0 for the WebKit phone checks),
   `alpine`. `homeframe-android` builds there on the first Gradle step.
 - Egress: let the VM and its containers reach the internet (pip, npm, Maven,
   Docker Hub) and your router's DNS, and refuse and log every other address in

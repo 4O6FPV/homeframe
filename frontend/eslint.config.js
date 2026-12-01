@@ -38,7 +38,7 @@ export default [
   js.configs.recommended,
 
   {
-    files: ['src/**/*.js', 'runtime/**/*.js'],
+    files: ['src/**/*.js', 'runtime/**/*.js', 'demo/**/*.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',

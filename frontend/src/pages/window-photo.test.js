@@ -57,6 +57,16 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+describe('the keyboard', () => {
+  it('keeps Send in the caption\'s own row, so a phone\'s keyboard never hides one without the other (WK-3)', async () => {
+    const api = { photoTargets: vi.fn(async () => TARGETS), sendPhoto: vi.fn() };
+    const { root, send } = await openSheet(api);
+    const caption = root.querySelector('.hd-win__photo-caption');
+    expect(caption.parentElement.classList.contains('hd-win__photo-send')).toBe(true);
+    expect(send().parentElement).toBe(caption.parentElement);
+  });
+});
+
 describe('the words', () => {
   it('says how many screens it is on, and where night kept it off', () => {
     expect(resultLine({ shown: 4 })).toBe('On 4 screens');

@@ -1,0 +1,104 @@
+/**
+ * Admin API: the update centre (backend api/updates.py) and Report a problem
+ * (backend api/problem_report.py).
+ */
+
+import { request } from './http';
+
+export type UpdatePolicy = 'notify' | 'security' | 'off';
+export type InstallPath = 'addon' | 'docker' | 'source' | 'demo';
+
+export interface ServerRelease {
+  version: string;
+  /** The release's notes: its CHANGELOG section, as Markdown text. */
+  notes: string;
+  /** The notes have a "Security" section. */
+  security: boolean;
+  url: string | null;
+  published_at: string | null;
+}
+
+export interface UpdateHelper {
+  state: 'idle' | 'working' | 'done' | 'failed' | null;
+  step: string | null;
+  message: string | null;
+  action: 'update' | 'rollback' | null;
+  version: string | null;
+  can_roll_back: boolean;
+  previous: string | null;
+}
+
+export interface AddonUpdate {
+  version?: string | null;
+  latest?: string | null;
+  update_available?: boolean;
+  auto_update?: boolean;
+  slug?: string;
+  link?: string | null;
+  error?: boolean;
+}
+
+export interface ServerUpdateState {
+  version: string;
+  install: InstallPath;
+  policy: UpdatePolicy;
+  /** Whether this install asks GitHub at all. */
+  checks: boolean;
+  /** False before the project is published: nothing to check. */
+  published: boolean;
+  last_check: { at: number; ok: boolean; error: string | null } | null;
+  /** The newest release, when it is newer than this server. */
+  latest: ServerRelease | null;
+  addon: AddonUpdate | null;
+  /** The optional updater helper, while it runs. */
+  helper: UpdateHelper | null;
+  commands: { verify: string[]; update: string[]; rollback: string[] };
+}
+
+export interface DeviceApp {
+  id: string;
+  name: string;
+  href: string;
+  state: string | null;
+  version: string | null;
+  /** Its app is older than this server. */
+  behind: boolean;
+}
+
+export interface UpdateCentre {
+  server: ServerUpdateState;
+  screens: { shipped: string | null; total: number; behind: number };
+  tvs: DeviceApp[];
+  tablets: DeviceApp[];
+}
+
+export interface ProblemReport {
+  report: Record<string, unknown>;
+  file_name: string;
+  /** Exactly what a download holds. */
+  file_text: string;
+  issue_title: string;
+  issue_body: string;
+  /** null before the project is published. */
+  issue_url: string | null;
+}
+
+export interface ProblemReportSettings {
+  extra_words: string[];
+  send_crash_summaries: boolean;
+  /** A self-hoster set HOMEFRAME_CRASH_REPORT_DSN. */
+  crash_summaries_available: boolean;
+}
+
+export const systemApi = {
+  updateCentre: () => request<UpdateCentre>('GET', '/api/updates'),
+  setUpdatePolicy: (policy: UpdatePolicy) => request<UpdateCentre>('PUT', '/api/updates/settings', { policy }),
+  checkForUpdates: () => request<UpdateCentre>('POST', '/api/updates/check'),
+  installServerUpdate: (version: string) =>
+    request<UpdateCentre & { request: string }>('POST', '/api/updates/install', { version }),
+  rollBackServer: () => request<UpdateCentre & { request: string }>('POST', '/api/updates/rollback'),
+  buildProblemReport: (what: string) => request<ProblemReport>('POST', '/api/problem-report', { what }),
+  problemReportSettings: () => request<ProblemReportSettings>('GET', '/api/problem-report/settings'),
+  saveProblemReportSettings: (settings: Omit<ProblemReportSettings, 'crash_summaries_available'>) =>
+    request<ProblemReportSettings>('PUT', '/api/problem-report/settings', settings),
+};

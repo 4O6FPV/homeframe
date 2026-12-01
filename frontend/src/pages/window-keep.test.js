@@ -128,6 +128,14 @@ describe('the keep', () => {
     expect(prebuilds('standard', { type: 'wifi', effectiveType: '4g' })).toBe(true);
     expect(prebuilds('standard', null)).toBe(true);
   });
+
+  it('a phone builds nothing ahead where the browser does not say what the link is (Safari, WK-5)', () => {
+    expect(prebuilds('standard', null, { handheld: true })).toBe(false);
+    expect(prebuilds('high', undefined, { handheld: true })).toBe(false);
+    // Where it does say, a phone on Wi-Fi builds ahead as a wall does.
+    expect(prebuilds('standard', { type: 'wifi', effectiveType: '4g' }, { handheld: true })).toBe(true);
+    expect(prebuilds('standard', { type: 'cellular', effectiveType: '4g' }, { handheld: true })).toBe(false);
+  });
 });
 
 describe('the menu\'s heavy pages are kept between opens (2026-11-02)', () => {
@@ -272,6 +280,22 @@ describe('the menu\'s heavy pages are kept between opens (2026-11-02)', () => {
     expect(page.querySelector('.hd-meals__thumb img').getAttribute('loading')).toBeNull();
     root._destroy();
     expect(activity.waits.size).toBe(0);
+  });
+
+  it('a person\'s phone (a finger for a pointer, no screen token) builds nothing ahead where the browser does not say the link (WK-5)', async () => {
+    const was = globalThis.matchMedia;
+    globalThis.matchMedia = (query) => ({ matches: query === '(pointer: coarse)', media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      const activity = fakeActivity();
+      const { root, api } = await board({ activity });
+      vi.advanceTimersByTime(10_000);
+      expect(activity.whenIdle).not.toHaveBeenCalled();
+      expect(api.mealWeek).not.toHaveBeenCalled();
+      expect(api.recipeSearch).not.toHaveBeenCalled();
+      root._destroy();
+    } finally {
+      globalThis.matchMedia = was;
+    }
   });
 
   it('on the low tier a page opened for the first time is built before it is shown (no empty page)', async () => {
