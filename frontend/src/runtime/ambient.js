@@ -38,6 +38,7 @@ import { settleRepaint } from '../core/motion.js';
 import { ICONS, iconForEntity } from '../core/icons.js';
 import { conditionLabel, isNightNow } from '../core/weather.js';
 import { avatarStyle, loadPeople, onPeopleLoaded, personFor } from '../core/people.js';
+import { formatLocale } from '../core/i18n.js';
 
 /** How often the whole block moves, for burn-in. */
 const DRIFT_MS = 5 * 60 * 1000;
@@ -216,7 +217,7 @@ export class AmbientScreen {
     }
     setText(
       this._refs.date,
-      now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+      now.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'long', day: 'numeric' }),
     );
 
     this._paintWeather(states, config);
@@ -632,7 +633,7 @@ export function forecastOf(state) {
     label:
       index === 0
         ? 'Today'
-        : new Date(entry.datetime ?? Date.now()).toLocaleDateString([], { weekday: 'short' }),
+        : new Date(entry.datetime ?? Date.now()).toLocaleDateString(formatLocale(), { weekday: 'short' }),
     low: Number(entry.templow ?? entry.temperature_low),
     high: Number(entry.temperature ?? entry.temperature_high),
   }));

@@ -17,6 +17,7 @@ import { StatusLine, useAction } from './action';
 import { Section } from './Shell';
 import { Button, Empty, Field, FileButton, Id, Note, Segmented, Select, Table } from './ui/ad';
 import { isolate } from '../../src/core/format.js';
+import { formatLocale } from '../../src/core/i18n.js';
 
 // --- backup (#116) ----------------------------------------------------------
 
@@ -94,7 +95,7 @@ export function Backup({ onRestored }: { onRestored?: () => void }) {
           body: "This server's boards, screen sizes, rules, screens and rooms are replaced by the backup.",
           action: 'Replace & restore',
         });
-        if (!sure) return 'Restore cancelled — nothing was changed.';
+        if (!sure) return 'Restore canceled — nothing was changed.';
       }
       let outcome: RestoreResult;
       try {
@@ -109,7 +110,7 @@ export function Backup({ onRestored }: { onRestored?: () => void }) {
             + 'screens and rooms with the backup.',
           action: 'Replace & restore',
         });
-        if (!confirmed) return 'Restore cancelled — nothing was changed.';
+        if (!confirmed) return 'Restore canceled — nothing was changed.';
         replace = true;
         outcome = await api.restoreBackup(backup, true);
       }
@@ -224,7 +225,7 @@ export function DashboardTransfer({
           body: 'Overwrite it with this file?',
           action: 'Overwrite',
         });
-        if (!confirmed) return 'Import cancelled — nothing was changed.';
+        if (!confirmed) return 'Import canceled — nothing was changed.';
         outcome = await api.importDashboard(record, true);
       }
       onImported?.();
@@ -272,7 +273,7 @@ const AUDIT_PAGE = 50;
 function whenText(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(formatLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',

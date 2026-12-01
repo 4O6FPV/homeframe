@@ -7,6 +7,7 @@
 import { el, icon as iconEl, NAME } from '../core/dom.js';
 import { ICONS } from '../core/icons.js';
 import { formatTime } from '../core/format.js';
+import { formatLocale } from '../core/i18n.js';
 
 /* Text that is (usually) a name, isolated from what is around it (dir=auto);
  * one whose caller isolated a name inside its own words ("{room} · 2 lights",
@@ -321,7 +322,7 @@ export function lineWords(state, now = new Date()) {
     const when = new Date(raw);
     if (Number.isNaN(when.getTime())) return '';
     const sameDay = when.toDateString() === now.toDateString();
-    const day = sameDay ? '' : `${when.toLocaleDateString([], { weekday: 'short' })} `;
+    const day = sameDay ? '' : `${when.toLocaleDateString(formatLocale(), { weekday: 'short' })} `;
     return `${day}${formatTime(when)}`;
   }
   return stateWords(state);

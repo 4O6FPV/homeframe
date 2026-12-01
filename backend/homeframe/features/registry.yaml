@@ -556,7 +556,7 @@ dependencies:
     kind: ha_integration
     core: false
     what_it_is: Home Assistant's Plex integration, which shows your Plex players and lets automations play titles.
-    why_you_might_want_it: The media centre tile, and "Watch on TV" on a TV that does not run the Homeframe app.
+    why_you_might_want_it: The media center tile, and "Watch on TV" on a TV that does not run the Homeframe app.
     setup_link: https://www.home-assistant.io/integrations/plex/
     help_article: plex
     detect:
@@ -579,7 +579,7 @@ dependencies:
     kind: service
     core: false
     what_it_is: A request app for Plex or Jellyfin, where people ask for films and shows to be added.
-    why_you_might_want_it: Request a missing classic from the sofa, see what is coming soon, and search on the media centre tile.
+    why_you_might_want_it: Request a missing classic from the sofa, see what is coming soon, and search on the media center tile.
     setup_link: https://docs.seerr.dev/
     help_article: overseerr
     detect:
@@ -1221,10 +1221,11 @@ features:
     standalone: full
     maturity_note: >-
       Homeframe draws the pictures and speaks both ways of connecting a display,
-      TRMNL's bring-your-own-server and ESPHome. Both are tested against their
-      protocols, but they have not yet run on a real display. Expect the first
-      setup to take some patience. If the display shows an error or a blank
-      picture, tell us on GitHub which display and firmware it is.
+      TRMNL's bring-your-own-server and ESPHome. The ESPHome way is verified on
+      a Seeed reTerminal E1001 over a month of daily use, battery-aware refresh
+      included. TRMNL's bring-your-own-server way is tested against its protocol
+      but has not yet run on a real display. If a display shows an error or a
+      blank picture, tell us on GitHub which display and firmware it is.
     summary: A battery e-ink display shows the day (weather, calendar, who is home, open doors, the note) and refreshes a few times an hour.
     devices: [eink]
     enable:
@@ -2071,14 +2072,14 @@ features:
     house_specific: Other TVs than Homeframe's cannot yet be set up in the admin; library names come from Plex when a room names none.
 
   - id: media_center
-    name: Media centre tile
+    name: Media center tile
     tier: optional
     maturity: stable
     standalone: "no"
     summary: Recently added films and shows, with search and requests, on a screen.
     devices: [wall, tablet, phone]
     enable:
-      admin: "Boards → Media centre tile"
+      admin: "Boards → Media center tile"
     help_article: overseerr
     depends_on:
       - id: ha_plex

@@ -49,6 +49,8 @@ export const sessionApi = {
   pinStatus: () => request<{ pin_set: boolean }>('GET', '/api/auth/pin'),
   setPin: (pin: string) => request<{ ok: boolean; pin_set: boolean }>('PUT', '/api/auth/pin', { pin }),
   clearPin: () => request<{ ok: boolean; pin_set: boolean }>('DELETE', '/api/auth/pin'),
+  /** The signed-in person's own language; null goes back to the house's. */
+  setMyLocale: (locale: string | null) => request<{ user: AdminUser }>('PUT', '/api/auth/me/locale', { locale }),
 };
 
 export const appearanceApi = {
@@ -95,6 +97,8 @@ export interface AdminUser {
   role: string;
   /** Set when the password was issued rather than chosen. Gates the builder. */
   must_change_password: boolean;
+  /** Their own language ("en-US", "en-GB"); null is the house's. Absent on an old server. */
+  locale?: string | null;
 }
 
 /**

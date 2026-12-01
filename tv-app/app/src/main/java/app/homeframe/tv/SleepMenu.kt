@@ -34,7 +34,7 @@ object SleepMenu {
         TvActions.run("sleep", mapOf("minutes" to minutes))
         val at = java.time.LocalTime.now().plusMinutes(minutes.toLong()).format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"))
         Repo.command(Command("", "show_alert", mapOf("key" to "sleep", "kind" to "timer", "seconds" to 5,
-            "title" to if (minutes > 0) "Sleep timer set" else "Sleep timer cancelled",
+            "title" to if (minutes > 0) "Sleep timer set" else "Sleep timer canceled",
             "message" to if (minutes > 0) "TV turns off at $at" else "")))
     }
 

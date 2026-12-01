@@ -14,6 +14,7 @@ import { conditionLabel, weatherIcon } from '../core/weather.js';
 import { colourFor } from '../widgets/calendar.js';
 import { eventSheet } from './window-event.js';
 import { chip, faceCircle, hasNumber, label, row, rowLevel, rowName, rowOpen, rows, section } from './window-parts.js';
+import { formatLocale } from '../core/i18n.js';
 
 const DAY_MS = 86400_000;
 
@@ -38,13 +39,13 @@ export function dayName(day, now = new Date()) {
   const diff = Math.round((midnight(day) - midnight(now)) / DAY_MS);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Tomorrow';
-  return day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+  return day.toLocaleDateString(formatLocale(), { weekday: 'long', day: 'numeric', month: 'short' });
 }
 
 /** "Today", "Tomorrow", "Friday": a forecast day, no date. */
 export function weekday(day, now = new Date()) {
   const diff = Math.round((midnight(day) - midnight(now)) / DAY_MS);
-  return diff === 0 || diff === 1 ? dayName(day, now) : day.toLocaleDateString(undefined, { weekday: 'long' });
+  return diff === 0 || diff === 1 ? dayName(day, now) : day.toLocaleDateString(formatLocale(), { weekday: 'long' });
 }
 
 /**
@@ -227,7 +228,7 @@ export function whereLine(state, now = new Date()) {
   const when = since && !Number.isNaN(since.getTime())
     ? (now - since < DAY_MS && since.getDate() === now.getDate()
       ? ` since ${formatTime(since)}`
-      : ` since ${since.toLocaleDateString(undefined, { weekday: 'short' })}`)
+      : ` since ${since.toLocaleDateString(formatLocale(), { weekday: 'short' })}`)
     : '';
   if (state.state === 'home') return `Home${when}`;
   if (state.state === 'not_home') return `Away${when}`;

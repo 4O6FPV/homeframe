@@ -40,4 +40,4 @@ About 120 words, which is roughly 55 s of speech at a calm pace, inside about
   from four auditioned on line 1 (Eric, Sarah, Brian, Bella). The fallback is
   local Kokoro (`af_heart`, `--tts kokoro`).
 - **Music:** "Inspiration" from FreePD (CC0), ducked under the voice. The
-  source and licence are recorded in `licensing/inventory.toml`.
+  source and license are recorded in `licensing/inventory.toml`.

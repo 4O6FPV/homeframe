@@ -591,7 +591,7 @@ export function AddTablet({ onAdded, prefill }: { onAdded?: () => void; prefill?
     <Section
       id="tablet-add"
       title="Add an Android tablet (Homeframe app, recommended)"
-      hint="The Homeframe app instead of Fully Kiosk: no licence, set up and updated from here. About ten minutes with the tablet in your hand."
+      hint="The Homeframe app instead of Fully Kiosk: no license, set up and updated from here. About ten minutes with the tablet in your hand."
     >
       <TabletSetup key={`${key}:${prefill?.round ?? 0}`} foundAt={prefill?.address} onAdded={onAdded} onClose={() => setKey((value) => value + 1)} />
     </Section>

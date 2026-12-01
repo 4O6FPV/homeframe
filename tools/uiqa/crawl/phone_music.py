@@ -271,7 +271,7 @@ def check_state(ph: Phone, state: str) -> list[str]:
                 continue
             if pane == "search":
                 ph.ev("""(() => { const f = document.querySelector('.hd-mm__search .hd-search__field');
-                  if (!f) return; f.value = 'harbour'; f.dispatchEvent(new Event('input', { bubbles: true }));
+                  if (!f) return; f.value = 'harbor'; f.dispatchEvent(new Event('input', { bubbles: true }));
                   f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); f.blur(); })()""")
                 time.sleep(0.8)
             if pane == "playlists":

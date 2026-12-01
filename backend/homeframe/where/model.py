@@ -388,7 +388,7 @@ class WhereModel:
         fresh = seen is not None and now - seen.at <= tuning.face_seconds
         if seen is not None and fresh and self._house.room(seen.room):
             return Placement(seen.room, HIGH,
-                             f"Face recognised on the {seen.camera} camera",
+                             f"Face recognized on the {seen.camera} camera",
                              candidate=self._candidate(person)[0])
 
         # 4. The watch's room, else the phone's. Its dwell starts no earlier

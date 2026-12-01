@@ -1,8 +1,8 @@
 # Alarm sounds: license
 
-The sound files in this directory (`*.ogg`) and the catalogue `sounds.json`
+The sound files in this directory (`*.ogg`) and the catalog `sounds.json`
 were generated for Homeframe by `scripts/make_alarm_sounds.py`. They are
-synthesised from scratch by that script (sine waves, sweeps, filtered noise,
+synthesized from scratch by that script (sine waves, sweeps, filtered noise,
 and nothing else). No recordings, samples or third-party audio went into
 them.
 

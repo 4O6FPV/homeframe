@@ -2,7 +2,7 @@
 
 Records what a real screen actually showed during an interaction, frame by
 frame, and judges it: tap-to-first-change, time to settle, frame gaps and
-stalls, flashes, background-over-foreground frames, colour flashes, layout
+stalls, flashes, background-over-foreground frames, color flashes, layout
 jumps, long tasks. Every run leaves a `result.json` and a contact sheet
 (`sheet.jpg`) of numbered frames with their ms offsets for a human to check.
 This is the "Evidence" part of [docs/UI-QUALITY.md](../../docs/UI-QUALITY.md).
@@ -66,7 +66,7 @@ the docstring of `runner.py` for every field; in short:
 | step | chromium | android |
 |---|---|---|
 | `{"tap": [x, y]}` | touch (`"via": "mouse"` for a click), `hold_ms` | `cmd input tap`; `hold_ms` = long press |
-| `{"tap": ".css-selector"}` | the element's centre, now | – |
+| `{"tap": ".css-selector"}` | the element's center, now | – |
 | `{"key": "..."}` | `Escape`, `Enter`, `ArrowDown`, a letter... | `UP` `DOWN` `LEFT` `RIGHT` `OK` `BACK` `HOME` `MENU` `PLAY_PAUSE` `NEXT` `VOLUME_UP`..., any `KEYCODE_*`; `"long": true` |
 | `{"type": "text"}` | `Input.insertText` | `cmd input text` |
 | `{"swipe": [x1, y1, x2, y2], "ms": 300}` | touch moves | `cmd input swipe` |
@@ -114,9 +114,9 @@ Per segment: `first_change_ms`, `settle_ms`, `moving_frames`,
 
 | flag | means | |
 |---|---|---|
-| `flash` | a frame (or two) far from the interpolation of its neighbours | error |
+| `flash` | a frame (or two) far from the interpolation of its neighbors | error |
 | `blank` | a frame much flatter than before and after: background over foreground, a layer before its content | error |
-| `colour_flash` | the colour cast of a frame is off the start->end path of the transition (a ground colour showing through a fade) | error |
+| `colour_flash` | the color cast of a frame is off the start->end path of the transition (a ground color showing through a fade) | error |
 | `layout_jump` | a block of still content shifts by a large offset in one frame and is still again | error |
 | `no_response` | nothing visible changed after an input | error |
 | `pop` | one step carries most of an animated transition (content popping in mid-fade) | warning |
@@ -206,7 +206,7 @@ even opened), and for every screen and press it judges:
 | OPEN | a press that should open something changed nothing |
 | BACK | Back (or Close, or an alert card's backdrop) did not land where the press was made |
 | LONG | a main-thread task over 200 ms while a screen opened (headless, shared host) |
-| FRAME | full set only: a flash, blank or colour-flash frame while it opened (uiqa analysis) |
+| FRAME | full set only: a flash, blank or color-flash frame while it opened (uiqa analysis) |
 | GHOST | a way back after which what closed is still drawn past 400 ms, a layer is left on (parked, under, closing, a second one over the board), or the glass was not drawn again after it left (core/glass.js; not on the low tier) |
 | INV | once the glass settles after a press or a Back, an invariant broke (`crawl/invariants.js`) |
 | SEQ | a scripted rapid sequence (`crawl/sequences.py`) ended somewhere other than where it should |

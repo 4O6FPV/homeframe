@@ -3,6 +3,8 @@
  * and its fit plan. Split out of `tier2.js` with the weather widget.
  */
 
+import { formatLocale } from '../../core/i18n.js';
+
 
 
 /**
@@ -25,8 +27,8 @@ export function formatForecastLabel(datetime, hourly) {
   const date = new Date(datetime);
   if (Number.isNaN(date.getTime())) return '';
   return hourly
-    ? date.toLocaleTimeString([], { hour: 'numeric' })
-    : date.toLocaleDateString([], { weekday: 'short' });
+    ? date.toLocaleTimeString(formatLocale(), { hour: 'numeric' })
+    : date.toLocaleDateString(formatLocale(), { weekday: 'short' });
 }
 
 export function formatDegrees(value) {

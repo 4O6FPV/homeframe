@@ -67,12 +67,12 @@ export const AXES: Array<{ key: string; label: string; options: Options; hint?: 
   { key: 'icon_weight', label: 'Icon weight', options: opts([['light', 'Light'], ['regular', 'Regular'], ['bold', 'Bold']]) },
   { key: 'clock', label: 'Clock', options: opts([['numeric', 'Numbers'], ['editorial', 'Editorial'], ['analog', 'Hands'], ['instrument', 'Instrument'], ['minimal', 'Minimal']]) },
   { key: 'viz', label: 'Levels', options: opts([['bars', 'Bars'], ['rings', 'Rings'], ['numeric', 'Numbers'], ['dials', 'Dials']]) },
-  { key: 'status', label: 'Status', options: opts([['pill', 'Pill'], ['dot', 'Dot'], ['underline', 'Underline'], ['field', 'Colour field']]) },
+  { key: 'status', label: 'Status', options: opts([['pill', 'Pill'], ['dot', 'Dot'], ['underline', 'Underline'], ['field', 'Color field']]) },
   { key: 'night_face', label: 'At night', options: opts([['dimmed', 'Dimmed board'], ['clock', 'Clock'], ['photo', 'Photo'], ['ambient', 'Art']]) },
   { key: 'rest_face', label: 'At rest', options: opts([['dimmed', 'Dimmed board'], ['clock', 'Clock'], ['photo', 'Photo'], ['ambient', 'Art']]) },
   { key: 'window', label: 'Photo boards', options: opts([['photos', 'Over the photos'], ['theme', 'On the theme']]), hint: 'Whether a photo board keeps its pictures behind the tiles, or wears this theme’s own background.' },
-  { key: 'sheets', label: 'Menus on photo boards', options: opts([['theme', 'In the theme’s colours'], ['window', 'Neutral glass']]), hint: 'The House menu, sheets and overlays: in this theme’s colours, or the neutral glass photo boards had before themes.' },
-  { key: 'tv_look', label: 'On the TVs', options: opts([['theme', 'This theme'], ['app', 'The TV’s own look']]), hint: 'Whether the TVs wear this theme’s colours, type and focus, or keep the look the TV app had before themes.' },
+  { key: 'sheets', label: 'Menus on photo boards', options: opts([['theme', 'In the theme’s colors'], ['window', 'Neutral glass']]), hint: 'The House menu, sheets and overlays: in this theme’s colors, or the neutral glass photo boards had before themes.' },
+  { key: 'tv_look', label: 'On the TVs', options: opts([['theme', 'This theme'], ['app', 'The TV’s own look']]), hint: 'Whether the TVs wear this theme’s colors, type and focus, or keep the look the TV app had before themes.' },
 ];
 
 /** The two on/off axes. */
@@ -83,14 +83,14 @@ export const AXIS_SWITCHES: Array<{ key: string; label: string }> = [
 
 export const DENSITY = opts([['compact', 'Compact'], ['comfortable', 'Comfortable'], ['spacious', 'Spacious']]);
 export const MOTION = opts([['calm', 'Calm'], ['snappy', 'Snappy'], ['minimal', 'Minimal']]);
-export const VALUE_TEXT = opts([['hue', 'Its colour'], ['dim', 'Quiet text'], ['ink', 'Text colour']]);
+export const VALUE_TEXT = opts([['hue', 'Its color'], ['dim', 'Quiet text'], ['ink', 'Text color']]);
 
 /** "tokens.stages.night.ink" → "Night: Text". For Compare with original. */
 export function changeWords(path: string): string {
   const parts = path.split('.');
   if (parts[0] === 'tokens' && parts[1] === 'stages' && parts[2]) {
     const stage = STAGE_WORDS[parts[2] as ThemeStage] ?? parts[2];
-    if (parts[3] === 'hues' && parts[4]) return `${stage}: ${HUE_WORDS[parts[4]] ?? parts[4]} colour`;
+    if (parts[3] === 'hues' && parts[4]) return `${stage}: ${HUE_WORDS[parts[4]] ?? parts[4]} color`;
     return `${stage}: ${COLOUR_WORDS[parts[3] ?? ''] ?? parts[3]}`;
   }
   if (parts[0] === 'tokens' && parts[1] === 'type') {
@@ -127,9 +127,9 @@ export function valueWords(value: unknown): string {
 /** A contrast pair's name, in the editor's words ("Lights hue" → "Lights colour"). */
 export function pairWords(name: string): string {
   const hue = /^(\w+) hue$/i.exec(name);
-  if (hue) return `${HUE_WORDS[hue[1]!.toLowerCase()] ?? hue[1]} colour on a card`;
+  if (hue) return `${HUE_WORDS[hue[1]!.toLowerCase()] ?? hue[1]} color on a card`;
   const glyph = /^Glyph on the (\w+) hue$/.exec(name);
-  if (glyph) return `Icon on the ${(HUE_WORDS[glyph[1]!] ?? glyph[1]!).toLowerCase()} colour`;
+  if (glyph) return `Icon on the ${(HUE_WORDS[glyph[1]!] ?? glyph[1]!).toLowerCase()} color`;
   return ({
     'Ink on paper': 'Text on the background',
     'Ink on card': 'Text on a card',
@@ -147,6 +147,6 @@ export function pairWords(name: string): string {
 
 /** Which colour a pair's "Fix" moves, in words. */
 export function tokenWords(token: string): string {
-  if (token.startsWith('hues.')) return `${HUE_WORDS[token.slice(5)] ?? token.slice(5)} colour`;
+  if (token.startsWith('hues.')) return `${HUE_WORDS[token.slice(5)] ?? token.slice(5)} color`;
   return COLOUR_WORDS[token] ?? token;
 }

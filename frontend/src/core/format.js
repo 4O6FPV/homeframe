@@ -3,8 +3,11 @@
  *
  * FR-HA-9 requires that `unavailable`/`unknown` render as a state, not as a
  * crash or a blank. Every widget routes its display text through here so that
- * behaviour is uniform rather than re-implemented (and forgotten) per widget.
+ * behavior is uniform rather than re-implemented (and forgotten) per widget.
  */
+
+// A cycle (i18n.js isolates through this file), safe: used only when called.
+import { formatLocale } from './i18n.js';
 
 export const UNAVAILABLE = 'unavailable';
 export const UNKNOWN = 'unknown';
@@ -257,14 +260,24 @@ export function isActive(state) {
  * "correct" by that rule.
  *
  * So the format is a setting, resolved once and applied everywhere. `null` means
- * follow the browser, which is the old behaviour and stays available for anyone
- * who actually wants it.
+ * follow the house's language (core/i18n.js formatLocale): 12-hour in US
+ * English, 24-hour in British English.
  */
 let clockPreference = { hour12: true };
 
-/** Set from the panel's config on boot. */
-export function setClockFormat({ hour12 = true } = {}) {
-  clockPreference = { hour12 };
+/** Set from the panel's config on boot; `null` (or unset) leaves it to the language. */
+export function setClockFormat({ hour12 = null } = {}) {
+  clockPreference = { hour12: typeof hour12 === 'boolean' ? hour12 : null };
+}
+
+/** Whether times are on a 12-hour clock here: the setting, else the language's own. */
+export function clockIsTwelveHour() {
+  if (clockPreference.hour12 !== null) return clockPreference.hour12;
+  try {
+    return new Intl.DateTimeFormat(formatLocale(), { hour: 'numeric' }).resolvedOptions().hour12 !== false;
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -274,7 +287,7 @@ export function setClockFormat({ hour12 = true } = {}) {
  */
 export function shortTime(when) {
   const text = formatTime(when);
-  return clockPreference.hour12 === false ? text : text.replace(':00', '');
+  return clockIsTwelveHour() ? text.replace(':00', '') : text;
 }
 
 export function _resetClockFormat() {
@@ -309,7 +322,7 @@ export function formatTime(when, { seconds = false } = {}) {
   // `toLocaleTimeString` is not the same as omitting it in every engine.
   if (clockPreference.hour12 !== null) options.hour12 = clockPreference.hour12 !== false;
 
-  return date.toLocaleTimeString([], options);
+  return date.toLocaleTimeString(formatLocale(), options);
 }
 
 /** "2 hours ago", for a timestamp whose exact value is not the point. */

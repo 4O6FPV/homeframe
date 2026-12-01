@@ -19,7 +19,7 @@ You do not need to write code to make a difference:
   too.
 - **Themes and board templates**: shareable `.homeframe` packages.
 - **Translations** (below).
-- **Code**: issues labelled `good first issue` are small and well described;
+- **Code**: issues labeled `good first issue` are small and well described;
   `help wanted` ones are bigger. For anything large, open an issue or a
   discussion first so the design can be agreed before you build it.
 
@@ -199,7 +199,7 @@ docs, and a CHANGELOG line under **Unreleased** for anything a user would
 notice.
 
 By contributing you agree that your contribution is licensed under the
-project's licence ([LICENSE](LICENSE)), the same terms everyone else uses it
+project's license ([LICENSE](LICENSE)), the same terms everyone else uses it
 under.
 There is no separate contributor agreement.
 

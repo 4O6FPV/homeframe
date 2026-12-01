@@ -33,6 +33,7 @@ import { EntityPicker } from './EntityPicker';
 import { Section } from './Shell';
 import { Button, Check, Chip, Empty, EmptyState, Field, Id, Input, Segmented, Select, Status, type ChipTone } from './ui/ad';
 import { isolate } from '../../src/core/format.js';
+import { formatLocale } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 
@@ -63,7 +64,7 @@ function ago(seconds: number): string {
 }
 
 function clock(at: number): string {
-  return new Date(at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(at * 1000).toLocaleTimeString(formatLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 // --- now ---------------------------------------------------------------------
@@ -183,7 +184,7 @@ function Timeline({ now, timeline }: { now: WhereNow; timeline: WhereTimeline })
         </div>
       </div>
       {legend.length ? (
-        <div className="flex flex-wrap gap-xs" aria-label="Rooms' colours">
+        <div className="flex flex-wrap gap-xs" aria-label="Rooms' colors">
           {legend.map((id) => (
             <span key={id} className="hda-small inline-flex items-center gap-2xs">
               <span className="inline-block" style={{ width: 12, height: 12, borderRadius: 3, background: roomColour(id) }} />
@@ -401,7 +402,7 @@ export function Where() {
       <Section
         id="where"
         title="Where is everyone"
-        hint="Which room each person is in: their watch (or phone) proposes a room, the room's own sensors confirm someone is there, a recognised face or bedtime settles it outright, and a move to another floor wants somebody on the stairs."
+        hint="Which room each person is in: their watch (or phone) proposes a room, the room's own sensors confirm someone is there, a recognized face or bedtime settles it outright, and a move to another floor wants somebody on the stairs."
       >
         {now === null && !error ? <p className="hda-empty" data-nothing-to-do="">Loading…</p> : null}
         {now !== null && now.people.length === 0 ? (

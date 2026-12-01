@@ -100,7 +100,7 @@ class CameraLayoutTest {
     }
 
     @Test fun theFavouriteButtonNamesItsCameraAndWhatItDoes() {
-        assertEquals("☆  Add Porch to favourites", favoriteLabel("Porch", false))
-        assertEquals("★  Remove Porch from favourites", favoriteLabel("Porch", true))
+        assertEquals("☆  Add Porch to favorites", favoriteLabel("Porch", false))
+        assertEquals("★  Remove Porch from favorites", favoriteLabel("Porch", true))
     }
 }

@@ -25,7 +25,7 @@ reliable hosting, small icons (40x40 recommended). Each entry needs `name`,
 `image_download_size`, `release_date` and `devices`.
 
 Their testing checklist: validates against the schema, works in Imager, the
-URLs download, the SHA-256 sums match, customisation works when `init_format`
+URLs download, the SHA-256 sums match, customization works when `init_format`
 is set, the icon shows.
 
 ## Already met
@@ -45,7 +45,7 @@ is set, the icon shows.
 - **Schema validation** of the filled sublist against
   `os-list-schema.json` (a test or a release step).
 - **Testing**: several releases, each written with Imager 2.x and its
-  customisation (Wi-Fi, hostname, user, SSH) on a Pi 5, a Pi 4 and a Pi 3;
+  customization (Wi-Fi, hostname, user, SSH) on a Pi 5, a Pi 4 and a Pi 3;
   also older Imager versions. Imager 1.x cannot apply `cloudinit-rpi` (it
   writes its older firstrun method, which the image ignores): say "Raspberry
   Pi Imager 2.0 or newer" in the description and the help.
@@ -64,9 +64,9 @@ beyond the above.
 ## Until then
 
 - Double-click `homeframe.rpi-imager-manifest` from the release: Imager opens
-  with Homeframe listed, and customisation works.
+  with Homeframe listed, and customization works.
 - Or Imager, **App Options**, **Content Repository**, **Use custom URL** with
   the release's `os_list_homeframe.json`, or an `rpi-imager://?repo=<that URL>`
   link.
 - Choosing the `.img.xz` with **Use custom** writes the card but offers no
-  customisation (Imager 2.x treats a bare file as `init_format: none`).
+  customization (Imager 2.x treats a bare file as `init_format: none`).

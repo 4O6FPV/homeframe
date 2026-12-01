@@ -24,7 +24,7 @@ with the evidence that rule asks for. Music is specified in
 | TAB | Android tablet, the tablet app (WebView), also the room's voice satellite | touch, voice | 1280x800 class, both orientations |
 | PHONE | Phone, the web app, signed in per person | touch | 390x844 class |
 | TV | Android TV / Google TV, the native app | D-pad remote, media and volume keys | 1920x1080 at 3 m |
-| EINK | E-ink board, a picture the server draws | none | the panel's native size and greys |
+| EINK | E-ink board, a picture the server draws | none | the panel's native size and grays |
 
 ## Priorities
 
@@ -76,7 +76,7 @@ happened. The common ones, referred to by letter below:
 - **Goal:** Adult A checks everything is closed and locked on the way out, and fixes what is not.
 - **Surfaces:** WALL (by the door), PHONE.
 - **Steps:** 1. Glance at the exception strip ("garage open", "2 lights on"). 2. Tap an exception. 3. Act on it in the sheet (close, turn off). 4. A sensitive action (lock, garage) asks for confirmation.
-- **Accept:** sheet open ≤ 300 ms with its content in the first frame (RESP-3); confirm defaults to the safe choice and names the action (RESP-12, CMP-5); state not shown by colour alone (TXT-7); targets ≥ 9 mm on the wall (TCH-1).
+- **Accept:** sheet open ≤ 300 ms with its content in the first frame (RESP-3); confirm defaults to the safe choice and names the action (RESP-12, CMP-5); state not shown by color alone (TXT-7); targets ≥ 9 mm on the wall (TCH-1).
 - **Adversarial:** (a) on "close garage" sends one command (a second would reopen it); (c) tap the scrim while the confirm is still appearing: nothing behind it is activated (RESP-8); (d) during the confirm: the action fails visibly and the tile returns to the real state (ERR-6).
 
 ### UC-05 Phone switches to the away board (P1)
@@ -96,7 +96,7 @@ happened. The common ones, referred to by letter below:
 ### UC-07 Arrive home (P1)
 - **Goal:** Adult A arrives; the house and screens respond without being asked.
 - **Surfaces:** WALL (entry), PHONE, TV.
-- **Steps:** 1. Car arrives, door opens. 2. The entry wall wakes to its board and greets A if recognised. 3. A taps the arrival scene, or does nothing.
+- **Steps:** 1. Car arrives, door opens. 2. The entry wall wakes to its board and greets A if recognized. 3. A taps the arrival scene, or does nothing.
 - **Accept:** wake tap never activates the control under it (TCH-9); the greeting does not cover controls or steal focus (ERR-7); A's phone is back on the home board (UC-05).
 - **Adversarial:** A and B arrive together (one greeting each or a joint one, no ping-pong); A taps the wall during its wake animation (RESP-8, input applies to the board, never to a control that was not visible yet).
 
@@ -113,8 +113,8 @@ happened. The common ones, referred to by letter below:
 - **Goal:** Adult B, hands messy, starts two timers, sees them count down, and stops the one that rings.
 - **Surfaces:** WALL (kitchen), TAB (voice), TV (the timer follows B to the room they are in).
 - **Steps:** 1. "Set a pasta timer for 9 minutes" or tap Timers → 9 min. 2. Start a second. 3. Both show, named, counting. 4. One rings; tap Stop (or say "stop").
-- **Accept:** the countdown never reflows its neighbours (FIT-4, TXT-8); the Stop target is the largest on screen and ≥ 14 mm (TCH-1); ringing is shown and heard, and cannot be dismissed by a tap elsewhere (ERR-8); a voice-set timer appears on screen ≤ 1 s after the assistant confirms (VOX-7).
-- **Adversarial:** (a) on Stop stops only the ringing timer, not the next one; two timers ring together; (e) with timers running: they are still right afterwards; a timer set by voice in one room cancelled by touch in another (f); wet-finger long press and a palm on the glass (TCH-6).
+- **Accept:** the countdown never reflows its neighbors (FIT-4, TXT-8); the Stop target is the largest on screen and ≥ 14 mm (TCH-1); ringing is shown and heard, and cannot be dismissed by a tap elsewhere (ERR-8); a voice-set timer appears on screen ≤ 1 s after the assistant confirms (VOX-7).
+- **Adversarial:** (a) on Stop stops only the ringing timer, not the next one; two timers ring together; (e) with timers running: they are still right afterwards; a timer set by voice in one room canceled by touch in another (f); wet-finger long press and a palm on the glass (TCH-6).
 
 ### UC-10 Follow a recipe with wet hands (P3)
 - **Goal:** Read a recipe on the kitchen wall and move through steps.
@@ -244,7 +244,7 @@ happened. The common ones, referred to by letter below:
 - **Goal:** The washing is done / a door has been open 10 minutes: the people who can act see it, once.
 - **Surfaces:** WALL, TAB, TV, PHONE, EINK.
 - **Steps:** 1. The alert is raised. 2. It appears where people are. 3. Someone acknowledges it. 4. It clears everywhere.
-- **Accept:** acknowledged on one screen clears on all ≤ 1 s (RESP-9); the alert states what and where in plain words, no ids (ERR-1, TXT-11); severity is not colour alone (TXT-7); it does not steal focus or cover the control in use (ERR-7); contrast ≥ 4.5:1 in every phase (TXT-1).
+- **Accept:** acknowledged on one screen clears on all ≤ 1 s (RESP-9); the alert states what and where in plain words, no ids (ERR-1, TXT-11); severity is not color alone (TXT-7); it does not steal focus or cover the control in use (ERR-7); contrast ≥ 4.5:1 in every phase (TXT-1).
 - **Adversarial:** ten alerts in a minute (grouped, the screen stays usable); (f) two people acknowledge together; (e) with an alert showing (still there after, or correctly gone); an alert whose cause resolved by itself.
 
 ### UC-27 A critical alert (P1)
@@ -267,7 +267,7 @@ happened. The common ones, referred to by letter below:
 - **Goal:** Add the garage, drop the bedroom, join from the room you are standing in.
 - **Surfaces:** WALL, TAB, PHONE, TV.
 - **Steps:** 1. In music mode, toggle a room chip. 2. See it join (playing) or leave. 3. From a screen in another room: "This room" joins.
-- **Accept:** a chip shows in / out / joining / unavailable as distinct states, not colour alone (TXT-7, CMP-9); chips ≥ 44 px and 8 px apart on touch (TCH-1, TCH-2); on the TV each chip is reachable and Left/Right never skip tracks while moving between chips (DPAD-9); a removed room stops, gets its volume back and its TV restored; removing the last room ends the session and says so (ERR-7).
+- **Accept:** a chip shows in / out / joining / unavailable as distinct states, not color alone (TXT-7, CMP-9); chips ≥ 44 px and 8 px apart on touch (TCH-1, TCH-2); on the TV each chip is reachable and Left/Right never skip tracks while moving between chips (DPAD-9); a removed room stops, gets its volume back and its TV restored; removing the last room ends the session and says so (ERR-7).
 - **Adversarial:** (a) on a chip toggles once; (g) add A then remove B; toggle the same room on two screens (f); remove the leader room mid-song (music continues elsewhere without restarting); (d) for one speaker mid-session.
 
 ### UC-30 Search and play (P1)
@@ -280,9 +280,9 @@ happened. The common ones, referred to by letter below:
 ### UC-31 Voice search from the mic button (P1)
 - **Goal:** Press the mic in search, say the song, and have the text filled in, using the room's voice satellite.
 - **Surfaces:** WALL, TAB, PHONE (when at home and a room is known), TV.
-- **Steps:** 1. In Find music, press the mic button. 2. The room's satellite chimes and listens; the screen shows "listening". 3. Say "play something by …". 4. The recognised text fills the field; results show. 5. Pick a result (or it plays if asked to).
-- **Accept:** nothing listens until the button is pressed (VOX-1); listening state on screen ≤ 300 ms after the press and the chime within the same time (VOX-2); recognised text appears in the field, editable, ≤ 2 s after speech ends (VOX-3, VOX-4); silence ends listening after 8 s with a message (VOX-5); pressing the button again or Back cancels at once (VOX-6); playing music ducks while listening (VOX-9); a screen with no satellite in its room does not show the button, or says why it is disabled (ERR-3).
-- **Adversarial:** (a) on the mic starts one listen, not start-then-cancel; speak before the chime; nothing recognised (VOX-8, the field keeps what was typed); the satellite is busy with a timer or a call; two screens in one room press the mic together (f); (d) while listening (ends with a message, the microphone closes); leave the search sheet while listening (listening stops, VOX-6).
+- **Steps:** 1. In Find music, press the mic button. 2. The room's satellite chimes and listens; the screen shows "listening". 3. Say "play something by …". 4. The recognized text fills the field; results show. 5. Pick a result (or it plays if asked to).
+- **Accept:** nothing listens until the button is pressed (VOX-1); listening state on screen ≤ 300 ms after the press and the chime within the same time (VOX-2); recognized text appears in the field, editable, ≤ 2 s after speech ends (VOX-3, VOX-4); silence ends listening after 8 s with a message (VOX-5); pressing the button again or Back cancels at once (VOX-6); playing music ducks while listening (VOX-9); a screen with no satellite in its room does not show the button, or says why it is disabled (ERR-3).
+- **Adversarial:** (a) on the mic starts one listen, not start-then-cancel; speak before the chime; nothing recognized (VOX-8, the field keeps what was typed); the satellite is busy with a timer or a call; two screens in one room press the mic together (f); (d) while listening (ends with a message, the microphone closes); leave the search sheet while listening (listening stops, VOX-6).
 
 ### UC-32 Queue (P1)
 - **Goal:** See what is next, jump to a track, remove one, reorder, clear.
@@ -315,9 +315,9 @@ happened. The common ones, referred to by letter below:
 - **Adversarial:** (h) an empty album, one picture, a 40-megapixel picture, a missing file; touch during a cross-fade (c); (d) for an hour (keeps cycling what it has, ERR-4).
 
 ### UC-36 Who is in this picture, more like this (P3)
-- **Goal:** From a picture on the wall, see its date and place, favourite it or skip it.
+- **Goal:** From a picture on the wall, see its date and place, favorite it or skip it.
 - **Surfaces:** WALL, TAB, TV.
-- **Steps:** 1. Tap the picture (TV: OK). 2. A caption and actions appear. 3. Skip / favourite / hide.
+- **Steps:** 1. Tap the picture (TV: OK). 2. A caption and actions appear. 3. Skip / favorite / hide.
 - **Accept:** actions ≥ 9 mm (TCH-1); the caption has ≥ 4.5:1 contrast over any picture (TXT-1); "hide" can be undone (RESP-12).
 - **Adversarial:** (a) on skip skips one; act during the fade (c).
 
@@ -327,7 +327,7 @@ happened. The common ones, referred to by letter below:
 - **Goal:** See whose turn it is to feed the pets or take the bins out, and tick it off.
 - **Surfaces:** WALL, TAB, PHONE, EINK.
 - **Steps:** 1. Read today's chores with who they belong to. 2. Tap one to mark it done. 3. It shows as done everywhere.
-- **Accept:** done is shown ≤ 100 ms locally and on other screens ≤ 1 s (RESP-1, RESP-9); done can be undone for at least 5 s (RESP-12); done is not shown by colour alone (TXT-7); the e-ink board shows it at its next refresh and states when it was drawn (FIT-10).
+- **Accept:** done is shown ≤ 100 ms locally and on other screens ≤ 1 s (RESP-1, RESP-9); done can be undone for at least 5 s (RESP-12); done is not shown by color alone (TXT-7); the e-ink board shows it at its next refresh and states when it was drawn (FIT-10).
 - **Adversarial:** (a) marks done once (does not toggle back); (f) both adults tick the same chore; (h) no chores today (ERR-3), 30 chores.
 
 ## Wall panel rest and wake

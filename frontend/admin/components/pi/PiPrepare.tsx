@@ -57,7 +57,7 @@ export function FlashStep({ number, saved, update, go }: StepProps) {
       lines={[
         <>Put the card in your computer and open <On>Raspberry Pi Imager</On>.</>,
         <>For <On>Device</On>, pick your Pi. For <On>Operating System</On>, pick <On>Raspberry Pi OS (other) → Raspberry Pi OS Lite (64-bit)</On>. Lite has no desktop: the screen brings its own.</>,
-        <>For <On>Storage</On>, pick the card. Press <On>Next</On>, then <On>Edit settings</On> when it offers to customise the OS.</>,
+        <>For <On>Storage</On>, pick the card. Press <On>Next</On>, then <On>Edit settings</On> when it offers to customize the OS.</>,
         <><On>Set hostname</On>: <On>{validHostname(hostname) ? hostname : 'the name below'}</On>. It is the name this page looks for.</>,
         <><On>Set username and password</On>: choose both and keep them to hand. You type them once, in step 4.</>,
         <><On>Configure wireless LAN</On>: your Wi-Fi name, its password, and your country.</>,

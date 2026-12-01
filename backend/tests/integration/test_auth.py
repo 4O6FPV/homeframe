@@ -68,6 +68,7 @@ def test_login_sets_cookies_and_returns_user(client: TestClient) -> None:
         "person_entity_id": None,
         "dashboard_id": None,
         "away_dashboard_id": None,
+        "locale": None,
     }
     assert client.cookies.get("hadash_session")
     assert client.cookies.get(CSRF_COOKIE_NAME)

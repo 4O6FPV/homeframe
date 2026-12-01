@@ -8,12 +8,30 @@
 # Version updates come once a week, one grouped pull request per ecosystem, to
 # keep that work to one pass. Security updates are not affected by the
 # schedule or the groups: Dependabot opens them as soon as an advisory lands.
+#
+# The `ignore` lists keep the weekly pull requests to updates that can be
+# taken as they are: the moves below are done by hand, together, when the
+# project is ready for them (the toolchain majors, a new Python or Node line).
+# They do not stop security updates.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule:
       interval: weekly
+    ignore:
+      # Build and test toolchain majors: vite 8 (Rolldown) changes the build
+      # config, eslint 10 the config format, jsdom majors the test DOM.
+      - dependency-name: vite
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
+      - dependency-name: jsdom
+        update-types: ["version-update:semver-major"]
+      # A new axe-core minor adds rules that the UI and admin crawls then
+      # enforce (4.14: label-content-name-mismatch); taken with the fixes.
+      - dependency-name: axe-core
+        update-types: ["version-update:semver-minor"]
     groups:
       npm:
         applies-to: version-updates
@@ -23,6 +41,11 @@ updates:
     directories: [/backend, /agent, /docs, /ha_tests]
     schedule:
       interval: weekly
+    ignore:
+      # From 0.13.317 it needs Python 3.14 (the Home Assistant it tests
+      # against); moved by hand with the HA test job's Python.
+      - dependency-name: pytest-homeassistant-custom-component
+        versions: [">=0.13.317"]
     groups:
       pip:
         applies-to: version-updates
@@ -32,6 +55,20 @@ updates:
     directory: /tv-app
     schedule:
       interval: weekly
+    ignore:
+      # The Android toolchain moves together, by hand: the Android Gradle
+      # plugin, Kotlin and the Kotlin libraries built with it, the Compose
+      # BOM, Gradle itself, and OkHttp 5.
+      - dependency-name: "com.android.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "androidx.compose:compose-bom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "gradle-wrapper"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "com.squareup.okhttp3:*"
+        update-types: ["version-update:semver-major"]
     groups:
       gradle:
         applies-to: version-updates
@@ -41,6 +78,16 @@ updates:
     directories: [/deploy, /deploy/updater, /tools/media]
     schedule:
       interval: weekly
+    ignore:
+      # A new Python line (3.13 to 3.15 is a "minor" to Dependabot) or a
+      # non-LTS Node is a deliberate move, as is cosign 3 (its bundle format;
+      # the updater verifies what release.yml signs).
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "sigstore/cosign/cosign"
+        update-types: ["version-update:semver-major"]
     groups:
       docker:
         applies-to: version-updates
@@ -50,6 +97,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # cosign 3 (see the docker entry): release.yml signs, the updater verifies.
+      - dependency-name: sigstore/cosign-installer
+        update-types: ["version-update:semver-major"]
     groups:
       github-actions:
         applies-to: version-updates

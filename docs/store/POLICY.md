@@ -30,7 +30,7 @@ so is the reviewer path: **Try a demo house** on the first screen of each app
 | **Notifications** (`POST_NOTIFICATIONS`) | both | Yes. | none | Tablet asks on the setup screen. |
 | **Full-screen intent** (`USE_FULL_SCREEN_INTENT`, the alarm ring) | tablet | Granted on Android 14+ only to calling and **alarm** apps that declare it. | Full-screen intent declaration ("alarm") | Kept. |
 | **Exact alarms** (`USE_EXACT_ALARM`) | tablet | Only for apps whose core is an alarm clock or calendar. A wall panel with alarms is arguable and not worth the review. | (would be the exact-alarm declaration) | Removed; `SCHEDULE_EXACT_ALARM` on all versions, asked for on the setup screen. `AlarmScheduler` already falls back when it is refused. |
-| **Battery optimisation** (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) | tablet | Restricted to listed uses; a kiosk isn't clearly one. | — | Removed; the setup screen opens the battery settings page. |
+| **Battery optimization** (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) | tablet | Restricted to listed uses; a kiosk isn't clearly one. | — | Removed; the setup screen opens the battery settings page. |
 | **Usage access** (`PACKAGE_USAGE_STATS`) | both | Yes, user-granted special access; disclose. | none | Kept; tablet explains it on the setup screen. |
 | **Draw over apps** (`SYSTEM_ALERT_WINDOW`) | both | Yes, user-granted special access. | none | Kept; tablet explains it. |
 | **WRITE_SETTINGS** (TV screensaver delay) | TV | Yes, user-granted special access (hidden on most TVs: the setting stays the TV's). | none | Kept. |

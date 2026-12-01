@@ -161,7 +161,7 @@ def _chores(c: httpx.Client) -> None:
         c.put(f"/api/chores/setup/chores/{chore['id']}", json=chore).raise_for_status()
     c.put("/api/chores/setup/routines/bedtime", json={
         "id": "bedtime", "name": "Bedtime", "person": kid, "points": 1,
-        "steps": ["Brush teeth", "Pyjamas on", "Pick a book"],
+        "steps": ["Brush teeth", "Pajamas on", "Pick a book"],
         "window": {"start": "19:00", "end": "20:00"}}).raise_for_status()
     c.put("/api/chores/setup/rewards/movie-pick", json={
         "id": "movie-pick", "name": "Pick Friday's movie", "cost": 10}).raise_for_status()

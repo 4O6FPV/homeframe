@@ -45,9 +45,13 @@ describe('the ICU subset', () => {
     expect(t('test.nowhere')).toBe('test.nowhere');
   });
   it('formats for the locale', () => {
+    registerCatalog('de', { 'test.de': 'Tür offen' });
     setLocale('de');
     expect(formatNumber(1234.5)).toBe('1.234,5');
     expect(formatList(['A', 'B', 'C'])).toBe('A, B und C');
+    // No French words yet: the sentence is English, so is its list.
+    setLocale('fr');
+    expect(formatList(['A', 'B', 'C'])).toBe('A, B and C');
     setLocale('en');
     expect(formatList(['Alex', 'Sam'])).toBe('Alex and Sam');
     expect(formatList(['Alex', 'Sam', 'Robin'])).toBe('Alex, Sam and Robin');

@@ -14,7 +14,7 @@ other people's open-source software, unmodified:
   and a whole operating system around Homeframe's screen software.
 
 Some of these programs are under the GNU General Public License (GPL), the
-GNU Lesser General Public License (LGPL) or similar licences, which give you
+GNU Lesser General Public License (LGPL) or similar licenses, which give you
 the right to their source code.
 
 ## Where the source is
@@ -52,9 +52,9 @@ public, use the repository's private security report form instead
 This offer is valid for anyone who received one of our images, in line with
 section 3(b) of the GNU GPL version 2 and section 6(b) of version 3.
 
-## Licence texts
+## License texts
 
-The licence of each package is in the image itself, in
+The license of each package is in the image itself, in
 `/usr/share/doc/<package>/copyright` (the images keep that folder for this
-reason; in the Alpine-based updater image, each package's licence is named in
+reason; in the Alpine-based updater image, each package's license is named in
 its package database, `apk info -a <package>`), and THIRD_PARTY_NOTICES.md lists everything else Homeframe ships.

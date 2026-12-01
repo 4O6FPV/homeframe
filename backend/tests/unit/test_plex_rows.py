@@ -33,7 +33,7 @@ NOW = float(int(time.time()))
 DAY = 86400
 
 SHOW = {
-    "ratingKey": "50", "type": "show", "title": "Harbour Lights", "year": 2019,
+    "ratingKey": "50", "type": "show", "title": "Harbor Lights", "year": 2019,
     "thumb": "/t/50", "art": "/a/50", "childCount": 3, "summary": "A coastal town.",
     "studio": "", "network": "Channel 9", "contentRating": "TV-14",
     "Genre": [{"tag": "Drama"}, {"tag": "Mystery"}, {"tag": "Crime"}, {"tag": "Extra"}],
@@ -184,7 +184,7 @@ def test_the_rows_have_the_publishers_shape() -> None:
                      "poster": "/plex/image/11/poster", "progress": 0.25, "left_min": 75,
                      "viewed_at": NOW - 3600}
     # An episode is drawn as its show (the show's year and poster) and plays itself.
-    assert episode == {"rating_key": 53, "title": "Harbour Lights", "year": 2019,
+    assert episode == {"rating_key": 53, "title": "Harbor Lights", "year": 2019,
                        "type": "episode", "poster": "/plex/image/50/poster", "episode": "S2E1",
                        "episode_title": "The Tide", "show_rating_key": 50, "viewed_at": NOW - 60}
     # This week: one entry per show (its next episode), a show with nothing left plays its
@@ -208,7 +208,7 @@ def test_new_in_plex_and_its_previews() -> None:
 
     assert [i["rating_key"] for i in items] == [53, 11], "newest first; the old film left out"
     show = items[0]
-    assert show == {"type": "episode", "title": "Harbour Lights", "year": 2019, "episode": "S2E1",
+    assert show == {"type": "episode", "title": "Harbor Lights", "year": 2019, "episode": "S2E1",
                     "episode_title": "The Tide", "rating_key": 53, "show_rating_key": 50,
                     "added": NOW - DAY, "poster": "/plex/image/50/poster", "progress": 0.2,
                     "left_min": 40}

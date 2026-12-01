@@ -17,6 +17,7 @@ import type { Appearance, TripList } from '../types';
 import { EntityPicker } from './EntityPicker';
 import { Button, Field, Input, Note, Status } from './ui/ad';
 import { Section } from './Shell';
+import { formatLocale } from '../../src/core/i18n.js';
 
 export const HORIZON = { min: 7, max: 366, fallback: 120 } as const;
 
@@ -32,7 +33,7 @@ export function horizonError(value: number | undefined): string | undefined {
 /** "Thu, Nov 5" from "2026-11-05", in the admin's own language. */
 function dayWords(day: string): string {
   const date = new Date(`${day}T00:00`);
-  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString(formatLocale(), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function sameList(a: string[] = [], b: string[] = []): boolean {

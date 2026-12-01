@@ -82,7 +82,7 @@ describe('the tabs it offers', () => {
 
   it('offers white and colour for a colour bulb that can also tune', () => {
     openLightDetail(ENTITY, ctxFor({ supported_color_modes: ['color_temp', 'hs'] }));
-    expect(tabs()).toEqual(['White', 'Colour']);
+    expect(tabs()).toEqual(['White', 'Color']);
   });
 
   it('adds effects when the device has them', () => {
@@ -90,7 +90,7 @@ describe('the tabs it offers', () => {
       ENTITY,
       ctxFor({ supported_color_modes: ['hs'], effect_list: ['Solid', 'Candle'] }),
     );
-    expect(tabs()).toEqual(['Colour', 'Effects']);
+    expect(tabs()).toEqual(['Color', 'Effects']);
   });
 
   it('shows no wheel for a bulb that cannot make colour', () => {
@@ -429,7 +429,7 @@ describe('switching tabs keeps every pane mounted', () => {
     const spy = vi.spyOn(paneHost, 'replaceChildren');
     tabButton('Effects').click();
     tabButton('White').click();
-    tabButton('Colour').click();
+    tabButton('Color').click();
 
     expect(spy).not.toHaveBeenCalled();
     // Nothing was torn down: the pane host still holds every pane.

@@ -20,12 +20,13 @@ import { ImportTemplate } from './ImportTemplate';
 import { ShareTemplate } from './ShareTemplate';
 import { widgetName } from './words';
 import { isolate } from '../../../src/core/format.js';
+import { formatLocale } from '../../../src/core/i18n.js';
 
 const NAME = 'm-0 min-w-0 text-md leading-(--leading-tight) font-[650] tracking-(--tracking-display) text-ink [overflow-wrap:anywhere] font-(family-name:--font-display)';
 
 function installedOn(at: string): string {
   const date = new Date(at);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(formatLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function Templates({ route, go }: { route: string[]; go: (path: string) => void }) {

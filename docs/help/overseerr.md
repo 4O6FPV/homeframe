@@ -6,7 +6,7 @@ A request app where people ask for films and shows to be added to Plex or Jellyf
 
 - Request a season's missing classic from the TV sofa; the tile then says Requested, then Coming soon.
 - A Coming soon tab on TVs (off by default, per TV).
-- Search and request on the media centre tile.
+- Search and request on the media center tile.
 
 ## Do you need it?
 

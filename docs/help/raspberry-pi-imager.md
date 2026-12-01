@@ -25,7 +25,7 @@ The file does not open Imager? In Homeframe, open **The file does not open Image
 1. **Device**: pick your Pi.
 2. **Operating System**: pick **Homeframe**.
 3. **Storage**: pick the card. Check that it is the card and not another drive: everything on it is erased.
-4. When Imager offers to customise the OS, say yes and set:
+4. When Imager offers to customize the OS, say yes and set:
    - **Hostname**: a name for the screen, like `hall-screen`. Small letters, numbers and dashes.
    - **Username and password**: choose both and keep them somewhere safe. Homeframe does not need them.
    - **Wi-Fi**: your network's name and password, and your country. Not needed with a network cable.
@@ -78,7 +78,7 @@ If you would rather start from Raspberry Pi's own system, Homeframe can install 
 ### Write the card
 
 1. In Imager, for **Operating System**, pick **Raspberry Pi OS (other)**, then **Raspberry Pi OS Lite (64-bit)**. Lite has no desktop; the screen brings its own.
-2. Customise it as above (hostname, username and password, Wi-Fi, time zone), and write the card.
+2. Customize it as above (hostname, username and password, Wi-Fi, time zone), and write the card.
 
 ### Add the first-boot lines
 

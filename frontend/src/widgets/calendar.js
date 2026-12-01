@@ -28,6 +28,7 @@ import { entityList, formatTime, isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
 import { restingInterval } from '../core/rest.js';
 import { createTile, updateTile } from './base.js';
+import { formatLocale } from '../core/i18n.js';
 
 const VIEWS = ['agenda', 'day', 'week', 'month'];
 const REFRESH_MS = 5 * 60 * 1000;
@@ -734,7 +735,7 @@ function formatDayHeading(date) {
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   if (days === -1) return 'Yesterday';
-  return date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
 export { colourFor, groupByDay, rangeFor, showEventDetail as _showEventDetail };

@@ -391,7 +391,7 @@ after a reconnect the backend re-reads the players and the leader's queue.
   nothing was heard until a pause/play. Music Assistant's "Player X
   disconnected prematurely from stream" (`streams/controller.py`) is a log
   line only: no event, no state, and the queue item's `stream_error` is not
-  serialised, so no client can see it. (That night it was logged in the
+  serialized, so no client can see it. (That night it was logged in the
   same second Home Assistant saw the Sonos go `paused`, i.e. it was the
   speaker dropping the connection at the manual pause, not the cause of the
   silence.) What is watched instead, while the session plays: `past_end`
@@ -461,7 +461,7 @@ after a reconnect the backend re-reads the players and the leader's queue.
     shuffle, repeat, volume. Bottom row: Join / Leave this TV's room (when
     the TV has one), Rooms & volume, Queue, Search, End music mode (a
     confirm that starts on "Keep playing"). Up/Down switch rows to the control
-    nearest across (by its laid-out centre), and the opposite key goes back to
+    nearest across (by its laid-out center), and the opposite key goes back to
     where the last Up or Down came from; nothing wraps or leaks out.
   - A volume control changes only after OK: then Left/Right step it, OK or
     Back finish, Up/Down move on (`MusicModeLogic.volumeKey`).
@@ -522,7 +522,7 @@ until it is pressed.
   no button. A phone or a browser signed in as a person: the browser's own
   speech recognition when it has one (the person holds the microphone; nothing
   in the house listens; Chrome and Safari send the audio to their vendor's
-  recogniser). Without one, a room's satellite, the room picked once from the
+  recognizer). Without one, a room's satellite, the room picked once from the
   rooms that have one and remembered on that device.
 - **API** (backend api/voice.py, voice/listen.py): `GET /api/voice?room=`
   (`available`, `who`, and for a person the `rooms`); `POST /api/voice/listen

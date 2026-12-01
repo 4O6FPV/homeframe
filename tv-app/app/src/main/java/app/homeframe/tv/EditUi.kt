@@ -283,7 +283,7 @@ fun LicencesScreen(look: Look, activity: HomeActivity) {
     val ctx = LocalContext.current
     val rows = remember {
         runCatching { ctx.assets.open(Licences.ASSET).bufferedReader().use { Licences.rows(it.readText()) } }
-            .getOrElse { listOf(Licences.Row(Licences.Kind.TITLE, "Open-source licences"), Licences.Row(Licences.Kind.BODY, "The notices could not be read.")) }
+            .getOrElse { listOf(Licences.Row(Licences.Kind.TITLE, "Open-source licenses"), Licences.Row(Licences.Kind.BODY, "The notices could not be read.")) }
     }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -403,7 +403,7 @@ fun SettingsScreen(look: Look, activity: HomeActivity) {
             // the stock launcher's app page, where "Enable" brings Google TV's home back.
             item { ActionRow("Restore Google TV home (app page: Enable)", look) { activity.openStockLauncherPage() } }
             item { ActionRow("Android settings", look) { activity.openAndroidSettings() } }
-            item { ActionRow("Open-source licences", look) { activity.screen.value = "licences" } }
+            item { ActionRow("Open-source licenses", look) { activity.screen.value = "licences" } }
             item { ActionRow("Back", look) { activity.screen.value = "home" } }
         }
         Column(Modifier.width(420.dp)) {

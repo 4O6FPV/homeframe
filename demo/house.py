@@ -137,10 +137,10 @@ def _events(today: date) -> dict[str, list[dict[str, Any]]]:
 
     family = [
         event("f1", "Dentist (Sam)", at(0, 15, 30), at(0, 16, 15), "Main Street Clinic"),
-        event("f2", "Dinner with the neighbours", at(0, 19), at(0, 21)),
-        event("f3", "Bins out", (today + timedelta(days=1)).isoformat(),
+        event("f2", "Dinner with the neighbors", at(0, 19), at(0, 21)),
+        event("f3", "Trash out", (today + timedelta(days=1)).isoformat(),
               (today + timedelta(days=2)).isoformat()),
-        event("f4", "Swimming lesson (Jamie)", at(1, 17), at(1, 18), "Leisure Centre"),
+        event("f4", "Swimming lesson (Jamie)", at(1, 17), at(1, 18), "Leisure Center"),
         event("f5", "Book club", at(2, 20), at(2, 22)),
         event("f6", "Grandparents visit", (today + timedelta(days=5)).isoformat(),
               (today + timedelta(days=7)).isoformat()),

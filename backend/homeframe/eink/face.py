@@ -56,6 +56,8 @@ class Face:
     # e-ink clock that only changes every quarter of an hour would lie.
     drawn_at: datetime
     hour12: bool = True
+    # The house's language (core/locale.py): "December 1" or "1 December".
+    locale: str = "en-US"
     weather: Weather | None = None
     events: list[Event] = field(default_factory=list)
     people: list[Person] = field(default_factory=list)
@@ -104,8 +106,8 @@ def sample_face(drawn_at: datetime) -> Face:
         weather=Weather("12°", "Partly cloudy", "partlycloudy", high="14°", low="6°"),
         events=[
             Event("Today 3:30 pm", "Swimming lesson"),
-            Event("Today 6:30 pm", "Dinner with the neighbours"),
-            Event("Tomorrow", "Bins out"),
+            Event("Today 6:30 pm", "Dinner with the neighbors"),
+            Event("Tomorrow", "Trash out"),
             Event("Mon 8:15 am", "Dentist — Sam"),
             Event("Tue 7 pm", "Book club at the library, bring the long novel"),
         ],

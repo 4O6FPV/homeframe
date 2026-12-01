@@ -19,7 +19,9 @@ import { useEffect, useState } from 'react';
 import { api, ApiError, type AdminUser } from '../api';
 import { PasswordForm } from './ChangePassword';
 import { Section } from './Shell';
-import { Button, Chip, Field, Id, Input, Status } from './ui/ad';
+import { Button, Chip, Field, Id, Input, Segmented, Status } from './ui/ad';
+import { t } from '../../src/core/i18n.js';
+import { applyHouseLanguage, setPersonLocale } from '../../src/core/locale.js';
 import { confirmDialog } from './ui/confirm';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
@@ -285,6 +287,46 @@ function Pin() {
   );
 }
 
+// --- language -----------------------------------------------------------------
+
+/** Their own language: this admin and their phone. "house" is the house's (Design → Look). */
+function Language() {
+  const [choice, setChoice] = useState<string | null | undefined>(undefined);
+  const [status, setStatus] = useState<Feedback>(null);
+  useEffect(() => {
+    api.me().then(({ user }) => setChoice(user.locale ?? null)).catch(() => setChoice(null));
+  }, []);
+  const choose = async (value: string) => {
+    const locale = value === 'house' ? null : value;
+    setStatus({ tone: 'busy', message: t('admin.account.language.saving') });
+    try {
+      const { user } = await api.setMyLocale(locale);
+      setChoice(user.locale ?? null);
+      setPersonLocale(user.locale ?? null);
+      // Dates and spelling in this admin follow at once.
+      applyHouseLanguage(await api.getAppearance().catch(() => null));
+      setStatus({ tone: 'ok', message: t('admin.account.language.saved') });
+    } catch (cause) {
+      setStatus({ tone: 'error', message: cause instanceof ApiError ? cause.message : t('admin.account.language.failed') });
+    }
+  };
+  return (
+    <Section id="account-language" title={t('admin.account.language.title')} hint={t('admin.account.language.hint')}>
+      <Segmented
+        label={t('admin.account.language.title')}
+        value={choice === undefined ? 'house' : choice ?? 'house'}
+        options={[
+          { value: 'house', label: t('admin.account.language.house'), disabled: choice === undefined },
+          { value: 'en-US', label: t('admin.language.en_us'), disabled: choice === undefined },
+          { value: 'en-GB', label: t('admin.language.en_gb'), disabled: choice === undefined },
+        ]}
+        onChange={choose}
+      />
+      <Status status={status} />
+    </Section>
+  );
+}
+
 // --- sign out -----------------------------------------------------------------
 
 function SignOut() {
@@ -316,6 +358,7 @@ export function Account() {
       <SignIn />
       <Sessions />
       <Pin />
+      <Language />
       <SignOut />
     </>
   );

@@ -56,7 +56,7 @@ on port 8520, and the server installs and updates it over ADB.
 TV asks for in the house — a one-press button, the music card's join and
 move, its sleep timer — it sends over its socket, and the server does it on
 its own Home Assistant connection from that TV's entities. A household that
-wants its own behaviour names a script for it (`ha/hooks.py`, Settings →
+wants its own behavior names a script for it (`ha/hooks.py`, Settings →
 Connections), empty by default. Each TV's activity goes back the other way:
 to Home Assistant as the `homeframe_tv_activity` event and to the other TVs.
 Nothing in Home Assistant has to be written by hand for any of it
@@ -72,7 +72,7 @@ keeps its battery in a band with a smart plug (`panels/battery.py`).
 **Who's looking** (`backend/homeframe/rules/looking.py`). The server hears
 Frigate's face recognition on its one MQTT connection (`MqttBridge.listen`,
 topics under Frigate's prefix, parsed in `frigate/faces.py`). A screen whose
-face camera recognised a household member wakes and gets a `greet`
+face camera recognized a household member wakes and gets a `greet`
 directive; the person is the screen's viewer for ten minutes, so presence
 rules naming them choose its board (`PresenceResolver.note_panel_viewer`), and
 Home Assistant reads `sensor.<panel>_viewer`.
@@ -95,12 +95,12 @@ in a zone and moving; once per object and a cooldown; a "pause while" entity;
 rooms whose occupancy sensors say someone is there *and* whose TV is on or
 wall is connected; an optional check (a stricter score, a paired camera, or
 an AI vision yes/no through Home Assistant's LLM Vision); not a face Frigate
-recognised as a household member. Then a camera alert in those rooms, and
+recognized as a household member. Then a camera alert in those rooms, and
 the extras the admin picked (an announcement script, a phone push).
 
 **Where is everyone** (`backend/homeframe/where/`). Which room each person
 is in. The decision (`where/model.py`, pure, no I/O) gives each source one
-job: home/away, bedtime and a recognised face settle it outright; the watch's
+job: home/away, bedtime and a recognized face settle it outright; the watch's
 (else the phone's) Bluetooth area proposes a room, taken only once the room's
 own occupancy sensors see someone and it has held for a dwell, and a move to
 another floor wants somebody on the stairs, the room coming to life, or the
@@ -115,7 +115,7 @@ house's recorded history through the same model to tune it
 **E-ink displays** (`backend/homeframe/eink/`, [E-INK.md](E-INK.md)). Battery
 e-paper screens that wake, download one picture and sleep. The server draws
 the picture (Pillow) from the display's room's board, at the panel's size and
-greys, and says how long to sleep (longer at night, shorter when someone is in
+grays, and says how long to sleep (longer at night, shorter when someone is in
 the room). TRMNL-firmware displays use TRMNL's device API (`/api/setup`,
 `/api/display`, `/api/log`); ESPHome boards run a config the admin writes.
 They keep their own records (`store/eink_displays`), not the panels'.

@@ -4,7 +4,7 @@ Open and close blinds and the garage from a screen, open the blinds with a wake-
 
 ## Do you need it?
 
-Only if you have motorised blinds or a garage door opener in Home Assistant.
+Only if you have motorized blinds or a garage door opener in Home Assistant.
 
 ## What to set up, and where
 

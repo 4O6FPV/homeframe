@@ -12,8 +12,8 @@ Status: ☐ open · ◐ in progress · ☑ done.
 
 | # | Item | Owner | Status | Notes |
 | --- | --- | --- | --- | --- |
-| 1.1 | **Licence: MIT or Apache-2.0** | Maintainer | ☑ | Apache-2.0, chosen 2026-11-30 for its explicit patent grant and its fit with Home Assistant and Android. `scripts/set-licence.sh` switched LICENSE to it, added NOTICE and set the SPDX id in the manifests ([LICENSING.md](LICENSING.md)). |
-| 1.2 | **GitHub owner and repository name** (a personal account or an organisation; `homeframe` is the expected repo name) | Maintainer | ☐ | An organisation reads better for a project and survives a maintainer change. Check the name is free on GitHub, GHCR and PyPI, and has no trademark clash. Then `scripts/set-owner.sh <owner> <repo>`. |
+| 1.1 | **License: MIT or Apache-2.0** | Maintainer | ☑ | Apache-2.0, chosen 2026-11-30 for its explicit patent grant and its fit with Home Assistant and Android. `scripts/set-licence.sh` switched LICENSE to it, added NOTICE and set the SPDX id in the manifests ([LICENSING.md](LICENSING.md)). |
+| 1.2 | **GitHub owner and repository name** (a personal account or an organization; `homeframe` is the expected repo name) | Maintainer | ☐ | An organization reads better for a project and survives a maintainer change. Check the name is free on GitHub, GHCR and PyPI, and has no trademark clash. Then `scripts/set-owner.sh <owner> <repo>`. |
 | 1.3 | **Commit identity for the public history** | Maintainer | ☐ | The squashed first commit needs an author. Use a GitHub noreply address, not a personal email ([RELEASING.md](RELEASING.md)). |
 | 1.4 | **Release signing key for the TV and tablet apps** | Maintainer | ☐ | The key the installed apps already use, as four repository secrets. Keep an offline backup: a lost key means reinstalling the app on every TV and tablet. |
 | 1.5 | **Community channel**: GitHub Discussions only, or Discussions plus Discord | Maintainer | ☐ | Recommended: Discussions at launch (searchable, no extra account, no moderation load). Add Discord later if people ask. |
@@ -26,7 +26,7 @@ Status: ☐ open · ◐ in progress · ☑ done.
 | --- | --- | --- | --- | --- |
 | 2.1 | Publish-safety audit: history, tree, images | agents | ☑ | The history is never published. The first push is one squashed commit made by `scripts/make-public-history.sh`. The tree passes `check-private.sh`, gitleaks and an OCR pass over every image. |
 | 2.2 | Re-run the audit on the exact commit that will be published | agents, then the maintainer | ☐ | `make-public-history.sh` plus gitleaks on the export. Add any new house words to the deny-list first. |
-| 2.3 | Third-party licence audit and `THIRD_PARTY_NOTICES.md` generated in CI | agents | ◐ | [LICENSING.md](LICENSING.md). Resolved: Google's adb replaced by Debian's (H1, a real-TV pairing test with the new image still to do), the TV sounds regenerated (M2). Open: the source offer for the Pi and x86 images (H2), notices inside the APKs (M3). |
+| 2.3 | Third-party license audit and `THIRD_PARTY_NOTICES.md` generated in CI | agents | ◐ | [LICENSING.md](LICENSING.md). Resolved: Google's adb replaced by Debian's (H1, a real-TV pairing test with the new image still to do), the TV sounds regenerated (M2). Open: the source offer for the Pi and x86 images (H2), notices inside the APKs (M3). |
 | 2.4 | README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue and PR templates, CHANGELOG, [VERSIONING.md](VERSIONING.md), release checklist | agents | ☑ | Review the README's claims (section 4) against reality on launch day. |
 | 2.5 | Demo image (one `docker run`, a made-up house) and screenshots from it | agents | ◐ | [DEMO.md](DEMO.md). The README's screenshots come from it. |
 | 2.6 | Docs site (mkdocs-material, GitHub Pages workflow), building strictly | agents | ◐ | Goes live with the first push to `main`. Enable Pages (source: GitHub Actions) in the repository settings. |
@@ -41,7 +41,7 @@ Status: ☐ open · ◐ in progress · ☑ done.
 
 | # | Item | Owner | Notes |
 | --- | --- | --- | --- |
-| 3.1 | Create the empty repository, with no README, licence or template | Maintainer | Description: "Every screen in your home, one calm system. Walls, tablets, phones, TVs and e-ink, run by your own Home Assistant." Topics: `home-assistant`, `dashboard`, `kiosk`, `wall-panel`, `android-tv`, `e-ink`, `raspberry-pi`, `self-hosted`, `hacs`, `home-assistant-addon`. |
+| 3.1 | Create the empty repository, with no README, license or template | Maintainer | Description: "Every screen in your home, one calm system. Walls, tablets, phones, TVs and e-ink, run by your own Home Assistant." Topics: `home-assistant`, `dashboard`, `kiosk`, `wall-panel`, `android-tv`, `e-ink`, `raspberry-pi`, `self-hosted`, `hacs`, `home-assistant-addon`. |
 | 3.2 | `make-public-history.sh --owner … --repo … --author …`, gitleaks, then push | Maintainer | [RELEASING.md](RELEASING.md), "The first public push". |
 | 3.3 | Repository settings: Discussions on, private vulnerability reporting on, Pages from Actions, branch protection on `main` (CI required), squash merges | Maintainer | Labels: `good first issue`, `help wanted`, `hardware`, `triage`, `bug`, `enhancement`, `docs`. |
 | 3.4 | Tag `v0.1.0`; watch the release workflow | Maintainer | Signed APKs, multi-arch images, the add-on and demo images, checksums. |
@@ -70,7 +70,7 @@ Status: ☐ open · ◐ in progress · ☑ done.
   everything. The project is looking for co-maintainers: device testers,
   translators, and someone who knows Android TV." Say it plainly in the README
   FAQ (done) and in every launch post. Do not oversell.
-- **Honest claims.** Anything not run for weeks on a real device is labelled
+- **Honest claims.** Anything not run for weeks on a real device is labeled
   beta, in the admin, the README and HARDWARE.md (e-ink, the x86 mini PC, the
   add-on until 3.6).
 - **What it is not.** Not a Home Assistant replacement, not a cloud service,
@@ -113,7 +113,7 @@ Status: ☐ open · ◐ in progress · ☑ done.
 >
 > It's 0.x: it runs every day in one house and needs more homes. Device
 > reports (what worked, what didn't) are the most useful thing you can send.
-> It's open source (<licence>). <repo link> · <docs link> · <video>
+> It's open source (<license>). <repo link> · <docs link> · <video>
 
 ### Draft: r/homeassistant
 

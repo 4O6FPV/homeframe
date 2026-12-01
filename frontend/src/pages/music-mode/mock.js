@@ -11,17 +11,17 @@
 import { sessionPhase } from '../../core/music-mode.js';
 
 const TRACKS = [
-  { title: 'Morning Tide', artist: 'The Lanterns', album: 'Harbour Lights', duration: 214 },
+  { title: 'Morning Tide', artist: 'The Lanterns', album: 'Harbor Lights', duration: 214 },
   { title: 'Paper Planes at Dusk', artist: 'Juniper Avenue', album: 'Low Sun', duration: 187 },
   { title: 'Slow Orbit', artist: 'Field Notes', album: 'Small Hours', duration: 243 },
-  { title: 'Wildflower Static', artist: 'The Lanterns', album: 'Harbour Lights', duration: 199 },
+  { title: 'Wildflower Static', artist: 'The Lanterns', album: 'Harbor Lights', duration: 199 },
   { title: 'Northbound', artist: 'Cedar & Pine', album: 'Overland', duration: 265 },
   { title: 'Glass Garden', artist: 'Juniper Avenue', album: 'Low Sun', duration: 176 },
 ];
 
 export const MOCK_LYRICS = [
   '[00:00.00] Out where the water meets the morning',
-  '[00:06.00] Lanterns on the harbour wall',
+  '[00:06.00] Lanterns on the harbor wall',
   '[00:12.00] Every boat a quiet warning',
   '[00:18.00] Every wave a slow recall',
   '[00:24.00] ',
@@ -233,7 +233,7 @@ export function createMockMusicServer({
     musicSearch: (query) => answer(() => ({
       results: {
         tracks: TRACKS.slice(0, 5).map((t, i) => ({ uri: `library://track/s${i}`, name: t.title, kind: 'track', artist: t.artist, album: t.album, image: images ? art(t.album) : null })),
-        albums: ['Harbour Lights', 'Low Sun', 'Overland'].map((name, i) => ({ uri: `library://album/${i}`, name, kind: 'album', artist: TRACKS[i].artist, image: images ? art(name) : null })),
+        albums: ['Harbor Lights', 'Low Sun', 'Overland'].map((name, i) => ({ uri: `library://album/${i}`, name, kind: 'album', artist: TRACKS[i].artist, image: images ? art(name) : null })),
         artists: ['The Lanterns', 'Juniper Avenue'].map((name, i) => ({ uri: `library://artist/${i}`, name, kind: 'artist', image: images ? art(name) : null })),
         playlists: [{ uri: 'library://playlist/s1', name: `${query} mix`, kind: 'playlist', image: null }],
       },
@@ -276,7 +276,7 @@ export function createMockMusicServer({
        * after the current track, or a long queue. */
       const LONG = ' and the Very Long Subtitle of the Extended Anniversary Remaster (Live)';
       let tracks = titles === 'long'
-        ? TRACKS.map((t) => ({ ...t, title: `${t.title}${LONG}`, artist: `${t.artist} featuring the Northern Harbour Choir` }))
+        ? TRACKS.map((t) => ({ ...t, title: `${t.title}${LONG}`, artist: `${t.artist} featuring the Northern Harbor Choir` }))
         : TRACKS;
       if (queue === 'empty') tracks = tracks.slice(0, 2);
       if (queue === 'long') tracks = Array.from({ length: 60 }, (_, i) => ({ ...tracks[i % tracks.length], title: `${tracks[i % tracks.length].title}${i >= tracks.length ? ` ${i + 1}` : ''}` }));

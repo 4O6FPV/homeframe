@@ -1,0 +1,73 @@
+"""The house's language and units (core/locale.py, docs/TRANSLATING.md)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from homeframe.core.locale import distance_unit, hour12, house_locale, temperature_unit
+from homeframe.eink.face import Face
+from homeframe.eink.render import _date_words
+from homeframe.models.appearance import Appearance
+from homeframe.storage.appearance import AppearanceStore
+
+
+def test_a_new_house_is_us_english_with_us_units() -> None:
+    house = Appearance()
+    assert house.locale == "en-US"
+    assert house_locale(house) == "en-US"
+    assert temperature_unit(house) == "F"
+    assert distance_unit(house) == "mi"
+    assert hour12(house) is True
+
+
+def test_british_english_has_british_defaults() -> None:
+    house = Appearance(locale="en-GB")
+    assert temperature_unit(house) == "C"
+    assert distance_unit(house) == "km"
+    assert hour12(house) is False
+
+
+def test_the_house_settings_win_over_the_language() -> None:
+    house = Appearance(locale="en-GB", temperature_unit="F", distance_unit="mi", hour12=True)
+    assert (temperature_unit(house), distance_unit(house), hour12(house)) == ("F", "mi", True)
+
+
+def test_a_person_choice_wins_over_the_house() -> None:
+    assert house_locale(Appearance(locale="en-US"), "en-GB") == "en-GB"
+    assert house_locale(Appearance(locale="en-GB"), None) == "en-GB"
+    assert house_locale(Appearance(locale="en-GB"), "fr-FR") == "en-GB"
+
+
+def test_another_region_gets_its_own_units() -> None:
+    house = Appearance()
+    assert temperature_unit(house, "de-DE") == "C"
+    assert distance_unit(house, "de-DE") == "km"
+    assert temperature_unit(house, "en") == "F"  # unknown region: US
+
+
+class _Collection:
+    def __init__(self, record):
+        self.record = record
+
+    def get(self, _id):
+        return self.record
+
+    def put(self, _id, record, edit=None):
+        self.record = {**record, "revision": 1}
+        return self.record
+
+
+def test_a_house_saved_before_it_had_a_language_stays_us_english() -> None:
+    store = AppearanceStore(_Collection({"id": "appearance", "revision": 3, "hour12": True}))
+    assert store.get().locale == "en-US"
+
+
+def test_a_house_that_chose_auto_keeps_it() -> None:
+    store = AppearanceStore(_Collection({"id": "appearance", "revision": 3, "locale": "auto"}))
+    assert store.get().locale == "auto"
+
+
+def test_the_e_ink_date_is_said_the_house_way() -> None:
+    at = datetime(2026, 12, 1, 9, 0)
+    assert _date_words(Face(title="Home", drawn_at=at)) == ("Tuesday", "December 1")
+    assert _date_words(Face(title="Home", drawn_at=at, locale="en-GB")) == ("Tuesday", "1 December")

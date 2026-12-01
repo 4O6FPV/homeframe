@@ -19,18 +19,25 @@ class AppearanceStore:
 
     def get(self) -> Appearance:
         try:
-            return Appearance.model_validate(self._col.get(APPEARANCE_RECORD_ID))
+            record = self._col.get(APPEARANCE_RECORD_ID)
         except (RecordNotFound, StorageError):
-            # Defaults, not an error. A house that has never opened the settings
-            # page still needs a clock format.
-            return Appearance()
+            record = None
+        if record is not None:
+            if "locale" not in record:
+                # Saved before the house had a language: US English, the
+                # default (models/appearance.py `locale`).
+                record = {**record, "locale": "en-US"}
+            return Appearance.model_validate(record)
+        # Defaults, not an error. A house that has never opened the settings
+        # page still needs a clock format.
+        return Appearance()
 
     def save(self, appearance: Appearance, *, edit: Edit | None = None) -> Appearance:
         appearance.id = APPEARANCE_RECORD_ID
         appearance.schema_version = APPEARANCE_SCHEMA_VERSION
         record = self._col.put(APPEARANCE_RECORD_ID, appearance.model_dump(mode="json"), edit=edit)
         appearance.revision = record["revision"]
-        log.info("appearance_saved", hour12=appearance.hour12)
+        log.info("appearance_saved", hour12=appearance.hour12, locale=appearance.locale)
         return appearance
 
     def adopt_calendar_hide(self, words: list[str]) -> bool:

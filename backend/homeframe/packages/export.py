@@ -228,5 +228,5 @@ def privacy(doc: schema.BoardDoc, left_out: list[str], pictures: int = 0) -> dic
     if said:
         included.append("Settings: " + "; ".join(said))
     if pictures:
-        included.append(f"{pictures} preview picture{'s' if pictures != 1 else ''} with a licence")
+        included.append(f"{pictures} preview picture{'s' if pictures != 1 else ''} with a license")
     return {"included": included, "never": list(NEVER), "left_out": left_out}

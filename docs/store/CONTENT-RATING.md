@@ -8,7 +8,7 @@ Same answers for both apps, except the one marked.
 | --- | --- |
 | Email for IARC | the project's public address |
 | Category | **All other app types** (not a game, not social, not a communication app) |
-| Violence, fear, sexuality, nudity, language, controlled substances, crude humour | **No** to every question |
+| Violence, fear, sexuality, nudity, language, controlled substances, crude humor | **No** to every question |
 | Gambling: simulated or real | **No** |
 | Does the app allow users to interact or exchange content with other users? | TV: **No**. Tablet: **Yes** (the intercom: people in the same home talk between their own screens). Moderation is not applicable: there are no strangers, only the household's own screens. |
 | Does the app share the user's current physical location with other users? | **No** |

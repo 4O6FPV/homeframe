@@ -63,7 +63,7 @@ describe('HouseAppearance', () => {
     render(<HouseAppearance />);
     const save = (await screen.findByRole('button', { name: 'Save appearance' })) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    expect(screen.getByRole('button', { name: 'Each device’s language' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'As the language writes it' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('sends the clock choice and reports how many panels it reached', async () => {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from values/strings.xml by scripts/us_spelling.py android. Do not edit:
+     change the US English and run it again. -->
+<resources>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="demo_label">Demo house · made-up data</string>
+    <string name="demo_leave">Leave demo</string>
+    <string name="demo_try">Try a demo house</string>
+    <string name="demo_none_yet">No Homeframe server yet?</string>
+    <string name="exit_title">Admin PIN</string>
+    <string name="exit_wrong">Wrong PIN</string>
+    <string name="exit_disabled">No exit PIN is set for this panel</string>
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_close">Close</string>
+    <string name="alarm_title">Alarm</string>
+    <string name="alarm_snooze">Snooze %1$d min</string>
+    <string name="alarm_snooze_short">Snooze</string>
+    <string name="alarm_dismiss">Dismiss</string>
+</resources>

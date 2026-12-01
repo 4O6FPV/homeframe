@@ -8,6 +8,7 @@ import { useState } from 'react';
 
 import type { Chore, ChoreMember, DueWindow, Reward, Routine, Schedule, ScheduleKind } from '../../api/chores';
 import { Button, Check, Field, FIELD_FLOW, Input, RowForm, Segmented, Select, Textarea } from '../ui/ad';
+import { formatLocale } from '../../../src/core/i18n.js';
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -18,7 +19,7 @@ export function scheduleWords(schedule: Schedule): string {
   if (schedule.kind === 'weekly') return schedule.days.map((d) => DAY_NAMES[d]).join(', ');
   if (!schedule.date) return 'Once';
   const [y, m, d] = schedule.date.split('-').map(Number);
-  return `On ${new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+  return `On ${new Date(y!, m! - 1, d!).toLocaleDateString(formatLocale(), { day: 'numeric', month: 'short' })}`;
 }
 
 /** "by 18:00", "15:00–18:00", "" — the due window in a table cell. */
@@ -159,7 +160,7 @@ export function RoutineForm({ initial, people, isNew, saving, onSave, onCancel }
         <PointsField label="Points when done" value={draft.points} onChange={(points) => setDraft({ ...draft, points })} />
       </div>
       <Field label="Steps" hint="One a line, in order. Up to 20.">
-        <Textarea rows={5} value={stepsText} placeholder={'Pyjamas\nTeeth\nStory'} onChange={(e) => setStepsText(e.target.value)} />
+        <Textarea rows={5} value={stepsText} placeholder={'Pajamas\nTeeth\nStory'} onChange={(e) => setStepsText(e.target.value)} />
       </Field>
       <div className={FIELD_FLOW}>
         <ScheduleFields value={draft.schedule} onChange={(schedule) => setDraft({ ...draft, schedule })} />

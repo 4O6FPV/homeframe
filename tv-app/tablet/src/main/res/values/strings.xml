@@ -9,7 +9,7 @@
     <string name="exit_title">Admin PIN</string>
     <string name="exit_wrong">Wrong PIN</string>
     <string name="exit_disabled">No exit PIN is set for this panel</string>
-    <string name="licences_title">Open-source licences</string>
+    <string name="licences_title">Open-source licenses</string>
     <string name="licences_close">Close</string>
     <string name="alarm_title">Alarm</string>
     <string name="alarm_snooze">Snooze %1$d min</string>

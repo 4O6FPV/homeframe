@@ -33,6 +33,8 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeframe.core.calendar_filter import shown
+from homeframe.core.locale import hour12 as clock_hour12
+from homeframe.core.locale import house_locale
 from homeframe.core.logging import get_logger
 from homeframe.eink.face import Event, Face, Person, State, Weather, clock, note_of_the_day
 from homeframe.eink.models import EinkDisplay
@@ -396,7 +398,8 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
     """Everything the face needs, from wherever it can be had right now."""
     now = now or datetime.now()
     appearance = ctx.appearance.get()
-    hour12 = appearance.hour12 is not False
+    locale = house_locale(appearance)
+    hour12 = clock_hour12(appearance, locale)
     title = room_name(ctx, display.room_id)
     battery = display.battery_percent
     watched = alerts_for(ctx, display.room_id)
@@ -409,7 +412,8 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         raw = await asyncio.wait_for(ctx.ha.send_command("get_states"), HA_TIMEOUT)
     except Exception as exc:  # noqa: BLE001 - say it on the face, draw the rest
         log.info("eink_states_unread", display_id=display.id, error=str(exc))
-        face = Face(title=title, drawn_at=now, hour12=hour12, alerts=alerts, note=note,
+        face = Face(title=title, drawn_at=now, hour12=hour12, locale=locale,
+                    alerts=alerts, note=note,
                     daily_note=daily, trip=trip, battery=battery,
                     problem="Home Assistant is not reachable")
         return Gathered(face, Presence(), watched)
@@ -470,6 +474,7 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         title=title,
         drawn_at=now,
         hour12=hour12,
+        locale=locale,
         weather=weather_from(states, weather_id, got_forecast),
         events=events_from(got_events, now, hour12),
         people=people_from(states, (config.get("people") or {}).get("entities") or []),

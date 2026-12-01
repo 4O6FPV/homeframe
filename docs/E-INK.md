@@ -21,7 +21,7 @@ board, or one you pick for the display):
   room's own tiles: lights on, the temperature, blinds, what is playing;
 - any alert the walls show for that room, as a black band across the top;
 - the family note for the room;
-- the display's own notes, if it has any: one a day, in turn, centred in
+- the display's own notes, if it has any: one a day, in turn, centered in
   italics along the bottom (the display's **Settings**: "Notes along the
   bottom", one per line; "Show this note instead" shows one note every day
   until it is cleared). Up to 100 notes of up to 120 characters; none, no band;
@@ -33,18 +33,18 @@ Three layouts, picked by the panel's shape: landscape (7.5" 800×480 and
 10.3" 1872×1404), portrait, and a small strip (2.9" 296×128: the date, the
 weather and the one thing worth knowing).
 
-### Greys and dithering
+### Grays and dithering
 
-A panel shows 2, 4 or 16 greys. Flat grey areas (a cloud) are dithered — an
+A panel shows 2, 4 or 16 grays. Flat gray areas (a cloud) are dithered — an
 ordered (Bayer) pattern by default, Floyd–Steinberg if you choose it — so they
-read as grey. Text and lines are never dithered: on a black-and-white panel
+read as gray. Text and lines are never dithered: on a black-and-white panel
 they are drawn without anti-aliasing, the sharpest text the panel can show; on
-a grey panel their edges land on the panel's own greys. A background that text
-sits on (the note) is a solid grey the panel has, or an outline on a
+a gray panel their edges land on the panel's own grays. A background that text
+sits on (the note) is a solid gray the panel has, or an outline on a
 black-and-white panel.
 
 Pictures are PNG: 1-bit on a black-and-white panel, otherwise indexed with
-the panel's greys (2 or 4 bits a pixel). A 1-bit BMP is there for a display
+the panel's grays (2 or 4 bits a pixel). A 1-bit BMP is there for a display
 that needs one.
 
 ## How often it wakes
@@ -140,7 +140,7 @@ device.
 ## Preview
 
 Every display's row has **Preview**: the picture it would get now. The
-**Preview** box draws any size and greys for a room or board before a display
+**Preview** box draws any size and grays for a room or board before a display
 exists, or a made-up household before Home Assistant is connected.
 
 ## For developers

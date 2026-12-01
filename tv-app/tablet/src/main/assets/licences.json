@@ -412,14 +412,14 @@
     },
     {
      "name": "com.google.protobuf:protobuf-javalite",
-     "version": "4.28.3",
+     "version": "4.36.2",
      "licence": "BSD-3-Clause",
      "copyright": "",
      "url": "https://developers.google.com/protocol-buffers/"
     },
     {
      "name": "com.google.protobuf:protobuf-kotlin-lite",
-     "version": "4.28.3",
+     "version": "4.36.2",
      "licence": "BSD-3-Clause",
      "copyright": "",
      "url": "https://developers.google.com/protocol-buffers/"

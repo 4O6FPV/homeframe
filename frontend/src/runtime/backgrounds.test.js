@@ -327,7 +327,7 @@ describe('value validation (FR-SEC-6)', () => {
     'rgba(0,0,0,0.5)',
     'hsl(210 40% 12%)',
     'rebeccapurple',
-  ])('accepts colour %s', (value) => {
+  ])('accepts color %s', (value) => {
     expect(cssColour(value)).not.toBeNull();
   });
 
@@ -338,7 +338,7 @@ describe('value validation (FR-SEC-6)', () => {
     '',
     null,
     42,
-  ])('rejects colour %s', (value) => {
+  ])('rejects color %s', (value) => {
     expect(cssColour(value)).toBeNull();
   });
 

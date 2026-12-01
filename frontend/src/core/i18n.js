@@ -21,8 +21,14 @@
  * isolate) when it holds right-to-left letters: the sentence around it never
  * reorders.
  *
+ * The catalogs in i18n/en/ are US English ("en-US"; "en" is the same
+ * catalog). British English ("en-GB", and the English of Ireland, Australia,
+ * New Zealand and South Africa) is made from them, sentence by sentence, with
+ * the spelling rules in core/spelling.js; a catalog registered as "en-GB"
+ * wins over that for any id it holds.
+ *
  * Missing words never show as an id: the active locale, then its language
- * ("pt-BR" -> "pt"), then English, then the id itself (a test catches that).
+ * ("pt-BR" -> "pt"), then US English, then the id itself (a test catches that).
  *
  * `en-XA` is the pseudo-locale: every catalog sentence with its letters
  * accented and padded by a third, in brackets, so a crawl at `?locale=en-XA`
@@ -31,17 +37,72 @@
  */
 
 import { isolate } from './format.js';
+import { toBritish } from './spelling.js';
 import screens from '../i18n/en/screens.json';
 
 const catalogs = new Map(); // locale -> { id: message }
 const parsed = new Map(); // `${locale}\u0000${id}` -> parsed message
-let locale = 'en';
+/** The catalogs' own language. */
+export const SOURCE_LOCALE = 'en-US';
+let locale = SOURCE_LOCALE;
 const PSEUDO = 'en-XA';
+/** Where English is spelled the British way: these get en-GB's words. */
+const BRITISH_REGIONS = new Set(['GB', 'IE', 'AU', 'NZ', 'ZA']);
+/** The languages a house or a person can choose (the admin lists these). */
+export const LOCALES = ['en-US', 'en-GB'];
+
+function catalogName(name) {
+  // "en" is the source catalog: one catalog, two names.
+  return name === 'en' ? SOURCE_LOCALE : name;
+}
 
 /** Add (or extend) a locale's catalog. Later ids win. */
 export function registerCatalog(name, messages) {
-  catalogs.set(name, { ...(catalogs.get(name) ?? {}), ...messages });
-  for (const key of [...parsed.keys()]) if (key.startsWith(`${name}\u0000`)) parsed.delete(key);
+  const key = catalogName(name);
+  catalogs.set(key, { ...(catalogs.get(key) ?? {}), ...messages });
+  for (const cached of [...parsed.keys()]) {
+    if (cached.startsWith(`${key}\u0000`) || (key === SOURCE_LOCALE && cached.startsWith('en-GB\u0000'))) parsed.delete(cached);
+  }
+}
+
+/** True when `tag` is English spelled the British way (en-GB, en-AU…). */
+export function isBritish(tag) {
+  const [lang, ...rest] = String(tag ?? '').split('-');
+  return lang.toLowerCase() === 'en' && rest.some((part) => BRITISH_REGIONS.has(part.toUpperCase()));
+}
+
+/**
+ * The locale to say things in: a person's own choice, then the house's, and
+ * where that is "auto" (or unset), the device's own language when Homeframe
+ * has words for it (British English) and US English otherwise. The device's
+ * full tag is kept (en-AU, de-DE) so its dates and numbers are its own.
+ *
+ * @param {{ person?: string|null, house?: string|null, device?: readonly string[]|string|null }} choice
+ */
+export function resolveLocale({ person = null, house = null, device = null } = {}) {
+  for (const chosen of [person, house]) {
+    if (chosen && chosen !== 'auto') return chosen;
+  }
+  const asked = Array.isArray(device) ? device : device ? [device] : [];
+  const first = asked.find((tag) => typeof tag === 'string' && tag.trim());
+  if (!first) return SOURCE_LOCALE;
+  try {
+    const tag = Intl.getCanonicalLocales(first)[0];
+    // A bare "en" says nothing about the house: US English.
+    return tag && tag !== 'en' ? tag : SOURCE_LOCALE;
+  } catch {
+    return SOURCE_LOCALE;
+  }
+}
+
+/** The browser's languages, or none (a test, a worker). */
+export function deviceLocales() {
+  try {
+    if (typeof navigator === 'undefined') return [];
+    return navigator.languages?.length ? [...navigator.languages] : navigator.language ? [navigator.language] : [];
+  } catch {
+    return [];
+  }
 }
 
 /** The locale words are said in now. */
@@ -53,32 +114,62 @@ export function getLocale() {
 export function setLocale(next) {
   // A tag Intl does not take ("en_US", a typo in a kiosk's address) is English,
   // not a screen whose every plural throws.
-  let tag = 'en';
+  let tag = SOURCE_LOCALE;
   if (typeof next === 'string' && next.trim()) {
     try {
-      tag = next.trim() === PSEUDO ? PSEUDO : Intl.getCanonicalLocales(next.trim())[0] ?? 'en';
+      tag = next.trim() === PSEUDO ? PSEUDO : Intl.getCanonicalLocales(next.trim())[0] ?? SOURCE_LOCALE;
     } catch {
-      tag = 'en';
+      tag = SOURCE_LOCALE;
     }
   }
-  locale = tag;
+  // Bare "en" is the source: US English.
+  locale = tag === 'en' ? SOURCE_LOCALE : tag;
 }
 
-/** The locale Intl formats numbers, dates and plurals for (the pseudo-locale formats as English). */
+/** The locale Intl formats numbers, dates and plurals for (the pseudo-locale formats as US English). */
 function intlLocale() {
-  return locale === PSEUDO ? 'en' : locale;
+  return locale === PSEUDO ? SOURCE_LOCALE : locale;
+}
+
+/**
+ * The tag to hand `toLocaleDateString`, `Intl.DateTimeFormat` and friends:
+ * the locale words are said in, never the browser's leftover default (a wall
+ * Pi ships saying en-GB). "Monday, December 1" in US English.
+ */
+export function formatLocale() {
+  return intlLocale();
 }
 
 function lookup(id) {
-  const chain = [locale === PSEUDO ? 'en' : locale];
-  const lang = chain[0].split('-')[0];
-  if (lang !== chain[0]) chain.push(lang);
-  if (!chain.includes('en')) chain.push('en');
+  const active = locale === PSEUDO ? SOURCE_LOCALE : locale;
+  const chain = [active];
+  const lang = active.split('-')[0];
+  if (isBritish(active) && !chain.includes('en-GB')) chain.push('en-GB');
+  if (lang !== active) chain.push(lang);
+  if (!chain.includes(SOURCE_LOCALE)) chain.push(SOURCE_LOCALE);
   for (const name of chain) {
-    const message = catalogs.get(name)?.[id];
-    if (typeof message === 'string') return { name, message };
+    const message = catalogs.get(catalogName(name))?.[id];
+    if (typeof message === 'string') return { name: catalogName(name), message };
+    if (name === 'en-GB') {
+      // British English: the US sentence, spelled the British way (parse below).
+      const us = catalogs.get(SOURCE_LOCALE)?.[id];
+      if (typeof us === 'string') return { name: 'en-GB', message: us, derived: true };
+    }
   }
   return null;
+}
+
+/** A parsed message with every piece of its text (never an argument or a key) in British spelling. */
+function britishParts(parts) {
+  return parts.map((part) => {
+    if (typeof part === 'string') return toBritish(part);
+    if (part.branches) {
+      const branches = {};
+      for (const [key, branch] of Object.entries(part.branches)) branches[key] = britishParts(branch);
+      return { ...part, branches };
+    }
+    return part;
+  });
 }
 
 /**
@@ -94,6 +185,7 @@ export function t(id, values = {}) {
   let ast = parsed.get(key);
   if (!ast) {
     ast = parse(found.message);
+    if (found.derived) ast = britishParts(ast);
     parsed.set(key, ast);
   }
   const marked = locale === PSEUDO;
@@ -103,8 +195,8 @@ export function t(id, values = {}) {
   } catch {
     // A translated message that cannot render (a bad date style, say) says
     // the English one rather than take the screen down.
-    const english = catalogs.get('en')?.[id];
-    return english && found.name !== 'en' ? render(parse(english), values, null, false) : id;
+    const english = catalogs.get(SOURCE_LOCALE)?.[id];
+    return english && found.name !== SOURCE_LOCALE ? render(parse(english), values, null, false) : id;
   }
   return marked ? pseudo(out) : out;
 }
@@ -116,7 +208,7 @@ export function hasMessage(id) {
 
 /** Every id in a locale's catalog. */
 export function catalogIds(name = 'en') {
-  return Object.keys(catalogs.get(name) ?? {});
+  return Object.keys(catalogs.get(catalogName(name)) ?? {});
 }
 
 // --- formatting ------------------------------------------------------------
@@ -146,9 +238,18 @@ export function formatDate(value, options = { dateStyle: 'medium' }) {
 export function formatList(items, options = { type: 'conjunction' }) {
   const list = (items ?? []).map(String);
   if (typeof Intl.ListFormat !== 'function') return list.join(', ');
-  // The house's English writes "A, B and C": en-GB's list, not en-US's.
-  const tag = intlLocale() === 'en' ? 'en-GB' : intlLocale();
+  // The house's English writes "A, B and C", without the serial comma, in
+  // either spelling: en-GB's list, not en-US's. A language with no catalog of
+  // its own says English words, so its lists are English too ("and", not "und").
+  const own = intlLocale();
+  const tag = own.startsWith('en') || !hasCatalogFor(own) ? 'en-GB' : own;
   return cached('l', options, () => new Intl.ListFormat(tag, options)).format(list);
+}
+
+/** True when `tag` (or its language) has words of its own, not English. */
+function hasCatalogFor(tag) {
+  const lang = tag.split('-')[0];
+  return [...catalogs.keys()].some((name) => name === tag || name.split('-')[0] === lang);
 }
 
 /** The plural category the locale gives `n` ("one", "few", "other"…). */
@@ -320,4 +421,4 @@ export function pseudo(text) {
 
 // The screens' English is bundled here; the admin registers its own
 // (admin/components/Shell.tsx), so a wall never carries the admin's words.
-registerCatalog('en', screens);
+registerCatalog(SOURCE_LOCALE, screens);

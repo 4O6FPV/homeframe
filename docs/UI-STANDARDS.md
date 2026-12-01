@@ -31,7 +31,7 @@ pages in November 2026.
 | RESP-4 | Waits are explained. | > 1 s: busy indicator on the control or module; > 10 s: percent-done, time estimate or a statement of what is happening, plus cancel | pw with throttled API at 1.5 s and 12 s; rec on TV | NN-RT; NN-PI (spinner 2–10 s, percent-done above 10 s) |
 | RESP-5 | Controls show the intended state at once, then the real one. | Intended state ≤ 100 ms; reconciled with the house ≤ 2 s; an in-between state ("closing…") for slow devices | pw with delayed state push; manual on a slow device | Project; NN-H1 (visibility of system status), HIG-FB |
 | RESP-6 | One input, one action. A repeat of the same input on a non-repeatable control is ignored while the first is in flight. | Second identical input within 300 ms, or before the first is answered, sends nothing | pw / rec: double tap and double OK on every action; count requests | Project; NN-H5 (error prevention) |
-| RESP-7 | No blank, flashed or half-drawn frame between two states. | No frame that is > 80 % background colour, and no frame-to-frame mean luminance jump > 30 % that is not the final state | cast / rec frame diff on every transition, wake and popup | Project (UI-QUALITY §1) |
+| RESP-7 | No blank, flashed or half-drawn frame between two states. | No frame that is > 80 % background color, and no frame-to-frame mean luminance jump > 30 % that is not the final state | cast / rec frame diff on every transition, wake and popup | Project (UI-QUALITY §1) |
 | RESP-8 | Input during a transition is never lost and never lands on something that was not visible when pressed; a late answer never replaces a newer one. | 0 misdirected inputs; newest request wins | pw / rec: input at 25/50/75 % of each transition; out-of-order search responses | Project; NN-H3 (user control) |
 | RESP-9 | Shared state agrees on every screen. | Change on one screen visible on all others ≤ 1 s | two devices recorded with a common clock; music, alerts, chores, scenes | MUSIC-MODE; NN-RT (1 s) |
 | RESP-10 | The UI thread stays free during interaction. | Web: no task > 50 ms in an interaction window. Android: no frame > 700 ms, no ANR | trace (long tasks); macro; `adb shell dumpsys gfxinfo` | LONG; AV-RENDER; AV-ANR (5 s) |
@@ -45,7 +45,7 @@ pages in November 2026.
 |---|---|---|---|---|
 | MOT-1 | Animate only `transform` and `opacity` (web); on TV animate in the draw/layer phase (`graphicsLayer`), not layout. | 0 animations or transitions on layout or paint properties | grep of CSS transitions/keyframes; trace shows no Layout/Paint per animation frame | ANIM |
 | MOT-2 | Transitions and scrolling hold the frame rate on the weakest device of each class. | 60 fps: each frame ≤ 16 ms (web: ≤ 10 ms of script+style); ≤ 5 % slow frames per transition, 0 gaps > 50 ms | trace on Pi 3 and Pi 5; macro `frameOverrunMs` P95 ≤ 0 on the oldest TV | AV-RENDER; RAIL; Project (5 %) |
-| MOT-3 | Durations come from one token scale and match the distance travelled. | Press/state 50–200 ms; sheet, popup, focus 250–400 ms; full-screen 450–600 ms; nothing a user waits on > 600 ms; exits no longer than enters | grep: durations only from tokens; cast timing | M3-MOT |
+| MOT-3 | Durations come from one token scale and match the distance traveled. | Press/state 50–200 ms; sheet, popup, focus 250–400 ms; full-screen 450–600 ms; nothing a user waits on > 600 ms; exits no longer than enters | grep: durations only from tokens; cast timing | M3-MOT |
 | MOT-4 | Easing comes from tokens; spatial movement is never linear. | Standard `cubic-bezier(.2,0,0,1)`; entering `(.05,.7,.1,1)`; leaving `(.3,0,.8,.15)`; linear only for opacity and progress | grep | M3-MOT |
 | MOT-5 | Motion can be reduced. | With `prefers-reduced-motion` or on the low tier: no movement, zoom or parallax; cross-fades ≤ 200 ms or none | pw with reduced motion emulated; Pi 3 cast | WCAG 2.3.3 (AAA, adopted); HIG-A11Y; RM |
 | MOT-6 | Nothing flashes. | No more than 3 flashes in any 1 s, on any surface, including alerts and wake | cast / rec luminance series | WCAG 2.3.1 |
@@ -71,7 +71,7 @@ pages in November 2026.
 | FIT-7 | Phone content respects the device's safe areas. | No control under a notch, rounded corner or home indicator (`env(safe-area-inset-*)`) | pw device emulation; real-phone spot check | HIG-LAY |
 | FIT-8 | Phones and tablets work in both orientations and keep their state when rotated. | No lost input, closed sheet or reload on rotate | pw viewport swap mid-task; manual | WCAG 1.3.4 |
 | FIT-9 | Every list and card fits no data, one item and a great deal. | Correct with 0, 1 and 200 items; a 90-character name; a missing image | pw with fixtures | Project; NN-H5 |
-| FIT-10 | An e-ink picture is drawn for its panel. | Native pixel size and grey levels; no text under 16 px, no grey text on grey; shows when it was drawn | server render test comparing image size/palette; manual on the board | Project; WCAG 1.4.3 |
+| FIT-10 | An e-ink picture is drawn for its panel. | Native pixel size and gray levels; no text under 16 px, no gray text on gray; shows when it was drawn | server render test comparing image size/palette; manual on the board | Project; WCAG 1.4.3 |
 | FIT-11 | Rows divide the space that exists; a board cannot overflow. | No fixed pixel row heights on boards | grep; FIT-1 run | DESIGN-LANGUAGE |
 
 ## 4. Remote and D-pad (TV)
@@ -80,7 +80,7 @@ pages in November 2026.
 |---|---|---|---|---|
 | DPAD-1 | Everything works with the five-way D-pad and OK alone. | 100 % of interactive elements reachable and operable by arrows + OK on every screen | rec: scripted focus walk compared with the screen's list of focusables | TV-Q (TV-DP); TV-NAV |
 | DPAD-2 | Exactly one element has focus, always, and it is visible and enabled. | 0 frames with no focus or two focus highlights; focus never on a hidden, disabled or off-screen element | rec frame analysis; `adb shell uiautomator dump` focused-node check after every key | TV-FOCUS |
-| DPAD-3 | The focus indicator is unmistakable at 3 m. | At least two cues (scale 1.025–1.1x, border/outline, glow, colour); border ≥ 2 dp; focused vs unfocused contrast ≥ 3:1; padding so the highlight is not clipped | screenshot pairs, contrast measured | TV-FOCUS; TV-NAV2; WCAG 2.4.7, 1.4.11, 2.4.13 (AAA, adopted) |
+| DPAD-3 | The focus indicator is unmistakable at 3 m. | At least two cues (scale 1.025–1.1x, border/outline, glow, color); border ≥ 2 dp; focused vs unfocused contrast ≥ 3:1; padding so the highlight is not clipped | screenshot pairs, contrast measured | TV-FOCUS; TV-NAV2; WCAG 2.4.7, 1.4.11, 2.4.13 (AAA, adopted) |
 | DPAD-4 | Each screen opens with focus on its obvious primary element. | Focus set by the first drawn frame (`requestFocus()` in a `LaunchedEffect`, never in composition) | rec: first frame of every screen | COMPOSE-FOCUS |
 | DPAD-5 | Coming back restores focus and scroll position. | Returning from a child screen, overlay or sleep lands on the element left from (`focusRestorer()` on containers) | rec: enter and Back on every item type | COMPOSE-FOCUS |
 | DPAD-6 | No focus traps. | From any element, arrows alone reach every other region; a text field releases Up/Down and opens its keyboard only on OK | rec: walk from each element in four directions | WCAG 2.1.2; MUSIC-MODE-QA |
@@ -98,7 +98,7 @@ pages in November 2026.
 | Id | Rule | Threshold | Test | Source |
 |---|---|---|---|---|
 | TCH-1 | Touch targets are big enough for the hand and the distance. | Never < 24x24 CSS px. Phone/tablet ≥ 44x44 CSS px (48 dp in native). Wall ≥ 9 mm of glass. Urgent or eyes-off controls (stop alarm, answer, night light) ≥ 14 mm | pw: bounding boxes of all clickable elements, converted with the profile's physical size | WCAG 2.5.8; HIG-A11Y (44 pt); M3-TT (48 dp); DESIGN-LANGUAGE (9 mm); Project (14 mm) |
-| TCH-2 | Targets are separated. | ≥ 8 CSS px between adjacent targets; ≥ 16 px between a destructive action and its neighbour | pw geometry | Project; WCAG 2.5.8 (spacing), HIG-A11Y ("spacing … as important as size") |
+| TCH-2 | Targets are separated. | ≥ 8 CSS px between adjacent targets; ≥ 16 px between a destructive action and its neighbor | pw geometry | Project; WCAG 2.5.8 (spacing), HIG-A11Y ("spacing … as important as size") |
 | TCH-3 | Touch-down shows a pressed state. | State layer or equivalent on pointer down, per RESP-1; same strength everywhere (press 10 %, drag 16 %, disabled 38 %) | cast; grep tokens | M3-STATE |
 | TCH-4 | Nothing needs hover, and every gesture has a visible control that does the same. | 0 functions reachable only by hover, long press, swipe or multi-touch | pw with touch only; manual | WCAG 2.5.1, 1.4.13 |
 | TCH-5 | Dragging is never the only way. | Sliders accept a tap on the track; reorder has up/down buttons; pickers work by taps | pw without drag events | WCAG 2.5.7 |
@@ -118,7 +118,7 @@ pages in November 2026.
 | TXT-4 | Wall text is sized for where it is read from. | Glance line (time, alert, timer) cap height ≥ 1/200 of the viewing distance (15 mm at 3 m); body text readable at 1.5 m: ≥ 4 mm cap height | computed from profile physical size; manual doorway check | Project (DESIGN-LANGUAGE: sizes are physical) |
 | TXT-5 | Night is dim. | Night face: no pixel above about 70 % luminance, no camera feeds, no photos; every frame of a night wake stays under the cap. Exception (owner's decision, 2026-11-27): a board's camera tile keeps its still at night, dimmed to 45 % brightness (`.hd-win.is-night .hd-win__tile--camera`), never at full brightness and never live | cast: max luminance per frame through a night wake | DESIGN-LANGUAGE |
 | TXT-6 | TV and wall themes are built dark-first. | No full-screen light backgrounds on TV; large areas ≤ 20 % luminance at night | screenshot histogram | TV-COLOR; Project |
-| TXT-7 | Colour is never the only signal. | State, severity and selection also differ by text, icon or shape | greyscale screenshot review | WCAG 1.4.1 |
+| TXT-7 | Color is never the only signal. | State, severity and selection also differ by text, icon or shape | grayscale screenshot review | WCAG 1.4.1 |
 | TXT-8 | Changing numbers do not jiggle. | Clocks, countdowns, progress, volumes use tabular figures in fixed-width boxes | grep `tabular-nums`; cast diff | MUSIC-MODE-QA |
 | TXT-9 | Phone inputs do not trigger page zoom and respect the user's text size. | Input text ≥ 16 CSS px; sizes in relative units | pw on mobile emulation | Project; WCAG 1.4.4 |
 | TXT-10 | Long text truncates cleanly. | Ellipsis at a word or glyph boundary, never clipped mid-glyph; full text available in detail | pw with 90-character fixtures | Project |
@@ -130,13 +130,13 @@ pages in November 2026.
 |---|---|---|---|---|
 | CMP-1 | One component set: a sheet, list, button, slider, chip, confirm and toast is the same component wherever it appears on a surface. | 0 one-off re-implementations | code review; grep for duplicate component styles | NN-H4; UI-QUALITY |
 | CMP-2 | The same thing is in the same place with the same name and icon on every board and surface. | Navigation order, close position, labels identical across screens | contact-sheet comparison | WCAG 3.2.3, 3.2.4; NN-H4, NN-H6 |
-| CMP-3 | State layers and motion use shared tokens. | No hard-coded colours, opacities, durations or easings outside the token files | grep in CI | M3-STATE; M3-MOT |
+| CMP-3 | State layers and motion use shared tokens. | No hard-coded colors, opacities, durations or easings outside the token files | grep in CI | M3-STATE; M3-MOT |
 | CMP-4 | Every sheet and popup closes the same ways and only one layer at a time. | Close control, scrim tap, swipe down (touch), Back/Esc; each closes the top layer only | pw / rec per sheet | NN-H3, NN-H4 |
 | CMP-5 | Confirms look and behave alike. | Title states the action and its object; buttons are verbs ("End music", "Cancel"), not "OK/Yes"; safe choice focused by default and in the same position | pw / rec per confirm | NN-H5; TV-NAV |
 | CMP-6 | Every control has a name. | A text label, or an icon with an accessible name and a label in its detail view; no bare icons for uncommon actions | pw accessibility tree; hallway test | NN-H6; WCAG 4.1.2 |
 | CMP-7 | Each surface follows its platform. | TV: no on-screen back button, focus not selection; web: standard scrolling and text selection off only on controls | review | TV-NAV; HIG-FOCUS; NN-H4 |
 | CMP-8 | A first-time user succeeds without instruction. | 5 of 5 hallway testers complete the guest tasks (UC-22) in ≤ 15 s each | manual | NN-H6 |
-| CMP-9 | Focused, selected, pressed, playing, disabled and unavailable are six visibly different states. | Distinguishable in a greyscale screenshot | screenshot matrix per component | TV-FOCUS; M3-STATE; WCAG 1.4.1 |
+| CMP-9 | Focused, selected, pressed, playing, disabled and unavailable are six visibly different states. | Distinguishable in a grayscale screenshot | screenshot matrix per component | TV-FOCUS; M3-STATE; WCAG 1.4.1 |
 
 ## 8. Errors, empty and loading states
 
@@ -160,10 +160,10 @@ pages in November 2026.
 |---|---|---|---|---|
 | VOX-1 | A microphone opens only on a wake word or an explicit press, and an open microphone is always shown. | 0 listens without a trigger; indicator on the listening device (and the pressing screen) for the whole time | pipeline event log vs UI recording | Project (INTERCOM, UI-QUALITY §5) |
 | VOX-2 | Listening is acknowledged at once, on screen and by sound. | "Listening" state and chime ≤ 300 ms after the press or wake (pipeline `stt-start`) | rec with audio; event timestamps | NN-RT; HA-PIPE; Project (300 ms) |
-| VOX-3 | The answer follows speech promptly. | Recognised text on screen ≤ 2 s after speech ends (`stt-vad-end` → `stt-end`); action or reply begins ≤ 3 s; a busy state covers anything longer; never > 8 s | event timestamps over 20 utterances, p90 | Project; NN-RT; ALEXA (about 8 s to respond) |
-| VOX-4 | What was heard is shown and can be corrected. | Recognised text placed in the field, editable, before or as results load | cast | NN-H1, NN-H3 |
+| VOX-3 | The answer follows speech promptly. | Recognized text on screen ≤ 2 s after speech ends (`stt-vad-end` → `stt-end`); action or reply begins ≤ 3 s; a busy state covers anything longer; never > 8 s | event timestamps over 20 utterances, p90 | Project; NN-RT; ALEXA (about 8 s to respond) |
+| VOX-4 | What was heard is shown and can be corrected. | Recognized text placed in the field, editable, before or as results load | cast | NN-H1, NN-H3 |
 | VOX-5 | Silence ends listening. | No speech for 8 s: listening stops, the microphone closes, a short message says so | event log; rec | Project; HA-PIPE (timeouts) |
-| VOX-6 | Listening can be cancelled instantly. | Second press, Back, or leaving the sheet stops it ≤ 300 ms and discards the audio | event log | NN-H3 |
+| VOX-6 | Listening can be canceled instantly. | Second press, Back, or leaving the sheet stops it ≤ 300 ms and discards the audio | event log | NN-H3 |
 | VOX-7 | Voice and screens are one system. | A voice action shows on every relevant screen within RESP-9; everything voice can do, a screen can do | rec of screen during voice commands | NN-H4; MUSIC-MODE |
 | VOX-8 | Not understood is said, not guessed. | Empty or low-confidence result: a spoken and visible "didn't catch that", nothing played or changed, typed text kept | scripted noise/garbled input | NN-H9 |
 | VOX-9 | Audio ducks while listening and comes back. | Playing media in the room lowered within 300 ms of listening, restored ≤ 1 s after it ends | audio recording levels | Project |
@@ -176,7 +176,7 @@ pages in November 2026.
 | NN-RT | Nielsen Norman Group, *Response Times: The 3 Important Limits* — nngroup.com/articles/response-times-3-important-limits |
 | NN-PI | NN/g, *Progress Indicators Make a Slow System Less Insufferable* — nngroup.com/articles/progress-indicators |
 | NN-SK | NN/g, *Skeleton Screens 101* — nngroup.com/articles/skeleton-screens |
-| NN-Hn | NN/g, *10 Usability Heuristics* (H1 visibility of system status, H2 match with the real world, H3 user control and freedom, H4 consistency and standards, H5 error prevention, H6 recognition rather than recall, H9 recognise, diagnose and recover from errors) — nngroup.com/articles/ten-usability-heuristics |
+| NN-Hn | NN/g, *10 Usability Heuristics* (H1 visibility of system status, H2 match with the real world, H3 user control and freedom, H4 consistency and standards, H5 error prevention, H6 recognition rather than recall, H9 recognize, diagnose and recover from errors) — nngroup.com/articles/ten-usability-heuristics |
 | RAIL | web.dev, *Measure performance with the RAIL model* — web.dev/articles/rail |
 | INP / CLS | web.dev/articles/inp, web.dev/articles/cls |
 | LONG | web.dev/articles/optimize-long-tasks (a long task is > 50 ms) |

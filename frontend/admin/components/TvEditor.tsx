@@ -189,7 +189,7 @@ export function CameraChoice({
           <Checks options={options} value={chosen} onChange={(next) => onChange({ cameras: next })} />
         )}
       </Field>
-      <Field as="div" label="Favourite cameras" hint="Set on the TV: hold OK on a camera. Favourites come first, in this order.">
+      <Field as="div" label="Favorite cameras" hint="Set on the TV: hold OK on a camera. Favorites come first, in this order.">
         {favorites.length === 0 ? (
           <span className="text-xs text-ink-2">None yet.</span>
         ) : (
@@ -201,11 +201,11 @@ export function CameraChoice({
                   {index > 0 && (
                     <ChipAction label={`Move ${label(camera)} earlier`} onClick={() => onChange({ camera_favorites: swap(favorites, index - 1, index) })}>‹</ChipAction>
                   )}
-                  <ChipAction label={`Remove ${label(camera)} from favourites`} onClick={() => onChange({ camera_favorites: favorites.filter((entry) => entry !== camera) })}>×</ChipAction>
+                  <ChipAction label={`Remove ${label(camera)} from favorites`} onClick={() => onChange({ camera_favorites: favorites.filter((entry) => entry !== camera) })}>×</ChipAction>
                 </Chip>
               ))}
             </div>
-            <div><Button size="sm" variant="quiet" onClick={() => onChange({ camera_favorites: [] })}>Clear favourites</Button></div>
+            <div><Button size="sm" variant="quiet" onClick={() => onChange({ camera_favorites: [] })}>Clear favorites</Button></div>
           </div>
         )}
       </Field>
@@ -679,7 +679,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
               <EntityList label="Add a calendar" entities={ofDomain('calendar')} value={cfg.calendars ?? []} onChange={(next) => set('calendars', next)} placeholder="Add a calendar…" />
             </Field>
             {(cfg.calendars ?? []).length > 0 && (
-              <Field as="div" label="Each calendar's colour, icon, and whose it is" hint={'Shown after its events, e.g. "· Alex"; blank = shared.'}>
+              <Field as="div" label="Each calendar's color, icon, and whose it is" hint={'Shown after its events, e.g. "· Alex"; blank = shared.'}>
                 <div className="hda-rows">
                   {(cfg.calendars ?? []).map((calendar) => {
                     const style = cfg.calendar_styles?.[calendar] ?? {};
@@ -689,7 +689,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
                     return (
                       <div key={calendar} className="hda-row py-2xs">
                         <span className="hda-grow" dir="auto">{name}</span>
-                        <Input type="color" className="hda-input--color" aria-label={`Colour for ${isolate(name)}`} value={style.color || '#ffffff'} onChange={(event) => setStyle({ color: event.target.value })} />
+                        <Input type="color" className="hda-input--color" aria-label={`Color for ${isolate(name)}`} value={style.color || '#ffffff'} onChange={(event) => setStyle({ color: event.target.value })} />
                         <Input size="sm" className="w-18" aria-label={`Icon for ${isolate(name)}`} value={style.icon ?? ''} maxLength={2} placeholder="icon" onChange={(event) => setStyle({ icon: event.target.value })} />
                         <Input
                           size="sm"
@@ -742,7 +742,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
               favorites={cfg.camera_favorites ?? []}
               onChange={(patch) => setCfg((current) => (current ? { ...current, ...patch } : current))}
             />
-            <Field as="div" label="Remote colour buttons">
+            <Field as="div" label="Remote color buttons">
               <div className="hda-fields hda-fields--pair">
                 {COLOR_KEYS.map((key) => (
                   <Field key={key} label={key[0]!.toUpperCase() + key.slice(1)}>
@@ -943,7 +943,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
                     <Input type="time" value={cfg.bedtime.until || '06:00'} onChange={(event) => setIn('bedtime', 'until', event.target.value)} />
                   </Field>
                 </div>
-                <Check label="Warmer colour too, like a lamp" checked={cfg.bedtime.warm !== false} onChange={(event) => setIn('bedtime', 'warm', event.target.checked)} />
+                <Check label="Warmer color too, like a lamp" checked={cfg.bedtime.warm !== false} onChange={(event) => setIn('bedtime', 'warm', event.target.checked)} />
               </>
             )}
           </Section>

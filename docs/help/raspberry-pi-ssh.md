@@ -4,7 +4,7 @@ Two ways to set up a Pi need to reach it from another computer: **It already has
 
 ## Turn on SSH
 
-- **When you write the card**: in Raspberry Pi Imager's OS customisation, turn on **SSH** with password authentication. Older versions of Imager have it on the **Services** tab (**Enable SSH**); newer ones under **Remote access**.
+- **When you write the card**: in Raspberry Pi Imager's OS customization, turn on **SSH** with password authentication. Older versions of Imager have it on the **Services** tab (**Enable SSH**); newer ones under **Remote access**.
 - **On a Pi that is already running**, with a keyboard and the screen: sign in, type `sudo raspi-config`, choose **Interface Options**, then **SSH**, then **Yes**.
 
 ## Find the Pi's address

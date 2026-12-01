@@ -24,6 +24,10 @@ import { BoardEditor } from './components/BoardEditor';
 import { DashboardList } from './components/Boards';
 import { SetupGuide } from './components/SetupGuide';
 import { FirstRun, SignInNotice } from './components/SignIn';
+import { applyHouseLanguage, setPersonalDevice, setPersonLocale } from '../src/core/locale.js';
+
+// The admin is a person's own browser: its British English counts (core/locale.js).
+setPersonalDevice();
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -112,6 +116,7 @@ export function App() {
     (async () => {
       try {
         const { user } = await api.me();
+        setPersonLocale(user.locale ?? null);
         setAccount(user);
         setAuthed(true);
         if (user.must_change_password) {
@@ -133,9 +138,12 @@ export function App() {
       // its previews show the face the wall has. A failed read leaves the
       // artifact face, which is the stylesheet's resting state anyway.
       try {
-        wearFace((await api.getAppearance()).face);
+        const appearance = await api.getAppearance();
+        wearFace(appearance.face);
+        // The language, clock and units: the person's own, else the house's.
+        applyHouseLanguage(appearance);
       } catch {
-        /* the artifact face */
+        /* the artifact face, and US English */
       }
 
       const [dashboardList, profileList] = await Promise.all([

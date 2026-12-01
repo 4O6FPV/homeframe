@@ -67,9 +67,9 @@ export function calendarEvents(now = new Date()) {
   });
   return [
     event('f1', 'Dentist (Sam)', at(0, 15, 30), at(0, 16, 15), 'Main Street Clinic'),
-    event('f2', 'Dinner with the neighbours', at(0, 19), at(0, 21)),
-    event('f3', 'Bins out', allDay(1), allDay(2)),
-    event('f4', 'Swimming lesson (Jamie)', at(1, 17), at(1, 18), 'Leisure Centre'),
+    event('f2', 'Dinner with the neighbors', at(0, 19), at(0, 21)),
+    event('f3', 'Trash out', allDay(1), allDay(2)),
+    event('f4', 'Swimming lesson (Jamie)', at(1, 17), at(1, 18), 'Leisure Center'),
     event('f5', 'Book club', at(2, 20), at(2, 22)),
     event('f6', 'Grandparents visit', allDay(5), allDay(7)),
     event('s1', 'School trip: science museum', at(1, 9), at(1, 15), '', 'calendar.school'),

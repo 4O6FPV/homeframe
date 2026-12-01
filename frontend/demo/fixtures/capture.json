@@ -1263,7 +1263,7 @@
       "person": "person_jamie",
       "steps": [
        "Brush teeth",
-       "Pyjamas on",
+       "Pajamas on",
        "Pick a book"
       ],
       "schedule": {
@@ -1391,7 +1391,7 @@
           "done": false
          },
          {
-          "text": "Pyjamas on",
+          "text": "Pajamas on",
           "done": false
          },
          {
@@ -2263,7 +2263,7 @@
       "width": 800,
       "height": 480,
       "levels": 2,
-      "note": "Black and white; 4 greys work but refresh slower."
+      "note": "Black and white; 4 grays work but refresh slower."
      },
      {
       "id": "trmnl_x",
@@ -2645,7 +2645,7 @@
          "name_in_sentence": "blinds, shades and garage doors",
          "kind": "ha_integration",
          "core": false,
-         "what_it_is": "Motorised blinds, shades, curtains or a garage door that Home Assistant controls.",
+         "what_it_is": "Motorized blinds, shades, curtains or a garage door that Home Assistant controls.",
          "why": "Open and close them from a screen, open the blinds with a wake-up alarm, and get an alert when the garage is left open.",
          "setup_link": "https://www.home-assistant.io/integrations/cover/",
          "help": "blinds-and-covers"
@@ -3103,7 +3103,7 @@
          "fully_kiosk"
         ],
         "required": true,
-        "explanation": "Needs Fully Kiosk Browser with the Plus licence and Remote Administration on, with a password.",
+        "explanation": "Needs Fully Kiosk Browser with the Plus license and Remote Administration on, with a password.",
         "adds": "",
         "help": "fully-kiosk",
         "satisfied": false,
@@ -3116,7 +3116,7 @@
          "kind": "device_app",
          "core": false,
          "what_it_is": "A paid Android kiosk browser. Homeframe supported it before it had its own tablet app.",
-         "why": "Only if a tablet cannot run the Homeframe app. Needs the Plus licence with Remote Administration on.",
+         "why": "Only if a tablet cannot run the Homeframe app. Needs the Plus license with Remote Administration on.",
          "setup_link": "https://www.fully-kiosk.com/en/#rest",
          "help": "fully-kiosk"
         }
@@ -3291,7 +3291,7 @@
          "name_in_sentence": "your own Home Assistant scripts",
          "kind": "hook",
          "core": false,
-         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what \"Goodnight\" does.",
+         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behavior, for example what \"Goodnight\" does.",
          "why": "Keep your own routines, or add ones Homeframe cannot know, such as announcing a timer on your speakers.",
          "setup_link": "https://www.home-assistant.io/docs/scripts/",
          "help": "your-own-scripts"
@@ -3796,7 +3796,7 @@
         ],
         "required": false,
         "explanation": "With face recognition, the tablet narrows the brief to you.",
-        "adds": "A tablet that recognises your face shows only your brief.",
+        "adds": "A tablet that recognizes your face shows only your brief.",
         "help": "face-recognition",
         "satisfied": false,
         "dependency": {
@@ -3984,7 +3984,7 @@
          "name_in_sentence": "blinds, shades and garage doors",
          "kind": "ha_integration",
          "core": false,
-         "what_it_is": "Motorised blinds, shades, curtains or a garage door that Home Assistant controls.",
+         "what_it_is": "Motorized blinds, shades, curtains or a garage door that Home Assistant controls.",
          "why": "Open and close them from a screen, open the blinds with a wake-up alarm, and get an alert when the garage is left open.",
          "setup_link": "https://www.home-assistant.io/integrations/cover/",
          "help": "blinds-and-covers"
@@ -4327,7 +4327,7 @@
         ],
         "required": false,
         "explanation": "Face recognition in Frigate adds another way to place people.",
-        "adds": "A recognised face puts a person in that camera's room.",
+        "adds": "A recognized face puts a person in that camera's room.",
         "help": "face-recognition",
         "satisfied": false,
         "dependency": {
@@ -4429,7 +4429,7 @@
          "name_in_sentence": "Frigate",
          "kind": "service",
          "core": false,
-         "what_it_is": "A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.",
+         "what_it_is": "A self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages.",
          "why": "Live cameras on screens and TVs, a camera popup when someone is at the door, and face greetings.",
          "setup_link": "https://docs.frigate.video/",
          "help": "frigate"
@@ -4539,7 +4539,7 @@
          "name_in_sentence": "Frigate",
          "kind": "service",
          "core": false,
-         "what_it_is": "A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.",
+         "what_it_is": "A self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages.",
          "why": "Live cameras on screens and TVs, a camera popup when someone is at the door, and face greetings.",
          "setup_link": "https://docs.frigate.video/",
          "help": "frigate"
@@ -4608,7 +4608,7 @@
          "name_in_sentence": "Frigate",
          "kind": "service",
          "core": false,
-         "what_it_is": "A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.",
+         "what_it_is": "A self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages.",
          "why": "Live cameras on screens and TVs, a camera popup when someone is at the door, and face greetings.",
          "setup_link": "https://docs.frigate.video/",
          "help": "frigate"
@@ -4734,7 +4734,7 @@
          "frigate_plus"
         ],
         "required": false,
-        "explanation": "A Frigate+ model recognises packages.",
+        "explanation": "A Frigate+ model recognizes packages.",
         "adds": "Packages and fewer false alarms.",
         "help": "frigate-plus",
         "satisfied": false,
@@ -4746,7 +4746,7 @@
          "name_in_sentence": "Frigate+ models",
          "kind": "service",
          "core": false,
-         "what_it_is": "A paid Frigate service that trains a detection model on your own cameras, and recognises extra things such as packages and delivery vans.",
+         "what_it_is": "A paid Frigate service that trains a detection model on your own cameras, and recognizes extra things such as packages and delivery vans.",
          "why": "Fewer false popups, and \"package at the door\" alerts. Homeframe uses whatever labels Frigate reports.",
          "setup_link": "https://docs.frigate.video/plus/",
          "help": "frigate-plus"
@@ -4792,7 +4792,7 @@
          "name_in_sentence": "your own Home Assistant scripts",
          "kind": "hook",
          "core": false,
-         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what \"Goodnight\" does.",
+         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behavior, for example what \"Goodnight\" does.",
          "why": "Keep your own routines, or add ones Homeframe cannot know, such as announcing a timer on your speakers.",
          "setup_link": "https://www.home-assistant.io/docs/scripts/",
          "help": "your-own-scripts"
@@ -4860,7 +4860,7 @@
          "name_in_sentence": "Frigate",
          "kind": "service",
          "core": false,
-         "what_it_is": "A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.",
+         "what_it_is": "A self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages.",
          "why": "Live cameras on screens and TVs, a camera popup when someone is at the door, and face greetings.",
          "setup_link": "https://docs.frigate.video/",
          "help": "frigate"
@@ -5014,7 +5014,7 @@
          "name_in_sentence": "Frigate",
          "kind": "service",
          "core": false,
-         "what_it_is": "A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.",
+         "what_it_is": "A self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages.",
          "why": "Live cameras on screens and TVs, a camera popup when someone is at the door, and face greetings.",
          "setup_link": "https://docs.frigate.video/",
          "help": "frigate"
@@ -5264,7 +5264,7 @@
          "name_in_sentence": "blinds, shades and garage doors",
          "kind": "ha_integration",
          "core": false,
-         "what_it_is": "Motorised blinds, shades, curtains or a garage door that Home Assistant controls.",
+         "what_it_is": "Motorized blinds, shades, curtains or a garage door that Home Assistant controls.",
          "why": "Open and close them from a screen, open the blinds with a wake-up alarm, and get an alert when the garage is left open.",
          "setup_link": "https://www.home-assistant.io/integrations/cover/",
          "help": "blinds-and-covers"
@@ -5491,7 +5491,7 @@
          "kind": "ha_integration",
          "core": false,
          "what_it_is": "Sonos speakers, added to Home Assistant with its Sonos integration.",
-         "why": "Homeframe groups Sonos speakers natively when Music Assistant cannot, and recognises a Sonos soundbar's TV input.",
+         "why": "Homeframe groups Sonos speakers natively when Music Assistant cannot, and recognizes a Sonos soundbar's TV input.",
          "setup_link": "https://www.home-assistant.io/integrations/sonos/",
          "help": "sonos"
         }
@@ -5648,7 +5648,7 @@
          "kind": "service",
          "core": false,
          "what_it_is": "A request app for Plex or Jellyfin, where people ask for films and shows to be added.",
-         "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media centre tile.",
+         "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media center tile.",
          "setup_link": "https://docs.seerr.dev/",
          "help": "overseerr"
         }
@@ -5716,7 +5716,7 @@
          "kind": "service",
          "core": false,
          "what_it_is": "A request app for Plex or Jellyfin, where people ask for films and shows to be added.",
-         "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media centre tile.",
+         "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media center tile.",
          "setup_link": "https://docs.seerr.dev/",
          "help": "overseerr"
         }
@@ -5761,7 +5761,7 @@
          "name_in_sentence": "your own Home Assistant scripts",
          "kind": "hook",
          "core": false,
-         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what \"Goodnight\" does.",
+         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behavior, for example what \"Goodnight\" does.",
          "why": "Keep your own routines, or add ones Homeframe cannot know, such as announcing a timer on your speakers.",
          "setup_link": "https://www.home-assistant.io/docs/scripts/",
          "help": "your-own-scripts"
@@ -5807,7 +5807,7 @@
          "kind": "service",
          "core": false,
          "what_it_is": "A request app for Plex or Jellyfin, where people ask for films and shows to be added.",
-         "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media centre tile.",
+         "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media center tile.",
          "setup_link": "https://docs.seerr.dev/",
          "help": "overseerr"
         }
@@ -5921,7 +5921,7 @@
          "kind": "ha_integration",
          "core": false,
          "what_it_is": "Home Assistant's Plex integration, which shows your Plex players and lets automations play titles.",
-         "why": "The media centre tile, and \"Watch on TV\" on a TV that does not run the Homeframe app.",
+         "why": "The media center tile, and \"Watch on TV\" on a TV that does not run the Homeframe app.",
          "setup_link": "https://www.home-assistant.io/integrations/plex/",
          "help": "plex"
         }
@@ -5930,7 +5930,7 @@
      },
      {
       "id": "media_center",
-      "name": "Media centre tile",
+      "name": "Media center tile",
       "tier": "optional",
       "maturity": "stable",
       "maturity_note": "",
@@ -5940,7 +5940,7 @@
        "tablet",
        "phone"
       ],
-      "where": "Boards → Media centre tile",
+      "where": "Boards → Media center tile",
       "help": "overseerr",
       "enabled": true,
       "state": "unavailable",
@@ -5964,7 +5964,7 @@
          "kind": "ha_integration",
          "core": false,
          "what_it_is": "Home Assistant's Plex integration, which shows your Plex players and lets automations play titles.",
-         "why": "The media centre tile, and \"Watch on TV\" on a TV that does not run the Homeframe app.",
+         "why": "The media center tile, and \"Watch on TV\" on a TV that does not run the Homeframe app.",
          "setup_link": "https://www.home-assistant.io/integrations/plex/",
          "help": "plex"
         }
@@ -5988,7 +5988,7 @@
          "kind": "service",
          "core": false,
          "what_it_is": "A request app for Plex or Jellyfin, where people ask for films and shows to be added.",
-         "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media centre tile.",
+         "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media center tile.",
          "setup_link": "https://docs.seerr.dev/",
          "help": "overseerr"
         }
@@ -6207,7 +6207,7 @@
          "name_in_sentence": "your own Home Assistant scripts",
          "kind": "hook",
          "core": false,
-         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what \"Goodnight\" does.",
+         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behavior, for example what \"Goodnight\" does.",
          "why": "Keep your own routines, or add ones Homeframe cannot know, such as announcing a timer on your speakers.",
          "setup_link": "https://www.home-assistant.io/docs/scripts/",
          "help": "your-own-scripts"
@@ -6378,7 +6378,7 @@
       "tier": "optional",
       "maturity": "stable",
       "maturity_note": "",
-      "summary": "Swap Homeframe's built-in behaviour for your own Home Assistant scripts, one hook at a time.",
+      "summary": "Swap Homeframe's built-in behavior for your own Home Assistant scripts, one hook at a time.",
       "devices": [
        "admin"
       ],
@@ -6405,7 +6405,7 @@
          "name_in_sentence": "your own Home Assistant scripts",
          "kind": "hook",
          "core": false,
-         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what \"Goodnight\" does.",
+         "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behavior, for example what \"Goodnight\" does.",
          "why": "Keep your own routines, or add ones Homeframe cannot know, such as announcing a timer on your speakers.",
          "setup_link": "https://www.home-assistant.io/docs/scripts/",
          "help": "your-own-scripts"
@@ -6702,7 +6702,7 @@
       "name_in_sentence": "your own Home Assistant scripts",
       "kind": "hook",
       "core": false,
-      "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what \"Goodnight\" does.",
+      "what_it_is": "Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behavior, for example what \"Goodnight\" does.",
       "why": "Keep your own routines, or add ones Homeframe cannot know, such as announcing a timer on your speakers.",
       "setup_link": "https://www.home-assistant.io/docs/scripts/",
       "help": "your-own-scripts",
@@ -6754,7 +6754,7 @@
       "name_in_sentence": "blinds, shades and garage doors",
       "kind": "ha_integration",
       "core": false,
-      "what_it_is": "Motorised blinds, shades, curtains or a garage door that Home Assistant controls.",
+      "what_it_is": "Motorized blinds, shades, curtains or a garage door that Home Assistant controls.",
       "why": "Open and close them from a screen, open the blinds with a wake-up alarm, and get an alert when the garage is left open.",
       "setup_link": "https://www.home-assistant.io/integrations/cover/",
       "help": "blinds-and-covers",
@@ -6822,7 +6822,7 @@
       "kind": "ha_integration",
       "core": false,
       "what_it_is": "Sonos speakers, added to Home Assistant with its Sonos integration.",
-      "why": "Homeframe groups Sonos speakers natively when Music Assistant cannot, and recognises a Sonos soundbar's TV input.",
+      "why": "Homeframe groups Sonos speakers natively when Music Assistant cannot, and recognizes a Sonos soundbar's TV input.",
       "setup_link": "https://www.home-assistant.io/integrations/sonos/",
       "help": "sonos",
       "used_by": [
@@ -6999,7 +6999,7 @@
       "name_in_sentence": "Frigate",
       "kind": "service",
       "core": false,
-      "what_it_is": "A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.",
+      "what_it_is": "A self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages.",
       "why": "Live cameras on screens and TVs, a camera popup when someone is at the door, and face greetings.",
       "setup_link": "https://docs.frigate.video/",
       "help": "frigate",
@@ -7073,7 +7073,7 @@
       "name_in_sentence": "Frigate+ models",
       "kind": "service",
       "core": false,
-      "what_it_is": "A paid Frigate service that trains a detection model on your own cameras, and recognises extra things such as packages and delivery vans.",
+      "what_it_is": "A paid Frigate service that trains a detection model on your own cameras, and recognizes extra things such as packages and delivery vans.",
       "why": "Fewer false popups, and \"package at the door\" alerts. Homeframe uses whatever labels Frigate reports.",
       "setup_link": "https://docs.frigate.video/plus/",
       "help": "frigate-plus",
@@ -7160,7 +7160,7 @@
       "kind": "ha_integration",
       "core": false,
       "what_it_is": "Home Assistant's Plex integration, which shows your Plex players and lets automations play titles.",
-      "why": "The media centre tile, and \"Watch on TV\" on a TV that does not run the Homeframe app.",
+      "why": "The media center tile, and \"Watch on TV\" on a TV that does not run the Homeframe app.",
       "setup_link": "https://www.home-assistant.io/integrations/plex/",
       "help": "plex",
       "used_by": [
@@ -7194,7 +7194,7 @@
       "kind": "service",
       "core": false,
       "what_it_is": "A request app for Plex or Jellyfin, where people ask for films and shows to be added.",
-      "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media centre tile.",
+      "why": "Request a missing classic from the sofa, see what is coming soon, and search on the media center tile.",
       "setup_link": "https://docs.seerr.dev/",
       "help": "overseerr",
       "used_by": [
@@ -7490,7 +7490,7 @@
       "kind": "device_app",
       "core": false,
       "what_it_is": "A paid Android kiosk browser. Homeframe supported it before it had its own tablet app.",
-      "why": "Only if a tablet cannot run the Homeframe app. Needs the Plus licence with Remote Administration on.",
+      "why": "Only if a tablet cannot run the Homeframe app. Needs the Plus license with Remote Administration on.",
       "setup_link": "https://www.fully-kiosk.com/en/#rest",
       "help": "fully-kiosk",
       "used_by": []
@@ -7679,7 +7679,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -7688,7 +7688,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -7701,7 +7701,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -7742,7 +7742,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -7751,7 +7751,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -7764,7 +7764,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -7805,7 +7805,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -7814,7 +7814,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -7827,7 +7827,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -7868,7 +7868,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -7877,7 +7877,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -7890,7 +7890,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -7931,7 +7931,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -7940,7 +7940,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -7953,7 +7953,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -7994,7 +7994,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8003,7 +8003,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8016,7 +8016,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8057,7 +8057,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8066,7 +8066,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8079,7 +8079,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8120,7 +8120,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8129,7 +8129,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8142,7 +8142,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8183,7 +8183,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8192,7 +8192,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8205,7 +8205,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8246,7 +8246,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8255,7 +8255,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8268,7 +8268,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8309,7 +8309,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8318,7 +8318,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8331,7 +8331,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8372,7 +8372,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8381,7 +8381,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8394,7 +8394,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8435,7 +8435,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8444,7 +8444,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8457,7 +8457,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8498,7 +8498,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8507,7 +8507,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8520,7 +8520,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8561,7 +8561,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8570,7 +8570,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8583,7 +8583,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8624,7 +8624,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8633,7 +8633,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8646,7 +8646,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8687,7 +8687,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8696,7 +8696,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8709,7 +8709,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8750,7 +8750,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8759,7 +8759,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8772,7 +8772,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8813,7 +8813,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8822,7 +8822,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8835,7 +8835,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -8876,7 +8876,7 @@
      },
      {
       "uid": "f2",
-      "summary": "Dinner with the neighbours",
+      "summary": "Dinner with the neighbors",
       "start": "2026-12-01T19:00:00+00:00",
       "end": "2026-12-01T21:00:00+00:00",
       "description": "",
@@ -8885,7 +8885,7 @@
      },
      {
       "uid": "f3",
-      "summary": "Bins out",
+      "summary": "Trash out",
       "start": "2026-12-02",
       "end": "2026-12-03",
       "description": "",
@@ -8898,7 +8898,7 @@
       "start": "2026-12-02T17:00:00+00:00",
       "end": "2026-12-02T18:00:00+00:00",
       "description": "",
-      "location": "Leisure Centre",
+      "location": "Leisure Center",
       "entity_id": "calendar.family"
      },
      {
@@ -12863,7 +12863,7 @@
       "notes": {
        "line": "Plum-black all day with a rose accent. Today’s second look.",
        "signature": "demo",
-       "tv": "Rings grow to 120 px; the field state is also the TV’s focus colour.",
+       "tv": "Rings grow to 120 px; the field state is also the TV’s focus color.",
        "phone": "Two columns; the rose field tile moves to the top.",
        "low": "Gradient field stays (one static paint); calm motion becomes minimal."
       }
@@ -12871,7 +12871,7 @@
      {
       "id": "paper",
       "name": "Paper",
-      "description": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+      "description": "Calm and editorial: newsprint gray, a serif headline and a blue pencil.",
       "shipped": true,
       "from": null,
       "swatch": {
@@ -12929,7 +12929,7 @@
        "look": "theme"
       },
       "notes": {
-       "line": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+       "line": "Calm and editorial: newsprint gray, a serif headline and a blue pencil.",
        "signature": "demo",
        "tv": "The headline column takes 40% of the width; tiles become a 2 × 2 grid of columns.",
        "phone": "Headline on top in serif, tiles below as ruled rows.",
@@ -13067,7 +13067,7 @@
       "notes": {
        "line": "High contrast and accessible: white, black, one strong blue, everything said in words.",
        "signature": "demo",
-       "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on colour.",
+       "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on color.",
        "phone": "One column, 64 px rows, every value as a word.",
        "low": "Nothing to change."
       }
@@ -13075,7 +13075,7 @@
      {
       "id": "mono",
       "name": "Mono",
-      "description": "Minimal monochrome, made to survive e-ink: greys only, weight does the work.",
+      "description": "Minimal monochrome, made to survive e-ink: grays only, weight does the work.",
       "shipped": true,
       "from": null,
       "swatch": {
@@ -13133,11 +13133,11 @@
        "look": "theme"
       },
       "notes": {
-       "line": "Minimal monochrome, made to survive e-ink: greys only, weight does the work.",
+       "line": "Minimal monochrome, made to survive e-ink: grays only, weight does the work.",
        "signature": "demo",
        "tv": "Dense becomes the regular grid; numerals in Geist Mono at 1.3×.",
        "phone": "Two columns, hairline tiles, inverted state tiles first.",
-       "low": "Nothing to change. E-ink: greys map to 4 levels, no wash."
+       "low": "Nothing to change. E-ink: grays map to 4 levels, no wash."
       }
      },
      {
@@ -13205,13 +13205,13 @@
        "signature": "demo",
        "tv": "The oak band runs full width with the clock; tiles three a row.",
        "phone": "The oak band is the greeting header.",
-       "low": "The linen weave becomes solid linen colour; calm motion becomes minimal."
+       "low": "The linen weave becomes solid linen color; calm motion becomes minimal."
       }
      },
      {
       "id": "playroom",
       "name": "Playroom",
-      "description": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
+      "description": "Playful, for the family and kids: sky paper, round type, each tile its own color.",
       "shipped": true,
       "from": null,
       "swatch": {
@@ -13269,7 +13269,7 @@
        "look": "theme"
       },
       "notes": {
-       "line": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
+       "line": "Playful, for the family and kids: sky paper, round type, each tile its own color.",
        "signature": "demo",
        "tv": "Clock face on the left at 380 px, four tiles on the right.",
        "phone": "Clock on top at 180 px with the next thing, tiles below.",
@@ -13279,7 +13279,7 @@
      {
       "id": "seasons",
       "name": "Seasons",
-      "description": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
+      "description": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colors.",
       "shipped": true,
       "from": null,
       "swatch": {
@@ -13337,7 +13337,7 @@
        "look": "theme"
       },
       "notes": {
-       "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
+       "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colors.",
        "signature": "demo",
        "tv": "The horizon is taller (22% of height) and the clock sits on it.",
        "phone": "The horizon sits behind the greeting header.",
@@ -13347,7 +13347,7 @@
      {
       "id": "instrument",
       "name": "Instrument",
-      "description": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+      "description": "Retro analog: a warm gray faceplate, black legends and one orange needle.",
       "shipped": true,
       "from": null,
       "swatch": {
@@ -13405,7 +13405,7 @@
        "look": "theme"
       },
       "notes": {
-       "line": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+       "line": "Retro analog: a warm gray faceplate, black legends and one orange needle.",
        "signature": "demo",
        "tv": "Dials grow to 150 px; the clock dial sits left of the date.",
        "phone": "Two columns; each level tile is one dial.",
@@ -14553,7 +14553,7 @@
      "notes": {
       "line": "Plum-black all day with a rose accent. Today’s second look.",
       "signature": "demo",
-      "tv": "Rings grow to 120 px; the field state is also the TV’s focus colour.",
+      "tv": "Rings grow to 120 px; the field state is also the TV’s focus color.",
       "phone": "Two columns; the rose field tile moves to the top.",
       "low": "Gradient field stays (one static paint); calm motion becomes minimal."
      }
@@ -16227,7 +16227,7 @@
      "notes": {
       "line": "High contrast and accessible: white, black, one strong blue, everything said in words.",
       "signature": "demo",
-      "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on colour.",
+      "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on color.",
       "phone": "One column, 64 px rows, every value as a word.",
       "low": "Nothing to change."
      }
@@ -16897,7 +16897,7 @@
      "version": 1,
      "id": "instrument",
      "name": "Instrument",
-     "description": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+     "description": "Retro analog: a warm gray faceplate, black legends and one orange needle.",
      "author": "Homeframe",
      "license": "CC-BY-4.0",
      "min_homeframe": "1.0.0",
@@ -17032,7 +17032,7 @@
       }
      },
      "notes": {
-      "line": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+      "line": "Retro analog: a warm gray faceplate, black legends and one orange needle.",
       "signature": "demo",
       "tv": "Dials grow to 150 px; the clock dial sits left of the date.",
       "phone": "Two columns; each level tile is one dial.",
@@ -17850,7 +17850,7 @@
       "signature": "demo",
       "tv": "The oak band runs full width with the clock; tiles three a row.",
       "phone": "The oak band is the greeting header.",
-      "low": "The linen weave becomes solid linen colour; calm motion becomes minimal."
+      "low": "The linen weave becomes solid linen color; calm motion becomes minimal."
      }
     },
     "shipped": true,
@@ -18560,7 +18560,7 @@
      "version": 1,
      "id": "mono",
      "name": "Mono",
-     "description": "Minimal monochrome, made to survive e-ink: greys only, weight does the work.",
+     "description": "Minimal monochrome, made to survive e-ink: grays only, weight does the work.",
      "author": "Homeframe",
      "license": "CC-BY-4.0",
      "min_homeframe": "1.0.0",
@@ -18700,11 +18700,11 @@
       }
      },
      "notes": {
-      "line": "Minimal monochrome, made to survive e-ink: greys only, weight does the work.",
+      "line": "Minimal monochrome, made to survive e-ink: grays only, weight does the work.",
       "signature": "demo",
       "tv": "Dense becomes the regular grid; numerals in Geist Mono at 1.3×.",
       "phone": "Two columns, hairline tiles, inverted state tiles first.",
-      "low": "Nothing to change. E-ink: greys map to 4 levels, no wash."
+      "low": "Nothing to change. E-ink: grays map to 4 levels, no wash."
      }
     },
     "shipped": true,
@@ -20184,7 +20184,7 @@
      "version": 1,
      "id": "paper",
      "name": "Paper",
-     "description": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+     "description": "Calm and editorial: newsprint gray, a serif headline and a blue pencil.",
      "author": "Homeframe",
      "license": "CC-BY-4.0",
      "min_homeframe": "1.0.0",
@@ -20320,7 +20320,7 @@
       }
      },
      "notes": {
-      "line": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+      "line": "Calm and editorial: newsprint gray, a serif headline and a blue pencil.",
       "signature": "demo",
       "tv": "The headline column takes 40% of the width; tiles become a 2 × 2 grid of columns.",
       "phone": "Headline on top in serif, tiles below as ruled rows.",
@@ -20991,7 +20991,7 @@
      "version": 1,
      "id": "playroom",
      "name": "Playroom",
-     "description": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
+     "description": "Playful, for the family and kids: sky paper, round type, each tile its own color.",
      "author": "Homeframe",
      "license": "CC-BY-4.0",
      "min_homeframe": "1.0.0",
@@ -21127,7 +21127,7 @@
       }
      },
      "notes": {
-      "line": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
+      "line": "Playful, for the family and kids: sky paper, round type, each tile its own color.",
       "signature": "demo",
       "tv": "Clock face on the left at 380 px, four tiles on the right.",
       "phone": "Clock on top at 180 px with the next thing, tiles below.",
@@ -21826,7 +21826,7 @@
      "version": 1,
      "id": "seasons",
      "name": "Seasons",
-     "description": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
+     "description": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colors.",
      "author": "Homeframe",
      "license": "CC-BY-4.0",
      "min_homeframe": "1.0.0",
@@ -22069,7 +22069,7 @@
       }
      },
      "notes": {
-      "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
+      "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colors.",
       "signature": "demo",
       "tv": "The horizon is taller (22% of height) and the clock sits on it.",
       "phone": "The horizon sits behind the greeting header.",

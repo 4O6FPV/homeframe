@@ -1,5 +1,5 @@
 {
- "total": 3609,
+ "total": 3608,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -47,7 +47,7 @@
   "admin/components/Groups.tsx": 19,
   "admin/components/help/HelpSheet.tsx": 7,
   "admin/components/Home.tsx": 25,
-  "admin/components/HouseAppearance.tsx": 18,
+  "admin/components/HouseAppearance.tsx": 17,
   "admin/components/HouseTrips.tsx": 15,
   "admin/components/Ignored.tsx": 14,
   "admin/components/MusicMode.tsx": 76,

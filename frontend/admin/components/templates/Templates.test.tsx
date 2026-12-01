@@ -168,7 +168,7 @@ describe('import', () => {
     render(<Templates route={['templates', 'import']} go={go} />);
     chooseFile();
     expect(await screen.findByText('“Den mornings”')).toBeTruthy();
-    expect(screen.getByText(/By A neighbour · licence CC0-1.0 · release 1.0.0 · checksum abcdef012345/)).toBeTruthy();
+    expect(screen.getByText(/By A neighbour · license CC0-1.0 · release 1.0.0 · checksum abcdef012345/)).toBeTruthy();
     expect(screen.getByText(/needs a newer Homeframe/)).toBeTruthy();
     expect(await screen.findByText('Changes nothing until you use it for a room.')).toBeTruthy();
 

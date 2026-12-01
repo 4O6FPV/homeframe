@@ -25,7 +25,7 @@ Homeframe gives each source one job instead:
 | --- | --- | --- |
 | Home/away (a person entity, or any on/off presence entity) | whether they are here | Away settles it |
 | Sleep (a sleep or bed sensor) | they are in bed | their bedroom settles it |
-| A face Frigate recognises on a camera in a room | who *and* where | that room, for two minutes |
+| A face Frigate recognizes on a camera in a room | who *and* where | that room, for two minutes |
 | Watch's Bluetooth area (Bermuda), else the phone's | who, roughly where | **proposes** a room |
 | A room's occupancy sensors (mmWave, a camera's person occupancy) | someone is there | **confirms** the proposal |
 | Stairs (transition) sensors | someone changed floors | lets a move to another floor through |
@@ -36,7 +36,7 @@ For each person, on every change and every 10 seconds:
 
 1. Not home: **Away**.
 2. Asleep or in bed: **their bedroom**.
-3. A face recognised in the last 2 minutes on a camera in room R: **R**.
+3. A face recognized in the last 2 minutes on a camera in room R: **R**.
 4. Otherwise the watch's room is the candidate (the phone's while the watch
    has no reading).
 5. They move to the candidate once it has held for **30 s** and the room's
@@ -64,7 +64,7 @@ replay below.
 1. **Rooms** (Rooms & people → Rooms; rooms are Home Assistant's areas). For
    each room: its occupancy sensors, its **floor** (any label — `1`, `2`,
    `upstairs`; rooms that share one share a floor), and the Frigate
-   **cameras** that look into it (a face they recognise places that person
+   **cameras** that look into it (a face they recognize places that person
    there). A camera can belong to a room with no sensors, such as "Outside".
 2. **People** (Rooms & people → Where is everyone → Set up). For each person:
    - the watch's Bluetooth area sensor and, optionally, the phone's

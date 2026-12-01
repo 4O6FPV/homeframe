@@ -1,6 +1,6 @@
 # Using Frigate with Homeframe
 
-[Frigate](https://docs.frigate.video/) is a self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages.
+[Frigate](https://docs.frigate.video/) is a self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages.
 
 ## What it adds
 
@@ -10,7 +10,7 @@
 
 ## Do you need it?
 
-Only for camera features. Homeframe does not record or analyse video itself.
+Only for camera features. Homeframe does not record or analyze video itself.
 
 ## What to install, and where
 

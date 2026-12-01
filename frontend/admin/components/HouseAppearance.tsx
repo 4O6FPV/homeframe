@@ -26,6 +26,8 @@ import { EntityPicker } from './EntityPicker';
 import { horizonError, HouseTrips } from './HouseTrips';
 import { Button, Check, Field, Input, Segmented, Status } from './ui/ad';
 import { Section } from './Shell';
+import { applyHouseLanguage } from '../../src/core/locale.js';
+import { t } from '../../src/core/i18n.js';
 
 export type Face = 'artifact' | 'bloom';
 
@@ -110,6 +112,8 @@ export function HouseAppearance() {
       // the wall has — and it should turn the moment the house does, not on the
       // next full load.
       wearFace(next.face);
+      // And speaks its language: the admin's own dates and spelling follow.
+      applyHouseLanguage(next);
       // The count, not just "saved". A change that reached no panel is something
       // the user needs told, rather than left to discover at a wall.
       setStatus({
@@ -148,7 +152,7 @@ export function HouseAppearance() {
               options={[
                 { value: '12', label: '12-hour · 3:30 PM' },
                 { value: '24', label: '24-hour · 15:30' },
-                { value: 'locale', label: 'Each device’s language' },
+                { value: 'locale', label: t('admin.language.clock_auto') },
               ]}
               onChange={(value) => patch({ hour12: value === 'locale' ? null : value === '12' })}
             />
@@ -166,6 +170,62 @@ export function HouseAppearance() {
           Off by default: a wall clock ticking every second draws the eye to the one thing on
           the screen that never matters.
         </p>
+      </Section>
+
+      <Section
+        id="language"
+        title={t('admin.language.title')}
+        hint={t('admin.language.hint')}
+      >
+        <div className="hda-field">
+          <span className="hda-field__label">{t('admin.language.language')}</span>
+          <div>
+            <Segmented
+              label={t('admin.language.language')}
+              value={settings.locale ?? 'en-US'}
+              options={[
+                { value: 'en-US', label: t('admin.language.en_us') },
+                { value: 'en-GB', label: t('admin.language.en_gb') },
+                { value: 'auto', label: t('admin.language.auto') },
+              ]}
+              onChange={(value) => patch({ locale: value })}
+            />
+          </div>
+          <span className="hda-field__hint">
+            {t('admin.language.auto_hint')}
+          </span>
+        </div>
+        <div className="hda-field">
+          <span className="hda-field__label">{t('admin.language.temperature')}</span>
+          <div>
+            <Segmented
+              label={t('admin.language.temperature')}
+              value={settings.temperature_unit ?? 'auto'}
+              options={[
+                { value: 'F', label: '°F' },
+                { value: 'C', label: '°C' },
+                { value: 'auto', label: t('admin.language.as_language') },
+              ]}
+              onChange={(value) => patch({ temperature_unit: value })}
+            />
+          </div>
+          <span className="hda-field__hint">{t('admin.language.temperature_hint')}</span>
+        </div>
+        <div className="hda-field">
+          <span className="hda-field__label">{t('admin.language.distance')}</span>
+          <div>
+            <Segmented
+              label={t('admin.language.distance')}
+              value={settings.distance_unit ?? 'auto'}
+              options={[
+                { value: 'mi', label: t('admin.language.miles') },
+                { value: 'km', label: t('admin.language.km') },
+                { value: 'auto', label: t('admin.language.as_language') },
+              ]}
+              onChange={(value) => patch({ distance_unit: value })}
+            />
+          </div>
+        </div>
       </Section>
 
       <Section

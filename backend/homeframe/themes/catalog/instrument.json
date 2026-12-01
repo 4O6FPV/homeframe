@@ -4,7 +4,7 @@
   "version": 1,
   "id": "instrument",
   "name": "Instrument",
-  "description": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+  "description": "Retro analog: a warm gray faceplate, black legends and one orange needle.",
   "author": "Homeframe",
   "license": "CC-BY-4.0",
   "min_homeframe": "1.0.0",
@@ -135,7 +135,7 @@
     }
   },
   "notes": {
-    "line": "Retro analog: a warm grey faceplate, black legends and one orange needle.",
+    "line": "Retro analog: a warm gray faceplate, black legends and one orange needle.",
     "signature": "Every level is a needle on a ticked scale: volume, the timer and the blinds read as dials, and the clock is an instrument face with a minute track and one orange needle.",
     "tv": "Dials grow to 150 px; the clock dial sits left of the date.",
     "phone": "Two columns; each level tile is one dial.",

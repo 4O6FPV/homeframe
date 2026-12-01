@@ -560,7 +560,7 @@ class CameraRules:
         if person and watch.skip_known_faces:
             known = self.known_face(rule, sighting)
             if known:
-                self._skip(rule, sighting, f"{known} lives here (face recognised)")
+                self._skip(rule, sighting, f"{known} lives here (face recognized)")
                 return "known"
         return self.show(rule, sighting, targets, how)
 

@@ -70,7 +70,7 @@ describe('the theme editor', () => {
   it('edits the night stage, the type and a closed axis, never free text', async () => {
     editor();
     await screen.findByRole('heading', { level: 1 });
-    fireEvent.click(within(screen.getByRole('group', { name: 'Colours for' })).getByRole('button', { name: 'Night' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Colors for' })).getByRole('button', { name: 'Night' }));
     fireEvent.click(screen.getByRole('button', { name: /^Text Change/ }));
     fireEvent.change(screen.getByLabelText('Text: lightness'), { target: { value: '66' } });
     fireEvent.change(screen.getByLabelText('Heading typeface'), { target: { value: 'newsreader' } });
@@ -94,20 +94,20 @@ describe('the theme editor', () => {
     });
     editor();
     await screen.findByRole('heading', { level: 1 });
-    expect(screen.getByText(/Save is off while one pair of colours is hard to read/)).toBeTruthy();
+    expect(screen.getByText(/Save is off while one pair of colors is hard to read/)).toBeTruthy();
     expect(screen.getByText('3.9:1, needs 4.5')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Our linen' } });
     await waitFor(() => expect(mocks.checkTheme).toHaveBeenCalled());
     expect(save().disabled).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Fix contrast' }));
-    const moves = await screen.findByRole('heading', { name: 'Fix contrast changes one colour' });
+    const moves = await screen.findByRole('heading', { name: 'Fix contrast changes one color' });
     const box = moves.parentElement as HTMLElement;
     expect(within(box).getByText('Day: Accent as text')).toBeTruthy();
     expect(within(box).getByText('lightness, from 47% to 41%')).toBeTruthy();
     // Nothing changed until it is used.
     expect(save().disabled).toBe(true);
-    fireEvent.click(within(box).getByRole('button', { name: 'Use these colours' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Use these colors' }));
     await waitFor(() => expect(mocks.checkTheme.mock.calls.at(-1)?.[0].tokens.stages.day.accent_text).toBe('oklch(41% 0.08 235)'));
     await waitFor(() => expect(save().disabled).toBe(false));
   });
@@ -134,7 +134,7 @@ describe('the theme editor', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByLabelText('Background: lightness')).toBeNull();
     expect(screen.queryByRole('button', { name: /Background/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Customise' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
     await waitFor(() => expect(go).toHaveBeenCalledWith('themes/edit/linen-custom-2'));
   });
 

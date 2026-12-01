@@ -10,6 +10,7 @@
 import { createContext, useContext } from 'react';
 
 import type { HouseStatus, StatusScreen } from '../api';
+import { formatLocale } from '../../src/core/i18n.js';
 
 export interface HouseStatusValue {
   status: HouseStatus | undefined;
@@ -54,7 +55,7 @@ export function seenAt(iso: string | null | undefined, now = Date.now()): string
       : days < 6
         ? { weekday: 'long', hour: '2-digit', minute: '2-digit' }
         : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-  return new Date(at).toLocaleString(undefined, options);
+  return new Date(at).toLocaleString(formatLocale(), options);
 }
 
 /** The status sentence with its time, when there is one worth saying. */

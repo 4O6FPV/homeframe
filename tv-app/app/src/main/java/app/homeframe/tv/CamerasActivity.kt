@@ -234,7 +234,7 @@ private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String
     menuFor?.let { cam ->
         val fav = cam in favorites
         TileMenu(camName(cam), look, listOf(
-            MenuItem(if (fav) "Remove from favourites" else "Add to favourites") { toggle(cam) },
+            MenuItem(if (fav) "Remove from favorites" else "Add to favorites") { toggle(cam) },
             MenuItem("Watch full screen") { open(cam) },
         )) {
             menuFor = null

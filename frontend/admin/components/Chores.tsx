@@ -23,6 +23,7 @@ import { Section } from './Shell';
 import { Button, Chip, Empty, EmptyState, Field, Input, Status, Table } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
 import { isolate } from '../../src/core/format.js';
+import { formatLocale } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 type Editing = { kind: ChoreKind; id: string | null } | null;
@@ -273,7 +274,7 @@ export function Chores() {
             <tbody>
               {ledger.map((e) => (
                 <tr key={e.id}>
-                  <td>{new Date(e.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</td>
+                  <td>{new Date(e.at).toLocaleString(formatLocale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</td>
                   <td dir="auto">{nameOf(e.person)}</td>
                   <td dir="auto">{e.label}</td>
                   <td className="hda-num">{signed(e.points)}</td>

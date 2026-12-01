@@ -4,7 +4,7 @@ Sonos speakers work with Homeframe through Music Assistant and Home Assistant.
 
 ## Do you need it?
 
-Only if you have Sonos speakers. With [Music Assistant](music-assistant.md), Homeframe uses Sonos's own grouping when Music Assistant cannot group them, which makes whole-home music more reliable, and recognises a Sonos soundbar's TV input.
+Only if you have Sonos speakers. With [Music Assistant](music-assistant.md), Homeframe uses Sonos's own grouping when Music Assistant cannot group them, which makes whole-home music more reliable, and recognizes a Sonos soundbar's TV input.
 
 ## What to install, and where
 

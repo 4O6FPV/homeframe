@@ -68,7 +68,7 @@ def greeting_by_name(ctx: Any) -> DependencyStatus | None:
                       fix="Turn on face_recognition in Frigate's config and teach it each "
                       "person's face.", help="face-recognition")
     return _needs_mqtt("feature.greeting_by_name", ctx,
-                       "faces Frigate recognises arrive on MQTT, so nobody is greeted by name.")
+                       "faces Frigate recognizes arrive on MQTT, so nobody is greeted by name.")
 
 
 def room_presence(ctx: Any) -> DependencyStatus | None:

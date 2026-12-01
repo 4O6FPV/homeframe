@@ -351,7 +351,7 @@ function buildLight(state, call) {
   if (modes.includes('color_temp')) {
     const minK = state?.attributes?.min_color_temp_kelvin ?? 2000;
     const maxK = state?.attributes?.max_color_temp_kelvin ?? 6500;
-    const { slider, field } = sliderField('Colour temperature', {
+    const { slider, field } = sliderField('Color temperature', {
       value: state?.attributes?.color_temp_kelvin ?? minK,
       min: minK,
       max: maxK,

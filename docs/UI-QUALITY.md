@@ -42,7 +42,7 @@ code thinks it showed:
 - **Walls (Chromium):** DevTools screencast frames + performance traces per
   interaction; tap-to-first-change, frame gaps, long tasks.
 - **TVs and tablets (Android):** `adb screenrecord` video + key/tap injection;
-  frames extracted and analysed. The TV's D-pad gate, `tools/tvcrawl`: a
+  frames extracted and analyzed. The TV's D-pad gate, `tools/tvcrawl`: a
   focus-graph crawl, scripted walks (Back lands where you were) and atrace key →
   frame budgets, run before every TV release.
 - **Phones:** Playwright device emulation + real-phone spot checks.
@@ -70,7 +70,7 @@ Runs per surface × use case; results recorded with frame evidence.
   **away** board for whoever isn't home (each person independently), switched
   live by presence.
 - **Voice search:** a mic button in search; the room's voice satellite chimes
-  and listens; the recognised text fills the search. Only on an explicit press.
+  and listens; the recognized text fills the search. Only on an explicit press.
 - **Music mode** to the standard of docs/MUSIC-MODE-QA.md on every surface.
 
 ## 6. Interaction architecture (root causes, not symptoms)
@@ -163,7 +163,7 @@ searched as words, R8.
 
 Open: a crash or force-stop of Homeframe leaves the TV on the app underneath
 (YouTube on the living room Shield) until someone presses Home; the voice listen
-ran 18 s on silence (VOX-5 wants 8 s); cameras' favourite is hold-OK only
+ran 18 s on silence (VOX-5 wants 8 s); cameras' favorite is hold-OK only
 (DPAD-11); Now playing's "Here" is unclear and its room list disagreed with
 music mode's; the search field's focus is a thin outline only (DPAD-3); the
 music-mode search field's placeholder is cut off. Not run: Cast takeover (no
@@ -193,7 +193,7 @@ is now a repeatable gate: [tools/tvcrawl](../tools/tvcrawl/README.md).
 | Search: box, OK types, Back closes the keyboard | box, keyboard, results pass; after the keyboard's Back the highlight fell to the Recent row (seen on a 0.16.7 test build, same path) | **pass**: Back closes the keyboard and typing together, highlight on the box; Back again home on the Search tile |
 | All apps: grid, Back on its tile | pass | pass |
 | Cameras grid (muted): tiles, pages, Back | pass | pass |
-| Cameras: favourite button, Down | **fail**: Down landed on the far tile, and the button's camera changed with it | **pass**: Down returns to the camera it names |
+| Cameras: favorite button, Down | **fail**: Down landed on the far tile, and the button's camera changed with it | **pass**: Down returns to the camera it names |
 | Music screen: Left from the playlists | **fail**: Left landed on Now playing and swapped the pane away | **pass**: Left returns to the tab showing |
 | Music mode stage: Up/Down (graph crawl) | **fail**: 6 of 11 not reversible; Down from play/pause went to Join at the far left | **pass**: straight down to the nearest control, the opposite key undoes it |
 | Music mode: Rooms, Queue, End (confirm on Keep playing), volume adjust | pass | pass |
@@ -210,7 +210,7 @@ Fixed (branch `crawl-tv`):
    containers" done by hand (the framework's restorer would override the
    rows' own ends).
 2. **Music mode stage:** Up/Down go to the control nearest across (laid-out
-   centres), and the opposite key undoes the last Up or Down
+   centers), and the opposite key undoes the last Up or Down
    (`MusicModeLogic.moveFocus`, unit-tested).
 3. **Idle Home stopped redrawing:** the alert chips' and the room buttons'
    one-second clocks recomposed and re-laid out Home's columns every second.
@@ -222,7 +222,7 @@ Fixed (branch `crawl-tv`):
    search alike); the keyboard closing ends typing and puts the highlight back
    on the box.
 5. **Music screen:** Left from the pane enters the tab rail on the tab showing.
-6. **Cameras:** the favourite button's Down goes to the camera it names.
+6. **Cameras:** the favorite button's Down goes to the camera it names.
 7. **Primary buttons** (Play / Resume on the preview, Open music mode, Stop
    listening): no white fill when not focused.
 
@@ -272,7 +272,7 @@ call). On the 0.16.8 test builds it found, and the fixes cleared:
 
 - **OK, Down, Back back to back on Search left the highlight on the thermostat
   chip.** Home covered and uncovered within two frames; the effect that noted
-  "covered" was cancelled before it ran, so nothing put the highlight back.
+  "covered" was canceled before it ran, so nothing put the highlight back.
   Now noted in the apply phase, and the return settles until the tile really
   has it.
 - **The night face drew 60 frames a second all night** (twinkling stars and
@@ -415,7 +415,7 @@ tablet after the first pass (in use).
 
 To check what the screens do for things the house rarely does on cue, an admin
 can pull these (backend `api/admin_test.py`; every call is logged with who made
-it). Each shows a labelled TEST through the path the real event takes, never on
+it). Each shows a labeled TEST through the path the real event takes, never on
 a TV, and never locks, opens, arms, announces or plays a speaker.
 
 | Call | What the screens show | Ends |
@@ -431,7 +431,7 @@ Every TV screen and flow, walked with the remote on the TVs themselves: a
 uiautomator focus dump after each key, a screenshot at each stop, `atrace`
 key → frame on the TV's clock, and uiqa on the office QA build (R8, the
 fixes below). Keys that only a real remote reaches (volume, mute, sleep and
-colour keys) were sent from a virtual remote: `uinput` on the Streamers and
+color keys) were sent from a virtual remote: `uinput` on the Streamers and
 Android 11's `hid` tool on the Shields. Both create a real input device, so
 the key goes through the accessibility key filter the way a Bluetooth
 remote's does (`adb input` skips that filter). Music mode controls were tested
@@ -444,7 +444,7 @@ test chip sent through the bridge.
 |---|---|---|---|---|
 | Home: rows, tabs (holiday rows, Coming soon), posters, preview, apps row, quick actions, weather, info, now playing | pass after fixes 2, 5, 6 | pass | pass after a config fix (no Plex entities: row missing) | pending: room in use |
 | Launch and Home back, every installed app (22) | pass (Disney+, FOX, Tubi, YouTube TV show their own sign-in / update screens) | Home row apps pass | Home row apps pass | pending |
-| Cameras: grid, pages, favourite button, full screen, Left/Right, Back | pass after fix 3 | pass (empty box while connecting: fix 3) | – | pending |
+| Cameras: grid, pages, favorite button, full screen, Left/Right, Back | pass after fix 3 | pass (empty box while connecting: fix 3) | – | pending |
 | Music screen: tabs, playlists, typed search | pass | pass | pass | pending |
 | Voice search ("Ask the speaker"), silent: listening shown, "Didn't catch that" ≤ 8 s, OK / Back cancel | pass | – | n/a (no speaker) | pending |
 | Music mode, pretend session: transport, shuffle, repeat, volume adjust, rooms add/remove/mute, Mute all, queue play/next/move/remove/clear with confirm, search and add, End confirm (defaults to Keep playing), ambient after 3 min, the waking key presses nothing | pass after fix 8 | ambient seen live | ambient seen live | ambient seen before hands-off |
@@ -469,7 +469,7 @@ Numbers:
   A "max" of 0.7–1.1 s in these runs is a press at a row's end, which draws
   nothing until the next press.
 - **uiqa on the office QA build, under host load 40+.**
-  - Home D-pad: first change 65–91 ms; no blank, flash or colour flash. The
+  - Home D-pad: first change 65–91 ms; no blank, flash or color flash. The
     only flag is "pop" on the tab swap, which is by design.
   - Home idle 60 s: 0 moving frames.
   - Settings, open: first change 170 ms (adb's OK has no hold, so the press
@@ -597,7 +597,7 @@ switcher, every room, every row that opens a device page, recipe cards, Meals'
 Recipes and week arrows, Find music's Music mode and More rooms, each search
 field), depth-first, and for every step recorded: a trace of the tap (time to
 the first visible change anywhere, time to the tapped control's own pressed
-state, settle, frame gaps, long tasks, flash / blank / colour-flash /
+state, settle, frame gaps, long tasks, flash / blank / color-flash /
 layout-jump flags), a screenshot and an audit of the top layer (sideways
 scroll, cut text, text or controls off the glass, overlapping or covered
 controls, targets under `--hd-touch-min` = 52 px = 9 mm here, text size,
@@ -620,7 +620,7 @@ on the glass (the night palette), which is how the tile finding showed.
 | Feedback ≤ 100 ms (open) | 27 | 54 | fixed: night tiles (170–220 ms), rows that open a device (115–135 ms), Back on full screens (240 ms); open: search fields 175–285 ms, Meals' week arrows and buttons |
 | Feedback ≤ 100 ms (Back/Close) | 67 | 6 | the 6 are full-screen Backs: fixed |
 | Settle ≤ 400 ms (open) | 54 | 13 | cameras 440–810 ms are the live picture arriving (motion, not the page); Doors 545, Meals 517, Find music 488, Recipes 408 (late images); speaker → Find music for another room 669 (open) |
-| Frames: no flash / blank / colour flash / layout jump | 68 | 13 | fixed: music mode and Find music full screen rose out of 2–9 black frames; a camera page rose as an empty box; a recipe showed "Opening…" first; open: Meals week change and More rooms are content changes the heuristic calls jumps (the layout really changes) |
+| Frames: no flash / blank / color flash / layout jump | 68 | 13 | fixed: music mode and Find music full screen rose out of 2–9 black frames; a camera page rose as an empty box; a recipe showed "Opening…" first; open: Meals week change and More rooms are content changes the heuristic calls jumps (the layout really changes) |
 | Long task ≤ 100 ms | 80 | 1 | Shopping list "New item" (keyboard build, 109 ms): open |
 | Back lands where the tap was made | 67 | 6 | the 6 are Back with the keyboard up: it leaves the page (the keyboard has its own ✕); fixed separately: Back inside Recipes and Meals left the whole page from a recipe or the book |
 
@@ -662,7 +662,7 @@ on the glass (the night palette), which is how the tile finding showed.
   window's Find music: two looks for one task.
 - Meals' week arrows, Meals' Recipes and other `hd-btn`/`hd-iconbtn` controls
   inside pages: brightening is too faint to see (feedback 140–250 ms).
-- The on-screen keyboard keeps its day colours at night (pink Enter).
+- The on-screen keyboard keeps its day colors at night (pink Enter).
 
 **Bedroom: not crawled.** At the time of the crawl (00:00–01:15 local) the
 bedroom was occupied (TV on, sleep state "watching"); waking its panel there
@@ -804,7 +804,7 @@ uiqa wake scenario.
 | Device | Surfaces / opens / Backs | FIT / TCH / TXT | Feedback median / p90 (open) | Back median / p90 | Flagged frames | Back lands right | Wake (first / settle, flags) |
 |---|---|---|---|---|---|---|---|
 | Kitchen Pi 5 | 64 / 92 / 80 | pass | 56 / 94 ms | 52 / 60 ms | 5: by design (current camera, chores tab, week change, More rooms) | 80 / 80 | 87 / 324 ms earlier, clean |
-| Bedroom Pi 5 | 53 / 67 / 58 | pass | 57 / 81 ms | 53 / 63 ms | 3: current camera, a press read as a jump, music mode's colour on entry | 57 / 58 (a doorbell card: closed by its backdrop) | 99 / 328 ms, clean |
+| Bedroom Pi 5 | 53 / 67 / 58 | pass | 57 / 81 ms | 53 / 63 ms | 3: current camera, a press read as a jump, music mode's color on entry | 57 / 58 (a doorbell card: closed by its backdrop) | 99 / 328 ms, clean |
 | Bedside Tab A11 | 55 / 76 / 69 | pass | 77 / 89 ms | 75 / 86 ms | 3: a press read as a jump | 68 / 69 (*) | 224 / 298 ms, clean (a 60 % step as the chrome fades in) |
 | Living room tablet | 64 / 95 / 83 | pass | 94 / 127 ms | 93 / 104 ms | 8 (a recipe hero, the shopping list's keyboard) | 80 / 83 (*) | 219 / 329 ms, clean |
 
@@ -890,7 +890,7 @@ The fix (core/glass.js `refreshGlass`): after anything leaves the glass (a
 page or sheet closed, put away or covered; a detail screen; the alert card; a
 note, greeting, track chip, camera layer, the dock, a toast), a layer the size
 of the screen is drawn for five frames in a row at a different opacity under
-one level of 8-bit colour each frame, so every buffer is drawn whole. On the
+one level of 8-bit color each frame, so every buffer is drawn whole. On the
 kitchen with the fix injected: 0 ghosts in 24 closes (the same sequence left 3
 in 9 without it, and 1 in 16 with a single repainted frame). Not on the low
 tier (software compositing has no buffers to converge). No pinned or parked
@@ -1690,12 +1690,12 @@ The owner, on the kitchen: "some of the fades — the black isn't smooth, we sti
 have some blinking, like on the X". Chromium was smooth: traced, every open
 and close presented a frame every 16.7 ms. The glass was not. Read from the
 compositor (grim) and from the plane's own framebuffer (`ffmpeg -f kmsgrab`,
-a CPU read of the scanout memory, so not a capture artefact):
+a CPU read of the scanout memory, so not a capture artifact):
 
 - a finger held on a tile: the page set `is-pressed` at once; the glass never
   showed it (6 of 6 holds, sampled at 150, 270 and 390 ms);
 - the More button, released under the House page 544 ms after the tap, stayed
-  pressed on the glass for more than 8 s (glass 92 grey, page 39); a DevTools
+  pressed on the glass for more than 8 s (glass 92 gray, page 39); a DevTools
   screenshot, which draws a fresh frame, put it right at once;
 - tapping the X then drew frames again and the glass jumped through what it
   had kept: the More button beside the X blinked, the X's own press showed
@@ -1730,7 +1730,7 @@ The fix (core/glass.js, at the shared mechanism, every board):
   harness): every DOM mutation anywhere (class, style, text, nodes), the end
   of a transition, animation or scroll, a touch going down or up, a picture or
   font loading, asks for a tail: a 2x2 px dot in the corner, under one level
-  of 8-bit colour, a different opacity on each of the next 4 frames, stepped
+  of 8-bit color, a different opacity on each of the next 4 frames, stepped
   from requestAnimationFrame. A compositor (Web Animations) tail was tried
   first: on Find music its frames left the press off the glass (0 of 3), the
   main-thread one put it on. Asked again while it runs, the tail gets longer.
@@ -1799,7 +1799,7 @@ sheet or page and each way out (the X, Back, a tap on the scrim):
 - PRESS-UNSEEN: the control held 350 ms; its box on the glass must change by
   +150 ms (single grabs, so the capture does not slow the page);
 - BLINK: through the release, a grim burst (~20 frames/s): a frame unlike both
-  its neighbours in more than 1 % of the glass's cells, live cells masked;
+  its neighbors in more than 1 % of the glass's cells, live cells masked;
 - LATE-END: the glass at its final picture later than 800 ms after the release;
 - STALE: 1.2 s later, nothing moving: the glass, a DevTools screenshot, the
   glass again; cells a fresh frame put right are cells the glass had kept.
@@ -1812,7 +1812,7 @@ PANEL_JUMP=user@jump PANEL_KEY='~/.ssh/key-on-jump' PANEL=user@panel \
 
 Silent and navigation only: it stops on any touch that was not its own (and on
 `--guard-cmd`), ends every path on the board, and writes nothing on the panel
-(one python3 process, numpy from Pi OS, sends grey thumbnails back). A failing
+(one python3 process, numpy from Pi OS, sends gray thumbnails back). A failing
 burst's frames are kept under `--out`. The grim burst halves the page's frame
 rate while it runs: it judges what is shown, never smoothness (the traces do
 that). About 4 minutes for all 34 paths on the kitchen.

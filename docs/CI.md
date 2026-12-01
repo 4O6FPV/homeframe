@@ -33,6 +33,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | `frontend/` sources | the full vitest suite (the invariant tests, such as component names, the design-rules ledger and the source scans, read the whole tree off disk, so `vitest related` cannot find them), `tsc --noEmit` only if a `.ts`/`.tsx` file changed, and eslint on the changed files that `npm run lint` covers |
 | `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `bundlePlayRelease` (an unsigned AAB: the Play build still builds) |
 | `tools/tvcrawl/`, `tools/uiqa/` (not their README) | that kit's stdlib unit tests, `python3 -m unittest discover -t . -s tools/<kit>/tests`, on the host |
+| the third-party licences: the lockfiles, `licensing/`, `scripts/third-party-notices.py`, `THIRD_PARTY_NOTICES.md`, a Gradle build, any font, sound, image or model, and shipped frontend sources (a new import can make a package shipped) | the `tools/licences/` unit tests, then step `notices`: `THIRD_PARTY_NOTICES.md` regenerated from this tree's npm and pip packages (Android from the committed `licensing/android-deps.json`) and compared with the committed copy, the licence policy, and the apps' `licences.json`. When it is stale the step is red and the current file is in `logs/<sha>/notices/` |
 | `custom_components/`, `ha_tests/` | `scripts/test-ha-integration.sh` |
 | `image/` (the Pi image, the mini-PC installer, the Imager list), `.github/workflows/` (image/tests checks the image workflow) | `pytest image/tests` (step `image-tests`, in the backend's test venv): the build files' checks, no build |
 | the docs site: `mkdocs.yml`, `docs/`, `tools/mkdocs/`, the root `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | `mkdocs build --strict` (step `docs-site`, MkDocs from `docs/requirements.txt` in its own volume): a broken link or a nav entry with no page is red |
@@ -179,11 +180,11 @@ the VM:
   connection.
 - Refuse multicast and broadcast too (224.0.0.0/4, 255.255.255.255), and IPv6
   to the LAN (fc00::/7, fe80::/10, ff00::/8, letting ICMPv6 through for
-  neighbour discovery). Without it, mDNS and SSDP answers leak back in: a
+  neighbor discovery). Without it, mDNS and SSDP answers leak back in: a
   Home Assistant run on the runner for an install test (a nested VM on QEMU's
   user network) "discovers" every device in the house, and IPv6 unique-local
   addresses reach the LAN past the IPv4 rules.
-- Allow nested virtualisation (`/dev/kvm` in the VM) if you want to test the
+- Allow nested virtualization (`/dev/kvm` in the VM) if you want to test the
   add-on on a throwaway Home Assistant OS there (docs/LAUNCH.md, "Clean
   install proof").
 
@@ -244,6 +245,7 @@ longer need a local host:
 | Docker image builds | `deploy/Dockerfile`, not pushed |
 | Private words | `scripts/check-private.sh`, with the `HOMEFRAME_PRIVATE_WORDS` secret |
 | Secret scan | gitleaks over the whole history |
+| Third-party licences | `THIRD_PARTY_NOTICES.md`, `licensing/android-deps.json` (from the TV app job's fresh Gradle classpaths) and the apps' `licences.json` regenerated and compared, and the policy. The local `notices` step does the same except the Gradle side |
 
 Playwright stays out of CI here too. A release (`v*` tag) runs
 `.github/workflows/release.yml` instead ([RELEASING.md](RELEASING.md)).

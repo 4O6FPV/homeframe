@@ -199,7 +199,7 @@ export function SignInStep({ number, saved, update, go }: StepProps) {
         <Note tone="ok">
           <strong>Signed in, and this server's key is on the Pi.</strong> Your password was not kept.
           {done.sudo_granted && ' The user can now install software without typing it again.'}
-          {done.first_contact && ' This server will recognise this Pi from now on, and refuse anything pretending to be it.'}
+          {done.first_contact && ' This server will recognize this Pi from now on, and refuse anything pretending to be it.'}
         </Note>
       )}
     </Step>

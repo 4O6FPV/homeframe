@@ -43,7 +43,7 @@ export function HaHooks() {
     <Section
       id="connection-ha-hooks"
       title="Your own Home Assistant scripts"
-      hint="Optional. Homeframe does all of this itself; name one of your scripts here only where you want your own behaviour instead — what Goodnight does, how a TV is switched off, which voice assistant listens for a TV search."
+      hint="Optional. Homeframe does all of this itself; name one of your scripts here only where you want your own behavior instead — what Goodnight does, how a TV is switched off, which voice assistant listens for a TV search."
     >
       {loadError ? (
         <div className="hda-row">

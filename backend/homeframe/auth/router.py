@@ -11,6 +11,8 @@ Cookie policy, in one place so it cannot drift between login and logout:
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
@@ -272,6 +274,31 @@ def logout_everywhere(
     clear_session_cookies(response, ctx)
     log.info("sessions_revoked", user_id=user.id)
     return body
+
+
+class LocaleRequest(BaseModel):
+    # None: the house's language.
+    locale: Literal["en-US", "en-GB"] | None = None
+
+
+@router.put("/me/locale")
+def set_my_locale(
+    body: LocaleRequest,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    user: User | None = Depends(current_user),
+    _csrf: None = Depends(require_csrf),
+) -> dict:
+    """The signed-in person's own language (docs/TRANSLATING.md): their admin and their phone."""
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
+        )
+    updated = ctx.users.set_locale(user, body.locale)
+    ctx.audit.record(
+        actor=user.id, action="auth.locale", detail={"locale": body.locale}, request=request
+    )
+    return {"user": updated.public()}
 
 
 class PinRequest(BaseModel):

@@ -49,7 +49,7 @@ def test_favourites_lead_in_the_order_they_were_favourited() -> None:
     cfg = {"cameras_mode": "all", "camera_favorites": ["kennel", "gone", "driveway"]}
     assert config.effective_cameras(cfg, FRIGATE) == [
         "kennel", "driveway", "front_porch", "living_room", "living_room_tablet",
-    ], "a favourite Frigate no longer has is skipped"
+    ], "a favorite Frigate no longer has is skipped"
 
 
 def test_favourites_apply_within_the_chosen_set() -> None:

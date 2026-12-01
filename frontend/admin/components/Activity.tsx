@@ -12,17 +12,18 @@ import type { ActivityItem, ApiError } from '../api';
 import { ACTIVITY_EVENT } from '../hooks/useAdminEvents';
 import { Button, Empty, Status } from './ui/ad';
 import { RESTORED_EVENT, showUndo } from './ui/UndoToast';
+import { formatLocale } from '../../src/core/i18n.js';
 
 function when(at: string): string {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return date.toLocaleString(formatLocale(), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 function until(at: string): string {
   const end = new Date(at);
   const days = Math.floor((end.getTime() - Date.now()) / 86_400_000);
-  if (days < 1) return `Can be put back until ${end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
+  if (days < 1) return `Can be put back until ${end.toLocaleTimeString(formatLocale(), { hour: 'numeric', minute: '2-digit' })}.`;
   return days === 1 ? 'Can be put back for 1 more day.' : `Can be put back for ${days} more days.`;
 }
 

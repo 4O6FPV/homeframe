@@ -877,8 +877,8 @@
   "licence": "Apache-2.0",
   "name": "androidx.security:security-crypto",
   "shipped": true,
-  "url": "https://developer.android.com/jetpack/androidx/releases/security#1.1.0-alpha06",
-  "version": "1.1.0-alpha06",
+  "url": "https://developer.android.com/jetpack/androidx/releases/security#1.1.0",
+  "version": "1.1.0",
   "where": "TV app (APK)"
  },
  {
@@ -1175,7 +1175,7 @@
   "name": "com.google.protobuf:protobuf-javalite",
   "shipped": true,
   "url": "https://developers.google.com/protocol-buffers/",
-  "version": "4.28.3",
+  "version": "4.36.2",
   "where": "tablet app (APK)"
  },
  {
@@ -1184,7 +1184,7 @@
   "name": "com.google.protobuf:protobuf-kotlin-lite",
   "shipped": true,
   "url": "https://developers.google.com/protocol-buffers/",
-  "version": "4.28.3",
+  "version": "4.36.2",
   "where": "tablet app (APK)"
  },
  {
@@ -1447,5 +1447,14 @@
   "url": "https://github.com/Kotlin/kotlinx.serialization",
   "version": "1.7.3",
   "where": "TV app (APK), tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "org.jspecify:jspecify",
+  "shipped": true,
+  "url": "http://jspecify.org/",
+  "version": "1.0.0",
+  "where": "TV app (APK)"
  }
 ]

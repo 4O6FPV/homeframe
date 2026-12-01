@@ -439,8 +439,11 @@ NOT_SOURCE = {"node_modules", "build", ".gradle", ".cxx", ".kotlin", "__pycache_
 
 
 def tracked_files() -> list[str]:
-    run = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True)
-    if run.returncode == 0:
+    try:
+        run = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True)
+    except OSError:  # no git here (a container, CI's runner lane): walk the tree
+        run = None
+    if run is not None and run.returncode == 0:
         return [f for f in run.stdout.split("\n") if f]
     out = []
     for p in ROOT.rglob("*"):

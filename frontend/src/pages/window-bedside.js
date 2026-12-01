@@ -32,6 +32,7 @@ import { alarmsSheet } from './window-alarms.js';
 import { sleepSheet } from './window-sleep.js';
 import { hasVolume, volumeSheet } from './window-volume.js';
 import { chip } from './window-parts.js';
+import { formatLocale } from '../core/i18n.js';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -49,7 +50,7 @@ function markRoot(doc) {
 function whenText(date, now) {
   const time = formatTime(date);
   if (date - now < DAY) return time;
-  return `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  return `${date.toLocaleDateString(formatLocale(), { weekday: 'short' })} ${time}`;
 }
 
 /**

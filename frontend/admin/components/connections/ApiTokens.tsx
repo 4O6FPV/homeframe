@@ -8,6 +8,7 @@ import { Button, Empty, EmptyState, Field, Input, Note, Status, Table } from '..
 import { confirmDialog } from '../ui/confirm';
 import { ActionRow, StateChip } from './shared';
 import { isolate } from '../../../src/core/format.js';
+import { formatLocale } from '../../../src/core/i18n.js';
 
 // --- Home Assistant integration (API tokens) ----------------------------------
 
@@ -16,7 +17,7 @@ function when(iso: string | null): string {
   if (!iso) return 'Never';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleString(formatLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 /**

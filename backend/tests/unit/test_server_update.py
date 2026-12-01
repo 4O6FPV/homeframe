@@ -7,7 +7,9 @@ versions compared, security releases spotted, the helper's folder, and what
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -45,7 +47,13 @@ def test_install_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     assert su.install_path() == "addon"
 
 
+# The placeholder as the private source carries it, in pieces so that
+# scripts/set-owner.sh (which fills it at publish time) leaves this file alone.
+PLACEHOLDER = "REPLACE_" "OWNER/REPLACE_" "REPO"
+
+
 def test_no_repository_before_publishing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(su, "REPOSITORY", PLACEHOLDER)
     assert su.repository() is None  # the placeholder is still in the source
     monkeypatch.setenv("HOMEFRAME_REPOSITORY", "Some-Org/homeframe")
     assert su.repository() == "Some-Org/homeframe"
@@ -277,3 +285,27 @@ def test_the_add_on_reads_the_supervisor(monkeypatch: pytest.MonkeyPatch) -> Non
         info["link"]
         == "https://my.home-assistant.io/redirect/supervisor_addon/?addon=abc123_homeframe"
     )
+
+
+@pytest.mark.parametrize("owner", ["homeframe", "Some-Org"])
+def test_set_owner_fills_only_the_repository(
+    owner: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The module as scripts/set-owner.sh leaves it at publish time: the filled
+    repository is the one checked, even when the owner's name is a word the
+    module uses elsewhere (the public repository is homeframe/homeframe)."""
+    source = Path(su.__file__).read_text(encoding="utf-8")
+    if PLACEHOLDER not in source:
+        pytest.skip("published tree: set-owner has already run")
+    filled = tmp_path / "server_update_published.py"
+    filled.write_text(
+        source.replace("REPLACE_" "OWNER", owner).replace("REPLACE_" "REPO", "homeframe"),
+        encoding="utf-8",
+    )
+    spec = importlib.util.spec_from_file_location("server_update_published", filled)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
+    spec.loader.exec_module(module)
+    assert module.REPOSITORY == f"{owner}/homeframe"
+    assert module.repository() == f"{owner}/homeframe"

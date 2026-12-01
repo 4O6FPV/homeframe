@@ -35,6 +35,8 @@ import { useAction } from './action';
 import { RungStrip, rungsFor } from './PanelHealth';
 import { EntityPicker } from './EntityPicker';
 import { isolate } from '../../src/core/format.js';
+import { formatLocale } from '../../src/core/i18n.js';
+import { formatTemperature } from '../../src/core/locale.js';
 
 const POLL_MS = 600;
 const WAIT_MS = 10_000;
@@ -51,7 +53,7 @@ function when(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? iso
-    : date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    : date.toLocaleString(formatLocale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
 }
 
 const LOCKDOWN: Record<string, string> = {
@@ -72,7 +74,7 @@ export function TabletFacts({ panel }: { panel: PanelInfo }) {
       <li className="hda-chip">Battery {typeof android.battery === 'number' ? `${android.battery}%` : 'unknown'}</li>
       <li className="hda-chip">{android.plugged === true ? 'Plugged in' : android.plugged === false ? 'On battery' : 'Charger unknown'}</li>
       <li className={`hda-chip ${hot ? 'hda-chip--warn' : ''}`}>
-        {typeof android.battery_temp_c === 'number' ? `${android.battery_temp_c.toFixed(1)} °C` : 'Temperature unknown'}
+        {typeof android.battery_temp_c === 'number' ? formatTemperature(android.battery_temp_c, { digits: 1 }) : 'Temperature unknown'}
       </li>
       <li className={`hda-chip ${worn ? 'hda-chip--warn' : ''}`}>Health {android.battery_health ?? 'unknown'}</li>
       <li className="hda-chip">{android.lockdown ? LOCKDOWN[android.lockdown] ?? android.lockdown : 'Lockdown unknown'}</li>

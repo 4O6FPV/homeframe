@@ -95,7 +95,7 @@ function colourWheel({ hs, onPick }) {
   const dot = el('div', { class: 'hd-wheel__dot' });
   const root = el('div', {
     class: 'hd-wheel',
-    attrs: { role: 'application', 'aria-label': 'Colour' },
+    attrs: { role: 'application', 'aria-label': 'Color' },
     children: [dot],
   });
 
@@ -197,14 +197,14 @@ export function openLightDetail(entityId, ctx, { origin = null } = {}) {
       value: attributes.color_temp_kelvin ?? 2700,
       min: MIN_KELVIN,
       max: MAX_KELVIN,
-      label: 'Colour temperature',
+      label: 'Color temperature',
       onCommit: (kelvin) => call('turn_on', { color_temp_kelvin: Math.round(kelvin) }),
     });
     temp.root.classList.add('hd-temp');
     panes.push({
       id: 'white',
       label: 'White',
-      node: detailSection('Colour temperature', [temp.root]),
+      node: detailSection('Color temperature', [temp.root]),
     });
   }
 
@@ -218,7 +218,7 @@ export function openLightDetail(entityId, ctx, { origin = null } = {}) {
         markEffect(null);
       },
     });
-    panes.push({ id: 'colour', label: 'Colour', node: detailSection('', [wheel.root]) });
+    panes.push({ id: 'colour', label: 'Color', node: detailSection('', [wheel.root]) });
   }
 
   if (caps.effects.length) {

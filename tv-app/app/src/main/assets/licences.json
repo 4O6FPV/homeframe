@@ -659,10 +659,10 @@
     },
     {
      "name": "androidx.security:security-crypto",
-     "version": "1.1.0-alpha06",
+     "version": "1.1.0",
      "licence": "Apache-2.0",
      "copyright": "",
-     "url": "https://developer.android.com/jetpack/androidx/releases/security#1.1.0-alpha06"
+     "url": "https://developer.android.com/jetpack/androidx/releases/security#1.1.0"
     },
     {
      "name": "androidx.startup:startup-runtime",
@@ -915,6 +915,13 @@
      "licence": "Apache-2.0",
      "copyright": "",
      "url": "https://github.com/JetBrains/java-annotations"
+    },
+    {
+     "name": "org.jspecify:jspecify",
+     "version": "1.0.0",
+     "licence": "Apache-2.0",
+     "copyright": "",
+     "url": "http://jspecify.org/"
     }
    ]
   }

@@ -68,7 +68,7 @@ MODELS: dict[str, DisplayModel] = {
     m.id: m
     for m in (
         DisplayModel("trmnl_og", "TRMNL (7.5\", 800x480)", "trmnl", 800, 480, 2,
-                     note="Black and white; 4 greys work but refresh slower."),
+                     note="Black and white; 4 grays work but refresh slower."),
         DisplayModel("trmnl_x", "TRMNL X (10.3\", 1872x1404)", "trmnl", 1872, 1404, 16),
         DisplayModel("trmnl_other", "Other TRMNL-firmware display", "trmnl", 800, 480, 2,
                      note="Drawn at the size the display reports."),
@@ -219,7 +219,7 @@ class EinkDisplay(BaseModel):
     @model_validator(mode="after")
     def _bmp_is_one_bit(self) -> EinkDisplay:
         if self.image_format == "bmp" and self.levels != 2:
-            raise ValueError("BMP images are 1-bit: use PNG for greys")
+            raise ValueError("BMP images are 1-bit: use PNG for grays")
         return self
 
     def to_record(self) -> dict[str, Any]:

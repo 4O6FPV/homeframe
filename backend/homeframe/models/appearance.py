@@ -40,9 +40,31 @@ class Appearance(BaseModel):
     # both were "correct" by that rule. Reported as "can we change time to normal
     # like 3:30 not 15:00".
     #
-    # `None` means follow the browser, which is the old behaviour and stays
-    # available for anyone who wants it.
-    hour12: bool | None = True
+    # `None` means follow the house's language (`locale` below): 12-hour for
+    # US English, 24-hour for British English and, where that is "auto", for
+    # each device's own language. A new house starts there (12-hour, as US
+    # English writes it); a house that saved a clock keeps it.
+    hour12: bool | None = None
+
+    # The house's language (docs/TRANSLATING.md): US English unless chosen.
+    # It decides the spelling ("color", "colour"), the date's order ("Monday,
+    # December 1" or "Monday 1 December"), and, where Homeframe picks rather
+    # than Home Assistant, the units below and a clock left to the language.
+    # "auto" is each device's own language: British English where a browser
+    # asks for it, US English everywhere else. A person's own choice (their
+    # account) wins on their phone and in their admin, and a person who chose
+    # nothing gets British English in their admin when their browser asks.
+    #
+    # US English unless chosen, not "auto": a wall Pi's browser says en-GB out
+    # of the box (Raspberry Pi OS's default locale), and nobody chose that.
+    locale: Literal["auto", "en-US", "en-GB"] = "en-US"
+    # Temperatures Homeframe reports itself (its own weather, a device's
+    # battery). Home Assistant's values keep Home Assistant's unit. "auto":
+    # Fahrenheit for US English, Celsius for British English.
+    temperature_unit: Literal["auto", "F", "C"] = "auto"
+    # Distances Homeframe writes itself. "auto": miles for US English,
+    # kilometers for British English.
+    distance_unit: Literal["auto", "mi", "km"] = "auto"
 
     # Whether a clock shows seconds. Separate from the format because they are
     # separate questions, and a wall clock ticking every second is a different

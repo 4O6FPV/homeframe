@@ -4,7 +4,7 @@
   "version": 1,
   "id": "seasons",
   "name": "Seasons",
-  "description": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
+  "description": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colors.",
   "author": "Homeframe",
   "license": "CC-BY-4.0",
   "min_homeframe": "1.0.0",
@@ -243,8 +243,8 @@
     }
   },
   "notes": {
-    "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colours.",
-    "signature": "The horizon: low hills drawn along the bottom of the board in this season’s colours (November: lichen, moss and bracken); the palette moves four times a year.",
+    "line": "Nature, shifting with the year: a horizon at the foot of the wall that takes the season’s colors.",
+    "signature": "The horizon: low hills drawn along the bottom of the board in this season’s colors (November: lichen, moss and bracken); the palette moves four times a year.",
     "tv": "The horizon is taller (22% of height) and the clock sits on it.",
     "phone": "The horizon sits behind the greeting header.",
     "low": "The art is one static paint and stays; calm motion becomes minimal."

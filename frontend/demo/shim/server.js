@@ -282,8 +282,8 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
   });
 
   const TRACKS = [
-    ['Morning Tide', 'The Lanterns', 'Harbour Lights'], ['Paper Planes at Dusk', 'Juniper Avenue', 'Low Sun'],
-    ['Slow Orbit', 'Field Notes', 'Small Hours'], ['Wildflower Static', 'The Lanterns', 'Harbour Lights'],
+    ['Morning Tide', 'The Lanterns', 'Harbor Lights'], ['Paper Planes at Dusk', 'Juniper Avenue', 'Low Sun'],
+    ['Slow Orbit', 'Field Notes', 'Small Hours'], ['Wildflower Static', 'The Lanterns', 'Harbor Lights'],
     ['Northbound', 'Cedar & Pine', 'Overland'], ['Glass Garden', 'Juniper Avenue', 'Low Sun'],
     ['Morning Light', 'The Demo Band', 'Quiet Hours'], ['Kitchen Radio', 'Cedar & Pine', 'Overland'],
   ];
@@ -291,7 +291,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
   const library = () => ({ shelves: {
     recent: TRACKS.map(([name, artist, album], i) => ({ uri: `library://track/r${i}`, name, kind: 'track', artist, album, image: cover(album) })),
     playlists: ['Sunday Kitchen', 'Focus', 'Dinner Party', 'Rainy Day'].map((name, i) => ({ uri: `library://playlist/${i}`, name, kind: 'playlist', image: cover(name) })),
-    albums: ['Harbour Lights', 'Low Sun', 'Overland', 'Quiet Hours', 'Small Hours'].map((name, i) => ({ uri: `library://album/${i}`, name, kind: 'album', artist: TRACKS[i][1], image: cover(name) })),
+    albums: ['Harbor Lights', 'Low Sun', 'Overland', 'Quiet Hours', 'Small Hours'].map((name, i) => ({ uri: `library://album/${i}`, name, kind: 'album', artist: TRACKS[i][1], image: cover(name) })),
   } });
 
   const MUSIC_MODE = {

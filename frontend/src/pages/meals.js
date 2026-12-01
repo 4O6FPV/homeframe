@@ -32,6 +32,7 @@ import { ownsPage } from './music.js';
 import {
   createRecipesFace, fillRecipe, pictureAt, recipeDetailNode, recipeMeta, recipeSearchBox, revealWhenReady, SEARCH_DEBOUNCE_MS,
 } from './recipes.js';
+import { formatLocale } from '../core/i18n.js';
 
 /** The meals a planner offers, in the order a day eats them. */
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'side'];
@@ -59,7 +60,7 @@ export function dayName(iso, today) {
   if (iso === today) return 'Today';
   if (iso === addDays(today, 1)) return 'Tomorrow';
   if (iso === addDays(today, -1)) return 'Yesterday';
-  return fromIso(iso).toLocaleDateString([], { weekday: 'long' });
+  return fromIso(iso).toLocaleDateString(formatLocale(), { weekday: 'long' });
 }
 
 export function slotName(slot) {
@@ -71,7 +72,7 @@ export function slotName(slot) {
 export function rangeLabel(start, end) {
   const a = fromIso(start);
   const b = fromIso(end);
-  const month = (d) => d.toLocaleDateString([], { month: 'short' });
+  const month = (d) => d.toLocaleDateString(formatLocale(), { month: 'short' });
   return a.getMonth() === b.getMonth()
     ? `${month(a)} ${a.getDate()} – ${b.getDate()}`
     : `${month(a)} ${a.getDate()} – ${month(b)} ${b.getDate()}`;
@@ -322,7 +323,7 @@ export function createMealsFace(ctx) {
           class: 'hd-meals__dayname',
           children: [
             el('span', { text: dayName(day.date, today) }),
-            el('small', { text: fromIso(day.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) }),
+            el('small', { text: fromIso(day.date).toLocaleDateString(formatLocale(), { month: 'short', day: 'numeric' }) }),
           ],
         }),
         ...(day.meals ?? []).map(mealRow),

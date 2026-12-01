@@ -358,10 +358,10 @@ describe('the camera rule form', () => {
   it('shows what the rule decided lately, with the reasons', async () => {
     ruleHistory.mockResolvedValue({
       history: [{ at: 1_800_000_000, rule_id: 'visitors', outcome: 'skipped',
-                  reason: 'Alex lives here (face recognised)' }],
+                  reason: 'Alex lives here (face recognized)' }],
     });
     await openEditor();
-    expect(await screen.findByText('Alex lives here (face recognised)')).toBeTruthy();
+    expect(await screen.findByText('Alex lives here (face recognized)')).toBeTruthy();
     expect(ruleHistory).toHaveBeenCalledWith('visitors');
   });
 });

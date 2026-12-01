@@ -29,6 +29,7 @@ import { BriefSensorNotes } from './BriefSensors';
 import { BriefCommutes } from './BriefCommutes';
 import { Advanced, Button, Check, Chip, EmptyState, Field, FieldGroup, Input, Note, SavedTick, Segmented, Select, Status, Switch, useSavedTick } from '../ui/ad';
 import { isolate } from '../../../src/core/format.js';
+import { formatLocale } from '../../../src/core/i18n.js';
 
 type Feedback = { tone: 'busy' | 'ok' | 'error'; message: string } | null;
 
@@ -674,7 +675,7 @@ const DEVICE_OF: Record<string, DeviceKind> = { wall: 'wall', tablet: 'tablet', 
 function when(at: string): string {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  return date.toLocaleString(formatLocale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
 function BriefPreviewPane({ brief, version, nameOf }: { brief: Brief; version: number; nameOf: (entity: string) => string }) {

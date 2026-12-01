@@ -24,10 +24,10 @@ object Licences {
     fun rows(json: String): List<Row> {
         val doc = Json.parseToJsonElement(json).jsonObject
         val project = doc["project"]?.jsonObject
-        val out = mutableListOf(Row(Kind.TITLE, "Open-source licences"))
+        val out = mutableListOf(Row(Kind.TITLE, "Open-source licenses"))
         if (project != null) {
-            out += Row(Kind.BODY, "Homeframe is open source under the ${project.str("licence")} licence. " +
-                "It includes the software, fonts, sounds and models below, each under its own licence.")
+            out += Row(Kind.BODY, "Homeframe is open source under the ${project.str("licence")} license. " +
+                "It includes the software, fonts, sounds and models below, each under its own license.")
         }
         for (s in doc.list("sections")) {
             val sec = s.jsonObject

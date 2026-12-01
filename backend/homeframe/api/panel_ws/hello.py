@@ -57,6 +57,16 @@ class HelloMixin:
             person = record.text_size if record is not None else None
         return {"screen": getattr(panel, "text_size", None) or "standard", "person": person}
 
+    def _appearance(self) -> dict:
+        """The house's appearance, with the viewer's own language where this
+        screen is theirs (a signed-in phone or browser)."""
+        out = self._ctx.appearance.get().model_dump(mode="json")
+        user_id = getattr(self, "_viewer_user", None)
+        account = self._ctx.users.get(user_id) if user_id else None
+        if account is not None and account.locale:
+            out["locale"] = account.locale
+        return out
+
     def _resolved_tier(self, profile) -> str:
         """What this panel can render, machine first and screen second."""
         panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
@@ -111,7 +121,7 @@ class HelloMixin:
                 # With it, the theme this screen wears (its own, its room's or
                 # the house's), compiled: tokens per stage and the variants.
                 "appearance": {
-                    **self._ctx.appearance.get().model_dump(mode="json"),
+                    **self._appearance(),
                     "theme": self._theme(),
                 },
                 # What this board may attempt, from the one table on the server.

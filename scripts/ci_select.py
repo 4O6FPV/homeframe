@@ -96,6 +96,9 @@ ESCALATE: list[tuple[str, tuple[str, ...], str]] = [
     ("tv-app/gradle.properties", ("tv", "tablet"), "Gradle properties"),
     ("tv-app/gradle/*", ("tv", "tablet"), "Gradle wrapper/catalog"),
     ("tv-app/build-env/*", ("tv", "tablet"), "Android toolchain image"),
+    # Library modules: the tablet builds them in (tablet/build.gradle.kts).
+    ("tv-app/esphomeproto/*", ("tablet",), "the ESPHome protocol module the tablet uses"),
+    ("tv-app/microfeatures/*", ("tablet",), "the wake-word features module the tablet uses"),
 ]
 
 PY_AREAS = {
@@ -326,7 +329,7 @@ def css_reading_tests(root: Path) -> tuple[str, ...]:
 # What can change the third-party licences: the notices tooling, the dependency
 # lockfiles and Gradle builds, and any font, sound, image or model file.
 LICENCE_FILES = ("scripts/third-party-notices.py", "frontend/package-lock.json",
-                 "backend/requirements.lock", "LICENSE",
+                 "backend/requirements.lock", "LICENSE", "THIRD_PARTY_NOTICES.md",
                  # the apps' own notices (third-party-notices.py apps)
                  "tv-app/app/src/main/assets/licences.json", "tv-app/tablet/src/main/assets/licences.json")
 LICENCE_ASSETS = (".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".flac", ".mp3",
@@ -334,7 +337,11 @@ LICENCE_ASSETS = (".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".flac", ".
 
 
 def is_licence_trigger(path: str) -> bool:
-    return (path in LICENCE_FILES or path.startswith("licensing/")
+    # Frontend source too: a new bare import can make a build tool a shipped
+    # package, which moves it in THIRD_PARTY_NOTICES.md (the notices step).
+    fe_shipped = (path.startswith(("frontend/src/", "frontend/admin/", "frontend/runtime/"))
+                  and path.endswith(FE_CODE_EXT) and ".test." not in path)
+    return (path in LICENCE_FILES or path.startswith("licensing/") or fe_shipped
             or path.endswith(".gradle.kts") or path.lower().endswith(LICENCE_ASSETS))
 
 

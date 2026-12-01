@@ -25,6 +25,7 @@ import { Section } from './Shell';
 import { Button, Field, Input, Status, StatusWord, Switch, Table } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
 import { isolate } from '../../src/core/format.js';
+import { formatLocale } from '../../src/core/i18n.js';
 
 const BUSY_POLL_MS = 10_000;
 
@@ -65,7 +66,7 @@ export function isTestBuild(version: string | null | undefined): boolean {
 }
 
 function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString(formatLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 export function canUpdate(row: ScreenSoftwareRow, shipped: string | null): boolean {

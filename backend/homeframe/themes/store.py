@@ -270,7 +270,7 @@ class ThemeService:
         if self.is_shipped(theme.id):
             raise ThemeError(
                 f"{theme.name} is a shipped theme and stays as it is. "
-                "Customise makes a copy you can change.",
+                "Customize makes a copy you can change.",
                 403,
             )
         try:
@@ -474,7 +474,7 @@ class ThemeService:
                 data.update(_design(look))
                 data["description"] = (
                     f"What the screens showed before themes: {base.name} with this "
-                    "house's own colours and menus, and the TVs' own look."
+                    "house's own colors and menus, and the TVs' own look."
                 )[:300]
                 theme = Theme.model_validate(data)
                 self.save(theme)

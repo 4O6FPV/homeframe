@@ -37,6 +37,7 @@ import { el, setText } from '../core/dom.js';
 import { decodeWithin } from '../core/picture-bg.js';
 import { formatTime } from '../core/format.js';
 import { motionProfile, settleRepaint } from '../core/motion.js';
+import { formatLocale } from '../core/i18n.js';
 
 /** A crop point as the server writes it: two percentages. */
 const FOCUS = /^\d{1,3}(\.\d)?% \d{1,3}(\.\d)?%$/;
@@ -290,7 +291,7 @@ export class PhotoFrame {
     }
     setText(
       this._refs.date,
-      now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+      now.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'long', day: 'numeric' }),
     );
     // Over a turning photo the swapchain never rests: the minute into every buffer.
     settleRepaint(this._refs.clock);

@@ -11,6 +11,7 @@
  */
 
 import { formatTime } from './format.js';
+import { formatLocale } from './i18n.js';
 
 /** A still older than this is labelled. */
 export const STALE_AFTER_MS = 2 * 60 * 1000;
@@ -30,7 +31,7 @@ export function staleLabel(takenMs, now = Date.now()) {
     // The house's clock format (core/format.js): the kitchen, whose browser
     // writes 24-hour times, said "Stale · 19:30" beside a 7:30 PM clock.
     ? formatTime(taken)
-    : taken.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    : taken.toLocaleDateString(formatLocale(), { month: 'short', day: 'numeric' });
   return `Stale · ${when}`;
 }
 

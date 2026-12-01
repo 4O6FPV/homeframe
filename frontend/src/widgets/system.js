@@ -24,6 +24,7 @@ import roomsWidget from './rooms.js';
 import scenesWidget from './scenes.js';
 import { ClockFace } from '../parts/clock-face.js';
 import { statusWidget } from './status.js';
+import { formatLocale } from '../core/i18n.js';
 
 // --- Header / Title --------------------------------------------------------
 
@@ -145,7 +146,7 @@ export const clockWidget = {
       const config = root._config ?? {};
       setText(
         time,
-        now.toLocaleTimeString([], {
+        now.toLocaleTimeString(formatLocale(), {
           hour: 'numeric',
           minute: '2-digit',
           second: config.show_seconds ? '2-digit' : undefined,
@@ -156,7 +157,7 @@ export const clockWidget = {
         date,
         config.show_date === false
           ? ''
-          : now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+          : now.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'long', day: 'numeric' }),
       );
     };
 

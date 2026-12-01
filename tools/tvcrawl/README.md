@@ -28,7 +28,7 @@ Targets are uiqa's (`--targets FILE`, `$UIQA_TARGETS`, or
 `mResumedActivity` (Shield) and 12+'s `topResumedActivity` (Google TV Streamer).
 
 A `uiautomator dump` suppresses accessibility services while it runs, so Homeframe's key service
-logs "key filter on" after every focus read during a crawl: an artefact of the tool, not a rebind
+logs "key filter on" after every focus read during a crawl: an artifact of the tool, not a rebind
 the TV does by itself. Keys sent with `input keyevent` skip the key service (injected events
 are not filtered); the Sofabaton steps go through a real input device and do reach it.
 Each run writes `result.json` (and the latency trace) to `--out` (default
@@ -55,7 +55,7 @@ budget, naming each failure.
   `{"music_fake": true}` as in `start`; `{"locale": "en-XA"}` sets the app's own language (Android 13+
   per-app locales, `""` back to the system's; also in `start`/`finish`); `{"pseudo_check": true}` records
   which on-screen words came from `strings.xml` under the pseudo-locale and which are plain English in
-  code (`"required"` fails the walk when nothing on screen is pseudo-localised); `{"sofabaton": ["DOWN", "OK"], "ok_on": "Search"}` presses
+  code (`"required"` fails the walk when nothing on screen is pseudo-localized); `{"sofabaton": ["DOWN", "OK"], "ok_on": "Search"}` presses
   them on a replayed Sofabaton X1S (a virtual Bluetooth HID remote through Android's `hid` tool,
   with the reports its hub sends: arrows as keyboard keys, OK as consumer Menu Pick, Back/Home as
   AC Back/AC Home, `PLAY_PAUSE`, `PLAY`, `FF`, `REW`; any of OK and the media keys only on `ok_on`);

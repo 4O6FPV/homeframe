@@ -72,4 +72,4 @@ Filmed by a script on the demo house, never by hand (`tools/media/record.py`).
 | Report a security problem | [Security](security.md) |
 | Help build it | [Contributing](contributing.md) · [Architecture](ARCHITECTURE.md) |
 
-Homeframe is open source: see the [licence](../LICENSE).
+Homeframe is open source: see the [license](../LICENSE).

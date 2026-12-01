@@ -141,8 +141,8 @@
   },
   "notes": {
     "line": "High contrast and accessible: white, black, one strong blue, everything said in words.",
-    "signature": "Nothing relies on colour: every state is a word with a shape (a filled black pill reads “Open”, a ring reads “Locked”), tiles are fewer and larger, targets are 1.5×.",
-    "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on colour.",
+    "signature": "Nothing relies on color: every state is a word with a shape (a filled black pill reads “Open”, a ring reads “Locked”), tiles are fewer and larger, targets are 1.5×.",
+    "tv": "Three tiles a row, type ×1.35, a 4 px focus ring that never relies on color.",
     "phone": "One column, 64 px rows, every value as a word.",
     "low": "Nothing to change."
   }

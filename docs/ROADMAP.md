@@ -25,7 +25,7 @@ calendars but lock features behind subscriptions and have no Home Assistant.
 
 ## 1. Ship it
 
-- [x] Open-source docs, CI, Apache-2.0 licence, secret scan.
+- [x] Open-source docs, CI, Apache-2.0 license, secret scan.
 - [x] A clean `docker compose up` works: host networking, starter boards per
   room, time zone from Home Assistant, no house defaults.
 - [x] Rename to Homeframe (server, admin, docs; on-device legacy names kept).
@@ -104,7 +104,7 @@ calendars but lock features behind subscriptions and have no Home Assistant.
   so the bedroom greets both of you): one person's, or several people's together
   ("Good morning, Alex and Sam", each one's lines named, the weather and the
   house's events once, in no more lines than one brief takes). The face the
-  tablet recognised narrows it to that person; a phone shows its own person's.
+  tablet recognized narrows it to that person; a phone shows its own person's.
   Elsewhere, the house's brief, with only the people who share theirs on every
   screen (People → their brief).
 
@@ -132,7 +132,7 @@ Built from the TV app; installed by the server, no store.
   front camera pushed as H.264 over RTSP to go2rtc (the URL kept as a
   secret), only while plugged in unless told otherwise, stopping at 42 °C;
   the console shows whether it streams. Running on a wall tablet, where
-  Frigate recognises faces from it.
+  Frigate recognizes faces from it.
 - [x] The tablet's camera only when the house is empty, and a motion sensor
   from it. Built, not yet run on a real tablet: a per-tablet mode (off,
   always, only when nobody is home) where the server decides "nobody home"
@@ -146,15 +146,16 @@ Built from the TV app; installed by the server, no store.
 - [x] Server-drawn board images sized and dithered for each display: the
   room's board (weather, calendar, who is home, doors, the room's tiles,
   alerts, the note) drawn at 800x480, 1872x1404, 296x128 or portrait, in 2, 4
-  or 16 greys, fills dithered and text never (docs/E-INK.md).
+  or 16 grays, fills dithered and text never (docs/E-INK.md).
 - [x] TRMNL "bring your own server" protocol (firmware v1.8.18): any
   TRMNL-firmware display joins by typing the server's address in its Wi-Fi
   setup, then the code it shows in the admin. Not yet run against a real
   TRMNL.
 - [x] ESPHome displays: the admin generates the device config (fetch the image,
   sleep, wake) for the Seeed reTerminal E1001 and a Waveshare 7.5" ESP32 board,
-  to flash from Home Assistant's ESPHome add-on. Not yet flashed to a real
-  board.
+  to flash from Home Assistant's ESPHome add-on. Verified on a reTerminal
+  E1001 in daily use since the end of October 2026; the Waveshare board not
+  yet.
 - [x] Battery-aware refresh (slower at night and when nobody is home, faster
   when someone is in the room, halved on a low battery).
 

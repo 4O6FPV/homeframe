@@ -165,7 +165,7 @@ export function ImportTemplate({ go }: { go: (path: string) => void }) {
           <h2 id="import-what" className="m-0 text-md font-[650]" dir="auto">“{summary.name}”</h2>
           {summary.description ? <p className="m-0 max-w-[65ch] text-sm">{summary.description}</p> : null}
           <p className="m-0 text-sm text-ink-2 tabular-nums">
-            {[summary.author ? `By ${summary.author}` : 'No author given', `licence ${summary.license}`,
+            {[summary.author ? `By ${summary.author}` : 'No author given', `license ${summary.license}`,
               `release ${summary.release}`, `checksum ${short(summary.sha256)}`].join(' · ')}
           </p>
           <p className="m-0 text-sm">

@@ -127,7 +127,7 @@ TVs reach Frigate and go2rtc directly. Keep go2rtc's RTSP server without a passw
 1. Homeframe on the TV.
 2. [Plex](help/plex.md): address and token under Screens → Seasons. This gives seasonal rows and Watch on TV.
 3. Optional: [Overseerr](help/overseerr.md) to request missing titles and show Coming soon.
-4. Optional: the Plex integration in Home Assistant for the media centre tile.
+4. Optional: the Plex integration in Home Assistant for the media center tile.
 5. Plex (Connections → Plex) for the TVs' New, Continue and Watchlist rows; a [Plex rows publisher](help/plex-rows-publisher.md) of your own is optional.
 
 ### "I want recipes and a meal plan in the kitchen"

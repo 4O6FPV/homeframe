@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../../api';
 import { isolate } from '../../../src/core/format.js';
+import { formatLocale } from '../../../src/core/i18n.js';
 
 type Line = { tone: 'busy' | 'ok' | 'idle'; text: string } | null;
 
@@ -53,7 +54,7 @@ export function useApply(panelId: string, name: string) {
         } else {
           away = 0;
           if (!board || live.showing.includes(board)) {
-            const at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const at = new Date().toLocaleTimeString(formatLocale(), { hour: '2-digit', minute: '2-digit' });
             setLine({ tone: 'ok', text: `Applied on ${isolate(name)}, ${at}` });
             return;
           }

@@ -440,7 +440,7 @@ async def test_a_recognised_household_face_is_no_popup_and_no_announcement(world
     assert outcome == "known"
     assert world.house.alerts == {}
     assert world.ctx.services.calls == []
-    assert history(world)[0]["reason"] == "Alex lives here (face recognised)"
+    assert history(world)[0]["reason"] == "Alex lives here (face recognized)"
 
 
 async def test_a_face_on_the_paired_camera_moments_ago_counts(world) -> None:

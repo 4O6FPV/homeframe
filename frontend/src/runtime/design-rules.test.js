@@ -305,7 +305,7 @@ describe('the hue-as-ink recipe (#132)', () => {
 
     const where = block('.hd-people__person.is-home .hd-people__where');
     const teal = inkMix(where);
-    expect(teal, 'presence ink is not a themed mix toward the text colour').not.toBeNull();
+    expect(teal, 'presence ink is not a themed mix toward the text color').not.toBeNull();
     for (const theme of [LIGHT, DARK, BLOOM]) {
       const hue = tokenHex(teal[1], theme.tokens);
       expect(ratio(mix(hex(hue), theme.text, Number(teal[2])), theme.card))

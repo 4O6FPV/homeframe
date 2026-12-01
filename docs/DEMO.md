@@ -301,5 +301,5 @@ voice and music, and the 30-second cuts for social posts, into `.media-promo/`
   - It films each slot with a slow push-in and kinetic captions that arrive
     with their phrase, so the promo still works with the sound off.
   - It ducks the music under the voice with a sidechain compressor, fades it
-    in and out, and normalises the loudness to -16 LUFS.
+    in and out, and normalizes the loudness to -16 LUFS.
 

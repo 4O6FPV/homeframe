@@ -1,6 +1,6 @@
 # Translating Homeframe
 
-Homeframe speaks English today. This page is how its words move into catalogs so that other languages can follow, and how to add one.
+Homeframe is written in US English, and speaks British English too. This page is how its words move into catalogs so that other languages can follow, and how to add one.
 
 ## Where the words live
 
@@ -12,6 +12,27 @@ Homeframe speaks English today. This page is how its words move into catalogs so
 | Tablet app | `tv-app/tablet/src/main/res/values/strings.xml` | Android string resources |
 
 A language is a sibling folder (`frontend/src/i18n/de/screens.json`, registered beside English at the end of `frontend/src/core/i18n.js`) or an Android `values-de/strings.xml`. A missing id falls back to the language's base ("pt-BR" to "pt"), then to English, so a partial catalog is useful from its first line.
+
+## US English, and British English
+
+The catalogs are US English (`en-US`; the folder is `i18n/en/`, and `en` is another name for the same catalog). Write new words, docs and comments people read in US English: color, center, gray, favorite, organize, canceled, license (the noun too), dialog, toward. `python3 scripts/us_spelling.py sweep PATH...` lists British spellings in Markdown prose, catalog values, Android strings and the sentences in source files; `--write` changes them. It never touches ids, keys, class names, paths or code, and it leaves quoted titles and license texts alone.
+
+British English (`en-GB`) is not a second catalog to keep in step. The screens and the admin make it from the US words as they say them (`frontend/src/core/spelling.js`), changing only the spelling of the text: "Color" becomes "Colour", never a `{placeholder}` or a select key. The rules come from the same word map the sweep uses (`scripts/us_spelling.py map` writes `frontend/src/i18n/spelling-en-GB.json`). A word with two meanings in US English ("program", "check", "meter", "licensed") is never changed. A catalog registered as `en-GB` wins for any id it holds, for the rare sentence where the words differ, not only their spelling. English from Ireland, Australia, New Zealand and South Africa gets the British words, with its own dates and numbers.
+
+The Android apps get theirs as generated `values-en-rGB/strings.xml` files: run `python3 scripts/us_spelling.py android` after changing `values/strings.xml` (`--check` says whether one is stale). Words still hard-coded outside a catalog stay US English in every locale until they move into one.
+
+### Which language, which units
+
+| Setting | Where | Default |
+| --- | --- | --- |
+| Language: English (US), English (UK), or each device's own | Design → Look → Language and units (the house), Account → Your language (a person: their admin and their phone) | English (US). A person who has not chosen gets British English in their own admin when their browser asks for en-GB. Walls follow only the house: a Raspberry Pi's browser says en-GB out of the box, so "each device's own" is a choice, never the default. |
+| Clock | Design → Look → Clock | As the language writes it for a new house: 12-hour in US English, 24-hour in British English. A house that saved 12-hour or 24-hour keeps it. |
+| Temperature | Language and units | As the language uses: °F in US English (and where the region is unknown), °C in British English. |
+| Distance | Language and units | As the language uses: miles in US English, kilometers in British English. |
+
+Dates follow the language: "Monday, December 1" in US English, "Monday 1 December" in British English. A device in another language (de-DE) gets its own dates and units, and English words until a catalog for it exists.
+
+The units are for what Homeframe reports itself: its own weather, a tablet's battery temperature, a distance it works out. Home Assistant's readings keep Home Assistant's units: a thermostat set up in °C shows °C. In code, `core/locale.js` (`formatTemperature`, `formatDistance`, `temperatureUnit`) on the screens and in the admin, and `homeframe.core.locale` on the server. Pass dates and times through `formatLocale()` (`core/i18n.js`), never `[]` or `undefined`, so they follow the house rather than the browser's default.
 
 ## Writing a message
 
@@ -53,7 +74,7 @@ The baseline is exact, in both directions:
 
 ## Choosing the language
 
-Today a screen takes `?locale=<tag>` in its address (for example `?locale=de`); a house-wide language setting in the admin comes with the first translation.
+The house chooses under Design → Look → Language and units, and a person under Account → Your language (above). A screen's address can still pin one with `?locale=<tag>` (for example `?locale=en-GB`, or `?locale=en-XA` below), over both.
 
 ## Checking a translation
 

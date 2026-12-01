@@ -8,7 +8,7 @@ Only for a tablet that cannot run the Homeframe app (older than Android 11).
 
 ## What to set up, and where
 
-1. Buy Fully's **Plus** licence on the tablet.
+1. Buy Fully's **Plus** license on the tablet.
 2. In Fully: Settings → Remote administration → on, with a password.
 3. In Homeframe: Screens → Add a screen → Fully Kiosk tablet, with the tablet's address and that password, then **Test connection**.
 

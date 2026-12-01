@@ -457,8 +457,14 @@ export type Appearance = {
   schema_version?: number;
   /** Moved on by each save; sent back so a save from an older copy is refused (api/http.ts `ifRevision`). */
   revision?: number;
-  /** `null` follows the browser's locale, which is the old behaviour. */
+  /** `null` follows the language: 12-hour in US English, 24-hour in British English. */
   hour12: boolean | null;
+  /** The house's language: "auto" is each device's own. Absent on an old server. */
+  locale?: 'auto' | 'en-US' | 'en-GB';
+  /** Temperatures Homeframe reports itself (never Home Assistant's). "auto" follows the language. */
+  temperature_unit?: 'auto' | 'F' | 'C';
+  /** Distances Homeframe writes itself. "auto" follows the language. */
+  distance_unit?: 'auto' | 'mi' | 'km';
   show_seconds: boolean;
   accent_light: string;
   accent_dark: string;

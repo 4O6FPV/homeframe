@@ -200,7 +200,7 @@ export function ThemeEditor({ id, compare = false, dashboards, go }: {
         {readOnly ? <Chip tone="plain">Built in</Chip> : dirty ? <Chip tone="warn">Not saved</Chip> : null}
         <span className="hda-objhead__actions">
           {readOnly ? (
-            <Button variant="primary" onClick={() => void customise()}>Customise</Button>
+            <Button variant="primary" onClick={() => void customise()}>Customize</Button>
           ) : (
             <>
               <Button
@@ -228,7 +228,7 @@ export function ThemeEditor({ id, compare = false, dashboards, go }: {
       </header>
       <p className="hda-object__kind">
         {readOnly
-          ? 'Built-in themes stay as they are. Customise makes a copy you can change.'
+          ? 'Built-in themes stay as they are. Customize makes a copy you can change.'
           : original ? `Your copy of ${original}.` : 'Your theme.'}
       </p>
       {detail.origin?.original_changed ? (
@@ -240,7 +240,7 @@ export function ThemeEditor({ id, compare = false, dashboards, go }: {
       <Status status={feedback} />
       {!contrast.ok && !readOnly ? (
         <p className="hda-tedit__blocked" id="hda-tedit-blocked">
-          Save is off while {failing === 1 ? 'one pair of colours is' : `${failing} pairs of colours are`} hard to read
+          Save is off while {failing === 1 ? 'one pair of colors is' : `${failing} pairs of colors are`} hard to read
           from across a room (listed under Can everyone read it). Fix contrast moves those colours just enough.
         </p>
       ) : null}
@@ -264,9 +264,9 @@ export function ThemeEditor({ id, compare = false, dashboards, go }: {
 
           <section className="hda-tedit__section" aria-labelledby="hda-tedit-colours">
             <div className="hda-tedit__sechead">
-              <h2 className="hda-h2" id="hda-tedit-colours">Colours</h2>
+              <h2 className="hda-h2" id="hda-tedit-colours">Colors</h2>
               <Segmented
-                label="Colours for"
+                label="Colors for"
                 value={stage}
                 onChange={setStage}
                 options={THEME_STAGES.map((value) => ({ value, label: STAGE_WORDS[value] }))}
@@ -288,7 +288,7 @@ export function ThemeEditor({ id, compare = false, dashboards, go }: {
             />
             {MORE_COLOURS.some((key) => s[key]) ? (
               <details className="hda-tedit__more">
-                <summary>This theme’s own colours</summary>
+                <summary>This theme’s own colors</summary>
                 <ColourList
                   keys={MORE_COLOURS.filter((key) => s[key])}
                   readOnly={readOnly}
@@ -299,7 +299,7 @@ export function ThemeEditor({ id, compare = false, dashboards, go }: {
               </details>
             ) : null}
             <details className="hda-tedit__more">
-              <summary>Colours for lights, blinds, people and more</summary>
+              <summary>Colors for lights, blinds, people and more</summary>
               <ColourList
                 keys={Object.keys(HUE_WORDS)}
                 readOnly={readOnly}
@@ -496,7 +496,7 @@ function ColourList({ keys, readOnly, failsFor, onChange, resolve, label = (key)
 
 const CHANNEL = {
   l: { label: 'Lightness', min: 0, max: 100, step: 0.5, said: (v: number) => `${Math.round(v * 10) / 10}%` },
-  c: { label: 'Colour', min: 0, max: 0.4, step: 0.002, said: (v: number) => (v < 0.005 ? 'grey' : v.toFixed(3)) },
+  c: { label: 'Color', min: 0, max: 0.4, step: 0.002, said: (v: number) => (v < 0.005 ? 'gray' : v.toFixed(3)) },
   h: { label: 'Hue', min: 0, max: 360, step: 1, said: (v: number) => `${Math.round(v)}°` },
 } as const;
 
@@ -548,7 +548,7 @@ function ContrastPanel({ contrast, readOnly, fix, onFix, onApplyFix, onDropFix }
       {fix ? (
         <div className="hda-fix" ref={fixRef} tabIndex={-1} aria-labelledby="hda-fix-title">
           <h3 className="hda-h3" id="hda-fix-title">
-            {fix.moves.length === 0 ? 'Nothing could be moved' : `Fix contrast changes ${fix.moves.length === 1 ? 'one colour' : `${fix.moves.length} colours`}`}
+            {fix.moves.length === 0 ? 'Nothing could be moved' : `Fix contrast changes ${fix.moves.length === 1 ? 'one color' : `${fix.moves.length} colors`}`}
           </h3>
           <ul className="hda-fix__moves">
             {fix.moves.map((move) => (
@@ -564,10 +564,10 @@ function ContrastPanel({ contrast, readOnly, fix, onFix, onApplyFix, onDropFix }
             ))}
           </ul>
           {!fix.contrast.ok ? (
-            <p className="hda-field__hint">Some pairs still fail after this. Change those colours by hand.</p>
+            <p className="hda-field__hint">Some pairs still fail after this. Change those colors by hand.</p>
           ) : null}
           <div className="hda-row gap-xs">
-            <Button size="sm" variant="primary" onClick={onApplyFix} disabled={fix.moves.length === 0}>Use these colours</Button>
+            <Button size="sm" variant="primary" onClick={onApplyFix} disabled={fix.moves.length === 0}>Use these colors</Button>
             <Button size="sm" variant="quiet" onClick={onDropFix}>Keep mine</Button>
           </div>
         </div>

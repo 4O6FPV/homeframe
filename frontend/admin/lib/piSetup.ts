@@ -134,7 +134,7 @@ export function describeProbe(probe: ProbeResult): { ok: string[]; problems: str
   const ok: string[] = [];
   const problems: string[] = [];
   const memory = probe.memory_mb >= 1000 ? `${Math.round(probe.memory_mb / 1024)} GB` : `${probe.memory_mb} MB`;
-  ok.push(probe.model ? `${probe.model}${probe.memory_mb ? `, with ${memory} of memory` : ''}.` : 'A computer this guide does not recognise; it will still try.');
+  ok.push(probe.model ? `${probe.model}${probe.memory_mb ? `, with ${memory} of memory` : ''}.` : 'A computer this guide does not recognize; it will still try.');
   if (probe.resolution) ok.push(`A screen is connected (${probe.resolution.replace('x', ' × ')}).`);
   else problems.push('No screen found. Check the HDMI cable is in the port nearest the power socket and the screen is switched on, then check again.');
   if (probe.touch) ok.push(`Touch works: ${probe.touch}.`);

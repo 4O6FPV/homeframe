@@ -12,8 +12,8 @@ Add your car's integration to Home Assistant, for example [Tesla Fleet](https://
 
 ## How Homeframe finds it
 
-Homeframe recognises the common car integrations. For any other integration, a device with a battery level and a range is taken to be a car (a phone is never taken for one). It picks the car's battery, range, charging and cable from the car's own entities, keeps its climate and locks out of your rooms, and fills in the TV's car when the house has one car. You can change any of them by hand.
+Homeframe recognizes the common car integrations. For any other integration, a device with a battery level and a range is taken to be a car (a phone is never taken for one). It picks the car's battery, range, charging and cable from the car's own entities, keeps its climate and locks out of your rooms, and fills in the TV's car when the house has one car. You can change any of them by hand.
 
 ## Common problems
 
-- **The car's lock appears in a room**: the car integration is not one Homeframe recognises. Move the car out of the room's area in Home Assistant.
+- **The car's lock appears in a room**: the car integration is not one Homeframe recognizes. Move the car out of the room's area in Home Assistant.

@@ -4,7 +4,7 @@
   "version": 1,
   "id": "playroom",
   "name": "Playroom",
-  "description": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
+  "description": "Playful, for the family and kids: sky paper, round type, each tile its own color.",
   "author": "Homeframe",
   "license": "CC-BY-4.0",
   "min_homeframe": "1.0.0",
@@ -136,8 +136,8 @@
     }
   },
   "notes": {
-    "line": "Playful, for the family and kids: sky paper, round type, each tile its own colour.",
-    "signature": "A big friendly clock face that a child can read, with the next thing written in words under it (“School run in 33 minutes”); every tile wears its own colour.",
+    "line": "Playful, for the family and kids: sky paper, round type, each tile its own color.",
+    "signature": "A big friendly clock face that a child can read, with the next thing written in words under it (“School run in 33 minutes”); every tile wears its own color.",
     "tv": "Clock face on the left at 380 px, four tiles on the right.",
     "phone": "Clock on top at 180 px with the next thing, tiles below.",
     "low": "Snappy motion becomes minimal; nothing else changes."

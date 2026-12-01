@@ -11,7 +11,7 @@ short:
 
 - Be welcoming to people of every background, experience and ability. Many
   people here are setting up their first server; there is no stupid question.
-- Be respectful when you disagree. Criticise ideas and code, not people.
+- Be respectful when you disagree. Criticize ideas and code, not people.
 - Give and take feedback gracefully, and own your mistakes.
 - Think about the households behind the bug reports: their homes, their
   families and their privacy.
@@ -39,7 +39,7 @@ This applies in every project space — issues, pull requests, discussions and
 any chat the project runs — and when someone represents the project
 elsewhere.
 
-Report unacceptable behaviour privately to the maintainers: use GitHub's
+Report unacceptable behavior privately to the maintainers: use GitHub's
 **Report content** on the comment or issue, or a private security report
 (SECURITY.md) if it is urgent. Every report is reviewed, kept confidential,
 and answered. Maintainers may remove content and warn, suspend or ban

@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { api, type DeviceApp, type ServerUpdateState, type UpdateCentre as Centre, type UpdatePolicy } from '../../api';
-import { t } from '../../../src/core/i18n.js';
+import { t, formatLocale } from '../../../src/core/i18n.js';
 import { isolate } from '../../../src/core/format.js';
 import { useAction } from '../action';
 import { HelpLink } from '../help/HelpSheet';
@@ -29,7 +29,7 @@ const CODE = 'm-0 max-h-65 overflow-auto rounded-(--radius-chip) border border-r
 
 function when(seconds: number | null | undefined): string {
   if (!seconds) return '';
-  return new Date(seconds * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return new Date(seconds * 1000).toLocaleString(formatLocale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 export function useUpdateCentre(): [Centre | null, (next?: Centre) => void, string | null] {

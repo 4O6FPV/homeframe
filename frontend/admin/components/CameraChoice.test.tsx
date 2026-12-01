@@ -37,9 +37,9 @@ describe('CameraChoice', () => {
     render(<CameraChoice cameras={CAMERAS} mode="all" chosen={[]} favorites={['den', 'porch']} onChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'Move Front door earlier' }));
     expect(onChange).toHaveBeenLastCalledWith({ camera_favorites: ['porch', 'den'] });
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Den from favourites' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Den from favorites' }));
     expect(onChange).toHaveBeenLastCalledWith({ camera_favorites: ['porch'] });
-    fireEvent.click(screen.getByRole('button', { name: 'Clear favourites' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear favorites' }));
     expect(onChange).toHaveBeenLastCalledWith({ camera_favorites: [] });
   });
 });

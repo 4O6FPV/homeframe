@@ -31,7 +31,7 @@ It must be a 64-bit PC (almost every PC from the last 15 years is). NVIDIA graph
 
 Use any one of these:
 
-- **Raspberry Pi Imager**: for **Device**, pick **No filtering**. For **Operating System**, choose **Use custom** and pick the file. For **Storage**, pick the USB stick. Skip the customisation; the PC asks for what it needs.
+- **Raspberry Pi Imager**: for **Device**, pick **No filtering**. For **Operating System**, choose **Use custom** and pick the file. For **Storage**, pick the USB stick. Skip the customization; the PC asks for what it needs.
 - **balenaEtcher**: **Flash from file**, pick the file, pick the USB stick, **Flash**.
 - **Rufus** (Windows): pick the USB stick and the file, and choose **Start**. When Rufus asks how to write it, choose **DD mode**.
 

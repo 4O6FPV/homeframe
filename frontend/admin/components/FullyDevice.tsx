@@ -103,7 +103,7 @@ export function AddFully({ onCreated }: AddFullyProps) {
     <Section
       id="add-fully"
       title="Add a Fully Kiosk tablet (compatibility)"
-      hint="For a tablet already running Fully Kiosk Browser (Plus licence) with Remote Administration on. A new tablet is better with the Homeframe app above. Only the remote admin password is needed."
+      hint="For a tablet already running Fully Kiosk Browser (Plus license) with Remote Administration on. A new tablet is better with the Homeframe app above. Only the remote admin password is needed."
     >
       <div className="hda-fields hda-fields--pair max-w-[48rem] [&>.hda-field]:content-start">
         <Field label="Id">

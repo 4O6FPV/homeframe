@@ -33,7 +33,7 @@ The installer needs Raspberry Pi OS Lite (64-bit), Bookworm or Trixie.
 |---|---|---|
 | Samsung Galaxy Tab A11, with the Homeframe tablet app | Tested | Screen-off, wake on touch, the camera stream (always, or only when nobody is home) and the voice assistant run daily. Face wake, the burn-in shift, auto brightness, the camera's motion sensor, and people and pets are **beta**: running on a real tablet, still being measured. |
 | Samsung Galaxy Tab A9+ (SM-X210), Android 16, Fully Kiosk Browser 1.61 | Tested | Kiosk mode, motion wake through the front camera, kept plugged in. |
-| Other Android tablets with Fully Kiosk Browser (Plus licence) | Should work | Fully's remote admin must be on, with a password. |
+| Other Android tablets with Fully Kiosk Browser (Plus license) | Should work | Fully's remote admin must be on, with a password. |
 | iPad or other tablets, as a plain browser screen | Should work | No screen-off or wake control. |
 
 ## Phones
@@ -59,11 +59,14 @@ screen → E-ink**.
 
 | Device | Connects with | Status | Notes |
 |---|---|---|---|
-| Seeed reTerminal E1001 (7.5", ESP32-S3) | ESPHome | Beta | The first device it is being proved on. |
-| TRMNL (7.5", 800×480) | TRMNL firmware, bring-your-own-server | Beta | Black and white; 4 greys work but refresh slower. |
-| TRMNL X (10.3", 1872×1404) | TRMNL firmware | Beta | 16 greys. |
+| Seeed reTerminal E1001 (7.5" ePaper, 800×480, ESP32-S3) | ESPHome | Tested | One display, in daily use since the end of October 2026: it wakes, draws the face and sleeps; the battery-aware refresh slows down at low battery and at night, and follows the house's sleep state. |
+| TRMNL (7.5", 800×480) | TRMNL firmware, bring-your-own-server | Beta | Black and white; 4 grays work but refresh slower. |
+| TRMNL X (10.3", 1872×1404) | TRMNL firmware | Beta | 16 grays. |
 | Waveshare 7.5" V2 on the ESP32 driver board | ESPHome | Beta | |
 | Other TRMNL-firmware displays | TRMNL firmware | Should work | Drawn at the size the display reports. |
 
 "Beta" means the server side is built and tested against the protocol, but no
-real display has run it yet.
+real display of that kind has run it yet. The ESPHome way of connecting is
+proved on the reTerminal E1001; TRMNL's bring-your-own-server way has not yet
+run on a real display. The feature as a whole stays beta until more displays
+have run it.

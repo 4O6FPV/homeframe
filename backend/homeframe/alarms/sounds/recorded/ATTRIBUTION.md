@@ -1,10 +1,10 @@
 # Recorded alarm and sleep sounds
 
-All files are real field/instrument recordings from [Freesound](https://freesound.org), every one released under **CC0 1.0 (public domain dedication)**: https://creativecommons.org/publicdomain/zero/1.0/ . The licence was checked on each sound's Freesound page on 2026-11-03. Attribution is not required by CC0 but is recorded here as a courtesy.
+All files are real field/instrument recordings from [Freesound](https://freesound.org), every one released under **CC0 1.0 (public domain dedication)**: https://creativecommons.org/publicdomain/zero/1.0/ . The license was checked on each sound's Freesound page on 2026-11-03. Attribution is not required by CC0 but is recorded here as a courtesy.
 
-Processing: source is the Freesound HQ preview (~128 kbps MP3) of the original upload; trimmed, downmixed to mono, loudness-normalised to about -20 LUFS (true peak <= -2 dBTP, light limiting where needed), encoded as Ogg Vorbis q4 at 44.1 kHz. Alarm sounds have a 0.3 s fade-in and 1.5 s fade-out. Sleep sounds are made seamlessly loopable by crossfading the tail into the head.
+Processing: source is the Freesound HQ preview (~128 kbps MP3) of the original upload; trimmed, downmixed to mono, loudness-normalized to about -20 LUFS (true peak <= -2 dBTP, light limiting where needed), encoded as Ogg Vorbis q4 at 44.1 kHz. Alarm sounds have a 0.3 s fade-in and 1.5 s fade-out. Sleep sounds are made seamlessly loopable by crossfading the tail into the head.
 
-| File | Kind | Original title | Author | Source | Licence |
+| File | Kind | Original title | Author | Source | License |
 |---|---|---|---|---|---|
 | dawn-chorus.ogg | alarm | Dawn chorus.wav | Synge101 | https://freesound.org/people/Synge101/sounds/611453/ | CC0 1.0 |
 | forest-dawn.ogg | alarm | Bird ambience. Coniferous forest dawn chorus. | SamsterBirdies | https://freesound.org/people/SamsterBirdies/sounds/745273/ | CC0 1.0 |

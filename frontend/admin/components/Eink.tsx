@@ -201,11 +201,11 @@ function Preview({ listing, rooms, boards }: { listing: EinkListing; rooms: Room
           ))}
         </Select>
       </Field>
-      <Field label="Greys">
+      <Field label="Grays">
         <Select value={String(levels)} onChange={(event) => setLevels(Number(event.target.value))}>
           <option value="2">Black and white</option>
-          <option value="4">4 greys</option>
-          <option value="16">16 greys</option>
+          <option value="4">4 grays</option>
+          <option value="16">16 grays</option>
         </Select>
       </Field>
       <RoomBoard rooms={rooms} boards={boards} room={room} board={board} onRoom={setRoom} onBoard={setBoard} />
@@ -359,7 +359,7 @@ function DisplayRow({ display, rooms, onChanged, onKeyed }: {
           ? <Chip tone="alert">Waiting — code {display.code}</Chip>
           : <Chip tone="ok">{display.protocol === 'trmnl' ? 'TRMNL' : 'ESPHome'}</Chip>}
         <div>
-          {display.model_name} · {display.width} × {display.height} · {display.levels === 2 ? 'black and white' : `${display.levels} greys`}
+          {display.model_name} · {display.width} × {display.height} · {display.levels === 2 ? 'black and white' : `${display.levels} grays`}
           {room ? ` · ${room}` : ''}
         </div>
         <div>

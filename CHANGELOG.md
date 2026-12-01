@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **US English, and British English:** Homeframe's words, docs and dates are
+  US English ("color", "Monday, December 1", °F and miles where Homeframe picks
+  the unit). Design → Look → Language and units chooses English (US), English
+  (UK) or each device's own language, with temperature and distance; a person
+  can choose their own under Account (their admin follows a British browser
+  until they do). British English is made from the US words, so it never
+  falls behind (docs/TRANSLATING.md).
 - **Updates in one place:** Settings → System → Updates lists the server, the
   Raspberry Pi screens and every TV and tablet app with its version. The
   add-on links to Home Assistant's update; a Docker install checks GitHub once

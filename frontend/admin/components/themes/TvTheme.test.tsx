@@ -42,7 +42,7 @@ describe('a TV’s theme', () => {
     render(<TvTheme tv={TV} accent="#FFFFFF" layout="frame" onAccent={onAccent} />);
     expect(await screen.findByRole('option', { name: 'The house’s theme (Cinema)' })).toBeTruthy();
     expect((screen.getByRole('radio', { name: 'The theme’s' }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText('Cinema’s accent. Choose a colour of its own to use that instead.')).toBeTruthy();
+    expect(screen.getByText('Cinema’s accent. Choose a color of its own to use that instead.')).toBeTruthy();
     expect(screen.getByText('Frame follows Cinema: the app row as a shelf of larger tiles.')).toBeTruthy();
     // its own: starts from the theme's accent, and the colour picker appears
     fireEvent.click(screen.getByRole('radio', { name: 'Its own' }));
@@ -52,7 +52,7 @@ describe('a TV’s theme', () => {
   it('an accent of its own wins over the theme’s, and one press goes back', async () => {
     const onAccent = vi.fn();
     render(<TvTheme tv={TV} accent="#3366ff" layout="panel" onAccent={onAccent} />);
-    expect(await screen.findByText('This TV’s own colour, used instead of Cinema’s accent. (Pure white means “the theme’s”.)')).toBeTruthy();
+    expect(await screen.findByText('This TV’s own color, used instead of Cinema’s accent. (Pure white means “the theme’s”.)')).toBeTruthy();
     expect((screen.getByRole('radio', { name: 'Its own' }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByLabelText('This TV’s accent')).toBeTruthy();
     expect(screen.getByText('Panel is this TV’s own layout and keeps its arrangement. Choose Frame to follow Cinema’s.')).toBeTruthy();

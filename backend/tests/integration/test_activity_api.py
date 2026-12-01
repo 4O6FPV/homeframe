@@ -144,7 +144,7 @@ def test_theme_changes_are_said_by_name_never_by_id(admin_client) -> None:
 
     sentences = [i["sentence"] for i in admin_client.get("/api/activity").json()["items"]]
     for said in (
-        "Admin customised the theme “Linen” as “Linen (custom)”.",
+        "Admin customized the theme “Linen” as “Linen (custom)”.",
         "Admin changed the theme “Our linen”.",
         "Admin chose the theme “Paper” for the house.",
         "Admin chose a theme for the room “Den”.",

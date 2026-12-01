@@ -156,11 +156,11 @@ export function CameraEditor({
         ) : null}
         <Check
           checked={watch.skip_known_faces}
-          label="Not for people who live here — when Frigate recognises their face"
+          label="Not for people who live here — when Frigate recognizes their face"
           onChange={(event) => patch({ skip_known_faces: event.target.checked })}
         />
         {watch.skip_known_faces ? (
-          <Field label="A face counts for" hint="Seconds after a paired camera recognised it.">
+          <Field label="A face counts for" hint="Seconds after a paired camera recognized it.">
             <Input
               type="number"
               min={0}

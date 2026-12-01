@@ -269,7 +269,9 @@ def drawn(face: Face) -> str:
 
 def _date_words(face: Face) -> tuple[str, str]:
     moment = face.drawn_at
-    return moment.strftime("%A"), f"{moment.day} {moment.strftime('%B')}"
+    if face.locale == "en-GB":
+        return moment.strftime("%A"), f"{moment.day} {moment.strftime('%B')}"
+    return moment.strftime("%A"), f"{moment.strftime('%B')} {moment.day}"
 
 
 # --- weather icons ---------------------------------------------------------

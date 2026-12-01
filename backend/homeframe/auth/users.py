@@ -59,6 +59,9 @@ class User:
     # Only meaningful with a `dashboard_id`: a person with no home board is
     # refused, wherever they are.
     away_dashboard_id: str | None = None
+    # Their own language ("en-US", "en-GB"), for their admin and their phone.
+    # None: the house's (Appearance.locale).
+    locale: str | None = None
 
     @classmethod
     def from_record(cls, record: dict[str, Any]) -> User:
@@ -76,6 +79,7 @@ class User:
             person_entity_id=record.get("person_entity_id"),
             dashboard_id=record.get("dashboard_id"),
             away_dashboard_id=record.get("away_dashboard_id"),
+            locale=record.get("locale"),
         )
 
     def to_record(self) -> dict[str, Any]:
@@ -90,6 +94,7 @@ class User:
             "person_entity_id": self.person_entity_id,
             "dashboard_id": self.dashboard_id,
             "away_dashboard_id": self.away_dashboard_id,
+            "locale": self.locale,
             "schema_version": USERS_SCHEMA_VERSION,
         }
 
@@ -105,6 +110,7 @@ class User:
             "person_entity_id": self.person_entity_id,
             "dashboard_id": self.dashboard_id,
             "away_dashboard_id": self.away_dashboard_id,
+            "locale": self.locale,
         }
 
 
@@ -236,6 +242,12 @@ class UserStore:
         if not pin or not pin.isdigit() or not (4 <= len(pin) <= 12):
             raise PasswordError("PIN must be 4-12 digits")
         updated = replace(user, pin_hash=hash_secret(pin))
+        self.save(updated)
+        return updated
+
+    def set_locale(self, user: User, locale: str | None) -> User:
+        """Their own language, or None for the house's."""
+        updated = replace(user, locale=locale)
         self.save(updated)
         return updated
 

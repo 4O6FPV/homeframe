@@ -25,4 +25,4 @@ The TV app connects to Homeframe and reports its address. Homeframe uses the deb
 ## Common problems
 
 - **"The TV did not answer"**: debugging is off, or the TV's address changed and the box has not reported yet.
-- **The authorisation expires after a week**: turn on Keep it connected on the TV's page.
+- **The authorization expires after a week**: turn on Keep it connected on the TV's page.

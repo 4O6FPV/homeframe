@@ -4,8 +4,8 @@
  * the socket is attempted, the cold alerts and notes, and the wallpaper.
  */
 
-import { applyHousePalette, setClockFormat } from '../core/format.js';
-import { setLocale } from '../core/i18n.js';
+import { applyHousePalette } from '../core/format.js';
+import { applyHouseLanguage, pinLocale } from '../core/locale.js';
 import { wearWorld } from '../core/world.js';
 import { setAlerts } from '../core/alerts.js';
 import { setNotes } from '../core/notes.js';
@@ -60,8 +60,9 @@ export function wireTheme(rt) {
    * unauthenticated loads outright. */
   const params = new URLSearchParams(window.location.search);
   // `?locale=`: the words in another language's catalog, or `en-XA`, the
-  // pseudo-locale (docs/TRANSLATING.md). Before anything is drawn.
-  if (params.get('locale')) setLocale(params.get('locale'));
+  // pseudo-locale (docs/TRANSLATING.md). Before anything is drawn, and over
+  // the house's own language.
+  if (params.get('locale')) pinLocale(params.get('locale'));
   if (!params.get('token') && params.get('phase')) {
     theme.setPhasePin(params.get('phase'));
   }
@@ -135,7 +136,9 @@ export function wireTheme(rt) {
     applyTouchMin(connection.profile?.touch_min_px);
     applyTextSize(connection.textSize, { phone: connection.profile?.device_class === 'phone' });
     if (connection.appearance) {
-      setClockFormat({ hour12: connection.appearance.hour12 ?? true });
+      // The house's language, clock and units (core/locale.js): before the
+      // first paint, so a date is never drawn in the wrong order first.
+      applyHouseLanguage(connection.appearance);
       applyHousePalette(connection.appearance);
       wearWorld(connection.appearance.theme ?? null, { deviceClass: connection.profile?.device_class ?? 'wall' });
     }

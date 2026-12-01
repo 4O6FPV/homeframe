@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 
 import { Chip } from '../ui/ad';
 import { api, type RuleDecision } from '../../api';
+import { formatLocale } from '../../../src/core/i18n.js';
 
 /** "4:05 PM" from the server's Unix seconds, in the browser's local time. */
 export function decisionTime(at: number): string {
-  return new Date(at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(at * 1000).toLocaleTimeString(formatLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 /** One decision: when, fired or held back, and why — the server's sentence as it is. */

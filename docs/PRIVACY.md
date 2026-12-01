@@ -47,7 +47,7 @@ allow the camera on the tablet.
 Off until you turn on the voice assistant or the intercom **and** allow the
 microphone.
 
-- **Voice assistant**: the wake word is recognised on the tablet. What you say
+- **Voice assistant**: the wake word is recognized on the tablet. What you say
   after it is streamed to your own Home Assistant, as a smart speaker does.
   The app does not record or keep it.
 - **Intercom**: calls between your own screens go through your own server.

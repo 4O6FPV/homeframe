@@ -94,7 +94,7 @@ describe('the panel console', () => {
     render(<PanelConsole panel={tablet} onClose={() => {}} />);
     await screen.findByAltText('What Kitchen is showing');
     const facts = screen.getByRole('list', { name: 'Tablet' });
-    for (const said of ['Battery 63%', 'Plugged in', '31.5 °C', 'Health good', 'Home app', 'App 0.1.0']) {
+    for (const said of ['Battery 63%', 'Plugged in', '88.7 °F', 'Health good', 'Home app', 'App 0.1.0']) {
       expect(facts.textContent).toContain(said);
     }
     expect(screen.queryByRole('button', { name: /Restart screen/ })).toBeNull();

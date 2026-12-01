@@ -116,7 +116,7 @@ fun upLeavesGrid(at: CamSpot, sizes: List<Int>, cols: List<Int>): Boolean =
 
 /** The header's favourite button, naming the camera it acts on (CMP-5: a verb and its object). */
 fun favoriteLabel(camera: String, favorite: Boolean): String =
-    if (favorite) "★  Remove $camera from favourites" else "☆  Add $camera to favourites"
+    if (favorite) "★  Remove $camera from favorites" else "☆  Add $camera to favorites"
 
 fun toggleFavorite(favorites: List<String>, camera: String): List<String> =
     if (camera in favorites) favorites - camera else favorites + camera

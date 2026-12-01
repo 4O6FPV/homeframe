@@ -23,6 +23,6 @@ class LicencesTest {
     }
 
     @Test fun anEmptyDocumentIsJustTheTitle() {
-        assertEquals(listOf(Licences.Row(Licences.Kind.TITLE, "Open-source licences")), Licences.rows("{}"))
+        assertEquals(listOf(Licences.Row(Licences.Kind.TITLE, "Open-source licenses")), Licences.rows("{}"))
     }
 }

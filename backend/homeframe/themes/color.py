@@ -27,7 +27,7 @@ def parse(value: str) -> tuple[float, float, float, float]:
     """`oklch(L% C H [/ a])` -> (L 0..1, C, H degrees, alpha). Strict: nothing else."""
     m = _OKLCH.match(value.strip()) if isinstance(value, str) else None
     if not m:
-        raise ColorError(f"{value!r} is not an oklch(L% C H) colour")
+        raise ColorError(f"{value!r} is not an oklch(L% C H) color")
     L, C, H = float(m["l"]), float(m["c"]), float(m["h"])
     a = float(m["a"]) if m["a"] is not None else 1.0
     if not (0 <= L <= 100 and 0 <= C <= 0.4 and 0 <= H <= 360):

@@ -516,6 +516,31 @@ docs_build() {
       exec nice -n "$1" /venv/bin/mkdocs build --strict --site-dir /site' sh "$NICE"
 }
 
+# THIRD_PARTY_NOTICES.md and the licence policy over npm and pip, as the GitHub
+# licences job (.github/workflows/ci.yml) does: npm from this tree's
+# node_modules, pip from the backend venv, Android from the committed snapshot
+# (licensing/android-deps.json; the Gradle side is GitHub's job). The
+# regenerated file lands in logs/<sha>/notices/: copy it over the committed one.
+notices_check() {
+  fe_deps || return 1
+  WORKERS=1 pytest_in backend --version >/dev/null || return 1   # the venv is this lockfile's
+  mkdir -p "$LOGDIR/notices"
+  "${DOCKER_RUN[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "$ROOT:/repo:ro" -v "$PY_VOLUME:/venv:ro" -v "$LOGDIR/notices:/out" -w /repo "$PY_IMAGE" sh -c '
+      set -e
+      n="python3 -I scripts/third-party-notices.py"
+      $n npm -o /out/npm.json
+      $n pip --python /venv/bin/python -o /out/pip.json
+      $n report --in /out/npm.json --in /out/pip.json --check
+      $n report --in /out/npm.json --in /out/pip.json --out /out/THIRD_PARTY_NOTICES.md
+      if ! cmp -s /out/THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.md; then
+        diff -u THIRD_PARTY_NOTICES.md /out/THIRD_PARTY_NOTICES.md | head -60
+        echo "ci.sh: THIRD_PARTY_NOTICES.md is out of date; the current one is in this run'"'"'s logs (notices/THIRD_PARTY_NOTICES.md)"
+        exit 1
+      fi
+      $n apps --check'
+}
+
 # The admin crawl serves from the backend venv: make sure it is this lockfile's
 # even when no backend test ran (a fresh runner lane).
 admin_crawl() {
@@ -605,6 +630,10 @@ run_steps() {
   [ "${CI_IMAGE_MODE:-none}" != none ] && step image-tests pytest_in image tests
 
   [ "${#CI_TOOLS_SUITES[@]}" -gt 0 ] && step tools tools_run "${CI_TOOLS_SUITES[@]}"
+  # THIRD_PARTY_NOTICES.md as GitHub's licences job writes it (npm and pip too,
+  # which the licences suite above cannot see): a lockfile bump without the
+  # notices regenerated is red here, not after publishing.
+  case " ${CI_TOOLS_SUITES[*]:-} " in *" licences "*) step notices notices_check ;; esac
 
   # Gradle last: the slowest, and one module at a time.
   [ "$CI_TV_MODE" != none ] && step android-tv android app

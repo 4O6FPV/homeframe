@@ -12,6 +12,7 @@ import { useState } from 'react';
 import type { Alarm, AlarmDefaults, AlarmFields, SoundInfo } from '../../api/alarms';
 import { Button, Check, EmptyState, Field, FIELD_FLOW, Input, RowForm, Select } from '../ui/ad';
 import { bounded, RiseSelect, SoundSelect, SpeakerList, TakeTurns, VolumeSlider, WakeFields } from './fields';
+import { formatLocale } from '../../../src/core/i18n.js';
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -30,7 +31,7 @@ export function daysWords(days: number[]): string {
 export function timeWords(time: string): string {
   const [h, m] = time.split(':').map(Number);
   if (h === undefined || m === undefined || Number.isNaN(h) || Number.isNaN(m)) return time;
-  return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString(formatLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 export interface Choice {

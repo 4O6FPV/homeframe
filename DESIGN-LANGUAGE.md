@@ -32,7 +32,7 @@ rows have to become fractional.
 ## Touch targets are physical, not pixel
 
 > "44px on a 15″ 1080p panel and 44px on a 5″ 800×480 are wildly different
-> objects. The unit is millimetres of glass: **~9mm minimum**, resolved per panel
+> objects. The unit is millimeters of glass: **~9mm minimum**, resolved per panel
 > from its declared physical size."
 
 > "A screen profile carries resolution, **physical size**, orientation and
@@ -98,8 +98,8 @@ Dark:
 `--field` scales the ambient background field: barely there in light, full in
 dark. Cards tint per domain through a `--hue` custom property, composed as a
 `radial-gradient(130% 95% at 12% 0%, hsl(var(--hue) / .22), transparent 74%)`
-over a `color-mix` of `--scr-card` — so the domain colour is a wash across the
-card, not a coloured border.
+over a `color-mix` of `--scr-card` — so the domain color is a wash across the
+card, not a colored border.
 
 ## Components, with numbers
 
@@ -162,7 +162,7 @@ The night clock, concretely:
 .scr--night .c-ic { filter: saturate(.5); }
 ```
 
-`#b9ab95` is the "no whites" rule made concrete: a warm grey at ~70% luminance,
+`#b9ab95` is the "no whites" rule made concrete: a warm gray at ~70% luminance,
 not white. Icons desaturate rather than dim.
 
 ## Tiers are designs, not degradations
@@ -237,7 +237,7 @@ here or it is a bug:
   this category makes the same call.
 - **`--hd-field` is retired (superseded 2026-07-30, v2 token wave).** The v2
   artifact's cards are opaque paper on a flat `--paper` ground; the ambient
-  colour field, the glass-tile opacity ramp and the drop-shadow tokens went
+  color field, the glass-tile opacity ramp and the drop-shadow tokens went
   with it. The one survivor is `--hd-tile-glass`, scoped to the photograph
   background feature (`[data-background]`), where translucency *is* the
   feature.
@@ -316,13 +316,13 @@ panel deliberately still differs, it is written here:
   3.87:1 on its 10% wash (border and wash keep the full ok green). All three
   are computed pins in `design-rules.test.js`.
 - **Critical alerts fill solid.** The artifact has one alert tone; the house
-  keeps a second *loudness* (not a second colour): `is-critical` chips fill
+  keeps a second *loudness* (not a second color): `is-critical` chips fill
   solid `--hd-alert` with a per-theme `--hd-alert-ink` (#fff on the deep
   light red, #16110a on the pale dark one — white fails AA there at 2.6:1).
 - **The dock play glyph is `#16110a` on the accent,** artifact-verbatim —
   measured because it matters: white on the amber is 3.35:1 and fails.
 - **The strip clock stays 44px (artifact: 34) and its chips 19px/650 in 52px
-  pills** — the 3-metre readability upsizes, kept deliberately; the strip
+  pills** — the 3-meter readability upsizes, kept deliberately; the strip
   now wears the artifact's card chrome and context span around them.
 - **Plus Jakarta Sans stays,** vs the artifact's `--sans` system stack: the
   vendored variable face is what an offline panel can promise (NFR-5), and it
@@ -372,7 +372,7 @@ for unlocked… press to open or press to close, change the icon to reflect."
 - **The state lives in the glyph** (`iconForEntity`): door/doorOpen,
   garage/garageOpen, lock/lockOpen, switch on/off. Text repeats the icon only
   as the quiet value line.
-- **Fan and vacuum buttons are icon-first with state colour** (#135, the last
+- **Fan and vacuum buttons are icon-first with state color** (#135, the last
   stragglers of this pass): fan On/Off carry the fan and standby glyphs with
   primary on the action you would take; the vacuum's Start/Pause/Dock carry
   play/pause/home, Pause primary while `cleaning`, Dock primary while
@@ -381,9 +381,9 @@ for unlocked… press to open or press to close, change the icon to reflect."
   names — an unknown domain now falls through to `homeassistant.turn_on/off`,
   never to a guessed `<domain>.turn_on`.
 - **Pale hues are never small-text ink.** `--tile-hue-ink` (the domain hue
-  mixed 45% toward the theme's text colour) is the ink for 12px value/status/
+  mixed 45% toward the theme's text color) is the ink for 12px value/status/
   title text — the wash and the icon halo keep the pale hue. Mixing toward
-  the text colour moves toward AA in both themes by construction.
+  the text color moves toward AA in both themes by construction.
 
 ## The v2 grammar wave (2026-07-30) — decisions and recorded deviations
 
@@ -410,7 +410,7 @@ evening phase, the member-row grammar, and the camera arrival re-announce.
 - **Enter/Space act on every role=button activator** — the gesture layer
   answers the keys for div activators; native buttons keep their own
   synthetic click so nothing double-fires.
-- **Colour and effect are mutually exclusive.** The effects grid leads with a
+- **Color and effect are mutually exclusive.** The effects grid leads with a
   None chip speaking the light's own idle spelling (`idleEffect`: Solid on
   WLED, None/Off elsewhere; firmware idle entries fold into it); every
   swatch or wheel pick carries the effect stop in the same service call.
@@ -420,7 +420,7 @@ evening phase, the member-row grammar, and the camera arrival re-announce.
   invisible-tab class (#79) cannot return on any tier.
 - **Evening is a modifier on dark, like night:** ground mixed 88% toward the
   ember #d95f2b, tiles saturate(.85) brightness(.92), scoped on
-  `data-phase='evening'` alone. Cameras keep their true colour (the night
+  `data-phase='evening'` alone. Cameras keep their true color (the night
   doctrine), which also keeps the expanded camera out of a filtered ancestor.
 - **Member rows carry the artifact's grammar:** 12px state dot (hue when on),
   "hold" hint pill only where a deeper screen exists, and states that lead
@@ -428,7 +428,7 @@ evening phase, the member-row grammar, and the camera arrival re-announce.
   direction words; the icon circle stays alongside the dot (house idiom).
 - **Escalation re-announces the camera ring.** motion→person drops and
   re-stamps `data-activity` with a forced reflow so the one-shot arrival
-  runs again; de-escalation recolours quietly.
+  runs again; de-escalation recolors quietly.
 
 ## Hollow cards and a tablet that did not fit (2026-08-19, the Hallmark pass)
 
@@ -520,7 +520,7 @@ both faces. The grammar did not change; its execution did. Recorded:
   datetime, number, timer chips, template/traffic stats, the media tile's
   idle chips/turn-on, navigation — all anchor to the foot on the same
   baseline as a press card's name and state. The button and navigation
-  tiles are press cards (icon top-left, label at the foot), not centred
+  tiles are press cards (icon top-left, label at the foot), not centered
   compositions. The prominent sensor is the artifact's stat tile: label
   top-left, figure at the foot-left.
 - **Foot-anchoring is an auto margin on the first visible child** (`> :not
@@ -540,7 +540,7 @@ both faces. The grammar did not change; its execution did. Recorded:
   so the body's stand-down rule never matched — fixed in the widget, and the
   `has-spark` rule is qualified with `:has(> :not([hidden]))`.
 - **Lists are top-anchored with their counter at the foot** — the entity
-  group roster (was centred, gate 230px → 200px content-box; the 230 counted
+  group roster (was centered, gate 230px → 200px content-box; the 230 counted
   padding a size query never sees), people (the artifact's `.who` pills, side
   by side on a wide-short card), map (wears the people grammar), auto-list,
   the calendar agenda (dense rung before shedding; an empty range is one
@@ -561,9 +561,9 @@ both faces. The grammar did not change; its execution did. Recorded:
   beat after; hover only under `(hover: hover)`; focus rings instant.
 - **The hold sheets share one frame**: header (Back · name · state chip ·
   close) at the touch floor; on glass ≥1100px that is not a held phone, two
-  columns (6fr/5fr, ~1500px×scale centred) — *the thing* left (the
+  columns (6fr/5fr, ~1500px×scale centered) — *the thing* left (the
   thermostat's setpoint at display size between two 78px `.pri` ± buttons
-  with hold-to-repeat; 60px `.track` sliders each labelled with a live figure;
+  with hold-to-repeat; 60px `.track` sliders each labeled with a live figure;
   the cover's verbs at touch size; a sensor's big figure) and *context* right
   (History with state words on the bands, a legend and five time ticks;
   Logbook with a tabular time column; Details as a real key/value list with
@@ -623,7 +623,7 @@ relative volume slider instead of ± steps, and a dismissal that returns when
 the room joins a group but survives track changes.
 
 **Recorded deviations from the mock.** The thermostat keeps its flanked-dial
-composition (readout centred between −/+) rather than the mock's corner
+composition (readout centered between −/+) rather than the mock's corner
 pieces — the flanked layout already survives every card size and the mock's
 corner layout was drawn for one. ⏻/⏸ appear only as SVG icons, never as
 text: the panels' font renders those codepoints as tofu (photographed).
@@ -910,7 +910,7 @@ of which is `max(var(--hd-touch-min), …)`. The consequence to state plainly:
 the foot is now **never below `--hd-touch-min`** at any rung on any profile,
 which is what makes "the last row aligns by construction" true of a row
 containing a finger target. A 52px chip does not fit in a 26px box; a text
-line sits inside a 52px box centred. The next batch to adopt the slot
+line sits inside a 52px box centered. The next batch to adopt the slot
 inherits a floor, not a ceiling.
 
 **A floor is not a promise that the control fits, and the timer proved it.**

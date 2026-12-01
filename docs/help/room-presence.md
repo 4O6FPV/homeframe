@@ -12,7 +12,7 @@ From most useful to least:
 
 1. **[Bermuda](bermuda.md)** with **[Bluetooth proxies](bluetooth-proxies.md)**: places each person's phone or watch in a room.
 2. **[Presence sensors](occupancy-sensors.md)** (mmWave) in each room: confirm someone really is there.
-3. **[Face recognition](face-recognition.md)** in Frigate: a recognised face places a person in that camera's room.
+3. **[Face recognition](face-recognition.md)** in Frigate: a recognized face places a person in that camera's room.
 4. **A [bed sensor](sleep-sensors.md)**: puts a person in the bedroom at night.
 
 Then in Homeframe: People → each person → their watch's or phone's room sensor; Household → Rooms → each room's presence sensors, floor and cameras.

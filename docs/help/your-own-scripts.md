@@ -1,10 +1,10 @@
 # Your own Home Assistant scripts
 
-Some things are each household's own: what "Goodnight" does, how a finished cooking timer is announced, what happens when an alarm rings. For these, Homeframe can call a script you wrote instead of its built-in behaviour.
+Some things are each household's own: what "Goodnight" does, how a finished cooking timer is announced, what happens when an alarm rings. For these, Homeframe can call a script you wrote instead of its built-in behavior.
 
 ## Do you need it?
 
-No. Every hook is empty on a new install, and empty means Homeframe's own behaviour.
+No. Every hook is empty on a new install, and empty means Homeframe's own behavior.
 
 ## What to set up, and where
 

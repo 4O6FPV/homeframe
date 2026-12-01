@@ -76,7 +76,7 @@ Network & sign-in the first time; after that the screens' own addresses keep it 
 list.
 
 What a knock cannot tell: Wireless debugging (Android 11+) listens on a random
-port, which is not scanned — a Google TV is recognised by its Cast and remote
+port, which is not scanned — a Google TV is recognized by its Cast and remote
 ports instead, and the tablet guide finds the debugging port itself. A computer
 that takes SSH is listed only when its DNS name looks like a screen (or it is
 already one of this server's), since many networks give no names at all.
@@ -122,7 +122,7 @@ secret is ever in a URL.
 **A screen with no server key yet (the Homeframe images)** adds a setup key
 (backend `panels/setupkey.py`, agent `setup.py`; one shared test vector):
 `start` carries `"setup": {"nonce", "url", "src", "commit"}`. `url` is the
-address it dialled, `src` is its own IPv4 address on that route, and
+address it dialed, `src` is its own IPv4 address on that route, and
 `commit` = HMAC(d, "commit\0" url "\0" src), where d = scrypt(setup key,
 "homeframe-setup-v1\0" nonce, N=2^15, r=8). The 8-character setup key is
 shown on the screen and never sent. Adopt asks for it, and asks the admin to
@@ -193,7 +193,7 @@ More detail, troubleshooting and the manual (terminal) way:
 ## An Android tablet with the Homeframe app (recommended)
 
 Section: **Add an Android tablet (Homeframe app, recommended)**, above the Fully one. The
-Homeframe tablet app replaces Fully Kiosk: no licence, nothing typed on the
+Homeframe tablet app replaces Fully Kiosk: no license, nothing typed on the
 tablet, and the server installs and updates it
 ([TABLET-APP.md](TABLET-APP.md)). It needs Android 11 or newer. About ten
 minutes with the tablet in your hand; the guide resumes if you leave the page.
@@ -214,7 +214,7 @@ minutes with the tablet in your hand; the guide resumes if you leave the page.
    address, the screen's key and the discovery secret over the same
    connection, and waits for the app's first report. The key is never shown.
 7. **Make it the home screen** — and grant what it needs on a wall (writing
-   settings, drawing over other apps, the battery-optimisation exemption, the
+   settings, drawing over other apps, the battery-optimization exemption, the
    camera); the server also stops Android forgetting it after seven days.
 8. **Lock it down (optional)** — make the app the *device owner*: no status
    bar, no way out without the panel's admin PIN, and self-updates. Android
@@ -240,7 +240,7 @@ go2rtc server as a live H.264 stream over RTSP, even with the screen off;
 nothing is recorded on the tablet. Give it go2rtc's RTSP address and a stream
 name, for example `rtsp://192.0.2.10:8554/hall_tablet` (a user and password
 may go in it; the address is shown masked from then on), then add that stream
-to Frigate as a camera to detect, record and recognise faces. By default it
+to Frigate as a camera to detect, record and recognize faces. By default it
 runs only while the tablet is plugged in, and it stops at 42 °C until the
 tablet has cooled; the screen's facts say whether it is streaming and, if not,
 why.
@@ -259,7 +259,7 @@ working), and on the tablet you choose Fully as the home app again
 
 ## An Android tablet with Fully Kiosk Browser (compatibility)
 
-For a tablet that already runs Fully Kiosk (it needs Fully's Plus licence),
+For a tablet that already runs Fully Kiosk (it needs Fully's Plus license),
 or one the Homeframe app does not suit. Everything works the same from the
 admin; a tablet can move between Fully and the app either way.
 
@@ -286,7 +286,7 @@ stream, or a room camera facing a wall panel), and MQTT set up under
    as `alex`). **Their calendar** is what their greeting reads; empty, it
    reads the screen's calendars.
 
-A recognised household member wakes the screen and gets a small card, "Hello
+A recognized household member wakes the screen and gets a small card, "Hello
 Alex", with their next event today or tomorrow, a family note that starts with
 their name ("Alex: …"), or else the weather. For ten minutes they are the
 screen's viewer: board presence rules for that person apply, and Home

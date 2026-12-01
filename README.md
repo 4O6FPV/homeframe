@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
 **Every screen in your home, one calm system.**
 
@@ -222,7 +222,7 @@ Homeframe is the screens layer on top of Home Assistant, not a replacement.
 
 **Another server to run?**
 One Docker container or one add-on, a few hundred MB of memory. It replaces
-kiosk-browser licences, Browser Mod, notification overlays on the TV, a TRMNL
+kiosk-browser licenses, Browser Mod, notification overlays on the TV, a TRMNL
 server, and the YAML that ties them together.
 
 **My partner won't use a wall tablet.**
@@ -258,7 +258,7 @@ translations are one of the best ways to contribute.
 | If you use… | Homeframe adds |
 | --- | --- |
 | Home Assistant dashboards + Fully Kiosk + Browser Mod | One place to set up every screen; screens that manage themselves; family features; TVs and e-ink |
-| A tablet kiosk app | Walls, TVs, phones and e-ink from the same rooms, people and themes; an open-source licence |
+| A tablet kiosk app | Walls, TVs, phones and e-ink from the same rooms, people and themes; an open-source license |
 | A TV notification overlay | A full TV home screen: house controls, camera popups, music, Plex rows |
 | A subscription wall calendar | The same family features on hardware you own, plus your smart home, with no subscription |
 | Echo Show / Nest Hub | Local, no ads, your own photos and cameras, no voice cloud required |
@@ -302,8 +302,8 @@ Bug reports, device reports, fixes, themes and translations are all welcome:
 checks to run. Please read the [code of conduct](CODE_OF_CONDUCT.md), and report
 security problems privately ([SECURITY.md](SECURITY.md)).
 
-## Licence
+## License
 
 Open source under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).
-For the projects Homeframe builds on and their licences, see
+For the projects Homeframe builds on and their licenses, see
 [docs/LICENSING.md](docs/LICENSING.md).

@@ -57,8 +57,8 @@
    |---|---|
    | Which board a screen shows | 7 |
    | Cameras | 10 |
-   | Accent colour | 3 (house, TV, board theme) |
-   | Night behaviour | 5 (house, board, panel, TV, e-ink) |
+   | Accent color | 3 (house, TV, board theme) |
+   | Night behavior | 5 (house, board, panel, TV, e-ink) |
    | Screensaver per screen | 3 |
    | The Overseerr form | 3 (Connections, Screens → Seasons, the guide) |
 
@@ -214,10 +214,10 @@ API mapping, per tab: see the module key in the inventory notes. Every section's
 
 | Setting | Where today | Keep in one place |
 |---|---|---|
-| Which board a screen shows | Screens row "Shows"; Rooms "board for room"; Room Window "make it this room's board"; Pair-by-code; Accounts home/away/guest; board "Who sees this board" rules; e-ink board select | The **screen page → Shows**. It defaults to "the room's board", set on the **room page**. People's phone boards stay on the **person page**. Presence rules stay on the board as a clearly labelled "Show a different board when…". "Who sees what" becomes a read-only view on Boards. |
+| Which board a screen shows | Screens row "Shows"; Rooms "board for room"; Room Window "make it this room's board"; Pair-by-code; Accounts home/away/guest; board "Who sees this board" rules; e-ink board select | The **screen page → Shows**. It defaults to "the room's board", set on the **room page**. People's phone boards stay on the **person page**. Presence rules stay on the board as a clearly labeled "Show a different board when…". "Who sees what" becomes a read-only view on Boards. |
 | Cameras | Frigate connection + camera names; TV camera choice & pop-up; rules' camera triggers; room "cameras that see into it" (typed); wall face camera (typed); person face name; Where face score; tablet-as-camera; hide-at-night; window camera tiles | Cameras are named once in **Settings → Connections → Cameras**. A room's cameras live on the **room page**. Each screen picks from its room's cameras. Face recognition lives on the **person page**. |
-| Night / rest | House Look (night ink, sleep entity, hide cameras); board day/night, phases, after-dark; panel night window, "night follows", night states, wake sensors; TV night screen, wind-down, warm colour; e-ink follows sleep | House default: **the theme** (night palette) plus **Settings → Household → Bedtime** (the sleep entity). Per-screen override: **screen page → When it rests**. Board: only which stages it has. |
-| Accent / colour | House Look; TV Look; board theme | **Themes.** A screen can choose a theme, and the board inherits it. |
+| Night / rest | House Look (night ink, sleep entity, hide cameras); board day/night, phases, after-dark; panel night window, "night follows", night states, wake sensors; TV night screen, wind-down, warm color; e-ink follows sleep | House default: **the theme** (night palette) plus **Settings → Household → Bedtime** (the sleep entity). Per-screen override: **screen page → When it rests**. Board: only which stages it has. |
+| Accent / color | House Look; TV Look; board theme | **Themes.** A screen can choose a theme, and the board inherits it. |
 | Screensaver | Screens row column; TV row; TV page; Pictures → Screensavers | **Screen page → When it rests** (choose one); edited in **Design → Pictures**. |
 | Background photos | TV page; board Appearance; screensaver | One "photos" binding per screen (the screensaver's albums), as the board already says. |
 | Overseerr / Plex | Connections; Seasons; guide | **Settings → Connections** only. Seasons reads it. Plex is either "from Home Assistant" or a token in Connections, never both. |
@@ -242,7 +242,7 @@ API mapping, per tab: see the module key in the inventory notes. Every section's
 ### 2.3 Legacy and dead code
 
 - Retired grid boards are still listed and deletable, and their grid fields are still on Device profiles. **Action:** a migration offers "Convert or delete". Remove the grid fields from the profile form.
-- Fully Kiosk is labelled "(compatibility)": keep it, but as a kind inside Add a screen, not a separate section.
+- Fully Kiosk is labeled "(compatibility)": keep it, but as a kind inside Add a screen, not a separate section.
 - Unused client methods: `getRule`, `listPlugins`, `serverKey`, `login`.
 - Endpoints with no UI:
   - Developer-only: `/api/admin/test/*`, `/api/music/mode/log`, `/api/eink/displays/{id}/log`, `/api/export`, `/api/ha/devices`. These belong under **Diagnostics**.
@@ -282,7 +282,7 @@ Move every item below to **Diagnostics** on the device page, or to **Settings �
 | 1 | Open `http://server:8080/` | Lands on `/admin` and the **Welcome** form ([01](admin-ux/01-first-run-welcome.png)). | — | Good: no dead "/". No product name or one-line "what this is". |
 | 2 | Create the first account | Username, name, password ×2; live hints ("12 more to go"). | 4 fields, 1 click | "Username" plus "Your name" are two names for one person. Mono font on the username. "it can change everything" is vague. A 12-character minimum is fine. |
 | 3 | Guided setup opens | Inside the full admin: 7 nav pills, ⌘K, a red **HA disconnected** pill, "0 screens", the footer build hash. "Start setup over" shows on step 1 ([03](admin-ux/03-after-signup-guide.png)). | 1 (Start) | Not a focused wizard. The alarm-red pill appears before anything could have connected. A welcome page that lists the steps is padding. |
-| 4 | Home Assistant | Address + long-lived token; "Find it" (mDNS); Test; Save; Next. Step heading "Home Assistant", then section heading "Home Assistant" again. | 2 fields, 4 clicks + a trip into HA to make a token | Token creation is the hardest step for a non-developer. Three buttons (Test, Save, Next) for one decision. A bare `homeassistant:8123` is not normalised. Errors are good ([06](admin-ux/06-guide-ha-bad-address.png), [07](admin-ux/07-guide-ha-bad-token.png)). After saving, the pill still says *HA disconnected* until the next 30 s poll. The mandatory step offers "Set up later", which goes to Home. |
+| 4 | Home Assistant | Address + long-lived token; "Find it" (mDNS); Test; Save; Next. Step heading "Home Assistant", then section heading "Home Assistant" again. | 2 fields, 4 clicks + a trip into HA to make a token | Token creation is the hardest step for a non-developer. Three buttons (Test, Save, Next) for one decision. A bare `homeassistant:8123` is not normalized. Errors are good ([06](admin-ux/06-guide-ha-bad-address.png), [07](admin-ux/07-guide-ha-bad-token.png)). After saving, the pill still says *HA disconnected* until the next 30 s poll. The mandatory step offers "Set up later", which goes to Home. |
 | 5 | Rooms | HA areas ticked by default; untick unwanted. | 1 click | Good. Floors and occupancy sensors are not offered here though HA knows them. No preview of what a "room" means for a screen. |
 | 6 | People | "This is me" / "Give X a sign-in" per HA person ([11](admin-ux/11-guide-people.png)). | 1 click (can be 0) | The signed-up "Alex" is not matched to `person.alex`; Next works without choosing. "Give Alex a sign-in" is offered for the admin themself. |
 | 7–12 | Connections ×6 | Frigate, Immich, Plex & Overseerr, Music Assistant, MQTT, Mealie: a full form each, Skip each ([12](admin-ux/12-guide-frigate.png)). | 6 clicks to skip | Six screens of "address + API key" for services HA usually already knows. "go2rtc RTSP username", "password (set)", "Topic prefix", "media center widget", "seasonal rows". The Plex step contradicts Seasons. |
@@ -303,7 +303,7 @@ All of these were run on the fresh instance, plus code reading for the paths tha
 | Rename a screen or TV | **Not possible** after adding | Names are only on add forms. A replaced or renamed device means remove and re-add. |
 | Move a screen to another room | Room select on the list row saves on change ([53](admin-ux/53-screen-move-room.png)) | Silent. No "Saved", no "the screen now shows Bedroom's board", no undo. |
 | Change what a screen shows | "Shows" select on the row (autosave), or Rooms, Window, Accounts, or rules | Seven places (§2.1); no preview. |
-| Change night behaviour of one wall | Row → Settings drawer: time pickers, mode, typed entity ids, Save ([50](admin-ux/50-screen-settings-inline.png)) | Placeholders are this house's entity ids. Unclear relation to the board's day/night and the house's sleep entity. |
+| Change night behavior of one wall | Row → Settings drawer: time pickers, mode, typed entity ids, Save ([50](admin-ux/50-screen-settings-inline.png)) | Placeholders are this house's entity ids. Unclear relation to the board's day/night and the house's sleep entity. |
 | Look at a wall / check it | Row → Screen & history ([51](admin-ux/51-screen-console.png)) | Opening it on a browser screen shows a red *"The panel's agent is not connected"*. The event log is raw. "Set up Restart screen" is a label bug. |
 | Edit a board's tiles | Rooms & people → Rooms → **Window** → chips + "Publish changes" ([54](admin-ux/54-room-window.png)) | Not under Boards. No preview. "Window", "What is this screen for?", "+ Heat". |
 | Edit a board's look / night | Boards → Open → long form; Save / Publish / Validate / History ([55](admin-ux/55-board-editor.png)) | No board rendering. Device dropdown "iPad · 1024×1366" on a house with no iPad. Back-button and hash navigation do not leave the editor. |
@@ -441,10 +441,10 @@ See §0 for the tree. Page contents:
   - Selecting a row opens the screen page. On wide screens it opens as a side panel.
 - **Screen page** (tabs; device-kind-specific sections appear only for that kind)
   - *Overview*: live preview (screenshot or rendered board), status, room, quick actions (Identify, Wake, Sleep, Restart app, Show a message).
-  - *Shows*: board, with an "inherited from room" note and override, plus presence/away behaviour for phones.
+  - *Shows*: board, with an "inherited from room" note and override, plus presence/away behavior for phones.
   - *Look*: theme, text size, accent override.
   - *When it rests*: screensaver, night (inherit/override), wake sensors (picker), interruptions (alerts, camera pop-ups).
-  - *Device*: kind-specific settings. TV: apps, remote buttons, info lines, background. Tablet: battery care, voice, intercom, exit PIN, camera. Pi: screen power, display care. E-ink: refresh, greys. Phone: the person, home/away.
+  - *Device*: kind-specific settings. TV: apps, remote buttons, info lines, background. Tablet: battery care, voice, intercom, exit PIN, camera. Pi: screen power, display care. E-ink: refresh, grays. Phone: the person, home/away.
   - *Diagnostics*: health ladder, event log, screenshots, logs, ADB / agent tools, token, versions.
   - The foot holds **Replace this device**, **Remove**.
 - **Room page**
@@ -585,7 +585,7 @@ Rules:
 
 - **Theme:** how screens look, as tokens only. A theme is a value set for the existing runtime token layer (`frontend/runtime/css/tokens/*.css`, `--hd-*`), which the admin already aliases (`frontend/admin/tokens.css`). That keeps the system DRY: a theme never adds CSS, it only fills tokens.
 - **Stages** (*day · evening · night · resting/ambient · screensaver*) stay structural. The existing faces (`runtime/css/faces/*`) consume the tokens. A theme supplies a palette **per stage**, so night stays a different screen, not a dimmer one.
-- **Device-class variants** (wall · tablet · phone · TV · e-ink) adjust density, type scale and touch floor within the theme. E-ink maps the palette to its grey levels.
+- **Device-class variants** (wall · tablet · phone · TV · e-ink) adjust density, type scale and touch floor within the theme. E-ink maps the palette to its gray levels.
 - **Template:** a board recipe. It extends today's `core/board_templates.py`: tile *kinds* in order, scenes by word, window settings, and night states, expressed as **roles** ("main light of this room", "front door camera", "this room's speaker"), never as entity ids.
 - **Board:** a template applied to a room, with role bindings resolved to entities. It stays editable and published as today (draft → publish → versions).
 - **Inheritance:** a house theme; a screen can wear another (guest room "Calm", kids' room "Bright"). A board can pin a theme, but the screen's choice wins. That one rule replaces today's three accent settings and five night settings.
@@ -622,8 +622,8 @@ Rules:
 ```
 
 Constraints that keep themes legible and safe:
-- Colours are **OKLCH values only**; no CSS strings. Derived tokens (surfaces, rules, dim text, state colours) are computed by the server from paper, ink and accent, so a theme cannot break the scale.
-- `family` comes from a **bundled font list**, or an imported font asset with a licence field.
+- Colors are **OKLCH values only**; no CSS strings. Derived tokens (surfaces, rules, dim text, state colors) are computed by the server from paper, ink and accent, so a theme cannot break the scale.
+- `family` comes from a **bundled font list**, or an imported font asset with a license field.
 - `density`, `radius.scale` and `motion.speed` are enums or clamped numbers.
 - **Contrast is checked on save and import.** Ink on paper ≥ 7:1 day / ≥ 4.5:1 night; accent-as-text ≥ 4.5:1; night ink brightness ≤ 70 % L. A failure offers **"Fix contrast"**, which nudges lightness and shows the before and after.
 - The editor (§8.4) only writes valid values. Themes can also be generated with the design skills, since they are just this JSON.
@@ -679,11 +679,11 @@ Constraints that keep themes legible and safe:
   - It is diff-friendly when pretty-printed.
   - YAML is not accepted on import.
 - **Package:** a single `.homeframe` file.
-  - Either plain JSON (no assets), or a zip with `manifest.json` (`kind`, `version`, files with sha256, licences) plus `theme.json` / `board.json` and `assets/` (fonts woff2, images webp/jpeg/png).
+  - Either plain JSON (no assets), or a zip with `manifest.json` (`kind`, `version`, files with sha256, licenses) plus `theme.json` / `board.json` and `assets/` (fonts woff2, images webp/jpeg/png).
   - Limits: 5 MB per package, 25 files, 2 MB per image, 500 KB per font.
 - **Share… (export):**
   - A **privacy preview** lists exactly what is included: tokens, layout, role names, asset files.
-  - It states what is never included: entity ids, rooms, names, addresses, tokens, photos of the house. Bound photos are never exported; only bundled art with a licence is.
+  - It states what is never included: entity ids, rooms, names, addresses, tokens, photos of the house. Bound photos are never exported; only bundled art with a license is.
   - Then it downloads the file.
 - **Import:**
   1. Choose file.
@@ -695,7 +695,7 @@ Constraints that keep themes legible and safe:
   - Every install can be uninstalled or reverted, and an installed package keeps its origin and version.
 - **Safety rules:**
   - No executable content: no CSS/JS/HTML strings and no URLs that load at runtime.
-  - Strings are sanitised (length caps, no control characters, rendered as text only).
+  - Strings are sanitized (length caps, no control characters, rendered as text only).
   - Assets are checked by magic bytes, re-encoded server-side, fonts subset-checked.
   - The contrast and crawl invariants run against the imported theme in preview before Apply is enabled.
 - **Compatibility:**
@@ -736,7 +736,7 @@ Patterns, each written once as a component:
 - **Label:** a noun phrase, sentence case, no colon.
 - **Help:** one line under the field, about the outcome ("Wakes the screen when someone walks in").
 - **Error:** under its own field, saying what happened and how to fix it.
-- **Inherited values:** shown greyed, with their source.
+- **Inherited values:** shown grayed, with their source.
 - **Required fields:** none, ideally. Defaults are sensible; where a field really is required, mark the optional ones rather than the required ones.
 - **No placeholder-as-example** with real-looking ids. Placeholders only show format ("hh:mm").
 - **Secrets:** write-only, with "Replace", never displayed.
@@ -786,7 +786,7 @@ Motion happens only on these events, each answering the user:
 - A saved tick fades in.
 - The undo toast rises.
 - The preview cross-fades between stages or devices.
-- A status word changes colour when a device acks.
+- A status word changes color when a device acks.
 
 Nothing animates on page load, nothing reveals on scroll, and nothing moves without cause.
 
@@ -836,7 +836,7 @@ Nothing animates on page load, nothing reveals on scroll, and nothing moves with
   - Headings appear once per level: page title, then groups. No section repeating the page or tab title.
   - Ids and mono text appear only in Diagnostics.
 - **Signature move: the device frame.** Every place that shows "what a screen shows" uses the same true-to-size device silhouette with the live board inside: list thumbnails, the screen page, the editors and the import preview. A stage strip under it (Day · Evening · Night · Resting) reads like the house's day.
-- **Status as words with a dot**, using the screens' state colours: ok, warn, alert, idle. Red is only for something broken now.
+- **Status as words with a dot**, using the screens' state colors: ok, warn, alert, idle. Red is only for something broken now.
 - **Density:** comfortable on phones (44 px targets), compact tables on wide screens (34 px rows, as `Input size="sm"` already supports).
 
 **Layout sketches**
@@ -902,7 +902,7 @@ Target: **WCAG 2.2 AA**.
 - Status changes are announced (`role=status`, already on `Status`). The undo toast is `aria-live=polite` and keeps focus.
 - Dialogs trap focus, close on Esc, and return focus.
 - Wizards move focus to the step heading (already done in SetupGuide).
-- Colour never stands alone: status is a word plus a dot.
+- Color never stands alone: status is a word plus a dot.
 - Targets are ≥ 44 px on touch (24 px minimum per 2.5.8).
 - No timeouts on forms.
 - Reduced motion is respected.
@@ -977,7 +977,7 @@ A Playwright crawl (in the style of `tools/uiqa` / `e2e/admin-*.mjs`) runs again
 1. Every route renders without console errors or failed requests (other than expected 401s before sign-in).
 2. No horizontal overflow at any width. Nothing is clipped at 320 px.
 3. Each item marked [auto] in §10.4 holds: verb-object buttons, banned words, glossary, target sizes, accessible names, heading order, no repeated heading text, nesting depth, radius and button census, no data-like placeholders, no ids/JSON/HTTP verbs/env names outside Diagnostics and Advanced.
-4. axe-core: no serious or critical violations. Contrast checks run on computed colours, in both themes.
+4. axe-core: no serious or critical violations. Contrast checks run on computed colors, in both themes.
 5. Every list route in its empty state has an EmptyState with one primary button.
 6. **One place per setting.** A registry (`admin/settings-registry.ts`) lists every setting key with its one owning route. The crawl fails if a form field's `name` for that key appears on another route, which catches duplicates as they are added.
 7. **Counts agree.** The band, badge, Home and Screens list report the same totals within one event tick.
@@ -1054,7 +1054,7 @@ Brief "Weekday mornings"
   - "Run it now on Kitchen screen" (and on a speaker) tests it.
   - Its dependencies show as badges (§16.2): sleep sensor, travel-time sensor, calendars, car, speakers.
 - **Home Assistant's part shrinks to one call.** The Homeframe integration exposes `homeframe.morning_brief` (person, room) and the trigger sensors. The voice "good morning" intent calls the same service with `speak_here`. The integration's automation blueprint replaces the three YAML automations.
-- **Migration, with no change in behaviour:**
+- **Migration, with no change in behavior:**
   1. Import the current settings into one Brief per person: the toggles, the 05:00–11:00 window, the workday rule, the triggers, the speaking-room rule, the bedroom TV's 06:00 workday start and its 200-minute stay, and the off rules.
   2. Run it in **shadow mode** for a week. Homeframe decides and logs "would brief Alex in the kitchen at 06:42" while Home Assistant keeps speaking. Compare the two logs.
   3. When they match, switch: Homeframe speaks, and the YAML automations are disabled (not deleted; deleting HA config needs the owner's OK).
@@ -1095,7 +1095,7 @@ state per feature:     ready · limited (a "wants" is missing: says what it lose
   | Photos (resting screens, photo frames, memories) | none | Immich (your own photos) |
 
 - **The admin uses it everywhere, with one component** (`DependencyBadge`):
-  - On each feature's page and in its settings: "Needs Frigate face recognition: enrol faces in Frigate, then come back. **How face recognition works**". An unavailable feature's controls are disabled with that sentence, never an error and never silent.
+  - On each feature's page and in its settings: "Needs Frigate face recognition: enroll faces in Frigate, then come back. **How face recognition works**". An unavailable feature's controls are disabled with that sentence, never an error and never silent.
   - **Settings → Connections** lists every dependency with its state and the features it unlocks ("Music Assistant · working · used by Whole-house music, TV music card").
   - **Home → Needs attention** gets a row when a dependency that a feature in use relies on breaks: "Who's at the door has stopped: Frigate is not answering. **Fix**".
   - The status endpoint carries the dependency states, so Home and the band read them from the same place as the screens.
@@ -1110,12 +1110,12 @@ state per feature:     ready · limited (a "wants" is missing: says what it lose
   - "Show your photos with Immich"
 
 - **Photos without Immich:** photo features still work, with a bundled set of sample photos.
-  - The set is royalty-free (CC0 or an Unsplash-style licence), with a licence record per file in the repo (`frontend/runtime/sample-photos/LICENSES.json`: source, author, licence, URL).
+  - The set is royalty-free (CC0 or an Unsplash-style license), with a license record per file in the repo (`frontend/runtime/sample-photos/LICENSES.json`: source, author, license, URL).
   - The photos are calm neutral landscapes and textures, a few per theme. They show no people and no brands, and the whole set is a few MB at most.
-  - They are labelled "Sample photos. Connect Immich to show your own." wherever they appear in the admin, and the label links to the help article.
+  - They are labeled "Sample photos. Connect Immich to show your own." wherever they appear in the admin, and the label links to the help article.
 
   The articles explain and link. Homeframe does not install or configure Frigate or Music Assistant, and does not train faces.
-- **Tests:** every feature in the registry, with each of its needs missing, renders its explanation and help link, not an error (a parametrised backend test over the registry plus an admin crawl gate on a house with nothing connected).
+- **Tests:** every feature in the registry, with each of its needs missing, renders its explanation and help link, not an error (a parametrized backend test over the registry plus an admin crawl gate on a house with nothing connected).
 
 **Features are opt-in. Only the core is required.** Homeframe is for a large install base of non-technical households: rich, but nothing beyond the core switched on until somebody asks for it.
 - **Features** becomes a top-level area (rail: after Household; on phones under More). It is a catalog of every feature, each with:
@@ -1138,9 +1138,9 @@ state per feature:     ready · limited (a "wants" is missing: says what it lose
 
 **The one path** (it replaces the guide's steps, the manual install, the dead one-liner and the hand-run scripts; the agent and `install.sh` stay the installer):
 
-1. **Flash** with Raspberry Pi Imager. This step cannot be avoided. The help article shows each Imager screen: choose the device, choose **Homeframe** under "Other specific-purpose OS" (an Imager repository entry pointing at a Homeframe Pi OS Lite image with the agent pre-installed), and in OS customisation set Wi-Fi and the hostname. No SSH or password is needed on this path.
+1. **Flash** with Raspberry Pi Imager. This step cannot be avoided. The help article shows each Imager screen: choose the device, choose **Homeframe** under "Other specific-purpose OS" (an Imager repository entry pointing at a Homeframe Pi OS Lite image with the agent pre-installed), and in OS customization set Wi-Fi and the hostname. No SSH or password is needed on this path.
 2. **Boot** it beside the screen. The agent starts in **adoption mode**: it advertises `_homeframe-screen._tcp` with its model and a pairing code, and draws that code on the screen ("Set up this screen: K7P 4QX").
-3. **Adopt** in the admin: it appears under **Waiting to be set up** ("Raspberry Pi 5 in the hall, showing code K7P 4QX"). Adopt checks the code shown on the screen (the same pairing-code security as today, so a neighbour's Pi cannot be claimed), then name → room → board. The token is delivered over the pairing channel, never typed.
+3. **Adopt** in the admin: it appears under **Waiting to be set up** ("Raspberry Pi 5 in the hall, showing code K7P 4QX"). Adopt checks the code shown on the screen (the same pairing-code security as today, so a neighbor's Pi cannot be claimed), then name → room → board. The token is delivered over the pairing channel, never typed.
    - Without Wi-Fi in Imager, the image's first boot starts a captive "Homeframe-setup" hotspot for choosing the network. This is the one extra step that cannot be avoided.
 
 **Fallback for a Pi that already runs Pi OS:**
@@ -1176,7 +1176,7 @@ A theme is a whole visual world for the **screens** (walls, tablets, TVs, phones
   | Iconography | line, filled, duotone; light, regular or bold weight |
   | Clock and header face | several designs (numeric, editorial, analog, instrument, minimal) |
   | Data-viz style | bars, rings, sparklines off/on, numeric-first |
-  | Status and accent language | dot, pill, underline, colour-field |
+  | Status and accent language | dot, pill, underline, color-field |
   | Motion personality | calm, snappy, minimal (all within the Pi budgets) |
   | Night and resting faces | dimmed board, clock-only, photo, ambient art |
   | Layout preset | grid rhythm, hero vs dense, tile size ratios |
@@ -1202,7 +1202,7 @@ A theme is a whole visual world for the **screens** (walls, tablets, TVs, phones
   - the Pi performance budgets.
 - **Comps come first:** each theme on a wall, a TV and a phone, for the owner to approve before any are built.
 - **Admin:** the gallery shows each theme in device frames with the house's real data and live stage switching. A theme applies to the house, a room or a screen. Revert is one click.
-- **Shipped themes are finished and read-only.** Customising one (colours, type, and wording where a theme has any) forks it: "Artifact (custom)", with "Revert to original" and "Compare with original". An update to the shipped theme never overwrites a fork, and it says when the original changed.
+- **Shipped themes are finished and read-only.** Customizing one (colors, type, and wording where a theme has any) forks it: "Artifact (custom)", with "Revert to original" and "Compare with original". An update to the shipped theme never overwrites a fork, and it says when the original changed.
 - **Themes theme everything on the screens**, not only boards:
   - music mode (stage, queue, controls, how now-playing art is treated);
   - every widget and tile type;
@@ -1216,6 +1216,6 @@ A theme is a whole visual world for the **screens** (walls, tablets, TVs, phones
   - phone layouts and e-ink;
   - the TV app: its Compose theme maps the same tokens and variants, served to the TV with its config.
 
-  An audit lists every hard-coded colour, font, radius or shadow outside the token and variant system, and each one is routed through it.
-- **The crawl enforces it:** each screen surface renders under two contrasting themes, and the check fails on any element whose computed colour, font or radius does not change where its token says it should (an "un-themed surface"), with a small reviewed allowlist (ink over camera frames, `--hd-on-media`).
+  An audit lists every hard-coded color, font, radius or shadow outside the token and variant system, and each one is routed through it.
+- **The crawl enforces it:** each screen surface renders under two contrasting themes, and the check fails on any element whose computed color, font or radius does not change where its token says it should (an "un-themed surface"), with a small reviewed allowlist (ink over camera frames, `--hd-on-media`).
 - **Coordination:** the variants live in the runtime. The screens' transition work owns `core/layer.js`, `core/glass.js` and the screens' motion tokens, so the variant layer is built beside them, not inside them, and is reviewed with that work.

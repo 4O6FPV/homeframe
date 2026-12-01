@@ -27,6 +27,7 @@ import { restFace, restsOnPhoto, setResting } from '../core/rest.js';
 import { rememberBootLook } from '../core/boot-look.js';
 import { AmbientScreen } from './ambient.js';
 import { PhotoFrame } from './photoframe.js';
+import { formatLocale } from '../core/i18n.js';
 
 /** Events that count as "someone is here". */
 const WAKE_EVENTS = ['pointerdown', 'mousedown', 'touchstart', 'keydown', 'wheel'];
@@ -560,7 +561,7 @@ export class ScreensaverHost {
       const paint = () => {
         const now = new Date();
         setText(time, formatTime(now));
-        setText(date, now.toLocaleDateString([], {
+        setText(date, now.toLocaleDateString(formatLocale(), {
           weekday: 'long', month: 'long', day: 'numeric',
         }));
         // See settleRepaint: the once-a-minute digit is the stale-buffer

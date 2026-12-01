@@ -114,7 +114,7 @@ describe('Backup card', () => {
     const { container } = render(<Backup />);
     chooseFile(container, backupFile());
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toMatch(/cancelled — nothing was changed/),
+      expect(screen.getByRole('status').textContent).toMatch(/canceled — nothing was changed/),
     );
     expect(mocked.restoreBackup).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(window.confirm).mock.calls[0]?.[0])).toMatch(/already has 3 dashboard/);
@@ -185,7 +185,7 @@ describe('Backup card, replace mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
     chooseFile(container, backupFile());
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toMatch(/cancelled — nothing was changed/),
+      expect(screen.getByRole('status').textContent).toMatch(/canceled — nothing was changed/),
     );
     expect(mocked.restoreBackup).not.toHaveBeenCalled();
 

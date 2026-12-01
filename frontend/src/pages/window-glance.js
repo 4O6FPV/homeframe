@@ -8,7 +8,7 @@ import { previewPins } from '../runtime/preview-pins.js';
 import { settleRepaint } from '../core/motion.js';
 import { el, setText } from '../core/dom.js';
 import { formatTime, friendlyName, isolate } from '../core/format.js';
-import { t } from '../core/i18n.js';
+import { t, formatLocale } from '../core/i18n.js';
 import { getNotes } from '../core/notes.js';
 import { pictureFor } from '../widgets/people.js';
 import { glyph, idOf, idsOf } from './window-common.js';
@@ -54,7 +54,7 @@ export function installGlance(w) {
     // The brief's people by name: everyone in this room, or the one in front of it, or the phone's own.
     const name = joinNames(briefNames(w.brief));
     const greeting = previewPins().morning || (hhmm >= morning.from && hhmm < morning.until) ? ` · Good morning${name ? `, ${name}` : ''}` : '';
-    setText(dateNode, now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + greeting);
+    setText(dateNode, now.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'long', day: 'numeric' }) + greeting);
   }
 
   function line(iconName, text) {

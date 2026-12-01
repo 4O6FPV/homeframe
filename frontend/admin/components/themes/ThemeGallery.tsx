@@ -310,7 +310,7 @@ function ThemeCard({
         </p>
         <div className="hda-theme__actions">
           {theme.shipped ? (
-            <Button size="sm" onClick={() => void customise()} disabled={busy}>Customise</Button>
+            <Button size="sm" onClick={() => void customise()} disabled={busy}>Customize</Button>
           ) : (
             <Button size="sm" onClick={() => go(`themes/edit/${theme.id}`)}>Edit</Button>
           )}

@@ -544,7 +544,7 @@ export function Editor({
             aria-pressed={tab === option}
             onClick={() => setTab(option)}
           >
-            {option === 'solid' ? 'Colour' : option === 'gradient' ? 'Style' : 'Photos'}
+            {option === 'solid' ? 'Color' : option === 'gradient' ? 'Style' : 'Photos'}
           </button>
         ))}
       </div>

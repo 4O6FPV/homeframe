@@ -7,7 +7,7 @@
 - **Seasons**: "For Halloween" and "Christmas films" rows on the TVs while each season is on, matched in your library by collection, label, genre and title.
 - **Plex rows**: the TVs' New, Continue watching, This week, Watchlist and Leaving soon, built by Homeframe; a [publisher](plex-rows-publisher.md) of your own is optional.
 - **Watch on TV**: pick a film on a tablet; it starts on the room's TV.
-- With Home Assistant's Plex integration: the media centre tile, and Watch on TV for TVs without the Homeframe app.
+- With Home Assistant's Plex integration: the media center tile, and Watch on TV for TVs without the Homeframe app.
 
 ## Do you need it?
 

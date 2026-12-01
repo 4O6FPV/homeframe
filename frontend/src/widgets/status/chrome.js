@@ -6,6 +6,7 @@
 import { runAction } from '../../core/actions.js';
 import { NAME, el } from '../../core/dom.js';
 import { formatState, formatTime, friendlyName, isUnavailable } from '../../core/format.js';
+import { formatLocale } from '../../core/i18n.js';
 
 /**
  * Paint the time into the chrome clock.
@@ -39,7 +40,7 @@ export function paintClock(node, now = new Date()) {
  * `:empty` rule removes the span rather than leaving a dangling dot.
  */
 export function paintContext(node, states, config, now = new Date()) {
-  const date = now.toLocaleDateString(undefined, {
+  const date = now.toLocaleDateString(formatLocale(), {
     weekday: 'short',
     month: 'short',
     day: 'numeric',

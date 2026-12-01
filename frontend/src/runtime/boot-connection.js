@@ -5,7 +5,8 @@
  */
 
 import { setAlertScope, setSelfRoom } from '../core/alerts.js';
-import { applyHousePalette, setClockFormat } from '../core/format.js';
+import { applyHousePalette } from '../core/format.js';
+import { applyHouseLanguage } from '../core/locale.js';
 import { wearWorld } from '../core/world.js';
 import { updateOpenDetails } from '../detail/screen.js';
 import { applyScale, applyTouchMin } from './sizing.js';
@@ -96,9 +97,9 @@ export function wireServer(rt) {
     tier.apply(connection.profile?.resolved_tier ?? 'standard');
     // Before anything paints: a panel that draws a clock and then learns the
     // format shows the wrong one first, which on a wall is what people notice.
-    setClockFormat({
-      hour12: message?.appearance?.hour12 ?? true,
-    });
+    // The language (spelling, the date's order), the clock and the units:
+    // the house's, or the signed-in person's own (core/locale.js).
+    applyHouseLanguage(message?.appearance);
     // The household's own accent and night ink, above `:root` so both theme
     // declarations are overridden and the derived mixes recompute.
     applyHousePalette(message?.appearance);

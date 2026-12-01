@@ -86,7 +86,7 @@ private source would undo them. Instead:
 2. Make the same bump in the private source, on a branch (for npm,
    `npm install --package-lock-only` in a `node:22` container, so the lockfile
    changes only what the pull request changes), and run `scripts/ci.sh`.
-   Regenerate `THIRD_PARTY_NOTICES` if the licence check asks for it.
+   Regenerate `THIRD_PARTY_NOTICES` if the license check asks for it.
 3. Deploy and publish as usual.
 4. Close each pull request with a comment: "Applied in <public commit>; this
    repository is published from a private source, so we apply updates there."
@@ -314,7 +314,7 @@ from `main` when CI on that commit is green.
 - [ ] The version is set in all four places (above).
 - [ ] Docs match the release: new settings and features have a help article,
       changed admin wording is changed in `docs/` too, screenshots still match.
-- [ ] Anything still beta is labelled beta, in the admin and in
+- [ ] Anything still beta is labeled beta, in the admin and in
       [HARDWARE.md](HARDWARE.md).
 - [ ] Upgrade tested from the previous release with real data: the data
       directory migrates, screens reconnect, a Pi takes the signed update and

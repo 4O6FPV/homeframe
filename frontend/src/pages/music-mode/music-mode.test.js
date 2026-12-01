@@ -170,7 +170,7 @@ describe('a running session', () => {
     const view = mount();
     view.root.querySelector('[aria-controls="hd-mm-pane-search"]').click();
     const field = view.root.querySelector('.hd-mm__search .hd-search__field');
-    field.value = 'harbour';
+    field.value = 'harbor';
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await wait();
     const first = view.root.querySelector('.hd-mm__results .hd-mm__row');
@@ -399,7 +399,7 @@ describe('the review of 2026-11-26', () => {
     const view = mount();
     await wait(20);
     const field = view.root.querySelector('.hd-mm__search .hd-search__field');
-    field.value = 'harbour';
+    field.value = 'harbor';
     const closed = vi.fn();
     document.addEventListener('keydown', closed);
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

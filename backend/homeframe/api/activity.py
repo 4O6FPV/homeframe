@@ -153,7 +153,7 @@ def _theme_sentence(ctx: AppContext, action: str, detail: dict[str, Any]) -> str
         return f"put back the theme {where} wore before"
     if action == "themes.fork":
         made = f" as “{detail['name']}”" if detail.get("name") else ""
-        return f"customised {_theme_name(ctx, detail.get('from'))}{made}"
+        return f"customized {_theme_name(ctx, detail.get('from'))}{made}"
     if action == "themes.save":
         return f"changed {named or _theme_name(ctx, detail.get('id'))}"
     if action == "themes.revert_original":

@@ -100,7 +100,7 @@ describe('a search takes the face (the kitchen, 2026-11-26: "not all crunched")'
     face._field.focus();
     face._field.dispatchEvent(new Event('focus'));
     expect(face.root.dataset.searching).toBe('true');
-    face._field.value = 'harbour';
+    face._field.value = 'harbor';
     face._field.dispatchEvent(new Event('input', { bubbles: true }));
     face._field.blur();
     face._field.dispatchEvent(new Event('blur'));

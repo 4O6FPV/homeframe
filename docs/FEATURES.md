@@ -26,7 +26,7 @@ Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion 
 
 - **Core** (10): `boards` Boards on screens · `rooms` Rooms · `phone_view` Homeframe on phones · `alerts` Alerts · `photos` Photos and resting screens · `send_photo` Send a photo to a screen · `notes` Family notes and messages · `night_mode` Screens at night · `security_pin` PIN for locks, garage and alarm · `backup` Backup and restore
 - **Recommended** (12): `wall_screens` Raspberry Pi wall screens · `tablet_app` Homeframe tablet app (beta) · `tv_app` Homeframe on TVs · `screens_in_home_assistant` Screens in Home Assistant · `weather` Weather · `calendar` Calendar · `todo_lists` Shopping and to-do lists · `morning_brief` Morning brief · `countdowns` Countdowns (beta) · `rules` Rules · `alarms` Wake-up alarms and sleep sounds · `network_discovery` Found on the network
-- **Optional** (40): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `calendar_editing` Add and edit events on a screen · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media centre tile · `chores` Chores and rewards · `kids` Kids' profiles · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `your_own_scripts` Your own scripts · `remote_access` Use Homeframe away from home
+- **Optional** (40): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `calendar_editing` Add and edit events on a screen · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `kids` Kids' profiles · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `your_own_scripts` Your own scripts · `remote_access` Use Homeframe away from home
 
 ## The external systems
 
@@ -49,7 +49,7 @@ Everything Homeframe can use, where it lives, and how Homeframe reaches it.
 | Other speakers (Cast, AirPlay) | Home Assistant `media_player` | Alarms on speakers, resume/pause | — |
 | Harmony, Sofabaton and other hubs | Home Assistant `remote.*` | TV power with an activity | — |
 | Plex | HTTP directly, with a token (Connections → Plex) | TV Plex rows, Seasons, artwork, Watch on TV | — |
-| Plex in Home Assistant | Home Assistant `media_player` and browse | Media centre tile, Watch on TV for other TVs | — |
+| Plex in Home Assistant | Home Assistant `media_player` and browse | Media center tile, Watch on TV for other TVs | — |
 | A Plex rows publisher | Pushes to Homeframe with an integration token | TV Plex rows (optional: Homeframe builds them) | Not shipped, not needed |
 | Seerr / Overseerr / Jellyseerr | HTTP directly, with an API key | Requests, Coming soon | — |
 | Immich | HTTP directly, with an API key | Photos, memories | Immich 1.x and later; asset listing via metadata search |
@@ -79,7 +79,7 @@ Everything Homeframe can use, where it lives, and how Homeframe reaches it.
 | Android TV / Google TV | The Homeframe TV app, installed over adb | TVs | Android 11; not Fire TV |
 | adb (wireless or network debugging) | Bundled in the server image | Installing and updating apps, TV power, TV remote | — |
 | HDMI-CEC | The TV box, over HDMI | TV follows the box; TV on/off state | — |
-| Fully Kiosk Browser (legacy) | Its REST API on port 2323 | Older tablets | Plus licence |
+| Fully Kiosk Browser (legacy) | Its REST API on port 2323 | Older tablets | Plus license |
 | A smart plug | Home Assistant `switch` | Tablet battery care on non-Samsung tablets | — |
 | E-ink (TRMNL firmware, ESPHome boards) | TRMNL's BYOS protocol, or an image URL | E-ink displays | TRMNL firmware 1.8.18 |
 | mDNS / host networking | The server's announcer | Discovery by Home Assistant, screens and TVs | — |
@@ -93,12 +93,12 @@ These are common in homelabs but Homeframe has no code for them. They reach Home
 - **Workday sensor**: not read. A brief that knows workdays is planned (admin plan §16.1).
 - **Web push**: Homeframe sends no push notifications itself; phones get alerts through the Home Assistant app. There is no web app manifest.
 - **A conversation agent (LLM) and the house's own "voice brain"**: not used by the server today. The spoken morning brief and voice commands live in each house's Home Assistant configuration.
-- **Frigate custom classification models, licence plates and descriptions**: ignored; only person, face and object labels are read.
+- **Frigate custom classification models, license plates and descriptions**: ignored; only person, face and object labels are read.
 - **Home Assistant floors**: not read; Homeframe keeps its own floor per room.
 
 ## House-specific today, should be generic
 
-Behaviour that was tuned to the household Homeframe grew up in, and where it stands. An existing install keeps what it had: a TV's guessed roles were stored on it once (tv/roles.py), and settings that were already saved keep their values.
+Behavior that was tuned to the household Homeframe grew up in, and where it stands. An existing install keeps what it had: a TV's guessed roles were stored on it once (tv/roles.py), and settings that were already saved keep their values.
 
 - **TV buttons**: done. Pets fed, laundry seen and the bedroom lights-off countdown are presets; each built-in button says which roles it needs (`GET /api/tv-hub/tvs/{id}/buttons`), and a new TV's info panel no longer starts with laundry and dogs.
 - **Entity-name guesses**: done for the TVs. A TV is sent only what needs no guess (the house's people, its one lock, a cover whose device class is garage, its one car from ha/vehicles.py; with several cars the editor offers `GET /api/tv-hub/vehicles` as a picker); the lock with "front" in it, the kitchen's timer, a cover with "garage" in its id and the helpers found by substrings are suggestions (`GET /api/tv-hub/suggested-entities`). The 10-minute timer is the TV's `quick_timer` role. The TV app still refuses to open a cover with "garage" in its id, as a safety net.
@@ -330,7 +330,7 @@ A battery e-ink display shows the day (weather, calendar, who is home, open door
 
 - **Tier:** Optional · **Shows on:** eink
 - **Without Home Assistant:** Works fully
-- **Beta:** Homeframe draws the pictures and speaks both ways of connecting a display, TRMNL's bring-your-own-server and ESPHome. Both are tested against their protocols, but they have not yet run on a real display. Expect the first setup to take some patience. If the display shows an error or a blank picture, tell us on GitHub which display and firmware it is.
+- **Beta:** Homeframe draws the pictures and speaks both ways of connecting a display, TRMNL's bring-your-own-server and ESPHome. The ESPHome way is verified on a Seeed reTerminal E1001 over a month of daily use, battery-aware refresh included. TRMNL's bring-your-own-server way is tested against its protocol but has not yet run on a real display. If a display shows an error or a blank picture, tell us on GitHub which display and firmware it is.
 - **Turn it on:** Screens → Add a screen → E-ink
 - **Needs:**
   - An e-ink display (TRMNL or ESPHome) (`eink_device`). Missing: Nothing to set up.
@@ -404,7 +404,7 @@ Each person's morning on the screen in the room they are in, with the weather, t
   - A travel-time sensor (`travel_time`): "Leave by" for the first event with a place. Missing: No leave-by line.
   - A sleep-duration sensor (`sleep_duration_sensor`): How the person slept. Missing: No sleep line.
   - Bermuda (Bluetooth room presence) (`bermuda`): The brief of whoever is in the room, instead of the whole house's. Missing: Screens show the house's brief.
-  - Frigate face recognition (`frigate_face_recognition`): A tablet that recognises your face shows only your brief. Missing: The brief covers everyone in the room.
+  - Frigate face recognition (`frigate_face_recognition`): A tablet that recognizes your face shows only your brief. Missing: The brief covers everyone in the room.
 - **House-specific today:** Today a separate spoken brief and a "good morning" voice command live in the house's own Home Assistant YAML; the admin plan (§16.1) moves them into Homeframe.
 
 ### Trip countdown (`trips`)
@@ -523,7 +523,7 @@ Homeframe works out which room each person is in, so screens greet the right per
 - **Better with:**
   - Bluetooth proxies (`ble_proxies`): Bermuda can tell rooms apart. Missing: Bermuda places everyone near the one receiver it has.
   - Room presence sensors (mmWave) (`mmwave`): Confirms a person really is in the room, so the room does not bounce. Missing: Placement rests on Bluetooth alone and changes more often.
-  - Frigate face recognition (`frigate_face_recognition`): A recognised face puts a person in that camera's room. Missing: No face lane.
+  - Frigate face recognition (`frigate_face_recognition`): A recognized face puts a person in that camera's room. Missing: No face lane.
   - MQTT broker (`mqtt_broker`): Each person's room as a Home Assistant sensor, for your automations. Missing: Rooms are used inside Homeframe only. The admin says "MQTT is not connected".
 
 ### Sleep and occupancy (`sleep_detection`)
@@ -757,13 +757,13 @@ Pick a film on a tablet and it starts on the room's TV, turning the TV on first.
   - Plex in Home Assistant (`ha_plex`): TVs without the Homeframe app. Missing: Only Homeframe TVs.
 - **House-specific today:** Other TVs than Homeframe's cannot yet be set up in the admin; library names come from Plex when a room names none.
 
-### Media centre tile (`media_center`)
+### Media center tile (`media_center`)
 
 Recently added films and shows, with search and requests, on a screen.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
 - **Without Home Assistant:** Needs Home Assistant
-- **Turn it on:** Boards → Media centre tile
+- **Turn it on:** Boards → Media center tile
 - **Needs:**
   - Plex in Home Assistant (`ha_plex`). Missing: The tile has nothing to show.
 - **Better with:**
@@ -843,13 +843,13 @@ A Homeframe tablet listens for a wake word and works as a Home Assistant voice s
 
 ### Your own scripts (`your_own_scripts`)
 
-Swap Homeframe's built-in behaviour for your own Home Assistant scripts, one hook at a time.
+Swap Homeframe's built-in behavior for your own Home Assistant scripts, one hook at a time.
 
 - **Tier:** Optional · **Shows on:** admin
 - **Without Home Assistant:** Needs Home Assistant
 - **Turn it on:** Settings → Connections → Home Assistant → Your own scripts
 - **Needs:**
-  - Your own Home Assistant scripts (`ha_hook_scripts`). Missing: Homeframe uses its built-in behaviour.
+  - Your own Home Assistant scripts (`ha_hook_scripts`). Missing: Homeframe uses its built-in behavior.
 
 ### Use Homeframe away from home (`remote_access`)
 
@@ -886,10 +886,10 @@ Home Assistant, screens and TVs find Homeframe by itself, and keep finding it af
 | To-do and shopping lists in Home Assistant (`ha_todo`) | ha_integration · core | A to-do list in Home Assistant, such as its built-in Shopping list, Local To-do, or a synced list from Google Tasks or Todoist. | `meal_plan`, `todo_lists` | [todo-lists](help/todo-lists.md) |
 | Home Assistant app on phones (`ha_companion_app`) | ha_integration | The official Home Assistant app for iPhone and Android. It tracks whether you are home and receives notifications. | `alerts`, `camera_popups` | [phone-notifications](help/phone-notifications.md) |
 | Homeframe integration for Home Assistant (`homeframe_integration`) | ha_integration | Homeframe's own Home Assistant integration, installed from HACS. It gives your automations actions such as "show a camera on the screens". | `alerts`, `announcements`, `doorbell_from_automations`, `notes`, `screens_in_home_assistant`, `tv_app` | [homeframe-integration](help/homeframe-integration.md) |
-| Your own Home Assistant scripts (`ha_hook_scripts`) | hook | Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behaviour, for example what "Goodnight" does. | `camera_popups`, `plex_rows`, `recipes`, `tv_buttons`, `your_own_scripts` | [your-own-scripts](help/your-own-scripts.md) |
+| Your own Home Assistant scripts (`ha_hook_scripts`) | hook | Scripts you have written in Home Assistant that Homeframe calls instead of its built-in behavior, for example what "Goodnight" does. | `camera_popups`, `plex_rows`, `recipes`, `tv_buttons`, `your_own_scripts` | [your-own-scripts](help/your-own-scripts.md) |
 | Timers and helpers in Home Assistant (`ha_helpers`) | homeassistant · core | Small building blocks you create in Home Assistant, such as a timer, a date or an on/off switch. | `tv_buttons` | [home-assistant-helpers](help/home-assistant-helpers.md) |
 | Energy in Home Assistant (`ha_energy`) | homeassistant | Home Assistant's energy set-up, with your electricity meter and, if you have them, solar and gas. | `energy` | [energy](help/energy.md) |
-| Blinds, shades and garage doors (`covers`) | ha_integration | Motorised blinds, shades, curtains or a garage door that Home Assistant controls. | `alarms`, `alerts`, `blinds` | [blinds-and-covers](help/blinds-and-covers.md) |
+| Blinds, shades and garage doors (`covers`) | ha_integration | Motorized blinds, shades, curtains or a garage door that Home Assistant controls. | `alarms`, `alerts`, `blinds` | [blinds-and-covers](help/blinds-and-covers.md) |
 | A thermostat (`climate`) | ha_integration | A thermostat or air conditioner in Home Assistant, such as Ecobee, Nest, Honeywell or a smart AC. | `thermostat` | [thermostat](help/thermostat.md) |
 | A robot vacuum (`vacuum_integration`) | ha_integration | A robot vacuum Home Assistant controls, such as Roomba, Roborock or Ecovacs. | `vacuum` | [vacuum](help/vacuum.md) |
 | Speakers in Home Assistant (`media_players`) | ha_integration | Speakers Home Assistant can play to, such as Sonos, Google Cast or Music Assistant players. | `alarms`, `tv_music` | [speakers](help/speakers.md) |
@@ -903,11 +903,11 @@ Home Assistant, screens and TVs find Homeframe by itself, and keep finding it af
 | A bed or sleep sensor (`bed_sensor`) | sensor_role | A sensor that knows when someone is in bed, such as a bed pressure strip, a sleep tracker's in-bed sensor, or a radar above the bed. | `intercom`, `night_mode`, `room_presence`, `sleep_detection` | [sleep-sensors](help/sleep-sensors.md) |
 | A sleep-duration sensor (`sleep_duration_sensor`) | sensor_role | A sensor that reports how long someone slept, for example from a phone or watch app through Home Assistant. | `morning_brief` | [sleep-sensors](help/sleep-sensors.md) |
 | MQTT broker (`mqtt_broker`) | service | A small message server, usually the Mosquitto add-on, that Home Assistant and other systems such as Frigate use to talk to each other. | `alarms`, `camera_popups`, `chores`, `room_presence`, `screens_in_home_assistant`, `sleep_detection`, `tablet_app`, `tablet_presence`, `wall_screens` | [mqtt](help/mqtt.md) |
-| Frigate (`frigate`) | service | A self-hosted video recorder that watches your cameras and recognises people, cars, animals and packages. | `camera_popups`, `cameras`, `doorbell_from_automations`, `sleep_detection`, `tablet_camera` | [frigate](help/frigate.md) |
+| Frigate (`frigate`) | service | A self-hosted video recorder that watches your cameras and recognizes people, cars, animals and packages. | `camera_popups`, `cameras`, `doorbell_from_automations`, `sleep_detection`, `tablet_camera` | [frigate](help/frigate.md) |
 | Frigate events over MQTT (`frigate_events_mqtt`) | service | Frigate sending what it sees (a person at the door, a face it knows) to your MQTT broker, which Homeframe listens to. | `camera_popups`, `greeting_by_name` | [frigate](help/frigate.md) |
 | go2rtc (live camera streams) (`go2rtc`) | service | The streaming server built into Frigate (it can also run on its own) that turns camera feeds into smooth live video for browsers and TVs. | `cameras`, `greeting_by_name`, `tablet_camera` | [go2rtc](help/go2rtc.md) |
 | Frigate face recognition (`frigate_face_recognition`) | service | Frigate's face recognition, which learns the faces of people you add and labels them by name. | `camera_popups`, `greeting_by_name`, `morning_brief`, `room_presence` | [face-recognition](help/face-recognition.md) |
-| Frigate+ models (`frigate_plus`) | service | A paid Frigate service that trains a detection model on your own cameras, and recognises extra things such as packages and delivery vans. | `camera_popups` | [frigate-plus](help/frigate-plus.md) |
+| Frigate+ models (`frigate_plus`) | service | A paid Frigate service that trains a detection model on your own cameras, and recognizes extra things such as packages and delivery vans. | `camera_popups` | [frigate-plus](help/frigate-plus.md) |
 | LLM Vision (`llm_vision`) | ha_integration | A Home Assistant integration that sends a camera picture to an AI model you choose (local or cloud) and returns what it sees. | `camera_popups` | [llm-vision](help/llm-vision.md) |
 | Music Assistant (`music_assistant`) | service | A self-hosted music server that plays your Spotify, local files, radio and more on almost any speaker, and groups them. | `music`, `music_mode` | [music-assistant](help/music-assistant.md) |
 | Music Assistant in Home Assistant (`ha_music_assistant`) | ha_integration | The Music Assistant integration in Home Assistant, which makes each Music Assistant player a Home Assistant speaker. | `music_mode`, `tv_music` | [music-assistant](help/music-assistant.md) |

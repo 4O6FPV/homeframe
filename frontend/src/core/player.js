@@ -312,7 +312,7 @@ export class CameraPlayer {
         socket.onclose = () => fail(new Error('MSE socket closed'));
       }),
       ATTEMPT_TIMEOUT_MS,
-      'MSE did not initialise',
+      'MSE did not initialize',
     );
 
     await this._play();

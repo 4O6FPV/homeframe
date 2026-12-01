@@ -1,0 +1,93 @@
+"""The house's language and units, as the server reads them.
+
+The screens resolve these in the browser (frontend/src/core/i18n.js
+`resolveLocale`), where "auto" can ask the device. The server has no device to
+ask, so "auto" is US English here: what it draws itself (an e-ink face) and the
+units it picks itself (its own weather) follow the house's choice, and fall
+back to US conventions.
+
+Home Assistant's values are never converted: a thermostat in °C stays in °C.
+These answer only where Homeframe chooses the unit.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from homeframe.models.appearance import Appearance
+
+Locale = Literal["en-US", "en-GB"]
+
+SUPPORTED: tuple[Locale, ...] = ("en-US", "en-GB")
+
+# Where Fahrenheit is the everyday unit (and miles the road unit, the UK aside).
+_FAHRENHEIT_REGIONS = frozenset(
+    {"US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH", "PR", "GU", "VI", "AS"}
+)
+# Where a clock left to the language is 12-hour.
+_TWELVE_HOUR_REGIONS = frozenset(
+    {"US", "CA", "AU", "NZ", "PH", "IN", "EG", "SA", "PK", "BD", "MX", "CO"}
+)
+_MILES_REGIONS = frozenset({"US", "GB", "LR", "MM", "PR", "GU", "VI", "AS"})
+
+
+def house_locale(appearance: Appearance, person: str | None = None) -> Locale:
+    """The language words are said in: a person's own choice, then the house's."""
+    for choice in (person, appearance.locale):
+        if choice in SUPPORTED:
+            return choice  # type: ignore[return-value]
+    return "en-US"
+
+
+def _region(tag: str) -> str | None:
+    """The tag's region; None for a bare "en" (read as the US), "XX" for another bare language."""
+    parts = tag.replace("_", "-").split("-")
+    for part in parts[1:]:
+        if len(part) == 2 and part.isalpha():
+            return part.upper()
+    return None if parts[0].lower() == "en" else "XX"
+
+
+def temperature_unit(appearance: Appearance, locale: str | None = None) -> Literal["F", "C"]:
+    """°F or °C for a temperature Homeframe reports itself.
+
+    The house's setting when it has one; else by the language's region, with
+    Fahrenheit where the region is the US or unknown.
+    """
+    if appearance.temperature_unit in ("F", "C"):
+        return appearance.temperature_unit
+    region = _region(locale or house_locale(appearance))
+    return "F" if region is None or region in _FAHRENHEIT_REGIONS else "C"
+
+
+def distance_unit(appearance: Appearance, locale: str | None = None) -> Literal["mi", "km"]:
+    """Miles or kilometers for a distance Homeframe writes itself.
+
+    British English reads kilometers by default (a choice of the house's, not
+    the road signs'); the setting changes it.
+    """
+    if appearance.distance_unit in ("mi", "km"):
+        return appearance.distance_unit
+    tag = locale or house_locale(appearance)
+    region = _region(tag)
+    if region == "GB":
+        return "km"
+    return "mi" if region is None or region in _MILES_REGIONS else "km"
+
+
+def hour12(appearance: Appearance, locale: str | None = None) -> bool:
+    """12-hour clocks: the house's setting, else the language's (US yes, British no)."""
+    if appearance.hour12 is not None:
+        return appearance.hour12
+    region = _region(locale or house_locale(appearance))
+    return region is None or region in _TWELVE_HOUR_REGIONS
+
+
+def celsius_to(unit: str, celsius: float) -> float:
+    """A Celsius reading in `unit` ("F" or "C")."""
+    return celsius * 9 / 5 + 32 if unit == "F" else celsius
+
+
+def km_to(unit: str, km: float) -> float:
+    """A distance in kilometers in `unit` ("mi" or "km")."""
+    return km / 1.609344 if unit == "mi" else km

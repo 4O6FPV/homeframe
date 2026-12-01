@@ -25,10 +25,10 @@ YEAR_HOLDER="2026 The Homeframe contributors"
 # file|MIT wording|Apache-2.0 wording. Exact text, one occurrence each.
 PLACES=(
   "docs/ROADMAP.md|Local, open source (MIT), no subscription.|Local, open source (Apache-2.0), no subscription."
-  "docs/ROADMAP.md|Open-source docs, CI, MIT licence, secret scan.|Open-source docs, CI, Apache-2.0 licence, secret scan."
+  "docs/ROADMAP.md|Open-source docs, CI, MIT license, secret scan.|Open-source docs, CI, Apache-2.0 license, secret scan."
   "tv-app/third_party/ava/NOTICE|Homeframe is MIT-licensed (LICENSE at the repository root).|Homeframe is licensed under Apache-2.0 (LICENSE at the repository root)."
   "mkdocs.yml|copyright: Homeframe is MIT-licensed open source.|copyright: Homeframe is open source under the Apache License 2.0."
-  "README.md|[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)|[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)"
+  "README.md|[![License: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)|[![License: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)"
   "README.md|Open source under the MIT License ([LICENSE](LICENSE)).|Open source under the Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE))."
   "deploy/Dockerfile|COPY LICENSE THIRD_PARTY_NOTICES.md /app/|COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md /app/"
   "scripts/addon-test-repo.sh|  LICENSE THIRD_PARTY_NOTICES.md \\|  LICENSE NOTICE THIRD_PARTY_NOTICES.md \\"

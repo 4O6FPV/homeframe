@@ -18,6 +18,7 @@ import { el, NAME, setText } from '../core/dom.js';
 import { formatTime } from '../core/format.js';
 import { closeKeyboard, openKeyboardFor } from '../core/keyboard.js';
 import { chip, chips, confirmChip, label, row, rowLevel, rowName, rows, switchButton } from './window-parts.js';
+import { formatLocale } from '../core/i18n.js';
 
 const HOUR_MS = 3600_000;
 const STEP_MINUTES = 15;
@@ -120,7 +121,7 @@ export function payloadFor(draft, entityId, event = null) {
   return body;
 }
 
-const dayText = (d) => d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const dayText = (d) => d.toLocaleDateString(formatLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** A repeating event: one with a rule, or one occurrence of one. */
 export const isRepeating = (event) => Boolean(event?.rrule || event?.recurrence_id);

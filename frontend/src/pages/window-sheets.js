@@ -26,6 +26,7 @@ import { rangeOf, rangeServiceData, rangeText, stepRange } from '../core/setpoin
 import { createSlider } from '../core/slider.js';
 import { createRemote } from './window-media.js';
 import { HVAC_WORDS, chip, chips, hasNumber, label, optimistic, roomReadingOf, row, rowLevel, rowName, rows, section, stateWords, switchButton } from './window-parts.js';
+import { formatLocale } from '../core/i18n.js';
 
 const call = (live, domain, service, entityId, serviceData = {}) =>
   live.callService?.(domain, service, { target: { entity_id: entityId }, serviceData });
@@ -85,7 +86,7 @@ export function lightSheet(live, id) {
     children.push(label('White'), white.root);
   }
   if (modes.some((m) => ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'].includes(m))) {
-    children.push(label('Colour'), el('div', {
+    children.push(label('Color'), el('div', {
       class: 'hd-win__swatches',
       children: SWATCHES.map(([name, hs]) => el('button', {
         class: 'hd-win__swatch',
@@ -592,7 +593,7 @@ export function entitySheet(live, id) {
       const s = states?.[id];
       // A text helper's state is somebody's words.
       setText(big.value, isolate(stateWords(s)));
-      setText(big.caption, s?.last_changed ? `since ${new Date(s.last_changed).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : '');
+      setText(big.caption, s?.last_changed ? `since ${new Date(s.last_changed).toLocaleString(formatLocale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : '');
       if (toggle) toggle.sw.classList.toggle('is-on', toggle.hold.shown(s?.state === 'on'));
     },
   };

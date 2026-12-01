@@ -303,7 +303,7 @@ fire them keep working.
 ## Your own scripts (optional)
 
 Settings → Connections → **Your own Home Assistant scripts**. Each is empty on a
-new install, and empty means Homeframe's own behaviour. Name a script only
+new install, and empty means Homeframe's own behavior. Name a script only
 where you want yours instead; it is then called with these fields, and for a
 TV, Homeframe passes the TV's room.
 

@@ -13,9 +13,12 @@ from tests.conftest import AdminClient
 from tests.doubles.boards import window_pages
 
 
-def test_defaults_to_twelve_hour(admin_client: AdminClient) -> None:
+def test_defaults_to_us_english_and_its_twelve_hour_clock(admin_client: AdminClient) -> None:
     body = admin_client.get("/api/appearance").json()
-    assert body["hour12"] is True
+    # None: as the language writes it, and the language is US English.
+    assert body["hour12"] is None
+    assert body["locale"] == "en-US"
+    assert (body["temperature_unit"], body["distance_unit"]) == ("auto", "auto")
 
 
 def test_the_design_languages_own_colours_are_the_defaults(

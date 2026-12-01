@@ -231,7 +231,7 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
             usageAccess(), "Open settings") { open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
         val pm = a.getSystemService(PowerManager::class.java)
         add(Item("Battery",
-            "Lets the connection to your server stay open while the screen rests. Choose \"Unrestricted\" or \"Don't optimise\" for Homeframe.",
+            "Lets the connection to your server stay open while the screen rests. Choose \"Unrestricted\" or \"Don't optimize\" for Homeframe.",
             pm?.isIgnoringBatteryOptimizations(a.packageName) == true, "Open settings") {
             open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         })

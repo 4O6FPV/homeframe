@@ -6,6 +6,7 @@ import { el, setText } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
 import { restingInterval } from '../../core/rest.js';
 import { createTile, updateTile } from '../base.js';
+import { formatLocale } from '../../core/i18n.js';
 
 export const logbookWidget = {
   type: 'logbook',
@@ -66,7 +67,7 @@ export const logbookWidget = {
                 el('span', {
                   class: 'hd-logbook__when',
                   text: entry.when
-                    ? new Date(entry.when * 1000).toLocaleTimeString([], {
+                    ? new Date(entry.when * 1000).toLocaleTimeString(formatLocale(), {
                         hour: 'numeric',
                         minute: '2-digit',
                       })

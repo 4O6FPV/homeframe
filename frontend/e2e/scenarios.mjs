@@ -69,7 +69,7 @@ export function makeScenarios(page, cdp) {
       await page.waitForTimeout(1500);
       note(await tapSelector('.hd-widget[data-widget-id="k_lights"] .hd-tile', 800));
       await page.waitForTimeout(2000);
-      for (const label of ['Effects', 'Colour', 'Effects']) {
+      for (const label of ['Effects', 'Color', 'Effects']) {
         const at = await sheetButton(label);
         if (!at) { note(`MISSING tab ${label} — this step did nothing`); continue; }
         await tap(at[0], at[1]);
@@ -77,7 +77,7 @@ export function makeScenarios(page, cdp) {
         const current = await page.evaluate(() => {
           const sheet = document.querySelector('.hd-detail');
           const tabs = [...(sheet?.querySelectorAll('button') ?? [])]
-            .filter((n) => /^(white|colour|effects)$/i.test((n.textContent || '').trim()));
+            .filter((n) => /^(white|colou?r|effects)$/i.test((n.textContent || '').trim()));
           const on = tabs.find((n) => n.classList.contains('is-current')
             || n.getAttribute('aria-selected') === 'true');
           return on ? (on.textContent || '').trim() : '(none)';

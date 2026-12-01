@@ -14,7 +14,7 @@ wall it configures. The admin changes density, never identity.
 
 ## Genre
 
-**modern-minimal**, house-flavoured. The panel is a utilitarian touch
+**modern-minimal**, house-flavored. The panel is a utilitarian touch
 instrument; the admin is the bench it is built on. Confident sans, generous
 whitespace, one warm accent on cool paper, no chromatic floods, no ornament.
 Editorial hairlines and serif display are out; so are glass, glow, and
@@ -133,7 +133,7 @@ Never a section background, never a gradient, never decoration.
 `admin/tokens.css`. Pages use named tokens, never raw values. Varied rhythm:
 section gap `--space-2xl`, section head to first control `--space-lg`,
 fields `--space-md`, inline pairs `--space-xs`. Page gutter `--space-xl`,
-content column max `76rem`, left-aligned — never centred.
+content column max `76rem`, left-aligned — never centered.
 
 ## Radii
 
@@ -226,7 +226,7 @@ numbers anywhere — a metric the backend does not report is shown as "—".
 - `system-ui` on the admin body while the wall wears Plus Jakarta Sans.
 - Card-in-card: a bordered section inside a bordered page inside a bordered
   main. One box at most, and usually none.
-- Two colour layers for one product (`--ui-*` beside `--hd-*` with different
+- Two color layers for one product (`--ui-*` beside `--hd-*` with different
   values). The admin's tokens alias the panel's.
 - `!important` as a way to beat the runtime's rules. Use a class the runtime
   does not style.

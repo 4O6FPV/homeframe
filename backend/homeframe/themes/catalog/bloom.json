@@ -169,7 +169,7 @@
   "notes": {
     "line": "Plum-black all day with a rose accent. Today’s second look.",
     "signature": "Rose as a field: a thing that needs you fills with rose (an open gate, never a locked door); every other tile stays plum.",
-    "tv": "Rings grow to 120 px; the field state is also the TV’s focus colour.",
+    "tv": "Rings grow to 120 px; the field state is also the TV’s focus color.",
     "phone": "Two columns; the rose field tile moves to the top.",
     "low": "Gradient field stays (one static paint); calm motion becomes minimal."
   }

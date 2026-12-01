@@ -55,8 +55,9 @@ InstallPath = Literal["addon", "docker", "source", "demo"]
 #: a release image also carries it (HOMEFRAME_REPOSITORY, release.yml).
 REPOSITORY = "homeframe/homeframe"
 # Spelled in two pieces so scripts/set-owner.sh, which fills the line above,
-# leaves this one alone.
-_UNSET = "homeframe"
+# leaves this one alone. (Written whole, it was filled too, and the published
+# build then took every repository naming the owner for "not published".)
+_UNSET = "REPLACE_" "OWNER"
 
 CHECK_EVERY_S = 24 * 3600
 FIRST_CHECK_AFTER_S = 15 * 60

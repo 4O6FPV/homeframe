@@ -4,7 +4,7 @@
   "version": 1,
   "id": "paper",
   "name": "Paper",
-  "description": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+  "description": "Calm and editorial: newsprint gray, a serif headline and a blue pencil.",
   "author": "Homeframe",
   "license": "CC-BY-4.0",
   "min_homeframe": "1.0.0",
@@ -136,7 +136,7 @@
     }
   },
   "notes": {
-    "line": "Calm and editorial: newsprint grey, a serif headline and a blue pencil.",
+    "line": "Calm and editorial: newsprint gray, a serif headline and a blue pencil.",
     "signature": "The day as a front page: the time and the day’s one line are set as a serif headline in a left column, and the tiles sit under ruled heads like columns.",
     "tv": "The headline column takes 40% of the width; tiles become a 2 × 2 grid of columns.",
     "phone": "Headline on top in serif, tiles below as ruled rows.",

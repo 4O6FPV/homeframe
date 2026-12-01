@@ -79,7 +79,7 @@ export function TvTheme({ tv, accent, layout, onAccent }: {
         </div>
       </div>
       ) : null}
-      <Field as="div" label="Accent" hint={own ? `This TV’s own colour, used instead of ${name}’s accent. (Pure white means “the theme’s”.)` : appLook ? `${Name} keeps the TV’s own look: white, with the app’s own typeface. Choose a colour of its own to use that instead.` : `${Name}’s accent. Choose a colour of its own to use that instead.`}>
+      <Field as="div" label="Accent" hint={own ? `This TV’s own color, used instead of ${name}’s accent. (Pure white means “the theme’s”.)` : appLook ? `${Name} keeps the TV’s own look: white, with the app’s own typeface. Choose a color of its own to use that instead.` : `${Name}’s accent. Choose a color of its own to use that instead.`}>
         <div className="hda-tvtheme__accent" role="radiogroup" aria-label="Accent">
           <label className="hda-check">
             <input type="radio" name={`tv-accent-${tv.id}`} checked={!own} onChange={() => onAccent(THEME_ACCENT)} />

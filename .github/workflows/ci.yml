@@ -32,8 +32,8 @@ jobs:
         # 3.13 is what deploy/Dockerfile ships; 3.12 is the oldest in use.
         python: ["3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -65,8 +65,8 @@ jobs:
       # The builds and unit tests need no browser; Playwright's download is skipped.
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -89,8 +89,8 @@ jobs:
     name: Agent tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       # setuptools: test_runtime_deps builds an install.sh-style venv.
@@ -107,7 +107,7 @@ jobs:
     name: install.sh on Debian 13 (amd64, image mode)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: CI_CPUS=2 agent/tests/container/install-debian13.sh
 
   agent-bookworm:
@@ -117,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     container: python:3.11-slim-bookworm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: pip install "pytest>=8.3" && python -V && openssl version
       - name: pytest
         working-directory: agent
@@ -130,8 +130,8 @@ jobs:
     name: Home Assistant integration (custom_components/homeframe)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -148,15 +148,15 @@ jobs:
       run:
         working-directory: tv-app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-      # The project has no wrapper; this is the Gradle tv-app/build-env/
-      # Dockerfile.android pins. The runner image ships the Android SDK
+      # The Gradle tv-app/build-env/Dockerfile.android pins, the same as the
+      # wrapper's (tv-app/gradle/wrapper). The runner image ships the Android SDK
       # (ANDROID_HOME); the Android Gradle plugin fetches anything missing.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           gradle-version: "8.10.2"
       - name: Unit tests and unsigned debug builds (:app and :tablet)
@@ -175,12 +175,12 @@ jobs:
           python3 ../scripts/third-party-notices.py gradle \
             --deps "app=$RUNNER_TEMP/app-deps.txt" --deps "tablet=$RUNNER_TEMP/tablet-deps.txt" \
             --cache "$HOME/.gradle/caches/modules-2/files-2.1" -o "$RUNNER_TEMP/android.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-licences
           path: ${{ runner.temp }}/android.json
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: android-lint-reports
@@ -189,12 +189,12 @@ jobs:
             tv-app/tablet/build/reports/lint-results-*.html
           if-no-files-found: ignore
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: homeframe-tv-debug-apk
           path: tv-app/app/build/outputs/apk/direct/debug/*.apk
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: homeframe-tablet-debug-apk
           path: tv-app/tablet/build/outputs/apk/direct/debug/*.apk
@@ -207,21 +207,21 @@ jobs:
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund --ignore-scripts
         working-directory: frontend
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: backend/requirements.lock
       - run: pip install -r backend/requirements.lock
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-licences
           path: ${{ runner.temp }}
@@ -255,7 +255,7 @@ jobs:
             stale=1
           fi
           exit "${stale:-0}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: third-party-notices
@@ -270,7 +270,7 @@ jobs:
     name: Home Assistant's own checks (hassfest, HACS, add-on)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Home Assistant's validator for an integration: manifest, services.yaml,
       # strings.json and translations, as Home Assistant itself checks them.
       - uses: home-assistant/actions/hassfest@master
@@ -283,7 +283,7 @@ jobs:
           category: integration
           ignore: brands topics description
       # The add-on's config.yaml against the Supervisor's schema.
-      - uses: frenck/action-addon-linter@v2
+      - uses: frenck/action-addon-linter@479f4f053b96ed00a83ce2c7d8f858e22475aa98 # v2.21.3
         with:
           path: ./addon
 
@@ -291,7 +291,7 @@ jobs:
     name: Workflow files (actionlint)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
 
@@ -299,7 +299,7 @@ jobs:
     name: Shell scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: bash -n
         run: |
           for script in agent/*.sh deploy/*.sh tv-app/scripts/*.sh scripts/*.sh; do
@@ -316,7 +316,7 @@ jobs:
     name: Docker image builds
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: docker build (no push)
         run: >-
           docker build
@@ -329,7 +329,7 @@ jobs:
     name: Private words
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The deny-list (a real household's names, addresses and ids) is itself
       # private: it lives in the HOMEFRAME_PRIVATE_WORDS repository secret,
       # one term per line. Without the secret (a fork, a pull request from
@@ -345,7 +345,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The whole history, so a secret added and then deleted is still found.
           fetch-depth: 0

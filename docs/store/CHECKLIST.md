@@ -50,7 +50,7 @@ folder.
 | --- | --- | --- |
 | 21 | Push a release tag; the release workflow's `play-bundles` artifact has both AABs and the TV app's `mapping.txt`. | 5 min |
 | 22 | **Testing → Internal testing**: create a release, upload the AAB (and the mapping for the TV), release notes from listing-*.md, add yourself as tester. Install it from Play on a TV and a tablet. | 10 min |
-| 23 | New personal developer accounts must run a **closed test with 12+ testers for 14 days** before production; an organisation account or an older account does not. The project's account already has a published app; check Play Console → Dashboard for the requirement. | 5 min |
+| 23 | New personal developer accounts must run a **closed test with 12+ testers for 14 days** before production; an organization account or an older account does not. The project's account already has a published app; check Play Console → Dashboard for the requirement. | 5 min |
 | 24 | **Production → Create release** (or promote from testing), countries: all, **Send for review**. Google: usually 1–7 days; the first TV release also gets the TV-quality review. | 5 min |
 
 Total hands-on: about 3 to 3½ hours for both apps, plus the on-device check.

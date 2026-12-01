@@ -374,7 +374,7 @@ function RoomWhere({
       </Field>
       <Field
         label="Cameras that see into it"
-        hint="Frigate camera names: a face they recognise puts that person here."
+        hint="Frigate camera names: a face they recognize puts that person here."
         error={camerasOk ? undefined : 'Letters, digits, - and _ only'}
       >
         <Input

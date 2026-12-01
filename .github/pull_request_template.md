@@ -13,5 +13,5 @@
 - [ ] The tests for what I changed pass (CONTRIBUTING.md, "Running the checks").
 - [ ] Nothing private: no real names, addresses, IPs, entity ids, tokens or photos in code, tests, screenshots or docs.
 - [ ] User-facing text is plain and short (docs/UI-STANDARDS.md), and new strings are translatable.
-- [ ] Docs or help articles are updated if behaviour changed; a CHANGELOG.md line under "Unreleased" for anything a user would notice.
+- [ ] Docs or help articles are updated if behavior changed; a CHANGELOG.md line under "Unreleased" for anything a user would notice.
 - [ ] A new feature is optional and says what it depends on (backend/homeframe/features/registry.yaml).

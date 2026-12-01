@@ -191,7 +191,7 @@ export function AlarmSounds({ sounds, loaded, onChanged }: {
         <h3 className="hda-h3">Sleep sounds</h3>
         {!loaded ? <Empty>Loading…</Empty> : sleep.length ? table(sleep) : <Empty>No sleep sounds yet. Add one below as a Sleep sound.</Empty>}
       </div>
-      <RowForm title="Add a sound" hint="Birds slowly getting louder, a favourite song, a radio jingle: anything the screens can play.">
+      <RowForm title="Add a sound" hint="Birds slowly getting louder, a favorite song, a radio jingle: anything the screens can play.">
         <div className={FIELD_FLOW}>
           <Field as="div" label="File" hint={file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB` : 'None chosen yet.'}>
             <FileButton accept={SOUND_ACCEPT} label="Choose a sound file" disabled={progress !== null} onFile={choose}>

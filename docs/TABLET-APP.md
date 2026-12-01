@@ -1,7 +1,7 @@
 # The Homeframe tablet app
 
 An Android app that turns a tablet into a Homeframe wall screen, so a home
-needs neither Fully Kiosk Browser nor its licence. The server installs and
+needs neither Fully Kiosk Browser nor its license. The server installs and
 updates it (no app store), and drives it exactly as it drives a Raspberry Pi
 wall screen: the tablet speaks the Pi agent's protocol.
 
@@ -111,7 +111,7 @@ From the admin, like a TV: **Screens → Add a screen → Android tablet**.
 1. Turn on Wireless debugging on the tablet; pair with the code it shows.
 2. The server installs the app over ADB, makes it the home app, and grants
    its permissions (camera, microphone, notifications on Android 13 and later,
-   battery-optimisation exemption, write settings, draw over apps, usage access):
+   battery-optimization exemption, write settings, draw over apps, usage access):
    a wall has nobody to tap Allow.
 3. Optional: make it the device owner (the guide checks for accounts first).
 4. The server hands the app its server address and the panel's token over
@@ -293,7 +293,7 @@ As built:
 - **The server** keeps `camera_streaming` and `camera_error` in the tablet's
   record (any URL-shaped text in an error is cut out), shows them in the
   console's facts, and records a `camera` panel event when streaming starts or
-  stops or its reason changes. Recognising *who* a face is stays Frigate's
+  stops or its reason changes. Recognizing *who* a face is stays Frigate's
   business, on the server side; that *a* face is at the glass, for waking,
   the tablet sees itself, from the same camera session (face wake, below).
 
@@ -426,7 +426,7 @@ The kiosk runs all three on a half-second tick while it is in front
   wake), with the display really off, with another app in front, or on the
   night face (somebody passing a bedroom tablet at 2 a.m. must not light it;
   the proximity sensor still does). Detection is Android's own
-  `android.media.FaceDetector` on a small grey copy of the frame (long side
+  `android.media.FaceDetector` on a small gray copy of the frame (long side
   480 px, turned upright from the sensor's and the display's rotation): it is
   in every Android, needs no Play Services or downloaded model, and nothing
   in it phones home. ML Kit's bundled face detector was the other candidate;
@@ -447,7 +447,7 @@ The kiosk runs all three on a half-second tick while it is in front
   without it (and face wake reports `no frames from the camera stream`). The
   frames are drained always and looked at only while resting. The other
   route, leaving wake to Frigate's recognition (`rules/looking.py` greet), was
-  not enough on its own: it wakes only for a recognised household member
+  not enough on its own: it wakes only for a recognized household member
   whose screen has a face camera, not at night, and a round trip through
   go2rtc, Frigate and MQTT later. With the stream off, face wake opens the
   front camera itself (the smallest YUV size near 640×480, the lowest frame

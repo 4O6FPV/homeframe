@@ -121,7 +121,7 @@ describe('the theme gallery', () => {
     const go = gallery();
     const linen = await screen.findByRole('listitem', { name: 'Linen' });
     expect(within(linen).queryByRole('button', { name: 'Edit' })).toBeNull();
-    fireEvent.click(within(linen).getByRole('button', { name: 'Customise' }));
+    fireEvent.click(within(linen).getByRole('button', { name: 'Customize' }));
     await waitFor(() => expect(mocks.forkTheme).toHaveBeenCalledWith('linen'));
     await waitFor(() => expect(go).toHaveBeenCalledWith('themes/edit/linen-custom-2'));
   });
