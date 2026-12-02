@@ -80,6 +80,9 @@ class Feature:
     standalone: str = "no"
     # For limited: what is left without Home Assistant. Empty otherwise.
     standalone_note: str = ""
+    # Only ever switched on by a person in Features: never by the upgrade
+    # migration, the setup guide or anything else (AI assistants).
+    opt_in: bool = False
 
     @property
     def beta(self) -> bool:
@@ -145,6 +148,9 @@ def parse(data: dict[str, Any]) -> Registry:
         standalone_note = " ".join(str(f.get("standalone_note") or "").split())
         if standalone == "limited" and not standalone_note:
             raise ValueError(f"feature registry: {f['id']} is limited standalone with no note")
+        opt_in = bool(f.get("opt_in", False))
+        if opt_in and f["tier"] != "optional":
+            raise ValueError(f"feature registry: {f['id']} is opt_in but not optional")
         enable = f.get("enable") or {}
         features[f["id"]] = Feature(
             id=f["id"],
@@ -162,6 +168,7 @@ def parse(data: dict[str, Any]) -> Registry:
             maturity_note=maturity_note,
             standalone=standalone,
             standalone_note=standalone_note,
+            opt_in=opt_in,
         )
     return Registry(dependencies=deps, features=features)
 

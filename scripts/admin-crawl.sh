@@ -33,7 +33,7 @@ mkdir -p "$OUT"
 # axe-core for the accessibility audit (tools/uiqa/crawl/a11y.py), mounted read-only.
 [ -f frontend/node_modules/axe-core/axe.min.js ] || { echo "admin-crawl: no axe-core in frontend/node_modules"; exit 2; }
 # The venv must be the one the lockfile wants (scripts/ci.sh's pytest step stamps it).
-want="${HOMEFRAME_CI_PY_STAMP:-$({ cat backend/requirements.lock; echo "pytest>=8.3 pytest-asyncio>=0.24 httpx aiohttp pytest-xdist>=3.6 setuptools>=68"; } | sha256sum | cut -c1-16)}"
+want="${HOMEFRAME_CI_PY_STAMP:-$({ cat backend/requirements.lock; echo "pytest>=8.3 pytest-asyncio>=0.24 httpx aiohttp pytest-xdist>=3.6 setuptools>=68 mcp==1.30.0"; } | sha256sum | cut -c1-16)}"
 have="$(docker run --rm -v "$PY_VOLUME:/venv:ro" alpine cat /venv/.ci-stamp 2>/dev/null || true)"
 [ "$have" = "$want" ] || { echo "admin-crawl: the $PY_VOLUME venv is not current (run scripts/ci.sh's backend step first)"; exit 2; }
 

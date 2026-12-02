@@ -28,6 +28,8 @@ from homeframe.api import alarms as alarms_api
 from homeframe.api import alerts as alerts_api
 from homeframe.api import android as android_api
 from homeframe.api import appearance as appearance_api
+from homeframe.api import automation as automation_api
+from homeframe.api import automation_keys as automation_keys_api
 from homeframe.api import backup as backup_api
 from homeframe.api import brief as brief_api
 from homeframe.api import briefs as briefs_api
@@ -47,6 +49,7 @@ from homeframe.api import integration as integration_api
 from homeframe.api import intercom as intercom_api
 from homeframe.api import limits as limits_api
 from homeframe.api import login as login_api
+from homeframe.api import mcp as mcp_api
 from homeframe.api import mealie as mealie_api
 from homeframe.api import mealplan as mealplan_api
 from homeframe.api import media as media_api
@@ -522,6 +525,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Home Assistant's Homeframe integration: its tokens and its versioned API.
     app.include_router(integration_api.router)
     app.include_router(integration_api.v1)
+    # The automation API for everything else (scripts, Node-RED, webhooks), its
+    # keys in the admin, and the MCP server for AI assistants: one action layer
+    # behind all of them and the integration (automation/).
+    app.include_router(automation_keys_api.router)
+    app.include_router(automation_api.v1)
+    app.include_router(mcp_api.router)
     app.include_router(backup_api.router)
     app.include_router(agent_api.router)
     app.include_router(panel_ws.router)

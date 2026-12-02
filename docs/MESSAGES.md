@@ -7,7 +7,9 @@ it.
 
 Send one from the admin (**Household → Send a message**), from Home Assistant
 (the `homeframe.notify_person` action), or from anything that holds an
-integration API token (`POST /api/integration/v1/notify_person`). The last
+integration API token (`POST /api/integration/v1/notify_person`), or an API key,
+its webhook or an AI assistant with the `screens` scope (the action
+`notify_person`, [AUTOMATION-API.md](AUTOMATION-API.md)). The last
 messages, and what became of each one, are under **Settings → Activity**.
 
 ## Where a message shows

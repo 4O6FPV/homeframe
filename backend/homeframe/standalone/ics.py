@@ -411,8 +411,10 @@ async def _hop(
     content: bytes | None,
     auth: httpx.Auth | None,
     transport: httpx.AsyncBaseTransport | None,
+    read_errors: bool = False,
 ) -> _Answer:
-    """One request to one checked target, its checked addresses in turn."""
+    """One request to one checked target, its checked addresses in turn (an
+    error's body is read too when `read_errors`: a sign-in service says why)."""
     failed: Exception | None = None
     extensions = {"sni_hostname": target.tls_name} if target.url.scheme == "https" else {}
     for address in target.addresses:
@@ -437,7 +439,7 @@ async def _hop(
             ):
                 if response.has_redirect_location:
                     return _Answer(response.status_code, location=response.headers["location"])
-                if response.status_code >= 300:
+                if response.status_code >= 300 and not read_errors:
                     return _Answer(response.status_code)
                 return _Answer(response.status_code, await _read_limited(response))
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
@@ -456,8 +458,13 @@ async def _fetch(
     content: bytes | None = None,
     auth: httpx.BasicAuth | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    credentials: bool = False,
 ) -> _Answer:
-    """`url` fetched within the bounds above, redirects followed by hand."""
+    """`url` fetched within the bounds above, redirects followed by hand.
+
+    `credentials`: the request carries a secret other than `auth` (a bearer
+    token, a client secret or a device code in the body), so, like the app
+    password, it follows a redirect only on its own host."""
     try:
         async with asyncio.timeout(FETCH_DEADLINE):
             current: str | httpx.URL = url
@@ -465,7 +472,7 @@ async def _fetch(
                 target = await checked_calendar_target(current, lan=lan)
                 answer = await _hop(
                     method, target, headers=headers, content=content, auth=auth,
-                    transport=transport,
+                    transport=transport, read_errors=credentials,
                 )
                 if answer.location is None:
                     return answer
@@ -476,7 +483,9 @@ async def _fetch(
                         "The calendar's server redirected to an unreadable address.",
                         code="unreachable",
                     ) from exc
-                if auth is not None and not redirect_allowed(target.url, following):
+                if (auth is not None or credentials) and not redirect_allowed(
+                    target.url, following
+                ):
                     raise FeedError(
                         "The server sent the request on to another server, which would "
                         "get the app password: use the calendar's own address.",
@@ -490,6 +499,31 @@ async def _fetch(
             f"Could not reach the calendar: {exc.__class__.__name__}", code="unreachable"
         ) from exc
     raise FeedError("The link redirected too many times.", code="unreachable")
+
+
+async def fetch_api(
+    method: str,
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    content: bytes | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> tuple[int, bytes]:
+    """A request to a calendar account's sign-in service or API
+    (standalone/accounts.py), through the same gate as every calendar fetch:
+    on the internet only, every hop checked, and never sent on to another host
+    (it carries a token or a client secret). Answers (status, body), an
+    error's body included."""
+    answer = await _fetch(
+        method,
+        url,
+        lan=False,
+        headers={"User-Agent": USER_AGENT, **(headers or {})},
+        content=content,
+        transport=transport,
+        credentials=True,
+    )
+    return answer.status, answer.body
 
 
 async def fetch_ics(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> bytes:

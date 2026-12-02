@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { api, ApiError } from '../../api';
 import type {
-  CalendarInput, CalendarTry, LocalCalendar, StandaloneState, WeatherPlace,
+  CalendarInput, CalendarTry, LocalCalendar, LocalWeather, StandaloneState, WeatherPlace, WeatherProviderId,
 } from '../../api/standalone';
 import type { PersonInfo } from '../../api';
 import { t } from '../../../src/core/i18n.js';
@@ -21,12 +21,15 @@ import { HelpLink } from '../help/HelpSheet';
 import { Section } from '../Shell';
 import { refreshFeatures } from '../features/useFeatures';
 import { Button, Field, Input, Note, Segmented, Select } from '../ui/ad';
+import { AccountRow, SignIn } from './Accounts';
 
 type Provider = 'google' | 'icloud' | 'outlook' | 'other' | 'caldav';
 const PROVIDERS: Provider[] = ['google', 'icloud', 'outlook', 'other', 'caldav'];
 /** How many steps each provider's help has in the catalog (admin.solo.cal.<provider>.step.<n>). */
 const STEPS: Record<Provider, number> = { google: 4, icloud: 3, outlook: 3, other: 1, caldav: 2 };
 const REFRESH = [5, 15, 30, 60, 180, 720];
+/** The weather services a house without Home Assistant can choose (docs/help/weather-providers.md). */
+const WEATHER_SERVICES: WeatherProviderId[] = ['open_meteo', 'nws', 'met_norway', 'bright_sky', 'openweathermap'];
 
 export function useStandalone(): [StandaloneState | null, (next: StandaloneState) => void, () => Promise<void>] {
   const [state, setState] = useState<StandaloneState | null>(null);
@@ -138,6 +141,11 @@ function WeatherSection({ state, onChange }: { state: StandaloneState; onChange:
               : ''}
           </p>
           {weather.error ? <Note tone="alert">{t('admin.solo.weather.failing')}</Note> : null}
+          {weather.provider_error && weather.provider && weather.provider !== 'open_meteo' ? (
+            <Note tone="alert">{t('admin.solo.weather.provider.fallback', {
+              provider: t(`admin.solo.weather.provider.${weather.provider}`), reason: weather.provider_error,
+            })}</Note>
+          ) : null}
           {weather.now?.notices?.length ? (
             <Note tone="accent">{weather.now.notices.map((notice) => t(`admin.solo.notice.${notice.kind}`, { day: notice.day })).join(' ')}</Note>
           ) : null}
@@ -152,6 +160,7 @@ function WeatherSection({ state, onChange }: { state: StandaloneState; onChange:
               ]}
             />
           </Field>
+          <WeatherService weather={weather} onChange={onChange} />
         </div>
       ) : null}
       <div className="hda-fields hda-fields--pair">
@@ -185,19 +194,80 @@ function WeatherSection({ state, onChange }: { state: StandaloneState; onChange:
   );
 }
 
+/** Which service forecasts the town: Open-Meteo, a national one, or OpenWeatherMap with a key. */
+function WeatherService({ weather, onChange }: { weather: LocalWeather; onChange: (next: StandaloneState) => void }) {
+  const current = weather.provider ?? 'open_meteo';
+  const [choice, setChoice] = useState<WeatherProviderId>(current);
+  const [key, setKey] = useState('');
+  const { status, run } = useAction();
+  useEffect(() => { setChoice(current); }, [current]);
+  const needsKey = choice === 'openweathermap';
+  const canUse = needsKey ? Boolean(key.trim() || (weather.has_key && choice !== current)) : choice !== current;
+  const use = () => run(t('admin.solo.saving'), async () => {
+    onChange(await api.setWeatherProvider(choice, needsKey ? key.trim() || undefined : undefined));
+    setKey('');
+    return t('admin.solo.weather.provider.saved', { provider: t(`admin.solo.weather.provider.${choice}`) });
+  });
+  return (
+    <>
+      <div className="hda-fields hda-fields--pair">
+        <Field label={t('admin.solo.weather.provider.label')} hint={t(`admin.solo.weather.provider.${choice}.hint`)}>
+          <Select value={choice} onChange={(event) => setChoice(event.target.value as WeatherProviderId)}>
+            {WEATHER_SERVICES.map((id) => <option key={id} value={id}>{t(`admin.solo.weather.provider.${id}`)}</option>)}
+          </Select>
+        </Field>
+        {needsKey ? (
+          <Field
+            label={t('admin.solo.weather.provider.key')}
+            hint={weather.has_key ? t('admin.solo.weather.provider.keyKept') : t('admin.solo.weather.provider.keyHint')}
+          >
+            <Input type="password" value={key} autoComplete="off" spellCheck={false} onChange={(event) => setKey(event.target.value)} />
+          </Field>
+        ) : null}
+      </div>
+      <div className="hda-actions">
+        <Button disabled={!canUse} onClick={use}>{t('admin.solo.weather.provider.use')}</Button>
+        <HelpLink article="weather-providers">{t('admin.solo.weather.provider.help')}</HelpLink>
+      </div>
+      <StatusLine status={status} />
+    </>
+  );
+}
+
 // --- calendars ------------------------------------------------------------------
 
 function CalendarsSection({ state, onChange, people }: {
   state: StandaloneState; onChange: (next: StandaloneState) => void; people: PersonInfo[];
 }) {
-  const [adding, setAdding] = useState(state.calendars.length === 0);
+  const accounts = state.accounts ?? [];
+  const [adding, setAdding] = useState(state.calendars.length === 0 && accounts.length === 0);
+  const [signingIn, setSigningIn] = useState(false);
+  const [justConnected, setJustConnected] = useState('');
   return (
     <Section
       id="standalone-calendars"
       title={t('admin.solo.cal.title')}
       hint={<>{t('admin.solo.cal.hint')} <HelpLink article="calendar-links">{t('admin.solo.howItWorks')}</HelpLink></>}
-      actions={adding ? null : <Button onClick={() => setAdding(true)}>{t('admin.solo.cal.add')}</Button>}
+      actions={(
+        <>
+          {adding ? null : <Button onClick={() => setAdding(true)}>{t('admin.solo.cal.add')}</Button>}
+          {signingIn ? null : <Button onClick={() => { setSigningIn(true); setAdding(false); }}>{t('admin.solo.acct.signIn')}</Button>}
+        </>
+      )}
     >
+      {accounts.length ? (
+        <ul className="hda-list" aria-label={t('admin.solo.acct.title')}>
+          {accounts.map((account) => (
+            <AccountRow key={account.id} account={account} open={account.id === justConnected} onChange={onChange} />
+          ))}
+        </ul>
+      ) : null}
+      {signingIn ? (
+        <SignIn
+          onDone={(next, accountId) => { onChange(next); setJustConnected(accountId); setSigningIn(false); }}
+          onCancel={() => setSigningIn(false)}
+        />
+      ) : null}
       {state.calendars.length ? (
         <ul className="hda-list" aria-label={t('admin.solo.cal.title')}>
           {state.calendars.map((calendar) => (

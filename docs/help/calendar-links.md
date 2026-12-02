@@ -1,6 +1,6 @@
 # Calendar links
 
-Your family's calendars on the screens without Home Assistant: paste a calendar's own link into Homeframe, and it reads the calendar on a timer you choose. Works with Google, iCloud, Outlook, and anything else that gives an iCal (`.ics`) link. CalDAV with an app password works too.
+Your family's calendars on the screens without Home Assistant: paste a calendar's own link into Homeframe, and it reads the calendar on a timer you choose. Works with Google, iCloud, Outlook, and anything else that gives an iCal (`.ics`) link. CalDAV with an app password works too. For Google and Microsoft 365 you can also sign in instead of finding the link ([Calendars by signing in](calendar-sign-in.md)).
 
 ## Do you need it?
 

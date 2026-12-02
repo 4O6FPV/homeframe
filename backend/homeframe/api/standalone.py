@@ -9,7 +9,14 @@
   POST   /api/standalone/calendars/{id}/refresh
   GET    /api/standalone/weather/search?q=   towns (Open-Meteo geocoding)
   PUT    /api/standalone/weather             the town and units
+  PUT    /api/standalone/weather/provider    which service forecasts it (and its key)
   DELETE /api/standalone/weather
+  POST   /api/standalone/accounts/start      sign in to Google or Microsoft 365: a code to show
+  POST   /api/standalone/accounts/poll       has the person signed in yet?
+  POST   /api/standalone/accounts/finish     Google's Desktop-app way: the pasted address
+  GET    /api/standalone/accounts/{id}/calendars   the account's calendars to pick from
+  POST   /api/standalone/accounts/{id}/calendars   add one of them
+  DELETE /api/standalone/accounts/{id}      disconnect: revoke, forget, remove its calendars
   POST   /api/standalone/lists               a new list
   PUT    /api/standalone/lists/{id}          rename
   DELETE /api/standalone/lists/{id}
@@ -18,13 +25,15 @@
 
 A list's items are read and changed through the same endpoints as Home
 Assistant's lists (`/api/ha/todo`), with `todo.homeframe_<id>`: the screens
-need nothing new. Feed links and passwords are written to the secret store
-and never sent back (`has_link`).
+need nothing new. Feed links, passwords, weather keys, client secrets and
+refresh tokens are written to the secret store and never sent back
+(`has_link`, `has_key`).
 """
 
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -35,9 +44,11 @@ from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.core.context import AppContext
-from homeframe.standalone import countdowns, ics, weather
+from homeframe.standalone import accounts, countdowns, ics, weather, weather_providers
 from homeframe.standalone.model import (
+    ACCOUNT_KINDS,
     PALETTE,
+    CalendarAccount,
     CalendarSource,
     Countdown,
     LocalList,
@@ -47,6 +58,13 @@ from homeframe.standalone.model import (
 )
 
 router = APIRouter(prefix="/api/standalone", tags=["standalone"])
+
+
+def _link_host(ctx: AppContext, source: CalendarSource, config: StandaloneConfig) -> str:
+    if source.by_account:
+        account = config.account(source.account)
+        return account.label if account is not None else ""
+    return ics.redact_url(ctx.local.store.calendar_url(source.id))
 
 
 def _public(ctx: AppContext) -> dict[str, Any]:
@@ -61,7 +79,7 @@ def _public(ctx: AppContext) -> dict[str, Any]:
                 **source.model_dump(mode="json"),
                 "entity_id": source.entity_id,
                 "has_link": bool(ctx.local.store.calendar_url(source.id)),
-                "link_host": ics.redact_url(ctx.local.store.calendar_url(source.id)),
+                "link_host": _link_host(ctx, source, config),
                 "has_password": bool(ctx.local.store.calendar_password(source.id)),
                 "status": ctx.local.feed_status(source.id),
             }
@@ -76,6 +94,12 @@ def _public(ctx: AppContext) -> dict[str, Any]:
             "units_auto": config.weather.units is None,
             "entity_id": "weather.homeframe",
             "error": ctx.local.weather_error,
+            # An OpenWeatherMap key is saved (the only service with one).
+            "has_key": bool(ctx.local.store.weather_key("openweathermap")),
+            # The chosen service failed and Open-Meteo stands in: why.
+            "provider_error": ctx.local.provider_error,
+            "provider_error_code": ctx.local.provider_error_code,
+            "showing": ctx.local.weather_from,
             "now": None
             if weather_now is None
             else {
@@ -97,6 +121,18 @@ def _public(ctx: AppContext) -> dict[str, Any]:
             for item in config.lists
         ],
         "countdowns": [c.model_dump(mode="json") for c in config.countdowns],
+        "accounts": [
+            {
+                "id": account.id,
+                "provider": account.provider,
+                "label": account.label,
+                "tenant": account.tenant,
+                "connected_at": account.connected_at,
+                "calendars": sum(1 for c in config.calendars if c.account == account.id),
+                "signed_out": ctx.local.account_errors.get(account.id) == "signed_out",
+            }
+            for account in config.accounts
+        ],
     }
 
 
@@ -142,7 +178,8 @@ class CalendarTest(BaseModel):
 class CalendarBody(BaseModel):
     name: str = Field(default="", max_length=60)
     url: str | None = Field(default=None, max_length=2048)
-    kind: Literal["ics", "caldav"] = "ics"
+    #: google and microsoft only when changing one added through an account.
+    kind: Literal["ics", "caldav", "google", "microsoft"] = "ics"
     username: str = Field(default="", max_length=200)
     password: str | None = Field(default=None, max_length=400)
     colour: str | None = None
@@ -207,6 +244,10 @@ async def add_calendar(
     ctx: AppContext = Depends(get_context),
     admin: Any = Depends(require_admin),
 ) -> dict[str, Any]:
+    if body.kind in ACCOUNT_KINDS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Add an account's calendars from the account."
+        )
     if not body.url or not ics.valid_url(body.url):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That is not a web link.")
     tried = await _try_calendar(
@@ -278,6 +319,13 @@ async def change_calendar(
     existing = ctx.local.config().calendar(calendar_id)
     if existing is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such calendar")
+    if existing.by_account or body.kind in ACCOUNT_KINDS:
+        # Through an account: where and how it is read never change here.
+        if body.kind != existing.kind:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "That calendar is read through an account."
+            )
+        return await _change_account_calendar(calendar_id, body, request, ctx, admin)
     old_url = ctx.local.store.calendar_url(calendar_id)
     link_changed = bool(body.url) and ics.normalise_url(body.url or "") != old_url
     if link_changed:
@@ -334,6 +382,37 @@ async def change_calendar(
         actor=admin.id,
         action="standalone.calendar.change",
         request=request,
+        detail={"id": calendar_id},
+    )
+    await ctx.local.sources_changed()
+    return _public(ctx)
+
+
+async def _change_account_calendar(
+    calendar_id: str, body: CalendarBody, request: Request, ctx: AppContext, admin: Any
+) -> dict[str, Any]:
+    def apply(config: StandaloneConfig) -> None:
+        for index, source in enumerate(config.calendars):
+            if source.id == calendar_id:
+                # Checked as a whole again (the color, the refresh interval).
+                config.calendars[index] = CalendarSource.model_validate(
+                    {
+                        **source.model_dump(),
+                        "name": (body.name or source.name)[:60],
+                        "colour": body.colour or source.colour,
+                        "person": body.person,
+                        "refresh_minutes": body.refresh_minutes,
+                        "on_screens": body.on_screens,
+                        "countdown": body.countdown,
+                    }
+                )
+
+    try:
+        ctx.local.store.update(apply)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    ctx.audit.record(
+        actor=admin.id, action="standalone.calendar.change", request=request,
         detail={"id": calendar_id},
     )
     await ctx.local.sources_changed()
@@ -433,6 +512,9 @@ async def set_weather(
     )
 
     def apply(config: StandaloneConfig) -> None:
+        # A new town keeps the service chosen for the old one.
+        if config.weather is not None:
+            place.provider = config.weather.provider
         config.weather = place
 
     ctx.local.store.update(apply)
@@ -442,6 +524,60 @@ async def set_weather(
         actor=admin.id, action="standalone.weather", request=request, detail={"name": place.name}
     )
     await ctx.local.sources_changed()
+    await ctx.local.refresh_weather(force=True)
+    return _public(ctx)
+
+
+class ProviderBody(BaseModel):
+    provider: Literal["open_meteo", "nws", "met_norway", "bright_sky", "openweathermap"]
+    #: Only for a service that needs one; left out keeps the stored key.
+    api_key: str | None = Field(default=None, max_length=200)
+
+
+@router.put("/weather/provider")
+async def set_weather_provider(
+    body: ProviderBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    """Choose the service. It is tried first: a key it refuses, or a place it
+    does not cover, is said here rather than saved."""
+    place = ctx.local.config().weather
+    if place is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Pick your town first.")
+    key = (body.api_key or "").strip()
+    if body.provider in weather_providers.NEEDS_KEY:
+        key = key or ctx.local.store.weather_key(body.provider)
+        if not key:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"{weather_providers.NAMES[body.provider]} needs your key.",
+            )
+    provider = weather_providers.make(body.provider)
+    if provider is not None:
+        try:
+            await provider.fetch(
+                place.latitude, place.longitude, units=ctx.local.weather_units(place),
+                place=place.name, timezone=place.timezone, key=key,
+            )
+        except weather.WeatherError as exc:
+            if exc.code in ("denied", "not_covered"):
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+            # Down for now: saved, and Open-Meteo stands in until it answers.
+    if body.provider in weather_providers.NEEDS_KEY and body.api_key:
+        ctx.local.store.set_weather_key(body.provider, key)
+
+    def apply(config: StandaloneConfig) -> None:
+        if config.weather is not None:
+            config.weather.provider = body.provider
+
+    ctx.local.store.update(apply)
+    ctx.local.forget_weather()
+    ctx.audit.record(
+        actor=admin.id, action="standalone.weather.provider", request=request,
+        detail={"provider": body.provider},
+    )
     await ctx.local.refresh_weather(force=True)
     return _public(ctx)
 
@@ -591,3 +727,337 @@ async def remove_countdown(
 
     ctx.local.store.update(apply)
     return _public(ctx)
+
+
+# --- calendars through a signed-in account -------------------------------------------------
+
+#: A sign-in under way is forgotten this long after its code runs out.
+SIGNIN_GRACE = 60.0
+MAX_SIGNINS = 5
+MAX_ACCOUNTS = 10
+
+
+class SignInStart(BaseModel):
+    provider: Literal["google", "microsoft"]
+    client_id: str = Field(min_length=8, max_length=300)
+    #: Google only (its clients have one); never sent back.
+    client_secret: str = Field(default="", max_length=300)
+    tenant: str = Field(default="common", max_length=100)
+    #: "device": a code to type in; "paste" (Google): a link, then the address pasted back.
+    method: Literal["device", "paste"] = "device"
+
+
+class SignInPoll(BaseModel):
+    flow: str = Field(min_length=8, max_length=64)
+
+
+class SignInFinish(SignInPoll):
+    pasted: str = Field(min_length=1, max_length=4096)
+
+
+def _tidy_signins(ctx: AppContext) -> None:
+    now = time.time()
+    for flow, item in list(ctx.local.signins.items()):
+        if item["expires_at"] + SIGNIN_GRACE < now:
+            ctx.local.signins.pop(flow, None)
+
+
+def _account_error(exc: accounts.AccountError) -> HTTPException:
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc))
+
+
+@router.post("/accounts/start")
+async def start_sign_in(
+    body: SignInStart,
+    ctx: AppContext = Depends(get_context),
+    _admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    _tidy_signins(ctx)
+    if len(ctx.local.signins) >= MAX_SIGNINS:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-ins at once. Wait a few minutes."
+        )
+    if len(ctx.local.config().accounts) >= MAX_ACCOUNTS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "10 accounts at most.")
+    client_id = body.client_id.strip()
+    tenant = (body.tenant or "common").strip()
+    if body.provider == "microsoft" and not accounts.valid_tenant(tenant):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That is not a Microsoft tenant.")
+    if body.provider == "google" and not body.client_secret.strip():
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Google's sign-in needs the client secret too."
+        )
+    flow = uuid.uuid4().hex
+    item: dict[str, Any] = {
+        "provider": body.provider,
+        "client_id": client_id,
+        "client_secret": body.client_secret.strip(),
+        "tenant": tenant,
+        "method": body.method,
+    }
+    if body.method == "paste":
+        if body.provider != "google":
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "Microsoft signs in with a code."
+            )
+        try:
+            link, verifier, state = accounts.paste_start(client_id)
+        except accounts.AccountError as exc:
+            raise _account_error(exc) from exc
+        item.update(verifier=verifier, state=state, expires_at=time.time() + 600)
+        ctx.local.signins[flow] = item
+        return {"flow": flow, "method": "paste", "auth_url": link, "expires_in": 600}
+    try:
+        code = await accounts.start_device(
+            body.provider, client_id, tenant=tenant, transport=ctx.local._transport
+        )
+    except accounts.AccountError as exc:
+        if exc.code == "scope_refused":
+            return {"flow": "", "method": "device", "error": str(exc), "code": exc.code}
+        raise _account_error(exc) from exc
+    item.update(
+        device_code=code.device_code,
+        interval=code.interval,
+        next_poll=time.time() + code.interval,
+        expires_at=time.time() + code.expires_in,
+    )
+    ctx.local.signins[flow] = item
+    return {
+        "flow": flow,
+        "method": "device",
+        "user_code": code.user_code,
+        "verification_url": code.verification_url,
+        "interval": code.interval,
+        "expires_in": code.expires_in,
+    }
+
+
+async def _connect(
+    ctx: AppContext, item: dict[str, Any], tokens: accounts.Tokens, request: Request, admin: Any
+) -> str:
+    """Keep a finished sign-in as an account; its id."""
+    try:
+        found = await accounts.list_calendars(
+            item["provider"], tokens.access_token, transport=ctx.local._transport
+        )
+    except accounts.AccountError:
+        found = []
+    label = accounts.account_label(found, item["provider"])
+    chosen: dict[str, str] = {}
+
+    def add(config: StandaloneConfig) -> None:
+        chosen["id"] = slug(f"{item['provider']} account", {a.id for a in config.accounts})
+        config.accounts.append(
+            CalendarAccount(
+                id=chosen["id"],
+                provider=item["provider"],
+                label=label,
+                client_id=item["client_id"],
+                tenant=item["tenant"],
+                connected_at=time.time(),
+            )
+        )
+
+    ctx.local.store.update(add)
+    account_id = chosen["id"]
+    ctx.local.store.set_account_secret(account_id, "refresh_token", tokens.refresh_token)
+    if item.get("client_secret"):
+        ctx.local.store.set_account_secret(account_id, "client_secret", item["client_secret"])
+    ctx.local.tokens.put(account_id, tokens)
+    ctx.audit.record(
+        actor=admin.id, action="standalone.account.connect", request=request,
+        detail={"id": account_id, "provider": item["provider"]},
+    )
+    return account_id
+
+
+@router.post("/accounts/poll")
+async def poll_sign_in(
+    body: SignInPoll,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    item = ctx.local.signins.get(body.flow)
+    if item is None or item.get("method") != "device":
+        return {"state": "expired"}
+    now = time.time()
+    if now > item["expires_at"]:
+        ctx.local.signins.pop(body.flow, None)
+        return {"state": "expired"}
+    if now < item["next_poll"]:
+        # Never faster than the provider asked, however often the admin asks.
+        return {"state": "pending", "interval": item["interval"]}
+    item["next_poll"] = now + item["interval"]
+    try:
+        tokens = await accounts.poll_device(
+            item["provider"], item["client_id"], item["device_code"],
+            client_secret=item["client_secret"], tenant=item["tenant"],
+            transport=ctx.local._transport,
+        )
+    except accounts.AccountError as exc:
+        if exc.code == "slow_down":
+            item["interval"] += 5
+            item["next_poll"] = now + item["interval"]
+            return {"state": "pending", "interval": item["interval"]}
+        if exc.code == "pending":
+            return {"state": "pending", "interval": item["interval"]}
+        if exc.code in ("denied", "expired", "bad_client", "scope_refused"):
+            ctx.local.signins.pop(body.flow, None)
+        return {"state": "failed", "error": str(exc), "code": exc.code}
+    ctx.local.signins.pop(body.flow, None)
+    account_id = await _connect(ctx, item, tokens, request, admin)
+    return {"state": "done", "account": account_id, "standalone": _public(ctx)}
+
+
+@router.post("/accounts/finish")
+async def finish_sign_in(
+    body: SignInFinish,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    item = ctx.local.signins.get(body.flow)
+    if item is None or item.get("method") != "paste" or time.time() > item["expires_at"]:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "That sign-in ran out. Start again."
+        )
+    try:
+        code = accounts.code_from_pasted(body.pasted, item["state"])
+        tokens = await accounts.paste_finish(
+            item["client_id"], item["client_secret"], code, item["verifier"],
+            transport=ctx.local._transport,
+        )
+    except accounts.AccountError as exc:
+        raise _account_error(exc) from exc
+    ctx.local.signins.pop(body.flow, None)
+    account_id = await _connect(ctx, item, tokens, request, admin)
+    return {"state": "done", "account": account_id, "standalone": _public(ctx)}
+
+
+def _account_or_404(ctx: AppContext, account_id: str) -> CalendarAccount:
+    account = ctx.local.config().account(account_id)
+    if account is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such account")
+    return account
+
+
+@router.get("/accounts/{account_id}/calendars")
+async def account_calendars(
+    account_id: str,
+    ctx: AppContext = Depends(get_context),
+    _admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    account = _account_or_404(ctx, account_id)
+    try:
+        token = await ctx.local.access_token(account)
+        found = await accounts.list_calendars(
+            account.provider, token, transport=ctx.local._transport
+        )
+    except accounts.AccountError as exc:
+        raise _account_error(exc) from exc
+    added = {
+        c.remote_id: c.id for c in ctx.local.config().calendars if c.account == account.id
+    }
+    return {
+        "calendars": [
+            {**item, "added": item["remote_id"] in added, "id": added.get(item["remote_id"], "")}
+            for item in found
+        ]
+    }
+
+
+class AccountCalendarBody(BaseModel):
+    remote_id: str = Field(min_length=1, max_length=1024)
+    name: str = Field(default="", max_length=60)
+    colour: str | None = None
+    person: str = Field(default="", max_length=64)
+    refresh_minutes: int = 30
+
+
+@router.post("/accounts/{account_id}/calendars")
+async def add_account_calendar(
+    account_id: str,
+    body: AccountCalendarBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    account = _account_or_404(ctx, account_id)
+    try:
+        token = await ctx.local.access_token(account)
+        found = await accounts.list_calendars(
+            account.provider, token, transport=ctx.local._transport
+        )
+    except accounts.AccountError as exc:
+        raise _account_error(exc) from exc
+    remote = next((c for c in found if c["remote_id"] == body.remote_id), None)
+    if remote is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That calendar is not in the account.")
+    config = ctx.local.config()
+    if any(c.account == account.id and c.remote_id == body.remote_id for c in config.calendars):
+        raise HTTPException(status.HTTP_409_CONFLICT, "That calendar is already added.")
+    if len(config.calendars) >= 30:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "That is a lot of calendars: 30 at most."
+        )
+    name = (body.name or remote["name"] or "Calendar").strip()[:60]
+    whose = ctx.people.get(body.person) if body.person else None
+    colour = (
+        body.colour
+        or (whose.colour if whose is not None else None)
+        or remote["colour"]
+        or PALETTE[len(config.calendars) % len(PALETTE)]
+    )
+    try:
+        source = CalendarSource(
+            id="new", name=name, kind=account.provider, colour=colour, person=body.person,
+            refresh_minutes=body.refresh_minutes, account=account.id, remote_id=body.remote_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+
+    def add(config: StandaloneConfig) -> None:
+        new_id = slug(name, {c.id for c in config.calendars})
+        config.calendars.append(source.model_copy(update={"id": new_id}))
+
+    ctx.local.store.update(add)
+    ctx.audit.record(
+        actor=admin.id, action="standalone.calendar.add", request=request,
+        detail={"kind": account.provider, "account": account.id},
+    )
+    await ctx.local.sources_changed()
+    return _public(ctx)
+
+
+@router.delete("/accounts/{account_id}")
+async def disconnect_account(
+    account_id: str,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    account = _account_or_404(ctx, account_id)
+    revoked = await accounts.revoke(
+        account.provider,
+        ctx.local.store.account_secret(account.id, "refresh_token"),
+        transport=ctx.local._transport,
+    )
+    removed: list[str] = []
+
+    def apply(config: StandaloneConfig) -> None:
+        removed.extend(c.id for c in config.calendars if c.account == account.id)
+        config.calendars = [c for c in config.calendars if c.account != account.id]
+        config.accounts = [a for a in config.accounts if a.id != account.id]
+
+    ctx.local.store.update(apply)
+    ctx.local.store.forget_account(account.id)
+    ctx.local.forget_account(account.id)
+    for calendar_id in removed:
+        ctx.local.forget_feed(calendar_id)
+    ctx.audit.record(
+        actor=admin.id, action="standalone.account.disconnect", request=request,
+        detail={"id": account.id, "revoked": revoked},
+    )
+    await ctx.local.sources_changed()
+    return {**_public(ctx), "revoked": revoked}

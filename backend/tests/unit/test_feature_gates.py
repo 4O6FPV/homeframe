@@ -41,7 +41,10 @@ def test_before_the_migration_everything_reads_on_and_nothing_can_be_switched(
     gates: FeatureGates,
 ) -> None:
     reg = registry.load()
-    assert all(gates.enabled(f) for f in reg.features.values())
+    # Everything but an opt-in feature (AI assistants), which nothing but a
+    # person's switch turns on.
+    assert all(gates.enabled(f) != f.opt_in for f in reg.features.values())
+    assert not gates.enabled(reg.features["ai_assistants"])
     # A switch now would read every other feature as off.
     with pytest.raises(RuntimeError):
         gates.set(reg.features["chores"], False)
@@ -59,7 +62,7 @@ def test_an_existing_install_loses_nothing(gates: FeatureGates) -> None:
     switches every feature on; the household switches off what it does not want."""
     reg = registry.load()
     assert gates.migrate(ctx(ha=True, synced=False), reg) == "existing"
-    assert all(gates.enabled(f) for f in reg.features.values())
+    assert all(gates.enabled(f) != f.opt_in for f in reg.features.values())
     assert gates.migrate(ctx(ha=False, panels=1), registry.load()) is None
 
 

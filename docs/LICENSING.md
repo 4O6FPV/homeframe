@@ -19,6 +19,7 @@ generated, checked by CI, copied into the server image as
 | npm, shipped | the admin and the screen runtime (bundled JavaScript and CSS) | 110 | MIT 101, ISC 8, 0BSD 1 |
 | npm, build and test only | nowhere (build tools) | 271 | MIT, Apache-2.0, ISC, BSD, BlueOak-1.0.0, MPL-2.0 (axe-core, lightningcss), Python-2.0 |
 | pip | the server image (and the add-on and demo images) | 42 | MIT 15, BSD-3-Clause 10, Apache-2.0, PSF-2.0, MPL-2.0 (certifi), MIT-CMU (Pillow), dual-licensed packages; **EPL-2.0 (asyncssh)**, **LGPL-2.1+ (zeroconf)** and **LGPL-3.0+ (recurring-ical-events, x-wr-timezone)** below |
+| pip, test only | nowhere (the backend's test environment) | | pytest and its plugins, aiohttp, httpx; `mcp` 1.30.0 (MIT, the official MCP SDK, used only as the client in the MCP server's protocol test) and what it pulls in: httpx-sse (MIT), sse-starlette (BSD-3-Clause), jsonschema (MIT), PyJWT (MIT). The server itself speaks MCP without it. |
 | Gradle (Android) | the TV app and the tablet app (APKs) | 161 | Apache-2.0 157, BSD-3-Clause 2 (protobuf), MIT 1 (checker-qual), GPL-2.0-with-classpath-exception **or** MIT 1 (checker-compat-qual, taken as MIT) |
 | Code copied into the repo | the tablet app | 4 | Apache-2.0 (Ava, TensorFlow Lite Micro), MIT (aioesphomeapi protos), BSD-3-Clause (KISS FFT) |
 | Fonts | screen runtime, TV app, e-ink renderer; design comps | 7 families | all SIL OFL-1.1 |

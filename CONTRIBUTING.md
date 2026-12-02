@@ -54,7 +54,7 @@ cd backend
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock
 pip install --no-deps -e .
-pip install "pytest>=8.3" "pytest-asyncio>=0.24" aiohttp
+pip install "pytest>=8.3" "pytest-asyncio>=0.24" aiohttp "mcp==1.30.0"   # mcp: the MCP server test's client
 python -m pytest
 ```
 

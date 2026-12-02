@@ -72,6 +72,11 @@ _SAID: dict[str, str] = {
     "server.update": "asked the updater to install Homeframe {version}",
     "server.rollback": "asked the updater to go back to the version before",
     "server.update_policy": "set how Homeframe updates to “{policy}”",
+    "automation_key.create": "made the API key “{target}”",
+    "automation_key.change": "changed the API key “{target}”",
+    "automation_key.webhook": "gave the API key “{target}” a new webhook",
+    "automation_key.webhook_remove": "took the webhook off the API key “{target}”",
+    "automation_key.revoke": "revoked the API key “{target}”",
 }
 
 
@@ -92,6 +97,9 @@ _CRASH_KIND = {"tv": "TV app on", "tablet": "tablet app on", "screen": "screen"}
 def _actor(ctx: AppContext, actor: str | None) -> str:
     if not actor:
         return "Somebody"
+    if actor.startswith("apikey:"):
+        token = ctx.api_tokens.get(actor.removeprefix("apikey:"))
+        return f"The API key “{token.name}”" if token is not None else "An API key since revoked"
     try:
         user = ctx.users.get(actor)
     except Exception:  # noqa: BLE001
@@ -165,8 +173,31 @@ def _theme_sentence(ctx: AppContext, action: str, detail: dict[str, Any]) -> str
     return None
 
 
+def _automation_sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
+    """A key's change (automation/core.py): which key, which way, what. Home
+    Assistant's own calls are the house's automations, kept in the trail but
+    not said here, where they would drown the people's changes."""
+    from homeframe.automation import catalog  # noqa: F401 - registers every action
+    from homeframe.automation.core import ACTIONS
+
+    detail = entry.get("detail") or {}
+    act = ACTIONS.get(str(entry.get("action"))[len("automation."):])
+    if act is None or not act.said or detail.get("via") == "integration":
+        return None
+    if entry.get("outcome", "ok") != "ok":
+        return None
+    key = f"“{detail['key']}”" if detail.get("key") else ""
+    who = {
+        "mcp": f"An AI assistant with the key {key}",
+        "webhook": f"The webhook of the key {key}",
+    }.get(str(detail.get("via")), f"The API key {key}")
+    return f"{' '.join(who.split())} {act.said}."
+
+
 def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
     action = str(entry.get("action") or "")
+    if action.startswith("automation."):
+        return _automation_sentence(ctx, entry)
     if action.startswith("themes.") and entry.get("outcome", "ok") == "ok":
         try:
             text = _theme_sentence(ctx, action, entry.get("detail") or {})

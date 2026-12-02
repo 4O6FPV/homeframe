@@ -11,6 +11,10 @@ existed must not lose anything: the first time the switches are read, every
 feature is switched on (`migrated: "existing"`). A fresh install (no Home
 Assistant yet, no screens) starts with only the core (`migrated: "fresh"`).
 Until the migration has run, every feature reads as on.
+
+**Opt-in features** (`opt_in` in the registry: AI assistants) are the
+exception to all of that: off before the migration, off after it, never
+switched on by anything but a person's switch.
 """
 
 from __future__ import annotations
@@ -102,7 +106,9 @@ class FeatureGates:
             return True
         record = self._record()
         if record is None:
-            return True  # not migrated yet: nothing disappears while we find out
+            # Not migrated yet: nothing disappears while we find out, and
+            # nothing opt-in appears.
+            return not feature.opt_in
         return bool((record.get("enabled") or {}).get(feature.id, False))
 
     def set(self, feature: Feature, on: bool) -> None:
@@ -140,7 +146,7 @@ class FeatureGates:
             return self._correct(record, registry, needs)
         existing = bool(ctx.ha_config.is_configured or ctx.panels.list())
         enabled = {
-            f.id: existing and not self._unused_legacy(f, needs)
+            f.id: existing and not f.opt_in and not self._unused_legacy(f, needs)
             for f in registry.features.values()
             if f.tier != "core"
         }

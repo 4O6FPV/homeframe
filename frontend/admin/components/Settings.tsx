@@ -37,6 +37,7 @@ import { Profiles } from './Profiles';
 import { Seasons } from './Seasons';
 import { MorningBrief } from './brief/MorningBrief';
 import { Activity } from './Activity';
+import { ApiAndAssistants } from './automation/ApiAndAssistants';
 import { Messages, TvApp } from './Screens';
 import { MessageHistory, SendMessage } from './PersonMessages';
 import { ScreenSoftware } from './ScreenSoftware';
@@ -141,6 +142,7 @@ export function SettingsSection({
       if (tab === 'system') return <><UpdateCentre /><RunSetupAgain /><ScreenSoftware /><TvApp /><ReportProblem /><About /></>;
       if (tab === 'activity') return <><Activity /><MessageHistory /></>;
       if (tab === 'sources') return <StandaloneSources />;
+      if (tab === 'integrations') return <ApiAndAssistants />;
       if (tab === 'advanced') {
         // What a household does not need day to day: kept, folded out of the way.
         return <><Ignored /><Profiles onChanged={onProfilesChanged} /><AuditTrail /></>;

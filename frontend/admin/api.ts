@@ -20,6 +20,7 @@ import {
   groupsApi, coverLimitsApi, ignoredApi, peopleApi, usersApi, roomsApi, roomWindowApi, whereApi,
 } from './api/household';
 import { alertsApi, rulesApi } from './api/automation';
+import { automationKeysApi } from './api/automationKeys';
 import { einkApi } from './api/eink';
 import { alarmsApi } from './api/alarms';
 import { musicModeApi } from './api/music';
@@ -81,6 +82,7 @@ export const api = {
   ...systemApi,
   ...standaloneApi,
   ...starterApi,
+  ...automationKeysApi,
 };
 
 export type {
@@ -113,6 +115,7 @@ export type {
   MusicRoomSetting,
 } from './api/music';
 export type { ActivityItem } from './api/activity';
+export type { AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope } from './api/automationKeys';
 export type { MessagePrivacy, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {

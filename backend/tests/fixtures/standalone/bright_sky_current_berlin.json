@@ -1,0 +1,69 @@
+{
+ "weather": {
+  "source_id": 303711,
+  "timestamp": "2026-12-02T02:30:00+00:00",
+  "cloud_cover": 100,
+  "condition": "dry",
+  "dew_point": -3.11,
+  "solar_10": 0.0,
+  "solar_30": 0.0,
+  "solar_60": 0.0,
+  "precipitation_10": 0.0,
+  "precipitation_30": 0.0,
+  "precipitation_60": 0.0,
+  "pressure_msl": 1029.3,
+  "relative_humidity": 88,
+  "visibility": 12956,
+  "wind_direction_10": 160,
+  "wind_direction_30": 157,
+  "wind_direction_60": 152,
+  "wind_speed_10": 11.2,
+  "wind_speed_30": 11.9,
+  "wind_speed_60": 11.9,
+  "wind_gust_direction_10": 160,
+  "wind_gust_direction_30": 160,
+  "wind_gust_direction_60": 140,
+  "wind_gust_speed_10": 16.6,
+  "wind_gust_speed_30": 19.8,
+  "wind_gust_speed_60": 20.5,
+  "sunshine_30": 0,
+  "sunshine_60": 0,
+  "temperature": -1.4,
+  "fallback_source_ids": {
+   "solar_60": 254907,
+   "sunshine_60": 254907,
+   "solar_10": 254907,
+   "solar_30": 254907,
+   "sunshine_30": 254907
+  },
+  "icon": "cloudy"
+ },
+ "sources": [
+  {
+   "id": 303711,
+   "dwd_station_id": "00433",
+   "observation_type": "synop",
+   "lat": 52.4676,
+   "lon": 13.402,
+   "height": 47.7,
+   "station_name": "Berlin-Tempelhof",
+   "wmo_station_id": "10384",
+   "first_record": "2026-11-30T20:30:00+00:00",
+   "last_record": "2026-12-02T02:30:00+00:00",
+   "distance": 5837
+  },
+  {
+   "id": 254907,
+   "dwd_station_id": "03987",
+   "observation_type": "synop",
+   "lat": 52.3813,
+   "lon": 13.0622,
+   "height": 80.9,
+   "station_name": "Potsdam",
+   "wmo_station_id": "10379",
+   "first_record": "2026-11-30T20:30:00+00:00",
+   "last_record": "2026-12-02T02:30:00+00:00",
+   "distance": 27915
+  }
+ ]
+}

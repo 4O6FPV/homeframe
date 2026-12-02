@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -336,3 +337,234 @@ def test_the_weather_units_follow_the_house_language_until_chosen(
     weather = chosen.json()["weather"]
     assert (weather["units"], weather["units_auto"]) == ("imperial", False)
     assert weather["now"]["unit"] == "°F"
+
+
+# --- another weather service (#41) ------------------------------------------------------------
+
+BERLIN = {"name": "Berlin", "latitude": 52.52, "longitude": 13.41,
+          "timezone": "Europe/Berlin", "country_code": "DE"}
+
+
+@pytest.fixture
+def services(monkeypatch: pytest.MonkeyPatch, offline: dict) -> dict[str, list]:
+    """Bright Sky and OpenWeatherMap answering from recordings; OpenWeatherMap
+    refuses any key but "good-key"."""
+    from homeframe.standalone import weather, weather_providers
+
+    current = json.loads((FIXTURES / "bright_sky_current_berlin.json").read_text())
+    hours = json.loads((FIXTURES / "bright_sky_weather_berlin.json").read_text())
+    asked: dict[str, list] = {"keys": [], "down": []}
+
+    class Service(weather_providers.Provider):
+        def __init__(self, provider_id: str) -> None:
+            self.id = provider_id
+
+        async def fetch(self, latitude, longitude, *, units, place="", timezone="", key="",
+                        transport=None):  # noqa: ANN001
+            if self.id in asked["down"]:
+                raise weather.WeatherError(f"{self.name} answered 503.")
+            if self.id == "openweathermap":
+                asked["keys"].append(key)
+                if key != "good-key":
+                    raise weather.WeatherError("OpenWeatherMap refused the key.", code="denied")
+            built = weather_providers.build_bright_sky(current, hours, units=units, place=place,
+                                                       timezone="Europe/Berlin")
+            built["state"]["attributes"]["source"] = self.id
+            return built
+
+    monkeypatch.setattr(weather_providers, "make", lambda provider_id: Service(provider_id)
+                        if provider_id != "open_meteo" else None)
+    return asked
+
+
+def test_a_weather_service_is_chosen_tried_and_kept_with_the_town(
+    admin_client: AdminClient, services: dict
+) -> None:
+    assert admin_client.put("/api/standalone/weather/provider",
+                            json={"provider": "bright_sky"}).status_code == 422  # no town yet
+    admin_client.put("/api/standalone/weather", json=BERLIN)
+    chosen = admin_client.put("/api/standalone/weather/provider", json={"provider": "bright_sky"})
+    assert chosen.status_code == 200, chosen.text
+    got = chosen.json()["weather"]
+    assert (got["provider"], got["showing"], got["provider_error"]) == ("bright_sky",
+                                                                         "bright_sky", "")
+    # Another town keeps the service.
+    moved = admin_client.put("/api/standalone/weather", json={**BERLIN, "name": "Potsdam"})
+    assert moved.json()["weather"]["provider"] == "bright_sky"
+
+
+def test_a_key_is_needed_checked_kept_secret_and_never_sent_back(
+    admin_client: AdminClient, services: dict
+) -> None:
+    admin_client.put("/api/standalone/weather", json=BERLIN)
+    missing = admin_client.put("/api/standalone/weather/provider",
+                               json={"provider": "openweathermap"})
+    assert missing.status_code == 422 and "key" in missing.json()["detail"]
+    wrong = admin_client.put("/api/standalone/weather/provider",
+                             json={"provider": "openweathermap", "api_key": "bad"})
+    assert wrong.status_code == 422
+    assert admin_client.get("/api/standalone").json()["weather"]["provider"] == "open_meteo"
+    right = admin_client.put("/api/standalone/weather/provider",
+                             json={"provider": "openweathermap", "api_key": "good-key"})
+    assert right.status_code == 200, right.text
+    assert right.json()["weather"]["has_key"] is True
+    assert "good-key" not in right.text
+    # Chosen again later, the stored key is used.
+    admin_client.put("/api/standalone/weather/provider", json={"provider": "open_meteo"})
+    again = admin_client.put("/api/standalone/weather/provider",
+                             json={"provider": "openweathermap"})
+    assert again.status_code == 200 and services["keys"][-1] == "good-key"
+
+
+def test_a_service_that_is_down_falls_back_to_open_meteo_with_a_note(
+    admin_client: AdminClient, services: dict
+) -> None:
+    admin_client.put("/api/standalone/weather", json=BERLIN)
+    services["down"].append("met_norway")
+    saved = admin_client.put("/api/standalone/weather/provider", json={"provider": "met_norway"})
+    assert saved.status_code == 200, saved.text
+    got = saved.json()["weather"]
+    assert (got["provider"], got["showing"]) == ("met_norway", "open_meteo")
+    assert "503" in got["provider_error"]
+    forecast = admin_client.get(
+        "/api/ha/weather/forecast",
+        params={"entity_id": "weather.homeframe", "forecast_type": "daily"},
+    )
+    assert len(forecast.json()["forecast"]) == 7
+
+
+# --- calendars by signing in (#43) ---------------------------------------------------------------
+
+GOOGLE_ANSWERS = json.loads((FIXTURES / "google_calendar_answers.json").read_text())
+CLIENT = "123-abc.apps.googleusercontent.com"
+
+
+@pytest.fixture
+def google(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Google's sign-in and Calendar API, answered from documented examples."""
+    from homeframe.standalone import accounts
+
+    state: dict[str, Any] = {"polls": 0, "signed_in_after": 2, "revoked": [], "refreshed": 0}
+
+    async def start_device(provider: str, client_id: str, **_: object) -> accounts.DeviceCode:
+        code = GOOGLE_ANSWERS["device_code"]
+        return accounts.DeviceCode(code["device_code"], code["user_code"],
+                                   code["verification_url"], code["expires_in"], 5)
+
+    async def poll_device(provider: str, client_id: str, device_code: str,
+                          **_: object) -> accounts.Tokens:
+        state["polls"] += 1
+        if state["polls"] < state["signed_in_after"]:
+            raise accounts.AccountError("Waiting", code="pending")
+        token = GOOGLE_ANSWERS["token"]
+        return accounts.Tokens(token["access_token"], 3600, token["refresh_token"])
+
+    async def list_calendars(provider: str, access_token: str, **_: object) -> list[dict]:
+        return [
+            {"remote_id": i["id"], "name": i["summary"], "colour": i["backgroundColor"],
+             "primary": bool(i.get("primary"))}
+            for i in GOOGLE_ANSWERS["calendar_list"]["items"]
+        ]
+
+    async def fetch_events(provider: str, access_token: str, remote_id: str, start, end, zone,
+                           **_: object) -> list[dict]:  # noqa: ANN001
+        return [{"summary": "Swim practice", "start": "2026-12-03T17:30:00-05:00",
+                 "end": "2026-12-03T18:30:00-05:00", "description": "", "location": "",
+                 "uid": "evt1"}]
+
+    async def refresh(*_: object, **__: object) -> accounts.Tokens:
+        state["refreshed"] += 1
+        return accounts.Tokens("ya29.renewed", 3600)
+
+    async def revoke(provider: str, token: str, **_: object) -> bool:
+        state["revoked"].append(token)
+        return True
+
+    for fake in (start_device, poll_device, list_calendars, fetch_events, refresh, revoke):
+        monkeypatch.setattr(accounts, fake.__name__, fake)
+    return state
+
+
+def _sign_in(admin_client: AdminClient) -> dict[str, Any]:
+    started = admin_client.post("/api/standalone/accounts/start", json={
+        "provider": "google", "client_id": CLIENT, "client_secret": "the-client-secret"})
+    assert started.status_code == 200, started.text
+    flow = started.json()
+    assert (flow["user_code"], flow["verification_url"]) == ("GQVQ-JKEC",
+                                                             "https://www.google.com/device")
+    signins = admin_client.raw.app.state.ctx.local.signins
+    # Asked too soon, the provider is not asked at all.
+    assert admin_client.post("/api/standalone/accounts/poll",
+                             json={"flow": flow["flow"]}).json()["state"] == "pending"
+    for _ in range(3):
+        for item in signins.values():
+            item["next_poll"] = 0  # the interval has passed
+        answer = admin_client.post("/api/standalone/accounts/poll",
+                                   json={"flow": flow["flow"]}).json()
+        if answer["state"] == "done":
+            return answer
+    raise AssertionError("never signed in")
+
+
+def test_google_sign_in_picks_calendars_and_keeps_tokens_on_the_server(
+    admin_client: AdminClient, google: dict
+) -> None:
+    done = _sign_in(admin_client)
+    account = done["standalone"]["accounts"][0]
+    assert (account["provider"], account["label"]) == ("google", "someone@example.com")
+    listed = admin_client.get(f"/api/standalone/accounts/{account['id']}/calendars").json()
+    family = next(c for c in listed["calendars"] if c["name"] == "Family")
+    assert family["added"] is False
+    added = admin_client.post(f"/api/standalone/accounts/{account['id']}/calendars",
+                              json={"remote_id": family["remote_id"]})
+    assert added.status_code == 200, added.text
+    calendar = next(c for c in added.json()["calendars"] if c["kind"] == "google")
+    assert (calendar["name"], calendar["link_host"]) == ("Family", "someone@example.com")
+    # No token or client secret ever comes back.
+    for text in (added.text, admin_client.get("/api/standalone").text):
+        assert "example-refresh-token" not in text and "the-client-secret" not in text
+        assert "ya29" not in text
+    # Twice is refused; renamed like any calendar; its events on the screens' endpoint.
+    assert admin_client.post(f"/api/standalone/accounts/{account['id']}/calendars",
+                             json={"remote_id": family["remote_id"]}).status_code == 409
+    renamed = admin_client.put(f"/api/standalone/calendars/{calendar['id']}", json={
+        "name": "Us", "kind": "google", "colour": calendar["colour"], "person": "",
+        "refresh_minutes": 30})
+    assert renamed.status_code == 200, renamed.text
+    events = admin_client.get("/api/ha/calendar", params={
+        "entity_ids": calendar["entity_id"],
+        "start": "2026-12-01T00:00:00+00:00", "end": "2026-12-10T00:00:00+00:00"})
+    assert events.status_code == 200, events.text
+    assert "Swim practice" in events.text
+
+
+def test_disconnecting_revokes_and_removes_the_accounts_calendars(
+    admin_client: AdminClient, google: dict
+) -> None:
+    done = _sign_in(admin_client)
+    account = done["standalone"]["accounts"][0]
+    admin_client.post(f"/api/standalone/accounts/{account['id']}/calendars",
+                      json={"remote_id": "someone@example.com"})
+    gone = admin_client.delete(f"/api/standalone/accounts/{account['id']}")
+    assert gone.status_code == 200, gone.text
+    body = gone.json()
+    assert body["revoked"] is True and google["revoked"] == ["1//example-refresh-token"]
+    assert body["accounts"] == [] and not [c for c in body["calendars"] if c["kind"] == "google"]
+    store = admin_client.raw.app.state.ctx.local.store  # type: ignore[attr-defined]
+    assert store.account_secret(account["id"], "refresh_token") == ""
+
+
+def test_sign_in_needs_googles_secret_and_a_real_tenant(admin_client: AdminClient,
+                                                         google: dict) -> None:
+    assert admin_client.post("/api/standalone/accounts/start", json={
+        "provider": "google", "client_id": CLIENT}).status_code == 422
+    assert admin_client.post("/api/standalone/accounts/start", json={
+        "provider": "microsoft", "client_id": CLIENT, "tenant": "a/b"}).status_code == 422
+    assert admin_client.post("/api/standalone/accounts/poll",
+                             json={"flow": "nonexistent"}).json()["state"] == "expired"
+    assert admin_client.post("/api/standalone/calendars", json={
+        "url": "https://x.example.test/a.ics", "kind": "google"}).status_code == 422
+    with without_session(admin_client) as anonymous:
+        assert anonymous.post("/api/standalone/accounts/start", json={
+            "provider": "google", "client_id": CLIENT,
+            "client_secret": "s"}).status_code in (401, 403)

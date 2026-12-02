@@ -516,7 +516,7 @@ PY_IMAGE=python:3.12-slim
 # Its own volume, not homeframe-ci-py312: branches still on the old ci.sh share
 # this host, and two stamps on one venv would reinstall it at every turn.
 PY_VOLUME="homeframe-ci-py312-xdist$VOL_SUFFIX"
-PY_EXTRAS='pytest>=8.3 pytest-asyncio>=0.24 httpx aiohttp pytest-xdist>=3.6 setuptools>=68'
+PY_EXTRAS='pytest>=8.3 pytest-asyncio>=0.24 httpx aiohttp pytest-xdist>=3.6 setuptools>=68 mcp==1.30.0'
 py_stamp() { { cat backend/requirements.lock; echo "$PY_EXTRAS"; } | sha256sum | cut -c1-16; }
 # The admin crawl runs its server from this venv and checks it is this one.
 export HOMEFRAME_CI_PY_VOLUME="$PY_VOLUME" HOMEFRAME_CI_PY_STAMP

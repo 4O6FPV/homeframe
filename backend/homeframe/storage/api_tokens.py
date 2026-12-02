@@ -12,6 +12,7 @@ made once and kept, so Home Assistant can tell this Homeframe from another one
 
 from __future__ import annotations
 
+import hmac
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -22,6 +23,7 @@ from homeframe.core.ratelimit import RateLimiter
 from homeframe.models.api_token import (
     API_TOKEN_COLLECTION,
     API_TOKEN_SCHEMA_VERSION,
+    AUTOMATION_SCOPE,
     INTEGRATION_SCOPE,
     TOKEN_PREFIX,
     ApiToken,
@@ -58,21 +60,71 @@ class ApiTokenStore:
         except (RecordNotFound, StorageError):
             return None
 
-    def create(self, name: str, *, created_by: str | None = None) -> tuple[ApiToken, str]:
+    def list_of(self, scope: str) -> list[ApiToken]:
+        """The tokens of one kind: the integration's, or the automation keys."""
+        return [token for token in self.list() if token.scope == scope]
+
+    def create(
+        self,
+        name: str,
+        *,
+        created_by: str | None = None,
+        scope: str = INTEGRATION_SCOPE,
+        scopes: list[str] | None = None,
+    ) -> tuple[ApiToken, str]:
         """Make a token. Returns the record and the plaintext — the only moment
         the plaintext exists outside the person's clipboard."""
         plaintext = TOKEN_PREFIX + secrets.token_urlsafe(TOKEN_BYTES)
         token = ApiToken(
             id=uuid.uuid4().hex[:12],
             name=name.strip(),
-            scope=INTEGRATION_SCOPE,
+            scope=scope,
             token_hash=hash_token(plaintext),
             created_at=datetime.now(UTC).isoformat(),
             created_by=created_by,
+            scopes=list(scopes or []),
         )
         self._col.put(token.id, token.to_record())
         log.info("api_token_created", token_id=token.id, name=token.name)
         return token, plaintext
+
+    def save(self, token: ApiToken) -> ApiToken:
+        """Write a changed token back (its name, scopes or webhook)."""
+        self._col.put(token.id, token.to_record())
+        return token
+
+    def set_webhook(self, token: ApiToken, *, signed: bool) -> tuple[ApiToken, str]:
+        """Give `token` a new webhook id (any old one stops working). Returns
+        the id: like the token, it is a credential and shown only once."""
+        webhook_id = secrets.token_urlsafe(TOKEN_BYTES)
+        token = token.model_copy(
+            update={"webhook_hash": hash_token(webhook_id), "webhook_signed": signed}
+        )
+        self.save(token)
+        log.info("api_token_webhook_set", token_id=token.id, signed=signed)
+        return token, webhook_id
+
+    def clear_webhook(self, token: ApiToken) -> ApiToken:
+        token = token.model_copy(update={"webhook_hash": None, "webhook_signed": False})
+        self.save(token)
+        log.info("api_token_webhook_cleared", token_id=token.id)
+        return token
+
+    def by_webhook(self, presented: str | None) -> ApiToken | None:
+        """The automation key whose webhook id `presented` is, or None. Same
+        discipline as `authenticate`: every webhook is compared."""
+        if not presented or len(presented) > MAX_TOKEN_LENGTH:
+            return None
+        digest = hash_token(presented)
+        matched = None
+        for token in self.list():
+            stored = token.webhook_hash or ""
+            if hmac.compare_digest(stored, digest) and matched is None:
+                matched = token
+        if matched is None or matched.scope != AUTOMATION_SCOPE:
+            return None
+        self._touch(matched)
+        return matched
 
     def revoke(self, token_id: str) -> ApiToken | None:
         token = self.get(token_id)

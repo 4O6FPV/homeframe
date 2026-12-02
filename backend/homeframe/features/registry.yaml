@@ -110,6 +110,28 @@ dependencies:
       found: {method: server_check, check: local_weather_set}
       working: {method: server_check, check: local_weather_answering}
 
+  - id: weather_services
+    name: National weather services and OpenWeatherMap
+    kind: service
+    what_it_is: Instead of Open-Meteo, the US National Weather Service, MET Norway (yr), Germany's DWD (through Bright Sky), or OpenWeatherMap with your own key. Homeframe asks the one you choose about your town and nothing else, and falls back to Open-Meteo when it does not answer.
+    why_you_might_want_it: A forecast from your own country's forecasters, or from a service you already use.
+    setup_link: help:weather-providers
+    help_article: weather-providers
+    detect:
+      found: {method: server_check, check: local_weather_service_set}
+      working: {method: server_check, check: local_weather_service_answering}
+
+  - id: calendar_accounts
+    name: Calendars by signing in
+    kind: service
+    what_it_is: Your Google or Microsoft 365 calendars, read-only, by signing in once with a code on your phone. You make your own sign-in app (a client ID) with Google or Microsoft; the help walks through it.
+    why_you_might_want_it: Your family calendars on the screens without hunting for a calendar's secret link.
+    setup_link: help:calendar-sign-in
+    help_article: calendar-sign-in
+    detect:
+      found: {method: server_check, check: local_accounts_set}
+      working: {method: server_check, check: local_accounts_answering}
+
   - id: homeframe_lists
     name: Homeframe's own lists
     kind: service
@@ -1285,9 +1307,9 @@ features:
       admin: "Look → Weather (picks your weather entity)"
     help_article: weather
     depends_on:
-      - any_of: [ha_weather, open_meteo]
+      - any_of: [ha_weather, open_meteo, weather_services]
         required: true
-        user_explanation: Pick your town (Open-Meteo, no key needed), or use a weather service in Home Assistant. New Home Assistant installs have Met.no.
+        user_explanation: Pick your town (Open-Meteo, no key needed; or your national weather service, or OpenWeatherMap with your key), or use a weather service in Home Assistant. New Home Assistant installs have Met.no.
         when_missing: The weather tile and lines are left out. A forecast that fails keeps the last good one.
 
   - id: calendar
@@ -1301,9 +1323,9 @@ features:
       admin: "Boards → Calendar tile; People → each person's calendars"
     help_article: calendars
     depends_on:
-      - any_of: [ha_calendar, calendar_links]
+      - any_of: [ha_calendar, calendar_links, calendar_accounts]
         required: true
-        user_explanation: Paste your calendar's link (Google, iCloud, Outlook, CalDAV), or add your calendars to Home Assistant.
+        user_explanation: Paste your calendar's link (Google, iCloud, Outlook, CalDAV), sign in to Google or Microsoft 365, or add your calendars to Home Assistant.
         when_missing: The calendar tile says "No calendars selected".
     house_specific: The window prefers calendars whose id starts with calendar.family.
 
@@ -1402,7 +1424,7 @@ features:
       admin: "Look → Trips (pick travel calendars)"
     help_article: calendars
     depends_on:
-      - any_of: [ha_calendar, calendar_links]
+      - any_of: [ha_calendar, calendar_links, calendar_accounts]
         required: true
         user_explanation: Pick the calendar your trips are on.
         when_missing: No trip line.
@@ -2254,6 +2276,28 @@ features:
         required: true
         user_explanation: Write the script in Home Assistant, then pick it here.
         when_missing: Homeframe uses its built-in behavior.
+
+  - id: ai_assistants
+    name: AI assistants
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: only a person, here.
+    opt_in: true
+    maturity: beta
+    maturity_note: >-
+      Built and tested with an MCP client library; not yet run with a real
+      assistant (Claude, ChatGPT and others) on a real house. If an assistant
+      cannot connect or does something you did not ask, revoke its key under
+      Settings → API and assistants and tell us on GitHub which assistant it was.
+    standalone: full
+    summary: >-
+      Let an AI assistant that speaks MCP show messages, switch boards and keep
+      the lists, with its own key, the scopes you give it and every change in
+      the audit trail. Locks, garage doors and alarms are never reachable.
+    devices: [admin, wall, tablet, tv]
+    enable:
+      admin: "Features → AI assistants, then a key under Settings → API and assistants"
+    help_article: ai-assistants
+    depends_on: []
 
   # ==========================================================================
   # Access

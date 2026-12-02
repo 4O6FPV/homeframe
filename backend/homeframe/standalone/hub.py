@@ -7,8 +7,10 @@ of them a second source, the household's own calendars, weather and lists are
 *entities* of their own, answered here before anything reaches Home
 Assistant:
 
-    calendar.homeframe_<id>    an ICS feed or CalDAV calendar (standalone/ics.py)
-    weather.homeframe          Open-Meteo for the household's town (standalone/weather.py)
+    calendar.homeframe_<id>    an ICS feed or CalDAV calendar (standalone/ics.py), or a
+                               Google or Microsoft 365 calendar (standalone/accounts.py)
+    weather.homeframe          the household's town, from Open-Meteo (standalone/weather.py)
+                               or the service it chose (standalone/weather_providers.py)
     todo.homeframe_<id>        a shopping or to-do list kept by Homeframe
 
 `handle()` is called by the client for every command:
@@ -32,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import time
 import uuid
 from collections.abc import Callable
@@ -43,10 +46,11 @@ from homeframe.core.logging import get_logger
 from homeframe.ha.errors import HACommandError
 from homeframe.ha.local import NOT_LOCAL, is_local
 from homeframe.models.appearance import Appearance
-from homeframe.standalone import ics, weather
+from homeframe.standalone import accounts, ics, weather, weather_providers
 from homeframe.standalone.model import (
     PREFIX,
     WEATHER_ENTITY,
+    CalendarAccount,
     CalendarSource,
     ListItem,
     LocalList,
@@ -139,6 +143,8 @@ class LocalSources:
         fetch_forecast: Callable[..., Any] | None = None,
         now: Callable[[], float] | None = None,
         house_appearance: Callable[[], Appearance] | None = None,
+        providers: dict[str, weather_providers.Provider] | None = None,
+        transport: Any = None,
     ) -> None:
         self.store = store
         # The house's language and units: the weather's units when its place has
@@ -155,6 +161,20 @@ class LocalSources:
         self._weather_at = 0.0
         self._weather_tried = 0.0
         self.weather_error = ""
+        # The chosen service when it is not Open-Meteo: its instance (and caches),
+        # and why it failed when Open-Meteo stood in for it.
+        self._providers: dict[str, weather_providers.Provider] = dict(providers or {})
+        self.provider_error = ""
+        self.provider_error_code = ""
+        #: Which service the forecast now showing came from.
+        self.weather_from = ""
+        # The accounts' access tokens (memory only) and the sign-ins under way.
+        self._transport = transport
+        self.tokens = accounts.AccessTokens()
+        self.signins: dict[str, dict[str, Any]] = {}
+        self._account_locks: dict[str, asyncio.Lock] = {}
+        #: Why an account's last token renewal failed ("" when it did not).
+        self.account_errors: dict[str, str] = {}
         self._states: dict[str, dict[str, Any]] = {}
         self._listeners: list[StateListener] = []
         self._task: asyncio.Task | None = None
@@ -250,7 +270,10 @@ class LocalSources:
                 self._put(
                     WEATHER_ENTITY,
                     "unavailable",
-                    {"friendly_name": config.weather.name or "Weather", "source": "open_meteo"},
+                    {
+                        "friendly_name": config.weather.name or "Weather",
+                        "source": config.weather.provider,
+                    },
                 )
         for entity_id in list(self._states):
             if entity_id not in wanted:
@@ -459,7 +482,13 @@ class LocalSources:
             if feed.error_at and self._now() - feed.error_at < FEED_RETRY_SECONDS:
                 return feed.data
             try:
-                if source.kind == "caldav":
+                if source.by_account:
+                    wide_start = min(start, datetime.now(UTC) - timedelta(days=31))
+                    wide_end = max(end, datetime.now(UTC) + timedelta(days=62))
+                    found = await self.account_events(source, wide_start, wide_end)
+                    data = [json.dumps(found).encode()]
+                    feed.window = (wide_start, wide_end)
+                elif source.kind == "caldav":
                     # Read a generous window, so a screen paging a week ahead
                     # does not refetch for every page.
                     wide_start = min(start, datetime.now(UTC) - timedelta(days=31))
@@ -499,6 +528,19 @@ class LocalSources:
         chunks = await self._feed_data(source, start, end)
         zone = _local_zone()
         out: list[dict[str, Any]] = []
+        if source.by_account:
+            # Read already as events (a wide window): those overlapping this one.
+            for chunk in chunks:
+                try:
+                    found = json.loads(chunk)
+                except ValueError:
+                    continue
+                out.extend(
+                    event
+                    for event in found
+                    if _overlaps(event, start, end)
+                )
+            return out
         for chunk in chunks:
             try:
                 out.extend(await asyncio.to_thread(ics.parse_calendar, chunk, start, end, zone))
@@ -548,6 +590,67 @@ class LocalSources:
             feed.fetched_at = 0.0
             feed.error_at = 0.0
 
+    # --- calendars through a signed-in account ------------------------------
+
+    async def access_token(self, account: CalendarAccount) -> str:
+        """The account's access token, renewed from its refresh token when due."""
+        kept = self.tokens.get(account.id)
+        if kept:
+            return kept
+        lock = self._account_locks.setdefault(account.id, asyncio.Lock())
+        async with lock:
+            kept = self.tokens.get(account.id)
+            if kept:
+                return kept
+            try:
+                tokens = await accounts.refresh(
+                    account.provider,
+                    account.client_id,
+                    self.store.account_secret(account.id, "refresh_token"),
+                    client_secret=self.store.account_secret(account.id, "client_secret"),
+                    tenant=account.tenant,
+                    transport=self._transport,
+                )
+            except accounts.AccountError as exc:
+                self.account_errors[account.id] = exc.code
+                raise
+            self.account_errors.pop(account.id, None)
+            if tokens.refresh_token:
+                # Microsoft hands out a new one each time; the old one stops working.
+                self.store.set_account_secret(account.id, "refresh_token", tokens.refresh_token)
+            self.tokens.put(account.id, tokens)
+            return tokens.access_token
+
+    async def account_events(
+        self, source: CalendarSource, start: datetime, end: datetime
+    ) -> list[dict[str, Any]]:
+        account = self.config().account(source.account)
+        if account is None:
+            raise accounts.AccountError(
+                "The account this calendar was read through is gone.", code="signed_out"
+            )
+        token = await self.access_token(account)
+        try:
+            return await accounts.fetch_events(
+                account.provider, token, source.remote_id, start, end, _local_zone(),
+                transport=self._transport,
+            )
+        except accounts.AccountError as exc:
+            if exc.code == "signed_out":
+                # The access token was refused early: renew once and try again.
+                self.tokens.forget(account.id)
+                token = await self.access_token(account)
+                return await accounts.fetch_events(
+                    account.provider, token, source.remote_id, start, end, _local_zone(),
+                    transport=self._transport,
+                )
+            raise
+
+    def forget_account(self, account_id: str) -> None:
+        self.tokens.forget(account_id)
+        self.account_errors.pop(account_id, None)
+        self._account_locks.pop(account_id, None)
+
     # --- weather ----------------------------------------------------------
 
     async def refresh_weather(self, *, force: bool = False) -> dict[str, Any] | None:
@@ -556,11 +659,11 @@ class LocalSources:
             self._weather = None
             return None
         now = self._now()
-        if (
-            not force
-            and self._weather is not None
-            and now - self._weather_at < place.refresh_minutes * 60
-        ):
+        interval = max(
+            place.refresh_minutes * 60,
+            weather_providers.MIN_REFRESH.get(place.provider, 15 * 60),
+        )
+        if not force and self._weather is not None and now - self._weather_at < interval:
             return self._weather
         if (
             not force
@@ -570,11 +673,19 @@ class LocalSources:
             return self._weather
         self._weather_tried = now
         units = self.weather_units(place)
+        chosen = await self._chosen_provider(place, units)
         try:
-            raw = await (self._fetch_forecast or weather.fetch_forecast)(
-                place.latitude, place.longitude, units=units
-            )
-            self._weather = weather.build(raw, units=units, place=place.name)
+            if chosen is not None:
+                self._weather = chosen
+                self.weather_from = place.provider
+            else:
+                # Open-Meteo: the default, and what stands in for a chosen
+                # service that failed (the admin says so: provider_error).
+                raw = await (self._fetch_forecast or weather.fetch_forecast)(
+                    place.latitude, place.longitude, units=units
+                )
+                self._weather = weather.build(raw, units=units, place=place.name)
+                self.weather_from = "open_meteo"
             self._weather_at = now
             self.weather_error = ""
         except weather.WeatherError as exc:
@@ -587,6 +698,43 @@ class LocalSources:
         self._weather["state"]["attributes"] = attributes
         self._put(WEATHER_ENTITY, self._weather["state"]["state"], attributes)
         return self._weather
+
+    def provider(self, provider_id: str) -> weather_providers.Provider | None:
+        if provider_id not in self._providers:
+            made = weather_providers.make(provider_id)
+            if made is None:
+                return None
+            self._providers[provider_id] = made
+        return self._providers[provider_id]
+
+    async def _chosen_provider(self, place: WeatherSource, units: str) -> dict[str, Any] | None:
+        """The chosen service's forecast; None for Open-Meteo, or when it failed."""
+        provider = self.provider(place.provider) if place.provider != "open_meteo" else None
+        if provider is None:
+            self.provider_error = self.provider_error_code = ""
+            return None
+        try:
+            built = await provider.fetch(
+                place.latitude,
+                place.longitude,
+                units=units,
+                place=place.name,
+                timezone=place.timezone,
+                key=self.store.weather_key(place.provider),
+                transport=self._transport,
+            )
+        except weather.WeatherError as exc:
+            self.provider_error = str(exc)
+            self.provider_error_code = exc.code
+            log.info("weather_provider_failed", provider=place.provider, code=exc.code)
+            return None
+        except Exception:  # noqa: BLE001 - a service's odd answer: Open-Meteo stands in
+            self.provider_error = f"{provider.name}'s answer could not be read."
+            self.provider_error_code = "unreadable"
+            log.exception("weather_provider_broken", provider=place.provider)
+            return None
+        self.provider_error = self.provider_error_code = ""
+        return built
 
     async def forecast(self, kind: str) -> list[dict[str, Any]]:
         data = await self.refresh_weather()
@@ -603,6 +751,8 @@ class LocalSources:
         return self._weather
 
     def forget_weather(self) -> None:
+        self.provider_error = self.provider_error_code = ""
+        self.weather_from = ""
         self._weather = None
         self._weather_at = 0.0
         self._weather_tried = 0.0
@@ -735,6 +885,14 @@ class LocalSources:
             self._wake.clear()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+
+
+def _overlaps(event: dict[str, Any], start: datetime, end: datetime) -> bool:
+    first = _bound(event.get("start"), end=False)
+    last = _bound(event.get("end"), end=True) or first
+    if first is None:
+        return False
+    return first < end and (last > start or (last == first and first >= start))
 
 
 def _find(local_list: LocalList, name: Any) -> ListItem:

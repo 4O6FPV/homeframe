@@ -1,0 +1,130 @@
+"""Which screens an action reaches: rooms, screen ids, or every screen.
+
+Walls and tablets (the panel store) and TVs (the TV hub's store) keep separate
+ids, and a room's wall and its TV are often both named after the room, so a
+TV is `tv:<id>` here. These used to live in api/integration.py; every way in
+now shares them (automation/core.py).
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from typing import Any
+
+from homeframe.core.logging import get_logger
+
+log = get_logger(__name__)
+
+TV_SCREEN = "tv:"
+
+
+def rooms_or_all(rooms: list[str]) -> list[str]:
+    cleaned = [r.strip().lower() for r in rooms if r and r.strip()]
+    return cleaned or ["all"]
+
+
+def clean_rooms(rooms: list[str]) -> list[str]:
+    return [r.strip().lower() for r in rooms if r and r.strip()]
+
+
+def tv_rows() -> list[dict[str, Any]]:
+    from homeframe.tv import store as tv_store
+
+    try:
+        return tv_store.q("select * from tvs")
+    except Exception:  # noqa: BLE001 - no TV store on this server is no TVs
+        return []
+
+
+def split_screens(ctx: Any, screens: list[str]) -> tuple[list[str], list[str]]:
+    """Screen ids → (wall/tablet ids, TV ids). `tv:<id>` is a TV; a bare id is
+    a wall or tablet, else a TV of that id (an id typed in YAML)."""
+    tv_ids = {row["id"] for row in tv_rows()}
+    panel_ids = {panel.id for panel in ctx.panels.list()}
+    walls: list[str] = []
+    tvs: list[str] = []
+    for screen in screens:
+        if screen.startswith(TV_SCREEN):
+            tvs.append(screen[len(TV_SCREEN):])
+        elif screen in panel_ids or screen not in tv_ids:
+            walls.append(screen)
+        else:
+            tvs.append(screen)
+    return walls, tvs
+
+
+async def to_tvs(
+    ctx: Any, action: str, data: dict[str, Any], targets: list[str] | None
+) -> list[str]:
+    """One command to the TVs in `targets` (rooms or TV ids; None is every TV),
+    over the hub Home Assistant's `homeframe_command` events reach them by."""
+    from homeframe.tv.pubsub import hub
+
+    message = {"type": "command", "id": uuid.uuid4().hex[:12], "action": action, "data": data}
+    try:
+        return await hub.broadcast(message, targets)
+    except Exception:  # noqa: BLE001 - the walls already have it; a TV miss is logged
+        log.exception("automation_tv_command_failed", action=action)
+        return []
+
+
+def panel_kind(panel: Any) -> str:
+    if panel.kind == "fully" or panel.platform == "android":
+        return "tablet"
+    return "wall"
+
+
+def screens_listing(ctx: Any) -> dict[str, Any]:
+    """Every screen — walls, tablets and TVs — with its room and whether it is
+    up, and the house's rooms."""
+    rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
+    mqtt = bool(getattr(ctx.mqtt, "connected", False))
+    out: list[dict[str, Any]] = []
+    for panel in ctx.panels.list():
+        out.append({
+            "id": panel.id,
+            "name": panel.name,
+            "kind": panel_kind(panel),
+            "room": panel.room_id,
+            "room_name": rooms.get(panel.room_id or ""),
+            "online": panel.is_online,
+            "screen": panel.screen_state,
+            # Its entities are already in Home Assistant over MQTT discovery.
+            "mqtt": mqtt,
+        })
+    from homeframe.tv import activity, screen_watch
+    from homeframe.tv.pubsub import hub
+
+    for tv in tv_rows():
+        try:
+            state = json.loads(tv.get("state") or "{}") or {}
+        except ValueError:
+            state = {}
+        tv_on = screen_watch.current.get(tv["id"])
+        screen = (
+            "off" if tv_on is False
+            else "screensaver" if state.get("screensaver_active")
+            else "on" if tv_on else None
+        )
+        out.append({
+            "id": f"{TV_SCREEN}{tv['id']}",
+            "name": tv["name"],
+            "kind": "tv",
+            "room": tv["room"],
+            "room_name": rooms.get(tv["room"]),
+            "online": hub.online(tv["id"]),
+            "screen": screen,
+            "version": tv.get("app_version") or None,
+            # Only the TV set's power is published over MQTT, never the app.
+            "mqtt": False,
+            # What it is doing (tv/activity.py); the `homeframe_tv_activity`
+            # event carries each change as it happens.
+            "activity": {
+                k: v for k, v in (activity.for_tv(tv["id"]) or {}).items() if k != "updated"
+            } or None,
+        })
+    return {
+        "screens": out,
+        "rooms": [{"id": room_id, "name": name} for room_id, name in sorted(rooms.items())],
+    }

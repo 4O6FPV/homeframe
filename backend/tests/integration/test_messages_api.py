@@ -206,6 +206,9 @@ def test_home_assistant_sends_one_through_the_integration_api(admin_client, hous
         assert "nobody called robin here" in unknown.json()["detail"]
     [shown] = pushed(house.kitchen)
     assert shown["from"] == "Home Assistant" and shown["urgent"] is True
+    # Through the automation layer like every other integration route: audited.
+    sent = [e for e in house.ctx.audit.tail(20) if e["action"] == "automation.notify_person"]
+    assert [e["detail"]["via"] for e in sent if e["outcome"] == "ok"] == ["integration"]
 
 
 def test_back_on_a_tv_chip_is_got_it(admin_client, house, monkeypatch) -> None:
@@ -225,3 +228,43 @@ def test_back_on_a_tv_chip_is_got_it(admin_client, house, monkeypatch) -> None:
     meaning = asyncio.run(actions.dismiss({"id": "kitchen-tv"}, {"key": f"msg:{message['id']}"}))
     assert meaning == "message"
     assert admin_client.get("/api/messages").json()["messages"][0]["status"] == "seen"
+
+
+def test_an_api_key_its_webhook_and_an_assistant_message_a_person_too(
+    admin_client, house, app
+) -> None:
+    """notify_person is an automation action (automation/messages.py): scope
+    `screens`, the key's name as the sender, every send in the audit trail."""
+    made = admin_client.post("/api/automation/keys", json={"name": "Node-RED", "webhook": True})
+    key = made.json()
+    reader = admin_client.post(
+        "/api/automation/keys", json={"name": "Reader", "scopes": ["read"]}
+    ).json()
+    with without_session(admin_client) as raw:
+        out = raw.post(
+            "/api/automation/v1/actions/notify_person",
+            headers={"Authorization": f"Bearer {key['token']}"},
+            json={"person": "Sam", "message": "Dinner is ready"},
+        )
+        assert out.status_code == 200, out.text
+        assert out.json()["status"] == "showing"
+        hooked = raw.post(f"{key['webhook_path']}/notify_person",
+                          json={"room": "office", "message": "Meeting at 3"})
+        assert hooked.status_code == 200, hooked.text
+        refused = raw.post(
+            "/api/automation/v1/actions/notify_person",
+            headers={"Authorization": f"Bearer {reader['token']}"},
+            json={"person": "Sam", "message": "Hi"},
+        )
+        assert refused.status_code == 403
+        unknown = raw.post(
+            "/api/automation/v1/actions/notify_person",
+            headers={"Authorization": f"Bearer {key['token']}"},
+            json={"person": "Robin", "message": "Hi"},
+        )
+        assert unknown.status_code == 422 and "robin" in unknown.json()["detail"].lower()
+    [shown] = pushed(house.kitchen)
+    assert shown["from"] == "Node-RED" and shown["text"] == "Dinner is ready"
+    vias = [e["detail"]["via"] for e in app.state.ctx.audit.tail(50)
+            if e["action"] == "automation.notify_person" and e["outcome"] == "ok"]
+    assert sorted(vias) == ["http", "webhook"]

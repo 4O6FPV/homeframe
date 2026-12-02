@@ -16,6 +16,10 @@ that a Home Assistant automation can raise an alert or show a camera on the
 screens. With Homeframe in Docker on another machine, the integration works
 the same.
 
+Without Home Assistant, or beside it, the same actions are open to scripts,
+webhooks and AI assistants through API keys: see
+[Automation API, webhooks and AI assistants](AUTOMATION-API.md).
+
 ## What Homeframe needs in Home Assistant
 
 Nothing you have to write. A stock Home Assistant, Homeframe's connection to it

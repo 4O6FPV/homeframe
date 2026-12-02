@@ -1,6 +1,6 @@
 # Weather without Home Assistant
 
-The weather now, the next hours and the week on the screens, from [Open-Meteo](https://open-meteo.com): free, no account, no key.
+The weather now, the next hours and the week on the screens, from [Open-Meteo](https://open-meteo.com): free, no account, no key. You can choose your national weather service or OpenWeatherMap instead ([Weather services](weather-providers.md)); Open-Meteo then stands in whenever that service does not answer.
 
 ## Do you need it?
 
@@ -17,7 +17,7 @@ Picking the town also sets the server's time zone when nobody set one (`TZ`), so
 - Now: the condition, temperature, feels-like, wind, humidity and UV.
 - The next 48 hours and the next 7 days, with the chance of rain.
 - **Rain soon**: when rain is likely in the next few hours.
-- **From the forecast**: a notice when the forecast shows thunderstorms, damaging gusts, heavy rain or snow, or extreme heat or cold. These are read from the forecast numbers, not official warnings: Open-Meteo does not carry your national weather service's warnings, so check those for anything serious.
+- **From the forecast**: a notice when the forecast shows thunderstorms, damaging gusts, heavy rain or snow, or extreme heat or cold. These are read from the forecast numbers, not official warnings: Open-Meteo (and the other services Homeframe can use) does not carry your national weather service's warnings, so check those for anything serious.
 
 ## Privacy
 

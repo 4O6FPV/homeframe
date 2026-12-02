@@ -404,7 +404,12 @@ async def test_registry_resyncs_after_reconnect(ha: MockHA) -> None:
 
         await ha.drop_all_connections()
         assert await client.wait_connected(timeout=5)
-        await asyncio.sleep(0.2)
+        # The resync runs after the reconnect; wait for it (a busy CI host can
+        # take longer than a fixed sleep) rather than guessing how long it takes.
+        for _ in range(100):
+            if registry.get_area("attic") is not None:
+                break
+            await asyncio.sleep(0.05)
 
         assert registry.get_area("attic") is not None
     finally:

@@ -2,7 +2,9 @@
  * Homeframe without Home Assistant (Sources.tsx, UnlockCard.tsx, the Features
  * page in a standalone house), against a stubbed API: a calendar link is tried
  * before it is saved and never shown back, the weather is found by town, and a
- * house without Home Assistant hides what needs it and lists it once.
+ * house without Home Assistant hides what needs it and lists it once. Another
+ * weather service is chosen with its key; an account is signed in with a code
+ * and its calendars picked, and no secret is ever shown back.
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -24,6 +26,13 @@ const mocks = vi.hoisted(() => ({
   setWeatherPlace: vi.fn(),
   setStandaloneMode: vi.fn(),
   features: vi.fn(),
+  setWeatherProvider: vi.fn(),
+  startSignIn: vi.fn(),
+  pollSignIn: vi.fn(),
+  finishSignIn: vi.fn(),
+  accountCalendars: vi.fn(),
+  addAccountCalendar: vi.fn(),
+  disconnectAccount: vi.fn(),
 }));
 vi.mock('../../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api')>();
@@ -182,5 +191,130 @@ describe('a house without Home Assistant', () => {
     expect(screen.queryByRole('heading', { name: 'More with Home Assistant' })).toBeNull();
     expect(screen.getByRole('listitem', { name: 'alerts' })).toBeTruthy();
     expect(isOn(full, 'alerts')).toBe(true);
+  });
+});
+
+const BERLIN_WEATHER = {
+  name: 'Berlin', country_code: 'DE', latitude: 52.52, longitude: 13.41, timezone: 'Europe/Berlin',
+  units: 'metric' as const, units_auto: false, refresh_minutes: 30, entity_id: 'weather.homeframe', error: '',
+  provider: 'open_meteo' as const, has_key: false, provider_error: '', showing: 'open_meteo' as const, now: null,
+};
+
+describe('weather services', () => {
+  it('chooses OpenWeatherMap with a key, which is sent once and never shown', async () => {
+    mocks.standalone.mockResolvedValue({ ...EMPTY, weather: BERLIN_WEATHER });
+    mocks.setWeatherProvider.mockResolvedValue({
+      ...EMPTY, weather: { ...BERLIN_WEATHER, provider: 'openweathermap', has_key: true, showing: 'openweathermap' },
+    });
+    render(<StandaloneSources />);
+    const service = await screen.findByRole('combobox', { name: /Forecast from/ });
+    const use = screen.getByRole('button', { name: 'Use this service' }) as HTMLButtonElement;
+    expect(use.disabled).toBe(true);
+    fireEvent.change(service, { target: { value: 'openweathermap' } });
+    // A key is needed before it can be used.
+    expect(use.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Your OpenWeatherMap key/), { target: { value: 'k-123' } });
+    expect(use.disabled).toBe(false);
+    fireEvent.click(use);
+    await waitFor(() => expect(mocks.setWeatherProvider).toHaveBeenCalledWith('openweathermap', 'k-123'));
+    expect(await screen.findByText('The forecast now comes from OpenWeatherMap.')).toBeTruthy();
+    expect((screen.getByLabelText(/Your OpenWeatherMap key/) as HTMLInputElement).value).toBe('');
+    expect(screen.getByText(/A key is saved/)).toBeTruthy();
+  });
+
+  it('a national service needs no key', async () => {
+    mocks.standalone.mockResolvedValue({ ...EMPTY, weather: BERLIN_WEATHER });
+    mocks.setWeatherProvider.mockResolvedValue({ ...EMPTY, weather: { ...BERLIN_WEATHER, provider: 'bright_sky' } });
+    render(<StandaloneSources />);
+    fireEvent.change(await screen.findByRole('combobox', { name: /Forecast from/ }), { target: { value: 'bright_sky' } });
+    expect(screen.queryByLabelText(/Your OpenWeatherMap key/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use this service' }));
+    await waitFor(() => expect(mocks.setWeatherProvider).toHaveBeenCalledWith('bright_sky', undefined));
+  });
+
+  it('says when Open-Meteo stands in for a service that is not answering', async () => {
+    mocks.standalone.mockResolvedValue({
+      ...EMPTY,
+      weather: { ...BERLIN_WEATHER, provider: 'nws', showing: 'open_meteo', provider_error: 'The National Weather Service answered 503.' },
+    });
+    render(<StandaloneSources />);
+    expect(await screen.findByText(/US National Weather Service is not answering \(The National Weather Service answered 503.\)/)).toBeTruthy();
+    expect(screen.getByText(/Open-Meteo's forecast until it does/)).toBeTruthy();
+  });
+});
+
+const ACCOUNT = {
+  id: 'google_account', provider: 'google' as const, label: 'someone@example.com', tenant: 'common',
+  connected_at: 1, calendars: 0, signed_out: false,
+};
+
+describe('calendars by signing in', () => {
+  it('shows a code, waits for the sign-in, then picks calendars from the account', async () => {
+    mocks.startSignIn.mockResolvedValue({
+      flow: 'f1', method: 'device', user_code: 'GQVQ-JKEC', verification_url: 'https://www.google.com/device', interval: 1, expires_in: 1800,
+    });
+    mocks.pollSignIn
+      .mockResolvedValueOnce({ state: 'pending', interval: 1 })
+      .mockResolvedValueOnce({ state: 'done', account: 'google_account', standalone: { ...EMPTY, accounts: [ACCOUNT] } });
+    mocks.accountCalendars.mockResolvedValue({ calendars: [
+      { remote_id: 'someone@example.com', name: 'someone@example.com', colour: '#9fe1e7', primary: true, added: false, id: '' },
+      { remote_id: 'fam@group.calendar.google.com', name: 'Family', colour: '#f83a22', primary: false, added: false, id: '' },
+    ] });
+    mocks.addAccountCalendar.mockResolvedValue({ ...EMPTY, accounts: [{ ...ACCOUNT, calendars: 1 }] });
+    render(<StandaloneSources />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in to an account' }));
+    const getCode = screen.getByRole('button', { name: 'Get a code' }) as HTMLButtonElement;
+    expect(getCode.disabled).toBe(true);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client ID' }), { target: { value: '123-abc.apps.googleusercontent.com' } });
+    fireEvent.change(screen.getByLabelText(/Client secret/), { target: { value: 'shh-secret' } });
+    fireEvent.click(getCode);
+    await waitFor(() => expect(mocks.startSignIn).toHaveBeenCalledWith({
+      provider: 'google', client_id: '123-abc.apps.googleusercontent.com', client_secret: 'shh-secret', method: 'device',
+    }));
+    expect(await screen.findByText('GQVQ-JKEC')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'https://www.google.com/device' })).toBeTruthy();
+    // Asked again until the person has signed in; then the account opens on its calendars.
+    const family = await screen.findByRole('button', { name: 'Add Family' }, { timeout: 5000 });
+    expect(mocks.pollSignIn).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('GQVQ-JKEC')).toBeNull();
+    fireEvent.click(family);
+    await waitFor(() => expect(mocks.addAccountCalendar).toHaveBeenCalledWith('google_account', { remote_id: 'fam@group.calendar.google.com' }));
+    expect(await screen.findByText('Family added.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('shh-secret');
+  });
+
+  it('offers the link way when Google refuses the code way, and finishes with the pasted address', async () => {
+    mocks.startSignIn
+      .mockResolvedValueOnce({ flow: '', method: 'device', error: 'scope', code: 'scope_refused' })
+      .mockResolvedValueOnce({ flow: 'f2', method: 'paste', auth_url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1', expires_in: 600 });
+    mocks.finishSignIn.mockResolvedValue({ state: 'done', account: 'google_account', standalone: { ...EMPTY, accounts: [ACCOUNT] } });
+    mocks.accountCalendars.mockResolvedValue({ calendars: [] });
+    render(<StandaloneSources />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in to an account' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client ID' }), { target: { value: '123-abc.apps.googleusercontent.com' } });
+    fireEvent.change(screen.getByLabelText(/Client secret/), { target: { value: 's' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Get a code' }));
+    expect(await screen.findByText(/Make a Desktop app client/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Get a link' }));
+    await waitFor(() => expect(mocks.startSignIn).toHaveBeenLastCalledWith(expect.objectContaining({ method: 'paste' })));
+    expect((await screen.findByRole('link', { name: 'Open the sign-in page' })).getAttribute('href')).toContain('accounts.google.com');
+    fireEvent.change(screen.getByRole('textbox', { name: 'The address your browser landed on' }), { target: { value: 'http://x/?code=4/abc&state=s' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await waitFor(() => expect(mocks.finishSignIn).toHaveBeenCalledWith('f2', 'http://x/?code=4/abc&state=s'));
+    expect(await screen.findByRole('list', { name: 'Signed-in accounts' })).toBeTruthy();
+  });
+
+  it('a Microsoft account asks no secret, and disconnecting says what is left to do', async () => {
+    const microsoft = { ...ACCOUNT, id: 'microsoft_account', provider: 'microsoft' as const, label: 'Microsoft 365', calendars: 2 };
+    mocks.standalone.mockResolvedValue({ ...EMPTY, accounts: [microsoft] });
+    mocks.disconnectAccount.mockResolvedValue({ ...EMPTY, accounts: [], revoked: false });
+    render(<StandaloneSources />);
+    expect(await screen.findByText(/2 calendars shown/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(mocks.disconnectAccount).toHaveBeenCalledWith('microsoft_account'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in to an account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Microsoft 365' }));
+    expect(screen.queryByLabelText(/Client secret/)).toBeNull();
+    expect(screen.getByRole('textbox', { name: /Organization/ })).toBeTruthy();
   });
 });

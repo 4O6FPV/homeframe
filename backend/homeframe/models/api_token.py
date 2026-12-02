@@ -21,9 +21,12 @@ from pydantic import BaseModel, Field
 API_TOKEN_COLLECTION = "api_tokens"  # noqa: S105 - a directory name
 API_TOKEN_SCHEMA_VERSION = 1
 
-# What a token may do. One scope today; a field so a later one (read-only, say)
-# is a value rather than a migration.
+# What kind of token it is. `integration`: Home Assistant's Homeframe
+# integration, good for /api/integration/v1 only. `automation`: an API key for
+# the automation API, its webhooks and the MCP server (automation/), good for
+# what its `scopes` allow and nothing else.
 INTEGRATION_SCOPE = "integration"
+AUTOMATION_SCOPE = "automation"
 
 # Recognizable in a pasted config or a leaked log: `hfm_` then the random part.
 TOKEN_PREFIX = "hfm_"  # noqa: S105 - a format marker, not a credential
@@ -43,6 +46,14 @@ class ApiToken(BaseModel):
     # "this one is still in use" before revoking it, without a disk write on
     # every service call.
     last_used_at: str | None = None
+    # An automation key's permissions (automation/scopes.py). An integration
+    # token holds a fixed set and keeps this empty.
+    scopes: list[str] = Field(default_factory=list, max_length=16)
+    # The digest of the key's webhook id, when it has a webhook (only the
+    # digest: the URL is a credential, shown once). The HMAC secret, when one
+    # is set, is in the encrypted secret store, never here.
+    webhook_hash: str | None = None
+    webhook_signed: bool = False
     schema_version: int = API_TOKEN_SCHEMA_VERSION
 
     def to_record(self) -> dict[str, Any]:
@@ -57,4 +68,7 @@ class ApiToken(BaseModel):
             "created_at": self.created_at,
             "created_by": self.created_by,
             "last_used_at": self.last_used_at,
+            "scopes": list(self.scopes),
+            "webhook": self.webhook_hash is not None,
+            "webhook_signed": self.webhook_signed,
         }

@@ -127,6 +127,7 @@ export const SECTIONS: [Section, ...Section[]] = [
       { value: 'system', get label() { return t('admin.nav.settings.tab.system.label'); } },
       { value: 'activity', get label() { return t('admin.nav.settings.tab.activity.label'); } },
       { value: 'sources', get label() { return t('admin.nav.settings.tab.sources.label'); } },
+      { value: 'integrations', get label() { return t('admin.nav.settings.tab.integrations.label'); } },
       { value: 'advanced', get label() { return t('admin.nav.settings.tab.advanced.label'); } },
       // Reached from Home and System's "Run setup again", not a tab of its own.
       { value: 'guide', get label() { return t('admin.nav.settings.tab.guide.label'); }, hidden: true },

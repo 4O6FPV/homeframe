@@ -1,0 +1,13 @@
+{
+ "type": "Feature",
+ "properties": {
+  "gridId": "LWX",
+  "gridX": 97,
+  "gridY": 71,
+  "forecast": "https://api.weather.gov/gridpoints/LWX/97,71/forecast",
+  "forecastHourly": "https://api.weather.gov/gridpoints/LWX/97,71/forecast/hourly",
+  "forecastGridData": "https://api.weather.gov/gridpoints/LWX/97,71",
+  "timeZone": "America/New_York",
+  "radarStation": "KLWX"
+ }
+}

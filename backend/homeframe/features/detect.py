@@ -574,11 +574,17 @@ _SERVER_CHECKS: dict[str, Callable[[Probe], Answer]] = {
     "served_over_https": lambda probe: _served_over_https(probe),
     "public_address_set": lambda probe: _public_address_set(probe),
     # Homeframe's own sources (standalone/hub.py).
-    "local_calendars_set": lambda probe: bool(probe.ctx.local.config().calendars),
+    "local_calendars_set": lambda probe: any(
+        not c.by_account for c in probe.ctx.local.config().calendars
+    ),
     "local_calendars_answering": lambda probe: _local_calendars_answering(probe),
     "local_weather_set": lambda probe: probe.ctx.local.config().weather is not None,
     "local_weather_answering": lambda probe: probe.ctx.local.weather_now() is not None,
     "local_lists": lambda probe: bool(probe.ctx.local.config().lists),
+    "local_weather_service_set": lambda probe: _local_weather_service(probe) is not None,
+    "local_weather_service_answering": lambda probe: _local_weather_service_answering(probe),
+    "local_accounts_set": lambda probe: bool(probe.ctx.local.config().accounts),
+    "local_accounts_answering": lambda probe: _local_accounts_answering(probe),
     "allowed_hosts_has_ipv4": lambda probe: any(
         host.replace(".", "").isdigit() for host in probe.ctx.settings.allowed_hosts_list
     ),
@@ -588,7 +594,39 @@ _SERVER_CHECKS: dict[str, Callable[[Probe], Answer]] = {
 def _local_calendars_answering(probe: Probe) -> Answer:
     """Every calendar link has been read, and none is failing outright."""
     local = probe.ctx.local
-    states = [local.feed_status(c.id)["state"] for c in local.config().calendars]
+    states = [
+        local.feed_status(c.id)["state"] for c in local.config().calendars if not c.by_account
+    ]
+    if not states or "pending" in states:
+        return None
+    return "failed" not in states
+
+
+def _local_weather_service(probe: Probe) -> str | None:
+    """The weather service chosen instead of Open-Meteo, if one is."""
+    place = probe.ctx.local.config().weather
+    if place is None or place.provider == "open_meteo":
+        return None
+    return place.provider
+
+
+def _local_weather_service_answering(probe: Probe) -> Answer:
+    """The chosen service gave the forecast now showing (not Open-Meteo standing in)."""
+    chosen = _local_weather_service(probe)
+    if chosen is None or probe.ctx.local.weather_now() is None:
+        return None
+    return probe.ctx.local.weather_from == chosen
+
+
+def _local_accounts_answering(probe: Probe) -> Answer:
+    """Every account still signed in, and its calendars read without failing outright."""
+    local = probe.ctx.local
+    config = local.config()
+    if not config.accounts:
+        return None
+    if any(local.account_errors.get(a.id) == "signed_out" for a in config.accounts):
+        return False
+    states = [local.feed_status(c.id)["state"] for c in config.calendars if c.by_account]
     if not states or "pending" in states:
         return None
     return "failed" not in states

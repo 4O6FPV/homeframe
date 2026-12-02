@@ -25,6 +25,18 @@ def _password_key(calendar_id: str) -> str:
     return f"standalone.calendar.{calendar_id}.password"
 
 
+def _weather_key(provider: str) -> str:
+    return f"standalone.weather.{provider}.key"
+
+
+def _account_key(account_id: str, what: str) -> str:
+    return f"standalone.account.{account_id}.{what}"
+
+
+#: What an account keeps in the secret store.
+ACCOUNT_SECRETS = ("refresh_token", "client_secret")
+
+
 class StandaloneStore:
     def __init__(self, collection: JsonCollection, secrets: SecretStore) -> None:
         self._col = collection
@@ -85,5 +97,25 @@ class StandaloneStore:
 
     def forget_calendar(self, calendar_id: str) -> None:
         for key in (_url_key(calendar_id), _password_key(calendar_id)):
+            if self._secrets.has(key):
+                self._secrets.delete(key)
+
+    def weather_key(self, provider: str) -> str:
+        return self._secrets.get(_weather_key(provider)) or ""
+
+    def set_weather_key(self, provider: str, key: str) -> None:
+        self._secrets.set(_weather_key(provider), key)
+
+    def account_secret(self, account_id: str, what: str) -> str:
+        return self._secrets.get(_account_key(account_id, what)) or ""
+
+    def set_account_secret(self, account_id: str, what: str, value: str) -> None:
+        if what not in ACCOUNT_SECRETS:
+            raise ValueError(what)
+        self._secrets.set(_account_key(account_id, what), value)
+
+    def forget_account(self, account_id: str) -> None:
+        for what in ACCOUNT_SECRETS:
+            key = _account_key(account_id, what)
             if self._secrets.has(key):
                 self._secrets.delete(key)

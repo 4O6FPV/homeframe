@@ -1,0 +1,50 @@
+{
+ "_note": "Shaped as Microsoft's documented answers (Microsoft identity platform: OAuth 2.0 device authorization grant; Microsoft Graph v1.0 list calendars and calendarView). Nothing here was recorded from a real account.",
+ "device_code": {
+  "user_code": "FA4T3QWNM",
+  "device_code": "DAQABAAEAAAD-example-device-code",
+  "verification_uri": "https://microsoft.com/devicelogin",
+  "expires_in": 900,
+  "interval": 5,
+  "message": "To sign in, use a web browser to open the page https://microsoft.com/devicelogin and enter the code FA4T3QWNM to authenticate."
+ },
+ "pending": {"error": "authorization_pending", "error_description": "AADSTS70016: OAuth 2.0 device flow error. Authorization is pending."},
+ "declined": {"error": "authorization_declined", "error_description": "AADSTS70000: The user declined."},
+ "expired": {"error": "expired_token", "error_description": "AADSTS70020: The provided value for the input parameter 'device_code' is not valid."},
+ "token": {
+  "token_type": "Bearer",
+  "scope": "https://graph.microsoft.com/Calendars.Read",
+  "expires_in": 3599,
+  "ext_expires_in": 3599,
+  "access_token": "eyJ0eXAi.example-access-token",
+  "refresh_token": "M.C5_example-refresh-token"
+ },
+ "refreshed": {
+  "token_type": "Bearer",
+  "scope": "https://graph.microsoft.com/Calendars.Read",
+  "expires_in": 3599,
+  "access_token": "eyJ0eXAi.example-access-token-2",
+  "refresh_token": "M.C5_example-refresh-token-2"
+ },
+ "calendars": {
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#me/calendars",
+  "value": [
+   {"id": "AAMkAGI2TGuLAAA=", "name": "Calendar", "color": "auto", "hexColor": "", "isDefaultCalendar": true, "canEdit": true},
+   {"id": "AAMkAGI2TGuLBBB=", "name": "Kids", "color": "lightGreen", "hexColor": "#87d28e", "isDefaultCalendar": false, "canEdit": true}
+  ]
+ },
+ "calendar_view": {
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(event)",
+  "value": [
+   {"id": "e1", "iCalUId": "040000008200E00074C5B7101A82E008", "subject": "Parent-teacher meeting", "bodyPreview": "Room 12", "isAllDay": false, "isCancelled": false, "start": {"dateTime": "2026-12-03T16:00:00.0000000", "timeZone": "UTC"}, "end": {"dateTime": "2026-12-03T16:30:00.0000000", "timeZone": "UTC"}, "location": {"displayName": "School"}},
+   {"id": "e2", "iCalUId": "040000008200E00074C5B7101A82E009", "subject": "Winter break", "bodyPreview": "", "isAllDay": true, "isCancelled": false, "start": {"dateTime": "2026-12-21T00:00:00.0000000", "timeZone": "UTC"}, "end": {"dateTime": "2026-12-23T00:00:00.0000000", "timeZone": "UTC"}, "location": {"displayName": ""}},
+   {"id": "e3", "subject": "Canceled", "isAllDay": false, "isCancelled": true, "start": {"dateTime": "2026-12-04T16:00:00.0000000", "timeZone": "UTC"}, "end": {"dateTime": "2026-12-04T17:00:00.0000000", "timeZone": "UTC"}}
+  ],
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendars/AAMkAGI2TGuLBBB=/calendarView?$skiptoken=page2"
+ },
+ "calendar_view_page2": {
+  "value": [
+   {"id": "e4", "subject": "Soccer", "bodyPreview": "", "isAllDay": false, "isCancelled": false, "start": {"dateTime": "2026-12-05T15:00:00.0000000", "timeZone": "UTC"}, "end": {"dateTime": "2026-12-05T16:00:00.0000000", "timeZone": "UTC"}, "location": {"displayName": "Field 3"}}
+  ]
+ }
+}

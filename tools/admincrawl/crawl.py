@@ -83,6 +83,7 @@ ROUTES = [
     "/household", "/household/brief", "/household/brief/alex-s-mornings", "/household/music", "/household/alarms", "/household/chores", "/household/seasons",
     "/features", "/automations", "/automations/rules",
     "/settings", "/settings/network", "/settings/backup", "/settings/system", "/settings/activity", "/settings/advanced",
+    "/settings/integrations",
     "/settings/guide", "/settings/sources", "/household/countdowns", "/account",
 ]
 #: The first-run crawl: the guide at each of its steps (`<route>@<step>` puts the

@@ -117,6 +117,8 @@ nav:
       - Home Assistant add-on and integration: HOME-ASSISTANT.md
       - The Homeframe integration: help/homeframe-integration.md
       - Your own scripts: help/your-own-scripts.md
+      - Automation API and webhooks: AUTOMATION-API.md
+      - AI assistants: help/ai-assistants.md
       - Timers and helpers: help/home-assistant-helpers.md
       - Upgrade: UPGRADE.md
       - Updating Homeframe: help/server-updates.md
@@ -166,7 +168,9 @@ nav:
           - Calendars: help/calendars.md
           - Without Home Assistant: help/without-home-assistant.md
           - Calendar links: help/calendar-links.md
+          - Calendars by signing in: help/calendar-sign-in.md
           - Weather without Home Assistant: help/weather-open-meteo.md
+          - Weather services: help/weather-providers.md
           - Shopping and to-do lists: help/todo-lists.md
           - Travel time: help/travel-time.md
           - Your car: help/car.md

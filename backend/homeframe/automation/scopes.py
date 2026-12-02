@@ -1,0 +1,68 @@
+"""What an API key may do: its scopes (docs/AUTOMATION-API.md, "Keys and scopes").
+
+A scope is a promise to the person who made the key, in their words: the admin
+shows each one with `label` and `hint`, and an action names the one scope it
+needs (automation/core.py). `default` is whether a new key has it ticked:
+`delete` never is, so nothing an assistant or a script can do to the
+household's own things (a board, a countdown) is possible unless somebody
+chose that for this key.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+READ = "read"
+SCREENS = "screens"
+LISTS = "lists"
+TV = "tv"
+DELETE = "delete"
+# An alert's buttons that call a Home Assistant service: Home Assistant's own
+# integration only. Never offered for an API key (its automations are the
+# house's own configuration; a script's buttons are not).
+SERVICE_BUTTONS = "service_buttons"
+
+
+@dataclass(frozen=True)
+class Scope:
+    id: str
+    label: str
+    hint: str
+    default: bool
+
+
+#: The scopes an API key can be given, in the order the admin lists them.
+SCOPES: tuple[Scope, ...] = (
+    Scope(READ, "Read",
+          "See the screens, rooms, boards, lists, notes, timers and countdowns.", True),
+    Scope(SCREENS, "Screens",
+          "Show messages, cameras, pages and boards; raise alerts; announce; "
+          "the TVs' photo frame.", True),
+    Scope(LISTS, "Lists and notes",
+          "Add, tick off and remove list items; notes, timers and countdowns.", True),
+    Scope(TV, "TVs and music", "Send the TVs commands; music mode's volume and tracks.", False),
+    Scope(DELETE, "Delete",
+          "Delete boards (kept in Activity for 30 days) and countdowns. "
+          "Only for a key you trust with that.", False),
+)
+
+KEY_SCOPES = frozenset(scope.id for scope in SCOPES)
+DEFAULT_SCOPES = tuple(scope.id for scope in SCOPES if scope.default)
+#: Home Assistant's integration token: what its services have always done.
+INTEGRATION_SCOPES = frozenset({READ, SCREENS, LISTS, TV, SERVICE_BUTTONS})
+
+
+def clean(scopes: list[str] | None) -> list[str]:
+    """The known scopes asked for, in the catalog's order. Unknown ones are an
+    error, not silently dropped: a key must hold exactly what was asked."""
+    wanted = set(scopes or [])
+    unknown = wanted - KEY_SCOPES
+    if unknown:
+        raise ValueError(f"Not a scope: {', '.join(sorted(unknown))}")
+    return [scope.id for scope in SCOPES if scope.id in wanted]
+
+
+def catalog() -> list[dict[str, object]]:
+    return [
+        {"id": s.id, "label": s.label, "hint": s.hint, "default": s.default} for s in SCOPES
+    ]

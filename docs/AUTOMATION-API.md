@@ -1,0 +1,293 @@
+# Automation API, webhooks and AI assistants
+
+Homeframe's screens can be driven from outside: by Home Assistant (the
+[integration](HOME-ASSISTANT.md)), by anything that can send an HTTP request
+(Node-RED, a script, another hub), by a webhook, and by an AI assistant that
+speaks the Model Context Protocol (MCP). This page is the design and the
+reference for all of them.
+
+## Design
+
+### One action layer
+
+Every way in calls the same code: `backend/homeframe/automation/`. An
+**action** is a name (`show_message`, `add_list_item`, `show_board`), a
+**scope** it needs, a model that validates its input, and a handler that does
+it through the code paths the screens already use (the house alert, the
+display request, the TV hub, the to-do services, the cook timers). The layer
+checks, in order:
+
+1. the action exists and the key holds its scope;
+2. the input is valid (the same Pydantic model whoever calls);
+3. the hard safety rules (below);
+4. it runs, and a write is written to the audit trail with the key, the way in
+   (`integration`, `http`, `webhook`, `mcp`) and what it did.
+
+The Home Assistant integration's endpoints (`/api/integration/v1/...`), the
+HTTP API (`/api/automation/v1/...`), webhooks and the MCP server are four thin
+front doors over that one layer. A rule added in the layer holds for all four.
+
+### Keys and scopes
+
+An **API key** is made in the admin (Settings → API and assistants), named for
+where it is used, shown once and stored only as a digest, like the integration
+tokens and the screens' device tokens. It is sent as
+`Authorization: Bearer <key>`. Each key holds scopes:
+
+| Scope | What it allows | Ticked for a new key |
+| --- | --- | --- |
+| `read` | Read screens, rooms, boards, lists, notes, timers and countdowns | Yes |
+| `screens` | Messages, cameras, pages and boards on screens; alerts; announcements; the TVs' photo frame | Yes |
+| `lists` | List items, notes, timers and countdowns: add, tick off, remove | Yes |
+| `tv` | TV commands and music mode | No |
+| `delete` | Delete boards (kept in Activity for 30 days and restorable) and countdowns | No |
+
+A key can be renamed, have its scopes changed, and be revoked; the admin
+shows when each key was last used. Making, changing and revoking a key are
+audit-logged, as is every key that is refused.
+
+The Home Assistant integration's token is the same kind of record with a fixed
+set of scopes: `read`, `screens`, `lists`, `tv`, and one only it holds,
+`service_buttons` (an alert's buttons that call a Home Assistant service).
+
+### Webhooks
+
+A key can have a **webhook**: a URL with a long random id in it,
+`/api/automation/v1/hooks/<id>`, for senders that can only call a URL. The
+URL is shown once and stored as a digest. It can carry an **HMAC secret**: then
+every call must be signed (below), and an unsigned or stale call is refused. A
+webhook runs the same actions with the same scopes as its key.
+
+### MCP
+
+A built-in MCP server at `/api/mcp` (the Streamable HTTP transport, JSON
+answers, no session state), authenticated by the same API keys. Its tools are
+the actions; its resources are the screens, rooms, boards and lists. A key
+sees only the tools its scopes allow. It is **off by default**: the feature
+*AI assistants* (`ai_assistants` in `backend/homeframe/features/registry.yaml`)
+is never switched on by an upgrade or by the setup guide, only by a person in
+Features. While it is off, `/api/mcp` answers 403 and says where to switch it
+on.
+
+### Safety
+
+- **Locks, garage doors and alarms are never controllable through this layer.**
+  No action calls a Home Assistant service except the to-do list services on a
+  `todo.` entity. An alert's buttons (Home Assistant's own integration only)
+  are dropped, and the call says so, when they name a `lock`,
+  `alarm_control_panel` or `cover` service or entity, or anything with
+  "garage" in it. A script can do anything, and Homeframe cannot see inside
+  one: a script that opens the garage is the house's own responsibility.
+- **Every write is audit-logged** (`automation.<action>` in the trail, under
+  `apikey:<id>`), and refusals too. Settings → Activity says each one in a
+  sentence for API keys and assistants.
+- **Deleting needs `delete`**, which no new key holds unless somebody ticks it.
+  A deleted board goes to the trash and is restored from Activity.
+- Keys are rate limited per key (the screens' service-call limiter), and a
+  flood of wrong keys from one address is slowed to 429 without filling the
+  trail.
+
+### Defaults chosen by the project lead (not yet confirmed by the maintainer)
+
+Sensible defaults the build follows; each can be revisited.
+
+1. An alert button from Home Assistant that names a lock, an alarm panel, any
+   cover (blinds included) or anything "garage" is dropped. (No button in the
+   house's own configuration is affected.)
+2. Home Assistant's integration calls are in the audit trail but not said in
+   Settings → Activity.
+3. Making an API key is the opt-in for the HTTP API and webhooks; only MCP has
+   a feature switch.
+4. A new key holds `read`, `screens` and `lists`; `tv` and `delete` are
+   unticked; removing a list item needs only `lists`.
+5. `show_board` is temporary: until the screen's rules move it, it reconnects,
+   or its `seconds` pass. It never changes a screen's own board.
+6. The admin's tab is named "API and assistants".
+
+### Not in this version
+
+- **Editing boards from an assistant** (add or move a tile). The board model
+  has drafts, publishing and versions, so an assistant's edit could be a draft
+  a person publishes, and publishing keeps the version to roll back to. It
+  needs a tile catalog an assistant can choose from and a review step in the
+  admin; it is a follow-up, not a quick addition.
+- **Deleting lists.** A list lives inside the standalone record, which the
+  trash cannot keep yet; removing a list stays in the admin.
+- **Advancing a wall's photo frame.** `next_photo` reaches the TVs' photo
+  frame; the walls have no "next picture" directive yet.
+- **OAuth for MCP.** Assistants sign in with an API key in a header, which the
+  common desktop and command-line clients support. The MCP authorization
+  flow (OAuth) is a follow-up.
+
+## Reference
+
+The examples use `homeframe.local:8080` for Homeframe's address and keep the
+key in a shell variable:
+
+```bash
+HF=http://homeframe.local:8080
+KEY=hfm_...   # Settings → API and assistants → New key
+```
+
+Every answer is JSON. A refusal is an HTTP status with `{"detail": "..."}` in
+words: 401 (no key, or a wrong one), 403 (the key lacks the scope; it says
+which), 404 (no such action, board, list), 409 (it cannot be done now: a board
+still in use), 422 (the input; it says which field), 429 (too many: wait a
+minute).
+
+### Who am I, and what may I do
+
+```bash
+curl -s -H "Authorization: Bearer $KEY" $HF/api/automation/v1/info
+curl -s -H "Authorization: Bearer $KEY" $HF/api/automation/v1/actions   # with each input's JSON schema
+```
+
+### Reads (scope `read`)
+
+| GET `/api/automation/v1/...` | Action | Answers |
+| --- | --- | --- |
+| `screens` | `get_screens` | every wall, tablet and TV (`tv:<id>`), its room, online, and the rooms |
+| `rooms` | `get_rooms` | the rooms and the screens in each |
+| `boards` | `get_boards` | every board, its pages, the screens and rooms that show it |
+| `boards/{board}` | `get_board` | one board (id or name): its pages and each tile's type and subject |
+| `lists` | `get_lists` | every list, Homeframe's own and Home Assistant's to-do lists, with open counts |
+| `lists/{list}` | `get_list` | one list's items (id like `todo.shopping`, or its name) |
+| `notes` | `get_notes` | the notes up now |
+| `timers` | `get_timers` | the timers |
+| `countdowns` | `get_countdowns` | the countdowns, and the ones showing now |
+
+```bash
+curl -s -H "Authorization: Bearer $KEY" $HF/api/automation/v1/screens
+curl -s -H "Authorization: Bearer $KEY" "$HF/api/automation/v1/lists/Shopping"
+```
+
+### Actions
+
+`POST /api/automation/v1/actions/<action>` with the input as a JSON body. Rooms
+and screens narrow where something shows; neither means every screen. A TV's
+screen id is `tv:<id>` (see `screens`).
+
+| Action | Scope | Input |
+| --- | --- | --- |
+| `show_message` | screens | `message`, `title`, `seconds` (5–3600, 60), `rooms`, `screens` |
+| `show_camera` | screens | `camera`, `title`, `seconds`, `rooms`, `screens` |
+| `show_page` | screens | `page` (a board's page; on TVs `home`, `weather`, `morning`, `night`, `cameras`), `rooms`, `screens` |
+| `clear_screens` | screens | `rooms`, `screens` |
+| `display` | screens | `what` (`camera`, `message`, `page`, `clear`) and the fields above: Home Assistant's `homeframe.display` |
+| `show_board` | screens | `board` (id or name), `page`, `screens` or `rooms` (`["all"]`: every wall and tablet), `seconds` (0: stay) |
+| `next_photo` | screens | `rooms`, `screens` (TVs' photo frame) |
+| `alert` | screens | `key`, `title`, `message`, `severity` (`info`, `warn`, `alert`, `critical`), `kind`, `rooms`, `camera`, `seconds` (0: until cleared), `clear` |
+| `clear_alert` | screens | `key` |
+| `announce` | screens | `message`, `title`, `seconds` (10–600), `rooms`, `chime` |
+| `notify_person` | screens | `person` (a name or `person.*`) or `room`, `message`, `urgent`, `hours`: a message for a person, routed to the screen nearest them ([MESSAGES.md](MESSAGES.md)); the key's name is who it is from |
+| `add_list_item` | lists | `list` (id or name), `item` |
+| `complete_list_item` | lists | `list`, `item` (its words or uid), `done` (true) |
+| `remove_list_item` | lists | `list`, `item` |
+| `add_note` | lists | `text`, `rooms`, `hours` (24; 0 until removed) |
+| `remove_note` | lists | `id` |
+| `start_timer` | lists | `minutes` or `seconds`, `label` |
+| `cancel_timer` | lists | `id` |
+| `add_countdown` | lists | `title`, `date` (YYYY-MM-DD), `yearly`, `show_days`, `emoji` |
+| `remove_countdown` | delete | `id` |
+| `delete_board` | delete | `board` (refused while anything uses it; restorable from Activity) |
+| `tv_command` | tv | `command` (`go_home`, `show_weather`, `show_morning`, `show_night`, `show_cameras`, `show_camera`, `start_screensaver`, `next_wallpaper`, `open_app`, `search`, `play_plex`), `data`, `rooms`, `screens` |
+| `music_volume` | tv | `direction` (`up`, `down`), `scope` (`home`, `room`), `room`, `step` (1–10, 3) |
+| `music_transport` | tv | `action` (`next`, `previous`) |
+
+```bash
+# A message on the kitchen's screens for two minutes
+curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"message": "Dinner in 5 minutes", "rooms": ["kitchen"], "seconds": 120}' \
+  $HF/api/automation/v1/actions/show_message
+
+# The party board on every screen in the living room, back to normal after an hour
+curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"board": "Party", "rooms": ["living_room"], "seconds": 3600}' \
+  $HF/api/automation/v1/actions/show_board
+
+# Milk on the shopping list, then ticked off
+curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"list": "Shopping", "item": "Milk"}' $HF/api/automation/v1/actions/add_list_item
+curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"list": "Shopping", "item": "Milk"}' $HF/api/automation/v1/actions/complete_list_item
+
+# A 10-minute timer on every screen
+curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"minutes": 10, "label": "Pasta"}' $HF/api/automation/v1/actions/start_timer
+
+# An alert until it is cleared, then cleared
+curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"key": "washer", "title": "The washer is done", "severity": "info"}' \
+  $HF/api/automation/v1/actions/alert
+curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"key": "washer"}' $HF/api/automation/v1/actions/clear_alert
+
+# The TVs' photo frame moves on
+curl -s -X POST -H "Authorization: Bearer $KEY" $HF/api/automation/v1/actions/next_photo
+```
+
+An alert's `actions` (buttons that call a Home Assistant service) are for Home
+Assistant's integration only; an API key that sends them is refused.
+
+### Webhooks
+
+A key's webhook URL is shown once, when it is made (Settings → API and
+assistants). Either name the action in the URL and send its input, or send
+both in the body:
+
+```bash
+HOOK=$HF/api/automation/v1/hooks/<webhook id>
+curl -s -X POST -H "Content-Type: application/json" -d '{"message": "Doorbell"}' $HOOK/show_message
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"action": "add_note", "data": {"text": "Package at the door", "hours": 4}}' $HOOK
+```
+
+A signed webhook needs two headers: the time in Unix seconds, and an HMAC-SHA256
+of the time, a dot and the raw body, keyed with the secret:
+
+```bash
+SECRET=hfs_...   # shown once with the webhook
+BODY='{"message": "Doorbell"}'
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | sed 's/^.* //')
+curl -s -X POST -H "Content-Type: application/json" \
+  -H "X-Homeframe-Timestamp: $TS" -H "X-Homeframe-Signature: sha256=$SIG" \
+  -d "$BODY" $HOOK/show_message
+```
+
+A call more than five minutes off the server's clock, or one already received,
+is refused (401).
+
+### MCP
+
+Turn on Features → AI assistants, make a key, and give the assistant the
+server `$HF/api/mcp` with the header `Authorization: Bearer <key>`. For
+example, in Claude Code:
+
+```bash
+claude mcp add --transport http homeframe $HF/api/mcp --header "Authorization: Bearer $KEY"
+```
+
+The protocol versions spoken are 2025-11-25, 2025-06-18 and 2025-03-26.
+Tools: every action above that the key's scopes allow (except `display`, whose
+four kinds are tools of their own), each with its input schema and the hints
+an assistant reads (`readOnlyHint`, `destructiveHint`, `idempotentHint`).
+Resources: `homeframe://screens`, `homeframe://rooms`, `homeframe://boards`,
+`homeframe://lists`, and each board and list (`homeframe://boards/{board}`,
+`homeframe://lists/{list}`).
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}' $HF/api/mcp
+```
+
+### Home Assistant's integration
+
+`/api/integration/v1/{alert,display,announce,note,notify_person,tv_command,music_volume,music_transport}`
+are the actions `alert`, `display`, `announce`, `add_note`, `notify_person`,
+`tv_command`, `music_volume` and `music_transport` with the integration's token
+([HOME-ASSISTANT.md](HOME-ASSISTANT.md)). Their answers are unchanged; they are
+now also in the audit trail (`via: integration`), and an alert's buttons that
+would touch a lock, a garage door or an alarm are dropped (the answer lists them
+in `dropped_buttons`).

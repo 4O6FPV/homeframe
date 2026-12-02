@@ -190,7 +190,7 @@ def apply(
     turned_on = []
     for feature_id in dict.fromkeys(wanted):
         feature = reg.feature(feature_id)
-        if feature is None or feature.tier == "core" or gates.enabled(feature):
+        if feature is None or feature.tier == "core" or feature.opt_in or gates.enabled(feature):
             continue
         gates.set(feature, True)
         turned_on.append(feature_id)

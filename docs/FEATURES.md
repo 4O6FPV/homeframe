@@ -6,7 +6,7 @@ Help for each dependency is in [docs/help](help/index.md). Install recipes by go
 
 ## The rule
 
-Homeframe needs **one screen**. With **Home Assistant** it is the whole product; without it, it is a family wall calendar and photo frame (calendars by link, weather by town, photos, lists, chores, notes, countdowns), and each feature below says how much of it works without Home Assistant ([Without Home Assistant](STANDALONE.md)). Everything else is optional, off until someone turns it on, and says what it needs when they do.
+Homeframe needs **one screen**. With **Home Assistant** it is the whole product; without it, it is a family wall calendar and photo frame (calendars by link or by signing in, weather by town, photos, lists, chores, notes, countdowns), and each feature below says how much of it works without Home Assistant ([Without Home Assistant](STANDALONE.md)). Everything else is optional, off until someone turns it on, and says what it needs when they do.
 
 - **Core**: always on. Needs only Home Assistant (and what a stock Home Assistant has: areas, people, a weather service, helpers).
 - **Recommended**: offered under Home → Finish setting up, because most households want it and most already have what it needs.
@@ -83,6 +83,8 @@ Everything Homeframe can use, where it lives, and how Homeframe reaches it.
 | A smart plug | Home Assistant `switch` | Tablet battery care on non-Samsung tablets | — |
 | E-ink (TRMNL firmware, ESPHome boards) | TRMNL's BYOS protocol, or an image URL | E-ink displays | TRMNL firmware 1.8.18 |
 | mDNS / host networking | The server's announcer | Discovery by Home Assistant, screens and TVs | — |
+| Open-Meteo, NWS, MET Norway, DWD (Bright Sky), OpenWeatherMap | The server, over HTTPS (OpenWeatherMap with your own key) | Weather without Home Assistant | — |
+| Google Calendar, Microsoft 365 (Outlook) | The server, signed in with your own OAuth client (device code), read-only | Calendars without Home Assistant | — |
 
 ### Systems Homeframe does not talk to
 
@@ -364,7 +366,7 @@ The weather now and the forecast on screens, TVs and e-ink.
 - **Without Home Assistant:** Works fully
 - **Turn it on:** Look → Weather (picks your weather entity)
 - **Needs:**
-  - Open-Meteo weather (`open_meteo`) or a weather service in Home Assistant (`ha_weather`). Missing: The weather tile and lines are left out. A forecast that fails keeps the last good one.
+  - Open-Meteo weather (`open_meteo`), a national weather service or OpenWeatherMap (`weather_services`), or a weather service in Home Assistant (`ha_weather`). Missing: The weather tile and lines are left out. A forecast that fails keeps the last good one.
 
 ### Calendar (`calendar`)
 
@@ -374,7 +376,7 @@ Today's and the week's events from your calendars, on screens and phones.
 - **Without Home Assistant:** Works fully
 - **Turn it on:** Boards → Calendar tile; People → each person's calendars
 - **Needs:**
-  - Calendars in Home Assistant (`ha_calendar`) or calendar links (`calendar_links`). Missing: The calendar tile says "No calendars selected".
+  - Calendars in Home Assistant (`ha_calendar`), calendar links (`calendar_links`), or calendars by signing in to Google or Microsoft 365 (`calendar_accounts`). Missing: The calendar tile says "No calendars selected".
 - **House-specific today:** The window prefers calendars whose id starts with calendar.family.
 
 ### Add and edit events on a screen (`calendar_editing`)
@@ -424,7 +426,7 @@ Each person's morning on the screen in the room they are in, with the weather, t
 - **Without Home Assistant:** Works fully
 - **Turn it on:** Look → Trips (pick travel calendars)
 - **Needs:**
-  - Calendars in Home Assistant (`ha_calendar`) or calendar links (`calendar_links`). Missing: No trip line.
+  - Calendars in Home Assistant (`ha_calendar`), calendar links (`calendar_links`), or calendars by signing in (`calendar_accounts`). Missing: No trip line.
 
 ### Countdowns (`countdowns`)
 
@@ -859,6 +861,16 @@ Swap Homeframe's built-in behavior for your own Home Assistant scripts, one hook
 - **Turn it on:** Settings → Connections → Home Assistant → Your own scripts
 - **Needs:**
   - Your own Home Assistant scripts (`ha_hook_scripts`). Missing: Homeframe uses its built-in behavior.
+
+### AI assistants (`ai_assistants`)
+
+Let an AI assistant that speaks MCP show messages, switch boards and keep the lists, with its own key, the scopes you give it and every change in the audit trail. Locks, garage doors and alarms are never reachable.
+
+- **Tier:** Optional · **Shows on:** admin, wall, tablet, tv
+- **Without Home Assistant:** Works fully
+- **Beta:** Built and tested with an MCP client library; not yet run with a real assistant (Claude, ChatGPT and others) on a real house. If an assistant cannot connect or does something you did not ask, revoke its key under Settings → API and assistants and tell us on GitHub which assistant it was.
+- **Turn it on:** Features → AI assistants, then a key under Settings → API and assistants. Never switched on by an upgrade or by the setup guide.
+- **Needs:** nothing beyond Homeframe
 
 ### Use Homeframe away from home (`remote_access`)
 

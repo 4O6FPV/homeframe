@@ -1,0 +1,136 @@
+/**
+ * Settings → API and assistants: a key is made with the default scopes (never
+ * Delete or TVs), shown once with its webhook, its scopes changed in its row,
+ * revoked behind a confirm; AI assistants say whether they are on, and where to
+ * turn them on when they are not.
+ */
+
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../api', () => {
+  class MockApiError extends Error {
+    constructor(message: string, readonly status: number) {
+      super(message);
+    }
+  }
+  return {
+    ApiError: MockApiError,
+    api: {
+      listAutomationKeys: vi.fn(),
+      createAutomationKey: vi.fn(),
+      changeAutomationKey: vi.fn(),
+      newAutomationWebhook: vi.fn(),
+      removeAutomationWebhook: vi.fn(),
+      revokeAutomationKey: vi.fn(),
+    },
+  };
+});
+
+import { api } from '../../api';
+import { ApiAndAssistants } from './ApiAndAssistants';
+
+type Name = 'listAutomationKeys' | 'createAutomationKey' | 'changeAutomationKey' | 'newAutomationWebhook'
+  | 'removeAutomationWebhook' | 'revokeAutomationKey';
+const mocked = api as unknown as Record<Name, ReturnType<typeof vi.fn>>;
+
+const SCOPES = [
+  { id: 'read', default: true },
+  { id: 'screens', default: true },
+  { id: 'lists', default: true },
+  { id: 'tv', default: false },
+  { id: 'delete', default: false },
+];
+const KEY = {
+  id: 'abc123def456', name: 'Node-RED', scopes: ['read', 'screens', 'lists'],
+  created_at: '2026-10-01T10:00:00+00:00', created_by: 'admin', last_used_at: null,
+  webhook: false, webhook_signed: false,
+};
+const listing = (keys: unknown[], enabled = false) => ({
+  keys, scopes: SCOPES, mcp: { enabled, path: '/api/mcp', feature: 'ai_assistants' },
+});
+
+beforeEach(() => {
+  mocked.listAutomationKeys.mockResolvedValue(listing([]));
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
+
+describe('ApiAndAssistants', () => {
+  it('makes a key with the default scopes and a signed webhook, shown once', async () => {
+    mocked.createAutomationKey.mockResolvedValue({
+      ...KEY, webhook: true, webhook_signed: true, token: 'hfm_secret-key',
+      webhook_path: '/api/automation/v1/hooks/abc', webhook_secret: 'hfs_secret',
+    });
+    render(<ApiAndAssistants />);
+    expect(await screen.findByText('No keys yet')).toBeTruthy();
+    const newKey = screen.getByRole('group', { name: 'What it may do' });
+    expect((within(newKey).getByRole('checkbox', { name: 'Read' }) as HTMLInputElement).checked).toBe(true);
+    expect((within(newKey).getByRole('checkbox', { name: 'Delete' }) as HTMLInputElement).checked).toBe(false);
+    expect((within(newKey).getByRole('checkbox', { name: 'TVs and music' }) as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.change(screen.getByRole('textbox', { name: /New key's name/ }), { target: { value: 'Node-RED' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Give it a webhook' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Sign every call/ }));
+    mocked.listAutomationKeys.mockResolvedValue(listing([{ ...KEY, webhook: true, webhook_signed: true }]));
+    fireEvent.click(screen.getByRole('button', { name: 'New key' }));
+
+    const shown = await screen.findAllByTestId('automation-secret');
+    expect(shown.map((node) => node.textContent)).toEqual([
+      'hfm_secret-key', `${window.location.origin}/api/automation/v1/hooks/abc`, 'hfs_secret',
+    ]);
+    expect(mocked.createAutomationKey).toHaveBeenCalledWith({
+      name: 'Node-RED', scopes: ['read', 'screens', 'lists'], webhook: true, signed: true,
+    });
+    await screen.findByText('Webhook, signed');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByText('hfm_secret-key')).toBeNull();
+  });
+
+  it('warns before a key may delete', async () => {
+    render(<ApiAndAssistants />);
+    await screen.findByText('No keys yet');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Delete' }));
+    expect(screen.getByText(/may delete boards and countdowns/)).toBeTruthy();
+  });
+
+  it('changes a key’s scopes in its row', async () => {
+    mocked.listAutomationKeys.mockResolvedValue(listing([KEY]));
+    mocked.changeAutomationKey.mockResolvedValue({ ...KEY, scopes: ['read'] });
+    render(<ApiAndAssistants />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Change what Node-RED may do' }));
+    const row = screen.getByRole('row', { name: /Node-RED/ });
+    fireEvent.click(within(row).getByRole('checkbox', { name: 'Screens' }));
+    fireEvent.click(within(row).getByRole('checkbox', { name: 'Lists and notes' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.changeAutomationKey).toHaveBeenCalledWith(KEY.id, { scopes: ['read'] }));
+  });
+
+  it('revokes only after the confirm', async () => {
+    mocked.listAutomationKeys.mockResolvedValue(listing([KEY]));
+    mocked.revokeAutomationKey.mockResolvedValue({ ok: true });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<ApiAndAssistants />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke Node-RED' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(mocked.revokeAutomationKey).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke Node-RED' }));
+    await waitFor(() => expect(mocked.revokeAutomationKey).toHaveBeenCalledWith(KEY.id));
+  });
+
+  it('says assistants are off and links to Features; on, it gives the address', async () => {
+    const { unmount } = render(<ApiAndAssistants />);
+    expect(await screen.findByText('Off')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Turn it on in Features' }).getAttribute('href'))
+      .toBe('#/features/ai_assistants');
+    unmount();
+    mocked.listAutomationKeys.mockResolvedValue(listing([], true));
+    render(<ApiAndAssistants />);
+    expect(await screen.findByText(`${window.location.origin}/api/mcp`)).toBeTruthy();
+    expect(screen.getByText(/never reach locks, garage doors or alarms/)).toBeTruthy();
+  });
+});

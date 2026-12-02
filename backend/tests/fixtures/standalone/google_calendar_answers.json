@@ -1,0 +1,52 @@
+{
+ "_note": "Shaped as Google's documented answers (developers.google.com: OAuth 2.0 for TV and limited-input devices; Calendar API v3 calendarList.list and events.list). Nothing here was recorded from a real account.",
+ "device_code": {
+  "device_code": "AH-1Ng2-example-device-code",
+  "user_code": "GQVQ-JKEC",
+  "verification_url": "https://www.google.com/device",
+  "expires_in": 1800,
+  "interval": 5
+ },
+ "pending": {"error": "authorization_pending", "error_description": "Precondition Required"},
+ "slow_down": {"error": "slow_down", "error_description": "Forbidden"},
+ "denied": {"error": "access_denied", "error_description": "Forbidden"},
+ "token": {
+  "access_token": "ya29.example-access-token",
+  "expires_in": 3599,
+  "refresh_token": "1//example-refresh-token",
+  "scope": "https://www.googleapis.com/auth/calendar.readonly",
+  "token_type": "Bearer"
+ },
+ "refreshed": {
+  "access_token": "ya29.example-access-token-2",
+  "expires_in": 3599,
+  "scope": "https://www.googleapis.com/auth/calendar.readonly",
+  "token_type": "Bearer"
+ },
+ "invalid_grant": {"error": "invalid_grant", "error_description": "Token has been expired or revoked."},
+ "calendar_list": {
+  "kind": "calendar#calendarList",
+  "items": [
+   {"kind": "calendar#calendarListEntry", "id": "someone@example.com", "summary": "someone@example.com", "backgroundColor": "#9fe1e7", "accessRole": "owner", "primary": true},
+   {"kind": "calendar#calendarListEntry", "id": "family0example@group.calendar.google.com", "summary": "Family", "backgroundColor": "#f83a22", "accessRole": "owner"},
+   {"kind": "calendar#calendarListEntry", "id": "en.usa#holiday@group.v.calendar.google.com", "summary": "Holidays in United States", "backgroundColor": "#16a765", "accessRole": "reader"}
+  ]
+ },
+ "events": {
+  "kind": "calendar#events",
+  "summary": "Family",
+  "timeZone": "America/New_York",
+  "items": [
+   {"kind": "calendar#event", "id": "evt1", "status": "confirmed", "summary": "Swim practice", "location": "Community pool", "start": {"dateTime": "2026-12-03T17:30:00-05:00", "timeZone": "America/New_York"}, "end": {"dateTime": "2026-12-03T18:30:00-05:00", "timeZone": "America/New_York"}, "iCalUID": "evt1@google.com"},
+   {"kind": "calendar#event", "id": "evt2", "status": "confirmed", "summary": "Grandma visits", "start": {"date": "2026-12-05"}, "end": {"date": "2026-12-07"}, "iCalUID": "evt2@google.com"},
+   {"kind": "calendar#event", "id": "evt3", "status": "cancelled", "summary": "Canceled dentist", "start": {"dateTime": "2026-12-04T09:00:00Z"}, "end": {"dateTime": "2026-12-04T10:00:00Z"}}
+  ],
+  "nextPageToken": "page2"
+ },
+ "events_page2": {
+  "kind": "calendar#events",
+  "items": [
+   {"kind": "calendar#event", "id": "evt4", "status": "confirmed", "summary": "Book club", "description": "Chapter 4", "start": {"dateTime": "2026-12-08T19:00:00-05:00"}, "end": {"dateTime": "2026-12-08T20:30:00-05:00"}, "iCalUID": "evt4@google.com"}
+  ]
+ }
+}

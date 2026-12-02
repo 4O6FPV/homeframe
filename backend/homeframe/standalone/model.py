@@ -28,8 +28,13 @@ STANDALONE_RECORD_ID = "standalone"
 STANDALONE_SCHEMA_VERSION = 1
 
 Mode = Literal["unset", "standalone", "full"]
-CalendarKind = Literal["ics", "caldav"]
+CalendarKind = Literal["ics", "caldav", "google", "microsoft"]
+#: A calendar read through a signed-in account (standalone/accounts.py), not a link.
+AccountProvider = Literal["google", "microsoft"]
+ACCOUNT_KINDS: tuple[str, ...] = ("google", "microsoft")
 Units = Literal["metric", "imperial"]
+#: Where the forecast comes from (standalone/weather_providers.py).
+WeatherProviderId = Literal["open_meteo", "nws", "met_norway", "bright_sky", "openweathermap"]
 
 #: The entity-id namespace the local sources answer for. Home Assistant
 #: object ids are [a-z0-9_]; the prefix keeps ours from colliding with a
@@ -69,7 +74,8 @@ def slug(text: str, taken: set[str] | None = None) -> str:
 
 
 class CalendarSource(BaseModel):
-    """One calendar by link: an ICS feed, or CalDAV with an app password."""
+    """One calendar: by link (an ICS feed, or CalDAV with an app password), or
+    one calendar of a signed-in Google or Microsoft 365 account."""
 
     id: str
     name: str = Field(default="Calendar", max_length=60)
@@ -84,6 +90,10 @@ class CalendarSource(BaseModel):
     on_screens: bool = True
     #: Its events count for the trip countdown.
     countdown: bool = False
+    #: Google or Microsoft 365 only: the account (CalendarAccount.id) and the
+    #: calendar's id in that account.
+    account: str = Field(default="", max_length=40)
+    remote_id: str = Field(default="", max_length=1024)
 
     @field_validator("id")
     @classmethod
@@ -91,6 +101,10 @@ class CalendarSource(BaseModel):
         if not _SLUG_RE.match(value):
             raise ValueError("id must be lower-case letters, digits and _")
         return value
+
+    @property
+    def by_account(self) -> bool:
+        return self.kind in ACCOUNT_KINDS
 
     @field_validator("colour")
     @classmethod
@@ -109,8 +123,31 @@ class CalendarSource(BaseModel):
         return f"calendar.{PREFIX}{self.id}"
 
 
+class CalendarAccount(BaseModel):
+    """A Google or Microsoft 365 account signed in for its calendars, read-only.
+
+    The client id is the household's own (nothing is shared by the project);
+    the refresh token and Google's client secret are secrets, in the store."""
+
+    id: str
+    provider: AccountProvider
+    #: What the admin calls it: the account's main calendar name, usually its address.
+    label: str = Field(default="", max_length=200)
+    client_id: str = Field(max_length=300)
+    #: Microsoft only: "common", "organizations", "consumers" or a tenant id or domain.
+    tenant: str = Field(default="common", max_length=100)
+    connected_at: float = 0.0
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, value: str) -> str:
+        if not _SLUG_RE.match(value):
+            raise ValueError("id must be lower-case letters, digits and _")
+        return value
+
+
 class WeatherSource(BaseModel):
-    """The one place the weather is for (Open-Meteo, no key)."""
+    """The one place the weather is for, and which service forecasts it."""
 
     name: str = Field(default="", max_length=120)
     latitude: float = Field(ge=-90, le=90)
@@ -122,6 +159,9 @@ class WeatherSource(BaseModel):
     #: region is unknown, metric in British English).
     units: Units | None = None
     refresh_minutes: int = 30
+    #: Open-Meteo unless the household chose another (its key, if it needs
+    #: one, is a secret in the store).
+    provider: WeatherProviderId = "open_meteo"
 
     @field_validator("refresh_minutes")
     @classmethod
@@ -190,6 +230,10 @@ class StandaloneConfig(BaseModel):
     weather: WeatherSource | None = None
     lists: list[LocalList] = Field(default_factory=list)
     countdowns: list[Countdown] = Field(default_factory=list)
+    accounts: list[CalendarAccount] = Field(default_factory=list)
+
+    def account(self, account_id: str) -> CalendarAccount | None:
+        return next((a for a in self.accounts if a.id == account_id), None)
 
     def calendar(self, calendar_id: str) -> CalendarSource | None:
         return next((c for c in self.calendars if c.id == calendar_id), None)

@@ -10,6 +10,17 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Automation API, webhooks and AI assistants:** scripts, Node-RED, other hubs
+  and webhooks can show messages, message a person, switch screens to a board,
+  raise alerts, keep the lists, leave notes and start timers without Home
+  Assistant, with API keys made under Settings → API and assistants, each
+  holding only the scopes ticked for it. AI assistants that speak MCP (Claude,
+  ChatGPT and others) connect to the same actions; they are off until turned on
+  in Features. Locks, garage doors and alarms are never reachable this way,
+  deleting needs a scope no key has by default, and every change is in the audit
+  trail and in Activity. Home Assistant's integration runs the same actions, now
+  audited too; an alert's buttons that would touch a lock, a garage door or an
+  alarm are dropped (docs/AUTOMATION-API.md).
 - **Messages for people, not devices:** send "the package is here" to Sam, or
   to the kitchen, and Homeframe shows it on the screens in the room Sam is in,
   else on Sam's phone, else waits until Sam is home. Quiet at night unless
@@ -22,6 +33,18 @@ would notice adds a line here; the release moves them under a new version.
   (bin day, changing the sheets). Chores → the chore → Repeats.
 - **Reload one screen:** a screen's menu in the admin has **Reload page**, for
   a screen that looks stuck or out of date, without restarting it.
+- **More weather services without Home Assistant:** Settings → Calendars &
+  weather → Weather → **Forecast from** chooses the US National Weather
+  Service, MET Norway (yr), Germany's DWD (through Bright Sky), or
+  OpenWeatherMap with your own key, instead of Open-Meteo. Same tiles, same
+  units. When the chosen service does not answer, Open-Meteo stands in and the
+  admin says why (docs/help/weather-providers.md).
+- **Calendars by signing in:** Google and Microsoft 365 calendars, read-only,
+  without finding a secret link. The admin shows a code, you sign in on your
+  phone, and you pick calendars from the account's list. You bring your own
+  sign-in app (the help has the steps for both); the sign-in is stored
+  encrypted on the server, and Disconnect forgets it (and ends it at Google)
+  (docs/help/calendar-sign-in.md).
 
 ## [0.1.0]
 

@@ -9,11 +9,11 @@
 
 ## Home Assistant
 - [Connecting Home Assistant](home-assistant.md) · [Rooms and areas](rooms-and-areas.md) · [People](people.md)
-- [The Homeframe integration](homeframe-integration.md) · [Your own scripts](your-own-scripts.md) · [Timers and helpers](home-assistant-helpers.md)
+- [The Homeframe integration](homeframe-integration.md) · [Your own scripts](your-own-scripts.md) · [Timers and helpers](home-assistant-helpers.md) · [AI assistants and the automation API](ai-assistants.md)
 - [Alerts on phones](phone-notifications.md) · [MQTT broker](mqtt.md)
 
 ## The day
-- [Without Home Assistant](without-home-assistant.md) · [Calendar links](calendar-links.md) · [Weather without Home Assistant](weather-open-meteo.md)
+- [Without Home Assistant](without-home-assistant.md) · [Calendar links](calendar-links.md) · [Calendars by signing in](calendar-sign-in.md) · [Weather without Home Assistant](weather-open-meteo.md) · [Weather services](weather-providers.md)
 - [Weather](weather.md) · [Calendars](calendars.md) · [Shopping and to-do lists](todo-lists.md) · [Travel time](travel-time.md) · [Your car](car.md)
 
 ## The home
