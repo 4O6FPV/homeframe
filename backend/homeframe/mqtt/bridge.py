@@ -194,7 +194,7 @@ class MqttBridge:
             battery=_battery(panel) is not None,
             viewer=looking_of(panel).active,
             motion=motion,
-            restart_screen=bool(panel.screen_usb_port) and panel.kind != "fully",
+            restart_screen=bool(panel.screen_usb_port) and panel.kind == "agent",
         ):
             self._transport.publish(topic, dumps(payload), retain=True)
         if looking_of(panel).active:
@@ -293,6 +293,18 @@ class MqttBridge:
         """Stop re-sending `key`, and send `build(prefix)` once (the empty configs)."""
         self._retained.pop(key, None)
         self._send_retained(build(self._prefix))
+
+    def send(self, topic: str, payload: str, *, retain: bool = False) -> bool:
+        """Publish one message on this connection; False when not connected.
+
+        For commands to devices that are not Homeframe's own (kiosk/mqtt.py:
+        an adopted FreeKiosk, TouchKio or WallPanel), which take their orders
+        on their own topics.
+        """
+        if self._transport is None or not self.connected:
+            return False
+        self._transport.publish(topic, payload, retain=retain)
+        return True
 
     def _send_retained(self, messages: list[tuple[str, str]]) -> None:
         if self._transport is None or not self.connected:
@@ -559,7 +571,7 @@ class MqttBridge:
         elif topic == topics.reload_command:
             self._directives.reload(panel.id)
         elif topic == topics.restart_screen_command:
-            if panel.screen_usb_port and panel.kind != "fully":
+            if panel.screen_usb_port and panel.kind == "agent":
                 self._directives.send(
                     panel.id, {"type": "screen_cycle", "port": panel.screen_usb_port}
                 )
@@ -597,6 +609,11 @@ def _battery(panel: Panel) -> tuple[int | None, bool | None, float | None] | Non
     fully = panel.fully_health
     if panel.kind == "fully" and fully is not None:
         return fully.battery_level, fully.plugged_in, None
+    kiosk = panel.kiosk_health
+    if panel.kind == "kiosk" and kiosk is not None and kiosk.battery_level is not None:
+        # An adopted app that reports a battery (FreeKiosk, WallPanel, a
+        # TouchKio on battery hardware); "plugged" is its "charging".
+        return kiosk.battery_level, kiosk.charging, None
     return None
 
 

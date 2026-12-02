@@ -1,0 +1,6 @@
+/* unsupported.html: auth.css's card, wide enough for a short list. */
+main.unsupported { max-width: 520px; }
+main.unsupported p, main.unsupported li { font-size: 16px; }
+main.unsupported ul { padding-left: 1.2em; margin: 0 0 16px; }
+main.unsupported li { margin-bottom: 8px; }
+main.unsupported .hint { color: var(--dim); margin: 0; }

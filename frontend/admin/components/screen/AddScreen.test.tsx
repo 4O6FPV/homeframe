@@ -10,6 +10,7 @@ vi.mock('../pc/PcPaths', () => ({ AddPc: () => <p>the mini PC guide</p> }));
 vi.mock('../TabletSetup', () => ({ AddTablet: () => <p>the tablet guide</p> }));
 vi.mock('../FullyDevice', () => ({ AddFully: () => <p>Fully Kiosk</p> }));
 vi.mock('../TvSetup', () => ({ AddTv: () => <p>the TV guide</p> }));
+vi.mock('./AdoptKiosk', () => ({ AdoptKiosk: () => <p>the kiosk app guide</p> }));
 
 import { AddScreen } from './AddScreen';
 
@@ -24,7 +25,7 @@ describe('one Add a screen flow', () => {
       expect.stringMatching(/^Raspberry Pi/), expect.stringMatching(/^Mini PC/), expect.stringMatching(/^Tablet/), expect.stringMatching(/^TV/),
     ]);
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '#/screens/add/pi', '#/screens/add/pc', '#/screens/add/tablet', '#/screens/add/tv', '#/people/accounts', '#/screens/eink', '#/screens/add/browser',
+      '#/screens/add/pi', '#/screens/add/pc', '#/screens/add/tablet', '#/screens/add/tv', '#/screens/add/kiosk', '#/people/accounts', '#/screens/eink', '#/screens/add/browser',
     ]);
     expect(screen.getByText('type the code')).toBeTruthy();
     // Only the chooser: no guide is open yet.
@@ -37,6 +38,12 @@ describe('one Add a screen flow', () => {
     expect(screen.getByText('Fully Kiosk')).toBeTruthy();
     expect(screen.queryByText('the TV guide')).toBeNull();
     expect(screen.getByRole('link', { name: 'All kinds of screen' }).getAttribute('href')).toBe('#/screens/add');
+  });
+
+  it('opens the kiosk app guide', () => {
+    render(<AddScreen arg="kiosk" />);
+    expect(screen.getByText('the kiosk app guide')).toBeTruthy();
+    expect(screen.queryByText('the tablet guide')).toBeNull();
   });
 
   it('opens the mini PC guide', () => {

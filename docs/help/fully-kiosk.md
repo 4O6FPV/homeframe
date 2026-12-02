@@ -10,9 +10,11 @@ Only for a tablet that cannot run the Homeframe app (older than Android 11).
 
 1. Buy Fully's **Plus** license on the tablet.
 2. In Fully: Settings → Remote administration → on, with a password.
-3. In Homeframe: Screens → Add a screen → Fully Kiosk tablet, with the tablet's address and that password, then **Test connection**.
+3. In Homeframe: Screens → Add a screen → Another screen app (or Tablet), choose Fully Kiosk Browser, give the tablet's address and that password, then **Test connection**.
 
 A tablet can move to the Homeframe app later: Screens → the tablet → Switch to the Homeframe app.
+
+Other kiosk apps join the same way: [FreeKiosk](freekiosk.md), [Panel Assistant](panel-assistant.md), [TouchKio](touchkio.md) and [WallPanel](wallpanel.md).
 
 ## Common problems
 

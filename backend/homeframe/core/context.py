@@ -45,6 +45,9 @@ from homeframe.ha.rest import post_state
 from homeframe.ha.service import ServiceCaller
 from homeframe.ha.states import StateStore
 from homeframe.ha.templates import TemplateStore
+from homeframe.kiosk.bridge import KioskBridge
+from homeframe.kiosk.mqtt import KioskMqtt
+from homeframe.kiosk.panel_assistant import HomeAssistantKiosks
 from homeframe.mealie.client import Mealie
 from homeframe.mealie.config import MealieConfigStore
 from homeframe.media.watch import WatchOrchestrator, WatchTargetStore
@@ -170,6 +173,11 @@ class AppContext:
     # Same shape as `alert_watcher`: needs the screen scheduler, which exists
     # only once the context does.
     fully: FullyBridge = None  # type: ignore[assignment]
+    # Screens adopted with the kiosk app they already run (kiosk/): the
+    # driver, and what it reads them through — the broker and Home Assistant.
+    kiosks: KioskBridge = None  # type: ignore[assignment]
+    kiosk_mqtt: KioskMqtt = None  # type: ignore[assignment]
+    kiosk_ha: HomeAssistantKiosks = None  # type: ignore[assignment]
     # Same shape again: reads the resolver, the user store and the directive
     # bus, so it can only be built once the context holds all three.
     presence_switch: PresenceSwitchWatcher = None  # type: ignore[assignment]
@@ -462,6 +470,11 @@ class AppContext:
         context.fully = FullyBridge(
             panels, secret_store, directives, context.screens, mqtt
         )
+        # Beside it, for every other kiosk app (kiosk/bridge.py). Built here for
+        # the same reason: it reconciles against the scheduler's decision.
+        context.kiosk_mqtt = KioskMqtt(mqtt)
+        context.kiosk_ha = HomeAssistantKiosks(ha, registry, states, services)
+        context.kiosks = _kiosk_bridge(context, secret_store)
         # Built after the context, because it needs the whole of it — the
         # registry to resolve "every lock" into ids, the state store to
         # subscribe to them, and the directive bus to push the result.
@@ -689,6 +702,10 @@ class AppContext:
         # And the Fully bridge — with no Fully devices registered it watches
         # nothing and its poll finds nothing, which is the supported case.
         await self.fully.start()
+        # And the adopted kiosk apps: with none adopted, it listens for the
+        # found list and its poll finds nothing to drive.
+        self.kiosk_mqtt.start()
+        await self.kiosks.start()
         # And where everyone is: it holds its own entities and ticks.
         await self.where.start()
 
@@ -825,3 +842,26 @@ def _tv_configs() -> list[dict[str, Any]]:
         return [json.loads(row["config"] or "{}") for row in tv_store.q("select config from tvs")]
     except Exception:  # noqa: BLE001 - no TV side on this server
         return []
+
+
+def _kiosk_bridge(context: AppContext, secret_store) -> KioskBridge:
+    from homeframe.kiosk.adopt import adapter_for_panel
+
+    def follow(panel) -> None:
+        if panel.kiosk_app and panel.kiosk_ref and panel.kiosk_app != "panel_assistant":
+            context.kiosk_mqtt.follow(panel.kiosk_app, panel.kiosk_ref)
+
+    def unfollow(panel) -> None:
+        if panel.kiosk_ref:
+            context.kiosk_mqtt.unfollow(panel.kiosk_ref)
+
+    return KioskBridge(
+        context.panels,
+        secret_store,
+        context.directives,
+        context.screens,
+        context.mqtt,
+        adapter_for=lambda panel: adapter_for_panel(context, panel),
+        follow=follow,
+        unfollow=unfollow,
+    )

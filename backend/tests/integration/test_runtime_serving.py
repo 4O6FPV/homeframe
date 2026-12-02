@@ -178,3 +178,25 @@ def test_an_admin_opens_a_drafts_shell_and_a_wall_cannot(admin_client: AdminClie
         "/dashboards/kitchen?draft=1", headers={"X-Panel-Token": token}
     )
     assert shell.status_code == 404
+
+
+def test_an_old_browser_gets_a_stylesheet_it_can_draw_or_a_page_that_says_why(
+    admin_client: AdminClient,
+) -> None:
+    """An iPad on iOS 15 (no color-mix()) has its stylesheet swapped for the
+    build's legacy copy before the first paint; one too old to run the screens
+    at all is sent to a plain page that says what to do, not left blank."""
+    import re
+
+    publish(admin_client)
+    response = admin_client.get("/dashboards/kitchen")
+    boot = re.search(r'<script src="(/pages/wall-boot\.js\?v=[^"]+)"></script>', response.text)
+    assert boot is not None
+    script = admin_client.get(boot.group(1)).text
+    assert "color-mix(in srgb, red 50%, blue)" in script
+    assert ".legacy.css" in script
+    assert "unsupported.html" in script
+    page = admin_client.get("/pages/unsupported.html")
+    assert page.status_code == 200
+    assert "Safari 15.4" in page.text
+    assert admin_client.get("/pages/unsupported.css").status_code == 200

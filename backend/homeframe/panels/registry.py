@@ -118,7 +118,8 @@ def _screen_connected(ctx: AppContext, panel: Panel) -> bool | None:
     """
     if ctx.directives.has_browser(panel.id):
         return True
-    return None if panel.kind == "fully" else False
+    # An adopted kiosk app's browser is the same: not a process we supervise.
+    return None if panel.kind in ("fully", "kiosk") else False
 
 
 def create(
@@ -262,6 +263,10 @@ def update(
         raise Invalid("A tablet's screen is not on a USB port")
     if patch.get("screen_restart_on_wake") and panel.kind == "fully":
         raise Invalid("A tablet's screen is not on a USB port")
+    if panel.kind == "kiosk" and (
+        patch.get("screen_usb_port") or patch.get("screen_restart_on_wake")
+    ):
+        raise Invalid("A screen run by another screen app is not restarted from a USB port")
     if "screensaver_id" in patch:
         wanted = patch["screensaver_id"] or None
         if wanted in (None, "default"):
@@ -382,6 +387,19 @@ async def rotate_token(
                 "could not be reached; its URL will be corrected when it answers."
             )
 
+    elif panel.kind == "kiosk":
+        # The same for an adopted kiosk app: its page is ours to keep true.
+        from homeframe.kiosk.adapter import KioskError
+
+        ctx.kiosks.store_url(panel.id, url)
+        try:
+            await ctx.kiosks.point(panel)
+        except KioskError:
+            note = (
+                "The previous token stopped working immediately. The screen app "
+                "could not be reached; its page will be corrected when it answers."
+            )
+
     ctx.audit.record(actor=actor, action="panel.token.rotate", target=panel_id, request=request)
     return panel, token, url, note
 
@@ -410,6 +428,9 @@ def delete(ctx: AppContext, panel_id: str, *, actor: str, request: Any) -> str |
     # deletes nothing, and a deleted device whose password outlived it in the
     # secret store would be a credential nobody remembers holding.
     ctx.fully.remove(panel_id)
+    # And an adopted kiosk app's stored page, which carries the token.
+    if panel.kind == "kiosk":
+        ctx.kiosks.remove(panel)
     # And a tablet's exit PIN, on the same reasoning.
     from homeframe.panels.android import exit_pin_key
 

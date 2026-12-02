@@ -2,18 +2,18 @@
  "source": "en-US",
  "messages": {
   "screens": 75,
-  "admin": 744
+  "admin": 809
  },
  "languages": {
   "en-US": {
    "dir": "ltr",
    "screens": 75,
-   "admin": 744
+   "admin": 809
   },
   "en-GB": {
    "dir": "ltr",
    "screens": 75,
-   "admin": 744,
+   "admin": 809,
    "derived": true
   },
   "ar": {

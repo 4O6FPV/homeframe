@@ -97,6 +97,87 @@ export const fullyApi = {
     }>('POST', '/api/panels/fully', body),
 };
 
+export const kioskApi = {
+  // --- screens that already run a kiosk app (#51) --------------------------
+  //
+  // FreeKiosk, TouchKio and WallPanel over the house's MQTT broker, Panel
+  // Assistant through Home Assistant. Fully Kiosk keeps `fullyApi` above.
+  kioskApps: () => request<{ apps: KioskAppInfo[] }>('GET', '/api/panels/kiosk/apps'),
+  kioskFound: () => request<KioskFound>('GET', '/api/panels/kiosk/found'),
+  testKiosk: (body: { app: AdoptedKioskApp; ref: string }) =>
+    request<KioskTestResult>('POST', '/api/panels/kiosk/test', body),
+  adoptKiosk: (body: {
+    id: string;
+    name: string;
+    app: AdoptedKioskApp;
+    ref: string;
+    room_id?: string;
+    dashboard_id?: string;
+  }) =>
+    request<{
+      panel: PanelInfo;
+      token: string;
+      kiosk_url: string;
+      /** Whether the app was sent the screen's page. */
+      device_configured: boolean;
+      device_error: string | null;
+      note: string;
+    }>('POST', '/api/panels/kiosk', body),
+};
+
+export type KioskAppId = 'fully' | 'freekiosk' | 'panel_assistant' | 'touchkio' | 'wallpanel';
+export type AdoptedKioskApp = Exclude<KioskAppId, 'fully'>;
+export type KioskCapability = 'set_url' | 'screen_on' | 'screen_off' | 'brightness' | 'reload' | 'battery';
+
+/** One kiosk app Homeframe can adopt, and what it can and cannot do (kiosk/apps.py). */
+export interface KioskAppInfo {
+  id: KioskAppId;
+  name: string;
+  transport: 'rest' | 'mqtt' | 'home_assistant';
+  capabilities: Record<KioskCapability, { available: boolean; note: string | null }>;
+  /** The help article's name. */
+  help: string;
+  topic_prefix: string | null;
+  /** On Android: the Homeframe tablet app does more on the same screen. */
+  android: boolean;
+  /** Whether a page set through it survives the app restarting. */
+  durable_url: boolean;
+}
+
+export interface KioskFound {
+  found: Array<{ app: AdoptedKioskApp; ref: string; name: string; detail: string }>;
+  mqtt_connected: boolean;
+  ha_connected: boolean;
+}
+
+export interface KioskTestResult {
+  ok: boolean;
+  error?: string | null;
+  /** The reference as it will be stored (`freekiosk/lobby`). */
+  ref?: string;
+  status?: {
+    online: boolean;
+    app_version?: string | null;
+    battery_level?: number | null;
+    charging?: boolean | null;
+    screen_on?: boolean | null;
+    brightness?: number | null;
+    device_name?: string | null;
+  };
+}
+
+/** What an adopted kiosk app says about its screen; null is "it did not say". */
+export interface KioskHealth {
+  reported_at?: string | null;
+  app_version?: string | null;
+  battery_level?: number | null;
+  charging?: boolean | null;
+  screen_on?: boolean | null;
+  brightness?: number | null;
+  page_ok?: boolean | null;
+  unreachable?: string | null;
+}
+
 /** Where a tablet's ADB answers; omitted, the address that answered at setup. */
 export interface AdbTarget {
   ip?: string | null;
@@ -524,7 +605,12 @@ export interface PanelInfo {
    * Android tablet the server drives over Fully Kiosk's REST API. `undefined`
    * from a server too old to say — treat as `agent`.
    */
-  kind?: 'agent' | 'fully';
+  kind?: 'agent' | 'fully' | 'kiosk';
+  /** For `kind === 'kiosk'`: the app the screen runs, and how that app names it. */
+  kiosk_app?: AdoptedKioskApp | null;
+  kiosk_ref?: string | null;
+  /** For `kind === 'kiosk'`: what the app says about its screen. */
+  kiosk_health?: KioskHealth | null;
   /** Where Fully's admin API answers, for `kind === 'fully'` only. */
   fully_host?: string | null;
   /** Pi panels: the USB port the screen is powered from, for Restart screen ("1-1.2"). */

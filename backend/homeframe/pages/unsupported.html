@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Where wall-boot.js sends a browser too old to run the screens (Safari
+     before 15.4, Chrome before 93), instead of leaving it on a blank board.
+     Plain HTML and CSS: it has to work on the oldest iPad that opens it. -->
+<title>This browser is too old · Homeframe</title>
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="font.css">
+<link rel="stylesheet" href="auth.css">
+<link rel="stylesheet" href="unsupported.css">
+</head>
+<body>
+<main class="unsupported" data-screen-state="unsupported">
+  <h1>Homeframe<small>this screen</small></h1>
+  <p class="sub">This browser is too old to show a Homeframe board.</p>
+  <p>Homeframe needs <strong>Safari 15.4</strong> or later (iOS or iPadOS 15.4),
+  or <strong>Chrome 93</strong> or later.</p>
+  <ul>
+    <li><strong>iPad Air 2, iPad mini 4, and newer:</strong> update in Settings → General →
+    Software Update (they can go to iPadOS 15.8 or later), then open this page again.</li>
+    <li><strong>iPad Air (first generation), iPad mini 2 and 3:</strong> these stop at
+    iOS 12 and can’t run Homeframe’s screens.</li>
+    <li><strong>Android:</strong> update Chrome or Android System WebView from the Play Store.</li>
+  </ul>
+  <p class="hint">After updating, open this screen’s address again.</p>
+</main>
+</body>
+</html>

@@ -742,7 +742,12 @@ async def test_directives_reach_the_tablet_as_rest_calls(tmp_path, device) -> No
         directives.brightness("hall", 40)
         directives.navigate("hall", "http://server/panel")
         directives.reload("hall")
-        await asyncio.sleep(0.3)
+        # Wait for the four calls rather than a fixed time: a slow CI host
+        # (GitHub's runners) can take longer than any guess.
+        for _ in range(100):
+            if len(device.commands) >= 4:
+                break
+            await asyncio.sleep(0.05)
     finally:
         await bridge.stop()
 

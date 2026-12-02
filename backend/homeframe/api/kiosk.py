@@ -1,0 +1,115 @@
+"""Adopting screens that already run a kiosk app (#51, kiosk/adopt.py).
+
+The admin's "Add a kiosk app": the apps and what each can do, what was found
+on the broker and in Home Assistant, a test that saves nothing, and the
+adoption itself. Fully Kiosk tablets keep their own endpoints
+(api/panels.py, `/panels/fully`).
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request, status
+from pydantic import BaseModel, Field
+
+from homeframe.auth.deps import get_context, require_admin
+from homeframe.auth.users import User
+from homeframe.core.context import AppContext
+from homeframe.core.screen_url import screen_base
+from homeframe.kiosk import adopt, apps
+from homeframe.models.panel import ID_PATTERN, ScreenPolicy
+
+router = APIRouter(prefix="/api", tags=["panels"])
+
+AdoptedApp = str
+
+
+class KioskTestRequest(BaseModel):
+    app: AdoptedApp = Field(pattern=r"^(freekiosk|panel_assistant|touchkio|wallpanel)$")
+    # A topic root (`freekiosk/lobby`) or the id alone, or a Home Assistant
+    # device id. Checked by kiosk/adopt.py `check_ref`.
+    ref: str = Field(min_length=1, max_length=200)
+
+
+class AdoptKioskRequest(KioskTestRequest):
+    id: str = Field(pattern=ID_PATTERN)
+    name: str = Field(min_length=1, max_length=128)
+    room_id: str | None = Field(default=None, max_length=64)
+    dashboard_id: str | None = Field(default=None, max_length=64)
+    screen: ScreenPolicy = Field(default_factory=ScreenPolicy)
+
+
+@router.get("/panels/kiosk/apps")
+def kiosk_apps(_admin: User = Depends(require_admin)) -> dict:
+    """Every app Homeframe can adopt, and what each can and cannot do."""
+    return {"apps": apps.catalog()}
+
+
+@router.get("/panels/kiosk/found")
+def kiosk_found(
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict:
+    """Kiosk apps heard on the broker or seen in Home Assistant, not yet adopted."""
+    return adopt.found(ctx)
+
+
+@router.post("/panels/kiosk/test")
+async def kiosk_test(
+    body: KioskTestRequest,
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict:
+    """Ask the app how its screen is, saving nothing. Never an error status."""
+    return await adopt.test(ctx, body.app, body.ref)
+
+
+@router.post("/panels/kiosk", status_code=status.HTTP_201_CREATED)
+async def kiosk_adopt(
+    body: AdoptKioskRequest,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Add the screen, and point its app at the screen's own page."""
+    panel, token, kiosk_url, device_error = await adopt.adopt(
+        ctx,
+        panel_id=body.id,
+        name=body.name,
+        app_id=body.app,
+        ref=body.ref,
+        room_id=body.room_id,
+        dashboard_id=body.dashboard_id,
+        screen=body.screen,
+        base_url=screen_base(request, ctx),
+        actor=admin.id,
+        request=request,
+    )
+    from homeframe.core import starter
+
+    made = (
+        await starter.ensure_for_panel(ctx, panel.id, admin=admin, request=request)
+        if body.room_id
+        else None
+    )
+    app = apps.APPS[body.app]
+    if "set_url" not in app.can:
+        note = (
+            f"{app.name} keeps showing Home Assistant. Homeframe manages its screen; "
+            "switch it to the Homeframe app to show a board."
+        )
+    elif device_error is None:
+        note = f"{app.name} has been sent this screen's page, which pairs it."
+    else:
+        note = (
+            f"{app.name} could not be sent its page yet; Homeframe sends it again "
+            "when the app answers."
+        )
+    return {
+        **({"starter": made} if made else {}),
+        "panel": panel.public(),
+        "token": token,
+        "kiosk_url": kiosk_url,
+        "device_configured": device_error is None and "set_url" in app.can,
+        "device_error": device_error,
+        "note": note,
+    }

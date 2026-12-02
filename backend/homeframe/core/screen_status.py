@@ -111,6 +111,9 @@ def device_kind(panel: dict[str, Any]) -> DeviceKind:
     """
     if panel.get("kind") == "fully":
         return "tablet"
+    if panel.get("kind") == "kiosk":
+        # TouchKio runs on a Pi with a monitor; every other adopted app on Android.
+        return "wall" if panel.get("kiosk_app") == "touchkio" else "tablet"
     if _get(panel.get("android"), "platform") == "android":
         return "tablet"
     # A Pi's agent has spoken: its own stamp, its version, or a merged
@@ -134,6 +137,8 @@ def panel_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
         )
     if panel.get("kind") == "fully":
         return _fully_status(panel, now)
+    if panel.get("kind") == "kiosk":
+        return _kiosk_status(panel, now)
     kind = device_kind(panel)
     if kind == "browser":
         return _browser_status(panel, now)
@@ -255,6 +260,36 @@ def _fully_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
     ):
         return _status(
             "attention", "warn", f"Battery {battery}% and not charging. Plug the tablet in.", seen
+        )
+    if _get(device, "screen_on") is False or _asleep(panel):
+        return _status("asleep", "idle", "Its screen is off on its own schedule.", seen)
+    return _status("working", "ok", "Showing its board.", seen)
+
+
+def _kiosk_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
+    """A screen adopted with the kiosk app it already runs (kiosk/bridge.py)."""
+    device = panel.get("kiosk_health") or {}
+    seen = panel.get("agent_last_seen") or panel.get("last_seen")
+    unreachable = _get(device, "unreachable")
+    if not seen:
+        reason = f" It said: {unreachable}" if unreachable else ""
+        return _status(
+            "offline", "alert", "Homeframe hasn’t heard from its screen app yet." + reason
+        )
+    if not _fresh(seen, now) or unreachable:
+        reason = f" It said: {unreachable}" if unreachable else " It may be off or off the network."
+        return _status("offline", "alert", "Its screen app has stopped answering." + reason, seen)
+    if _get(device, "page_ok") is False:
+        return _status(
+            "attention",
+            "alert",
+            "Its screen app is showing another page. Homeframe sends it back on the next check.",
+            seen,
+        )
+    battery = _get(device, "battery_level")
+    if isinstance(battery, int) and battery < LOW_BATTERY and _get(device, "charging") is False:
+        return _status(
+            "attention", "warn", f"Battery {battery}% and not charging. Plug it in.", seen
         )
     if _get(device, "screen_on") is False or _asleep(panel):
         return _status("asleep", "idle", "Its screen is off on its own schedule.", seen)

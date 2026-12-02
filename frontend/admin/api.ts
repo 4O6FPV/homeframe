@@ -15,7 +15,7 @@ import { sessionApi, appearanceApi, backupApi } from './api/session';
 import { dashboardsApi, profilesApi, pluginsApi } from './api/dashboards';
 import { haApi, connectionsApi, serviceConnectionsApi, frigateApi } from './api/connections';
 import { setupGuideApi } from './api/setup';
-import { panelsApi, fullyApi, provisioningApi, tabletApi, pairingApi, screenSoftwareApi } from './api/panels';
+import { panelsApi, fullyApi, kioskApi, provisioningApi, tabletApi, pairingApi, screenSoftwareApi } from './api/panels';
 import {
   groupsApi, coverLimitsApi, ignoredApi, peopleApi, usersApi, roomsApi, roomWindowApi, whereApi,
 } from './api/household';
@@ -51,6 +51,7 @@ export const api = {
   ...serviceConnectionsApi,
   ...panelsApi,
   ...fullyApi,
+  ...kioskApi,
   ...tabletApi,
   ...provisioningApi,
   ...pairingApi,
@@ -158,6 +159,13 @@ export type {
   ScreenPolicy,
   FullyTestResult,
   FullyHealth,
+  KioskAppId,
+  AdoptedKioskApp,
+  KioskCapability,
+  KioskAppInfo,
+  KioskFound,
+  KioskTestResult,
+  KioskHealth,
   ScreensaverBody,
   Screensaver,
   PanelInfo,

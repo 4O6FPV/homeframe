@@ -8,7 +8,7 @@
  * any browser), then "Or
  * type the code shown on the screen". #/screens/add/<kind> is that kind's own
  * steps, from the guides that already exist (the Pi, the mini PC, the tablet app, Fully,
- * the TV, pairing by code); a device picked from the network list arrives
+ * the TV, a kiosk app already running, pairing by code); a device picked from the network list arrives
  * with its address filled in. There is no Id field anywhere: an id is made
  * from the name.
  *
@@ -34,15 +34,19 @@ import { Button, Field, Input, Status } from '../ui/ad';
 import { DevicePreview, type DeviceKind } from '../ui/DevicePreview';
 import { WaitingToBeSetUp } from './Waiting';
 import { isolate } from '../../../src/core/format.js';
+import { t } from '../../../src/core/i18n.js';
+import { AdoptKiosk } from './AdoptKiosk';
 
-type Kind = 'pi' | 'pc' | 'tablet' | 'tv' | 'phone' | 'eink' | 'browser';
+type Kind = 'pi' | 'pc' | 'tablet' | 'tv' | 'kiosk' | 'phone' | 'eink' | 'browser';
 
-const KINDS: Array<{ kind: Kind; frame: DeviceKind; title: string; line: string; href?: string }> = [
+const KINDS: Array<{ kind: Kind; frame: DeviceKind; title: string; line: string; href?: string; i18n?: boolean }> = [
   // Pi and mini PC start from the Homeframe image; tablet and TV from their app.
   { kind: 'pi', frame: 'wall', title: 'Raspberry Pi', line: 'A monitor or touchscreen run by a Pi' },
   { kind: 'pc', frame: 'wall', title: 'Mini PC', line: 'A small PC behind a monitor' },
   { kind: 'tablet', frame: 'tablet', title: 'Tablet', line: 'Android, with the Homeframe app' },
   { kind: 'tv', frame: 'tv', title: 'TV', line: 'Android TV or Google TV' },
+  // A screen that already runs FreeKiosk, Panel Assistant, TouchKio, WallPanel or Fully (#51).
+  { kind: 'kiosk', frame: 'tablet', title: 'admin.kiosk.kind.title', line: 'admin.kiosk.kind.line', i18n: true },
   // A phone is a person's: it is invited from their account.
   { kind: 'phone', frame: 'phone', title: 'Phone', line: 'Follows its person, home and away', href: '#/people/accounts' },
   // E-ink displays have their own page (Screens → E-ink), where they are added.
@@ -86,8 +90,8 @@ export function AddScreen({ arg }: { arg?: string }) {
                   <span className="hda-kind__art" aria-hidden="true">
                     <DevicePreview boardId={null} kind={entry.frame} title="" />
                   </span>
-                  <b>{entry.title}</b>
-                  <span>{entry.line}</span>
+                  <b>{entry.i18n ? t(entry.title) : entry.title}</b>
+                  <span>{entry.i18n ? t(entry.line) : entry.line}</span>
                 </a>
               </li>
             ))}
@@ -112,6 +116,7 @@ export function AddScreen({ arg }: { arg?: string }) {
         </>
       ) : null}
       {kind === 'tv' ? <AddTv onAdded={() => undefined} prefill={handed('tv')} /> : null}
+      {kind === 'kiosk' ? <AdoptKiosk /> : null}
       {kind === 'browser' ? (
         <>
           <PairByCode focus={arg === 'code'} />

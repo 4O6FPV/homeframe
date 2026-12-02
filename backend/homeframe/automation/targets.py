@@ -70,7 +70,7 @@ async def to_tvs(
 
 
 def panel_kind(panel: Any) -> str:
-    if panel.kind == "fully" or panel.platform == "android":
+    if panel.kind in ("fully", "kiosk") or panel.platform == "android":
         return "tablet"
     return "wall"
 

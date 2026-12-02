@@ -41,6 +41,9 @@ import { DevicePreview, StageStrip, type DeviceKind, type Stage } from '../ui/De
 import { t } from '../../../src/core/i18n.js';
 import { isolate } from '../../../src/core/format.js';
 import { ThemePick } from '../themes/ThemePick';
+import { HelpLink } from '../help/HelpSheet';
+import { RungStrip, rungsFor } from '../PanelHealth';
+import { KIOSK_APP_HELP, kioskAppName, kioskKindLine } from '../../lib/kiosk';
 import { useThemes, wornBy } from '../themes/useThemes';
 import { DeviceHealth } from './DeviceHealth';
 
@@ -105,10 +108,13 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
   const boardName = (boardId: string | null | undefined) => dashboards.find((board) => board.id === boardId)?.name ?? null;
   const roomBoard = roomOf(panel.room_id)?.board_id ?? null;
   const shownBoard = panel.dashboard_id ?? roomBoard;
-  const kind: DeviceKind = panel.kind === 'fully' || panel.platform === 'android' ? 'tablet' : (screen?.kind as DeviceKind | undefined) ?? 'wall';
+  const kind: DeviceKind = panel.kind === 'fully' || panel.platform === 'android' || (panel.kind === 'kiosk' && panel.kiosk_app !== 'touchkio')
+    ? 'tablet' : (screen?.kind as DeviceKind | undefined) ?? 'wall';
   const viewport = panel.browser_report?.viewport;
   const kindLine = [
-    panel.kind === 'fully' ? 'Tablet (Fully Kiosk)' : KIND_WORDS[screen?.kind ?? (kind === 'tablet' ? 'tablet' : 'wall')],
+    panel.kind === 'fully' ? 'Tablet (Fully Kiosk)'
+      : panel.kind === 'kiosk' ? kioskKindLine(panel)
+        : KIND_WORDS[screen?.kind ?? (kind === 'tablet' ? 'tablet' : 'wall')],
     viewport?.w && viewport?.h ? `${viewport.w} × ${viewport.h}` : null,
   ].filter(Boolean).join(', ');
 
@@ -480,6 +486,15 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
   const [installing, setInstalling] = useState(false);
   const fully = (panel.kind ?? 'agent') === 'fully';
   const tablet = panel.platform === 'android';
+  if (panel.kind === 'kiosk') {
+    return (
+      <>
+        <h2 className="hda-sr-only">Device</h2>
+        <AdoptedDevice panel={panel} />
+        <DeviceHealth panel={panel} />
+      </>
+    );
+  }
   return (
     <>
       {/* The tab's own heading, so the sections below (h3) sit under one. */}
@@ -501,6 +516,25 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
   );
 }
 
+/** A screen run by another kiosk app (#51): which, and the way to the Homeframe app. */
+function AdoptedDevice({ panel }: { panel: PanelInfo }) {
+  const app = kioskAppName(panel);
+  const android = panel.kiosk_app !== 'touchkio';
+  return (
+    <div className="grid gap-xs">
+      <h3 className="hda-h3">{t('admin.kiosk.device.title', { app })}</h3>
+      <p className="m-0 max-w-(--measure) text-sm text-ink-2">
+        {t('admin.kiosk.device.body', { app })}{' '}
+        {android ? t('admin.kiosk.switch.android') : t('admin.kiosk.switch.pi')}{' '}
+        {panel.kiosk_app ? (
+          <HelpLink article={KIOSK_APP_HELP[panel.kiosk_app]}>{t('admin.kiosk.help', { app })}</HelpLink>
+        ) : null}
+      </p>
+      <RungStrip rungs={rungsFor(panel)} />
+    </div>
+  );
+}
+
 function Diagnostics({ panel, onChanged }: { panel: PanelInfo; onChanged: () => void }) {
   const [issued, setIssued] = useState<Issued | null>(null);
   const { status, run } = useAction();
@@ -512,6 +546,9 @@ function Diagnostics({ panel, onChanged }: { panel: PanelInfo; onChanged: () => 
       <dl className="hda-facts">
         <dt>Id</dt><dd><Id>{panel.id}</Id></dd>
         {fully && panel.fully_host ? <><dt>Fully address</dt><dd><Id>{panel.fully_host}</Id></dd></> : null}
+        {panel.kind === 'kiosk' && panel.kiosk_ref ? (
+          <><dt>{t('admin.kiosk.device.ref', { app: kioskAppName(panel) })}</dt><dd><Id>{panel.kiosk_ref}</Id></dd></>
+        ) : null}
         {typeof fps === 'number' ? <><dt>Frames per second</dt><dd>{Math.round(fps)}</dd></> : null}
         {typeof memory === 'number' ? <><dt>Memory</dt><dd>{Math.round(memory)} MB</dd></> : null}
         <dt>{panel.platform === 'android' ? 'App' : 'Agent'}</dt><dd>{panel.health?.agent_version ? <Id>{panel.health.agent_version}</Id> : 'none'}</dd>

@@ -161,7 +161,11 @@ def targets(ctx: Any) -> dict[str, Any]:
         screens.append({
             "id": panel.id,
             "name": panel.name,
-            "kind": "tablet" if panel.kind == "fully" or panel.platform == "android" else "wall",
+            "kind": (
+                "tablet"
+                if panel.kind in ("fully", "kiosk") or panel.platform == "android"
+                else "wall"
+            ),
             "room": panel.room_id,
             "online": bool(panel.is_online),
             "night": _night(ctx, panel),

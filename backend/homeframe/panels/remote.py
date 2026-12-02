@@ -40,11 +40,20 @@ async def request_screenshot(ctx: AppContext, panel_id: str, *, actor: str, requ
             raise Unreachable(str(exc)) from exc
         ctx.screenshots[panel_id] = (image, "image/png", utcnow_iso())
         return True
+    if panel.kind == "kiosk":
+        raise Conflict(ADOPTED_CANNOT)
     if not ctx.directives.has_agent(panel_id):
         raise Conflict(NOT_CONNECTED)
     ctx.directives.send(panel_id, {"type": "screenshot"})
     return False
 
+
+#: A screen adopted with its own kiosk app (kiosk/): Homeframe drives it through
+#: that app, which has no way to take a picture or a tap for us.
+ADOPTED_CANNOT = (
+    "This screen runs another screen app, which cannot do this for Homeframe. "
+    "Switch it to the Homeframe app for screenshots and remote taps."
+)
 
 #: Said in the admin as is: what is wrong and what to check.
 NOT_CONNECTED = (
@@ -59,6 +68,8 @@ def tap(ctx: AppContext, panel_id: str, x: float, y: float, *, actor: str, reque
     # tap was accepted and silently dropped (2026-10-28). Say so instead.
     if panel.kind == "fully":
         raise Conflict("Remote taps need a Pi agent; this is a Fully tablet")
+    if panel.kind == "kiosk":
+        raise Conflict(ADOPTED_CANNOT)
     if not ctx.directives.has_agent(panel_id):
         raise Conflict(NOT_CONNECTED)
     ctx.directives.send(panel_id, {"type": "remote_tap", "x": x, "y": y})
@@ -106,6 +117,8 @@ def restart_screen(ctx: AppContext, panel_id: str, *, actor: str, request: Any) 
     panel = get(ctx, panel_id)
     if panel.kind == "fully":
         raise Conflict("A Fully tablet's screen is the tablet; use its own restart")
+    if panel.kind == "kiosk":
+        raise Conflict(ADOPTED_CANNOT)
     if not panel.screen_usb_port:
         raise Conflict("Set the screen's USB port in this panel's settings first")
     if not ctx.directives.has_agent(panel_id):

@@ -1,0 +1,17 @@
+{
+  "device_id": "0f3a5c7e9b1d4f6a8c0e2b4d6f8a0c2e",
+  "device_name": "Hall panel",
+  "entities": [
+    {"entity_id": "light.hall_panel_screen", "unique_id": "AA11BB22_screen"},
+    {"entity_id": "button.hall_panel_reload_dashboard", "unique_id": "AA11BB22_reload"},
+    {"entity_id": "button.hall_panel_reboot", "unique_id": "AA11BB22_reboot"},
+    {"entity_id": "sensor.hall_panel_panel_assistant_version", "unique_id": "AA11BB22_panel_assistant_version"},
+    {"entity_id": "sensor.hall_panel_status", "unique_id": "AA11BB22_status"},
+    {"entity_id": "text.hall_panel_navigate", "unique_id": "AA11BB22_navigate"}
+  ],
+  "states": {
+    "light.hall_panel_screen": {"entity_id": "light.hall_panel_screen", "state": "on", "attributes": {"brightness": 191, "color_mode": "brightness", "supported_color_modes": ["brightness"], "friendly_name": "Hall panel Screen"}},
+    "sensor.hall_panel_panel_assistant_version": {"entity_id": "sensor.hall_panel_panel_assistant_version", "state": "2.6.0", "attributes": {}},
+    "sensor.hall_panel_status": {"entity_id": "sensor.hall_panel_status", "state": "online", "attributes": {}}
+  }
+}

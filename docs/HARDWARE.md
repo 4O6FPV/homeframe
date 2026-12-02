@@ -36,6 +36,21 @@ The installer needs Raspberry Pi OS Lite (64-bit), Bookworm or Trixie.
 | Other Android tablets with Fully Kiosk Browser (Plus license) | Should work | Fully's remote admin must be on, with a password. |
 | iPad or other tablets, as a plain browser screen | Should work | No screen-off or wake control. |
 
+### Older tablets
+
+A browser screen needs **Safari 15.4 or later** (iOS or iPadOS 15.4) or **Chrome 93 or
+later**. A browser older than that is told so at pairing (`/pair`) and on its board,
+with what to do, instead of showing a blank page.
+
+- **iPad Air 2, iPad mini 4, iPad (5th generation) and newer** can update to iPadOS 15.8
+  or later (Settings → General → Software Update) and run the screens. On iPadOS 15
+  (and Chrome before 111) the board gets a stylesheet without `color-mix()`: tints are
+  plainer, everything stays visible and works. Checked in WebKit 15.4 and Chromium
+  97 and 106 builds, not yet on a real iPad: a device report is welcome.
+- **iPad Air (1st generation), iPad mini 2 and 3** stop at iOS 12 and can't run them.
+- **Android:** Chrome and Android System WebView update from the Play Store; Android 7
+  and later get a recent enough Chrome.
+
 ## Phones
 
 Any recent phone browser (Safari on iOS, Chrome on Android) opens a phone view: sign

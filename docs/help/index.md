@@ -33,7 +33,7 @@
 - [Voice speakers](voice-satellites.md) · [Speech recognition and voice](voice-pipeline.md) · [ESPHome](esphome.md)
 
 ## Screens
-- [Raspberry Pi](raspberry-pi.md) · [Raspberry Pi Imager](raspberry-pi-imager.md) · [Mini PC](mini-pc.md) · [SSH and the Pi's address](raspberry-pi-ssh.md) · [Screen updates](screen-updates.md) · [The Homeframe images](images.md) · [Android tablets](android-tablet.md) · [Android TV](android-tv.md) · [Developer mode](android-debugging.md) · [HDMI-CEC](hdmi-cec.md) · [Fully Kiosk](fully-kiosk.md) · [Smart plug](smart-plug.md) · [E-ink](eink-displays.md)
+- [Raspberry Pi](raspberry-pi.md) · [Raspberry Pi Imager](raspberry-pi-imager.md) · [Mini PC](mini-pc.md) · [SSH and the Pi's address](raspberry-pi-ssh.md) · [Screen updates](screen-updates.md) · [The Homeframe images](images.md) · [Android tablets](android-tablet.md) · [Android TV](android-tv.md) · [Developer mode](android-debugging.md) · [HDMI-CEC](hdmi-cec.md) · [Fully Kiosk](fully-kiosk.md) · [FreeKiosk](freekiosk.md) · [Panel Assistant](panel-assistant.md) · [TouchKio](touchkio.md) · [WallPanel](wallpanel.md) · [Smart plug](smart-plug.md) · [E-ink](eink-displays.md)
 
 ## Network
 - [Found on the network](network-discovery.md) · [An address speakers can reach](speaker-address.md) · [Your home network](home-network.md) · [HTTPS and a domain](https-and-domain.md) · [Single sign-on](single-sign-on.md)

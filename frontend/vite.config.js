@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+import { legacyStylesheet } from './scripts/legacy-css.mjs';
 
 /**
  * Runtime build — NFR-2.
@@ -19,6 +20,9 @@ export default defineConfig({
   // served (backend api/runtime.py, root_assets).
   base: './',
   publicDir: false,
+  // A copy of the stylesheet for a browser without color-mix() (an iPad on
+  // iOS 15): beside the modern one, never named in index.html.
+  plugins: [legacyStylesheet()],
   build: {
     outDir: resolve(import.meta.dirname, '../backend/homeframe/web/runtime'),
     emptyOutDir: true,

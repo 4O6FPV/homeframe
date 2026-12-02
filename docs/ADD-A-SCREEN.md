@@ -257,6 +257,21 @@ server gives the screen a new key and points Fully at it (the app stops
 working), and on the tablet you choose Fully as the home app again
 (*Settings → Apps → Default apps → Home app*).
 
+## A screen that already runs a kiosk app
+
+**Screens → Add a screen → Another screen app** adopts a tablet or Pi that runs
+FreeKiosk, Panel Assistant, TouchKio, WallPanel or Fully Kiosk, without
+reinstalling it. What was found on the MQTT broker and in Home Assistant is
+listed first, with **Adopt**; any other is chosen by app and topic. **Test**
+asks the app how it is, then **Add screen** sends the app the screen's own
+page, which pairs it. What each app cannot do is listed before it is added.
+[ADOPT-KIOSKS.md](ADOPT-KIOSKS.md) is the design, and each app has a help
+article ([FreeKiosk](help/freekiosk.md), [Panel Assistant](help/panel-assistant.md),
+[TouchKio](help/touchkio.md), [WallPanel](help/wallpanel.md)).
+
+To move such a screen to the Homeframe app, pair the app onto it with
+**Replace a screen**: it keeps its room, board and schedule.
+
 ## An Android tablet with Fully Kiosk Browser (compatibility)
 
 For a tablet that already runs Fully Kiosk (it needs Fully's Plus license),

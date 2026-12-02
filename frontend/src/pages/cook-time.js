@@ -34,10 +34,15 @@ const UNIT = '(hours?|hrs?|minutes?|mins?|seconds?|secs?)';
 const MORE = '(?:\\s+(?:more|additional|extra))?';
 
 /* One quantity of one unit: "30 minutes", "25-30 min", "1½ hours", "a
- * 5-minute rest", "an hour and a half", "half an hour". The lookbehind stands
- * in for \b, which does not work before "½"; it also keeps "an" out of "pan". */
+ * 5-minute rest", "an hour and a half", "half an hour". A match may not start
+ * straight after a letter, digit, "/", "." or fraction (NOT_AFTER): that
+ * stands in for \b, which does not work before "½", and keeps "an" out of
+ * "pan". It is checked in findDurations rather than as a lookbehind (?<!…):
+ * Safari before 16.4 cannot compile a lookbehind, and this module is in the
+ * one bundle, so the whole screen failed to start on an older iPad. */
+const NOT_AFTER = /[\w/.½¼¾⅓⅔⅛]/iu; // iu: the \w the regex below reads
 const QUANTITY = new RegExp(
-  `(?<![\\w/.½¼¾⅓⅔⅛])(?:(half)\\s+(?:an?\\s+)?(hour)\\b|(${NUM})(${HALF})?(?:${SEP}(${NUM})(${HALF})?)?${MORE}[\\s-]*${UNIT}\\b(${HALF})?)`,
+  `(?:(half)\\s+(?:an?\\s+)?(hour)\\b|(${NUM})(${HALF})?(?:${SEP}(${NUM})(${HALF})?)?${MORE}[\\s-]*${UNIT}\\b(${HALF})?)`,
   'giu',
 );
 
@@ -95,7 +100,14 @@ function quantity(match) {
 export function findDurations(text) {
   const source = String(text ?? '');
   const hits = [];
-  for (const match of source.matchAll(QUANTITY)) {
+  QUANTITY.lastIndex = 0;
+  for (let match = QUANTITY.exec(source); match; match = QUANTITY.exec(source)) {
+    // The lookbehind's job (NOT_AFTER): refused here, the search goes on from
+    // the next character, exactly as the engine would have tried it.
+    if (match.index > 0 && NOT_AFTER.test(source[match.index - 1])) {
+      QUANTITY.lastIndex = match.index + 1;
+      continue;
+    }
     const hit = quantity(match);
     if (hit) hits.push(hit);
   }

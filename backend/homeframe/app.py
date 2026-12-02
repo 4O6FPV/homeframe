@@ -47,6 +47,7 @@ from homeframe.api import ha_hooks as ha_hooks_api
 from homeframe.api import ignored as ignored_api
 from homeframe.api import integration as integration_api
 from homeframe.api import intercom as intercom_api
+from homeframe.api import kiosk as kiosk_api
 from homeframe.api import limits as limits_api
 from homeframe.api import login as login_api
 from homeframe.api import mcp as mcp_api
@@ -361,6 +362,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await alarms_of(ctx).stop()
         await ctx.local.stop()
         await ctx.fully.stop()
+        await ctx.kiosks.stop()
         await ctx.where.stop()
         await ctx.panel_liveness.stop()
         await ctx.house.stop()
@@ -476,6 +478,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dashboards_api.router)
     app.include_router(frigate_api.router)
     app.include_router(android_api.router)
+    app.include_router(kiosk_api.router)
     app.include_router(panels_api.router)
     app.include_router(pairing_api.router)
     app.include_router(alerts_api.router)

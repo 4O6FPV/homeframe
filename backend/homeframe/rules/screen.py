@@ -833,7 +833,7 @@ class ScreenScheduler:
         # which is always there; for a tablet, missing means offline.
         agent_missing = (
             panel.kind == "agent" and not self._directives.has_agent(panel.id)
-        ) or (panel.kind == "fully" and not panel.is_online)
+        ) or (panel.kind in ("fully", "kiosk") and not panel.is_online)
         if delivered == 0:
             self._applied.pop(panel.id, None)
         else:

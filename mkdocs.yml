@@ -140,6 +140,7 @@ nav:
           - Raspberry Pi wall screens: help/raspberry-pi.md
           - Setting up a Pi: PI-SETUP.md
           - Raspberry Pi Imager: help/raspberry-pi-imager.md
+          - TouchKio: help/touchkio.md
           - SSH and the Pi's address: help/raspberry-pi-ssh.md
           - Screen updates: help/screen-updates.md
       - Mini PCs:
@@ -149,6 +150,10 @@ nav:
           - Android tablets: help/android-tablet.md
           - The tablet app: TABLET-APP.md
           - Fully Kiosk: help/fully-kiosk.md
+          - FreeKiosk: help/freekiosk.md
+          - Panel Assistant: help/panel-assistant.md
+          - WallPanel: help/wallpanel.md
+          - Screens that already run a kiosk app: ADOPT-KIOSKS.md
           - Smart plug: help/smart-plug.md
       - TVs:
           - Add a TV: ADD-A-TV.md

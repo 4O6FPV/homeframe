@@ -117,6 +117,8 @@ class PanelStore:
         screen: ScreenPolicy | None = None,
         kind: str = "agent",
         fully_host: str | None = None,
+        kiosk_app: str | None = None,
+        kiosk_ref: str | None = None,
     ) -> tuple[Panel, str]:
         """Create a panel and issue its first token.
 
@@ -135,6 +137,8 @@ class PanelStore:
             performance_tier=performance_tier or "auto",
             kind=kind,
             fully_host=fully_host,
+            kiosk_app=kiosk_app,
+            kiosk_ref=kiosk_ref,
             token_hash=issued.hash,
             token_created_at=utcnow_iso(),
             screen=screen or ScreenPolicy(),

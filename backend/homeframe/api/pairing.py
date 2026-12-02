@@ -327,6 +327,19 @@ def _bind_panel(
                 "That screen is a Fully Kiosk tablet: its address is kept by Fully. "
                 "Pair this device as a new screen, or switch the tablet to the Homeframe app."
             )
+        if panel.kind == "kiosk":
+            # The guided switch from an adopted kiosk app (docs/ADOPT-KIOSKS.md):
+            # the Homeframe app, opened on the same screen, takes it over. The
+            # record keeps its room, board and schedule and becomes an agent
+            # screen; the app's driver lets go and its stored page is shredded.
+            ctx.kiosks.remove(panel)
+            panel = ctx.panels.update(
+                panel.id,
+                {"kind": "agent", "kiosk_app": None, "kiosk_ref": None, "kiosk_health": None},
+            )
+            ctx.audit.record(
+                actor=admin.id, action="panel.kiosk.switch", target=panel.id, request=request
+            )
         panel, token = ctx.panels.rotate_token(panel.id)
         new = False
     else:

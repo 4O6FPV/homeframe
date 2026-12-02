@@ -12,7 +12,9 @@
  * one the device did not report is unknown, never passed and never failed.
  */
 
-import type { FullyHealth, PanelInfo } from '../api';
+import type { FullyHealth, KioskHealth, PanelInfo } from '../api';
+import { kioskAppName } from '../lib/kiosk';
+import { t } from '../../src/core/i18n.js';
 
 /** A rung's own state; `unknown` is a device that did not say. */
 export type RungLevel = 'ok' | 'warn' | 'danger' | 'unknown';
@@ -113,6 +115,42 @@ export function tabletRungs(device: FullyHealth): Rung[] {
 }
 
 /**
+ * An adopted kiosk app's rungs (#51), in the same three-valued way as a Fully
+ * tablet's: every rung shown, an unsaid one as unknown, never as a fault. Why
+ * the app was not reached leads when it was not.
+ */
+export function kioskRungs(device: KioskHealth, app: string): Rung[] {
+  const battery = device.battery_level;
+  const screen = device.screen_on;
+  const page = device.page_ok;
+  const rungs: Rung[] = [];
+  if (device.unreachable) {
+    rungs.push({ name: t('admin.kiosk.rung.reach'), text: device.unreachable, level: 'danger' });
+  }
+  rungs.push(
+    device.app_version
+      ? { name: t('admin.kiosk.rung.app'), text: `${app} ${device.app_version}`, level: 'ok' }
+      : { name: t('admin.kiosk.rung.app'), text: t('admin.kiosk.rung.app.unknown'), level: 'unknown' },
+    typeof battery === 'number'
+      ? {
+          name: t('admin.kiosk.rung.battery'),
+          text: device.charging
+            ? t('admin.kiosk.rung.battery.charging', { level: battery })
+            : t('admin.kiosk.rung.battery.value', { level: battery }),
+          level: battery < LOW_BATTERY && device.charging === false ? 'warn' : 'ok',
+        }
+      : { name: t('admin.kiosk.rung.battery'), text: t('admin.kiosk.rung.battery.unknown'), level: 'unknown' },
+    typeof screen === 'boolean'
+      ? { name: t('admin.kiosk.rung.screen'), text: t(screen ? 'admin.kiosk.rung.screen.on' : 'admin.kiosk.rung.screen.off'), level: 'ok' }
+      : { name: t('admin.kiosk.rung.screen'), text: t('admin.kiosk.rung.screen.unknown'), level: 'unknown' },
+    typeof page === 'boolean'
+      ? { name: t('admin.kiosk.rung.page'), text: t(page ? 'admin.kiosk.rung.page.ok' : 'admin.kiosk.rung.page.wrong'), level: page ? 'ok' : 'danger' }
+      : { name: t('admin.kiosk.rung.page'), text: t('admin.kiosk.rung.page.unknown'), level: 'unknown' },
+  );
+  return rungs;
+}
+
+/**
  * A Pi's rungs — the glass and the plumbing under it, each one named.
  *
  * These are the fields the backend has reported all along and the admin showed
@@ -178,6 +216,7 @@ export function glassRungs(panel: PanelInfo, now = Date.now()): Rung[] {
 /** The readings for any panel: a tablet's own report, or a Pi's rungs. */
 export function rungsFor(panel: PanelInfo, now = Date.now()): Rung[] {
   if ((panel.kind ?? 'agent') === 'fully') return panel.fully_health ? tabletRungs(panel.fully_health) : [];
+  if (panel.kind === 'kiosk') return panel.kiosk_health ? kioskRungs(panel.kiosk_health, kioskAppName(panel)) : [];
   return glassRungs(panel, now);
 }
 

@@ -34,6 +34,7 @@ import { ScreensaverPicker } from './Screensavers';
 import { TvRow } from './Tvs';
 import { TokenReveal, type Issued } from './TokenReveal';
 import { isolate } from '../../src/core/format.js';
+import { kioskKindLine } from '../lib/kiosk';
 
 // --- panels ----------------------------------------------------------------
 
@@ -364,7 +365,7 @@ export function ScreenList({ dashboards }: { dashboards: DashboardSummary[] }) {
                     <td className={NAME_CELL}>
                       {/* The name is the way in: every screen has its page (ScreenPage). */}
                       <a className="hda-table__name block text-base" href={href} dir="auto">{panel.name}</a>
-                      <span className="hda-table__meta">{fully ? 'Tablet (Fully Kiosk)' : KIND_WORDS[screenOf(house, 'panel', panel.id)?.kind ?? (tablet ? 'tablet' : 'wall')]}</span>
+                      <span className="hda-table__meta">{fully ? 'Tablet (Fully Kiosk)' : panel.kind === 'kiosk' ? kioskKindLine(panel) : KIND_WORDS[screenOf(house, 'panel', panel.id)?.kind ?? (tablet ? 'tablet' : 'wall')]}</span>
                       {rowHints(panel).map((hint) => (
                         <span key={hint.text} data-health-hint={hint.tone} className={`hda-table__meta${hint.tone === 'warn' ? ' text-warn' : ''}`}>{hint.text}</span>
                       ))}

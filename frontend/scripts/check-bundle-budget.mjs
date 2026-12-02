@@ -65,8 +65,13 @@ const code = files.filter((f) => ['.js', '.css'].includes(extname(f)));
 const indexHtml = readFileSync(join(OUT_DIR, 'index.html'), 'utf8');
 const named = new Set([...indexHtml.matchAll(/(?:src|href)="\.?\/?([^"]+\.(?:js|css))"/g)].map((m) => m[1]));
 const counted = code.filter((f) => named.has(f.replace(OUT_DIR + '/', '')));
-const onDemand = code.filter((f) => !counted.includes(f));
+// The stylesheet for a browser without color-mix() (scripts/legacy-css.mjs):
+// a whole second copy, fetched in place of the modern one by an old iPad only,
+// so it is neither start-up nor on demand for a modern screen. Capped alone.
+const legacy = code.filter((f) => f.endsWith('.legacy.css'));
+const onDemand = code.filter((f) => !counted.includes(f) && !legacy.includes(f));
 const ON_DEMAND_CAP_BYTES = 40 * 1024;
+const LEGACY_CSS_CAP_BYTES = 96 * 1024;
 
 let total = 0;
 const rows = [];
@@ -85,6 +90,11 @@ for (const file of code.filter((f) => extname(f) === '.js')) {
       failures.push(`${label} found in runtime bundle (${file}) — builder assets must not ship to panels`);
     }
   }
+  // A regex lookbehind does not compile before Safari 16.4: the one bundle
+  // then stops at load and an older iPad shows nothing (src/pages/cook-time.js).
+  if (/\(\?<[=!]/.test(contents)) {
+    failures.push(`A regex lookbehind (?<= or (?<! is in ${file}: Safari before 16.4 cannot load the screens with it`);
+  }
 }
 
 rows.sort((a, b) => b.gzipped - a.gzipped);
@@ -102,6 +112,15 @@ for (const file of onDemand) {
   const gz = gzipSync(readFileSync(file)).length;
   console.log(`  on demand: ${file.replace(OUT_DIR + '/', '').padEnd(34)} ${kb(gz).padStart(9)} gz`);
   if (gz > ON_DEMAND_CAP_BYTES) failures.push(`On-demand chunk ${file} is ${kb(gz)} gzipped, over the ${kb(ON_DEMAND_CAP_BYTES)} cap`);
+}
+for (const file of legacy) {
+  const gz = gzipSync(readFileSync(file)).length;
+  console.log(`  old browsers: ${file.replace(OUT_DIR + '/', '').padEnd(31)} ${kb(gz).padStart(9)} gz`);
+  if (gz > LEGACY_CSS_CAP_BYTES) failures.push(`Legacy stylesheet ${file} is ${kb(gz)} gzipped, over the ${kb(LEGACY_CSS_CAP_BYTES)} cap`);
+  if (readFileSync(file, 'utf8').includes('color-mix(')) failures.push(`Legacy stylesheet ${file} still has a color-mix() it could not replace`);
+}
+if (code.some((f) => f.endsWith('.css') && !f.endsWith('.legacy.css')) && legacy.length === 0) {
+  failures.push('No legacy stylesheet beside the runtime one (vite.config.js legacyStylesheet)');
 }
 if (counted.length === 0) failures.push('index.html names no script or stylesheet: the budget would count nothing');
 

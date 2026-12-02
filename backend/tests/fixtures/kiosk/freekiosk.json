@@ -1,0 +1,7 @@
+{
+  "root": "freekiosk/lobby",
+  "messages": {
+    "freekiosk/lobby/availability": "online",
+    "freekiosk/lobby/state": "{\"battery\":{\"level\":85,\"charging\":true},\"screen\":{\"on\":true,\"brightness\":75,\"screensaverActive\":false},\"wifi\":{\"ssid\":\"Home\",\"signalLevel\":83,\"ip\":\"192.0.2.50\"},\"device\":{\"ip\":\"192.0.2.50\",\"version\":\"1.2.12\",\"kioskMode\":true,\"isDeviceOwner\":true,\"motionAlwaysOn\":false},\"sensors\":{\"light\":150.5},\"memory\":{\"usedPercent\":41},\"storage\":{\"availableMB\":27685},\"audio\":{\"volume\":50},\"webview\":{\"currentUrl\":\"http://192.0.2.244:8123/lovelace/0\",\"motionDetected\":false}}"
+  }
+}

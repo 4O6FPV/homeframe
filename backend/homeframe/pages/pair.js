@@ -91,4 +91,19 @@ function wait() {
   });
 }
 
-start();
+// A browser too old to run the screens (wall-boot.js checks the same) gets no
+// code: a pairing that ends on a blank board helps nobody. It is told why.
+var tooOld = typeof [].at !== 'function' || typeof Object.hasOwn !== 'function';
+if (tooOld) {
+  codeEl.textContent = '';
+  say('');
+  fail('This browser is too old to show a Homeframe board. It needs Safari 15.4 or later '
+    + '(an iPad Air 2, iPad mini 4 or newer can update to iPadOS 15.8 in Settings → General → '
+    + 'Software Update) or Chrome 93 or later. An iPad that stops at iOS 12 (iPad Air, iPad mini 2 '
+    + 'and 3) can’t run it.');
+  codeEl.hidden = true;
+  var sub = document.querySelector('.sub');
+  if (sub) sub.hidden = true;
+} else {
+  start();
+}

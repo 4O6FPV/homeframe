@@ -146,6 +146,28 @@ class FullyDeviceHealth(BaseModel):
     unreachable: str | None = None
 
 
+class KioskDeviceHealth(BaseModel):
+    """What an adopted kiosk app says about its screen (kiosk/adapter.py).
+
+    The same three-valued stance as `FullyDeviceHealth`: `None` is "the app
+    did not say" (or cannot: Panel Assistant has no battery reading, WallPanel
+    no current page), never healthy and never broken. No URL is kept: the
+    page an app reports carries the screen's token, so whether it is ours is
+    answered as a boolean by the bridge, which holds both.
+    """
+
+    reported_at: str | None = None
+    app_version: str | None = Field(default=None, max_length=64)
+    battery_level: int | None = Field(default=None, ge=0, le=100)
+    charging: bool | None = None
+    screen_on: bool | None = None
+    brightness: int | None = Field(default=None, ge=0, le=100)
+    page_ok: bool | None = None
+    # Why the last look found nothing, in words for the admin; cleared once
+    # the app answers again.
+    unreachable: str | None = Field(default=None, max_length=300)
+
+
 AgentPlatform = Literal["pi", "android"]
 Lockdown = Literal["device_owner", "home_app", "none"]
 # How a wall tablet's battery is kept off 100% (panels/battery.py,
@@ -410,7 +432,19 @@ ADB_ADDRESS = r"^[A-Za-z0-9.-]{1,64}:[0-9]{1,5}$"
 #
 # The Homeframe tablet app is an `agent`: it speaks the Pi agent's protocol and
 # says `platform: "android"` in its report (`AndroidHealth`).
-PanelKind = Literal["agent", "fully"]
+#
+# `kiosk` is a screen that already runs another kiosk app (FreeKiosk, Panel
+# Assistant, TouchKio, WallPanel) and was adopted as it is (kiosk/,
+# docs/ADOPT-KIOSKS.md): like `fully`, the server drives it from this side,
+# through the app's own documented interface, and `kiosk_app` says which.
+PanelKind = Literal["agent", "fully", "kiosk"]
+# The kiosk apps an adopted screen can run (kiosk/apps.py). Fully Kiosk is not
+# here: it keeps its own kind, `fully`, and its own bridge (fully/).
+KioskAppId = Literal["freekiosk", "panel_assistant", "touchkio", "wallpanel"]
+# What names an adopted screen to its app: the root of its MQTT topics
+# (`freekiosk/lobby`, `touchkio/rpi_ABC123`) or a Home Assistant device id.
+# No MQTT wildcard (`+`, `#`), no spaces, no leading or doubled slash.
+KIOSK_REF = r"^[A-Za-z0-9_.:-]{1,64}(/[A-Za-z0-9_.:-]{1,64}){0,3}$"
 
 
 # `ambient` is the resting state a panel actually wears — time, weather, who is
@@ -673,6 +707,11 @@ class Panel(BaseModel):
     # deliberately not here: it lives in the encrypted secret store under
     # `fully.<id>.password`, same rule as the Frigate credentials.
     fully_host: str | None = Field(default=None, max_length=128)
+    # For `kind == "kiosk"` only: which app runs the screen, and how that app
+    # names it (`KIOSK_REF`). Nothing secret: the screen's kiosk URL, which
+    # carries its token, is in the encrypted store under `kiosk.<id>.url`.
+    kiosk_app: KioskAppId | None = None
+    kiosk_ref: str | None = Field(default=None, pattern=KIOSK_REF)
     # The USB port a Pi panel's screen is powered from, as sysfs names it
     # ("1-1.2": hub 1-1, port 2), for the admin's Restart screen
     # (panels/remote.py). Unset on screens with their own power.
@@ -722,6 +761,8 @@ class Panel(BaseModel):
     # reading nested in there would be erased by the next heartbeat from any
     # source, which is a subtle way of making a health display lie.
     fully_health: FullyDeviceHealth | None = None
+    # An adopted kiosk app's report, for `kind == "kiosk"` only.
+    kiosk_health: KioskDeviceHealth | None = None
     # The tablet app's own report (`AndroidHealth`); `None` on a Pi, whose
     # agent sends no platform, and on a Fully tablet.
     android: AndroidHealth | None = None
@@ -832,6 +873,8 @@ class Panel(BaseModel):
             "name": self.name,
             "kind": self.kind,
             "fully_host": self.fully_host,
+            "kiosk_app": self.kiosk_app,
+            "kiosk_ref": self.kiosk_ref,
             "screen_usb_port": self.screen_usb_port,
             "screen_restart_on_wake": self.screen_restart_on_wake,
             "intercom_auto_answer": self.intercom_auto_answer,
@@ -863,6 +906,15 @@ class Panel(BaseModel):
                     self.fully_health.model_dump(mode="json")
                     if hasattr(self.fully_health, "model_dump")
                     else dict(self.fully_health)
+                )
+            ),
+            "kiosk_health": (
+                None
+                if self.kiosk_health is None
+                else (
+                    self.kiosk_health.model_dump(mode="json")
+                    if hasattr(self.kiosk_health, "model_dump")
+                    else dict(self.kiosk_health)
                 )
             ),
             # What runs the agent, and the tablet app's own rungs: battery,

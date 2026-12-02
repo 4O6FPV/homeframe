@@ -1,0 +1,11 @@
+{
+  "root": "touchkio/rpi_A1B2C3",
+  "messages": {
+    "touchkio/rpi_A1B2C3/kiosk/state": "Fullscreen",
+    "touchkio/rpi_A1B2C3/display/power/state": "ON",
+    "touchkio/rpi_A1B2C3/display/brightness/state": "80",
+    "touchkio/rpi_A1B2C3/page_url/state": "http://192.0.2.10:8123/lovelace/0",
+    "touchkio/rpi_A1B2C3/battery_level/state": "64",
+    "touchkio/rpi_A1B2C3/app/version/state": "touchkio-v1.4.2"
+  }
+}

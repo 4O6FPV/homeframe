@@ -1,0 +1,8 @@
+{
+  "root": "wallpanel/mywallpanel",
+  "messages": {
+    "wallpanel/mywallpanel/connection": "online",
+    "wallpanel/mywallpanel/state": "{\"currentUrl\":\"http://192.0.2.10:8123/lovelace/0\",\"screenOn\":true,\"camera\":false,\"brightness\":204}",
+    "wallpanel/mywallpanel/sensor/battery": "{\"unit\":\"%\",\"value\":\"39\",\"acPlugged\":false,\"usbPlugged\":true,\"charging\":true}"
+  }
+}

@@ -10,6 +10,15 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Screens that already run a kiosk app:** a tablet or Pi running FreeKiosk,
+  Panel Assistant, TouchKio, WallPanel or Fully Kiosk joins the Screens page as
+  it is (Screens → Add a screen → Another screen app). FreeKiosk, TouchKio and WallPanel
+  on the house's MQTT broker, and Panel Assistant panels in Home Assistant, are
+  found by themselves. Homeframe sends the app the screen's page, which pairs
+  it, and runs its screen on the same schedules, presence wake and Home
+  Assistant controls as every other; what an app cannot do is said before it
+  is added. Pairing the Homeframe app onto the screen later keeps its room,
+  board and schedule (docs/ADOPT-KIOSKS.md).
 - **Automation API, webhooks and AI assistants:** scripts, Node-RED, other hubs
   and webhooks can show messages, message a person, switch screens to a board,
   raise alerts, keep the lists, leave notes and start timers without Home
