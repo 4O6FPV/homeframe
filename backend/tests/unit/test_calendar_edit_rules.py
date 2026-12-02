@@ -56,6 +56,23 @@ def test_walls_may_not_edit_until_the_board_says_so() -> None:
     assert Dashboard.model_validate(window_board("kitchen")).calendar_edits is False
 
 
+def test_a_board_hides_no_calendar_until_it_says_so() -> None:
+    # #57: the calendars its screens start with hidden (a tap on the legend shows them).
+    assert Dashboard.model_validate(window_board("kitchen")).calendar_hidden == []
+    board = Dashboard.model_validate({
+        **window_board("kitchen"),
+        "calendar_hidden": [" calendar.work ", "calendar.work", "calendar.bins"],
+    })
+    assert board.calendar_hidden == ["calendar.work", "calendar.bins"]
+    assert board.to_record()["calendar_hidden"] == ["calendar.work", "calendar.bins"]
+
+
+@pytest.mark.parametrize("bad", ["person.alex", "calendar.Work", "calendar.", "work"])
+def test_only_calendars_can_be_hidden(bad: str) -> None:
+    with pytest.raises(ValueError, match="Not a calendar entity"):
+        Dashboard.model_validate({**window_board("kitchen"), "calendar_hidden": [bad]})
+
+
 def test_a_one_day_all_day_event_ends_the_next_day() -> None:
     assert calendar_edit.timespan(True, "2026-07-31", "2026-08-01") == ("2026-07-31", "2026-08-01")
     with pytest.raises(calendar_edit.EventInvalid):

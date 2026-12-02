@@ -166,6 +166,15 @@ export function bootRuntime({
   wireNavigation(rt);
   wireTheme(rt);
   wireSaver(rt);
+  // Back to the home board after a quiet spell (issue #56): the server's
+  // spell kept here from hello, the clock itself loaded on demand (it is
+  // nothing a first paint needs, and the start-up budget is NFR-2's). After
+  // the activity clock and the saver, which it asks.
+  connection.on('hello', (message) => {
+    rt.homeAfterS = message?.home_after_s ?? null;
+    rt.homeStayOpen = message?.home_stay_open ?? null;
+  });
+  if (panelId) import('./home-return.js').then(({ wireHomeReturn }) => wireHomeReturn(rt)).catch(() => {});
   wireServer(rt);
   wireDirectives(rt);
   wireStatus(rt);

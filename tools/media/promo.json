@@ -1,5 +1,5 @@
 {
-  "about": "The promo (scripts/media-record.sh --promo; tools/media/promo.py): beats of voiceover (vo), kinetic captions and shots, timed by the voice and cut on the music's beat. The words come from tools/media/promo-script.md: change them there, then here. A caption's `at` is the phrase of the voiceover it arrives with. `cut` lists the beats of the 30-second cutdown.",
+  "about": "The promo (scripts/media-record.sh --promo; tools/media/promo.py): beats of voiceover (vo), kinetic captions and shots, timed by the voice and cut on the music's beat. The words come from tools/media/promo-script.md: change them there, then here. A caption's `at` is the phrase of the voiceover it arrives with. `cut` lists the beats of the 30-second cutdown. The whole tour wears one theme (Artifact): themes change only in the \"Pick your look\" card (the `themes` beat), several side by side, never between views (#53).",
   "voice": {
     "elevenlabs": "cjVigY5qzO86Huf0OWal",
     "kokoro": "af_heart",
@@ -242,49 +242,44 @@
         {
           "stage": {
             "device": "wall",
-            "room": "kitchen",
-            "theme": "linen",
+            "room": "living_room",
+            "theme": "artifact",
             "phase": "day"
           }
+        },
+        {
+          "card": {
+            "kind": "looks",
+            "themes": [
+              "artifact",
+              "linen",
+              "cinema",
+              "paper",
+              "playroom",
+              "night-hotel"
+            ],
+            "title": "",
+            "sub": ""
+          }
+        },
+        {
+          "wait": 5.0
         }
       ],
-      "captions": [
-        {
-          "text": "Eleven themes.",
-          "at": "Eleven",
-          "strong": true
-        },
-        {
-          "text": "For the house, a room, or one screen.",
-          "at": "for the whole"
-        }
-      ],
-      "steps": [
-        {
-          "wait": 1.0
-        },
-        {
-          "theme": "cinema"
-        },
-        {
-          "wait": 1.0
-        },
-        {
-          "theme": "playroom"
-        },
-        {
-          "wait": 1.0
-        },
-        {
-          "theme": "paper"
-        },
-        {
-          "wait": 1.0
-        },
-        {
-          "theme": "night-hotel"
-        }
-      ],
+      "card": {
+        "kind": "looks",
+        "themes": [
+          "artifact",
+          "linen",
+          "cinema",
+          "paper",
+          "playroom",
+          "night-hotel"
+        ],
+        "title": "Pick your look",
+        "sub": "Eleven themes. For the house, a room, or one screen."
+      },
+      "captions": [],
       "min": 7.5,
       "cut_min": 5
     },
@@ -326,7 +321,7 @@
           "stage": {
             "device": "tv",
             "room": "living_room",
-            "theme": "cinema",
+            "theme": "artifact",
             "phase": "evening"
           }
         }

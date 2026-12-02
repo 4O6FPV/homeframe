@@ -13,6 +13,7 @@ import { watchGlass } from '../core/glass.js';
 import { scopedBoard } from '../core/playing.js';
 import { getSurfaceManager } from '../core/surface-manager.js';
 import { setResting } from '../core/rest.js';
+import { closeForHome, homeHold } from '../runtime/home-return.js';
 import { setAlerts } from '../core/alerts.js';
 import { offerAttention } from '../core/attention.js';
 import { apiFor, BOARDS, edgeApi, edgeBoard, edgeStates, frigateFor, houseStates, slowPicture, standaloneApi } from './crawl-fixtures.js';
@@ -20,6 +21,8 @@ import { setMusicMode } from '../core/music-mode.js';
 import { createMockMusicServer } from '../pages/music-mode/mock.js';
 import { wearWorld } from '../core/world.js';
 import { setLocale } from '../core/i18n.js';
+import { loadPeople } from '../core/people.js';
+import { setCalendarMode } from '../pages/window-house.js';
 import { prefetchParts } from '../core/lazy.js';
 import THEMES from './themes.json';
 
@@ -139,6 +142,10 @@ const ctx = {
   navigate: () => {},
   onStates: (fn) => listeners.add(fn),
 };
+// `?calendar=side`: the full calendar opens side by side (the family variant).
+if (params.get('calendar') === 'side') setCalendarMode('people');
+// The household /api/people would answer (a board's `people`), there before the board is drawn.
+if (board.people) await loadPeople(async () => ({ ok: true, json: async () => ({ people: board.people() }) }));
 const root = windowWidget.render(ctx);
 canvas.append(root);
 windowWidget.update?.(root, { ...ctx, states });
@@ -196,6 +203,14 @@ function setRest(on) {
 }
 globalThis.__hf = {
   surfaces: getSurfaceManager(),
+  // What a quiet spell does to the glass (runtime/home-return.js), without waiting it out.
+  // What stays open is held (the defaults unless `stay` says), as on a wall.
+  goHome: (stay) => {
+    const surfaces = getSurfaceManager();
+    if (homeHold(document, { surfaces, call: null, keyboard: false, ...(stay ? { stayOpen: stay } : {}) })) return false;
+    closeForHome({ surfaces, doc: document });
+    return true;
+  },
   setPhoto,
   setNight,
   setMusic,

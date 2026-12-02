@@ -76,7 +76,10 @@ class TheGateReadsIt(unittest.TestCase):
         self.assertIn("axe-core not found", fails[0])
 
     def test_the_variants_audited(self):
-        self.assertEqual(set(gate.A11Y_VARIANTS), {gate.BASE["name"], gate.EDGE["name"], gate.STAGE["name"], gate.RTL["name"]})
+        self.assertEqual(set(gate.A11Y_VARIANTS), {gate.BASE["name"], gate.EDGE["name"], gate.STAGE["name"], gate.RTL["name"],
+                                                    gate.FAMILY_CALENDAR["name"]})
+        # The family calendar (#57): its legend, toggles and side-by-side view, audited on the fast set.
+        self.assertIn(gate.FAMILY_CALENDAR, gate.SETS["fast"]["variants"]["standalone"])
         self.assertTrue(gate.REDUCED["reduced"])
         # The fast set audits the kitchen and the phone (their day) and the tablet's stage,
         # and runs the tablet once with reduced motion asked for.

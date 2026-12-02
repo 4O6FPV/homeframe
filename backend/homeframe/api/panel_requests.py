@@ -17,6 +17,7 @@ from homeframe.models.panel import (
     ScreenPolicy,
 )
 from homeframe.models.profile import PerformanceTier
+from homeframe.models.stay_open import StayOpen
 from homeframe.models.text_size import TextSize
 
 
@@ -79,6 +80,10 @@ class UpdatePanelRequest(BaseModel):
     intercom_auto_answer: bool | None = None
     # Larger text (models/text_size.py): standard, large or larger.
     text_size: TextSize | None = None
+    # Seconds without a touch before the screen goes back home; 0 is never.
+    home_after_s: int | None = Field(default=None, ge=0, le=3600)
+    # What stays open through it (models/stay_open.py); null follows the house.
+    home_stay_open: list[StayOpen] | None = Field(default=None, max_length=10)
     # Battery care: the tablet's own charge limit (`builtin`), a smart plug
     # (`smart_plug`) or nothing (`off`). For a smart plug (panels/battery.py),
     # the tablet charger's plug, a Home Assistant switch (null clears it), and

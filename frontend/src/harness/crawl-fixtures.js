@@ -89,9 +89,12 @@ export const BOARDS = {
   'phone-away': { config: { ...COMMON, menu_hide: ['recipes', 'meals', 'chores'], phone: { context: 'away', cameras: ['front'] } }, tier: 'standard', held: 'phone' },
   // A house without Home Assistant (docs/STANDALONE.md): Homeframe's own
   // calendars, weather and list (backend standalone/), and nothing to control.
+  // A family calendar (#57): each grown-up's calendar is theirs, the school's
+  // is the child's, and the family's own is everyone's (STANDALONE_PEOPLE).
   standalone: {
+    people: () => STANDALONE_PEOPLE,
     config: {
-      calendars: ['calendar.homeframe_family', 'calendar.homeframe_school'],
+      calendars: ['calendar.homeframe_family', 'calendar.homeframe_school', 'calendar.homeframe_alex', 'calendar.homeframe_sam'],
       weather: { entity: 'weather.homeframe' },
       todo: 'todo.homeframe_shopping',
       glance: 'full',
@@ -102,6 +105,15 @@ export const BOARDS = {
     tier: 'standard',
   },
 };
+
+/* The household as /api/people answers it in a house without Home Assistant:
+ * people kept by Homeframe alone (no entity id), each with a color and the
+ * calendars that are theirs (People in the admin). */
+const STANDALONE_PEOPLE = [
+  { id: 'local_alex', entity_id: '', name: 'Alex', colour: '#4f8ef7', calendars: ['calendar.homeframe_alex'], local: true },
+  { id: 'local_sam', entity_id: '', name: 'Sam', colour: '#d9822b', calendars: ['calendar.homeframe_sam'], local: true },
+  { id: 'local_mia', entity_id: '', name: 'Mia', colour: '#2f9e6a', calendars: ['calendar.homeframe_school'], kid: true, local: true },
+];
 
 const on = (attributes = {}) => ({ state: 'on', attributes });
 const off = (attributes = {}) => ({ state: 'off', attributes });
@@ -144,6 +156,8 @@ export function houseStates() {
     'weather.homeframe': { state: 'rainy', attributes: { friendly_name: 'Springfield', temperature: 11.5, temperature_unit: '°C', wind_speed: 14, wind_speed_unit: 'km/h', source: 'open_meteo' } },
     'calendar.homeframe_family': off({ friendly_name: 'Family', colour: '#4f8ef7', source: 'ics' }),
     'calendar.homeframe_school': off({ friendly_name: 'School', colour: '#e8796b', source: 'ics' }),
+    'calendar.homeframe_alex': off({ friendly_name: 'Alex', colour: '#4f8ef7', source: 'caldav' }),
+    'calendar.homeframe_sam': off({ friendly_name: 'Sam', colour: '#d9822b', source: 'ics' }),
     'todo.homeframe_shopping': { state: '2', attributes: { friendly_name: 'Shopping', supported_features: 7 } },
   };
   for (const [id, st] of Object.entries(states)) st.entity_id = id;
@@ -294,12 +308,21 @@ export function edgeApi(api) {
 export function standaloneApi() {
   const at = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
   const day = (days) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
+  const events = [
+    { summary: 'Swim lessons', start: at(2), end: at(3), location: 'Community pool', entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
+    { summary: 'Parents evening', start: at(5), end: at(6), entity_id: 'calendar.homeframe_school', colour: '#e8796b' },
+    { summary: 'Grandma visiting', start: day(1), end: day(3), entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
+    { summary: 'Dentist', start: at(3), end: at(4), entity_id: 'calendar.homeframe_alex', colour: '#4f8ef7' },
+    { summary: 'Team offsite in the city', start: at(1), end: at(7), location: 'Downtown', entity_id: 'calendar.homeframe_sam', colour: '#d9822b' },
+    // On both grown-ups' calendars: one event, across their columns.
+    { summary: 'Dinner with friends', start: at(8), end: at(10), entity_id: 'calendar.homeframe_alex', colour: '#4f8ef7' },
+    { summary: 'Dinner with friends', start: at(8), end: at(10), entity_id: 'calendar.homeframe_sam', colour: '#d9822b' },
+  ];
   return {
-    getCalendarEvents: async () => [
-      { summary: 'Swim lessons', start: at(2), end: at(3), location: 'Community pool', entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
-      { summary: 'Parents evening', start: at(5), end: at(6), entity_id: 'calendar.homeframe_school', colour: '#e8796b' },
-      { summary: 'Grandma visiting', start: day(1), end: day(3), entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
-    ],
+    getCalendarEvents: async () => events,
+    // The full calendar reads its events this way where it may also edit
+    // (window-house.js); read-only here, so nothing opens an event sheet.
+    getCalendarEditable: async () => ({ events, editable: {} }),
     getForecast: async (_id, kind) => (kind === 'hourly'
       ? Array.from({ length: 12 }, (_, i) => ({ datetime: at(i), condition: i > 3 ? 'rainy' : 'cloudy', temperature: 11 + (i % 4), precipitation_probability: i > 3 ? 70 : 10 }))
       : Array.from({ length: 7 }, (_, i) => ({ datetime: day(i), condition: ['rainy', 'cloudy', 'sunny'][i % 3], temperature: 13 + i, templow: 6 + i, precipitation_probability: [70, 20, 0][i % 3] }))),

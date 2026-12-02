@@ -46,6 +46,7 @@ import { RungStrip, rungsFor } from '../PanelHealth';
 import { KIOSK_APP_HELP, kioskAppName, kioskKindLine } from '../../lib/kiosk';
 import { useThemes, wornBy } from '../themes/useThemes';
 import { DeviceHealth } from './DeviceHealth';
+import { StayOpenRow } from './StayOpen';
 
 type Tab = '' | 'device' | 'diagnostics';
 const TABS: Array<{ value: Tab; label: string }> = [
@@ -362,6 +363,20 @@ const TEXT_SIZE_SAID: Record<TextSize, string> = {
   standard: 'its standard text', large: 'large text', larger: 'larger text',
 };
 
+/** Going back home after a quiet spell (runtime/home-return.js): the server's default and the choices, in seconds. */
+const HOME_AFTER_DEFAULT_S = 120;
+const HOME_AFTER_CHOICES_S = [0, 60, 120, 300, 900];
+
+/** The choices, with a value set some other way (the API) kept as it is. */
+function homeChoices(current: number | undefined): number[] {
+  const value = current ?? HOME_AFTER_DEFAULT_S;
+  return HOME_AFTER_CHOICES_S.includes(value) ? HOME_AFTER_CHOICES_S : [...HOME_AFTER_CHOICES_S, value].sort((a, b) => a - b);
+}
+
+function homeChoiceWord(seconds: number): string {
+  return seconds ? t('admin.screen.home.after', { minutes: Math.round((seconds / 60) * 10) / 10 }) : t('admin.screen.home.never');
+}
+
 function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, onSave, onPolicySaved }: {
   panel: PanelInfo;
   /** The screen's theme picker, under what it shows. */
@@ -473,6 +488,32 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
             </p>
           </div>
         </div>
+        <div className="hda-frow">
+          <label className="hda-frow__label" htmlFor="screen-home">{t('admin.screen.home.label')}</label>
+          <div className="hda-frow__control">
+            <Select
+              id="screen-home"
+              value={String(panel.home_after_s ?? HOME_AFTER_DEFAULT_S)}
+              onChange={(event) => {
+                const seconds = Number(event.target.value);
+                void onSave(
+                  { home_after_s: seconds },
+                  (next) => (next.home_after_s
+                    ? t('admin.screen.home.saved.after', { name: next.name, minutes: next.home_after_s / 60 })
+                    : t('admin.screen.home.saved.never', { name: next.name })),
+                  { home_after_s: panel.home_after_s ?? HOME_AFTER_DEFAULT_S },
+                );
+              }}
+            >
+              {homeChoices(panel.home_after_s).map((seconds) => (
+                <option key={seconds} value={seconds}>{homeChoiceWord(seconds)}</option>
+              ))}
+            </Select>
+            <p className="hda-frow__from">{t('admin.screen.home.hint')}</p>
+          </div>
+        </div>
+
+        <StayOpenRow panel={panel} onSave={onSave} />
       </div>
 
       {/* When it rests (its screensaver), night and waking: one form, saved together. */}

@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from homeframe.ha.entity_ids import validate_entity_ids
 from homeframe.models.profile import PerformanceTier
+from homeframe.models.stay_open import StayOpen, unique
 from homeframe.models.text_size import TextSize
 
 PANEL_COLLECTION = "panels"
@@ -728,6 +729,15 @@ class Panel(BaseModel):
     # Larger text (models/text_size.py): how big this screen draws its words.
     # A person's own step wins on a screen that is theirs (a signed-in phone).
     text_size: TextSize = "standard"
+    # Go back to the home board after a quiet spell (runtime/home-return.js):
+    # this many seconds with no touch closes what is open and returns the
+    # screen to its own board's first page. 0 is never. On by default at two
+    # minutes: a wall that never rests while people are about sat on the
+    # camera page a child opened for hours (issue #56).
+    home_after_s: int = Field(default=120, ge=0, le=3600)
+    # What stays open through that spell (models/stay_open.py); None follows
+    # the house's choice (models/appearance.py).
+    home_stay_open: list[StayOpen] | None = Field(default=None, max_length=10)
 
     # Only the hash is persisted; the token itself is shown once at creation.
     token_hash: str | None = None
@@ -832,6 +842,11 @@ class Panel(BaseModel):
             return {**data, "battery_care": mode}
         return data
 
+    @field_validator("home_stay_open")
+    @classmethod
+    def _stay_open_once_each(cls, values: list[str] | None) -> list[str] | None:
+        return unique(values)
+
     @field_validator("charger_switch")
     @classmethod
     def _charger_is_a_real_id(cls, entity_id: str | None) -> str | None:
@@ -879,6 +894,8 @@ class Panel(BaseModel):
             "screen_restart_on_wake": self.screen_restart_on_wake,
             "intercom_auto_answer": self.intercom_auto_answer,
             "text_size": self.text_size,
+            "home_after_s": self.home_after_s,
+            "home_stay_open": self.home_stay_open,
             "room_id": self.room_id,
             "dashboard_id": self.dashboard_id,
             # The motion tier the install recorded (or "auto"): the Device tab

@@ -177,3 +177,18 @@ def test_the_harness_catalog_is_in_step_with_the_themes() -> None:
 
     on_disk = json.loads((REPO / "frontend/src/harness/themes.json").read_text())
     assert on_disk == json.loads(json.dumps(catalog_fixture()))
+
+
+@pytest.mark.parametrize("theme_id", ORDER)
+def test_a_theme_draws_in_its_two_faces_and_no_third(theme_id: str) -> None:
+    """One type system per theme (#53): the code stack is one of the theme's
+    faces, and the faces it loads are its display and text faces."""
+    from homeframe.themes.derive import FONT_STACKS
+
+    theme = shipped()[theme_id][0]
+    ty = theme.tokens.type
+    c = compile_theme(theme)
+    two = {FONT_STACKS[ty.body], FONT_STACKS[ty.display]}
+    for name in ("--hd-font-family", "--hd-font-display", "--hd-mono"):
+        assert c["base"][name] in two, (theme_id, name)
+    assert set(c["fonts"]) == {ty.body, ty.display}

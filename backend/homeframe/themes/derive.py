@@ -32,7 +32,6 @@ FONT_STACKS = {
     "fredoka": f"'Fredoka', {_ARABIC}, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
     "cormorant-garamond": f"'Cormorant Garamond', {_ARABIC}, Georgia, 'Times New Roman', serif",
 }
-DEFAULT_MONO = f"ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, {_ARABIC}, monospace"
 
 #: Motion personalities (lead decision 8): calm 220 ms (the runtime's own
 #: rhythm, root.css), snappy 140 ms with a
@@ -151,7 +150,11 @@ def base_vars(theme: Theme) -> dict[str, str]:
         "--hd-body-weight": str(ty.body_weight),
         # Names beside thin figures step down a weight (Bloom's 500).
         "--hd-name-weight": "500" if ty.display_weight < 400 else "600",
-        "--hd-mono": FONT_STACKS["geist-mono"] if uses_mono or ty.body == "geist" else DEFAULT_MONO,
+        # The few places a value is code or a figure: the theme's mono face
+        # where it has one, else its text face. Never a third face: Geist Mono
+        # under every Geist theme and the system's monospace under the rest
+        # put a face in notes and messages the theme never named (#53).
+        "--hd-mono": FONT_STACKS["geist-mono"] if uses_mono else FONT_STACKS[ty.body],
         "--th-type-scale": f"{t.switches.type_scale:g}",
         "--th-tint": f"{t.switches.tile_tint:g}%",
         "--th-bw": f"{t.switches.border_width:g}px",
@@ -207,10 +210,8 @@ def attrs(theme: Theme) -> dict[str, str]:
 
 def fonts(theme: Theme) -> list[str]:
     ty = theme.tokens.type
-    out = [ty.body] + ([ty.display] if ty.display != ty.body else [])
-    if ty.body == "geist" and "geist-mono" not in out:
-        out.append("geist-mono")
-    return out
+    # Its two faces and no other (#53): --hd-mono is one of them.
+    return [ty.body] + ([ty.display] if ty.display != ty.body else [])
 
 
 def compile_theme(theme: Theme) -> dict:

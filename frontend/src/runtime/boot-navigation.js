@@ -10,6 +10,7 @@ import { getSurfaceManager } from '../core/surface-manager.js';
 import { closeAllDetails } from '../detail/screen.js';
 import { createMountGate } from './mountgate.js';
 import { withBase } from '../core/base.js';
+import { noteWander } from './home-wander.js';
 
 /** Wires navigation and the activity clock onto the boot's shared `rt` (runtime/index.js). */
 export function wireNavigation(rt) {
@@ -106,7 +107,10 @@ export function wireNavigation(rt) {
       renderer.mount(connection.dashboard, connection.profile, connection.states, page.id);
       return;
     }
-    // Not a page on this dashboard: treat it as another dashboard.
+    // Not a page on this dashboard: treat it as another dashboard. A person
+    // tapped through to it, so a quiet spell brings the screen back to this
+    // one (runtime/home-return.js).
+    noteWander(dashboardId);
     window.location.assign(withBase(`/dashboards/${encodeURIComponent(target)}`));
   }
 

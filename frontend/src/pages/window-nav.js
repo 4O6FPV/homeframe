@@ -284,6 +284,8 @@ export function createWindowNav({
   /** The frame's classes for where it sits. */
   function dress(entry, depth) {
     entry.overlay.classList.toggle('is-page', entry.kind === 'page');
+    // Which page this is, for what stays open through a quiet spell (runtime/home-return.js).
+    if (entry.route) entry.overlay.dataset.hdRoute = String(entry.route);
     // Over another page: no second dimming of the photo (its own backdrop is clear).
     entry.overlay.classList.toggle('is-stacked', depth > 0);
     // Back where there is somewhere to go back to; the bottom of the stack has only its close.

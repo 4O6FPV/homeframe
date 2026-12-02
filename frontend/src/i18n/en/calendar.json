@@ -1,0 +1,14 @@
+{
+  "calendar.family": "Family",
+  "calendar.legend.toggle": "Show or hide calendars",
+  "calendar.today": "Today",
+  "calendar.tomorrow": "Tomorrow",
+  "calendar.allDay": "All day",
+  "calendar.busy": "Busy",
+  "calendar.free": "Free",
+  "calendar.together": "Together",
+  "calendar.allHidden": "Every calendar is hidden: tap a name to show it",
+  "calendar.view.list": "List",
+  "calendar.view.people": "Side by side",
+  "calendar.view.label": "How the calendar is shown"
+}

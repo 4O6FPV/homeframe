@@ -379,6 +379,13 @@ async function postTheme(pane, target = pane.frame) {
 
 window.addEventListener('message', (event) => {
   if (event.origin !== window.location.origin || event.data?.type !== 'homeframe:preview-ready') return;
+  // A screen in the promo's "Pick your look" card: its own theme, by day.
+  for (const [frame, id] of looks?.frames ?? []) {
+    if (frame.contentWindow !== event.source) continue;
+    compiled(id).then((theme) => frame.contentWindow?.postMessage(
+      { type: 'homeframe:preview', ...(theme ? { theme } : {}), phase: 'day' }, window.location.origin));
+    return;
+  }
   const pane = panes.find((p) => p.pending && p.pending.contentWindow === event.source);
   if (!pane) return;
   const next = pane.pending;
@@ -1211,6 +1218,53 @@ $('tour-start').addEventListener('click', () => tour.start(0));
 
 let captionTimer = 0;
 let kineticTimers = [];
+
+/* The promo's one "Pick your look" moment (tools/media/promo.json): the same
+ * living-room wall in several themes, side by side, each named. The rest of the
+ * promo stays in one theme, so the type never changes between views (#53).
+ * Built once per set of themes, and kept while the card's words change: an
+ * iframe moved in the document loads again. */
+let looks = null;
+
+function looksRow(ids) {
+  const key = ids.join(',');
+  if (looks?.key === key) return looks.row;
+  const row = document.createElement('div');
+  row.className = 'card-looks';
+  const frames = new Map();
+  const [w, h] = DEVICES.wall.css;
+  for (const id of ids) {
+    const name = catalog.themes.find((th) => th.id === id)?.name ?? id;
+    const cell = document.createElement('figure');
+    cell.className = 'card-look';
+    const glass = document.createElement('div');
+    glass.className = 'card-look__glass';
+    const frame = document.createElement('iframe');
+    frame.width = String(w);
+    frame.height = String(h);
+    frame.style.width = `${w}px`;
+    frame.style.height = `${h}px`;
+    frame.title = name;
+    frame.tabIndex = -1;
+    frame.src = boardUrl('wall', 'living_room', { theme: frameTheme(id), phase: 'day' });
+    glass.append(frame);
+    const label = document.createElement('figcaption');
+    label.textContent = name;
+    cell.append(glass, label);
+    row.append(cell);
+    frames.set(frame, id);
+  }
+  looks = { key, row, frames };
+  return row;
+}
+
+/** The screens in the card, scaled to their cells. */
+function fitLooks() {
+  const glass = looks?.row.querySelector('.card-look__glass');
+  if (glass) looks.row.style.setProperty('--look-scale', String(glass.clientWidth / DEVICES.wall.css[0]));
+}
+window.addEventListener('resize', fitLooks);
+
 window.demoStage = {
   device: (id, options) => setDevice(id, options),
   /** Several switches at once, one load: {device, room, theme, phase|time, ha, text, setup, tv}. */
@@ -1251,6 +1305,13 @@ window.demoStage = {
       box.className = 'card';
       document.body.append(box);
     }
+    // "Pick your look" already up: only its words change, its screens stay loaded.
+    if (card.kind === 'looks' && looks && box.contains(looks.row) && looks.key === (card.themes ?? []).join(',')) {
+      box.querySelector('.card-title').textContent = card.title ?? '';
+      box.querySelector('.card-sub').textContent = card.sub ?? '';
+      requestAnimationFrame(() => box.classList.add('is-on'));
+      return;
+    }
     const logo = document.createElement('img');
     logo.src = './brand/lockup-dark.svg';
     logo.alt = 'Homeframe';
@@ -1282,7 +1343,10 @@ window.demoStage = {
       }
       extra.push(row);
     }
-    if (card.kind === 'screens') box.replaceChildren(...extra, title, sub);
+    if (card.kind === 'looks') {
+      box.replaceChildren(title, sub, looksRow(card.themes ?? []));
+      requestAnimationFrame(fitLooks);
+    } else if (card.kind === 'screens') box.replaceChildren(...extra, title, sub);
     else box.replaceChildren(...(card.logo === false ? [] : [logo]), title, sub, ...extra);
     box.dataset.kind = card.kind ?? '';
     requestAnimationFrame(() => box.classList.add('is-on'));

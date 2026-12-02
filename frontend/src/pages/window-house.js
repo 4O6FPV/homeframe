@@ -11,7 +11,8 @@
 import { el } from '../core/dom.js';
 import { formatTime, isolate } from '../core/format.js';
 import { conditionLabel, weatherIcon } from '../core/weather.js';
-import { colourFor } from '../widgets/calendar.js';
+import { colourFor, familyView, loadFamilyView } from '../core/calendar-owners.js';
+import { loadPeople, onPeopleLoaded, peopleList } from '../core/people.js';
 import { eventSheet } from './window-event.js';
 import { chip, faceCircle, hasNumber, label, row, rowLevel, rowName, rowOpen, rows, section } from './window-parts.js';
 import { formatLocale } from '../core/i18n.js';
@@ -95,6 +96,11 @@ export function agendaDays(events = [], now = new Date(), days = 14) {
 // The last fortnight each set of calendars showed: a sheet opened again paints
 // it at once and refreshes under it, rather than a "Loading" line that flips.
 const lastEvents = new Map();
+// List or side by side: how this screen last showed its calendar, kept while
+// it runs, so the sheet opens the way it was left.
+let lastMode = 'list';
+/** Show the calendar as a list or side by side from now on (the crawl's family variant). */
+export const setCalendarMode = (mode) => { lastMode = mode; };
 
 /**
  * The calendar sheet: two weeks of every house calendar, a row an event.
@@ -107,24 +113,61 @@ const lastEvents = new Map();
  * `open(built)` shows the event sheet (Back returns here); `reopen()` comes back
  * once it has saved, and reads the calendars again.
  */
-export function calendarSheet(api, calendars, nameOf = (id) => id, { open = null, reopen = null } = {}) {
+export function calendarSheet(api, calendars, nameOf = (id) => id, {
+  open = null, reopen = null, board = null, people = peopleList, sideBySide = true,
+} = {}) {
   const body = el('div', { class: 'hd-win__agenda' });
   const actions = el('div', { class: 'hd-win__agenda-actions', attrs: { hidden: '' } });
+  // Which color is whom, and the toggles; then List or Side by side (#57).
+  const legend = el('div', { class: 'hd-win__agenda-legend', attrs: { hidden: '' } });
   const key = calendars.join(',');
   const editing = Boolean(open && api?.getCalendarEditable);
   let gone = false;
+  let shown = null;
+  // The lanes, legend and side-by-side view are fetched the first time a
+  // calendar of several calendars is shown (NFR-2); this is whether that failed.
+  let familyFailed = false;
+  let stopView = null;
+  // A lane toggled, the people or the family view arriving: drawn again from
+  // the events in hand. Hoisted: the first paint (from the last answer) may
+  // already need it.
+  function repaint() {
+    if (!gone && shown) paintEvents(shown);
+  }
   const done = () => {
     lastEvents.delete(key);
     reopen?.();
   };
   const edit = (event, rights) => open(eventSheet({ api, event, rights, nameOf, onDone: done }));
-  const paintEvents = ({ events, editable = {} }) => {
+  const paintEvents = (read) => {
+    shown = read;
+    const { events = [], editable = {} } = read;
+    const family = familyView();
+    if (!family && !familyFailed && calendars.length > 1) {
+      // Drawn once they are here, so what the board hides never shows first.
+      loadFamilyView().then(repaint, () => { familyFailed = true; repaint(); });
+      return;
+    }
+    // A lane shown or hidden (here, or on a calendar tile on this screen) redraws.
+    if (family && !stopView) stopView = family.onCalendarView(repaint);
+    const fam = family?.sheetFamily({
+      calendars, events, people: people(), nameOf, board,
+      mode: sideBySide ? { current: lastMode, pick: (name) => { lastMode = name; repaint(); } } : null,
+      editable,
+      edit: open ? edit : null,
+    });
+    legend.hidden = !fam?.many;
+    legend.replaceChildren(...(fam?.legend ?? []));
     const creatable = calendars.filter((id) => editable[id]?.includes('create'));
     actions.hidden = !creatable.length;
     actions.replaceChildren(...(creatable.length
       ? [chip('Add event', () => open(eventSheet({ api, calendars: creatable, nameOf, onDone: done })), { iconName: 'calendar' })]
       : []));
-    const days = agendaDays(events);
+    if (fam?.body) {
+      body.replaceChildren(fam.body);
+      return;
+    }
+    const days = agendaDays(fam ? events.filter((event) => !fam.hidden.has(event?.entity_id)) : events);
     if (!days.length) {
       body.replaceChildren(el('p', { class: 'hd-win__empty', text: 'Nothing in the next two weeks' }));
       return;
@@ -132,16 +175,20 @@ export function calendarSheet(api, calendars, nameOf = (id) => id, { open = null
     body.replaceChildren(...days.map((d) => el('div', {
       class: 'hd-win__agenda-day',
       children: [label(d.name), rows(d.items.map((item) => {
+        // Its lane's color and name (a person's, when the calendar is theirs).
+        const lane = fam?.laneOf.get(item.entityId);
+        const who = fam?.many && lane ? isolate(lane.name) : null;
         const parts = [
-          el('span', { class: 'hd-win__agenda-dot', style: { background: colourFor(item.entityId, item.colour) } }),
+          el('span', { class: 'hd-win__agenda-dot', style: { background: lane?.colour ?? colourFor(item.entityId, item.colour) } }),
           el('span', { class: 'hd-win__agenda-time', text: item.time }),
           rowName(item.summary),
-          calendars.length > 1 ? Object.assign(rowLevel(), { textContent: isolate(nameOf(item.entityId)) }) : null,
+          who ? Object.assign(rowLevel(), { textContent: who }) : null,
         ].filter(Boolean);
         const rights = editable[item.entityId] ?? [];
         // An event opens only where it can be aimed at (its uid) and changed.
         const opens = Boolean(item.event?.uid) && (rights.includes('update') || rights.includes('delete'));
-        return row(opens ? [rowOpen(parts, () => edit(item.event, rights), `${isolate(item.summary)}, ${item.time}`)] : parts,
+        const said = [isolate(item.summary), item.time, who].filter(Boolean).join(', ');
+        return row(opens ? [rowOpen(parts, () => edit(item.event, rights), said)] : parts,
           ['hd-win__row--solo']);
       }))],
     })));
@@ -160,14 +207,25 @@ export function calendarSheet(api, calendars, nameOf = (id) => id, { open = null
     }
   };
   if (lastEvents.has(key)) paintEvents(lastEvents.get(key));
+  let stopPeople = () => {};
   return {
     title: 'Calendar',
     icon: 'calendar',
     wide: true,
-    sections: [actions, body],
-    start: load,
+    sections: [actions, legend, body],
+    start: () => {
+      stopPeople = onPeopleLoaded(repaint);
+      loadPeople().catch(() => {});
+      // Several calendars: the family view's code fetched alongside the events.
+      const family = calendars.length > 1 ? loadFamilyView().catch(() => { familyFailed = true; }) : null;
+      return Promise.all([load(), family]).then(repaint);
+    },
     paint: () => {},
-    destroy: () => { gone = true; },
+    destroy: () => {
+      gone = true;
+      stopView?.();
+      stopPeople();
+    },
   };
 }
 

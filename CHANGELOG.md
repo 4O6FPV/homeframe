@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The morning screen over a video left on overnight:** if a video is still
+  playing at the morning screen's time and nobody has touched the remote for
+  half an hour, the TV pauses it and shows the brief. If someone is watching,
+  it waits as before. Each TV now answers every command, and the server logs
+  whether it was shown, held or failed. When a screen doesn't come up, the
+  server asks again and then brings it up over ADB, so it never fails silently
+  (docs/ADD-A-TV.md, "When something else is on the TV").
 - **Screens that already run a kiosk app:** a tablet or Pi running FreeKiosk,
   Panel Assistant, TouchKio, WallPanel or Fully Kiosk joins the Screens page as
   it is (Screens → Add a screen → Another screen app). FreeKiosk, TouchKio and WallPanel
@@ -19,6 +26,12 @@ would notice adds a line here; the release moves them under a new version.
   Assistant controls as every other; what an app cannot do is said before it
   is added. Pairing the Homeframe app onto the screen later keeps its room,
   board and schedule (docs/ADOPT-KIOSKS.md).
+- **A family calendar:** the calendar shows a legend with each person's color
+  and name, **Side by side** shows one column per person for today and
+  tomorrow, and a tap on a name hides or shows that person's events on that
+  screen until it next rests. A board can start with some calendars hidden
+  (Boards → This room → Calendars hidden at first). Uses the calendars and
+  colors set under People (docs/help/calendars.md).
 - **Automation API, webhooks and AI assistants:** scripts, Node-RED, other hubs
   and webhooks can show messages, message a person, switch screens to a board,
   raise alerts, keep the lists, leave notes and start timers without Home
@@ -40,6 +53,18 @@ would notice adds a line here; the release moves them under a new version.
 - **Chores every few weeks:** a chore or routine on some days can now repeat
   every other week, or every 3 or 4 weeks, counted from the week you pick
   (bin day, changing the sheets). Chores → the chore → Repeats.
+- **Back to the home board after a quiet spell:** a screen nobody has touched
+  for 2 minutes closes the page, sheet or camera somebody left open and goes
+  back to the top of its board. A call, a running timer, a camera popup, a
+  playing video or the on-screen keyboard holds it off. Change the time, or
+  turn it off, under Screens → the screen → Go back home. A person's own phone
+  stays where they left it. Recipes and cooking and music mode stay open
+  through it unless you untick them under "Stay open while showing", per
+  screen or for the whole house; cameras, the calendar, lists, music and
+  timers can be added.
+- **One type system per theme:** code in a note or a message now draws in the
+  theme's own text face (or its mono face, for Instrument and Mono), not a
+  third face, so every surface of a theme uses only its display and text faces.
 - **Reload one screen:** a screen's menu in the admin has **Reload page**, for
   a screen that looks stuck or out of date, without restarting it.
 - **More weather services without Home Assistant:** Settings → Calendars &

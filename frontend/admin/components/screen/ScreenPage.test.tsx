@@ -35,6 +35,9 @@ const mocks = vi.hoisted(() => ({
   })),
   assignTheme: vi.fn(),
   revertThemeAssignment: vi.fn(),
+  getAppearance: vi.fn(async () => ({ hour12: null, show_seconds: false, accent_light: '#c97a10', accent_dark: '#eda63f',
+    night_ink: '#b9ab95', night_hide_cameras: true, home_stay_open: ['kitchen', 'music-mode'] })),
+  saveAppearance: vi.fn(),
   listScreensavers: vi.fn(async () => [
     { id: 'default', name: 'Walls', enabled: true, used_by: [] },
     { id: 'trips', name: 'Trips', enabled: true, used_by: [] },
@@ -128,6 +131,40 @@ describe('a screen’s page', () => {
     expect(await screen.findByText(/Applied on Kitchen/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(mocks.updatePanel).toHaveBeenLastCalledWith('kitchen', { room_id: 'kitchen' }, 6));
+  });
+
+  it('goes back home after two minutes unless told otherwise, and says what it will do', async () => {
+    let revision = 5;
+    mocks.updatePanel.mockImplementation(async (_id: string, patch: Partial<PanelInfo>) => ({ ...KITCHEN, ...patch, revision: ++revision }));
+    page();
+    const pick = await screen.findByLabelText('Go back home') as HTMLSelectElement;
+    // A record from before the setting reads as the server's default.
+    expect(pick.value).toBe('120');
+    expect(within(pick).getByRole('option', { name: 'Never' })).toBeTruthy();
+    expect(within(pick).getByRole('option', { name: 'After 1 minute' })).toBeTruthy();
+    fireEvent.change(pick, { target: { value: '300' } });
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith('kitchen', { home_after_s: 300 }, 5));
+    expect(await screen.findByText(/Kitchen goes back home after 5 minutes without a touch now\./)).toBeTruthy();
+    fireEvent.change(pick, { target: { value: '0' } });
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenLastCalledWith('kitchen', { home_after_s: 0 }, 6));
+    expect(await screen.findByText(/stays where it was left now\./)).toBeTruthy();
+  });
+
+  it('keeps recipes and music mode open by the house’s choice, and saves a screen’s own', async () => {
+    let revision = 5;
+    mocks.updatePanel.mockImplementation(async (_id: string, patch: Partial<PanelInfo>) => ({ ...KITCHEN, ...patch, revision: ++revision }));
+    page();
+    const group = await screen.findByRole('group', { name: 'Stay open while showing' });
+    await waitFor(() => expect((within(group).getByLabelText('Recipes and cooking') as HTMLInputElement).checked).toBe(true));
+    expect((within(group).getByLabelText('Music mode') as HTMLInputElement).checked).toBe(true);
+    expect((within(group).getByLabelText('Cameras') as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText(/The house’s choice\./)).toBeTruthy();
+    fireEvent.click(within(group).getByLabelText('Cameras'));
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith(
+      'kitchen', { home_stay_open: ['kitchen', 'music-mode', 'cameras'] }, 5));
+    expect(await screen.findByText(/This screen’s own choice\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Use the house’s choice' }));
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenLastCalledWith('kitchen', { home_stay_open: null }, 6));
   });
 
   it('never says Applied before the screen does, and waits out a reload', async () => {

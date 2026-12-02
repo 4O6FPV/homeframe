@@ -76,10 +76,10 @@ object Repo {
         }
     }
 
-    /** Commands can arrive from the hub and from HA; each id runs once. */
-    fun command(c: Command) {
+    /** Commands can arrive from the hub and from HA; each id runs once. False: already had it. */
+    fun command(c: Command): Boolean {
         synchronized(recentIds) {
-            if (c.id.isNotEmpty() && c.id in recentIds) return
+            if (c.id.isNotEmpty() && c.id in recentIds) return false
             if (c.id.isNotEmpty()) { recentIds.addLast(c.id); if (recentIds.size > 50) recentIds.removeFirst() }
         }
         if (c.action == "show_message") {
@@ -88,6 +88,7 @@ object Repo {
                 System.currentTimeMillis() + secs * 1000)
         }
         _commands.tryEmit(c)
+        return true
     }
 
     fun state(id: String): EntityState? = states.value[id]

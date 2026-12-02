@@ -926,6 +926,12 @@ select {
 .card-screen--wall { width: 15vw; height: 9vw; }
 .card-screen--tv { width: 20vw; height: 11.5vw; border-radius: 6px; transform: rotate(3deg); }
 .card[data-kind='screens'] .card-title { color: var(--dim); }
+/* The promo's "Pick your look": one wall, several themes, side by side, each named. */
+.card-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2vh 1.6vw; width: min(92vw, 1700px); margin-top: 3vh; }
+.card-look { margin: 0; display: grid; gap: 1vh; justify-items: center; }
+.card-look__glass { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; border: 3px solid #2a313a; box-shadow: 0 14px 40px #000a; background: #0d1116; }
+.card-look__glass iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; transform: scale(var(--look-scale, 0.2)); pointer-events: none; }
+.card-look figcaption { font-size: clamp(12px, 1.4vw, 26px); color: var(--dim); }
 
 
 /* The recordings: no controls, the screen and its caption alone. */

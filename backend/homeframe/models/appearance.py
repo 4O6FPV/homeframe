@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from homeframe.core.languages import validate_locale
 from homeframe.ha.entity_ids import valid_entity_id
+from homeframe.models.stay_open import STAY_OPEN_DEFAULT, StayOpen, unique
 
 APPEARANCE_RECORD_ID = "appearance"
 APPEARANCE_SCHEMA_VERSION = 1
@@ -107,6 +108,13 @@ class Appearance(BaseModel):
     # admin wears it too, so the builder's canvas shows the face the wall has.
     face: Literal["artifact", "bloom"] = "artifact"
 
+    # What stays open through a screen's quiet spell (models/stay_open.py),
+    # for every screen that has not picked its own: recipes and music mode,
+    # unless the house says otherwise.
+    home_stay_open: list[StayOpen] = Field(
+        default_factory=lambda: list(STAY_OPEN_DEFAULT), max_length=10
+    )
+
     # Words that keep a calendar event off every screen (core/calendar_filter.py):
     # events the house reads but nobody wants on a wall, like a work-shift
     # pattern. Matched anywhere in the title, ignoring case. The TVs get the
@@ -144,6 +152,11 @@ class Appearance(BaseModel):
         Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")],
         Annotated[str, Field(max_length=60)],
     ] = Field(default_factory=dict, max_length=50)
+
+    @field_validator("home_stay_open")
+    @classmethod
+    def _stay_open_once_each(cls, value: list[str]) -> list[str]:
+        return unique(value) or []
 
     @field_validator("locale")
     @classmethod

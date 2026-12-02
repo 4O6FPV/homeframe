@@ -83,9 +83,13 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
         if (MusicMode.onMessage(ctx, obj)) return
         when (obj["type"]?.jsonPrimitive?.content) {
             "config" -> Repo.setBundle(text)
-            "command" -> Repo.command(Command(
-                obj["id"]?.jsonPrimitive?.content ?: "", obj["action"]?.jsonPrimitive?.content ?: "",
-                obj["data"]?.jsonObject?.toPlain() ?: emptyMap()))
+            "command" -> {
+                val id = obj["id"]?.jsonPrimitive?.content ?: ""
+                // Had it already (from Home Assistant, or the server asking again because no answer
+                // came): the answer again, so the server is not left guessing.
+                if (!Repo.command(Command(id, obj["action"]?.jsonPrimitive?.content ?: "",
+                        obj["data"]?.jsonObject?.toPlain() ?: emptyMap()))) HubService.instance?.answerAgain(id)
+            }
             "notes_changed" -> ws?.send("""{"type":"get_config"}""")
             "ha_states", "ha_result" -> HubService.instance?.ha?.fromHub(obj)
             // the server's answer to a TvActions request; its sleep timer; another TV's activity
@@ -172,6 +176,9 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
             put("type", if (hello) "hello" else "heartbeat")
             put("ip", localIp() ?: "")
             put("version", BuildConfig.VERSION_NAME)
+            // This TV answers each command with a command_result (HubService.answer): the server
+            // waits for it, and asks again or brings the screen up over ADB when none comes.
+            put("acks", true)
             // Which install this is: the server moves a TV still on an older id to this one.
             put("package", BuildConfig.APPLICATION_ID)
             // A Google Play install updates from Play; the server never installs over it.

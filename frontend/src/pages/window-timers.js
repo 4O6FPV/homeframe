@@ -85,6 +85,8 @@ export function timersSheet(api, { say = () => {} } = {}) {
     if (gone) return;
     const timers = timerOrder(cook.timers ?? []);
     levels.clear();
+    // A timer counting down here holds off going home (runtime/home-return.js).
+    list.toggleAttribute('data-hd-timer-active', timers.some((timer) => timer.state !== 'done'));
     list.replaceChildren(timers.length
       ? rows(timers.map(timerRow))
       : el('p', { class: 'hd-timers__empty', text: t('timers.none') }));

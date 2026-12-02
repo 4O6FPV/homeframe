@@ -42,6 +42,9 @@ class Hub:
         # Run for each TV before a broadcast command reaches it (tv/server.py:
         # a fresh config, with this morning's brief, before `show_morning`).
         self.before_command: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None
+        # Run for each TV a broadcast command was for, sent or not (tv/acks.py waits for
+        # the TV's answer to it).
+        self.after_command: Callable[[str, dict[str, Any], bool], None] | None = None
 
     async def attach(self, tv_id: str, ws: WebSocket) -> None:
         async with self.lock:
@@ -130,8 +133,16 @@ class Hub:
                     log.exception(
                         "tv_before_command_failed", tv=row["id"], action=message.get("action")
                     )
-            if await self.send(row["id"], message):
+            delivered = await self.send(row["id"], message)
+            if delivered:
                 sent.append(row["id"])
+            if self.after_command is not None and message.get("type") == "command":
+                try:
+                    self.after_command(row["id"], message, delivered)
+                except Exception:  # noqa: BLE001 - the command went regardless
+                    log.exception(
+                        "tv_after_command_failed", tv=row["id"], action=message.get("action")
+                    )
         return sent
 
 

@@ -150,11 +150,21 @@ SEQUENCES = {
     "greet-photo": ([], [js("__hf.greet()", 1500), js("document.querySelector('.hd-win__greet')?.click()", 0)], "board"),
     "photo-card": ([], [js("__hf.photo()", 1500)], None),
     "more-double": ([], [(MORE, 60), (("same",), 0)], "House"),
+    # A quiet spell with a page open, scrolled (runtime/home-return.js): the
+    # glass goes back to the board, every layer off (issue #56).
+    "home-quiet": ([(MORE, 1.0), (entry("cameras"), 1.4), js(scroll_to(40), 0.2)],
+                   [js("__hf.goHome()", 800)], "board"),
+    # Music mode stays open through it by default (models/stay_open.py), and
+    # is closed like anything else where the screen did not ask for that.
+    "home-quiet-musicmode": ([(MORE, 1.0), (entry("music-mode"), 1.6)],
+                             [js("__hf.goHome()", 800)], {"probe": MM_OPEN}),
+    "home-quiet-musicmode-off": ([(MORE, 1.0), (entry("music-mode"), 1.6)],
+                                 [js("__hf.goHome([])", 800)], {"probe": MM_GONE}),
     **_back_reopen("recipes", "Recipes"),
     **_back_reopen("meals", "Meals"),
     **_back_reopen("music", "Find music"),
 }
-FAST = ["house-reentry", "more-double", "back-reopen:recipes", "back-reopen-back:recipes",
+FAST = ["house-reentry", "more-double", "home-quiet", "home-quiet-musicmode", "home-quiet-musicmode-off", "back-reopen:recipes", "back-reopen-back:recipes",
         *[f"back-reopen-timed:{k}@{g}" for k in ("recipes", "meals", "music") for g in (60, 90, 110)],
         "night-midslide", "greet-photo", "photo-card", *MM_SEQUENCES]
 

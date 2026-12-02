@@ -43,6 +43,7 @@ NightMode = Literal["auto", "day", "night"]
 # device_tracker, a group — is refused at save time, because a selector that
 # silently never matches is a board that silently never switches.
 PERSON_ENTITY_PATTERN = r"^person\.[a-z0-9_]+$"
+CALENDAR_ENTITY_PATTERN = r"^calendar\.[a-z0-9_]+$"
 
 # The household shapes a rule can name without naming people. "one home, both
 # home, both away" from the task, generalized to any household size.
@@ -559,6 +560,11 @@ class Dashboard(BaseModel):
     # account and needs no switch — it may already call any service — so this
     # gates the walls only, and only calendars Home Assistant lets change.
     calendar_edits: bool = False
+    # Calendars this board's screens hide at first (#57): a parent's work
+    # calendar on the kitchen wall, say. A tap on the calendar's legend shows
+    # it again on that screen for a while (frontend core/calendar-owners.js);
+    # the board is not changed by it. Empty: every calendar is shown.
+    calendar_hidden: list[str] = Field(default_factory=list, max_length=32)
     # Which players this board is about. Its speakers, not the house's.
     #
     # Asked directly: "per dashboard can we pick what media players show up?
@@ -608,6 +614,18 @@ class Dashboard(BaseModel):
     revision: int = Field(default=0, ge=0)
     updated_at: str = Field(default_factory=utcnow_iso)
     schema_version: int = DASHBOARD_SCHEMA_VERSION
+
+    @field_validator("calendar_hidden")
+    @classmethod
+    def _calendars_only(cls, value: list[str]) -> list[str]:
+        out: list[str] = []
+        for entity_id in value:
+            entity_id = entity_id.strip()
+            if not re.match(CALENDAR_ENTITY_PATTERN, entity_id):
+                raise ValueError(f"Not a calendar entity: {entity_id!r}")
+            if entity_id not in out:
+                out.append(entity_id)
+        return out
 
     @field_validator("pages")
     @classmethod

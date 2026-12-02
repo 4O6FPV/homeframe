@@ -18,8 +18,8 @@ first, then copy them across.
 | 3 | 0:11–0:19 | The living-room wall, slow push-in; tap the lights, a light goes off | Homeframe turns them into one system. The room at a glance: the weather, the family calendar, and the lights, a tap away. | The room, at a glance. |
 | 4 | 0:19–0:26 | Day → evening → night on the same wall | Calm by day. And at night, really dark. | Calm by day. / **Really dark at night.** |
 | 5 | 0:26–0:33 | Kitchen tablet: menu, then Music mode, then every room, then Start | Music mode puts one queue in any room, or every room. | One queue. Every room. |
-| 6 | 0:33–0:40 | The wall cycling Linen, Cinema, Playroom, Night Hotel | Eleven themes, for the whole house, one room, or a single screen. | 11 themes. |
-| 7 | 0:40–0:46 | Phone in hand: close the blinds; then the TV across the room | The same house on your phone. And on the TV. | Your phone. / Your TV. |
+| 6 | 0:33–0:40 | "Pick your look": one card, the living-room wall in six themes side by side (Artifact, Linen, Cinema, Paper, Playroom, Night Hotel), each named | Eleven themes, for the whole house, one room, or a single screen. | **Pick your look** / Eleven themes. For the house, a room, or one screen. |
+| 7 | 0:40–0:46 | Phone in hand: close the blinds; then the TV across the room, in the same theme | The same house on your phone. And on the TV. | Your phone. / Your TV. |
 | 8 | 0:46–0:55 | Admin: add a screen (a Pi found on the network), pick a theme, Features | Set it all up from one web page. Add a tablet or TV in minutes. Turn on only what you need. | Set up in minutes. / From one web page. |
 | 9 | 0:55–1:02 | The wall again, pull back to show it in its frame; Home Assistant and open-source badges | Built on your Home Assistant. Free, and open source. No subscription. | Works with Home Assistant. / **Free & open source.** |
 | 10 | 1:02–1:08 | End card: the brand mark, "Try the live demo", the URL | Try the live demo. Right in your browser. | **Try the live demo** / homeframe.github.io/homeframe/demo |
@@ -28,6 +28,10 @@ About 120 words, which is roughly 55 s of speech at a calm pace, inside about
 68 s of picture.
 
 ## Notes for the reviewer
+
+- **One theme (#53):** every shot wears Artifact. Cutting between themes
+  mid-tour changed the fonts from view to view, which a viewer found jarring;
+  the themes appear once, side by side and named, in line 6.
 
 - **Line 2 (the "problem" beat):** the demo has no messy real-world footage. It
   shows the demo's own "Setting up" and empty screens. To keep it purely

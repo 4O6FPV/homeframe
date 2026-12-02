@@ -28,8 +28,16 @@ if TYPE_CHECKING:  # pragma: no cover
 # The fields a PATCH may set back to nothing.
 _CLEARABLE = {
     "room_id", "dashboard_id", "mqtt_prefix", "screensaver_id", "screen_usb_port",
-    "charger_switch",
+    "charger_switch", "home_stay_open",
 }
+
+
+def stay_open_for(ctx: AppContext, panel: Panel) -> list[str]:
+    """What stays open through this screen's quiet spell: its own pick, else
+    the house's (models/stay_open.py)."""
+    if panel.home_stay_open is not None:
+        return list(panel.home_stay_open)
+    return list(ctx.appearance.get().home_stay_open)
 
 
 def get(ctx: AppContext, panel_id: str) -> Panel:
@@ -330,6 +338,16 @@ def update(
     # reloads and fits again at the new size, rather than shedding live.
     if "text_size" in patch and patch["text_size"] != panel.text_size:
         ctx.directives.reload(panel_id, text_size={"screen": updated.text_size})
+    # Going home after a quiet spell is the runtime's own clock: the new
+    # length reaches a screen that is up now, without a reload.
+    if ("home_after_s" in patch and patch["home_after_s"] != panel.home_after_s) or (
+        "home_stay_open" in patch and patch["home_stay_open"] != panel.home_stay_open
+    ):
+        ctx.directives.send(panel_id, {
+            "type": "home_return",
+            "after_s": updated.home_after_s,
+            "stay_open": stay_open_for(ctx, updated),
+        })
     if "screensaver_id" in patch or "screen" in patch:
         # The profile owns the idle fields: an assignment (or a screen edit
         # that touched them) is re-applied from it.

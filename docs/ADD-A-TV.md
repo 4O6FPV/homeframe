@@ -93,6 +93,39 @@ screen** on its page, and both are off until set:
 
 **Screens → TVs → Health** shows the latest check-in and each TV's day.
 
+## When something else is on the TV
+
+A command that takes the whole screen (`go_home`, `show_morning`, `show_night`,
+`show_weather`, `start_screensaver`) waits while another app is playing
+something, so an automation never takes a film away from someone watching it.
+`force: true` in the command's data overrides that. Alerts, camera pop-ups,
+`open_app` and `search` come up over anything, as before.
+
+The morning screen is the one exception. If a video is playing and nobody has
+pressed a button on the remote for 30 minutes, it was most likely left on
+overnight: the TV pauses it and shows the brief. The video is not resumed
+afterwards. If the remote was used in the last 30 minutes, someone is watching
+and the brief waits. `unattended_minutes` in the command's data changes the
+30. A TV whose key service is off can't see the remote, so it treats a playing
+video as unattended.
+
+Homeframe brings itself in front of other apps with the "Display over other
+apps" permission (`SYSTEM_ALERT_WINDOW`), which setting a TV up over ADB grants.
+Android 10 and later let an app holding it start its screens from the
+background.
+
+The TV answers every command, and the server logs the answer:
+
+| Log line | Meaning |
+| --- | --- |
+| `tv_command_ack` | It was shown (or done). |
+| `tv_command_held` | It waited for what was playing, and the line says why. |
+| `tv_command_failed` | The TV tried, but Android kept the screen behind another app. The server then starts the screen itself over ADB (`am start`), which Android always allows from the shell. |
+| `tv_command_unanswered` | No answer in 10 seconds. The server sends the command again. |
+| `tv_command_fallback` | No answer the second time either. The server hands the command to the app over ADB (`am broadcast`). The app runs it under the same rules, so a film somebody is watching is still left alone. |
+
+Only TV apps from 0.20 on answer. The server doesn't wait for older ones.
+
 ## If it goes wrong
 
 | The guide says | Do this |

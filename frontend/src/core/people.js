@@ -18,14 +18,24 @@
 import { withBase } from '../core/base.js';
 
 let cache = null;
+// Every record in the server's order, kid profiles and people kept by Homeframe
+// alone included (they have no entity id, so `cache` cannot hold them): whose
+// calendar is whose reads these (core/calendar-owners.js).
+let everyone = [];
 let inFlight = null;
 const listeners = new Set();
 
 /** Reset for tests. */
 export function _resetPeople() {
   cache = null;
+  everyone = [];
   inFlight = null;
   listeners.clear();
+}
+
+/** Everyone the server listed, in its order: `[]` before the fetch lands. */
+export function peopleList() {
+  return everyone;
 }
 
 /** Whatever we know right now — `{}` before the fetch lands. */
@@ -61,7 +71,8 @@ export function loadPeople(fetcher = fetch) {
     .then((response) => (response.ok ? response.json() : { people: [] }))
     .then((body) => {
       const byEntity = {};
-      for (const person of body?.people ?? []) {
+      everyone = (body?.people ?? []).filter((person) => person && typeof person === 'object');
+      for (const person of everyone) {
         if (!person?.entity_id) continue;
         byEntity[person.entity_id] = person;
       }

@@ -12,7 +12,7 @@
 #
 # The promo (tools/media/promo.py: voiceover, music, edited to the beat):
 #
-#   scripts/media-record.sh --promo [OUT] [--tts kokoro|elevenlabs] [--voice-dir DIR]
+#   scripts/media-record.sh --promo [OUT] [--tts kokoro|elevenlabs|silent] [--voice-dir DIR]
 #                                         [--outro-url owner.github.io/repo/demo]
 #
 # speaks the voiceover HERE first (tools/media/voice.py: Kokoro on KOKORO_URL, or

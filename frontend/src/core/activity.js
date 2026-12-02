@@ -167,6 +167,10 @@ export function createActivity(doc = document, {
     isActive,
     /** Somebody mid-task (see the header): what holds a board remount. */
     inTask,
+    /** When the last touch, click, key or wheel came (-Infinity before any),
+     *  whatever is open: going home after a quiet spell counts from it
+     *  (runtime/home-return.js), where `idleMs` holds at 0 while a sheet is open. */
+    lastInputAt: () => lastInputAt,
     /** Record use that did not arrive as a DOM event (e.g. a hardware button). */
     touch() {
       lastInputAt = now();

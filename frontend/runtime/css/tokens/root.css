@@ -78,9 +78,9 @@
   /* The display face: the figures' family where a theme gives one
      (core/world.js); the body face otherwise. */
   --hd-font-display: var(--hd-font-family);
-  /* The artifact's mono stack, for the few places a value is code. */
-  --hd-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, 'Noto Sans Arabic',
-    monospace;
+  /* The few places a value is code: the text face, as every theme without a
+     mono face of its own has it (one type system per theme, #53). */
+  --hd-mono: var(--hd-font-family);
 
   /* Geometry — the artifact's radius tier system (tokens.radii), scaled with
    * the panel so the physical size holds on the dense 7in desk:

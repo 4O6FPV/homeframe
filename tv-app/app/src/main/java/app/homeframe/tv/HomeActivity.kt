@@ -54,7 +54,7 @@ class HomeActivity : ComponentActivity() {
         // output (720p -> 4K) and Android recreates the activity, which dropped the morning
         // brief back to the home screen (2026-10-28 07:25).
         savedInstanceState?.getString("screen")?.let { screen.value = it }
-        intent?.getStringExtra("screen")?.takeIf { savedInstanceState == null }?.let { screen.value = it; wake() }
+        intent?.getStringExtra("screen")?.takeIf { savedInstanceState == null }?.let { if (!fromServer(intent)) { screen.value = it; wake() } }
         // Started again while the morning brief is still due (the app was killed under it; Android may
         // hand back an older saved screen): back to it. Leaving the brief clears it, so this only
         // brings back a brief nobody closed.
@@ -78,7 +78,7 @@ class HomeActivity : ComponentActivity() {
             if (on) { screen.value = "music_mode"; wake() }
             return
         }
-        intent.getStringExtra("screen")?.let { screen.value = it; wake(); return }     // a command opened a screen
+        intent.getStringExtra("screen")?.let { if (!fromServer(intent)) { screen.value = it; wake() }; return }     // a command opened a screen
         screen.value = "home"                // Home key while already home
         PlexDetails.clear()
         Repo.homePressed.value++
@@ -153,6 +153,24 @@ class HomeActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { MusicMode.transport("pause"); return true }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /**
+     * The server bringing a screen up over ADB when the app itself could not (backend
+     * tv/acks.py: `am start -c HOME -n .../.HomeActivity --es screen morning --el minutes 200`).
+     * The brief's and the night board's minutes; cameras and the slideshow are activities of
+     * their own, started from here, in front. True when the screen was one of those.
+     */
+    private fun fromServer(i: Intent): Boolean {
+        val minutes = i.getLongExtra("minutes", 0L)
+        val until = System.currentTimeMillis() + minutes * 60_000
+        when (i.getStringExtra("screen")) {
+            "morning" -> if (minutes > 0 && until > Morning.until) Morning.until = until
+            "night" -> if (minutes > 0 && until > Night.until) Night.until = until
+            "cameras" -> { startActivity(Intent(this, CamerasActivity::class.java).putExtra("camera", i.getStringExtra("camera"))); return true }
+            "screensaver" -> { startActivity(Intent(this, SlideshowActivity::class.java)); return true }
+        }
+        return false
     }
 
     /** Morning brief etc.: light the screen even if the box had gone to sleep. */

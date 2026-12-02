@@ -2,6 +2,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { calendarSheet } from './window-house.js';
+
+// The family view's stylesheet never loads in jsdom: ready at once here.
+vi.mock('../widgets/calendar-people.js', async (original) => ({ ...(await original()), styled: () => Promise.resolve() }));
 import {
   draftFor, eventSheet, isRepeating, localDate, localIso, payloadFor, setAllDay, shiftDay, shiftEnd, shiftStart,
 } from './window-event.js';

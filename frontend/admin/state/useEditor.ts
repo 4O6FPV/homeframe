@@ -104,6 +104,7 @@ export function useEditor(initial: Dashboard) {
         | 'dock_enabled'
         | 'dock_while_paused'
         | 'calendar_edits'
+        | 'calendar_hidden'
         | 'dock_players'
         | 'presence_rules'
       >

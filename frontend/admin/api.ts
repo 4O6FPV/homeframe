@@ -197,6 +197,7 @@ export type {
   FoundScreen,
   FoundScreens,
   TextSize,
+  StayOpen,
 } from './api/panels';
 export type {
   AccountInfo,

@@ -13,6 +13,19 @@ class HomeframeApp : Application(), ImageLoaderFactory {
         Watchdog.install(this)
         Prefs.init(this)
         Repo.init(this)
+        // Which of our screens is in front: a command that must show one says so to the server
+        // only once it is (HubService.verifyShown)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(a: android.app.Activity) { Front.resumed.value = a.javaClass.simpleName }
+            override fun onActivityPaused(a: android.app.Activity) {
+                if (Front.resumed.value == a.javaClass.simpleName) Front.resumed.value = null
+            }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) = Unit
+            override fun onActivityStarted(a: android.app.Activity) = Unit
+            override fun onActivityStopped(a: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(a: android.app.Activity) = Unit
+        })
         if (Prefs.provisioned) startForegroundService(Intent(this, HubService::class.java))
     }
 

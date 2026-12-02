@@ -166,6 +166,12 @@ def bind(ctx: Any) -> None:
             await tvs.push_config(tv_id)
 
     hub.before_command = before_command
+    # Every screen command's answer waited for, and brought up over ADB when it never came
+    # or Android kept it behind another app (tv/acks.py).
+    from homeframe.tv.acks import acks
+
+    hub.after_command = acks.sent
+    acks.send = hub.send
     ha_proxy.bind(ctx)
 
     async def directory() -> dict[str, Any]:
@@ -309,6 +315,9 @@ class TvRuntime:
             with contextlib.suppress(Exception):
                 await self._ctx.ha.unsubscribe(key)
         self._ha_keys.clear()
+        from homeframe.tv.acks import acks
+
+        await acks.stop()
         if tv_api.tv_actions is not None:
             await tv_api.tv_actions.stop()
         for task in self._tasks:

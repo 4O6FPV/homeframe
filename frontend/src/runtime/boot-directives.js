@@ -20,6 +20,7 @@ import { createAlarmRing } from './alarm-ring.js';
 import { OverlayHost } from './overlays.js';
 import { showIdentify } from './identify.js';
 import { withBase } from '../core/base.js';
+import { forgetWander } from './home-wander.js';
 
 /** Builds the overlay host and subscribes to directives, from the boot's shared `rt` (runtime/index.js). */
 export function wireDirectives(rt) {
@@ -103,6 +104,9 @@ export function wireDirectives(rt) {
         // just a page change; a different one is a navigation.
         whenFree('switch', directive, () => {
           if (directive.dashboard_id && directive.dashboard_id !== dashboardId) {
+            // The server chose this board: it is home now, not somewhere a
+            // person wandered to (runtime/home-return.js).
+            forgetWander();
             window.location.assign(withBase(
               `/dashboards/${encodeURIComponent(directive.dashboard_id)}` +
                 (directive.page_id ? `?page=${encodeURIComponent(directive.page_id)}` : ''),
@@ -221,9 +225,16 @@ export function wireDirectives(rt) {
       case 'reassign':
         if (directive.dashboard_id && directive.dashboard_id !== dashboardId) {
           whenFree('reassign', directive, () => {
+            forgetWander();
             window.location.assign(withBase(`/dashboards/${encodeURIComponent(directive.dashboard_id)}`));
           });
         }
+        break;
+
+      case 'home_return':
+        // The screen's quiet spell changed in the admin (panels/registry.py).
+        rt.homeAfterS = Number.isFinite(Number(directive.after_s)) ? Number(directive.after_s) : null;
+        if (Array.isArray(directive.stay_open)) rt.homeStayOpen = directive.stay_open;
         break;
 
       case 'preview':

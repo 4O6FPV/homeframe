@@ -271,6 +271,8 @@ export const timerWidget = {
     setText(refs.valueNode, timerValueText(ctx.state));
     root.classList.toggle('is-idle', idle);
     root.classList.toggle('is-on', ctx.state?.state === 'active');
+    // A running timer on the glass holds off going home (runtime/home-return.js).
+    root.toggleAttribute('data-hd-timer-active', !idle);
 
     /* A timer's tap depends on what it is doing, which is the one place the
      * grammar's "face offers the control you reach for blind" needs a verb

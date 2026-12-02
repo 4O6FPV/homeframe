@@ -621,6 +621,10 @@ export interface PanelInfo {
   intercom_auto_answer?: boolean;
   /** Larger text: how big this screen draws its words (a person's own step wins on their phone). */
   text_size?: TextSize;
+  /** Seconds without a touch before the screen goes back to its home board; 0 is never (runtime/home-return.js). */
+  home_after_s?: number;
+  /** What stays open through that spell (backend models/stay_open.py); null follows the house's choice. */
+  home_stay_open?: StayOpen[] | null;
   /**
    * What runs an agent panel: `pi`, or `android` for the Homeframe tablet app.
    * `null` for a Fully tablet; `undefined` from a server too old to say (a Pi).
@@ -840,3 +844,6 @@ export const screenSoftwareApi = {
 
 /** Larger text's steps (backend models/text_size.py). */
 export type TextSize = 'standard' | 'large' | 'larger';
+
+/** What a screen can keep open through its quiet spell (backend models/stay_open.py). */
+export type StayOpen = 'kitchen' | 'music-mode' | 'music' | 'cameras' | 'calendar' | 'lists' | 'timers';

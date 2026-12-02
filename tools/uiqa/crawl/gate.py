@@ -166,7 +166,12 @@ RTL = {"name": "rtl", "query": "photo=1&locale=ar", "dir": "rtl"}
 REDUCED = {"name": "reduced-motion", "query": "photo=1", "reduced": True}
 # The accessibility audit (a11y.py: axe's WCAG A/AA rules, the keyboard walk) on
 # every surface of these: the house as it is, the edge house, the media stage.
-A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl")
+# The family calendar (#57) side by side (`?calendar=side`, window-house.js
+# setCalendarMode), on the house that maps calendars to people (crawl-fixtures.js
+# standalone): its legend, toggles and a column a person, crawled and audited.
+# The standalone board's own variant crawls it as a list.
+FAMILY_CALENDAR = {"name": "family-calendar", "query": "photo=1&calendar=side"}
+A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar")
 MATRIX = [
     BASE,
     {"name": "night", "query": "night=1"},
@@ -179,7 +184,7 @@ MATRIX = [
 SETS = {
     "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone"], "depth": 2, "steps": 45, "trace": False,
              "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL], "phone": [BASE, LARGE_TEXT, RTL],
-                          "livingtab": [STAGE, REDUCED, RTL]},
+                          "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
     "full": {"boards": list(PROFILES), "depth": 5, "steps": 400, "trace": True,
@@ -187,7 +192,8 @@ SETS = {
              "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL],
                           "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
                           "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
-                          "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL]},
+                          "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL],
+                          "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR]},
              "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
                                        and k not in SEQ.NATIVE_SEQUENCES],
                            "phone": SEQ.PHONE_FAST}},

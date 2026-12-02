@@ -1,6 +1,6 @@
 """Speak the promo's voiceover (tools/media/promo.json), one WAV per line.
 
-    python3 voice.py promo.json OUT_DIR [--tts kokoro|elevenlabs] [--voice NAME]
+    python3 voice.py promo.json OUT_DIR [--tts kokoro|elevenlabs|silent] [--voice NAME]
 
 Runs where the speech engine is reachable (scripts/media-record.sh --promo runs
 it on the machine you start it on, before the filming container, which has no
@@ -12,6 +12,8 @@ network). Standard library only.
   elevenlabs  ElevenLabs' API, with the key read from ~/.config/elevenlabs-key
               (only if that file exists; the key is never printed or written
               anywhere). ELEVENLABS_VOICE or --voice names the voice id.
+  silent      no voice: silence the length each line would take, to preview
+              the cut's timing and shots without an engine or credits.
 
 Writes OUT_DIR/<beat>.wav (24 kHz mono 16-bit PCM, whatever the engine) and
 OUT_DIR/voice.json: each beat's file and length in seconds, and which engine and
@@ -110,7 +112,16 @@ def seconds(path: Path) -> float:
         return float(out.stdout.strip())
 
 
-ENGINES = {"kokoro": (kokoro, "af_heart"), "elevenlabs": (elevenlabs, None)}
+def silent(text: str, voice: str, speed: float) -> bytes:
+    """Silence as long as the line would take at a calm pace (2.5 words a
+    second): a preview of the cut's timing that speaks to no engine and spends
+    no credits."""
+    rate = 24000
+    words = len(text.split())
+    return wav_from_pcm(b"\0\0" * int(rate * max(1.0, words / 2.5 / speed)), rate)
+
+
+ENGINES = {"kokoro": (kokoro, "af_heart"), "elevenlabs": (elevenlabs, None), "silent": (silent, "none")}
 
 
 def main() -> int:

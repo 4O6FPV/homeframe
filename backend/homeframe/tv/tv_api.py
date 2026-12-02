@@ -53,6 +53,7 @@ from homeframe.tv import (
     notes,
 )
 from homeframe.tv import store as db
+from homeframe.tv.acks import acks
 from homeframe.tv.pubsub import hub
 
 router = APIRouter()
@@ -434,6 +435,7 @@ async def tv_socket(ws: WebSocket) -> None:
                 )
                 if kind == "hello":
                     migrate.note_hello(tv["id"], token_hash(token or ""))
+                    acks.hello(tv["id"], msg)
                 if kind == "hello" and alert_actions is not None:
                     # The rule chips up now: a TV that was away missed them.
                     for chip in alert_actions.chips_for(tv):
@@ -443,6 +445,10 @@ async def tv_socket(ws: WebSocket) -> None:
                 if msg.get("last_crash"):
                     with open(db.path(f"crash-{os.path.basename(tv['room'])}.txt"), "w") as fh:
                         fh.write(msg["last_crash"])
+            elif kind == "command_result":
+                # what became of a command (tv/acks.py): logged, and brought up over ADB
+                # when the app could not put it in front
+                acks.result(tv["id"], msg)
             elif kind == "event":
                 health.log_event(
                     tv["id"], str(msg.get("kind", ""))[:40], str(msg.get("detail", ""))

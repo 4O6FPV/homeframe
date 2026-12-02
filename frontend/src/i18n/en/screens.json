@@ -73,5 +73,6 @@
   "messages.showLabel": "Show the message for {name}",
   "messages.gotIt": "Got it",
   "messages.urgent": "Urgent",
-  "messages.failed": "That did not work: try again"
+  "messages.failed": "That did not work: try again",
+  "calendar.config.peopleDays": "Days side by side"
 }

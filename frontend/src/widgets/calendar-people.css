@@ -1,0 +1,170 @@
+/* --- the family calendar: the legend and people side by side (#57) ---------- */
+/*
+ * Linked by widgets/calendar-people.js the first time a calendar of several
+ * calendars is drawn, not part of runtime.css: the screens' start-up budget
+ * (NFR-2) has no room for a view many screens never show. Sized in `em` and inked with `currentColor`,
+ * so it follows its host: a tile's surface or the window's glass, any theme.
+ * `--cal-dim` is the host's quiet ink; a lane's color is `--lane-colour`.
+ * Logical properties only: the columns mirror on a right-to-left board.
+ */
+
+.hd-calpeople { --cal-dim: var(--hd-text-dim); }
+.hd-win__agenda .hd-calpeople { --cal-dim: var(--hd-win-fg-a62); }
+.hd-cal .hd-calpeople { font-size: calc(13px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+
+/* People side by side: a row of names, then each day's columns. */
+.hd-calpeople {
+  display: flex;
+  flex-direction: column;
+  gap: .7em;
+  flex: 1;
+  min-block-size: 0;
+  overflow: hidden;
+}
+.hd-calpeople__head,
+.hd-calpeople__cols {
+  display: grid;
+  grid-template-columns: repeat(var(--lanes, 1), minmax(0, 1fr));
+  gap: .5em;
+}
+.hd-calpeople__who {
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  min-inline-size: 0;
+  padding-block-end: .3em;
+  border-block-end: .18em solid var(--lane-colour, currentColor);
+  font-weight: 700;
+}
+.hd-calpeople__dot {
+  flex: none;
+  inline-size: .65em;
+  block-size: .65em;
+  border-radius: 50%;
+  background: var(--lane-colour, currentColor);
+}
+.hd-calpeople__name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-calpeople__day { display: flex; flex-direction: column; gap: .35em; min-block-size: 0; }
+.hd-calpeople__day-title {
+  margin: 0;
+  font-size: .8em;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--cal-dim);
+}
+.hd-calpeople__day.is-today .hd-calpeople__day-title { color: inherit; }
+/* What two or more people share, once, across their columns. */
+.hd-calpeople__shared { display: flex; flex-direction: column; gap: .3em; }
+.hd-calpeople__col { display: flex; flex-direction: column; gap: .3em; min-inline-size: 0; }
+.hd-calpeople__event {
+  display: flex;
+  align-items: stretch;
+  gap: .5em;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--hd-touch-min, 44px);
+  margin: 0;
+  padding-block: .3em;
+  padding-inline: .45em .6em;
+  border: 0;
+  border-radius: .5em;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.hd-calpeople__event { cursor: pointer; }
+.hd-calpeople__event.is-allday { background: color-mix(in srgb, var(--lane-colour, currentColor) 16%, transparent); }
+.hd-calpeople__rail {
+  flex: none;
+  inline-size: .22em;
+  border-radius: .2em;
+  background: var(--lane-colour, currentColor);
+}
+.hd-calpeople__main { display: flex; flex-direction: column; justify-content: center; gap: .1em; min-inline-size: 0; }
+.hd-calpeople__summary {
+  font-weight: 650;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-calpeople__when {
+  font-size: .85em;
+  color: var(--cal-dim);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-calpeople__free { padding-block: .3em; padding-inline: .6em; font-size: .85em; color: var(--cal-dim); }
+.hd-calpeople__empty { margin: 0; padding-block: 1em; color: var(--cal-dim); }
+
+
+.hd-callegend { --cal-dim: var(--hd-text-dim); }
+
+/* The key: a wrapping row of dot-and-name, each a toggle. */
+.hd-callegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25em .4em;
+  flex: none;
+  margin: 0;
+  padding: 0;
+}
+.hd-callegend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  min-block-size: var(--hd-touch-min, 44px);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-block: 0;
+  padding-inline: .6em .75em;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: .85em;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+span.hd-callegend__item { cursor: default; }
+.hd-callegend__dot {
+  flex: none;
+  inline-size: .7em;
+  block-size: .7em;
+  border-radius: 50%;
+  border: .14em solid var(--lane-colour, currentColor);
+  background: var(--lane-colour, currentColor);
+}
+.hd-callegend__name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Hidden on this screen: a hollow dot and the name struck through, not a
+   fade alone (and aria-pressed says it to a screen reader). */
+.hd-callegend__item.is-off { background: transparent; border-style: dashed; }
+.hd-callegend__item.is-off .hd-callegend__dot { background: transparent; }
+.hd-callegend__item.is-off .hd-callegend__name { text-decoration: line-through; }
+
+/* On the tile: the tile's own type, a little smaller than a sheet's. */
+.hd-cal .hd-callegend { font-size: calc(13px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+
+/* In the window's full calendar: its ink, its quiet ink. */
+.hd-win__agenda-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em; margin-block-end: .8em; }
+.hd-win__agenda-legend[hidden] { display: none; }
+.hd-win__agenda-legend .hd-callegend { --cal-dim: var(--hd-win-fg-a62); }
+.hd-win__agenda-legend .hd-callegend { font-size: 1em; }
+.hd-win__agenda-modes { display: flex; gap: .4em; }

@@ -35,7 +35,8 @@ import type {
   Ambient, Background, ChromeConfig, Dashboard, NightButton, NightMode, Phase,
 } from '../types';
 
-import { EntityPicker } from './EntityPicker';
+import { EntityListPicker, EntityPicker } from './EntityPicker';
+import { t } from '../../src/core/i18n.js';
 import { PresenceRules } from './PresenceRules';
 import { Section } from './Shell';
 import { Button, Check, Field, Input, Select } from './ui/ad';
@@ -389,6 +390,16 @@ function RoomSettings({
           </>
         }
       />
+
+      <div className="grid gap-2xs">
+        <EntityListPicker
+          label={t('admin.board.calendarHidden')}
+          value={dashboard.calendar_hidden ?? []}
+          domains={['calendar']}
+          onChange={(calendar_hidden) => onChange({ calendar_hidden })}
+        />
+        <p className="m-0 text-xs text-ink-2">{t('admin.board.calendarHiddenHint')}</p>
+      </div>
 
       <EntityPicker
         label="This room’s light sensor (optional)"

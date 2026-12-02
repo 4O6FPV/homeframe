@@ -8,7 +8,12 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import android.util.Log
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.launch
 
 /**
@@ -100,17 +105,86 @@ class HubService : LifecycleService() {
 
     private fun run(c: Command) {
         val home = Repo.homeVisible.value
-        // The user-active gate (plan Phase 4): a command that would take the screen
-        // away from something playing waits for the next one, unless it is forced or
-        // somebody asked for it (an app, a camera, an alert). Automations are the
-        // usual sender of these; the person on the sofa is not.
-        if (c.action in YANKS && c.data["force"] != true && c.data["force"] != "true") {
-            val playing = MediaControl.playing(this)
-            if (playing != null) {
-                hub?.event("command_held", "${c.action}: ${playing.packageName} is playing")
+        val now = System.currentTimeMillis()
+        // The user-active gate (plan Phase 4; ScreenCommands): a command that would take the
+        // screen away from something playing waits, unless it is forced or somebody asked for it
+        // (an app, a camera, an alert). The morning screen is the exception when nobody has
+        // touched the remote for half an hour: a video left on overnight is paused for it
+        // (2026-12-02: YouTube left playing from 22:01 held the 06:00 brief back, unseen).
+        val playing = if (c.action in ScreenCommands.YANKS) MediaControl.playing(this) else null
+        val lastKey = maxOf(AlertOverlay.lastRemoteKeyAt, HomeFocus.lastKeyAt)
+        var pausedNote = ""
+        when (ScreenCommands.gate(c.action, c.data, playing != null, lastKey, now)) {
+            ScreenCommands.Gate.HOLD -> {
+                val why = ScreenCommands.heldWhy(playing?.packageName.orEmpty(), lastKey, now)
+                hub?.event("command_held", "${c.action}: $why")
+                answer(c, "held", why)
                 return
             }
+            ScreenCommands.Gate.PAUSE_THEN_RUN -> {
+                val pkg = playing?.packageName.orEmpty()
+                runCatching { playing?.transportControls?.pause() }
+                hub?.event("command_paused", "${c.action}: paused $pkg, nobody had used the remote")
+                pausedNote = "paused $pkg"
+            }
+            ScreenCommands.Gate.RUN -> Unit
         }
+        try {
+            act(c, home)
+        } catch (e: Exception) {
+            // Android refusing a start, mostly (a background start, an app gone): said, not swallowed
+            Log.w(TAG, "command ${c.action} failed: ${e.javaClass.simpleName}")
+            answer(c, if (ScreenCommands.expectedActivity(c.action) != null) "not_shown" else "failed",
+                "${e.javaClass.simpleName}: ${e.message.orEmpty()}".take(200))
+            return
+        }
+        val expected = ScreenCommands.expectedActivity(c.action)
+        when {
+            expected != null -> verifyShown(c, expected, pausedNote)
+            c.action == "show_alert" -> if (home || android.provider.Settings.canDrawOverlays(this)) answer(c, "shown")
+                else answer(c, "failed", "no permission to draw over other apps")
+            else -> answer(c, "done")
+        }
+    }
+
+    /**
+     * "shown" once [expected] (one of ours) is in front, "not_shown" if it is not within a few
+     * seconds: the server then brings it up over ADB (backend tv/acks.py), which Android always
+     * lets the shell do.
+     */
+    private fun verifyShown(c: Command, expected: String, note: String) = lifecycleScope.launch {
+        val shown = kotlinx.coroutines.withTimeoutOrNull(ScreenCommands.SHOWN_WITHIN_MS) {
+            Front.resumed.first { it == expected }
+        } != null
+        val awake = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive
+        if (shown) answer(c, "shown", note)
+        // asleep: only the home screen's own screens light it (HomeActivity.wake); the rest wait for it
+        else if (!awake && ScreenCommands.screenFor(c.action) == null) answer(c, "done", "screen off")
+        else answer(c, "not_shown", listOf(note, "in front: ${Repo.activity.value["app"].orEmpty().ifEmpty { "unknown" }}")
+            .filter { it.isNotEmpty() }.joinToString("; "))
+    }
+
+    private val answers = object : LinkedHashMap<String, JsonObject>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JsonObject>?) = size > 50
+    }
+
+    /** What became of a command, for the server's log (and its retry / fallback). */
+    fun answer(c: Command, result: String, detail: String = "") {
+        if (c.id.isEmpty()) return            // the TV's own (a key, a button): nobody waits for these
+        val msg = buildJsonObject {
+            put("type", "command_result"); put("id", c.id); put("action", c.action)
+            put("result", result); put("detail", detail.take(300))
+        }
+        synchronized(answers) { answers[c.id] = msg }
+        hub?.send(msg)
+    }
+
+    /** The same command again (the server asked twice, or Home Assistant had it first): the answer again. */
+    fun answerAgain(id: String) {
+        synchronized(answers) { answers[id] }?.let { hub?.send(it) }
+    }
+
+    private fun act(c: Command, home: Boolean) {
         when (c.action) {
             "open_app" -> (c.data["package"] as? String)?.let { Apps.launch(this, it) }
             "go_home" -> startActivity(HomeActivity.open(this))
@@ -134,8 +208,7 @@ class HubService : LifecycleService() {
                 if (c.action == "show_morning") Morning.until = System.currentTimeMillis() + ((c.data["minutes"] as? Number)?.toLong() ?: 120L) * 60_000
                 // Tomorrow, after Goodnight: up for half an hour unless put away; then the TV goes off.
                 if (c.action == "show_night") Night.until = System.currentTimeMillis() + ((c.data["minutes"] as? Number)?.toLong() ?: 30L) * 60_000
-                startActivity(HomeActivity.open(this, when (c.action) {
-                    "show_weather" -> "weather"; "search" -> "search"; "show_night" -> "night"; else -> "morning" }))
+                startActivity(HomeActivity.open(this, ScreenCommands.screenFor(c.action)))
             }
             // music mode as a command from elsewhere (Home Assistant); the server's own come in HubClient
             "music_mode_open" -> MusicMode.open(this)
@@ -154,9 +227,8 @@ class HubService : LifecycleService() {
     companion object {
         var instance: HubService? = null
             private set
-        /** Commands that take the screen over; held while something plays. */
-        private val YANKS = setOf("go_home", "show_morning", "show_night", "show_weather", "start_screensaver")
-                /** New hub/HA address or tokens (provisioning): drop the sockets, connect again. */
+        const val TAG = "HubService"
+        /** New hub/HA address or tokens (provisioning): drop the sockets, connect again. */
         const val RECONNECT = "app.homeframe.tv.RECONNECT"
     }
 }

@@ -104,6 +104,11 @@
             </intent-filter>
         </service>
 
+        <!-- The server's fallback when a command got no answer (backend tv/acks.py); DUMP: ADB only -->
+        <receiver android:name=".CommandReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

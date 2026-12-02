@@ -359,6 +359,10 @@ export function installMenu(w) {
       open: (built) => w.openBuilt(built, { back: openCalendar, route: 'event' }),
       // A save goes back to the calendar (the stack's, rebuilt with the change), not a second one on top.
       reopen: openCalendar,
+      // What this board hides at first, and what this screen has hidden since (core/calendar-owners.js).
+      board: w.live.dashboard,
+      // A phone has the list: columns a person do not fit its width.
+      sideBySide: !w.phone,
     }), { back: openHouse, route: 'calendar' });
   }
 

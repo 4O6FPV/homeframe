@@ -13,6 +13,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setResting } from '../core/rest.js';
+import { _resetPeople, loadPeople } from '../core/people.js';
+import { _resetCalendarView } from './calendar-people.js';
+
+// The side-by-side view's stylesheet never loads in jsdom: ready at once here.
+vi.mock('./calendar-people.js', async (original) => ({ ...(await original()), styled: () => Promise.resolve() }));
 import calendarWidget, {
   colourFor,
   groupByDay,
@@ -402,10 +407,10 @@ describe('the view switcher', () => {
     expect(root.querySelector('.hd-cal__switcher')).toBeNull();
   });
 
-  it('offers all four views and marks the current one', async () => {
+  it('offers every view and marks the current one', async () => {
     const root = await render(withSwitcher([event()]));
     const views = [...root.querySelectorAll('.hd-cal__view')].map((b) => b.textContent);
-    expect(views).toEqual(['agenda', 'day', 'week', 'month']);
+    expect(views).toEqual(['agenda', 'day', 'week', 'month', 'people']);
 
     const current = root.querySelector('.hd-cal__view.is-current');
     expect(current.textContent).toBe('agenda');
@@ -587,5 +592,100 @@ describe('resting with the panel (core/rest.js)', () => {
     setResting(false);
     expect(ctx.api.getCalendarEvents.mock.calls.length).toBe(before + 1);
     await vi.advanceTimersByTimeAsync(0);
+  });
+});
+
+describe('the family calendar (#57)', () => {
+  const ALEX = { id: 'person_alex', entity_id: 'person.alex', name: 'Alex', colour: '#112233', calendars: ['calendar.alex'] };
+  // Kept by Homeframe alone: no entity id (a house without Home Assistant).
+  const SAM = { id: 'local_sam', entity_id: '', name: 'Sam', colour: '#445566', calendars: ['calendar.sam'], local: true };
+  const EVENTS = [
+    event({ summary: 'Dentist', start: '2026-07-15T13:00:00', end: '2026-07-15T14:00:00', entity_id: 'calendar.alex' }),
+    event({ summary: 'Offsite', start: '2026-07-15T15:00:00', end: '2026-07-15T17:00:00', entity_id: 'calendar.sam' }),
+    event({ summary: 'Bins out', start: '2026-07-15', end: '2026-07-16', entity_id: 'calendar.house' }),
+  ];
+  const family = (overrides = {}) => makeCtx(EVENTS, {
+    ...overrides,
+    config: { entities: ['calendar.alex', 'calendar.sam', 'calendar.house'], view: 'agenda', ...(overrides.config ?? {}) },
+  });
+  const summaries = (root) => [...root.querySelectorAll('.hd-cal__event-summary')].map((n) => n.textContent);
+
+  beforeEach(async () => {
+    _resetPeople();
+    _resetCalendarView();
+    await loadPeople(async () => ({ ok: true, json: async () => ({ people: [ALEX, SAM] }) }));
+  });
+
+  afterEach(() => {
+    _resetPeople();
+    _resetCalendarView();
+  });
+
+  it('a legend under the events says which color is whom', async () => {
+    const root = await render(family());
+    const legend = root.querySelector('.hd-cal .hd-callegend');
+    expect([...legend.querySelectorAll('.hd-callegend__name')].map((n) => n.textContent)).toEqual(['Alex', 'Sam', 'Family']);
+    // The rail wears the person's color, and the row says the person's name too.
+    const dentist = [...root.querySelectorAll('.hd-cal__event')].find((n) => n.textContent.includes('Dentist'));
+    expect(dentist.style.getPropertyValue('--event-colour')).toBe('#112233');
+    expect(dentist.getAttribute('aria-label')).toMatch(/Alex$/);
+  });
+
+  it('no legend for a single calendar', async () => {
+    const root = await render(makeCtx([event()]));
+    expect(root.querySelector('.hd-callegend')).toBeNull();
+  });
+
+  it('a tap on a name hides their events here, and another brings them back', async () => {
+    const root = await render(family());
+    expect(summaries(root)).toEqual(['Bins out', 'Dentist', 'Offsite']);
+    expect(root.querySelector('.hd-tile__value')?.textContent ?? '').toContain('3 today');
+    root.querySelector('.hd-callegend__item[data-lane="person:local_sam"]').click();
+    expect(summaries(root)).toEqual(['Bins out', 'Dentist']);
+    expect(root.querySelector('.hd-tile__value')?.textContent ?? '').toContain('2 today');
+    const sam = root.querySelector('.hd-callegend__item[data-lane="person:local_sam"]');
+    expect(sam.getAttribute('aria-pressed')).toBe('false');
+    sam.click();
+    expect(summaries(root)).toEqual(['Bins out', 'Dentist', 'Offsite']);
+  });
+
+  it('starts at the board\'s default: its hidden calendars are hidden', async () => {
+    const root = await render(family({ dashboard: { id: 'kitchen', calendar_hidden: ['calendar.alex'] } }));
+    expect(summaries(root)).toEqual(['Bins out', 'Offsite']);
+    expect(root.querySelector('.hd-callegend__item[data-lane="person:person_alex"]').classList.contains('is-off')).toBe(true);
+  });
+
+  it('a second calendar on the same screen follows a toggle made on the first', async () => {
+    const one = await render(family());
+    const two = await render(family());
+    one.querySelector('.hd-callegend__item[data-lane="person:person_alex"]').click();
+    expect(summaries(two)).toEqual(['Bins out', 'Offsite']);
+  });
+
+  it('side by side: a column a person, the family\'s calendar its own column', async () => {
+    const root = await render(family({ config: { view: 'people' } }));
+    const grid = root.querySelector('.hd-calpeople');
+    expect(grid).not.toBeNull();
+    expect([...grid.querySelectorAll('.hd-calpeople__who')].map((n) => n.textContent)).toEqual(['Alex', 'Sam', 'Family']);
+    const [alex, sam, house] = grid.querySelector('.hd-calpeople__day').querySelectorAll('.hd-calpeople__col');
+    expect(alex.textContent).toContain('Dentist');
+    expect(sam.textContent).toContain('Offsite');
+    expect(house.textContent).toContain('Bins out');
+    // Today and tomorrow unless the board says otherwise.
+    expect(grid.querySelectorAll('.hd-calpeople__day')).toHaveLength(2);
+  });
+
+  it('side by side asks for the days it shows', async () => {
+    const ctx = family({ config: { view: 'people', people_days: 3 } });
+    await render(ctx);
+    const [, start, end] = ctx.api.getCalendarEvents.mock.calls[0];
+    expect((new Date(end) - new Date(start)) / 86400000).toBe(3);
+  });
+
+  it('on a phone it is the list, with the legend', async () => {
+    const root = await render(family({ config: { view: 'people' }, held: true }));
+    expect(root.querySelector('.hd-calpeople')).toBeNull();
+    expect(root.querySelector('.hd-cal__agenda')).not.toBeNull();
+    expect(root.querySelector('.hd-callegend')).not.toBeNull();
   });
 });

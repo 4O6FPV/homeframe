@@ -57,6 +57,27 @@ class HelloMixin:
             person = record.text_size if record is not None else None
         return {"screen": getattr(panel, "text_size", None) or "standard", "person": person}
 
+    def _home_after_s(self) -> int | None:
+        """Seconds without a touch before this screen goes back to its home
+        board (runtime/home-return.js). None where the screen is a person's
+        own (a signed-in phone or browser): their phone stays where they put
+        it."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        if panel is None:
+            return None
+        return int(getattr(panel, "home_after_s", 120) or 0)
+
+    def _home_stay_open(self) -> list[str] | None:
+        """What stays open through the quiet spell: the screen's own pick,
+        else the house's (models/stay_open.py). None where no panel."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        if panel is None:
+            return None
+        own = getattr(panel, "home_stay_open", None)
+        if own is not None:
+            return list(own)
+        return list(self._ctx.appearance.get().home_stay_open)
+
     def _appearance(self) -> dict:
         """The house's appearance, with the viewer's own language where this
         screen is theirs (a signed-in phone or browser)."""
@@ -145,6 +166,9 @@ class HelloMixin:
                 "night_window": self._night_window(),
                 # Larger text: the screen's step and its person's (text-size.js).
                 "text_size": self._text_size(),
+                # Go back home after a quiet spell (runtime/home-return.js).
+                "home_after_s": self._home_after_s(),
+                "home_stay_open": self._home_stay_open(),
                 "page_id": self._page_id,
                 "ha_connected": self._ctx.house_answering,
                 # "standalone": no Home Assistant; the screen leaves out what needs it.

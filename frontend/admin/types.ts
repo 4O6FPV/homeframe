@@ -296,6 +296,8 @@ export interface Dashboard {
    * phone always may.
    */
   calendar_edits?: boolean;
+  /** Calendars this board's screens hide at first (#57); a tap on the legend shows them again. */
+  calendar_hidden?: string[];
   /** The board's own speakers. The dock's scope and the music face's scope
    *  were never two questions (`boardPlayers`, src/pages/music.js), and the
    *  builder needs it to know whether a preview shows a band at all (D1). */
@@ -474,6 +476,8 @@ export type Appearance = {
   face?: 'artifact' | 'bloom';
   /** Words that keep a calendar event off every screen (walls, phones, TVs). Absent on an old server. */
   calendar_hide?: string[];
+  /** What stays open through a quiet spell on every screen that has not picked its own (backend models/stay_open.py). Absent on an old server. */
+  home_stay_open?: Array<'kitchen' | 'music-mode' | 'music' | 'cameras' | 'calendar' | 'lists' | 'timers'>;
   /** The house's sleep entity (awake / drowsy / asleep): windows, e-ink faces and TVs follow it. Absent on an old server. */
   sleep_entity?: string | null;
   /** The calendars whose events become the trip countdown on every screen. Absent on an old server. */

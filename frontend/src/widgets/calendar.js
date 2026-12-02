@@ -28,9 +28,17 @@ import { entityList, formatTime, isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
 import { restingInterval } from '../core/rest.js';
 import { createTile, updateTile } from './base.js';
-import { formatLocale } from '../core/i18n.js';
+import { formatLocale, t } from '../core/i18n.js';
+import {
+  colourFor, familyView, loadFamilyView,
+} from '../core/calendar-owners.js';
+import { loadPeople, onPeopleLoaded, peopleList } from '../core/people.js';
 
-const VIEWS = ['agenda', 'day', 'week', 'month'];
+/* `people`: one column a person, side by side (#57, widgets/calendar-people.js,
+ * fetched with the legend the first time a tile of several calendars is
+ * drawn), for the next `people_days` days. Where the columns would not fit (a phone,
+ * a narrow tile) it is the agenda's list, with the legend under it. */
+const VIEWS = ['agenda', 'day', 'week', 'month', 'people'];
 const REFRESH_MS = 5 * 60 * 1000;
 
 /* The last answer, outliving the card that asked (module-level on purpose).
@@ -66,24 +74,7 @@ const warmStore = (api, key, events) => {
   if (bucket.size > WARM_CACHE_MAX) bucket.delete(bucket.keys().next().value);
 };
 
-/** Distinct hues spaced around the wheel; stable per calendar entity. */
-const PALETTE = [
-  '#4b8bf5', '#f5a524', '#3fb950', '#e8595c',
-  '#a371f7', '#31c7c7', '#f778ba', '#d29922',
-];
-
 const HEX = /^#[0-9a-f]{6}$/i;
-
-/** A calendar's own color (Homeframe's linked calendars carry one: backend
- * standalone/), else one hashed from its entity so it is stable without setup. */
-function colourFor(entityId, own = '') {
-  if (typeof own === 'string' && HEX.test(own)) return own;
-  let hash = 0;
-  for (let index = 0; index < entityId.length; index += 1) {
-    hash = (hash * 31 + entityId.charCodeAt(index)) >>> 0;
-  }
-  return PALETTE[hash % PALETTE.length];
-}
 
 export default {
   type: 'calendar',
@@ -98,6 +89,7 @@ export default {
       domains: ['calendar'] },
     { key: 'view', type: 'select', label: 'View', default: 'agenda', options: VIEWS },
     { key: 'days', type: 'number', label: 'Days ahead (agenda)', default: 7, min: 1, max: 60 },
+    { key: 'people_days', type: 'number', label: t('calendar.config.peopleDays'), default: 2, min: 1, max: 7 },
     /* Off by default: the artifact's calendar card has no view switcher.
      *
      * Agenda / Day / Week / Month is four buttons and a whole row of a card
@@ -132,13 +124,23 @@ export default {
     };
 
     const live = () => root._ctx ?? ctx;
+    /* What the range turns on: the agenda's days, or the side-by-side view's. */
+    const spanDays = (config = live().config) => (state.view === 'people'
+      ? Math.min(7, Math.max(1, Number(config?.people_days) || 2))
+      : config?.days ?? 7);
+
+    // What this screen hides (the board's default, or a tap on the legend).
+    const shownEvents = () => {
+      const hidden = familyView()?.hiddenCalendars(live().dashboard);
+      return hidden ? state.events.filter((raw) => !hidden.has(raw?.entity_id)) : state.events;
+    };
 
     // Seed from the warm cache so a remounted card's first paint is its real
     // face, not a skeleton the fit pass sheds against. The refresh still runs.
     {
       const entities = normaliseEntities(ctx.config);
       const cached = warmBucket(ctx.api)?.get(
-        warmKey(entities, state.view, ctx.config?.days ?? 7));
+        warmKey(entities, state.view, spanDays(ctx.config)));
       if (cached) {
         state.events = cached;
         state.loading = false;
@@ -154,11 +156,11 @@ export default {
         return;
       }
       try {
-        const range = rangeFor(state.view, state.anchor, live().config?.days ?? 7);
+        const range = rangeFor(state.view, state.anchor, spanDays());
         state.events = await live().api.getCalendarEvents(entities, range.start, range.end);
         state.error = null;
         warmStore(live().api,
-          warmKey(entities, state.view, live().config?.days ?? 7), state.events);
+          warmKey(entities, state.view, spanDays()), state.events);
       } catch (error) {
         state.error = error?.message ?? 'Could not load events';
       } finally {
@@ -192,7 +194,7 @@ export default {
        * `toDateString` and the card said "Nothing today" with three events
        * visible under it. */
       const today = new Date().toDateString();
-      const valid = state.events.map(normaliseEvent).filter((event) => event.valid);
+      const valid = shownEvents().map(normaliseEvent).filter((event) => event.valid);
       const count = valid.filter((event) => event.start.toDateString() === today).length;
       /* One sentence for an empty range, not two.
        *
@@ -214,9 +216,38 @@ export default {
     };
     refs.paintCount = paintCount;
 
+    let sideBySide = false;
+
     const paint = () => {
       if (state.destroyed) return;
       paintCount();
+      /* The legend and the lanes arrive the first time a tile of several
+       * calendars is drawn (an on-demand chunk, NFR-2): the placeholder rows
+       * until then, so the face does not draw once without them and again
+       * with. A chunk that cannot be fetched leaves the plain calendar. */
+      const family = familyView();
+      const awaiting = !family && !state.familyFailed && normaliseEntities(live().config).length > 1;
+      if (awaiting) {
+        loadFamilyView().then(paint, () => {
+          state.familyFailed = true;
+          paint();
+        });
+      }
+      // A lane shown or hidden here (this tile, or the full calendar on the
+      // same screen) redraws from the events in hand.
+      if (family && !state.stopView) state.stopView = family.onCalendarView(paint);
+      // Whose calendar is whose, the legend and side by side (widgets/calendar-people.js).
+      const parts = family?.tileFamily(live(), state.events, {
+        people: peopleList(),
+        view: state.view,
+        width: body.clientWidth,
+        days: spanDays(),
+        onOpen: (item, probe) => probe || showEventDetail(normaliseEvent(item.raw)),
+      });
+      state.lanes = parts?.lanes ?? [];
+      state.laneOf = parts?.laneOf ?? null;
+      state.shown = shownEvents();
+      sideBySide = Boolean(parts?.sideBySide);
       // Filtered: `replaceChildren(null, …)` renders a text node saying
       // "null", which is exactly what the desk card displayed the first time
       // a board turned the switcher off.
@@ -229,7 +260,7 @@ export default {
                 paint();
                 load();
               }),
-          state.loading
+          state.loading || awaiting
             ? waitingAgenda()
             : state.error
               ? el('p', {
@@ -239,7 +270,11 @@ export default {
                 attrs: { title: String(state.error) },
                 text: humanError(state.error),
               })
-              : buildView(state, overflowLine),
+              : sideBySide
+                ? parts.grid()
+                : buildView(state, overflowLine),
+          // Under the events: which color is whom, and a tap shows or hides them.
+          parts?.legend,
         ].filter(Boolean),
       );
       // A whole new set of rows to measure. Without this the fit pass is still
@@ -312,10 +347,15 @@ export default {
     // Rests with the panel: no fetch behind the screensaver, one refresh on
     // wake if any tick was skipped (core/rest.js).
     state.stopRefresh = restingInterval(load, REFRESH_MS);
+    // The people arriving redraw from the events in hand.
+    const stopPeople = onPeopleLoaded(paint);
+    loadPeople().catch(() => {});
 
     root._destroy = () => {
       state.destroyed = true;
       state.stopRefresh();
+      state.stopView?.();
+      stopPeople();
     };
     root._refs = { ...refs, state, paint, load };
     this.update(root, ctx);
@@ -357,6 +397,7 @@ function rangeFor(view, anchor, days) {
   const end = new Date(start);
 
   if (view === 'day') end.setDate(end.getDate() + 1);
+  else if (view === 'people') end.setDate(end.getDate() + Math.min(7, Math.max(1, days)));
   else if (view === 'week') {
     start.setDate(start.getDate() - start.getDay());
     end.setTime(start.getTime());
@@ -518,7 +559,7 @@ function humanError(error) {
 }
 
 function buildAgenda(state, overflowLine) {
-  const groups = groupByDay(state.events);
+  const groups = groupByDay(state.shown ?? state.events);
   if (groups.size === 0) {
     return el('p', { class: 'hd-cal__empty', text: 'Nothing scheduled' });
   }
@@ -537,7 +578,7 @@ function buildAgenda(state, overflowLine) {
               // A day's events are buttons (each opens its event), not list
               // items: a list of buttons, said as a group (WCAG 1.3.1).
               attrs: { role: 'group' },
-              children: events.map((event) => buildEventRow(event)),
+              children: events.map((event) => buildEventRow(event, state)),
             }),
           ],
         }),
@@ -563,8 +604,12 @@ function buildAgenda(state, overflowLine) {
  * The rail carries which calendar it came from, which is the one thing the row
  * cannot say in words without spending a line on it.
  */
-function buildEventRow(event) {
-  const colour = colourFor(event.entityId, event.colour);
+function buildEventRow(event, state = {}) {
+  // Its lane's color (a person's, when the calendar is theirs) and, where
+  // there is more than one lane, its name: said, not only shown.
+  const lane = state.laneOf?.get(event.entityId);
+  const colour = lane?.colour ?? colourFor(event.entityId, event.colour);
+  const who = (state.lanes?.length ?? 0) > 1 && lane ? isolate(lane.name) : null;
   const when = event.allDay
     ? 'All day'
     : [formatTime(event.start), event.end && event.end > event.start ? formatTime(event.end) : null]
@@ -577,7 +622,7 @@ function buildEventRow(event) {
     class: ['hd-cal__event', event.allDay ? 'is-allday' : null],
     style: { '--event-colour': colour },
     // A row is a button — it opens the event — so the keyboard reaches it.
-    attrs: { role: 'button', tabindex: '0', 'aria-label': [`${isolate(event.summary)}, ${when}`, isolate(event.location)].filter(Boolean).join(' · ') },
+    attrs: { role: 'button', tabindex: '0', 'aria-label': [`${isolate(event.summary)}, ${when}`, isolate(event.location), who].filter(Boolean).join(' · ') },
     children: [
       el('span', { class: 'hd-cal__event-rail' }),
       el('span', {
@@ -604,7 +649,7 @@ function buildEventRow(event) {
 }
 
 function buildMonth(state) {
-  const groups = groupByDay(state.events);
+  const groups = groupByDay(state.shown ?? state.events);
   const anchor = new Date(state.anchor);
   anchor.setDate(1);
 
@@ -630,7 +675,7 @@ function buildMonth(state) {
             children: events.slice(0, 3).map((event) =>
               el('span', {
                 class: 'hd-cal__dot',
-                style: { '--event-colour': colourFor(event.entityId, event.colour) },
+                style: { '--event-colour': state.laneOf?.get(event.entityId)?.colour ?? colourFor(event.entityId, event.colour) },
                 attrs: { title: event.summary },
                 on: {
                   click: (native) => {

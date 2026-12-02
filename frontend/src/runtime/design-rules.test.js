@@ -188,7 +188,8 @@ describe('the themed domain hues (v2)', () => {
     }
     expect(BLOOM_TOKENS['--hd-accent']).toBe('var(--hd-accent-dark, #ee95d1)');
     expect(BLOOM_TOKENS['--hd-font-family']).toContain("'Geist'");
-    expect(BLOOM_TOKENS['--hd-mono']).toContain("'Geist Mono'");
+    // Its code is in its text face too: Geist Mono is not one of Bloom's two (#53).
+    expect(BLOOM_TOKENS['--hd-mono']).toBe('var(--hd-font-family)');
     // The bloom is on the ground and nowhere else.
     // The bloom is also every theme's gradient-field ground (themes: data-th-surface='gradient').
     expect(block(":root:is([data-face='bloom'], [data-th-surface='gradient']) .hd-canvas")).toContain('radial-gradient');
