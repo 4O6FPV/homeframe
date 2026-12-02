@@ -35,6 +35,8 @@ An Android tablet with Android 11 or later, running the [Homeframe tablet app](a
 
 iPads and older tablets work as a browser screen, without screen-off or wake.
 
+Amazon Fire tablets are untested. Fire OS 8 is built on Android 11, so the tablet app may install; otherwise a Fire tablet works as a browser screen. A report helps others decide ([GitHub #27](https://github.com/homeframe/homeframe/issues/27)).
+
 ## TVs
 
 An Android TV or Google TV box with Android 11 or later: Google TV Streamer, NVIDIA Shield (tested), Chromecast with Google TV. Not Amazon Fire TV. See [Android TV and Google TV](android-tv.md).

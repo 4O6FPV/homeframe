@@ -261,8 +261,26 @@ truth, so your house keeps working without Homeframe, and a backup exports all
 of its settings. Contributions are very welcome ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 **Is it in my language?**
-English only for now. The groundwork for translations is in progress, and
-translations are one of the best ways to contribute.
+US and British English (Design → Look → Language and units). The screens
+also speak some Arabic, without a right-to-left layout yet ([#54](https://github.com/homeframe/homeframe/issues/54)). Every word
+lives in a catalog, so a new language needs no code: see
+[docs/TRANSLATING.md](docs/TRANSLATING.md) and [#25](https://github.com/homeframe/homeframe/issues/25). Translations are one of
+the best ways to contribute.
+
+**Can I use an iPad?**
+Yes, as a browser screen: open the screen's address in Safari and pair it with
+the code it shows. Boards, photos, cameras and alerts all work. What an iPad
+cannot do is let another app turn its screen off or wake it, so night means a
+black picture rather than a dark screen. iOS Guided Access keeps it on
+Homeframe. For real screen-off, use an Android tablet with the Homeframe
+tablet app, or a Raspberry Pi.
+
+**What about Amazon Fire tablets?**
+Untested. Recent Fire tablets run Fire OS 8, which is built on Android 11, so
+the tablet app may install the usual way. If it does not, a Fire tablet works
+as a browser screen, like an iPad. If you try one, please tell us how it went
+([#27](https://github.com/homeframe/homeframe/issues/27)). Fire TV sticks cannot run Homeframe: they do not allow another home
+screen.
 
 ## How it compares
 

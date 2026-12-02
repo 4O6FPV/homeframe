@@ -8,15 +8,18 @@ import { useState } from 'react';
 
 import type { Chore, ChoreMember, DueWindow, Reward, Routine, Schedule, ScheduleKind } from '../../api/chores';
 import { Button, Check, Field, FIELD_FLOW, Input, RowForm, Segmented, Select, Textarea } from '../ui/ad';
-import { formatLocale } from '../../../src/core/i18n.js';
+import { formatLocale, t } from '../../../src/core/i18n.js';
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-/** "Every day", "Weekdays", "Sat, Sun", "On 7 Nov". */
+/** "Every day", "Weekdays", "Sat, Sun", "Tue, every other week", "On 7 Nov". */
 export function scheduleWords(schedule: Schedule): string {
   if (schedule.kind === 'daily') return 'Every day';
   if (schedule.kind === 'weekdays') return 'Weekdays';
-  if (schedule.kind === 'weekly') return schedule.days.map((d) => DAY_NAMES[d]).join(', ');
+  if (schedule.kind === 'weekly') {
+    const days = schedule.days.map((d) => DAY_NAMES[d]).join(', ');
+    return days + everyWords(schedule.every ?? 1);
+  }
   if (!schedule.date) return 'Once';
   const [y, m, d] = schedule.date.split('-').map(Number);
   return `On ${new Date(y!, m! - 1, d!).toLocaleDateString(formatLocale(), { day: 'numeric', month: 'short' })}`;
@@ -28,6 +31,21 @@ export function windowWords(window: DueWindow): string {
   if (window.end) return `by ${window.end}`;
   if (window.start) return `from ${window.start}`;
   return '';
+}
+
+/** ", every other week", ", every 3 weeks", or nothing for every week. */
+function everyWords(every: number): string {
+  if (every <= 1) return '';
+  return t('admin.chores.repeats.suffix', { count: every });
+}
+
+const EVERY = [1, 2, 3, 4];
+
+/** Today as YYYY-MM-DD in the browser's own time zone. */
+function today(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 const KINDS: Array<{ value: ScheduleKind; label: string }> = [
@@ -44,7 +62,8 @@ function ScheduleFields({ value, onChange }: { value: Schedule; onChange: (next:
   return (
     <>
       <Field label="How often" as="div">
-        <Segmented label="How often" value={value.kind} options={KINDS} onChange={(kind) => onChange({ ...value, kind })} />
+        <Segmented label="How often" value={value.kind} options={KINDS}
+          onChange={(kind) => onChange(kind === 'weekly' ? { ...value, kind } : { ...value, kind, every: 1, starts: null })} />
       </Field>
       {value.kind === 'weekly' && (
         <Field label="On" as="div" error={value.days.length ? undefined : 'Pick at least one day'}>
@@ -53,6 +72,24 @@ function ScheduleFields({ value, onChange }: { value: Schedule; onChange: (next:
               <Check key={name} label={name} checked={value.days.includes(day)} onChange={() => toggle(day)} />
             ))}
           </div>
+        </Field>
+      )}
+      {value.kind === 'weekly' && (
+        <Field label={t('admin.chores.repeats.label')}>
+          <Select value={String(value.every ?? 1)} onChange={(event) => {
+            const every = Number(event.target.value);
+            onChange({ ...value, every, starts: every > 1 ? (value.starts || today()) : null });
+          }}>
+            {EVERY.map((n) => (
+              <option key={n} value={n}>{t('admin.chores.repeats.option', { count: n })}</option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      {value.kind === 'weekly' && (value.every ?? 1) > 1 && (
+        <Field label={t('admin.chores.repeats.starts')} hint={t('admin.chores.repeats.starts.hint')}
+          error={value.starts ? undefined : t('admin.chores.repeats.starts.missing')}>
+          <Input type="date" value={value.starts ?? ''} onChange={(event) => onChange({ ...value, starts: event.target.value || null })} />
         </Field>
       )}
       {value.kind === 'once' && (
@@ -101,7 +138,8 @@ function PointsField({ label, value, onChange, min = 0 }: { label: string; value
 }
 
 function scheduleOk(s: Schedule): boolean {
-  return (s.kind !== 'weekly' || s.days.length > 0) && (s.kind !== 'once' || Boolean(s.date));
+  return (s.kind !== 'weekly' || s.days.length > 0) && (s.kind !== 'once' || Boolean(s.date))
+    && ((s.every ?? 1) <= 1 || Boolean(s.starts));
 }
 function windowOk(w: DueWindow): boolean {
   return !(w.start && w.end && w.start >= w.end);

@@ -583,5 +583,14 @@
   "admin.messages.fate.canceled": "Taken back.",
   "admin.messages.takeBack": "Take back",
   "admin.messages.takingBack": "Taking it back…",
-  "admin.messages.takenBack": "Taken off every screen."
+  "admin.messages.takenBack": "Taken off every screen.",
+  "admin.chores.repeats.label": "Repeats",
+  "admin.chores.repeats.option": "{count, plural, =1 {Every week} =2 {Every other week} other {Every # weeks}}",
+  "admin.chores.repeats.suffix": "{count, plural, =2 {, every other week} other {, every # weeks}}",
+  "admin.chores.repeats.starts": "Starting the week of",
+  "admin.chores.repeats.starts.hint": "Pick any day in a week it happens, such as the next bin day.",
+  "admin.chores.repeats.starts.missing": "Pick a day in the first week",
+  "admin.screen.reload.action": "Reload page",
+  "admin.screen.reload.done": "{name} is reloading its page.",
+  "admin.screen.reload.offline": "{name} is not connected right now, so it cannot reload."
 }

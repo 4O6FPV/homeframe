@@ -295,6 +295,21 @@ def identify_panel(
     return {"delivered": delivered}
 
 
+@router.post("/panels/{panel_id}/reload")
+def reload_panel(
+    panel_id: str,
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict:
+    """Reload the screen's page, as a publish does, for a screen that looks
+    stuck or stale. `delivered` is how many of its pages got it: 0 means it
+    is not connected right now (Identify's answer)."""
+    registry.get(ctx, panel_id)
+    if not ctx.directives.has_browser(panel_id):
+        return {"delivered": 0}
+    return {"delivered": ctx.directives.reload(panel_id)}
+
+
 @router.get("/panels/{panel_id}/live")
 def panel_live(
     panel_id: str,

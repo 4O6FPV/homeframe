@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   revokePanelToken: vi.fn(),
   deletePanel: vi.fn(),
   identifyPanel: vi.fn(),
+  reloadPanel: vi.fn(),
   screenSoftware: vi.fn(async () => ({ shipped: null, screens: [] })),
   panelLive: vi.fn(),
   confirmDialog: vi.fn(),
@@ -165,6 +166,17 @@ describe('a screen’s page', () => {
     expect(await screen.findByText('Kitchen is showing its name now.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Identify' }));
     expect(await screen.findByText(/Kitchen is not connected right now/)).toBeTruthy();
+  });
+
+  it('reloads its page from the menu, and says when it could not', async () => {
+    mocks.reloadPanel.mockResolvedValueOnce({ delivered: 1 }).mockResolvedValueOnce({ delivered: 0 });
+    page();
+    const head = (await screen.findByRole('heading', { level: 1 })).closest('header')!;
+    choose(head, 'Reload page');
+    expect(await screen.findByText('Kitchen is reloading its page.')).toBeTruthy();
+    expect(mocks.reloadPanel).toHaveBeenCalledWith('kitchen');
+    choose(head, 'Reload page');
+    expect(await screen.findByText(/Kitchen is not connected right now, so it cannot reload/)).toBeTruthy();
   });
 
   it('removes after asking, and goes back to the list', async () => {

@@ -9,6 +9,8 @@ than all of them.** The competitive review behind this (October 2026) found no
 product that covers walls, tablets, phones and TVs from one server; each rival
 does one slice, and the family hubs (Skylight, Hearth) win families on ease and
 calendars but lock features behind subscriptions and have no Home Assistant.
+What the community asks for, ask by ask, and where Homeframe stands on each:
+[the parity checklist](ROADMAP-PARITY.md).
 
 ## Principles
 

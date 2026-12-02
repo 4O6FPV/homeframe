@@ -1,4 +1,5 @@
-"""POST /api/panels/{id}/identify and GET /api/panels/{id}/live (ADMIN-UX-PLAN §9.4, §9.5)."""
+"""POST /api/panels/{id}/identify, POST /api/panels/{id}/reload and GET /api/panels/{id}/live
+(ADMIN-UX-PLAN §9.4, §9.5)."""
 
 from __future__ import annotations
 
@@ -39,6 +40,21 @@ def test_identify_with_only_the_agent_says_it_did_not_show(admin_client: AdminCl
     _screen(admin_client)
     admin_client.raw.app.state.ctx.directives.subscribe("hall", lambda d: None)
     assert admin_client.post("/api/panels/hall/identify").json() == {"delivered": 0}
+
+
+def test_reload_reaches_a_connected_screen(admin_client: AdminClient) -> None:
+    _screen(admin_client)
+    bus = admin_client.raw.app.state.ctx.directives
+    got: list[dict] = []
+    bus.subscribe("hall", got.append, kind="browser", dashboard_id="kitchen")
+    assert admin_client.post("/api/panels/hall/reload").json() == {"delivered": 1}
+    assert got[-1]["type"] == "reload"
+
+
+def test_reload_says_when_the_screen_is_not_connected(admin_client: AdminClient) -> None:
+    _screen(admin_client)
+    assert admin_client.post("/api/panels/hall/reload").json() == {"delivered": 0}
+    assert admin_client.post("/api/panels/nope/reload").status_code == 404
 
 
 def test_live_says_what_the_screen_reports(admin_client: AdminClient) -> None:

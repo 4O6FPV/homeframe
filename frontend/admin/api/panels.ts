@@ -66,6 +66,7 @@ export const panelsApi = {
   deletePanel: (id: string) => request<{ ok: boolean; undo?: string | null }>('DELETE', `/api/panels/${id}`),
   /** The screen shows its name and room for five seconds; 0 delivered = not connected. */
   identifyPanel: (id: string) => request<{ delivered: number }>('POST', `/api/panels/${encodeURIComponent(id)}/identify`),
+  reloadPanel: (id: string) => request<{ delivered: number }>('POST', `/api/panels/${encodeURIComponent(id)}/reload`),
   /** What the screen reports right now: connected, and the boards its pages show. */
   panelLive: (id: string) => request<{ connected: boolean; showing: string[] }>('GET', `/api/panels/${encodeURIComponent(id)}/live`),
 };

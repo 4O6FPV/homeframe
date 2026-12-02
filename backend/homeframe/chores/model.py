@@ -9,7 +9,7 @@ so "daily" turns over at the family's midnight rather than UTC's.
 from __future__ import annotations
 
 import re
-from datetime import date, time
+from datetime import date, time, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -45,11 +45,17 @@ class Schedule(BaseModel):
     `weekly` names its days (0 Monday … 6 Sunday); `once` names its date and
     stays due after it until it is done — a one-off that slips a day is late,
     not forgotten.
+
+    A weekly schedule can skip weeks: `every` 2 is every other week (bin day,
+    changing the sheets). `starts` is a day in the first week it runs, and
+    the weeks count from that week's Monday; nothing falls before it.
     """
 
     kind: ScheduleKind = "daily"
     days: list[int] = Field(default_factory=list, max_length=7)
     date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    every: int = Field(default=1, ge=1, le=8)
+    starts: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
     @field_validator("days")
     @classmethod
@@ -62,6 +68,12 @@ class Schedule(BaseModel):
     def _complete(self) -> Schedule:
         if self.kind == "weekly" and not self.days:
             raise ValueError("a weekly schedule needs at least one day")
+        if self.every > 1:
+            if self.kind != "weekly":
+                raise ValueError("only a weekly schedule can skip weeks")
+            if not self.starts:
+                raise ValueError("every few weeks needs the week it starts")
+            date.fromisoformat(self.starts)
         if self.kind == "once":
             if not self.date:
                 raise ValueError("a one-off needs its date")
@@ -75,8 +87,16 @@ class Schedule(BaseModel):
         if self.kind == "weekdays":
             return day.weekday() < 5
         if self.kind == "weekly":
-            return day.weekday() in self.days
+            return day.weekday() in self.days and self._week_on(day)
         return self.date == day.isoformat()
+
+    def _week_on(self, day: date) -> bool:
+        if self.every == 1 or not self.starts:
+            return True
+        first = date.fromisoformat(self.starts)
+        first_monday = first - timedelta(days=first.weekday())
+        weeks = ((day - timedelta(days=day.weekday())) - first_monday).days // 7
+        return weeks >= 0 and weeks % self.every == 0
 
     def first_day(self) -> date | None:
         return date.fromisoformat(self.date) if self.kind == "once" and self.date else None

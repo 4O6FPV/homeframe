@@ -62,6 +62,9 @@ FILES=(
   README.md
   docs/INSTALL.md
   docs/DEMO.md
+  frontend/demo/fixtures/capture.json
+  docs/help/hardware-guide.md
+  docs/ROADMAP-PARITY.md
   agent/systemd/hadash-agent.service
   .github/ISSUE_TEMPLATE/config.yml
   docs/SOURCE-OFFER.md

@@ -13,6 +13,10 @@ export interface Schedule {
   days: number[];
   /** YYYY-MM-DD, for `once`. */
   date: string | null;
+  /** `weekly` only: 2 is every other week. Missing means every week. */
+  every?: number;
+  /** YYYY-MM-DD, a day in the first week an every-few-weeks schedule runs. */
+  starts?: string | null;
 }
 
 export interface DueWindow {

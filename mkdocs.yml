@@ -214,6 +214,7 @@ nav:
   - Contributing:
       - Contributing: contributing.md
       - Roadmap: ROADMAP.md
+      - Parity checklist: ROADMAP-PARITY.md
       - Versioning: VERSIONING.md
       - Releasing: RELEASING.md
       - Licensing: LICENSING.md

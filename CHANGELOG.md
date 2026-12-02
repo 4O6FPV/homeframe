@@ -17,6 +17,11 @@ would notice adds a line here; the release moves them under a new version.
   from every screen once seen on one. From Household → Send a message, the
   `homeframe.notify_person` action, or the integration API; the last ones are
   under Settings → Activity (docs/MESSAGES.md).
+- **Chores every few weeks:** a chore or routine on some days can now repeat
+  every other week, or every 3 or 4 weeks, counted from the week you pick
+  (bin day, changing the sheets). Chores → the chore → Repeats.
+- **Reload one screen:** a screen's menu in the admin has **Reload page**, for
+  a screen that looks stuck or out of date, without restarting it.
 
 ## [0.1.0]
 

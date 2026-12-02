@@ -38,6 +38,7 @@ import { ApplyStatus, useApply } from '../ui/ApplyStatus';
 import { Button, Id, Input, Segmented, Select, Status, StatusWord } from '../ui/ad';
 import { confirmDialog } from '../ui/confirm';
 import { DevicePreview, StageStrip, type DeviceKind, type Stage } from '../ui/DevicePreview';
+import { t } from '../../../src/core/i18n.js';
 import { isolate } from '../../../src/core/format.js';
 import { ThemePick } from '../themes/ThemePick';
 import { useThemes, wornBy } from '../themes/useThemes';
@@ -308,6 +309,17 @@ function ObjectHead({ panel, word, tone, detail, onRenamed, onError, onIdentifie
           name={panel.name}
           actions={[
             { label: 'Rename', onSelect: () => { setDraft(panel.name); setRenaming(true); } },
+            {
+              label: t('admin.screen.reload.action'),
+              onSelect: async () => {
+                try {
+                  const { delivered } = await api.reloadPanel(panel.id);
+                  onIdentified(t(delivered ? 'admin.screen.reload.done' : 'admin.screen.reload.offline', { name: panel.name }));
+                } catch (cause) {
+                  onError((cause as ApiError).message);
+                }
+              },
+            },
             {
               label: `Remove ${panel.name}`,
               danger: true,

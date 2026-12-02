@@ -57,6 +57,8 @@ describe('schedule words', () => {
     expect(scheduleWords({ kind: 'daily', days: [], date: null })).toBe('Every day');
     expect(scheduleWords({ kind: 'weekdays', days: [], date: null })).toBe('Weekdays');
     expect(scheduleWords({ kind: 'weekly', days: [5, 6], date: null })).toBe('Sat, Sun');
+    expect(scheduleWords({ kind: 'weekly', days: [1], date: null, every: 2, starts: '2026-11-05' })).toBe('Tue, every other week');
+    expect(scheduleWords({ kind: 'weekly', days: [0], date: null, every: 3, starts: '2026-11-05' })).toBe('Mon, every 3 weeks');
     expect(scheduleWords({ kind: 'once', days: [], date: '2026-11-07' })).toMatch(/^On .*7/);
   });
 });
@@ -104,6 +106,28 @@ describe('Chores & rewards', () => {
     expect(mocks.saveChore).toHaveBeenCalledWith(expect.objectContaining({
       id: 'feed-the-cat', name: 'Feed the cat', assignee: 'local_robin', points: 2,
       schedule: { kind: 'weekly', days: [5], date: null }, window: { start: null, end: '17:30' },
+    }));
+  });
+
+  it('sets a chore for every other week from the week it starts', async () => {
+    render(<Chores />);
+    await screen.findByText('Dishes');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a chore' }));
+    fireEvent.change(screen.getByLabelText('Chore'), { target: { value: 'Bins out' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Some days' }));
+    fireEvent.click(screen.getByLabelText('Tue'));
+    fireEvent.change(screen.getByLabelText('Repeats'), { target: { value: '2' } });
+    const starts = screen.getByLabelText(/^Starting the week of/) as HTMLInputElement;
+    expect(starts.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    fireEvent.change(starts, { target: { value: '' } });
+    const add = screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    fireEvent.change(starts, { target: { value: '2026-11-05' } });
+    expect(add.disabled).toBe(false);
+    fireEvent.click(add);
+    await waitFor(() => expect(mocks.saveChore).toHaveBeenCalled());
+    expect(mocks.saveChore).toHaveBeenCalledWith(expect.objectContaining({
+      schedule: { kind: 'weekly', days: [1], date: null, every: 2, starts: '2026-11-05' },
     }));
   });
 

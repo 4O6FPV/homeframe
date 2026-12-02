@@ -108,9 +108,31 @@ def test_schedules_fall_on_the_days_they_name() -> None:
     assert not Schedule(kind="once", date="2026-11-07").scheduled_on(wednesday)
 
 
+def test_every_other_week_counts_from_the_week_it_starts() -> None:
+    # Bin day: Tuesdays, every other week, starting the week of Thu 5 Nov 2026.
+    bins = Schedule(kind="weekly", days=[1], every=2, starts="2026-11-05")
+    tuesdays = [datetime(2026, 11, d).date() for d in (3, 10, 17, 24)]
+    tuesdays.append(datetime(2026, 12, 1).date())
+    assert [bins.scheduled_on(day) for day in tuesdays] == [True, False, True, False, True]
+    # Nothing falls before the week it starts.
+    assert not bins.scheduled_on(datetime(2026, 10, 20).date())
+    # Every week is the plain weekly schedule; `starts` changes nothing.
+    weekly = Schedule(kind="weekly", days=[1], starts="2026-11-05")
+    assert all(weekly.scheduled_on(day) for day in tuesdays)
+
+
+def test_every_third_week_on_two_days() -> None:
+    sheets = Schedule(kind="weekly", days=[0, 3], every=3, starts="2026-11-02")
+    on = [d for d in range(2, 31) if sheets.scheduled_on(datetime(2026, 11, d).date())]
+    assert on == [2, 5, 23, 26]
+
+
 @pytest.mark.parametrize("bad", [
     {"kind": "weekly"},
     {"kind": "weekly", "days": [7]},
+    {"kind": "weekly", "days": [1], "every": 2},
+    {"kind": "weekly", "days": [1], "every": 9, "starts": "2026-11-05"},
+    {"kind": "daily", "every": 2, "starts": "2026-11-05"},
     {"kind": "once"},
     {"kind": "once", "date": "2026-13-01"},
 ])
