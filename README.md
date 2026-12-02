@@ -42,6 +42,15 @@ and the TV app need the real thing ([docs/DEMO.md](docs/DEMO.md)).
 
 ## Why Homeframe
 
+**Why not just a Home Assistant dashboard?** A dashboard is one page. Putting
+it on the screens around a house is still up to you: build a dashboard per room
+in Lovelace (cards, YAML, custom cards), then set up every device on its own
+(Fully Kiosk on a tablet, a kiosk-mode browser on a Pi, something else again
+for a TV), and fix the custom pieces when an update breaks them. Homeframe is
+the part that was missing: room boards built from your Home Assistant areas,
+and every screen paired, configured, dimmed, woken and updated from one place.
+
+
 - **One system for every screen.** Walls, tablets, phones, TVs and e-ink share
   the same rooms, people, themes and alerts. Add a screen by typing the code it
   shows; never edit a file on it.
@@ -122,15 +131,16 @@ product ([or none at all](docs/STANDALONE.md)). Pick one way to run the server.
 ### With Docker, on any always-on machine
 
 ```bash
-git clone https://github.com/homeframe/homeframe.git homeframe
-cd homeframe
+mkdir homeframe && cd homeframe
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/homeframe/homeframe/main/deploy/compose.release.yml
 docker compose up -d
 ```
 
-Open **http://&lt;your-server&gt;:8080/admin**, create the admin account, and
-connect Home Assistant (its address and a long-lived token) in the guided
-setup. The first start builds from source; to use the published image instead,
-see [docs/INSTALL.md](docs/INSTALL.md).
+This runs the published, signed image (x86-64 or ARM, the TV and tablet apps
+inside). Open **http://&lt;your-server&gt;:8080/admin**, create the admin
+account, and connect Home Assistant (its address and a long-lived token) in the
+guided setup. To build from source instead, or to pin a version, see
+[docs/INSTALL.md](docs/INSTALL.md).
 
 ### Then add a screen
 

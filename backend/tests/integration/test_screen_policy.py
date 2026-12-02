@@ -14,7 +14,12 @@ import pytest
 from homeframe.app import create_app
 from homeframe.core.directives import DirectiveBus
 from homeframe.models.panel import Panel, ScreenPolicy
-from homeframe.rules.screen import AWAKE, ScreenScheduler
+from homeframe.rules.screen import (
+    AWAKE,
+    SCREEN_RESTART_MIN_REST_SECONDS,
+    SCREEN_RESTART_MIN_SECONDS,
+    ScreenScheduler,
+)
 from homeframe.storage.json_store import JsonStore
 from homeframe.storage.panels import PanelStore
 from tests.doubles.recording_log import RecordingLog
@@ -1669,6 +1674,7 @@ def test_a_screen_set_to_restart_is_power_cycled_when_a_touch_wakes_it(panels) -
     clock.advance(601)
     sched.tick()
     assert _cycles(bus) == []
+    clock.advance(SCREEN_RESTART_MIN_REST_SECONDS)  # a rest, not a blink
     sched.note_activity("desk")
     sched.tick()
     assert _cycles(bus) == [{"type": "screen_cycle", "port": "1-1.2"}]
@@ -1699,6 +1705,7 @@ def test_going_to_rest_and_chattering_wakes_do_not_flicker_it(panels) -> None:
     sched._restart_screen_on_wake(desk, AWAKE, "ambient", clock())
     sched._restart_screen_on_wake(desk, "ambient", "black", clock())
     assert _cycles(bus) == []
+    clock.advance(SCREEN_RESTART_MIN_REST_SECONDS)
     sched._restart_screen_on_wake(desk, "ambient", AWAKE, clock())
     clock.advance(60)
     sched._restart_screen_on_wake(desk, "ambient", AWAKE, clock())
@@ -1706,6 +1713,49 @@ def test_going_to_rest_and_chattering_wakes_do_not_flicker_it(panels) -> None:
     clock.advance(61)
     sched._restart_screen_on_wake(desk, "ambient", AWAKE, clock())
     assert len(_cycles(bus)) == 2
+
+
+def test_a_wake_seconds_after_resting_does_not_cycle_it(panels) -> None:
+    """USER-REPORTED, the desk, 2026-11-28: before dawn something woke it every
+    three minutes, 5-20 s after it went black, and each wake cut the monitor's
+    power (28 times). The cure was switched off over it, and the next real hang
+    (2026-12-01, after a 7-minute rest) stayed gray until a cable was pulled.
+    A long rest still restarts the screen; a few seconds of black does not."""
+    _desk(panels)
+    sched, bus, _services, clock = scheduler(panels, at="2026-07-26 23:00:00")
+    bus.attach_agent("desk")
+    sched.tick()
+    clock.advance(120)
+    sched.tick()
+    assert saver(bus, "desk")["mode"] == "black"
+    clock.advance(3600)
+    sched.note_activity("desk")
+    sched.tick()
+    assert len(_cycles(bus)) == 1  # an hour of black: restarted
+    for _ in range(5):
+        clock.advance(600)  # back to black on the night's idle
+        sched.tick()
+        assert saver(bus, "desk")["mode"] == "black"
+        clock.advance(5)
+        sched.note_activity("desk")
+        sched.tick()
+        assert saver(bus, "desk")["state"] == "off"  # awake again
+    assert len(_cycles(bus)) == 1
+
+
+def test_a_rest_long_enough_restarts_it_again(panels) -> None:
+    _desk(panels)
+    sched, bus, _services, clock = scheduler(panels)
+    bus.attach_agent("desk")
+    desk = panels.get("desk")
+    sched._restart_screen_on_wake(desk, AWAKE, "ambient", clock())
+    clock.advance(SCREEN_RESTART_MIN_REST_SECONDS - 1)
+    sched._restart_screen_on_wake(desk, "ambient", AWAKE, clock())
+    assert _cycles(bus) == []
+    sched._restart_screen_on_wake(desk, AWAKE, "ambient", clock())
+    clock.advance(SCREEN_RESTART_MIN_REST_SECONDS + SCREEN_RESTART_MIN_SECONDS)
+    sched._restart_screen_on_wake(desk, "ambient", AWAKE, clock())
+    assert _cycles(bus) == [{"type": "screen_cycle", "port": "1-1.2"}]
 
 
 def test_without_the_setting_nothing_restarts(panels) -> None:

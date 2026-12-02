@@ -46,6 +46,15 @@ BOUNCE_WINDOW_SECONDS = 30.0
 # otherwise flicker the monitor's power with it.
 SCREEN_RESTART_MIN_SECONDS = 120.0
 
+# ...and only after a rest at least this long. The desk's hang follows a real
+# rest (night's black to the morning clock, the idle clock to a touch); a rest
+# of a few seconds is a presence sensor or a person the idle timer caught
+# mid-errand. On 2026-11-28 a wake every three minutes with 5-20 s of black in
+# between cut the monitor's power 28 times before dawn, and the cure was turned
+# off rather than fixed, so the next hang (2026-12-01) stayed gray until
+# someone pulled the cable. A short rest still gets the admin's Restart screen.
+SCREEN_RESTART_MIN_REST_SECONDS = 60.0
+
 # The faces a screen rests on. Leaving one for anything else is a wake.
 RESTING = frozenset({"off", "black", "ambient", "clock", "night", "photos"})
 
@@ -92,6 +101,9 @@ class ScreenScheduler:
         self._guessed: set[str] = set()
         # panel_id -> when its screen was last restarted on waking.
         self._screen_restarted: dict[str, datetime] = {}
+        # panel_id -> when its current rest began (unlike `_rested_at`, not
+        # moved by a change of face within the rest); gone while awake.
+        self._rest_began: dict[str, datetime] = {}
         # panel_id -> the target whose delivery could not be confirmed, so the
         # warning fires once per episode rather than once per retry tick.
         self._undelivered: dict[str, str] = {}
@@ -368,6 +380,8 @@ class ScreenScheduler:
             self._applied[panel_id] = target
             if target != AWAKE:
                 self._rested_at.setdefault(panel_id, now)
+            if target in RESTING:
+                self._rest_began.setdefault(panel_id, now)
             log.info("panel_screen_adopted", panel=panel_id, target=target, shown=shown)
 
     def seconds_since_activity(self, panel_id: str) -> float | None:
@@ -872,13 +886,29 @@ class ScreenScheduler:
         cure. Doing that at every wake costs a few dark seconds at the moment
         the screen might have stuck, and a touch on a stuck screen is itself
         a wake, so the cure follows the finger.
+
+        Only after a rest of SCREEN_RESTART_MIN_REST_SECONDS: a wake seconds
+        after the screen rested is not where the hang happens, and cycling on
+        it turned a chattering wake source into a flickering monitor. A rest
+        whose start this process never saw (it restarted meanwhile) counts as
+        long: the cure is the safe side of not knowing.
         """
+        began = self._rest_began.get(panel.id)
+        if target in RESTING:
+            self._rest_began.setdefault(panel.id, now)
+        else:
+            self._rest_began.pop(panel.id, None)
         if not (panel.screen_restart_on_wake and panel.screen_usb_port):
             return
         # Out of rest to the board (or dim), or out of night's black onto a
         # lit face: both are the picture coming back.
         waking = target not in RESTING or (previous == "black" and target != "off")
         if previous not in RESTING or not waking:
+            return
+        rested = (now - began).total_seconds() if began is not None else None
+        if rested is not None and rested < SCREEN_RESTART_MIN_REST_SECONDS:
+            log.info("panel_screen_restart_skipped", panel=panel.id,
+                     rested=round(rested, 1), reason="short rest")
             return
         last = self._screen_restarted.get(panel.id)
         if last is not None and (now - last).total_seconds() < SCREEN_RESTART_MIN_SECONDS:

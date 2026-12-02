@@ -24,33 +24,38 @@ setup does the rest. (Screens reach it on port 8095; change it under the
 add-on's Network tab if something else has it.) The steps
 below are for running it with Docker instead.
 
-## 1. Get it
+## 1. Get it and start it
+
+The published image (x86-64 or ARM, signed, with the TV and tablet apps
+inside) is the quickest start:
 
 ```bash
-git clone <this repository> homeframe
-cd homeframe
+mkdir homeframe && cd homeframe
+curl -fsSL -o compose.yml https://raw.githubusercontent.com/homeframe/homeframe/main/deploy/compose.release.yml
+docker compose up -d
 ```
 
 There is nothing to configure here. The time zone comes from Home Assistant,
 and passwords, tokens and network settings are typed into the admin, which
-keeps them encrypted. (`.env.example` lists the few things you *can* set, such
-as a different port.)
+keeps them encrypted. To pin a version, set
+`HOMEFRAME_IMAGE=ghcr.io/homeframe/homeframe:<version>` in a `.env` file
+next to `compose.yml`. The same file has the optional updater helper for
+one-tap updates from the admin ([Updating Homeframe](help/server-updates.md)).
 
-## 2. Start it
+### Or build it from source
 
 ```bash
+git clone https://github.com/homeframe/homeframe.git homeframe
+cd homeframe
 docker compose up -d
 ```
 
-The first run builds the image from source (a minute or two; longer on a small
-machine). Release images are also published, for x86-64 and ARM, with the TV
-app inside: to use one instead of building, save `deploy/compose.release.yml`
-as `compose.yml` in a folder of its own and run `docker compose up -d` there
-(it uses `ghcr.io/homeframe/homeframe`; see the project's releases page).
-That file also has the optional updater helper for one-tap updates from the
-admin ([Updating Homeframe](help/server-updates.md)).
+The first run builds the image (a minute or two; longer on a small machine).
+A source build has no TV or tablet app inside: download the APKs from the
+release page and upload them in the admin when you add a TV or tablet.
+(`.env.example` lists the few things you *can* set, such as a different port.)
 
-Check it is up:
+## 2. Check it is up
 
 ```bash
 docker compose ps          # server should say "healthy" after ~30 seconds
