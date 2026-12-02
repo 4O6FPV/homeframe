@@ -1,7 +1,7 @@
 /**
  * The phase and the first paint (runtime/index.js, `bootRuntime`): the theme,
  * the admin's phase pin, presence switching, the cached board painted before
- * the socket is attempted, the cold alerts and notes, and the wallpaper.
+ * the socket is attempted, the cold alerts, notes and messages, and the wallpaper.
  */
 
 import { applyHousePalette } from '../core/format.js';
@@ -9,6 +9,7 @@ import { applyHouseLanguage, pinLocale } from '../core/locale.js';
 import { onWords } from '../core/i18n.js';
 import { wearWorld } from '../core/world.js';
 import { setAlerts } from '../core/alerts.js';
+import { setMessages } from '../core/messages.js';
 import { setNotes } from '../core/notes.js';
 import { ThemeController } from '../core/theme.js';
 import { BackgroundHost, nightDecider } from './backgrounds.js';
@@ -151,6 +152,7 @@ export function wireTheme(rt) {
   // Cold load: what is wrong right now, before the first push arrives.
   api.alerts().then(setAlerts).catch(() => {});
   api.notes().then(setNotes).catch(() => {});
+  api.messages?.().then(setMessages).catch(() => {});
 
   // Painted into the backdrop; *marked* on the canvas, which is an ancestor
   // of the tiles and so the only place a `[data-background] .hd-tile` rule

@@ -10,6 +10,14 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Messages for people, not devices:** send "the package is here" to Sam, or
+  to the kitchen, and Homeframe shows it on the screens in the room Sam is in,
+  else on Sam's phone, else waits until Sam is home. Quiet at night unless
+  urgent, private on shared screens ("Message for Sam" until tapped), and gone
+  from every screen once seen on one. From Household → Send a message, the
+  `homeframe.notify_person` action, or the integration API; the last ones are
+  under Settings → Activity (docs/MESSAGES.md).
+
 ## [0.1.0]
 
 The first public release.

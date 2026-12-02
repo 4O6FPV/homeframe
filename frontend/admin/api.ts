@@ -27,6 +27,7 @@ import { statusApi } from './api/status';
 import { featuresApi } from './api/features';
 import { briefsApi } from './api/briefs';
 import { activityApi } from './api/activity';
+import { messagesApi } from './api/messages';
 import { themesApi } from './api/themes';
 import { packagesApi } from './api/packages';
 import { galleryApi } from './api/gallery';
@@ -73,6 +74,7 @@ export const api = {
   ...featuresApi,
   ...briefsApi,
   ...activityApi,
+  ...messagesApi,
   ...themesApi,
   ...packagesApi,
   ...galleryApi,
@@ -111,6 +113,7 @@ export type {
   MusicRoomSetting,
 } from './api/music';
 export type { ActivityItem } from './api/activity';
+export type { MessagePrivacy, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {
   AddonUpdate, DeviceApp, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState,

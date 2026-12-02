@@ -38,6 +38,7 @@ import { Seasons } from './Seasons';
 import { MorningBrief } from './brief/MorningBrief';
 import { Activity } from './Activity';
 import { Messages, TvApp } from './Screens';
+import { MessageHistory, SendMessage } from './PersonMessages';
 import { ScreenSoftware } from './ScreenSoftware';
 import { ReportProblem } from './system/ReportProblem';
 import { UpdateCentre } from './system/UpdateCentre';
@@ -122,7 +123,7 @@ export function SettingsSection({
         : tab === 'chores' ? <Chores />
         : tab === 'countdowns' ? <Countdowns />
         : tab === 'seasons' ? <><DependencyBadge feature="seasons" /><Seasons /></>
-        : <Messages />;
+        : <><SendMessage /><Messages /></>;
     case 'automations':
       // Rules react to the house; alerts describe it. Both answer "what should
       // a screen do on its own".
@@ -138,7 +139,7 @@ export function SettingsSection({
         );
       }
       if (tab === 'system') return <><UpdateCentre /><RunSetupAgain /><ScreenSoftware /><TvApp /><ReportProblem /><About /></>;
-      if (tab === 'activity') return <Activity />;
+      if (tab === 'activity') return <><Activity /><MessageHistory /></>;
       if (tab === 'sources') return <StandaloneSources />;
       if (tab === 'advanced') {
         // What a household does not need day to day: kept, folded out of the way.

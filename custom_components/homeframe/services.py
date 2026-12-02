@@ -1,6 +1,9 @@
 """The Homeframe services: what replaces `script.house_alert` and `script.display`.
 
 And what the TVs used to be sent through `script.homeframe_command`: `tv_command`.
+`notify_person` is a message for a person or a room rather than a device:
+Homeframe picks the screen nearest them, their phone, or waits until they are
+home.
 An alert's phone notifications (`notify`) are remembered by key, so that when
 the alert is dismissed on a screen (Homeframe fires `homeframe_alert_dismissed`)
 they are taken off the phones too.
@@ -43,12 +46,15 @@ from .const import (
     ATTR_MESSAGE,
     ATTR_NOTIFY,
     ATTR_PAGE,
+    ATTR_PERSON,
+    ATTR_ROOM,
     ATTR_ROOMS,
     ATTR_SCREENS,
     ATTR_SECONDS,
     ATTR_SEVERITY,
     ATTR_TEXT,
     ATTR_TITLE,
+    ATTR_URGENT,
     ATTR_WHAT,
     DISPLAY_KINDS,
     DOMAIN,
@@ -58,6 +64,7 @@ from .const import (
     SERVICE_CLEAR_ALERT,
     SERVICE_DISPLAY,
     SERVICE_NOTE,
+    SERVICE_NOTIFY_PERSON,
     SERVICE_SHOW_CAMERA,
     SERVICE_TV_COMMAND,
     SEVERITIES,
@@ -143,6 +150,17 @@ NOTE_SCHEMA = vol.Schema(
         vol.Required(ATTR_TEXT): vol.All(cv.string, vol.Length(min=1, max=300)),
         vol.Optional(ATTR_HOURS, default=24): vol.All(vol.Coerce(float), vol.Range(min=0, max=720)),
         _ROOMS: vol.All(cv.ensure_list, [cv.string]),
+    }
+)
+
+NOTIFY_PERSON_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Optional(ATTR_PERSON): cv.string,
+        vol.Optional(ATTR_ROOM): cv.string,
+        vol.Required(ATTR_MESSAGE): vol.All(cv.string, vol.Length(min=1, max=300)),
+        vol.Optional(ATTR_URGENT, default=False): cv.boolean,
+        vol.Optional(ATTR_HOURS, default=24): vol.All(vol.Coerce(float), vol.Range(min=0, max=168)),
     }
 )
 
@@ -343,6 +361,25 @@ def async_setup_services(hass: HomeAssistant) -> None:
         })
         return result if call.return_response else None
 
+    async def notify_person(call: ServiceCall) -> ServiceResponse:
+        """A message for a person or a room; Homeframe decides which screen
+        (the one nearest them, their phone, or later: docs/MESSAGES.md)."""
+        entry = _entry(hass, call)
+        person = (call.data.get(ATTR_PERSON) or "").strip()
+        room = (call.data.get(ATTR_ROOM) or "").strip()
+        if bool(person) == bool(room):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="need_person_or_room"
+            )
+        payload: dict[str, Any] = {
+            "message": call.data[ATTR_MESSAGE],
+            "urgent": call.data[ATTR_URGENT],
+            "hours": call.data[ATTR_HOURS],
+        }
+        payload["person" if person else "room"] = person or room
+        result = await _send(entry, "notify_person", payload)
+        return result if call.return_response else None
+
     async def tv_command(call: ServiceCall) -> ServiceResponse:
         entry = _entry(hass, call)
         result = await _send(entry, "tv_command", {
@@ -360,6 +397,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         (SERVICE_DISPLAY, display, DISPLAY_SCHEMA),
         (SERVICE_ANNOUNCE, announce, ANNOUNCE_SCHEMA),
         (SERVICE_NOTE, note, NOTE_SCHEMA),
+        (SERVICE_NOTIFY_PERSON, notify_person, NOTIFY_PERSON_SCHEMA),
         (SERVICE_TV_COMMAND, tv_command, TV_COMMAND_SCHEMA),
     ):
         hass.services.async_register(

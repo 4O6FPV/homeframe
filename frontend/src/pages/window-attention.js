@@ -38,6 +38,8 @@ export function installAttention(w) {
   const raised = new Set();
 
   function attentionRow(alert, lead) {
+    // A message for a person or a room has its own row (window-messages.js).
+    if (alert.message && w.messageRow) return w.messageRow(alert, lead);
     const remedy = isHouseAlert(alert) ? null : remedyFor(alert);
     const since = sinceText(alert.seconds);
     const what = el('div', {
@@ -64,6 +66,16 @@ export function installAttention(w) {
         : chip('Dismiss', () => dismiss(alert), { solid: true }),
     ].filter(Boolean);
     return el('div', { class: ['hd-win__attn-row', lead ? 'is-lead' : null], children: [what, ...buttons] });
+  }
+
+  /** A row of the card from its parts: a name, the lines under it, its
+   *  buttons. The messages' rows are built with it (window-messages.js). */
+  function rowOf(name, lines, buttons, lead, extra = null) {
+    const what = el('div', {
+      class: 'hd-win__attn-what',
+      children: [el('b', { text: name, attrs: { ...NAME } }), ...lines.map((text) => el('span', { text }))],
+    });
+    return el('div', { class: ['hd-win__attn-row', extra, lead ? 'is-lead' : null], children: [what, ...buttons] });
   }
 
   /* Home Assistant's own button on its alert ("Warm up the car", backend
@@ -407,9 +419,13 @@ export function installAttention(w) {
   }
 
   const alertList = (list) => {
+    // Kept, so a change of messages (window-messages.js) can lay the list out again.
+    w.serverAlerts = list ?? [];
     const ids = new Set((list ?? []).map(alertId));
     for (const set of [dismissed, raised]) for (const id of [...set]) if (!ids.has(id)) set.delete(id);
-    w.alerts = [...w.alerts.filter((a) => a.popup), ...(list ?? []).filter((a) => !dismissed.has(alertId(a)))];
+    // Popups first, then messages for a person or a room, then what needs you.
+    w.alerts = [...w.alerts.filter((a) => a.popup), ...(w.messageEntries?.() ?? []),
+      ...(list ?? []).filter((a) => !dismissed.has(alertId(a)))];
     w.paintQuiet(w.live.states);
     // A cook timer going off (backend cook/service.py) interrupts like a
     // critical alert without being one: the pasta needs you now, but it is not
@@ -424,5 +440,5 @@ export function installAttention(w) {
     }
   };
 
-  Object.assign(w, { openAttention, closeCard, showNote, alertList, releaseAttention, placeNote });
+  Object.assign(w, { openAttention, closeCard, showNote, alertList, releaseAttention, placeNote, attentionRowOf: rowOf });
 }

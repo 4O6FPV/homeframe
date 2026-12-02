@@ -1,0 +1,453 @@
+"""Messages for people and rooms, live: kept, routed, pushed, seen.
+
+The decision of where a message shows is `route.py`'s; this is the wiring
+around it (docs/MESSAGES.md):
+
+- **Kept** in the store (`messages` collection, one record): every message
+  still waiting or showing, the last few finished ones for the history, and
+  the house's privacy setting. A restart routes the live ones again.
+- **Routed** on every tick (every few seconds) and at once after a send or a
+  Got it, from a `World` gathered here: the walls and tablets with their page
+  open (and whether each is in its night or its room asleep), the TVs online,
+  Where is everyone's answer for each person, their `person.*` state, and the
+  phones of the accounts linked to them.
+- **Pushed** to each screen as a `messages` directive holding the whole list
+  for that screen, only when it changed; a screen that (re)connects reads
+  `GET /api/messages/here`. TVs get a chip (`show_alert`, key `msg:<id>`),
+  taken down with `clear_alert`.
+- **Seen**: Got it on any screen it shows on (or Back on a TV's chip) ends it
+  everywhere, and Home Assistant hears `homeframe_message_seen`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from homeframe.core.errors import Invalid, NotFound
+from homeframe.core.logging import get_logger
+from homeframe.messages import route as router
+from homeframe.messages import world
+from homeframe.messages.model import (
+    DEFAULT_HOURS,
+    HISTORY,
+    MAX_HOURS,
+    SHOWN_ON_MAX,
+    Message,
+    MessageSettings,
+)
+from homeframe.storage.json_store import JsonCollection, RecordNotFound, StorageError
+
+log = get_logger(__name__)
+
+COLLECTION = "messages"
+RECORD_ID = "messages"
+SCHEMA_VERSION = 1
+TICK_SECONDS = 5.0
+SEEN_EVENT = "homeframe_message_seen"
+TV_KEY_PREFIX = "msg:"
+
+
+class MessageService:
+    def __init__(
+        self,
+        ctx: Any,
+        collection: JsonCollection | None = None,
+        *,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._ctx = ctx
+        self._col = (
+            collection
+            if collection is not None
+            else ctx.store.collection(COLLECTION, current_version=SCHEMA_VERSION)
+        )
+        self._clock = clock
+        self._messages: dict[str, Message] = {}
+        self.settings = MessageSettings()
+        self._load()
+        self._routes: dict[str, router.Route] = {}
+        # directive key -> the list it was last pushed.
+        self._pushed: dict[str, list[dict[str, Any]]] = {}
+        # message id -> the TVs holding its chip.
+        self._tv_chips: dict[str, set[str]] = {}
+        # Person entities held in the state store for the messages to them.
+        self._held: frozenset[str] = frozenset()
+        self._task: asyncio.Task | None = None
+        # Tests swap the world in; None gathers it from the context.
+        self.world: Callable[[], router.World] | None = None
+
+    # --- storage ---------------------------------------------------------------
+
+    def _load(self) -> None:
+        try:
+            record = self._col.get(RECORD_ID)
+        except RecordNotFound:
+            return
+        except StorageError as exc:
+            log.error("messages_record_unreadable", error=str(exc))
+            return
+        try:
+            self.settings = MessageSettings.model_validate(record.get("settings") or {})
+        except ValueError as exc:
+            log.error("messages_settings_invalid", error=str(exc)[:200])
+        for raw in record.get("messages") or []:
+            try:
+                message = Message.model_validate(raw)
+            except ValueError as exc:
+                log.error("message_invalid", error=str(exc)[:200])
+                continue
+            self._messages[message.id] = message
+
+    def _save(self) -> None:
+        live = [m for m in self._messages.values() if m.live]
+        done = sorted(
+            (m for m in self._messages.values() if not m.live),
+            key=lambda m: m.finished_at or m.sent_at,
+            reverse=True,
+        )[:HISTORY]
+        self._messages = {m.id: m for m in [*live, *done]}
+        self._col.put(
+            RECORD_ID,
+            {
+                "settings": self.settings.model_dump(mode="json"),
+                "messages": [m.model_dump(mode="json") for m in self._messages.values()],
+            },
+        )
+
+    # --- lifecycle ---------------------------------------------------------------
+
+    async def start(self) -> None:
+        if self._task is None:
+            self._task = asyncio.get_running_loop().create_task(self._ticking())
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            self._task = None
+        states = getattr(self._ctx, "states", None)
+        if self._held and states is not None:
+            try:
+                await states.release(self._held)
+            except Exception as exc:  # noqa: BLE001 - shutting down
+                log.debug("messages_release_failed", error=str(exc))
+        self._held = frozenset()
+
+    async def _ticking(self) -> None:
+        while True:
+            await asyncio.sleep(TICK_SECONDS)
+            try:
+                await self._hold_people()
+                self.tick()
+            except Exception:  # noqa: BLE001 - the next tick tries again
+                log.exception("messages_tick_failed")
+
+    async def _hold_people(self) -> None:
+        """Keep the `person.*` of every live message to a person in the state
+        store: where Where is everyone does not place them, home or out is what
+        decides between every screen and waiting."""
+        states = getattr(self._ctx, "states", None)
+        if states is None:
+            return
+        wanted = frozenset(
+            m.to for m in self._messages.values() if m.live and m.to_kind == "person"
+        )
+        try:
+            if wanted - self._held:
+                await states.acquire(wanted - self._held, wait_timeout=1.0)
+            if self._held - wanted:
+                await states.release(self._held - wanted)
+        except Exception as exc:  # noqa: BLE001 - no Home Assistant yet: unknown is fine
+            log.debug("messages_acquire_failed", error=str(exc))
+        self._held = wanted
+
+    # --- sending -----------------------------------------------------------------
+
+    def people(self) -> list[tuple[str, str]]:
+        """The household: (`person.*` entity id, name), by name."""
+        return world.household(self._ctx)
+
+    def rooms(self) -> dict[str, str]:
+        return world.rooms(self._ctx)
+
+    def find_person(self, wanted: str) -> tuple[str, str]:
+        """A person by `person.*` id, object id or name; Invalid when nobody is."""
+        key = wanted.strip().casefold()
+        for entity_id, name in self.people():
+            if key in (
+                entity_id.casefold(),
+                entity_id.split(".", 1)[-1].casefold(),
+                name.casefold(),
+            ):
+                return entity_id, name
+        # Said as a name: `person.robin_doe` reads "robin doe", not an entity id.
+        said = wanted.strip().removeprefix("person.").replace("_", " ") or "(nobody)"
+        raise Invalid(
+            f"There is nobody called {said} here. "
+            "Pick a person from Rooms & people."
+        )
+
+    def find_room(self, wanted: str) -> tuple[str, str]:
+        key = wanted.strip().casefold()
+        for room_id, name in self.rooms().items():
+            if key in (room_id.casefold(), name.casefold()):
+                return room_id, name
+        raise Invalid(f"There is no room called {wanted.strip() or '(no room)'} here.")
+
+    def send(
+        self,
+        *,
+        text: str,
+        person: str | None = None,
+        room: str | None = None,
+        urgent: bool = False,
+        hours: float | None = None,
+        sender: str = "",
+    ) -> Message:
+        """Keep a new message and route it at once. Invalid: nobody or no room
+        by that name, a room with no screens at all, or both or neither."""
+        words = (text or "").strip()
+        if not words:
+            raise Invalid("Write a message first.")
+        if bool(person) == bool(room):
+            raise Invalid("Send a message to one person or one room.")
+        if person:
+            to_kind, (to, to_name) = "person", self.find_person(person)
+        else:
+            to_kind, (to, to_name) = "room", self.find_room(room or "")
+            if not self._room_has_screens(to):
+                raise Invalid(f"{to_name} has no screens to show a message on.")
+        now = self._clock()
+        span = DEFAULT_HOURS if hours is None or hours <= 0 else min(float(hours), MAX_HOURS)
+        message = Message(
+            id=uuid.uuid4().hex[:12],
+            to_kind=to_kind,
+            to=to,
+            to_name=to_name,
+            text=words[:300],
+            urgent=bool(urgent),
+            sender=sender[:128],
+            sent_at=now,
+            expires_at=now + span * 3600,
+        )
+        self._messages[message.id] = message
+        log.info("message_sent", id=message.id, to_kind=to_kind, urgent=message.urgent)
+        self.tick(force_save=True)
+        return self._messages[message.id]
+
+    def _room_has_screens(self, room_id: str) -> bool:
+        if any(p.room_id == room_id for p in self._ctx.panels.list()):
+            return True
+        return any(row.get("room") == room_id for row in world.tv_rows())
+
+    # --- the screens' side ----------------------------------------------------------
+
+    def for_key(self, key: str) -> list[dict[str, Any]]:
+        """What the screen (or phone) under this directive key shows now, newest first."""
+        out = []
+        for message in sorted(self._messages.values(), key=lambda m: m.sent_at, reverse=True):
+            delivery = self._routes.get(message.id, router.Route()).delivery(key)
+            if message.live and delivery is not None:
+                out.append(message.for_screen(masked=delivery.masked))
+        return out
+
+    def reveal(self, message_id: str, key: str) -> str:
+        """The words of a message shown here without them (Show)."""
+        message = self._messages.get(message_id)
+        if (
+            message is None
+            or not message.live
+            or self._routes.get(message_id, router.Route()).delivery(key) is None
+        ):
+            raise NotFound("That message is not on this screen any more.")
+        log.info("message_shown", id=message_id, screen=key)
+        return message.text
+
+    async def acknowledge(self, message_id: str, key: str) -> Message:
+        """Got it on the screen under `key`: gone from every screen, and Home
+        Assistant hears it."""
+        message = self._messages.get(message_id)
+        delivery = self._routes.get(message_id, router.Route()).delivery(key)
+        if message is None or not message.live or delivery is None:
+            raise NotFound("That message is not on this screen any more.")
+        return await self._seen(message, delivery.name, by=key)
+
+    async def seen_on_tv(self, key: str, tv_id: str) -> bool:
+        """A TV's chip put away (Back): seen, if that TV was showing it."""
+        message_id = key.removeprefix(TV_KEY_PREFIX)
+        message = self._messages.get(message_id)
+        held = self._tv_chips.get(message_id, set())
+        if not key.startswith(TV_KEY_PREFIX) or message is None or not message.live:
+            return False
+        if tv_id not in held:
+            return False
+        held.discard(tv_id)
+        name = next(
+            (
+                d.name
+                for d in self._routes.get(message_id, router.Route()).deliveries
+                if d.key == tv_id
+            ),
+            tv_id,
+        )
+        await self._seen(message, name, by=f"tv:{tv_id}")
+        return True
+
+    async def _seen(self, message: Message, screen: str, *, by: str) -> Message:
+        self._finish(message, "seen", seen_on=screen)
+        log.info("message_seen", id=message.id, by=by)
+        self.tick(force_save=True)
+        ha = getattr(self._ctx, "ha", None)
+        if ha is not None and getattr(ha, "is_connected", False):
+            try:
+                await ha.send_command(
+                    "fire_event",
+                    event_type=SEEN_EVENT,
+                    event_data={"id": message.id, "to": message.to, "screen": screen},
+                )
+            except Exception as exc:  # noqa: BLE001 - the screens have cleared it already
+                log.info("message_seen_event_not_sent", id=message.id, error=str(exc))
+        return self._messages[message.id]
+
+    def cancel(self, message_id: str) -> Message:
+        message = self._messages.get(message_id)
+        if message is None or not message.live:
+            raise NotFound("That message has already gone.")
+        self._finish(message, "canceled")
+        self.tick(force_save=True)
+        return self._messages[message_id]
+
+    def _finish(self, message: Message, status: str, *, seen_on: str = "") -> None:
+        self._messages[message.id] = message.model_copy(
+            update={
+                "status": status,
+                "finished_at": self._clock(),
+                "seen_on": seen_on[:128],
+                "reason": "",
+            }
+        )
+
+    def history(self) -> list[dict[str, Any]]:
+        ordered = sorted(self._messages.values(), key=lambda m: m.sent_at, reverse=True)
+        return [m.for_admin() for m in ordered]
+
+    def set_privacy(self, privacy: str) -> MessageSettings:
+        if privacy not in router.PRIVACY_CHOICES:
+            raise Invalid("Choose when, always or never.")
+        self.settings = MessageSettings(privacy=privacy)  # type: ignore[arg-type]
+        self.tick(force_save=True)
+        return self.settings
+
+    # --- the tick ------------------------------------------------------------------
+
+    def tick(self, *, force_save: bool = False) -> None:
+        """Expire, route every live message again, and push what changed."""
+        now = self._clock()
+        changed = force_save
+        for message in list(self._messages.values()):
+            if message.live and message.expires_at <= now:
+                self._finish(message, "expired")
+                changed = True
+        house = self.world() if self.world is not None else self.gather()
+        routes: dict[str, router.Route] = {}
+        for message in self._messages.values():
+            if not message.live:
+                continue
+            found = router.route(
+                router.Addressed(message.to_kind, message.to, message.to_name, message.urgent),
+                house,
+            )
+            routes[message.id] = found
+            status = "showing" if found.showing else "waiting"
+            shown = list(message.shown_on)
+            for delivery in found.deliveries:
+                if delivery.name not in shown and len(shown) < SHOWN_ON_MAX:
+                    shown.append(delivery.name)
+            if (status, found.reason, shown) != (message.status, message.reason, message.shown_on):
+                self._messages[message.id] = message.model_copy(
+                    update={"status": status, "reason": found.reason[:300], "shown_on": shown}
+                )
+                changed = True
+        self._routes = routes
+        self._push()
+        self._sync_tvs()
+        if changed:
+            try:
+                self._save()
+            except StorageError as exc:
+                log.error("messages_not_saved", error=str(exc))
+
+    def _push(self) -> None:
+        keys = set(self._pushed)
+        for found in self._routes.values():
+            keys |= found.keys()
+        directives = self._ctx.directives
+        for key in keys:
+            now = self.for_key(key)
+            if self._pushed.get(key) == now:
+                continue
+            if now:
+                self._pushed[key] = now
+            else:
+                self._pushed.pop(key, None)
+            directives.send(key, {"type": "messages", "messages": now})
+
+    def _sync_tvs(self) -> None:
+        house = getattr(self._ctx, "house", None)
+        send = getattr(house, "send_tvs", None)
+        wanted: dict[str, set[str]] = {}
+        for message_id, found in self._routes.items():
+            tvs = {d.key for d in found.deliveries if d.kind == "tv"}
+            if tvs:
+                wanted[message_id] = tvs
+        for message_id in set(self._tv_chips) | set(wanted):
+            had = self._tv_chips.get(message_id, set())
+            now = wanted.get(message_id, set())
+            key = f"{TV_KEY_PREFIX}{message_id}"
+            message = self._messages.get(message_id)
+            if send is not None and message is not None:
+                for tv_id in sorted(now - had):
+                    send(
+                        {
+                            "action": "show_alert",
+                            "data": {
+                                "key": key,
+                                "kind": "message",
+                                "title": _for(message),
+                                "message": message.text,
+                                "camera": "",
+                                "seconds": 0,
+                                "severity": "warn" if message.urgent else "info",
+                                "actions": [],
+                            },
+                        },
+                        [tv_id],
+                    )
+            if send is not None:
+                for tv_id in sorted(had - now):
+                    send({"action": "clear_alert", "data": {"key": key}}, [tv_id])
+            if now:
+                self._tv_chips[message_id] = set(now)
+            else:
+                self._tv_chips.pop(message_id, None)
+
+    def gather(self) -> router.World:
+        return world.gather(
+            self._ctx, people=self.people(), rooms=self.rooms(), privacy=self.settings.privacy
+        )
+
+
+def _for(message: Message) -> str:
+    return message.to_name if message.to_kind == "room" else f"For {message.to_name}"
+
+
+def messages_of(ctx: Any) -> MessageService:
+    """The one service per context, made on first use (as sleep_of)."""
+    service = getattr(ctx, "_messages", None)
+    if service is None:
+        service = MessageService(ctx)
+        ctx._messages = service  # noqa: SLF001
+    return service

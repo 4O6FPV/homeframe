@@ -19,6 +19,7 @@
     "display": {"service": "mdi:monitor-share"},
     "announce": {"service": "mdi:bullhorn-outline"},
     "note": {"service": "mdi:note-text-outline"},
+    "notify_person": {"service": "mdi:account-voice"},
     "tv_command": {"service": "mdi:television-play"}
   }
 }

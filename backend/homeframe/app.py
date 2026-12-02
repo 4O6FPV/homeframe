@@ -50,6 +50,7 @@ from homeframe.api import login as login_api
 from homeframe.api import mealie as mealie_api
 from homeframe.api import mealplan as mealplan_api
 from homeframe.api import media as media_api
+from homeframe.api import messages as messages_api
 from homeframe.api import music as music_api
 from homeframe.api import packages as packages_api
 from homeframe.api import pages as pages_api
@@ -245,6 +246,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from homeframe.sleep.service import sleep_of
 
     await sleep_of(ctx).start()
+    # Messages for people and rooms (messages/): routed again on their own
+    # tick, as people move, sleep and come home.
+    from homeframe.messages.service import messages_of
+
+    await messages_of(ctx).start()
     # The morning brief in shadow mode (brief/shadow.py): it decides and logs
     # what it would do, and never speaks or commands anything.
     from homeframe.brief.shadow import shadow_of
@@ -344,6 +350,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await trips_of(ctx).stop()
         await cook_of(ctx).stop()
         await sleep_of(ctx).stop()
+        await messages_of(ctx).stop()
         await shadow_of(ctx).stop()
         await intercom_of(ctx).stop()
         if (voice := getattr(ctx, "_voice_listen", None)) is not None:
@@ -498,6 +505,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ha_hooks_api.router)
     app.include_router(rules_api.router)
     app.include_router(where_api.router)
+    app.include_router(messages_api.router)
     app.include_router(brief_api.router)
     app.include_router(briefs_api.router)
     app.include_router(activity_api.router)

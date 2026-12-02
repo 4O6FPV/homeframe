@@ -83,6 +83,9 @@ class HomeframeClient:
     async def note(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", "/note", payload)
 
+    async def notify_person(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/notify_person", payload)
+
     async def tv_command(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", "/tv_command", payload)
 

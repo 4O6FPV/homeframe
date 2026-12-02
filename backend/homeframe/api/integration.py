@@ -16,6 +16,8 @@ code path the HA events already use —
                `show_message`, `close_overlay`), as the voice bridge sends it;
 - `announce` → `tv.notes.announce` (the admin's and the bridge's);
 - `note`     → `tv.notes.add` + `tv.notes.changed`;
+- `notify_person` → `messages.service` (a message for a person or a room,
+               routed to the screen nearest them: docs/MESSAGES.md);
 - `tv_command` → one of the TV app's commands over the same hub, as the
                `homeframe_command` event (`script.homeframe_command`) sent it.
 - `plex/feed/{name}` → the TVs' Plex rows and search results from a house
@@ -366,6 +368,39 @@ async def note(
     note_id = notes.add(body.text.strip(), _rooms(body.rooms), body.hours)
     await notes.changed(ctx)
     return {"ok": True, "id": note_id}
+
+
+# --- a message for a person or a room ----------------------------------------------
+
+
+class NotifyPersonBody(BaseModel):
+    """`homeframe.notify_person`: one of `person` (a `person.*`, its object id or
+    its name) or `room` (a room id or name)."""
+
+    person: str | None = Field(default=None, max_length=128)
+    room: str | None = Field(default=None, max_length=128)
+    message: str = Field(min_length=1, max_length=300)
+    urgent: bool = False
+    hours: float | None = Field(default=None, ge=0, le=7 * 24)
+
+
+@v1.post("/notify_person")
+async def notify_person(
+    body: NotifyPersonBody,
+    ctx: AppContext = Depends(get_context),
+    token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """A message to a person (the screen nearest them, else their phone, else
+    it waits until they are home) or to a room's screens (messages/route.py)."""
+    from homeframe.messages.service import messages_of
+
+    message = messages_of(ctx).send(
+        text=body.message, person=body.person, room=body.room, urgent=body.urgent,
+        hours=body.hours, sender=token.name,
+    )
+    log.info("integration_notify_person", id=message.id, to_kind=message.to_kind,
+             status=message.status)
+    return {"ok": True, "id": message.id, "status": message.status, "reason": message.reason}
 
 
 # --- TV commands -------------------------------------------------------------------

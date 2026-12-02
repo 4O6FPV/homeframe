@@ -168,3 +168,51 @@ async def test_an_alert_dismissed_on_a_screen_leaves_the_phones_too(
     hass.bus.async_fire("homeframe_alert_dismissed", {"key": "garage_open"})
     await hass.async_block_till_done()
     assert len(phones) == 2
+
+
+async def test_notify_person_sends_a_message_for_a_person(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    await hass.services.async_call(DOMAIN, "notify_person", {
+        "person": "person.sam", "message": "The package is here",
+    }, blocking=True)
+    await hass.services.async_call(DOMAIN, "notify_person", {
+        "room": "kitchen", "message": "Dinner in five", "urgent": True, "hours": 1,
+    }, blocking=True)
+    assert posted(aioclient_mock, "notify_person") == [
+        {"person": "person.sam", "message": "The package is here", "urgent": False, "hours": 24.0},
+        {"room": "kitchen", "message": "Dinner in five", "urgent": True, "hours": 1.0},
+    ]
+
+
+async def test_notify_person_wants_a_person_or_a_room(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "notify_person", {"message": "Hi"}, blocking=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "notify_person", {
+            "person": "person.sam", "room": "kitchen", "message": "Hi",
+        }, blocking=True)
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "notify_person", {"person": "person.sam"}, blocking=True)
+    assert posted(aioclient_mock, "notify_person") == []
+
+
+async def test_notify_person_says_who_is_unknown_and_answers_where_it_went(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{API}/notify_person", status=422,
+                        json={"detail": "There is nobody called Robin here."})
+    with pytest.raises(HomeAssistantError, match="nobody called Robin"):
+        await hass.services.async_call(DOMAIN, "notify_person", {
+            "person": "person.robin", "message": "Hi",
+        }, blocking=True)
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{API}/notify_person", json={
+        "ok": True, "id": "0123456789ab", "status": "waiting", "reason": "Waiting until Sam is home"})
+    response = await hass.services.async_call(DOMAIN, "notify_person", {
+        "person": "person.sam", "message": "Hi",
+    }, blocking=True, return_response=True)
+    assert response["status"] == "waiting" and response["id"] == "0123456789ab"

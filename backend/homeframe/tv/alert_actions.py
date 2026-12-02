@@ -26,7 +26,9 @@ Assistant's alerts (or this server's own, alerts/house.py) is cleared
 everywhere — walls, TVs, phones — exactly as the walls' Dismiss does
 (`POST /api/alerts/house/{key}/dismiss`). A rule alert is put away on that
 screen only, as a wall's Dismiss puts it away on that glass: the door is
-still open, and the other screens keep saying so until it closes.
+still open, and the other screens keep saying so until it closes. A message
+for a person or a room (`msg:<id>`, messages/service.py) is seen: it leaves
+every screen, as Got it on a wall does.
 """
 
 from __future__ import annotations
@@ -137,6 +139,13 @@ class AlertActions:
         if house is not None and key in house.alerts:
             await house.dismiss(key, caller=f"tv:{tv['id']}")
             meaning = "house"
+        elif key.startswith("msg:"):
+            # A message for a person or a room (messages/service.py): Back on
+            # the TV is Got it, and it leaves every other screen too.
+            from homeframe.messages.service import messages_of
+
+            meaning = "message" if await messages_of(self._ctx).seen_on_tv(key, tv["id"]) \
+                else "local"
         else:
             watcher = getattr(self._ctx, "alert_watcher", None)
             meaning = (

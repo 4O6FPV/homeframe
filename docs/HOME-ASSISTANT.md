@@ -130,6 +130,7 @@ networking): Settings → Devices & services → **Add integration** →
 | `homeframe.display` | A camera, a message or a page, or take it down | `script.display` |
 | `homeframe.announce` | An announcement on every screen, with a chime on the TVs | the TV hub's announce |
 | `homeframe.note` | A family note shown quietly until it expires | the TV hub's notes |
+| `homeframe.notify_person` | A message for a `person` or a `room`, not a device: the screens in the room the person is in, else their phone, else it waits until they are home; quiet at night unless `urgent`; gone from every screen once seen ([Messages for people](MESSAGES.md)) | a notify group per person |
 | `homeframe.tv_command` | Tell the TVs to go home, show the weather, the morning or night screen, the cameras or one camera, start the slideshow, change the background, open an app, search, or play from Plex | `script.homeframe_command` |
 
 Rooms are Home Assistant's areas: Homeframe's rooms are your areas, by the same
@@ -266,6 +267,11 @@ action: homeframe.note
 data:
   text: Pick up milk
   hours: 12
+---
+action: homeframe.notify_person
+data:
+  person: person.sam        # or room: kitchen
+  message: The package is here
 ```
 
 A TV command (what `script.homeframe_command` sent):
@@ -294,6 +300,7 @@ triggers whether or not the integration is installed.
 | --- | --- | --- |
 | `homeframe_tv_activity` | `tv`, `room`, `name`, `state` (`home`, `screensaver`, `playing`, `paused`, `idle`), `app`, `app_name`, `title`, `subtitle`, `media_state`, `display` (`on`/`off`: the TV set, from HDMI), `home_visible`, `awake`, `server` | A TV's activity changed |
 | `homeframe_alert_dismissed` | `key`, `by` | Somebody dismissed an alert on a screen |
+| `homeframe_message_seen` | `id`, `to` (the `person.*` or room id), `screen` | A message for a person or a room was seen (Got it) on a screen |
 | `homeframe_chore_completed`, `homeframe_routine_completed`, `homeframe_reward_redeemed` | see the chores page | Chores and rewards |
 
 Homeframe also still *listens* for the events the old YAML scripts fired —
@@ -429,6 +436,7 @@ For anyone writing their own client: the integration speaks
 | `POST /display` | `what` (`camera`, `message`, `page`, `clear`), `camera`, `title`, `message`, `page`, `seconds`, `rooms`, `screens` |
 | `POST /announce` | `message`, `title`, `seconds`, `rooms`, `chime` |
 | `POST /note` | `text`, `rooms`, `hours` |
+| `POST /notify_person` | `person` (a `person.*`, its object id or name) or `room` (an id or name), `message`, `urgent`, `hours`; answers `id`, `status` (`showing`, `waiting`), `reason` |
 | `POST /tv_command` | `command` (one of the TV commands above), `data`, `rooms`, `screens` |
 
 `rooms` and `screens` are lists; with neither, every screen. A wrong token is

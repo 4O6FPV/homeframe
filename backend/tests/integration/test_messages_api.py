@@ -1,0 +1,227 @@
+"""Messages for people and rooms over HTTP (api/messages.py, api/integration.py).
+
+A made-up house: Sam, a kitchen wall and an office tablet with their pages
+open. Where is everyone's answer is swapped in, so Sam can walk about; the
+rest is the real server: the admin sends, the integration API sends, the
+screens read, show and clear with their own device tokens, and a TV's Back
+is Got it.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from homeframe.messages.service import MessageService, messages_of
+from homeframe.models.panel import Room
+from homeframe.tv import pubsub
+from homeframe.where.model import Placement
+from tests.conftest import AdminClient, without_session
+from tests.doubles.boards import window_board
+
+
+@pytest.fixture(autouse=True)
+def tv_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOMEFRAME_TV_DATA", str(tmp_path / "tv"))
+    monkeypatch.setenv("HOMEFRAME_TV_BUNDLED", str(tmp_path / "bundled"))
+    (tmp_path / "bundled").mkdir()
+
+
+@pytest.fixture(autouse=True)
+def quiet_tvs(monkeypatch):
+    async def broadcast(message, rooms=None):
+        return []
+
+    monkeypatch.setattr(pubsub.hub, "broadcast", broadcast)
+
+
+def _wall(admin: AdminClient, app, panel_id: str, room: str) -> tuple[list[dict], str]:
+    if not admin.get("/api/dashboards").json()["dashboards"]:
+        admin.put("/api/dashboards/kitchen-window", json=window_board("kitchen-window"))
+        admin.post("/api/dashboards/kitchen-window/publish", params={"force": True})
+    created = admin.post(
+        "/api/panels",
+        json={
+            "id": panel_id,
+            "name": panel_id.replace("-", " ").title(),
+            "room_id": room,
+            "dashboard_id": "kitchen-window",
+        },
+    )
+    assert created.status_code == 201, created.text
+    token = admin.post(f"/api/panels/{panel_id}/token").json()["token"]
+    seen: list[dict] = []
+    app.state.ctx.directives.subscribe(panel_id, seen.append, kind="browser")
+    return seen, token
+
+
+def pushed(seen: list[dict]) -> list[dict] | None:
+    lists = [d["messages"] for d in seen if d.get("type") == "messages"]
+    return lists[-1] if lists else None
+
+
+@pytest.fixture
+def house(admin_client: AdminClient, app, monkeypatch):
+    ctx = app.state.ctx
+    for room_id, name in (("kitchen", "Kitchen"), ("office", "Office"), ("garage", "Garage")):
+        ctx.panels.save_room(Room(id=room_id, name=name))
+    monkeypatch.setattr(MessageService, "people", lambda self: [("person.sam", "Sam")])
+    where = {"room": "kitchen"}
+    monkeypatch.setattr(ctx.where, "placement", lambda _entity: Placement(room=where["room"]))
+    kitchen, kitchen_token = _wall(admin_client, app, "kitchen-wall", "kitchen")
+    office, office_token = _wall(admin_client, app, "office-tab", "office")
+
+    class House:
+        pass
+
+    house = House()
+    house.where, house.ctx = where, ctx
+    house.kitchen, house.office = kitchen, office
+    house.kitchen_token, house.office_token = kitchen_token, office_token
+    return house
+
+
+def test_the_admin_sends_one_to_a_person_and_their_room_shows_it(admin_client, house) -> None:
+    sent = admin_client.post(
+        "/api/messages", json={"person": "person.sam", "text": "The package is here"}
+    )
+    assert sent.status_code == 200, sent.text
+    message = sent.json()["message"]
+    assert message["status"] == "showing"
+    assert message["reason"] == "On the screens in Kitchen, where Sam is"
+    assert message["sender"] == "Admin"
+    assert [m["text"] for m in pushed(house.kitchen)] == ["The package is here"]
+    assert pushed(house.office) is None
+
+    here = admin_client.get("/api/messages/here", headers={"X-Panel-Token": house.kitchen_token})
+    assert [m["id"] for m in here.json()["messages"]] == [message["id"]]
+    there = admin_client.get("/api/messages/here", headers={"X-Panel-Token": house.office_token})
+    assert there.json()["messages"] == []
+
+    overview = admin_client.get("/api/messages").json()
+    assert overview["people"] == [{"entity_id": "person.sam", "name": "Sam"}]
+    assert overview["messages"][0]["id"] == message["id"]
+    assert overview["settings"] == {"privacy": "away"}
+
+
+def test_got_it_on_one_screen_clears_it_and_another_screen_cannot(admin_client, house) -> None:
+    message = admin_client.post("/api/messages", json={"person": "Sam", "text": "Hi"}).json()[
+        "message"
+    ]
+    wrong = admin_client.post(
+        f"/api/messages/{message['id']}/seen", headers={"X-Panel-Token": house.office_token}
+    )
+    assert wrong.status_code == 404
+    seen = admin_client.post(
+        f"/api/messages/{message['id']}/seen", headers={"X-Panel-Token": house.kitchen_token}
+    )
+    assert seen.status_code == 200, seen.text
+    assert pushed(house.kitchen) == []
+    history = admin_client.get("/api/messages").json()["messages"]
+    assert history[0]["status"] == "seen" and history[0]["seen_on"] == "Kitchen Wall"
+
+
+def test_a_private_one_shows_its_words_only_on_show(admin_client, house) -> None:
+    assert admin_client.put("/api/messages/settings", json={"privacy": "always"}).status_code == 200
+    message = admin_client.post("/api/messages", json={"person": "Sam", "text": "Secret"}).json()[
+        "message"
+    ]
+    [shown] = pushed(house.kitchen)
+    assert shown["masked"] is True and shown["text"] is None
+    with without_session(admin_client) as raw:
+        assert (
+            "Secret"
+            not in raw.get(
+                "/api/messages/here", headers={"X-Panel-Token": house.kitchen_token}
+            ).text
+        )
+    words = admin_client.post(
+        f"/api/messages/{message['id']}/show", headers={"X-Panel-Token": house.kitchen_token}
+    )
+    assert words.json()["text"] == "Secret"
+    assert (
+        admin_client.post(
+            f"/api/messages/{message['id']}/show", headers={"X-Panel-Token": house.office_token}
+        ).status_code
+        == 404
+    )
+
+
+def test_it_follows_sam_and_waits_while_sam_is_out(admin_client, house) -> None:
+    message = admin_client.post("/api/messages", json={"person": "Sam", "text": "Hi"}).json()[
+        "message"
+    ]
+    house.where["room"] = "away"
+    messages_of(house.ctx).tick()
+    assert pushed(house.kitchen) == []
+    assert (
+        admin_client.get("/api/messages").json()["messages"][0]["reason"]
+        == "Waiting until Sam is home"
+    )
+    house.where["room"] = "office"
+    messages_of(house.ctx).tick()
+    assert [m["id"] for m in pushed(house.office)] == [message["id"]]
+
+
+def test_refusals_say_what_to_fix(admin_client, house) -> None:
+    nobody = admin_client.post("/api/messages", json={"person": "Robin", "text": "Hi"})
+    assert nobody.status_code == 422 and "nobody called Robin" in nobody.json()["detail"]
+    empty_room = admin_client.post("/api/messages", json={"room": "garage", "text": "Hi"})
+    assert empty_room.status_code == 422 and "no screens" in empty_room.json()["detail"]
+    with without_session(admin_client) as raw:
+        assert raw.post("/api/messages", json={"person": "Sam", "text": "Hi"}).status_code in (
+            401,
+            403,
+        )
+        assert raw.get("/api/messages/here").status_code == 401
+
+
+def test_taking_one_back(admin_client, house) -> None:
+    message = admin_client.post("/api/messages", json={"room": "kitchen", "text": "Dinner"}).json()[
+        "message"
+    ]
+    assert pushed(house.kitchen)[0]["for"] == "Kitchen"
+    taken = admin_client.post(f"/api/messages/{message['id']}/cancel")
+    assert taken.json()["message"]["status"] == "canceled"
+    assert pushed(house.kitchen) == []
+
+
+def test_home_assistant_sends_one_through_the_integration_api(admin_client, house) -> None:
+    token = admin_client.post("/api/integration/tokens", json={"name": "Home Assistant"}).json()[
+        "token"
+    ]
+    with without_session(admin_client) as raw:
+        out = raw.post(
+            "/api/integration/v1/notify_person",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"person": "person.sam", "message": "The package is here", "urgent": True},
+        )
+        assert out.status_code == 200, out.text
+        assert out.json()["status"] == "showing"
+        unknown = raw.post(
+            "/api/integration/v1/notify_person",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"person": "person.robin", "message": "Hi"},
+        )
+        assert unknown.status_code == 422
+        assert "nobody called robin here" in unknown.json()["detail"]
+    [shown] = pushed(house.kitchen)
+    assert shown["from"] == "Home Assistant" and shown["urgent"] is True
+
+
+def test_back_on_a_tv_chip_is_got_it(admin_client, house, monkeypatch) -> None:
+    import asyncio
+
+    from homeframe.tv.alert_actions import AlertActions
+
+    message = admin_client.post("/api/messages", json={"person": "Sam", "text": "Hi"}).json()[
+        "message"
+    ]
+    service = messages_of(house.ctx)
+    # No TV is online here: the background tick must not take the chip back.
+    monkeypatch.setattr(service, "_sync_tvs", lambda: None)
+    # The TV is said to hold the chip, as the tick would have sent it.
+    service._tv_chips[message["id"]] = {"kitchen-tv"}  # noqa: SLF001
+    actions = AlertActions(house.ctx)
+    meaning = asyncio.run(actions.dismiss({"id": "kitchen-tv"}, {"key": f"msg:{message['id']}"}))
+    assert meaning == "message"
+    assert admin_client.get("/api/messages").json()["messages"][0]["status"] == "seen"

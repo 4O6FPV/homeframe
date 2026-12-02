@@ -14,6 +14,7 @@ import { setMusicMode } from '../core/music-mode.js';
 import { whenFreeToGreet, whenFreeToShow } from '../core/greet.js';
 import { setHaConnected } from '../core/health.js';
 import { setNotes } from '../core/notes.js';
+import { createMessageWake, onMessages, setMessages } from '../core/messages.js';
 import { resolve as resolveWidget } from '../widgets/registry.js';
 import { createAlarmRing } from './alarm-ring.js';
 import { OverlayHost } from './overlays.js';
@@ -75,6 +76,18 @@ export function wireDirectives(rt) {
    * this screen was away. One read, taken as the truth. */
   connection.on('hello', () => {
     api?.musicMode?.().then((body) => setMusicMode(body, Date.now(), { fresh: true })).catch(() => {});
+  });
+
+  // A message for this room (backend messages/) wakes a resting screen, as a
+  // critical alert does; one that arrived while this screen was away is read
+  // again on every (re)connect, as music mode is.
+  onMessages(createMessageWake(() => {
+    activity?.touch?.();
+    if (screensaver?.active) screensaver.exit({ via: 'message' });
+    connection.noteActivity?.();
+  }));
+  connection.on('hello', () => {
+    api?.messages?.().then(setMessages).catch(() => {});
   });
 
   // A rest waiting for a gesture to end; a wake before it lands cancels it.
@@ -190,6 +203,12 @@ export function wireDirectives(rt) {
       case 'notes':
         // A family note added or removed (backend tv/notes.py).
         setNotes(directive.notes);
+        break;
+
+      case 'messages':
+        // A message for a person or a room shown here, seen or moved on
+        // (backend messages/service.py): the whole list for this screen.
+        setMessages(directive.messages);
         break;
 
       case 'alerts':

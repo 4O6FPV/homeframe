@@ -198,6 +198,22 @@ export function createApi() {
       }
     },
 
+    /** The messages for a person or a room routed to this screen (backend messages/), for a cold load. */
+    async messages() {
+      try {
+        const body = await getJson('/api/messages/here');
+        return body?.messages ?? [];
+      } catch {
+        return [];
+      }
+    },
+
+    /** A private message's words, when somebody taps Show. */
+    showMessage: (id) => postJson(`/api/messages/${encodeURIComponent(id)}/show`, {}),
+
+    /** Got it: the message leaves every screen, TV and phone. */
+    messageSeen: (id) => postJson(`/api/messages/${encodeURIComponent(id)}/seen`, {}),
+
     /**
      * The morning brief for this screen (backend brief/): the person in its
      * room or in front of it, the phone's own person, else the house's. The

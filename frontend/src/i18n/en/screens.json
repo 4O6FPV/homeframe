@@ -63,5 +63,15 @@
   "timers.resume": "Carry on with {name}",
   "timers.stop": "Stop {name}",
   "timers.failed": "That did not go through",
-  "timers.notStarted": "The timer did not start"
+  "timers.notStarted": "The timer did not start",
+  "messages.for": "For {name}",
+  "messages.forFrom": "For {name}, from {from}",
+  "messages.forRoom": "For everyone in {room}",
+  "messages.privateFor": "Message for {name}",
+  "messages.privateHint": "Private: tap Show to read it",
+  "messages.show": "Show",
+  "messages.showLabel": "Show the message for {name}",
+  "messages.gotIt": "Got it",
+  "messages.urgent": "Urgent",
+  "messages.failed": "That did not work: try again"
 }

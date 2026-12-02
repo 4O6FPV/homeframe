@@ -55,7 +55,7 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 def mock_api(aioclient_mock: AiohttpClientMocker) -> AiohttpClientMocker:
     aioclient_mock.get(f"{API}/info", json=INFO)
     aioclient_mock.get(f"{API}/screens", json=SCREENS)
-    for path in ("alert", "display", "announce", "note", "tv_command"):
+    for path in ("alert", "display", "announce", "note", "tv_command", "notify_person"):
         aioclient_mock.post(f"{API}/{path}", json={"ok": True})
     return aioclient_mock
 

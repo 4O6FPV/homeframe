@@ -28,6 +28,7 @@ SERVICE_SHOW_CAMERA: Final = "show_camera"
 SERVICE_DISPLAY: Final = "display"
 SERVICE_ANNOUNCE: Final = "announce"
 SERVICE_NOTE: Final = "note"
+SERVICE_NOTIFY_PERSON: Final = "notify_person"
 SERVICE_TV_COMMAND: Final = "tv_command"
 
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
@@ -49,6 +50,9 @@ ATTR_TEXT: Final = "text"
 ATTR_HOURS: Final = "hours"
 ATTR_COMMAND: Final = "command"
 ATTR_DATA: Final = "data"
+ATTR_PERSON: Final = "person"
+ATTR_ROOM: Final = "room"
+ATTR_URGENT: Final = "urgent"
 
 SEVERITIES: Final = ["info", "warn", "alert", "critical"]
 DISPLAY_KINDS: Final = ["camera", "message", "page", "clear"]
@@ -73,5 +77,7 @@ TV_COMMANDS: Final = [
 EVENT_TV_ACTIVITY: Final = "homeframe_tv_activity"
 # An alert was dismissed on a screen (key, by): its phone notifications go.
 EVENT_ALERT_DISMISSED: Final = "homeframe_alert_dismissed"
+# A message for a person or a room was seen on a screen (id, to, screen).
+EVENT_MESSAGE_SEEN: Final = "homeframe_message_seen"
 # What a TV's Activity sensor can say.
 TV_ACTIVITY_STATES: Final = ["home", "screensaver", "playing", "paused", "idle"]

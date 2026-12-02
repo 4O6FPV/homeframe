@@ -179,6 +179,7 @@ nav:
           - MQTT broker: help/mqtt.md
       - People and presence:
           - Where is everyone: WHERE-IS-EVERYONE.md
+          - Messages for people: MESSAGES.md
           - Room presence: help/room-presence.md
           - Bermuda: help/bermuda.md
           - Bluetooth proxies: help/bluetooth-proxies.md

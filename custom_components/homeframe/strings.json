@@ -114,6 +114,9 @@
     },
     "need_page": {
       "message": "Name the page to show."
+    },
+    "need_person_or_room": {
+      "message": "Choose a person or a room, not both."
     }
   },
   "selector": {
@@ -335,6 +338,36 @@
         "rooms": {
           "name": "Rooms",
           "description": "Only the screens in these areas. Every screen when empty."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    },
+    "notify_person": {
+      "name": "Message a person",
+      "description": "A message for a person or a room, not a device. It shows on the screens in the room the person is in, else on their phone, else it waits until they are home. Quiet at night unless urgent, and gone from every screen once seen on one.",
+      "fields": {
+        "person": {
+          "name": "Person",
+          "description": "Who it is for. Choose a person or a room."
+        },
+        "room": {
+          "name": "Room",
+          "description": "Or a room: every screen in it shows the message."
+        },
+        "message": {
+          "name": "Message",
+          "description": "What to tell them."
+        },
+        "urgent": {
+          "name": "Urgent",
+          "description": "Show it at once, even on screens in their night."
+        },
+        "hours": {
+          "name": "Hours",
+          "description": "How long it waits to be seen before it expires. 0 means 24 hours."
         },
         "config_entry_id": {
           "name": "Homeframe server",

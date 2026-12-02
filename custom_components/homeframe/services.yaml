@@ -219,6 +219,40 @@ note:
         config_entry:
           integration: homeframe
 
+notify_person:
+  fields:
+    person:
+      example: person.sam
+      selector:
+        entity:
+          filter:
+            domain: person
+    room:
+      selector:
+        area:
+    message:
+      required: true
+      example: The package is here
+      selector:
+        text:
+          multiline: true
+    urgent:
+      default: false
+      selector:
+        boolean:
+    hours:
+      default: 24
+      selector:
+        number:
+          min: 0
+          max: 168
+          unit_of_measurement: h
+          mode: box
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe
+
 tv_command:
   fields:
     command:

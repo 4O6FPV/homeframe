@@ -79,6 +79,7 @@ import { settleChanges } from '../core/settle.js';
 import { rememberBootLook } from '../core/boot-look.js';
 import { everyMinute } from '../core/minute.js';
 import { onAlerts } from '../core/alerts.js';
+import { onMessages } from '../core/messages.js';
 import { onNotes } from '../core/notes.js';
 import { el } from '../core/dom.js';
 import { friendlyName, isolate } from '../core/format.js';
@@ -91,6 +92,7 @@ import { pressFeedback } from './window-parts.js';
 import { idsOf } from './window-common.js';
 import { isNightFor, previewNight } from './window-day.js';
 import { installAttention } from './window-attention.js';
+import { installMessages } from './window-messages.js';
 import { installBedside } from './window-bedside.js';
 import { installGlance } from './window-glance.js';
 import { clockDial } from './window-viz.js';
@@ -251,6 +253,7 @@ function createWindowFace(ctx) {
   installRooms(w);
   installGreet(w);
   installAttention(w);
+  installMessages(w);
   installPhoto(w);
   installMenu(w);
   installPlaying(w);
@@ -354,6 +357,8 @@ function createWindowFace(ctx) {
   // Last, once everything a callback can reach exists: both answer at once on
   // a page that has been running (a live publish), not only later.
   const stopAlerts = onAlerts(w.alertList);
+  // Messages for a person or a room ride the same card (window-messages.js).
+  const stopMessages = onMessages(w.messageList);
   const stopNotes = onNotes(() => w.paintLines(w.live.states));
   const stopPeople = onPeopleLoaded(() => w.paintQuiet(w.live.states));
   // The day's lines are a wall's: a phone has its own weather and calendar.
@@ -440,6 +445,7 @@ function createWindowFace(ctx) {
       // The kept pages go with the board: their faces stop, their nodes are let go.
       w.releaseKept();
       stopAlerts();
+      stopMessages();
       stopNotes();
       w.releaseAttention();
       w.releaseGreet();
