@@ -41,6 +41,38 @@ can ask for ten codes in ten minutes. A screen on the internet side of a
 reverse proxy (outside **Settings → Network & sign-in**'s trusted networks, when those are
 set) cannot ask for one.
 
+## A Frame (photos only, nothing to touch)
+
+An old monitor, a TV in art mode, a lobby or office display: a **Frame** shows
+the house's photos full screen with an optional quiet corner (the time, date,
+weather, next event and a caption), and nothing to press: no buttons, no
+cursor. It is added like any other screen:
+
+- by its code: open `/pair` in the display's browser, type the code under
+  **Enter the code on the screen**, and under **What it shows** choose
+  **A Frame** (no board is needed);
+- a Raspberry Pi from the image or the Pi guide below, then **Frame → Make
+  this screen a Frame** on its page. A Pi that already starts a desktop at boot
+  can be made **a Homeframe screen only** in the guide's check step: its
+  desktop is turned off at boot (kept; `sudo hadash-restore-desktop` on the Pi
+  puts it back) and Homeframe's own kiosk runs, as on a new Pi.
+
+Its photos, transition, shape, corner, night, dim and presence are set on its
+page; [Frames](help/frames.md) explains each.
+
+**Why a setting on the screen, not a board.** A Frame's settings are about the
+device (which photos, which corner, when it dims), and it has nothing to press,
+so they live on the screen (`Panel.frame`, `models/frame.py`). Every Frame
+loads one built-in board, `frame`, whose single `frame` widget the server fills
+from that screen's settings when it connects (`core/frames.py`); it is not
+listed under Boards and cannot be assigned. Pairing, the agent, the picture
+library, night and presence are the ones every screen uses.
+
+Its controls are one automation action, `frame` (scope `screens`: next,
+previous, pause, resume, album; [AUTOMATION-API.md](AUTOMATION-API.md)), which
+Home Assistant's Frame entities call through `/api/integration/v1/frame`; the
+admin's Frame page uses `/api/panels/{id}/frame/...`.
+
 ## Found on your network
 
 Section: **Found on your network**. The server lists Android TVs and Google

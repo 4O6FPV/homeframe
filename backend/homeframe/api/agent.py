@@ -569,6 +569,7 @@ async def agent_report(
             display_recoveries=body.display_recoveries,
             safe_mode=body.safe_mode,
             disk_free_mb=body.disk_free_mb,
+            backlight=body.mechanism,
             android=body.android(),
         )
     ) or panel

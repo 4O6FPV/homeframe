@@ -87,6 +87,17 @@ export const BOARDS = {
   livingtab: { config: { ...COMMON, glance: 'full', tiles: WALL_TILES }, tier: 'standard' },
   phone: { config: { ...COMMON, phone: { context: 'home', cameras: ['front', 'yard'] } }, tier: 'standard', held: 'phone' },
   'phone-away': { config: { ...COMMON, menu_hide: ['recipes', 'meals', 'chores'], phone: { context: 'away', cameras: ['front'] } }, tier: 'standard', held: 'phone' },
+  // A Frame (pages/frame.js): display only, photos with every corner extra on,
+  // on a portrait monitor (a landscape still gets the blurred fill).
+  frame: {
+    widget: 'frame',
+    config: {
+      interval_seconds: 30, transition: 'crossfade', fit: 'auto', corner: 'bottom_left',
+      extras: { time: true, date: true, weather: true, next_event: true, caption: true, caption_place: true },
+      calendars: ['calendar.family'], page_dims: true, brightness: 100,
+    },
+    tier: 'standard',
+  },
   // A house without Home Assistant (docs/STANDALONE.md): Homeframe's own
   // calendars, weather and list (backend standalone/), and nothing to control.
   // A family calendar (#57): each grown-up's calendar is theirs, the school's
@@ -196,6 +207,14 @@ export function apiFor(extra = {}) {
     // The api's own shape (runtime/api.js getForecast): the list, not the reply.
     getForecast: async () => [],
     mediaStatus: async () => ({ available: false }),
+    // A Frame's photos (pages/frame.js): the gate's drawn stills, with tone.
+    getPhotoManifest: async () => ({
+      interval_seconds: 30,
+      photos: ['garden', 'front', 'hall'].map((name) => ({
+        id: `u_${name}`, url: `/__still/${name}.svg`, tone: { bl: [0.05, 0.1, '#10181e', '#e8eef2'] },
+      })),
+    }),
+    getPhotoInfo: async () => ({ taken: '2024-07-04', place: 'A long place name, Somewhere' }),
     // Music mode's endpoints, when the harness runs a stand-in session (?mm=).
     ...extra,
   };
@@ -233,6 +252,8 @@ const UNBROKEN = 'Supercalifragilisticexpialidociouslightstrip';
 const EDGE_NAMES = ['🐶 Rex', '王小明', 'سارة', 'Zoë-Åsa Ñúñez-Øberg the Third', '👩‍👩‍👧 Family', UNBROKEN, 'שירה (אורחת)'];
 
 export function edgeBoard(board) {
+  // A Frame has no rooms or names of its own: its edge is its photos.
+  if (board.widget === 'frame') return board;
   const rooms = board.config.rooms.map((room, i) => (i === 1
     ? { ...room, label: `${room.label} and the long breakfast nook 🍳`, lights: [...room.lights, ...EDGE_LIGHTS],
       scenes: [...(room.scenes ?? []), { entity: 'scene.edge_unlabelled' }, { entity: 'scene.edge_long', label: `Dinner party ${UNBROKEN}` }] }

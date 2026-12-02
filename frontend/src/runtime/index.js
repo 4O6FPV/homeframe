@@ -31,6 +31,7 @@ import peopleWidget from '../widgets/people.js';
 import mediaCenterWidget from '../widgets/media-center.js';
 import musicWidget from '../pages/music.js';
 import windowWidget from '../pages/window.js';
+import frameWidget from '../pages/frame-widget.js';
 // Recipes and Meals stand in for their pages until those are loaded (pages/kitchen.js).
 import { mealsWidget, recipesWidget } from '../pages/kitchen.js';
 import { tier2Widgets } from '../widgets/tier2.js';
@@ -72,6 +73,7 @@ export function registerBuiltinWidgets() {
   registerWidget(mediaCenterWidget);
   registerWidget(musicWidget);
   registerWidget(windowWidget);
+  registerWidget(frameWidget);
   registerWidget(recipesWidget);
   registerWidget(mealsWidget);
   for (const widget of tier1Widgets) registerWidget(widget);

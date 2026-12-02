@@ -74,5 +74,8 @@
   "messages.gotIt": "Got it",
   "messages.urgent": "Urgent",
   "messages.failed": "That did not work: try again",
-  "calendar.config.peopleDays": "Days side by side"
+  "calendar.config.peopleDays": "Days side by side",
+  "frame.label": "Photo frame",
+  "frame.empty": "No photos yet. Choose an album for this Frame in Homeframe's admin.",
+  "frame.caption": "Photo: {text}"
 }

@@ -191,7 +191,10 @@ async def upload_apk(file: UploadFile = File(...)) -> dict[str, Any]:
 # -- albums, images, icons, notes ------------------------------------------------
 class NewAlbum(BaseModel):
     name: str = Field(min_length=1, max_length=128)
-    kind: Literal["upload", "immich", "icloud", "links"] = "upload"
+    # `immich_favorites`: every photo marked favorite in Immich;
+    # `immich_person`: every photo of one person (their id in immich_album_id).
+    kind: Literal["upload", "immich", "immich_favorites", "immich_person", "icloud",
+                  "links"] = "upload"
     immich_album_id: str = Field(default="", max_length=128)
     # icloud: the shared album's public link; links: picture links, one per line.
     source: str = Field(default="", max_length=200_000)
@@ -232,6 +235,12 @@ async def delete_image(image_id: str) -> dict[str, Any]:
 @router.get("/immich/albums")
 async def immich_albums() -> list[dict[str, Any]]:
     return await library.immich_albums()
+
+
+@router.get("/immich/people")
+async def immich_people() -> list[dict[str, Any]]:
+    """The people Immich has named, to make an album of one of them."""
+    return await library.immich_people()
 
 
 @router.post("/icons/{package}")

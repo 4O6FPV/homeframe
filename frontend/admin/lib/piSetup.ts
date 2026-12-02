@@ -41,6 +41,11 @@ export interface PiSaved {
   rotate?: Rotation;
   timezone?: string;
   reboot?: boolean;
+  /**
+   * A Pi that already runs a desktop: make it a Homeframe screen only (its
+   * desktop off at boot, kept), rather than run beside it. Asked only then.
+   */
+  replaceDesktop?: boolean;
   /** Not set up before (the check found no agent): it is restarted once at the end. */
   newPi?: boolean;
 }

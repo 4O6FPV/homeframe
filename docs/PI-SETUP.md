@@ -123,6 +123,15 @@ A Pi that already runs a desktop and its own kiosk browser is supported: the
 check sees the session and installs the agent beside it (`--desktop-user`)
 instead of its own kiosk. Rotation is then the desktop's own setting.
 
+If that Pi is only a screen (an old kiosk or photo frame project), choose
+**Make it a Homeframe screen only** in the guide's check step instead
+(`install.sh --replace-desktop <user>`): the desktop's start at boot is turned
+off (the display manager, the console autologin, `startx` in the user's login
+script, and the graphical boot target), every file changed is copied to
+`/var/backups/hadash-desktop/` first, and Homeframe's own kiosk is installed as
+on a new Pi. `sudo hadash-restore-desktop` on the Pi (or `install.sh --restore-desktop`)
+puts the desktop back and stops Homeframe's kiosk starting at boot.
+
 ## Measurements that still need a person
 
 - **Screen off means dark, not black pixels.** On HDMI, whether the monitor's

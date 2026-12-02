@@ -453,3 +453,16 @@ async def test_a_mini_pc_drawing_in_software_is_told_about_firmware() -> None:
     assert found.model == "AZW SER"
     assert found.tier == "low"
     assert any("firmware" in note for note in found.notes)
+
+
+def test_a_desktop_pi_made_a_screen_only_gets_our_own_kiosk() -> None:
+    """The guide's "Make it a Homeframe screen only" (agent lib/desktop.sh)."""
+    found = probe(desktop_user="piuser")
+    found.replace_desktop = True
+    assert found.kiosk_mode == "own" and found.kiosk_user == ""
+    assert found.desktop_to_replace == "piuser"
+    # Asked on a Pi with no desktop, or one already ours: nothing to replace.
+    assert probe(desktop_user="").desktop_to_replace == ""
+    ours = probe(desktop_user="piuser", agent_user="hadash")
+    ours.replace_desktop = True
+    assert ours.desktop_to_replace == ""

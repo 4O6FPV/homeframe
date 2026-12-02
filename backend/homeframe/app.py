@@ -38,6 +38,7 @@ from homeframe.api import cook as cook_api
 from homeframe.api import dashboards as dashboards_api
 from homeframe.api import dependency_status as dependency_status_api
 from homeframe.api import features as features_api
+from homeframe.api import frames as frames_api
 from homeframe.api import frigate as frigate_api
 from homeframe.api import gallery as gallery_api
 from homeframe.api import groups as groups_api
@@ -503,6 +504,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(screen_updates_api.router)
     app.include_router(people_api.router)
     app.include_router(photos_api.router)
+    app.include_router(frames_api.router)
     app.include_router(groups_api.router)
     app.include_router(limits_api.router)
     app.include_router(ignored_api.router)

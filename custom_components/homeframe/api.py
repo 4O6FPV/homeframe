@@ -89,6 +89,9 @@ class HomeframeClient:
     async def tv_command(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", "/tv_command", payload)
 
+    async def frame(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/frame", payload)
+
 
 def _detail(payload: Any) -> str | None:
     """FastAPI's error body: a string, or a list of validation errors."""

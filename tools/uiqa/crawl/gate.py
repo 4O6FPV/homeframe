@@ -118,6 +118,9 @@ PROFILES = {
     "phone-away": {"w": 390, "h": 844, "dpr": 3, "touch": 44, "mobile": True},
     # A house without Home Assistant (docs/STANDALONE.md) on a wall tablet.
     "standalone": {"w": 1280, "h": 800, "dpr": 1.5, "touch": 48},
+    # A Frame (pages/frame.js) on a portrait HDMI monitor: nothing to press, so
+    # the crawl checks what it draws (contrast, overlap, layers) and moves on.
+    "frame": {"w": 1080, "h": 1920, "dpr": 1, "touch": 52},
 }
 # The fast set runs in scripts/ci.sh on every UI change; the full set on demand
 # (scripts/ci.sh --full: before a release or after a big UI change). Screens are
@@ -182,7 +185,7 @@ MATRIX = [
     {"name": "after-cycles", "query": "photo=1", "prelude": "cycles:50"},
 ]
 SETS = {
-    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone"], "depth": 2, "steps": 45, "trace": False,
+    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame"], "depth": 2, "steps": 45, "trace": False,
              "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL], "phone": [BASE, LARGE_TEXT, RTL],
                           "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
@@ -193,6 +196,7 @@ SETS = {
                           "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
                           "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
                           "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL],
+                          "frame": [BASE, LARGE_TEXT, REDUCED, RTL],
                           "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR]},
              "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
                                        and k not in SEQ.NATIVE_SEQUENCES],

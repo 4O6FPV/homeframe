@@ -260,17 +260,106 @@ async def _album_assets(album_id: str) -> list[str] | None:
         listed = [a["id"] for a in r.json().get("assets") or [] if a.get("type") == "IMAGE"]
         if listed:
             return listed
-        out: list[str] = []
-        page: int | str | None = 1
-        while page and len(out) < 5000:
-            body = {"albumIds": [album_id], "type": "IMAGE", "size": 1000, "page": int(page)}
-            r = await c.post(f"{immich_url()}/api/search/metadata", headers=headers, json=body)
-            if r.status_code != 200:
-                break
-            assets = r.json().get("assets") or {}
-            out += [a["id"] for a in assets.get("items") or []]
-            page = assets.get("nextPage")
-        return out
+        return await _search_pages(c, headers, {"albumIds": [album_id]})
+
+
+#: The most photos one search brings back: a Frame or a screensaver walks a
+#: few thousand at most, and a library of fifty thousand favorites is a lot of
+#: ids to hold for every screen's poll.
+SEARCH_MOST = 5000
+
+
+async def _search_pages(
+    c: httpx.AsyncClient, headers: dict[str, str], filters: dict[str, Any]
+) -> list[str]:
+    """Photo ids from Immich's metadata search, a page at a time."""
+    out: list[str] = []
+    page: int | str | None = 1
+    while page and len(out) < SEARCH_MOST:
+        body = {**filters, "type": "IMAGE", "size": 1000, "page": int(page)}
+        r = await c.post(f"{immich_url()}/api/search/metadata", headers=headers, json=body)
+        if r.status_code != 200:
+            break
+        assets = r.json().get("assets") or {}
+        out += [a["id"] for a in assets.get("items") or []]
+        page = assets.get("nextPage")
+    return out[:SEARCH_MOST]
+
+
+async def immich_search(filters: dict[str, Any]) -> list[str]:
+    """Photos Immich finds for `filters` (favorites, a person): the albums of
+    kind `immich_favorites` and `immich_person`. Empty when Immich is off or
+    down, as with an album."""
+    if not (immich_url() and _immich_key()):
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            found = await _search_pages(c, {"x-api-key": _immich_key()}, filters)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        _immich_down(_why(exc))
+        return []
+    _immich_up()
+    return found
+
+
+async def immich_people() -> list[dict[str, Any]]:
+    """The people Immich has named (not the hidden ones), for the admin's picker."""
+    if not (immich_url() and _immich_key()):
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.get(f"{immich_url()}/api/people", headers={"x-api-key": _immich_key()},
+                            params={"withHidden": "false"})
+        if r.status_code != 200:
+            _immich_down(f"it answered {r.status_code}")
+            return []
+        body = r.json()
+        people = body.get("people", []) if isinstance(body, dict) else body
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        _immich_down(_why(exc))
+        return []
+    _immich_up()
+    return [
+        {"id": p["id"], "name": p["name"]}
+        for p in people
+        if isinstance(p, dict) and p.get("id") and p.get("name") and not p.get("isHidden")
+    ]
+
+
+async def immich_photo_info(asset_id: str) -> dict[str, Any] | None:
+    """When and where an Immich photo was taken, for a Frame's caption:
+    `{"taken": "2024-07-04", "place": "Portland, Oregon"}` (either may be
+    missing). Cached for the life of the server: a photo's date and place do
+    not change. None when Immich cannot say."""
+    if asset_id in _info_cache:
+        return _info_cache[asset_id]
+    if not (immich_url() and _immich_key()):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await c.get(f"{immich_url()}/api/assets/{asset_id}",
+                            headers={"x-api-key": _immich_key()})
+    except httpx.HTTPError:
+        return None
+    if r.status_code != 200:
+        return None
+    try:
+        asset = r.json()
+    except ValueError:
+        return None
+    exif = asset.get("exifInfo") or {}
+    taken = _taken(asset)
+    place = ", ".join(
+        str(part) for part in (exif.get("city"), exif.get("state") or exif.get("country")) if part
+    )
+    info = {"taken": taken.date().isoformat() if taken else None, "place": place or None}
+    if len(_info_cache) > 20_000:
+        _info_cache.clear()
+    _info_cache[asset_id] = info
+    return info
+
+
+_info_cache: dict[str, dict[str, Any]] = {}
 
 
 async def immich_image(asset_id: str) -> str | None:
@@ -431,6 +520,14 @@ async def album_items(album_ids: list[str]) -> list[str]:
             found = await immich_assets(album["immich_album_id"])
             came_up_empty = came_up_empty or not found
             out += [f"i/{a}" for a in found]
+        elif album["kind"] in ("immich_favorites", "immich_person"):
+            # Followed live like an album: a new favorite, or a new photo of
+            # this person, is on the screens at the next poll.
+            filters = ({"isFavorite": True} if album["kind"] == "immich_favorites"
+                       else {"personIds": [album["immich_album_id"]]})
+            found = await immich_search(filters)
+            came_up_empty = came_up_empty or not found
+            out += [f"i/{a}" for a in found]
         elif album["kind"] in ("icloud", "links"):
             # Read from a link (pictures/remote.py): an iCloud shared album, picture links.
             from homeframe.pictures import remote
@@ -484,6 +581,31 @@ def sd_rendition(source: str, key: str) -> str:
     return out
 
 
+#: The blurred fill behind a photo that does not crop to a Frame's shape: tiny
+#: and softened here, so the screen only scales it up (a scaled-up 48-pixel
+#: picture is already a blur) and never runs a blur filter of its own.
+BLUR_WIDTH = 48
+
+
+def blur_rendition(source: str, key: str) -> str:
+    """`source` as a tiny, softened WebP for a blurred fill (made once)."""
+    from PIL import ImageFilter
+
+    out = inside(cache_dir(), f"blur-{os.path.basename(key)}.webp")
+    if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(source):
+        return out
+    os.makedirs(cache_dir(), exist_ok=True)
+    with Image.open(source) as im:
+        im.draft("RGB", (BLUR_WIDTH * 8, BLUR_WIDTH * 8))
+        copy = ImageOps.exif_transpose(im).convert("RGB")
+    copy.thumbnail((BLUR_WIDTH, BLUR_WIDTH))
+    copy = copy.filter(ImageFilter.GaussianBlur(1.5))
+    tmp = f"{out}.{uuid.uuid4().hex[:6]}.tmp"
+    copy.save(tmp, "WEBP", quality=70)
+    os.replace(tmp, out)
+    return out
+
+
 async def image_path(kind: str, ref: str, size: str) -> str | None:
     """The file to serve for a picture ref ("u" upload, "b" bundled, "i" Immich,
     fetched and cached), or None when there is none. One answer for the walls,
@@ -495,11 +617,17 @@ async def image_path(kind: str, ref: str, size: str) -> str | None:
 
         path = await remote.image_path(os.path.basename(ref))
     elif kind in ("u", "b"):
-        path = image_path_sync(kind, ref, "hd" if size == "sd" else size)
+        path = image_path_sync(kind, ref, "hd" if size in ("sd", "blur") else size)
     else:
         return None
     if not (path and os.path.exists(path)):
         return None
+    if size == "blur":
+        try:
+            return await asyncio.to_thread(blur_rendition, path, f"{kind}-{os.path.basename(ref)}")
+        except (OSError, ValueError, Image.DecompressionBombError):
+            log.warning("picture_blur_failed", kind=kind)
+            return None
     if size == "sd":
         try:
             return await asyncio.to_thread(sd_rendition, path, f"{kind}-{os.path.basename(ref)}")

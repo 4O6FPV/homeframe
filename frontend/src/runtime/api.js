@@ -317,6 +317,15 @@ export function createApi() {
      * sends `no-cache` plus an ETag, so an unchanged album costs a
      * revalidation, not a body.
      */
+    /** When and where a photo was taken, for a Frame's caption (api/frames.py). */
+    async getPhotoInfo(kind, ref) {
+      try {
+        return await getJson(`/api/frame/photo/${encodeURIComponent(kind)}/${encodeURIComponent(ref)}`);
+      } catch {
+        return null;
+      }
+    },
+
     async getPhotoManifest() {
       try {
         const body = await getJson('/api/photos/manifest');

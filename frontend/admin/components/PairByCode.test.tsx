@@ -123,6 +123,35 @@ describe('pairing a screen by its code', () => {
     expect(mocks.makeStarter).not.toHaveBeenCalled();
   });
 
+  it('pairs a new screen as a Frame: no board, no starter, and the claim says frame', async () => {
+    mocks.pairClaim.mockResolvedValue({ ok: true, kind: 'browser', id: 'hall-frame', name: 'Hall frame', new: true, frame: true });
+    render(<PairByCode />);
+    fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'ACD-3FG' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find the screen' }));
+    await screen.findByText(/Chromium on Linux/);
+    fireEvent.change(screen.getByPlaceholderText('Hall screen'), { target: { value: 'Hall frame' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /Room/ }), { target: { value: 'hall' } });
+    expect(screen.getAllByRole('combobox', { name: /Board/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'A Frame (photos, nothing to touch)' }));
+    expect(screen.queryAllByRole('combobox', { name: /Board/ })).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Use this board' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }));
+    await waitFor(() => expect(mocks.pairClaim).toHaveBeenCalledWith({
+      code: 'ACD-3FG', id: 'hall-frame', name: 'Hall frame', room_id: 'hall', frame: true,
+    }));
+    expect(mocks.makeStarter).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Hall frame is paired as a Frame\./)).toBeTruthy();
+  });
+
+  it('a TV is never offered a Frame', async () => {
+    mocks.pairLookup.mockResolvedValue({ ...WAITING, kind: 'tv', kind_label: 'The Homeframe TV app', label: 'Google TV' });
+    render(<PairByCode />);
+    fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'ACD-3FG' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find the screen' }));
+    await screen.findByText(/Google TV/);
+    expect(screen.queryByRole('button', { name: 'A Frame (photos, nothing to touch)' })).toBeNull();
+  });
+
   it('a screen in no room gets the house board, blank if chosen, after it pairs', async () => {
     render(<PairByCode />);
     fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'ACD-3FG' } });

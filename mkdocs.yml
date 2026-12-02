@@ -164,6 +164,7 @@ nav:
       - E-ink:
           - E-ink displays: E-INK.md
           - E-ink help: help/eink-displays.md
+          - Frames: help/frames.md
           - ESPHome: help/esphome.md
   - Features:
       - Features and what they need: FEATURES.md

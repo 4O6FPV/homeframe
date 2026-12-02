@@ -94,6 +94,9 @@ class ClaimRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=64)
     room_id: str | None = Field(default=None, max_length=64)
     dashboard_id: str | None = Field(default=None, max_length=64)
+    #: Make it a Frame: photos full screen, nothing to touch (core/frames.py).
+    #: Not for a TV, which has its own screensaver.
+    frame: bool = False
     #: What a screen from an image shows under its code (panels/setupkey.py).
     setup_key: str | None = Field(default=None, max_length=16)
     #: The admin saw that the screen reached this server through another
@@ -294,7 +297,12 @@ async def claim(
         request=request,
     )
     made = None
-    if pending.kind != "tv" and bound.get("new"):
+    if pending.kind != "tv" and body.frame:
+        from homeframe.core import frames
+
+        frames.make(ctx, bound["id"])
+        bound["frame"] = True
+    elif pending.kind != "tv" and bound.get("new"):
         # A screen that would show nothing gets its room's starter board, or the
         # house board when it is in no room (core/starter.py).
         from homeframe.core import starter

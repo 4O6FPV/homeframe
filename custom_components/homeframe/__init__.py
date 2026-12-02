@@ -4,8 +4,8 @@ The Homeframe server (installed with Docker, or as the Home Assistant add-on)
 drives the screens; this integration connects Home Assistant to it with an API
 token made in Homeframe's admin. It gives automations services — raise and
 clear an alert, show a camera, show a message or page, announce, leave a note,
-send the TVs a command — a device per screen to aim them at, and each TV's
-activity as a sensor.
+send the TVs a command — a device per screen to aim them at, each TV's
+activity as a sensor, and a Frame's controls (next, previous, pause, album).
 """
 
 from __future__ import annotations
@@ -31,7 +31,13 @@ from .coordinator import HomeframeConfigEntry, HomeframeCoordinator, HomeframeDa
 from .entity import screen_device_info, screen_id_from_identifier, server_identifier
 from .services import async_setup_services
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 

@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import Any
 
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import HomeframeError
 from .const import DOMAIN, KIND_MODEL
-from .coordinator import HomeframeCoordinator
+from .coordinator import HomeframeConfigEntry, HomeframeCoordinator
 
 
 def server_identifier(server_id: str) -> tuple[str, str]:
@@ -75,3 +80,55 @@ class HomeframeScreenEntity(CoordinatorEntity[HomeframeCoordinator]):
     @property
     def available(self) -> bool:
         return super().available and self.screen_id in self.coordinator.data.screens
+
+
+class HomeframeFrameEntity(HomeframeScreenEntity):
+    """A control on a Frame (a display-only photo frame): next, previous,
+    pause, album. Each one is a POST to /frame."""
+
+    @property
+    def frame(self) -> dict[str, Any]:
+        return self.screen.get("frame") or {}
+
+    @property
+    def available(self) -> bool:
+        # A screen that stopped being a Frame keeps its entities until it is
+        # removed; they go unavailable rather than send commands it refuses.
+        return super().available and bool(self.screen.get("frame"))
+
+    async def _frame(self, action: str, **extra: Any) -> dict[str, Any]:
+        client = self.coordinator.config_entry.runtime_data.client
+        try:
+            return await client.frame({"screen": self.screen_id, "action": action, **extra})
+        except HomeframeError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="request_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+
+
+def add_frame_entities(
+    entry: HomeframeConfigEntry,
+    async_add_entities: Callable[[Iterable[Entity]], None],
+    make: Callable[[HomeframeCoordinator, str], Iterable[Entity]],
+) -> None:
+    """Add a platform's Frame entities for every Frame, now and as new ones
+    appear in a poll. MQTT or not: MQTT discovery has no Frame controls."""
+    coordinator = entry.runtime_data.coordinator
+    known: set[str] = set()
+
+    @callback
+    def add_new() -> None:
+        new = [
+            screen_id
+            for screen_id, screen in coordinator.data.screens.items()
+            if screen_id not in known and screen.get("kind") == "frame"
+        ]
+        known.update(new)
+        entities = [entity for screen_id in new for entity in make(coordinator, screen_id)]
+        if entities:
+            async_add_entities(entities)
+
+    add_new()
+    entry.async_on_unload(coordinator.async_add_listener(add_new))

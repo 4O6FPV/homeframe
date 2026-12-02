@@ -19,6 +19,7 @@ Needs Home Assistant 2025.2 or later.
 
 - Actions: `homeframe.alert`, `homeframe.clear_alert`, `homeframe.show_camera`, `homeframe.display`, `homeframe.announce`, `homeframe.note`, `homeframe.tv_command`.
 - A device for each screen, with an online sensor, and an activity sensor for each TV (playing, paused, idle).
+- For each Frame (a display-only photo frame): **Next photo** and **Previous photo** buttons, a **Paused** switch, and an **Album** select (*Screensaver photos*, *Built-in*, or an album from the picture library).
 
 ## How Homeframe finds it
 

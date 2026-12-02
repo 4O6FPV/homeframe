@@ -16,6 +16,7 @@ import { dashboardsApi, profilesApi, pluginsApi } from './api/dashboards';
 import { haApi, connectionsApi, serviceConnectionsApi, frigateApi } from './api/connections';
 import { setupGuideApi } from './api/setup';
 import { panelsApi, fullyApi, kioskApi, provisioningApi, tabletApi, pairingApi, screenSoftwareApi } from './api/panels';
+import { framesApi } from './api/frames';
 import {
   groupsApi, coverLimitsApi, ignoredApi, peopleApi, usersApi, roomsApi, roomWindowApi, whereApi,
 } from './api/household';
@@ -56,6 +57,7 @@ export const api = {
   ...provisioningApi,
   ...pairingApi,
   ...screenSoftwareApi,
+  ...framesApi,
   ...frigateApi,
   ...pluginsApi,
   ...groupsApi,
@@ -199,6 +201,9 @@ export type {
   TextSize,
   StayOpen,
 } from './api/panels';
+export type {
+  FrameAction, FrameCorner, FrameExtras, FrameFit, FrameNight, FrameSettings, FrameState, FrameTransition,
+} from './api/frames';
 export type {
   AccountInfo,
   BoardTemplate,

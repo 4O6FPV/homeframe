@@ -1,0 +1,206 @@
+/* --- the Frame: a display-only photo frame (pages/frame.js) ----------------
+
+   Everything that moves is opacity or transform, on layers of their own, so a
+   Pi 4 composites a change without painting. The slides are two; the next
+   photo is decoded in the hidden one before it is shown. */
+
+/* Nothing on a Frame is pressed: no cursor, no focus ring, no dock, no text
+   selection. A mouse left plugged into the Pi draws nothing either. */
+:root.hd-display-only,
+:root.hd-display-only * { cursor: none !important; }
+:root.hd-display-only *:focus,
+:root.hd-display-only *:focus-visible { outline: none !important; box-shadow: none; }
+:root.hd-display-only body { user-select: none; background: var(--hd-win-shadow); }
+:root.hd-display-only .hd-dockwrap { display: none; }
+
+.hd-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--hd-win-shadow);
+  contain: strict;
+  --hd-frame-ink: var(--scr-ink);
+  --hd-frame-ink-shadow: var(--hd-win-shadow-a55);
+}
+.hd-frame[data-ink='dark'] {
+  --hd-frame-ink: var(--hd-win-shadow);
+  --hd-frame-ink-shadow: transparent;
+}
+
+.hd-frame__slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1600ms ease;
+}
+.hd-frame__slide.is-shown { opacity: 1; z-index: 1; }
+:root:not([data-tier='low']) .hd-frame__slide { will-change: opacity, transform; }
+
+/* The blurred fill: a 48-pixel copy scaled to the glass is already soft, so
+   the screen runs no blur filter. Slightly over-sized so its edges never show. */
+.hd-frame__fill {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+}
+.hd-frame__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 700ms ease;
+}
+.hd-frame__slide[data-fit='fill'] .hd-frame__photo { object-fit: contain; }
+
+/* Two portraits side by side, each filling its half, a thin seam between. */
+.hd-frame__photo--second { display: none; }
+.hd-frame__slide[data-pair='1'] .hd-frame__photo { width: calc(50% - 3px); }
+.hd-frame__slide[data-pair='1'] .hd-frame__photo--second { display: block; left: calc(50% + 3px); }
+/* The slow pan would push each half over the seam: on a pair, the fill moves instead. */
+.hd-frame__slide[data-pair='1'] .hd-frame__photo { animation: none !important; }
+
+/* The scrim under the corner's words: a shade of this photo's own corner
+   (pictures/tone.py), as strong as the corner is busy. Inside the slide, so it
+   changes with its photo. */
+.hd-frame__scrim {
+  position: absolute;
+  inset: 0;
+  opacity: var(--hd-frame-scrim-strength, 0.5);
+  pointer-events: none;
+}
+.hd-frame[data-corner='bottom_left'] .hd-frame__scrim {
+  background: radial-gradient(ellipse 60% 55% at 0% 100%, var(--hd-frame-scrim, var(--hd-win-shadow)) 0%, transparent 100%);
+}
+.hd-frame[data-corner='bottom_right'] .hd-frame__scrim {
+  background: radial-gradient(ellipse 60% 55% at 100% 100%, var(--hd-frame-scrim, var(--hd-win-shadow)) 0%, transparent 100%);
+}
+.hd-frame[data-corner='top_left'] .hd-frame__scrim {
+  background: radial-gradient(ellipse 60% 55% at 0% 0%, var(--hd-frame-scrim, var(--hd-win-shadow)) 0%, transparent 100%);
+}
+.hd-frame[data-corner='top_right'] .hd-frame__scrim {
+  background: radial-gradient(ellipse 60% 55% at 100% 0%, var(--hd-frame-scrim, var(--hd-win-shadow)) 0%, transparent 100%);
+}
+.hd-frame:has(.hd-frame__corner.is-empty) .hd-frame__scrim { display: none; }
+
+/* --- transitions: opacity and transform only --- */
+
+/* Ken Burns: a fade, then a slow pan and zoom for as long as the photo shows. */
+.hd-frame__slide.is-kb-a .hd-frame__photo,
+.hd-frame__slide.is-kb-a[data-pair='1'] .hd-frame__fill,
+.hd-frame__slide.is-kb-a[data-fit='fill'] .hd-frame__fill { animation: hd-frame-kb-a var(--hd-frame-dwell, 40s) linear forwards; }
+.hd-frame__slide.is-kb-b .hd-frame__photo,
+.hd-frame__slide.is-kb-b[data-pair='1'] .hd-frame__fill,
+.hd-frame__slide.is-kb-b[data-fit='fill'] .hd-frame__fill { animation: hd-frame-kb-b var(--hd-frame-dwell, 40s) linear forwards; }
+@keyframes hd-frame-kb-a {
+  from { transform: scale(1); }
+  to { transform: scale(1.08) translate(-1.2%, 0.8%); }
+}
+@keyframes hd-frame-kb-b {
+  from { transform: scale(1.08) translate(1%, -0.8%); }
+  to { transform: scale(1); }
+}
+
+/* Slide: the next photo comes in from the side and the last moves off. */
+.hd-frame[data-transition='slide'] .hd-frame__slide {
+  opacity: 1;
+  transform: translate3d(100%, 0, 0);
+  transition: transform 1100ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.hd-frame[data-transition='slide'] .hd-frame__slide.is-shown { transform: translate3d(0, 0, 0); }
+.hd-frame[data-transition='slide'] .hd-frame__slide.is-leaving { transform: translate3d(-100%, 0, 0); }
+/* Back to the waiting side unseen: a slide that has left must not cross the glass. */
+.hd-frame[data-transition='slide'] .hd-frame__slide:not(.is-shown):not(.is-leaving) { transition: none; }
+
+/* Dissolve through a blur: the photo fades to its own blurred copy (the fill,
+   laid over the whole slide), the copies cross, the next one sharpens. */
+.hd-frame[data-transition='blur'] .hd-frame__slide { transition-duration: 700ms; }
+.hd-frame__slide.is-veiled .hd-frame__photo { opacity: 0; }
+
+/* Stack: the next photo is laid on the last like a print on a pile. */
+.hd-frame[data-transition='stack'] .hd-frame__slide {
+  transition: opacity 900ms ease, transform 1300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.hd-frame[data-transition='stack'] .hd-frame__slide.is-entering:not(.is-shown) {
+  transform: translate3d(3%, 5%, 0) rotate(2deg) scale(0.92);
+}
+.hd-frame[data-transition='stack'] .hd-frame__slide.is-shown { transform: none; }
+.hd-frame[data-transition='stack'] .hd-frame__slide.is-leaving { opacity: 1; }
+
+/* Reduced motion, by the browser's setting or the tier: a fade and nothing else
+   (pages/frame-look.js picks crossfade too; this is the backstop). */
+@media (prefers-reduced-motion: reduce) {
+  .hd-frame .hd-frame__slide { transform: none !important; transition: opacity 600ms ease !important; }
+  .hd-frame .hd-frame__photo,
+  .hd-frame .hd-frame__fill { animation: none !important; }
+}
+[data-tier='low'] .hd-frame__slide { transition-duration: 500ms; }
+[data-tier='low'] .hd-frame__photo,
+[data-tier='low'] .hd-frame__fill { animation: none !important; }
+
+/* --- the corner --- */
+
+.hd-frame__corner {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: max(calc(4px * var(--hd-scale)), 0.35vh);
+  max-width: 44%;
+  color: var(--hd-frame-ink);
+  text-shadow: 0 1px 3px var(--hd-frame-ink-shadow);
+  transition: color 900ms ease, transform 2s ease;
+  --hd-frame-edge: max(calc(28px * var(--hd-scale)), 2.6vw);
+}
+.hd-frame__corner.is-empty { display: none; }
+.hd-frame[data-corner='bottom_left'] .hd-frame__corner { left: var(--hd-frame-edge); bottom: var(--hd-frame-edge); }
+.hd-frame[data-corner='bottom_right'] .hd-frame__corner { right: var(--hd-frame-edge); bottom: var(--hd-frame-edge); text-align: end; align-items: flex-end; }
+.hd-frame[data-corner='top_left'] .hd-frame__corner { left: var(--hd-frame-edge); top: var(--hd-frame-edge); }
+.hd-frame[data-corner='top_right'] .hd-frame__corner { right: var(--hd-frame-edge); top: var(--hd-frame-edge); text-align: end; align-items: flex-end; }
+
+.hd-frame__time {
+  font-size: max(calc(52px * var(--hd-scale) * var(--hd-text-scale, 1)), 4.2vw);
+  font-weight: 250;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.hd-frame__ampm { font-size: 0.4em; font-weight: 500; margin-inline-start: 0.2em; }
+.hd-frame__date {
+  font-size: max(calc(20px * var(--hd-scale) * var(--hd-text-scale, 1)), 1.5vw);
+  font-weight: 500;
+}
+.hd-frame__line {
+  font-size: max(calc(16px * var(--hd-scale) * var(--hd-text-scale, 1)), 1.15vw);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-frame__line.is-blank { display: none; }
+.hd-frame__caption { opacity: 0.86; }
+
+.hd-frame__empty {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  color: var(--scr-ink);
+  font-size: max(calc(20px * var(--hd-scale)), 1.4vw);
+  opacity: 0.7;
+}
+.hd-frame.is-empty .hd-frame__empty { display: grid; }
+
+/* The page's own dim, for a monitor with no backlight to set: black laid
+   over everything, faded. */
+.hd-frame__dim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: var(--hd-win-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2s ease;
+}

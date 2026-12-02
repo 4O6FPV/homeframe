@@ -28,6 +28,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from homeframe.ha.entity_ids import validate_entity_ids
+from homeframe.models.frame import FrameSettings
 from homeframe.models.profile import PerformanceTier
 from homeframe.models.stay_open import StayOpen, unique
 from homeframe.models.text_size import TextSize
@@ -95,6 +96,11 @@ class PanelHealth(BaseModel):
     # cannot write its state, and nothing said so (resilience drill
     # 2026-11-30). `None`: not said.
     disk_free_mb: float | None = None
+    # How the agent dims and darkens this display (agent backlight.py):
+    # `bl_power` and `brightness` are a real backlight; `dpms` can only power
+    # the output down (an HDMI monitor), so a dim level is the page's to draw
+    # (a Frame's dim, core/frames.py). `None`: not said (no agent, an old one).
+    backlight: str | None = Field(default=None, max_length=32)
 
 
 class FullyDeviceHealth(BaseModel):
@@ -827,6 +833,12 @@ class Panel(BaseModel):
     looking: LookingPolicy = Field(default_factory=LookingPolicy)
     # --- end Who's looking ---
 
+    # --- Frame (models/frame.py) ---
+    # Set: this screen is a Frame, a display-only photo frame. It always shows
+    # the built-in frame board, filled from these settings (core/frames.py).
+    frame: FrameSettings | None = None
+    # --- end Frame ---
+
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
     #: edit sent from an older one is refused rather than saved over this.
     revision: int = Field(default=0, ge=0)
@@ -993,6 +1005,12 @@ class Panel(BaseModel):
             # --- Who's looking (rules/looking.py) ---
             "looking": looking_of(self).model_dump(mode="json"),
             # --- end Who's looking ---
+            # --- Frame ---
+            "frame": (
+                None if self.frame is None
+                else self.frame.model_dump(mode="json")
+                if hasattr(self.frame, "model_dump") else dict(self.frame)
+            ),
             # The recovery topology (#130), read-only in the admin: it is a
             # fact recorded at install time, not a setting to fiddle.
             "kiosk": (

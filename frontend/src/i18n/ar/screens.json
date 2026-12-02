@@ -74,5 +74,8 @@
   "messages.gotIt": "فهمت",
   "messages.urgent": "عاجل",
   "messages.failed": "لم تنجح العملية: حاول مرة أخرى",
-  "calendar.config.peopleDays": "أيام جنبًا إلى جنب"
+  "calendar.config.peopleDays": "أيام جنبًا إلى جنب",
+  "frame.label": "إطار صور",
+  "frame.empty": "لا توجد صور بعد. اختر ألبومًا لهذا الإطار في لوحة إدارة Homeframe.",
+  "frame.caption": "صورة: {text}"
 }

@@ -1,24 +1,24 @@
 {
  "source": "en-US",
  "messages": {
-  "screens": 76,
-  "admin": 833
+  "screens": 79,
+  "admin": 961
  },
  "languages": {
   "en-US": {
    "dir": "ltr",
-   "screens": 76,
-   "admin": 833
+   "screens": 79,
+   "admin": 961
   },
   "en-GB": {
    "dir": "ltr",
-   "screens": 76,
-   "admin": 833,
+   "screens": 79,
+   "admin": 961,
    "derived": true
   },
   "ar": {
    "dir": "rtl",
-   "screens": 76,
+   "screens": 79,
    "admin": 0,
    "digits": "arab"
   }

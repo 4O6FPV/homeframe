@@ -23,11 +23,12 @@ from starlette.datastructures import UploadFile
 
 from homeframe.auth.deps import current_user, get_context, require_csrf, require_viewer
 from homeframe.auth.users import User
+from homeframe.core import frames
 from homeframe.core.context import AppContext
 from homeframe.core.errors import Invalid
 from homeframe.core.screensavers import manifest_refs
 from homeframe.models.panel import Panel
-from homeframe.pictures import focus, library, send
+from homeframe.pictures import focus, library, send, tone
 
 router = APIRouter(prefix="/api/photos", tags=["photos"])
 
@@ -48,12 +49,13 @@ async def manifest(
     # The calling wall's screensaver photos (models/screensaver.py), from the
     # picture library; an admin previewing gets the default's.
     panel = _user if isinstance(_user, Panel) else None
-    profile = ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
-    entries = photo_of_the_day(with_focus(manifest_refs(await library.album_items(profile.albums))),
+    # A Frame's own albums and pace where it set them (core/frames.py).
+    albums, interval = frames.photo_source(ctx, panel)
+    entries = photo_of_the_day(with_focus(manifest_refs(await library.album_items(albums))),
                                date.today())
     fingerprint = hashlib.sha256(
-        ("|".join(f"{e['id']}{e.get('focus', '')}" for e in entries)
-         + f"@{profile.interval_seconds}").encode()
+        ("|".join(f"{e['id']}{e.get('focus', '')}{'t' if 'tone' in e else ''}" for e in entries)
+         + f"@{interval}").encode()
     ).hexdigest()[:32]
     etag = f'"album-{fingerprint}"'
     headers = {
@@ -65,7 +67,7 @@ async def manifest(
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
 
-    body = {"photos": entries, "interval_seconds": profile.interval_seconds,
+    body = {"photos": entries, "interval_seconds": interval,
             "today": entries[0]["id"] if entries else None}
     return Response(
         content=json.dumps(body),
@@ -103,9 +105,14 @@ def with_focus(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for entry in entries:
         ref = entry["id"].replace("_", "/", 1)
         point = focus.known(cache, ref)
+        shade = tone.known(cache, ref)
         if point is not None:
             entry["focus"] = f"{point[0]}% {point[1]}%"
-        elif _FOCUS_FAILED.get(ref, 0.0) <= now:
+        if shade is not None:
+            # Each corner's light, busyness and colors, for the words over it
+            # (pictures/tone.py); a Frame reads it, the other screens skip it.
+            entry["tone"] = shade
+        if (point is None or shade is None) and _FOCUS_FAILED.get(ref, 0.0) <= now:
             missing.append(ref)
     if missing and not _FOCUS_TASKS:
         task = asyncio.get_running_loop().create_task(
@@ -130,6 +137,8 @@ async def _work_out_focus(cache: str, refs: list[str]) -> None:
                 if path
                 else None
             )
+            if path and point is not None:
+                await asyncio.to_thread(tone.work_out, cache, ref, path, save=False)
             if point is None:
                 _FOCUS_FAILED[ref] = time.monotonic() + _FOCUS_RETRY_SECONDS
             else:
@@ -138,6 +147,7 @@ async def _work_out_focus(cache: str, refs: list[str]) -> None:
     finally:
         if learned:
             await asyncio.to_thread(focus.flush, cache)
+            await asyncio.to_thread(tone.flush, cache)
 
 
 # --- a photo from a phone ---------------------------------------------------------

@@ -36,7 +36,11 @@ vi.mock('../api', async (importOriginal) => {
   return { ...real, api: { ...real.api, ...mocks } };
 });
 
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin.json';
 import { PiSetup } from './PiSetup';
+
+registerCatalog('en', adminWords);
 
 const ROOMS: RoomInfo[] = [
   { id: 'kitchen', name: 'Kitchen', occupancy_sources: [], board_id: 'family' },
@@ -164,6 +168,26 @@ describe('checking and choosing', () => {
     expect(await screen.findByRole('heading', { name: 'Install' })).toBeTruthy();
   });
 
+  it('asks a Pi that runs a desktop whether to run beside it or be a screen only', async () => {
+    resumeAt({ step: 'check', host: '192.0.2.40', user: 'alex', signedIn: true, room: 'kitchen', hostname: 'kitchen-screen' });
+    mocks.probeHost.mockResolvedValue({ ...PROBE, kiosk_mode: 'desktop', desktop_user: 'alex' });
+    render(<PiSetup />);
+    const beside = await screen.findByRole('radio', { name: 'Run beside its desktop' }) as HTMLInputElement;
+    const only = screen.getByRole('radio', { name: /^Make it a Homeframe screen only/ }) as HTMLInputElement;
+    expect(beside.checked).toBe(true);
+    expect(screen.getByText(/sudo hadash-restore-desktop/)).toBeTruthy();
+    fireEvent.click(only);
+    expect(only.checked).toBe(true);
+    expect(remembered()).toMatchObject({ replaceDesktop: true });
+  });
+
+  it('asks a Pi without a desktop nothing about one', async () => {
+    resumeAt({ step: 'check', host: '192.0.2.40', user: 'alex', signedIn: true });
+    render(<PiSetup />);
+    await screen.findByText('Raspberry Pi 5 Model B Rev 1.0, with 8 GB of memory.');
+    expect(screen.queryByRole('radio', { name: 'Run beside its desktop' })).toBeNull();
+  });
+
   it('refuses to go on when the Pi cannot be installed onto, and says why', async () => {
     resumeAt({ step: 'check', host: '192.0.2.40', user: 'alex', signedIn: true });
     mocks.probeHost.mockResolvedValue({ ...PROBE, can_sudo: false });
@@ -211,6 +235,16 @@ describe('installing and seeing it work', () => {
     expect(screen.getByText('Hiding the mouse pointer ✓')).toBeTruthy();
     click('Next');
     expect(screen.getByRole('heading', { name: 'Check the screen' })).toBeTruthy();
+  });
+
+  it('carries "a Homeframe screen only" to the install', async () => {
+    resumeAt({ step: 'install', host: '192.0.2.40', user: 'alex', panelId: 'kitchen-screen', reboot: true, newPi: true, replaceDesktop: true });
+    mocks.installAgent.mockResolvedValue(job({}));
+    render(<PiSetup />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(mocks.installAgent).toHaveBeenCalledWith({
+      host: '192.0.2.40', user: 'alex', use_server_key: true, panel_id: 'kitchen-screen', reboot: true, replace_desktop: true,
+    }));
   });
 
   it('says a failure plainly and retries without asking for anything', async () => {

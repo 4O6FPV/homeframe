@@ -363,3 +363,23 @@ def test_a_tvs_secrets_go_only_to_the_device_that_started_the_pairing(
         ).json()
     assert first["status"] == "paired" and "ha_token" in first and first["discovery_secret"]
     assert again == {"status": "expired"}, "handed over once"
+
+
+def test_a_browser_paired_as_a_frame_shows_photos(app: FastAPI, admin_client: AdminClient) -> None:
+    """Any display-only browser becomes a Frame by its code: no board needed."""
+    with without_session(admin_client) as raw:
+        started = _start(raw)
+    claimed = admin_client.post(
+        "/api/pair/claim",
+        json={"code": started["code"], "id": "lobby", "name": "Lobby", "frame": True},
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json()["frame"] is True and "starter" not in claimed.json()
+    assert app.state.ctx.panels.get("lobby").frame is not None
+    with without_session(admin_client) as raw:
+        waited = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        )
+        cookie = waited.cookies.get(PANEL_TOKEN_COOKIE)
+        shown = raw.get("/panel", cookies={PANEL_TOKEN_COOKIE: cookie}, follow_redirects=False)
+        assert shown.status_code == 303 and shown.headers["location"] == "/dashboards/frame"

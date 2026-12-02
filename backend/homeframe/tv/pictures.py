@@ -91,6 +91,9 @@ def album_users(ctx: AppContext, album_id: str) -> list[str]:
         parts = (cfg.get("wallpaper") or {}, cfg.get("screensaver") or {})
         if any(album_id in (part.get("albums") or []) for part in parts):
             using.append(f"the {row['name']} TV")
+    for panel in ctx.panels.list():
+        if getattr(panel, "frame", None) is not None and album_id in panel.frame.albums:
+            using.append(f"the {panel.name} Frame")
     for board in ctx.dashboards.list_drafts():
         backgrounds = (board.background, board.background.night_variant)
         if any(b and b.kind == "album" and album_id in b.value.split(",") for b in backgrounds):

@@ -606,3 +606,17 @@ async def test_a_failed_install_keeps_its_log(agent_source: Path) -> None:
         await run_install(connection, agent_source)
     cleanup = [c for c in connection.commands if c.startswith("sudo -n rm -rf /tmp/hadash-agent")]
     assert cleanup and "/tmp/hadash-install.log" not in cleanup[-1]
+
+
+def test_a_desktop_pi_made_a_screen_only_is_told_so() -> None:
+    command = install_command(
+        panel_id="frame", server_url="http://s:8080", kiosk_url=None, desktop_user="",
+        replace_desktop="piuser",
+    )
+    assert "--replace-desktop piuser" in command and "--desktop-user" not in command
+    # Running beside a desktop wins if both were somehow asked.
+    both = install_command(
+        panel_id="frame", server_url="http://s:8080", kiosk_url=None, desktop_user="piuser",
+        replace_desktop="piuser",
+    )
+    assert "--replace-desktop" not in both

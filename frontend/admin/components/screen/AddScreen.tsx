@@ -30,7 +30,7 @@ import { Section } from '../Shell';
 import { AddTablet } from '../TabletSetup';
 import { TokenReveal, type Issued } from '../TokenReveal';
 import { AddTv } from '../TvSetup';
-import { Button, Field, Input, Status } from '../ui/ad';
+import { Button, Check, Field, Input, Status } from '../ui/ad';
 import { DevicePreview, type DeviceKind } from '../ui/DevicePreview';
 import { WaitingToBeSetUp } from './Waiting';
 import { isolate } from '../../../src/core/format.js';
@@ -140,6 +140,7 @@ function FullyTablet() {
 /** A screen set up by hand, for a browser that cannot open /pair. The token is shown once. */
 function BrowserByHand() {
   const [name, setName] = useState('');
+  const [frame, setFrame] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
   const add = useAction();
   const busy = add.status?.tone === 'busy';
@@ -164,12 +165,24 @@ function BrowserByHand() {
             const result = await api.createPanel({ id, name: name.trim() });
             setIssued({ id: result.panel.id, token: result.token, url: result.kiosk_url, note: result.note });
             setName('');
+            if (frame) {
+              // A Frame starts from the defaults; its page then chooses the photos.
+              const { defaults } = await api.getFrame(result.panel.id);
+              await api.putFrame(result.panel.id, defaults);
+              setFrame(false);
+              return t('admin.frame.addByHand.done', { name: isolate(result.panel.name) });
+            }
             return `${isolate(result.panel.name)} is made. Open the address above on it; it is shown once.`;
           })}
         >
           {busy ? 'Making it…' : 'Add screen'}
         </Button>
       </div>
+      <Check
+        label={t('admin.frame.addByHand')}
+        checked={frame}
+        onChange={(event) => setFrame(event.target.checked)}
+      />
       <Status status={add.status} />
     </Section>
   );

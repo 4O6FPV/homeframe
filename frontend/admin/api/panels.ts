@@ -5,6 +5,7 @@ import type {
 } from '../types';
 import { ifRevision, request, requestForm } from './http';
 import type { BoardSource } from './household';
+import type { FrameSettings } from './frames';
 import { withBase } from '../lib/base';
 
 export const panelsApi = {
@@ -344,6 +345,8 @@ export interface PairClaim {
   setup_key?: string;
   /** The admin confirmed the address after a `relayed` warning. */
   confirm_address?: boolean;
+  /** Make the new screen a Frame: photos full screen, nothing to touch. Never a TV. */
+  frame?: boolean;
 }
 
 export interface PairClaimed {
@@ -352,6 +355,8 @@ export interface PairClaimed {
   id: string;
   name: string;
   new: boolean;
+  /** It was made a Frame as it paired. */
+  frame?: boolean;
 }
 
 /** One device found on the network, grouped by address. */
@@ -657,6 +662,8 @@ export interface PanelInfo {
   tablet_volume?: TabletVolume;
   /** The screen's own board; null shows its room's board. */
   dashboard_id: string | null;
+  /** Set: this screen is a Frame, and these are its settings (api/frames.ts). */
+  frame?: FrameSettings | null;
   /** What the one rule gives it and why (list only). `source` "none": no board at all. */
   board?: { board_id: string | null; source: BoardSource; reason: string };
   has_token: boolean;

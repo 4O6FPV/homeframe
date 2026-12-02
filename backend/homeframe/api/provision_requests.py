@@ -51,6 +51,9 @@ class InstallRequest(ProbeRequest):
     # Restart the Pi once it is installed, to prove it comes back by itself.
     # The guide asks for this on a new Pi and never on a panel already on a wall.
     reboot: bool = False
+    # A Pi that starts a desktop at boot: make it a Homeframe screen only (its
+    # desktop turned off at boot and kept), rather than run beside it.
+    replace_desktop: bool = False
 
 
 class FindRequest(BaseModel):

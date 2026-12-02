@@ -68,6 +68,14 @@ Usage: install.sh --panel <panel-id> [--url <homeframe-server-url>] [--kiosk-url
                 this Pi already runs a desktop and its own kiosk browser; run
                 the agent as that user rather than installing cage. Required
                 for DPMS, which needs the session's X server.
+  --replace-desktop USER
+                this Pi starts a desktop at boot (USER's) and should be a
+                Homeframe screen only: the desktop is turned off at boot, kept,
+                and Homeframe's own kiosk installed (lib/desktop.sh). Undo:
+                --restore-desktop.
+  --restore-desktop
+                put back the desktop --replace-desktop turned off, and stop
+                Homeframe's kiosk starting at boot.
   --rotate      0, 90, 180 or 270: turn the picture (and touch) clockwise for a
                 screen mounted on its side. Omitted, whatever is set stays.
   --timezone    e.g. Europe/London: the clock the wall shows. Omitted, the
@@ -88,6 +96,8 @@ while [[ $# -gt 0 ]]; do
     --url) SERVER_URL="$2"; shift 2 ;;
     --kiosk-url) PANEL_URL="$2"; shift 2 ;;
     --desktop-user) AGENT_USER="$2"; KIOSK_MODE=desktop; shift 2 ;;
+    --replace-desktop) REPLACE_DESKTOP="$2"; shift 2 ;;
+    --restore-desktop) RESTORE_DESKTOP=1; shift ;;
     # The tier's chromium flags, resolved by the server from one table
     # (models/tiers.py) so this script never carries its own copy to drift.
     --kiosk-flags) KIOSK_FLAGS="$2"; shift 2 ;;
@@ -132,6 +142,22 @@ fi
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "run as root" >&2
   exit 1
+fi
+
+SOURCE_DIR_EARLY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "${RESTORE_DESKTOP:-0}" -eq 1 ]]; then
+  # shellcheck source=lib/desktop.sh
+  . "$SOURCE_DIR_EARLY/lib/desktop.sh"
+  hadash_restore_desktop
+  exit $?
+fi
+if [[ -n "${REPLACE_DESKTOP:-}" && "$KIOSK_MODE" == "desktop" ]]; then
+  echo "--replace-desktop and --desktop-user are two different answers: pick one" >&2
+  exit 2
+fi
+if [[ -n "${REPLACE_DESKTOP:-}" ]] && ! id -u "$REPLACE_DESKTOP" >/dev/null 2>&1; then
+  echo "--replace-desktop $REPLACE_DESKTOP does not exist" >&2
+  exit 2
 fi
 
 if [[ -n "${ROTATE:-}" && ! "$ROTATE" =~ ^(0|90|180|270)$ ]]; then
@@ -540,6 +566,22 @@ if [[ -n "$PANEL_URL" ]]; then
   hadash_write_kiosk_env "$KIOSK_ENV" "$AGENT_USER" "$AGENT_USER" "$PANEL_URL" "${KIOSK_FLAGS:-}"
 elif [[ ! -f "$KIOSK_ENV" ]]; then
   hadash_write_kiosk_env "$KIOSK_ENV" "$AGENT_USER" "$AGENT_USER" "about:blank" "${KIOSK_FLAGS:-}"
+fi
+
+# A Pi that starts a desktop at boot, made a screen only (lib/desktop.sh):
+# turned off at boot before our own kiosk is set to start, copies kept.
+if [[ -n "${REPLACE_DESKTOP:-}" && "$IMAGE" -eq 0 ]]; then
+  # shellcheck source=lib/desktop.sh
+  . "$SOURCE_DIR/lib/desktop.sh"
+  echo "    turning off ${REPLACE_DESKTOP}'s desktop at boot"
+  hadash_replace_desktop "$REPLACE_DESKTOP"
+  # The way back stays on the Pi, whatever happens to this copy of the source.
+  install -d -m 0755 /usr/lib/hadash-agent
+  install -m 0644 "$SOURCE_DIR/lib/desktop.sh" /usr/lib/hadash-agent/desktop.sh
+  printf '#!/bin/bash\n# Installed by hadash: put back the desktop install.sh --replace-desktop turned off.\n. /usr/lib/hadash-agent/desktop.sh && hadash_restore_desktop\n' \
+    > /usr/local/sbin/hadash-restore-desktop
+  chmod 0755 /usr/local/sbin/hadash-restore-desktop
+  echo "    to put the desktop back: sudo hadash-restore-desktop"
 fi
 
 echo "==> units"

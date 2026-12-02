@@ -25,6 +25,11 @@ PI_MODELS: tuple[tuple[str, str], ...] = (
     ("Raspberry Pi Zero 2", "low"),
     ("Raspberry Pi Zero", "low"),
     ("Raspberry Pi 2", "low"),
+    # A Compute Module is the board of the same number on a carrier: a CM4
+    # behind a picture mount is a Pi 4, not "unknown hardware".
+    ("Raspberry Pi Compute Module 5", "high"),
+    ("Raspberry Pi Compute Module 4", "standard"),
+    ("Raspberry Pi Compute Module 3", "low"),
 )
 
 _PC_ARCHES = frozenset({"x86_64", "amd64"})

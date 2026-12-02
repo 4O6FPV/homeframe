@@ -50,6 +50,7 @@ from homeframe.auth.deps import get_context, require_admin
 from homeframe.auth.users import User
 from homeframe.automation.core import ActionError, Caller
 from homeframe.automation.core import run as run_action
+from homeframe.automation.frames import FrameBody
 from homeframe.automation.lists import NoteBody
 from homeframe.automation.messages import NotifyPersonBody
 from homeframe.automation.screens import AlertBody, AnnounceBody, DisplayBody
@@ -319,6 +320,17 @@ def screens(
     """Every screen — walls, tablets and TVs — with its room and whether it is up,
     and the house's rooms, for Home Assistant's devices and pickers."""
     return screens_listing(ctx)
+
+
+@v1.post("/frame")
+async def frame(
+    body: FrameBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """A Frame's Next photo, Previous photo, Paused and Album (automation/frames.py)."""
+    return await _run(ctx, "frame", body, token, request)
 
 
 # --- the TVs' Plex rows -------------------------------------------------------------

@@ -106,6 +106,7 @@ async def install_agent(
     rotate: int | None = None,
     timezone: str | None = None,
     reboot: bool = False,
+    replace_desktop: bool = False,
     update_key: bytes | None = None,
     on_token_written: Callable[[], object] | None = None,
 ) -> InstallResult:
@@ -158,6 +159,10 @@ async def install_agent(
         # good ones — they name which of the three likely causes it was — so
         # they are carried through rather than replaced.
         raise InstallError(str(exc), code=exc.code) from exc
+    if replace_desktop and probe.desktop_user and probe.agent_user != "hadash":
+        probe.replace_desktop = True
+        # The desktop goes at the next start, so there must be one.
+        reboot = True
 
     result = InstallResult(
         host=host,
@@ -263,6 +268,7 @@ async def install_agent(
                     memory_mb=probe.memory_mb,
                     rotate=rotate,
                     timezone=timezone,
+                    replace_desktop=probe.desktop_to_replace,
                 ),
                 on_progress=step,
                 on_marker=marker,

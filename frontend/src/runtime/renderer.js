@@ -34,10 +34,14 @@ export function isHeld(profile) {
   return ['phone', 'tablet'].includes(profile?.device_class);
 }
 
-/** A page a screen can show: the window, alone (pages/window.js). */
+/** The page widgets that take the whole glass: the window (pages/window.js),
+ *  and a Frame's photos (pages/frame.js). */
+const WHOLE_GLASS = new Set(['window', 'frame']);
+
+/** A page a screen can show: the window, or a Frame, alone. */
 export function isWindowPage(page) {
   const widgets = page?.widgets ?? [];
-  return widgets.length === 1 && widgets[0]?.type === 'window';
+  return widgets.length === 1 && WHOLE_GLASS.has(widgets[0]?.type);
 }
 
 /**

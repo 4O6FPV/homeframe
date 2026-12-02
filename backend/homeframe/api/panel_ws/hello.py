@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeframe.api.runtime import build_id
+from homeframe.core import frames
 from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import board_for_wall
 from homeframe.models.person import person_id_for
@@ -104,7 +105,12 @@ class HelloMixin:
             {
                 "type": "hello",
                 # A window board's photos are this wall's screensaver photos.
-                "dashboard": board_for_wall(self._dashboard.to_record(), self._screensaver()),
+                # A Frame's board is filled from the Frame's own settings.
+                "dashboard": frames.fill_board(
+                    board_for_wall(self._dashboard.to_record(), self._screensaver()),
+                    self._ctx,
+                    self._ctx.panels.get(self._panel_id) if self._panel_id else None,
+                ),
                 # `resolved_tier` alongside the raw field: the panel needs the
                 # answer, not the `auto` that produced it.
                 #

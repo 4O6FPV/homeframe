@@ -218,6 +218,7 @@ class PanelStore:
         display_recoveries: int | None = None,
         safe_mode: bool | None = None,
         disk_free_mb: float | None = None,
+        backlight: str | None = None,
         browser_ua: str | None = None,
         browser_clock_skew_s: int | None = None,
         android: AndroidHealth | None = None,
@@ -280,6 +281,9 @@ class PanelStore:
                     disk_free_mb=(
                         panel.health.disk_free_mb if disk_free_mb is None else disk_free_mb
                     ),
+                    # Carried forward: the mechanism is found once at the
+                    # agent's start and does not change between reports.
+                    backlight=(backlight or panel.health.backlight or None),
                 )
                 if android is not None:
                     # The tablet app's rungs, stamped with this report. Only

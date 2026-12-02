@@ -25,6 +25,7 @@ from homeframe.models.dashboard import (
     collect_entity_ids,
     is_window_board,
 )
+from homeframe.models.frame import FRAME_BOARD_ID
 from homeframe.models.profile import DeviceProfile
 from homeframe.storage.dashboards import ConcurrentEditError
 from homeframe.storage.json_store import RecordNotFound
@@ -54,6 +55,11 @@ def require_window_board(ctx: AppContext, dashboard_id: str | None) -> None:
     that does not exist is the caller's own question, not this one's."""
     if not dashboard_id:
         return
+    if dashboard_id == FRAME_BOARD_ID:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="The frame board is for Frames: make the screen a Frame instead.",
+        )
     board = ctx.dashboards.get_published(dashboard_id) or ctx.dashboards.get_draft(dashboard_id)
     if board is not None:
         refuse_grid(board)
@@ -246,7 +252,10 @@ def list_dashboards(
     ctx: AppContext = Depends(get_context),
     _admin: User = Depends(require_admin),
 ) -> dict:
-    return {"dashboards": [_summary(ctx, d) for d in ctx.dashboards.list_drafts()]}
+    # The built-in frame board is the Frames' vessel, not a board anyone
+    # edits or assigns (core/frames.py): it is not listed.
+    return {"dashboards": [_summary(ctx, d) for d in ctx.dashboards.list_drafts()
+                           if d.id != FRAME_BOARD_ID]}
 
 
 @router.get("/dashboards/{dashboard_id}")

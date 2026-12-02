@@ -35,6 +35,10 @@ def apply_to_walls(ctx: Any, only: str | None = None) -> list[str]:
     `only` limits it to the walls using that profile (after a profile edit)."""
     changed = []
     for panel in ctx.panels.list():
+        if getattr(panel, "frame", None) is not None:
+            # A Frame's idle is its presence setting (core/frames.py), never
+            # the screensaver's: it has no board to rest from.
+            continue
         profile = ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
         if only and profile.id != only:
             continue

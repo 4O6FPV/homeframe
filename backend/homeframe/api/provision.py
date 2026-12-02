@@ -230,6 +230,7 @@ async def install(
                 rotate=body.rotate,
                 timezone=body.timezone,
                 reboot=body.reboot,
+                replace_desktop=body.replace_desktop,
                 update_key=public_pem(ctx.secrets),
                 on_token_written=lambda: ctx.panels.rotate_token(body.panel_id, issued),
             )

@@ -23,6 +23,8 @@ class HomeframeScreens:
 
     screens: dict[str, dict[str, Any]] = field(default_factory=dict)
     rooms: dict[str, str] = field(default_factory=dict)
+    # The picture library's albums (id -> name), for a Frame's album picker.
+    albums: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -71,5 +73,11 @@ class HomeframeCoordinator(DataUpdateCoordinator[HomeframeScreens]):
                 str(room["id"]): str(room.get("name") or room["id"])
                 for room in body.get("rooms", [])
                 if isinstance(room, dict) and room.get("id")
+            },
+            # Absent on a server older than Frames: no albums, no Frames either.
+            albums={
+                str(album["id"]): str(album.get("name") or album["id"])
+                for album in body.get("albums") or []
+                if isinstance(album, dict) and album.get("id")
             },
         )

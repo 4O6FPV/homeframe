@@ -10,6 +10,20 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Frames (beta):** a screen with nothing to touch (an old monitor, a TV, a
+  lobby display) can be a Frame: your photos full screen with a fade, a slow
+  pan, a slide, a blur, a stack or shuffle, never black bars (a blurred fill or
+  a smart crop), shuffled into a new order every round, two portraits side by
+  side on a landscape screen, and an optional corner with the time, date, weather, next
+  event and a caption whose colors follow each photo. Night, dim, an empty room
+  and brightness are set per Frame; Home Assistant gets Next, Previous, Paused
+  and Album. Pair any browser as a Frame by its code (docs/help/frames.md).
+- **Immich favorites and people:** Pictures can follow your Immich favorites,
+  or every photo of one person, as an album any screen shows.
+- **A desktop Pi made a screen only:** the Pi guide can turn off a desktop that
+  starts at boot (kept, and can be turned back on with
+  `sudo hadash-restore-desktop`) and install Homeframe's own kiosk, as on a
+  new Pi.
 - **The morning screen over a video left on overnight:** if a video is still
   playing at the morning screen's time and nobody has touched the remote for
   half an hour, the TV pauses it and shows the brief. If someone is watching,

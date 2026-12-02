@@ -123,6 +123,8 @@ networking): Settings → Devices & services → **Add integration** →
     whether the box is awake as attributes. It changes the moment the TV
     reports (Homeframe fires `homeframe_tv_activity`), so "lights down when a
     film starts in the living room" is an ordinary state trigger.
+  - **Frame controls** for every Frame (a display-only photo frame), MQTT or
+    not, since MQTT discovery has none (see *Frames* below).
 - **Services** (actions), usable from the automation editor with pickers for
   rooms (areas), screens (devices) and cameras:
 
@@ -143,6 +145,19 @@ id. A camera is a camera entity; its object id (`camera.front_door` →
 them. Every service also takes `config_entry_id`, needed only with more than
 one Homeframe server, and returns Homeframe's answer when called with a
 response variable.
+
+#### Frames
+
+A Frame's device (model *Frame*) has four controls:
+
+- **Next photo** and **Previous photo** (buttons) step the slideshow.
+- **Paused** (switch): on holds the current photo, off resumes the slideshow.
+- **Album** (select): the album the Frame shows. The options are
+  *Screensaver photos* (option `screensaver`: the screen's own screensaver
+  photos), *Built-in*, and each album in the picture library by name. Two
+  albums with the same name are told apart as "Trips" and "Trips (2)", in
+  the order they were made. When the Frame shows several albums (chosen in
+  the admin), the select has no current option until one is picked.
 
 ### From the old scripts to the services
 
@@ -435,13 +450,14 @@ For anyone writing their own client: the integration speaks
 | Method and path | Body / answer |
 | --- | --- |
 | `GET /info` | `name`, `version`, `api` (1), `unique_id` (a random id kept by the server), `mqtt_entities` |
-| `GET /screens` | `screens`: `id`, `name`, `kind` (`wall`, `tablet`, `tv`), `room`, `room_name`, `online`, `screen`, `mqtt`, and for a TV `activity` (the event's fields); `rooms`: `id`, `name` |
+| `GET /screens` | `screens`: `id`, `name`, `kind` (`wall`, `tablet`, `tv`, `frame`), `room`, `room_name`, `online`, `screen`, `mqtt`, for a TV `activity` (the event's fields), and `frame` (`paused`, `album`, `albums`, `transition`; null except on a Frame); `rooms`: `id`, `name`; `albums`: `id`, `name` (the picture library's, `bundled` first) |
 | `POST /alert` | `key`, `title`, `message`, `severity`, `kind`, `rooms`, `camera`, `seconds`, `actions` (≤ 4 of `label`, `service`, `data`), `clear` |
 | `POST /display` | `what` (`camera`, `message`, `page`, `clear`), `camera`, `title`, `message`, `page`, `seconds`, `rooms`, `screens` |
 | `POST /announce` | `message`, `title`, `seconds`, `rooms`, `chime` |
 | `POST /note` | `text`, `rooms`, `hours` |
 | `POST /notify_person` | `person` (a `person.*`, its object id or name) or `room` (an id or name), `message`, `urgent`, `hours`; answers `id`, `status` (`showing`, `waiting`), `reason` |
 | `POST /tv_command` | `command` (one of the TV commands above), `data`, `rooms`, `screens` |
+| `POST /frame` | `screen` (a Frame's id), `action` (`next`, `previous`, `pause`, `resume`, `album`), `album` (an album id, or null for the screensaver photos); 404 for a screen that is not a Frame, 422 for an unknown album |
 
 `rooms` and `screens` are lists; with neither, every screen. A wrong token is
 401; too many wrong tokens from one address in a minute, 429.

@@ -1276,6 +1276,33 @@ features:
         user_explanation: ESPHome boards are flashed from Home Assistant's ESPHome add-on.
         when_missing: TRMNL displays need no ESPHome.
 
+  - id: frames
+    name: Frames (photo-only screens)
+    tier: optional
+    maturity: beta
+    standalone: full
+    maturity_note: >-
+      A Frame is built on the same pairing, agent and photo library as every
+      other screen and is tested in a browser, but has not yet run for weeks on
+      a real monitor or TV. If a Frame stutters, shows bars or stays dark, tell
+      us on GitHub which device and browser it is.
+    summary: A screen with nothing to touch (an old monitor, a TV, a lobby display) shows your photos full screen, with an optional clock, weather, next event and caption in one corner.
+    devices: [wall, tablet]
+    enable:
+      admin: "Screens → Add a screen → A Frame; or a screen's page → Frame"
+    help_article: frames
+    depends_on:
+      - id: immich
+        required: false
+        adds: Your Immich albums, favorites or a person's photos, and captions with when and where each was taken.
+        user_explanation: Connect Immich to show your own photos and their dates.
+        when_missing: A Frame shows uploaded albums, a shared iCloud album and the built-in pictures, without captions.
+      - id: raspberry_pi
+        required: false
+        adds: The display really powers down at night and when the room is empty.
+        user_explanation: Put a Raspberry Pi behind the monitor, or use any browser paired by its code.
+        when_missing: In a plain browser the Frame goes black at night and dims by drawing over the photos.
+
   - id: screens_in_home_assistant
     name: Screens in Home Assistant
     tier: recommended

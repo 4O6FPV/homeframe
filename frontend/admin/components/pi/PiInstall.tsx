@@ -76,6 +76,7 @@ export function InstallStep({ number, saved, update, go, onInstalled }: StepProp
         ...(saved.rotate !== undefined ? { rotate: saved.rotate } : {}),
         ...(saved.timezone ? { timezone: saved.timezone } : {}),
         reboot: Boolean(saved.reboot),
+        ...(saved.replaceDesktop ? { replace_desktop: true } : {}),
       }));
       follow();
     } catch (cause) {

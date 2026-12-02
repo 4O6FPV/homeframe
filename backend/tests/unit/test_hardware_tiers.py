@@ -18,6 +18,9 @@ RYZEN = "AMD Ryzen 3 5300U with Radeon Graphics"
         ("Raspberry Pi 4 Model B Rev 1.4", "standard"),
         ("Raspberry Pi 3 Model B Rev 1.2", "low"),
         ("Raspberry Pi Zero 2 W Rev 1.0", "low"),
+        ("Raspberry Pi Compute Module 5 Rev 1.0", "high"),
+        ("Raspberry Pi Compute Module 4 Rev 1.1", "standard"),
+        ("Raspberry Pi Compute Module 3 Plus Rev 1.0", "low"),
     ],
 )
 def test_a_pi_is_tiered_by_its_model(model: str, tier: str) -> None:

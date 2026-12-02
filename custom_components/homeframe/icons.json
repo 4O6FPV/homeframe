@@ -1,5 +1,18 @@
 {
   "entity": {
+    "button": {
+      "next_photo": {"default": "mdi:skip-next"},
+      "previous_photo": {"default": "mdi:skip-previous"}
+    },
+    "select": {
+      "album": {"default": "mdi:image-album"}
+    },
+    "switch": {
+      "paused": {
+        "default": "mdi:pause",
+        "state": {"off": "mdi:play"}
+      }
+    },
     "sensor": {
       "activity": {
         "default": "mdi:television",

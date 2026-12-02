@@ -70,6 +70,8 @@ async def to_tvs(
 
 
 def panel_kind(panel: Any) -> str:
+    if getattr(panel, "frame", None) is not None:
+        return "frame"
     if panel.kind in ("fully", "kiosk") or panel.platform == "android":
         return "tablet"
     return "wall"
@@ -78,6 +80,9 @@ def panel_kind(panel: Any) -> str:
 def screens_listing(ctx: Any) -> dict[str, Any]:
     """Every screen — walls, tablets and TVs — with its room and whether it is
     up, and the house's rooms."""
+    from homeframe.automation.frames import library_albums
+    from homeframe.core import frames
+
     rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
     mqtt = bool(getattr(ctx.mqtt, "connected", False))
     out: list[dict[str, Any]] = []
@@ -92,6 +97,10 @@ def screens_listing(ctx: Any) -> dict[str, Any]:
             "screen": panel.screen_state,
             # Its entities are already in Home Assistant over MQTT discovery.
             "mqtt": mqtt,
+            # A Frame's state: paused, which album (core/frames.py). None on
+            # every other screen; Home Assistant adds the Frame's controls
+            # (next, previous, pause, album) only where this is set.
+            "frame": frames.status(ctx, panel),
         })
     from homeframe.tv import activity, screen_watch
     from homeframe.tv.pubsub import hub
@@ -127,4 +136,6 @@ def screens_listing(ctx: Any) -> dict[str, Any]:
     return {
         "screens": out,
         "rooms": [{"id": room_id, "name": name} for room_id, name in sorted(rooms.items())],
+        # The picture library's albums, for a Frame's album picker.
+        "albums": library_albums(),
     }

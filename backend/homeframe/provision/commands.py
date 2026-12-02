@@ -22,6 +22,7 @@ def install_command(
     memory_mb: int = 0,
     rotate: int | None = None,
     timezone: str | None = None,
+    replace_desktop: str = "",
 ) -> str:
     """The exact `install.sh` invocation for what the probe found.
 
@@ -42,6 +43,10 @@ def install_command(
         argv += ["--kiosk-url", kiosk_url]
     if desktop_user:
         argv += ["--desktop-user", desktop_user]
+    elif replace_desktop:
+        # A Pi that starts a desktop at boot, made a screen only: the desktop
+        # is turned off at boot (kept) and our own kiosk installed.
+        argv += ["--replace-desktop", replace_desktop]
     # The tier's answers travel with the install, resolved *here* — the ladder
     # lives in `models/tiers.py` and nowhere else, so the installer cannot drift
     # from what the server will later serve to the same panel (#78, and the

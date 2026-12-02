@@ -20,6 +20,7 @@ import { createAlarmRing } from './alarm-ring.js';
 import { OverlayHost } from './overlays.js';
 import { showIdentify } from './identify.js';
 import { withBase } from '../core/base.js';
+import { sendToFrame } from '../core/frame-bus.js';
 import { forgetWander } from './home-wander.js';
 
 /** Builds the overlay host and subscribes to directives, from the boot's shared `rt` (runtime/index.js). */
@@ -283,6 +284,14 @@ export function wireDirectives(rt) {
         // Kept with the connection too: the next status event re-sends it, and
         // the hello's old value then flipped the strip back (a flap).
         connection.haConnected = Boolean(directive.connected);
+        break;
+
+      case 'frame':
+      case 'brightness':
+      case 'screen_power':
+        // A Frame's commands, and the levels a Frame on a monitor with no
+        // backlight to set draws itself (core/frame-bus.js, pages/frame.js).
+        sendToFrame(directive);
         break;
 
       case 'reload':

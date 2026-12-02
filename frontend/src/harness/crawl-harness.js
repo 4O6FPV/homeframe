@@ -6,6 +6,7 @@
  * never sent (window.__crawlCalls), so nothing a crawl presses can act.
  */
 import windowWidget from '../pages/window.js';
+import frameWidget from '../pages/frame.js';
 import { applyTouchMin } from '../runtime/sizing.js';
 import { applyTextSize } from '../runtime/text-size.js';
 import { attachAutoKeyboard, closeKeyboard } from '../core/keyboard.js';
@@ -58,7 +59,7 @@ const worn = globalThis.__crawlTheme?.attrs ? globalThis.__crawlTheme : THEMES[t
 if (worn) {
   wearWorld(worn, { deviceClass: board.held === 'phone' ? 'phone' : 'wall' });
 }
-document.documentElement.classList.add('hd-has-window');
+if (board.widget !== 'frame') document.documentElement.classList.add('hd-has-window');
 if (board.held === 'phone') document.documentElement.classList.add('hd-phone');
 // The touch floor the server sends for these glasses: 9 mm at their size.
 applyTouchMin(Number(params.get('touch')) || 52);
@@ -146,9 +147,11 @@ const ctx = {
 if (params.get('calendar') === 'side') setCalendarMode('people');
 // The household /api/people would answer (a board's `people`), there before the board is drawn.
 if (board.people) await loadPeople(async () => ({ ok: true, json: async () => ({ people: board.people() }) }));
-const root = windowWidget.render(ctx);
+// A Frame board draws the frame widget; every other board is a window.
+const widget = board.widget === 'frame' ? frameWidget : windowWidget;
+const root = widget.render(ctx);
 canvas.append(root);
-windowWidget.update?.(root, { ...ctx, states });
+widget.update?.(root, { ...ctx, states });
 // What a panel fetches ahead after its first paint (runtime/main.js): music
 // mode's screen and the kitchen's pages, so a first tap is timed as a wall's is.
 prefetchParts();
@@ -170,7 +173,7 @@ function setPhoto(on) {
 if (params.get('photo') === '1') setPhoto(true);
 function setStates(patch) {
   Object.assign(states, patch);
-  windowWidget.update?.(root, { ...ctx, states });
+  widget.update?.(root, { ...ctx, states });
 }
 // Night as the board reads it (crawl-fixtures COMMON.night).
 const setNight = (on) => setStates({ 'input_select.sleep_state': { state: on ? 'asleep' : 'awake', attributes: { options: ['awake', 'asleep'] } } });

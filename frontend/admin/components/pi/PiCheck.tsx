@@ -5,7 +5,9 @@
  * server's own key, said in plain words: which Pi, whether a screen and a
  * touchscreen were found, which way it will run. Then the two questions only
  * a person can answer — which way up the screen hangs, and whether the Pi's
- * clock should follow this browser's — and the room and board it shows.
+ * clock should follow this browser's — and the room and board it shows. A Pi
+ * that already runs a desktop is asked one more: run beside that desktop, or
+ * be a Homeframe screen only.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -13,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, type DashboardSummary } from '../../api';
 import { browserTimezone, describeProbe, failure, plainError, suggestHostname, type Rotation } from '../../lib/piSetup';
 import type { ProbeResult } from '../../types';
+import { t } from '../../../src/core/i18n.js';
 import { Button, Check, Field, FieldGroup, Input, Note, Segmented, Select, Status } from '../ui/ad';
 import { useAction } from '../action';
 import { Step, type StepProps, useRooms } from './common';
@@ -40,6 +43,8 @@ export function CheckStep({ number, saved, update, go }: StepProps) {
           reboot: found.has_agent ? (saved.reboot ?? false) : true,
           ...(saved.rotate === undefined && !found.has_agent ? { rotate: 0 } : {}),
           ...(saved.timezone === undefined && found.timezone && here && found.timezone !== here ? { timezone: here } : {}),
+          // Only a Pi with a desktop is asked; a choice left from another Pi is not carried.
+          ...(found.kiosk_mode !== 'desktop' ? { replaceDesktop: false } : {}),
         });
       })
       .catch((cause) => {
@@ -90,6 +95,30 @@ export function CheckStep({ number, saved, update, go }: StepProps) {
           {said.problems.map((line) => <Note key={line} tone="alert">{line}</Note>)}
           {said.problems.length > 0 && <div><Button onClick={() => setRound((value) => value + 1)}>Check again</Button></div>}
 
+          {probe.kiosk_mode === 'desktop' && (
+            <FieldGroup legend={t('admin.pi.desktop.legend')}>
+              <label className="hda-check">
+                <input
+                  type="radio"
+                  name="pi-desktop"
+                  checked={!saved.replaceDesktop}
+                  onChange={() => update({ replaceDesktop: false })}
+                />
+                <span>{t('admin.pi.desktop.beside')}</span>
+              </label>
+              <label className="hda-check">
+                <input
+                  type="radio"
+                  name="pi-desktop"
+                  aria-describedby="pi-desktop-only-hint"
+                  checked={Boolean(saved.replaceDesktop)}
+                  onChange={() => update({ replaceDesktop: true })}
+                />
+                <span>{t('admin.pi.desktop.only')}</span>
+              </label>
+              <p className="hda-field__hint m-0" id="pi-desktop-only-hint">{t('admin.pi.desktop.hint')}</p>
+            </FieldGroup>
+          )}
           {probe.kiosk_mode !== 'desktop' && (
             // A fieldset, not a Field: a <label> around buttons names every one of them.
             <FieldGroup legend="Which way up is the screen?" hint="For a screen hung on its side, try a quarter turn. If the picture comes up the wrong way, pick three quarters and install again.">

@@ -54,6 +54,22 @@
         "name": "Online"
       }
     },
+    "button": {
+      "next_photo": {
+        "name": "Next photo"
+      },
+      "previous_photo": {
+        "name": "Previous photo"
+      }
+    },
+    "select": {
+      "album": {
+        "name": "Album",
+        "state": {
+          "screensaver": "Screensaver photos"
+        }
+      }
+    },
     "sensor": {
       "screen": {
         "name": "Screen"
@@ -93,6 +109,11 @@
             "name": "Awake"
           }
         }
+      }
+    },
+    "switch": {
+      "paused": {
+        "name": "Paused"
       }
     }
   },

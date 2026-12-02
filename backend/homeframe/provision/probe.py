@@ -109,6 +109,9 @@ class Probe:
     # A browser already running with its DevTools port open. Only meaningful
     # alongside an existing kiosk — see the note this drives.
     kiosk_devtools: bool = False
+    # The guide's answer for a Pi that starts a desktop at boot: make it a
+    # Homeframe screen only (agent lib/desktop.sh), so it runs our own kiosk.
+    replace_desktop: bool = False
     has_agent: bool = False
     agent_version: str = ""
     can_sudo: bool = False
@@ -149,9 +152,17 @@ class Probe:
         stays that way: a reinstall must not turn a working wall into a
         desktop install because somebody is also logged in.
         """
-        if self.agent_user == "hadash":
+        if self.agent_user == "hadash" or self.replace_desktop:
             return "own"
         return "desktop" if self.desktop_user else "own"
+
+    @property
+    def desktop_to_replace(self) -> str:
+        """The `--replace-desktop` user: only when asked, and only where a
+        desktop session is what would otherwise have made this `desktop`."""
+        if self.replace_desktop and self.agent_user != "hadash" and self.desktop_user:
+            return self.desktop_user
+        return ""
 
     @property
     def kiosk_user(self) -> str:
@@ -318,7 +329,10 @@ def _add_notes(probe: Probe) -> None:
         probe.notes.append(
             "A desktop session is already running, so the agent will run as "
             f"{probe.desktop_user!r} rather than installing its own compositor. "
-            "That session's own screen blanking is disabled as part of the install."
+            "That session's own screen blanking is disabled as part of the install. "
+            "If this Pi is only a screen, choose \"Make it a Homeframe screen only\" "
+            "instead: its desktop is turned off at boot (kept, and can be turned back "
+            "on) and Homeframe runs its own kiosk, as on a new Pi."
         )
     if probe.kiosk_mode == "desktop" and not probe.kiosk_devtools:
         probe.notes.append(

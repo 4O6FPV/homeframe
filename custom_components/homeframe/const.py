@@ -20,6 +20,7 @@ KIND_MODEL: Final = {
     "wall": "Wall screen",
     "tablet": "Tablet",
     "tv": "TV",
+    "frame": "Frame",
 }
 
 SERVICE_ALERT: Final = "alert"

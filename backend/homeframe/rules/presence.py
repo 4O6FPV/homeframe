@@ -96,7 +96,7 @@ def viewer_key(user_id: str) -> str:
     return f"{VIEWER_KEY_PREFIX}{user_id}"
 
 
-BoardSource = Literal["screen", "room", "person", "person_away", "guest", "none"]
+BoardSource = Literal["screen", "room", "person", "person_away", "guest", "frame", "none"]
 
 
 @dataclass(frozen=True)
@@ -123,6 +123,7 @@ class BoardChoice:
             "person": f"{self.source_name}'s board",
             "person_away": f"{self.source_name}'s away board ({self.source_name} is not home)",
             "guest": "the guest board",
+            "frame": "a Frame: it shows photos, not a board",
             "none": "nothing picked: no board of its own and its room has none",
         }[self.source]
         if self.rule is not None:
@@ -268,6 +269,13 @@ class PresenceResolver:
         outside `/panel` it has no classified network. Rules using a selector
         the wall cannot answer simply do not match it (rule 3/4).
         """
+        if getattr(panel, "frame", None) is not None:
+            # A Frame shows the frame board whatever else is set: its own
+            # pick and its room's board are kept for when it stops being one,
+            # and no board rule moves a photo frame.
+            from homeframe.models.frame import FRAME_BOARD_ID
+
+            return BoardChoice(FRAME_BOARD_ID, FRAME_BOARD_ID, "frame")
         viewer = self.panel_viewer(panel.id)
         if panel.dashboard_id:
             return self._choice(panel.dashboard_id, "screen", viewer=viewer, network=network)

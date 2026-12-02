@@ -6,14 +6,15 @@
  *
  * Three kinds: the built-in set (read-only), albums uploaded here, and Immich
  * albums linked by id, which follow Immich — a photo added there shows up on
- * every screen without coming back here. The server makes the HD and 4K
+ * every screen without coming back here. Immich's favorites and one person's
+ * photos follow Immich the same way. The server makes the HD and 4K
  * copies itself, so originals go up as they are, five to a request.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '../api';
-import { tvHub, type ImmichAlbum, type TvAlbum } from '../tvhub';
+import { tvHub, type ImmichAlbum, type ImmichPerson, type TvAlbum } from '../tvhub';
 import { confirmDialog } from './ui/confirm';
 import { Button, Empty, Field, Input, Select, Status } from './ui/ad';
 import { Section } from './Shell';
@@ -29,6 +30,8 @@ const PER_REQUEST = 5;
 
 const KIND: Record<TvAlbum['kind'], string> = {
   immich: 'Immich album',
+  get immich_favorites() { return t('admin.pictures.kind.immichFavorites'); },
+  get immich_person() { return t('admin.pictures.kind.immichPerson'); },
   bundled: 'Built in',
   upload: 'Uploaded',
   get icloud() { return t('admin.solo.photos.kind.icloud'); },
@@ -121,7 +124,8 @@ function Album({ album, onChange, onDeleted }: {
   const remove = async () => {
     if (!(await confirmDialog({
       title: `Delete the album “${isolate(album.name)}”${album.kind === 'upload' ? ' and its photos' : ''}?`,
-      body: album.kind === 'immich' ? 'Only the link goes; the album stays in Immich.' : undefined,
+      body: album.kind === 'immich' ? 'Only the link goes; the album stays in Immich.'
+        : album.kind.startsWith('immich') ? t('admin.pictures.unlinkPhotos') : undefined,
       action: 'Delete album',
     }))) return;
     run('Deleting…', async () => {
@@ -172,6 +176,12 @@ function Album({ album, onChange, onDeleted }: {
       {album.kind === 'immich' && (
         <p className="hda-dim hda-small">New photos added to this album in Immich show up on the screens automatically.</p>
       )}
+      {album.kind === 'immich_favorites' && (
+        <p className="hda-dim hda-small">{t('admin.pictures.favorites.note')}</p>
+      )}
+      {album.kind === 'immich_person' && (
+        <p className="hda-dim hda-small">{t('admin.pictures.person.note')}</p>
+      )}
       <Status status={status} />
     </Section>
   );
@@ -181,6 +191,7 @@ export function Pictures() {
   const [albums, setAlbums] = useState<TvAlbum[] | null>(null);
   const [immich, setImmich] = useState<{ configured: boolean }>({ configured: false });
   const [immichAlbums, setImmichAlbums] = useState<ImmichAlbum[]>([]);
+  const [people, setPeople] = useState<ImmichPerson[]>([]);
   /** Why Immich could not be read: said, not shown as "not connected". */
   const [immichError, setImmichError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -205,11 +216,17 @@ export function Pictures() {
         tvHub.immichAlbums()
           .then((list) => setImmichAlbums(Array.isArray(list) ? list : []))
           .catch((cause) => setImmichError(`Could not list the Immich albums: ${said(cause)}`));
+        // No people is not an error: Immich may not have named anybody yet.
+        tvHub.immichPeople()
+          .then((list) => setPeople(Array.isArray(list) ? list : []))
+          .catch(() => setPeople([]));
       })
       .catch((cause) => setImmichError(`Could not check Immich: ${said(cause)}`));
   }, [load]);
 
   const linked = new Set((albums ?? []).filter((album) => album.kind === 'immich').map((album) => album.immich_album_id));
+  const followed = new Set((albums ?? []).filter((album) => album.kind === 'immich_person').map((album) => album.immich_album_id));
+  const favorites = (albums ?? []).some((album) => album.kind === 'immich_favorites');
 
   const create = () =>
     run('Creating…', async () => {
@@ -225,6 +242,23 @@ export function Pictures() {
       await tvHub.createAlbum({ name: album.name, kind: 'immich', immich_album_id: album.id });
       load();
       return `Linked “${isolate(album.name)}”.`;
+    });
+  };
+
+  const followFavorites = () =>
+    run(t('admin.pictures.follow.busy'), async () => {
+      const name = t('admin.pictures.follow.favorites.name');
+      await tvHub.createAlbum({ name, kind: 'immich_favorites' });
+      load();
+      return t('admin.pictures.follow.favorites.done', { name });
+    });
+  const followPerson = (id: string) => {
+    const person = people.find((entry) => entry.id === id);
+    if (!person) return;
+    run(t('admin.pictures.follow.busy'), async () => {
+      await tvHub.createAlbum({ name: person.name, kind: 'immich_person', immich_album_id: person.id });
+      load();
+      return t('admin.pictures.follow.person.done', { name: isolate(person.name) });
     });
   };
 
@@ -248,14 +282,33 @@ export function Pictures() {
         {immichError ? (
           <p className="hda-small m-0 text-alert" role="alert">{immichError}</p>
         ) : immich.configured ? (
-          <Field label="Or link an Immich album">
-            <Select aria-label="Link an Immich album" value="" onChange={(event) => link(event.target.value)}>
-              <option value="">Link an Immich album…</option>
-              {immichAlbums.filter((album) => !linked.has(album.id)).map((album) => (
-                <option key={album.id} value={album.id}>{album.name} ({album.count})</option>
-              ))}
-            </Select>
-          </Field>
+          <>
+            <Field label="Or link an Immich album">
+              <Select aria-label="Link an Immich album" value="" onChange={(event) => link(event.target.value)}>
+                <option value="">Link an Immich album…</option>
+                {immichAlbums.filter((album) => !linked.has(album.id)).map((album) => (
+                  <option key={album.id} value={album.id}>{album.name} ({album.count})</option>
+                ))}
+              </Select>
+            </Field>
+            <div className="hda-row flex-wrap items-end gap-sm">
+              <Field label={t('admin.pictures.follow.favorites.label')} as="div">
+                <Button disabled={favorites || busy} onClick={followFavorites}>
+                  {favorites ? t('admin.pictures.follow.favorites.followed') : t('admin.pictures.follow.favorites.button')}
+                </Button>
+              </Field>
+              {people.length > 0 ? (
+                <Field label={t('admin.pictures.follow.person.label')}>
+                  <Select aria-label={t('admin.pictures.follow.person.choose')} value="" disabled={busy} onChange={(event) => followPerson(event.target.value)}>
+                    <option value="">{t('admin.pictures.follow.person.placeholder')}</option>
+                    {people.filter((person) => !followed.has(person.id)).map((person) => (
+                      <option key={person.id} value={person.id}>{person.name}</option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+            </div>
+          </>
         ) : (
           <p className="hda-dim hda-small">Immich isn't connected yet.</p>
         )}

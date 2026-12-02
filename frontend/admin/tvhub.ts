@@ -291,7 +291,8 @@ export interface TvInfo {
 export interface TvAlbum {
   id: string;
   name: string;
-  kind: 'upload' | 'immich' | 'bundled' | 'icloud' | 'links';
+  kind: 'upload' | 'immich' | 'immich_favorites' | 'immich_person' | 'bundled' | 'icloud' | 'links';
+  /** immich: the album's id; immich_person: the person's id. */
   immich_album_id?: string;
   /** icloud: the shared album's public link; links: picture links, one per line. */
   source?: string;
@@ -300,6 +301,12 @@ export interface TvAlbum {
   count: number;
   /** Image refs: `u/<id>` uploaded, `b/<file>` built in, `i/<asset>` Immich. */
   images: string[];
+}
+
+/** A person Immich has named (not the hidden ones). */
+export interface ImmichPerson {
+  id: string;
+  name: string;
 }
 
 export interface ImmichAlbum {
@@ -492,7 +499,8 @@ export const tvHub = {
 
   // --- albums and photos --------------------------------------------------
   listAlbums: () => request<TvAlbum[]>('GET', `${BASE}/albums`),
-  createAlbum: (body: { name: string; kind?: 'upload' | 'immich' | 'icloud' | 'links'; immich_album_id?: string; source?: string }) =>
+  /** `immich_favorites` follows Immich's favorites; `immich_person` one person (their id in `immich_album_id`). */
+  createAlbum: (body: { name: string; kind?: Exclude<TvAlbum['kind'], 'bundled'>; immich_album_id?: string; source?: string }) =>
     request<{ id: string }>('POST', `${BASE}/albums`, body),
   /** Uploaded albums lose their photos with them; an Immich link only unlinks. */
   deleteAlbum: (id: string) => request<{ ok: boolean }>('DELETE', `${BASE}/albums/${enc(id)}`),
@@ -504,6 +512,7 @@ export const tvHub = {
   deleteImage: (id: string) => request<{ ok: boolean }>('DELETE', `${BASE}/images/${enc(id)}`),
   immichStatus: () => request<{ configured: boolean; url?: string }>('GET', `${BASE}/immich/status`),
   immichAlbums: () => request<ImmichAlbum[]>('GET', `${BASE}/immich/albums`),
+  immichPeople: () => request<ImmichPerson[]>('GET', `${BASE}/immich/people`),
   /** A preview URL for an image ref (`u/…`, `b/…`, `i/…`), same file the TVs get. */
   imageUrl: (ref: string, size: 'hd' | '4k' = 'hd') => `${BASE}/img/${ref}?size=${size}`,
 

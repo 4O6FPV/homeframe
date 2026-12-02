@@ -403,6 +403,8 @@ export interface InstallChoices {
   timezone?: string;
   /** Restart the Pi at the end, to prove it starts by itself. */
   reboot?: boolean;
+  /** A Pi that starts a desktop: turn the desktop off at boot (kept) and be a screen only. */
+  replace_desktop?: boolean;
 }
 
 /** What a machine says about itself. Writes nothing to reach. */

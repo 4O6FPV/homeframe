@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import frameWidget, { createFrameFace } from './frame.js';
+import { sendToFrame } from '../core/frame-bus.js';
+import { captionText } from './frame-corner.js';
+import { isWindowPage } from '../runtime/renderer.js';
+import lazyFrame, { loadFrame } from './frame-widget.js';
+
+const photos = (...ids) => ids.map((id) => ({
+  id, url: `/api/wallpapers/img/${id.replace('_', '/')}?size=hd`,
+  tone: { bl: [0.9, 0.1, '#202010', '#f0f0e0'] },
+}));
+
+function makeApi(list, extra = {}) {
+  return {
+    manifests: 0,
+    async getPhotoManifest() {
+      this.manifests += 1;
+      return { photos: list, interval_seconds: 10 };
+    },
+    getPhotoInfo: vi.fn(async () => ({ taken: '2024-07-04', place: 'Portland, Oregon' })),
+    getCalendarEvents: vi.fn(async () => []),
+    ...extra,
+  };
+}
+
+async function settle() {
+  for (let i = 0; i < 12; i += 1) await Promise.resolve();
+}
+
+const shownSrc = (root) => root.querySelector('.hd-frame__slide.is-shown .hd-frame__photo')?.getAttribute('src');
+
+describe('the Frame', () => {
+  let face;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    document.documentElement.dataset.tier = 'standard';
+  });
+
+  afterEach(() => {
+    face?.destroy();
+    face = null;
+    vi.useRealTimers();
+    delete document.documentElement.dataset.tier;
+  });
+
+  it('is a whole-glass page, like the window', () => {
+    expect(isWindowPage({ widgets: [{ type: 'frame' }] })).toBe(true);
+    expect(frameWidget.type).toBe('frame');
+  });
+
+  it('is loaded only when a Frame draws, into its own host', async () => {
+    const host = lazyFrame.render({ config: {}, api: makeApi([]), states: {} });
+    expect(host.classList.contains('hd-frame-host')).toBe(true);
+    await loadFrame();
+    // Its stylesheet first (no load event in jsdom: the wait gives up at 3 s).
+    await vi.advanceTimersByTimeAsync(3000);
+    await settle();
+    expect(host.querySelector('.hd-frame')).not.toBeNull();
+    expect(document.head.querySelector('link[data-hd-frame]')).not.toBeNull();
+    host._destroy();
+    expect(document.documentElement.classList.contains('hd-display-only')).toBe(false);
+  });
+
+  it('shows the first photo with its blurred fill, and turns at the pace', async () => {
+    face = createFrameFace({ config: { interval_seconds: 30, order: 'album' }, api: makeApi(photos('u_a', 'u_b')) });
+    await settle();
+    expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/a?size=hd');
+    const fill = face.root.querySelector('.hd-frame__slide.is-shown .hd-frame__fill');
+    expect(fill.getAttribute('src')).toBe('/api/wallpapers/img/u/a?size=blur');
+    // The manifest's pace (10 s) wins over the config's.
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/b?size=hd');
+  });
+
+  it('is display only: no cursor, nothing to press', async () => {
+    face = createFrameFace({ config: {}, api: makeApi(photos('u_a')) });
+    expect(document.documentElement.classList.contains('hd-display-only')).toBe(true);
+    expect(face.root.querySelectorAll('button, a, [tabindex]')).toHaveLength(0);
+    face.destroy();
+    face = null;
+    expect(document.documentElement.classList.contains('hd-display-only')).toBe(false);
+  });
+
+  it('writes dark words over a light corner, on a scrim of the photo\'s own color', async () => {
+    face = createFrameFace({ config: { corner: 'bottom_left' }, api: makeApi(photos('u_a')) });
+    await settle();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(face.root.dataset.ink).toBe('dark');
+    const scrim = face.root.querySelector('.hd-frame__slide.is-shown .hd-frame__scrim');
+    expect(scrim.style.getPropertyValue('--hd-frame-scrim')).toBe('#f0f0e0');
+  });
+
+  it('pauses, resumes and steps when told', async () => {
+    face = createFrameFace({ config: { order: 'album' }, api: makeApi(photos('u_a', 'u_b', 'u_c')) });
+    await settle();
+    sendToFrame({ type: 'frame', action: 'pause' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settle();
+    expect(shownSrc(face.root)).toContain('u/a');
+    expect(face.root.classList.contains('is-paused')).toBe(true);
+    sendToFrame({ type: 'frame', action: 'next' });
+    await settle();
+    expect(shownSrc(face.root)).toContain('u/b');
+    await vi.advanceTimersByTimeAsync(3000);
+    sendToFrame({ type: 'frame', action: 'previous' });
+    await settle();
+    expect(shownSrc(face.root)).toContain('u/a');
+    sendToFrame({ type: 'frame', action: 'resume' });
+    expect(face.root.classList.contains('is-paused')).toBe(false);
+  });
+
+  it('starts paused when the server says it is', async () => {
+    face = createFrameFace({ config: { paused: true, order: 'album' }, api: makeApi(photos('u_a', 'u_b')) });
+    await settle();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(shownSrc(face.root)).toContain('u/a');
+  });
+
+  it('dims itself where the screen has no backlight to set, and not where it has', async () => {
+    face = createFrameFace({ config: { page_dims: true, brightness: 100 }, api: makeApi([]) });
+    const dim = face.root.querySelector('.hd-frame__dim');
+    expect(dim.style.opacity).toBe('0');
+    sendToFrame({ type: 'brightness', percent: 20 });
+    expect(dim.style.opacity).toBe('0.8');
+    sendToFrame({ type: 'screen_power', on: true });
+    expect(dim.style.opacity).toBe('0');
+    face.destroy();
+    face = createFrameFace({ config: { page_dims: false }, api: makeApi([]) });
+    sendToFrame({ type: 'brightness', percent: 20 });
+    expect(face.root.querySelector('.hd-frame__dim').style.opacity).toBe('0');
+  });
+
+  it('puts two portraits side by side on a wide screen, and counts both as shown', async () => {
+    const list = [
+      { id: 'u_p1', url: '/p1?size=hd', aspect: 0.75 },
+      { id: 'u_l', url: '/l?size=hd', aspect: 1.5 },
+      { id: 'u_p2', url: '/p2?size=hd', aspect: 0.7 },
+    ];
+    face = createFrameFace({ config: { order: 'album' }, api: makeApi(list) });
+    await settle();
+    const shown = face.root.querySelector('.hd-frame__slide.is-shown');
+    expect(shown.dataset.pair).toBe('1');
+    expect(shown.querySelector('.hd-frame__photo--second').getAttribute('src')).toBe('/p2?size=hd');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(shownSrc(face.root)).toBe('/l?size=hd');
+    face.destroy();
+    face = createFrameFace({ config: { order: 'album', pair_portraits: false }, api: makeApi(list) });
+    await settle();
+    expect(face.root.querySelector('.hd-frame__slide.is-shown').dataset.pair).toBe('');
+  });
+
+  it('says so when there are no photos', async () => {
+    face = createFrameFace({ config: {}, api: makeApi([]) });
+    await settle();
+    expect(face.root.classList.contains('is-empty')).toBe(true);
+  });
+
+  it('captions an Immich photo with its date and place when asked', async () => {
+    const api = makeApi(photos('i_abc'));
+    face = createFrameFace({ config: { extras: { time: true, caption: true } }, api });
+    await settle();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(api.getPhotoInfo).toHaveBeenCalledWith('i', 'abc');
+    expect(face.root.querySelector('.hd-frame__caption').textContent).toContain('Portland, Oregon');
+  });
+
+  it('shows only the extras it was given', () => {
+    face = createFrameFace({ config: { extras: { time: false } }, api: makeApi([]) });
+    expect(face.root.querySelector('.hd-frame__corner').classList.contains('is-empty')).toBe(true);
+    face.destroy();
+    face = createFrameFace({
+      config: { extras: { time: true, weather: true } }, api: makeApi([]),
+      states: { 'weather.home': { state: 'sunny', attributes: { temperature: 71 } } },
+    });
+    expect(face.root.querySelector('.hd-frame__weather').textContent).toContain('71°');
+    expect(face.root.querySelector('.hd-frame__date')).toBeNull();
+  });
+
+  it('uses a plain fade when motion is reduced', async () => {
+    document.documentElement.dataset.tier = 'low';
+    face = createFrameFace({ config: { transition: 'slide' }, api: makeApi(photos('u_a')) });
+    await settle();
+    expect(face.root.dataset.transition).toBe('crossfade');
+  });
+});
+
+describe('captionText', () => {
+  it('says the date, and the place when there is one', () => {
+    expect(captionText({ taken: '2024-07-04', place: 'Portland, Oregon' }, 'en-US'))
+      .toBe('July 4, 2024 · Portland, Oregon');
+    expect(captionText({ taken: '2024-07-04', place: null }, 'en-US')).toBe('July 4, 2024');
+    expect(captionText(null)).toBe('');
+  });
+});

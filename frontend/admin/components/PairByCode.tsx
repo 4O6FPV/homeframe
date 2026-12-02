@@ -9,6 +9,9 @@
  * server hands the device its key over the device's own connection. The key
  * never passes through this page.
  *
+ * A new screen can be a Frame instead of a board (core/frames.py): photos
+ * full screen and nothing to touch, so it needs no board and no starter.
+ *
  * A room that has no board yet gets its starter board here too
  * (components/StarterBoard.tsx: shown first, "Use this board" or "Start
  * blank"), and a screen in no room the house board, so the screen does not
@@ -30,6 +33,8 @@ import { StarterBoard } from './StarterBoard';
 import { t } from '../../src/core/i18n.js';
 
 type Mode = 'new' | 'existing';
+/** What a new screen shows: a board somebody touches, or a Frame's photos. */
+type Shows = 'board' | 'frame';
 
 /** `acd3fg` → `ACD-3FG`, as the screen shows it; anything else is dropped. */
 export function formatCode(typed: string): string {
@@ -78,6 +83,7 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
   const [name, setName] = useState('');
   const [room, setRoom] = useState('');
   const [board, setBoard] = useState('');
+  const [shows, setShows] = useState<Shows>('board');
   const [starter, setStarter] = useState<StarterChoice>('starter');
   const [house, setHouse] = useState<string | null>(null);
   const [existing, setExisting] = useState('');
@@ -102,8 +108,10 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
   const chosenRoom = rooms.find((entry) => entry.id === room);
   // A room with no board: its starter board, shown before it is made. A
   // screen in no room and with no board of its own: the house board.
-  const needsBoard = !tv && mode === 'new' && Boolean(room) && !board && !chosenRoom?.board_id;
-  const needsHouse = !tv && mode === 'new' && !room && !board;
+  // A Frame shows photos, never a board: it needs neither.
+  const frame = !tv && mode === 'new' && shows === 'frame';
+  const needsBoard = !tv && !frame && mode === 'new' && Boolean(room) && !board && !chosenRoom?.board_id;
+  const needsHouse = !tv && !frame && mode === 'new' && !room && !board;
 
   const taken = useMemo(() => (tv ? tvs.map((entry) => entry.id) : panels.map((entry) => entry.id)), [tv, tvs, panels]);
   const id = newId(name, taken, tv ? 'tv' : 'screen');
@@ -119,6 +127,7 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
     setName('');
     setRoom('');
     setBoard('');
+    setShows('board');
     setExisting('');
     setMode('new');
   };
@@ -150,7 +159,8 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
           id,
           name: name.trim(),
           ...(room ? { room_id: room } : {}),
-          ...(board && !tv ? { dashboard_id: board } : {}),
+          ...(board && !tv && !frame ? { dashboard_id: board } : {}),
+          ...(frame ? { frame: true } : {}),
           ...key,
         });
       // The server gave the screen its room's starter board (or the house board)
@@ -165,7 +175,9 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
       onPaired?.();
       return result.kind === 'tv'
         ? `${result.name} is paired. The TV app picks up its settings now.`
-        : `${result.name} is paired. The screen is opening its board now.`;
+        : result.frame
+          ? t('admin.pair.paired.frame', { name: result.name })
+          : `${result.name} is paired. The screen is opening its board now.`;
     });
 
   return (
@@ -265,6 +277,23 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
                 { value: 'existing', label: tv ? 'Replace a TV' : 'Replace a screen', disabled: replaceable.length === 0 },
               ]}
             />
+            {mode === 'new' && !tv ? (
+              <Field
+                label={t('admin.pair.shows.label')}
+                as="div"
+                hint={shows === 'frame' ? t('admin.pair.shows.frameHint') : undefined}
+              >
+                <Segmented<Shows>
+                  label={t('admin.pair.shows.label')}
+                  value={shows}
+                  onChange={setShows}
+                  options={[
+                    { value: 'board', label: t('admin.pair.shows.board') },
+                    { value: 'frame', label: t('admin.pair.shows.frame') },
+                  ]}
+                />
+              </Field>
+            ) : null}
             {mode === 'new' ? (
               <div className="hda-fields hda-fields--pair">
                 <Field label="Name" hint={name.trim() ? `Its id will be ${id}.` : undefined}>
@@ -276,7 +305,7 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
                     {rooms.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                   </Select>
                 </Field>
-                {!tv && (
+                {!tv && !frame && (
                   <Field label="Board" hint="Empty: the room's board.">
                     <Select value={board} onChange={(event) => setBoard(event.target.value)}>
                       <option value="">The room’s board</option>

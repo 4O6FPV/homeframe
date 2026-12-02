@@ -180,6 +180,7 @@ screen id is `tv:<id>` (see `screens`).
 | `clear_alert` | screens | `key` |
 | `announce` | screens | `message`, `title`, `seconds` (10–600), `rooms`, `chime` |
 | `notify_person` | screens | `person` (a name or `person.*`) or `room`, `message`, `urgent`, `hours`: a message for a person, routed to the screen nearest them ([MESSAGES.md](MESSAGES.md)); the key's name is who it is from |
+| `frame` | screens | `screen` (a Frame's id), `action` (`next`, `previous`, `pause`, `resume` or `album`), `album` (with `album`: an album id, empty for its screensaver's photos): a Frame's controls ([help/frames.md](help/frames.md)) |
 | `add_list_item` | lists | `list` (id or name), `item` |
 | `complete_list_item` | lists | `list`, `item` (its words or uid), `done` (true) |
 | `remove_list_item` | lists | `list`, `item` |
@@ -284,9 +285,9 @@ curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/js
 
 ### Home Assistant's integration
 
-`/api/integration/v1/{alert,display,announce,note,notify_person,tv_command,music_volume,music_transport}`
+`/api/integration/v1/{alert,display,announce,note,notify_person,tv_command,music_volume,music_transport,frame}`
 are the actions `alert`, `display`, `announce`, `add_note`, `notify_person`,
-`tv_command`, `music_volume` and `music_transport` with the integration's token
+`tv_command`, `music_volume`, `music_transport` and `frame` with the integration's token
 ([HOME-ASSISTANT.md](HOME-ASSISTANT.md)). Their answers are unchanged; they are
 now also in the audit trail (`via: integration`), and an alert's buttons that
 would touch a lock, a garage door or an alarm are dropped (the answer lists them

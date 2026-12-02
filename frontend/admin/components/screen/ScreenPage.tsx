@@ -10,7 +10,9 @@
  *
  * - Overview: room, what it shows (inherited from the room unless it picks
  *   its own), its theme (the same, then the house's), when it rests, and
- *   night and waking. The preview wears the theme the screen wears.
+ *   night and waking. The preview wears the theme the screen wears. Then its
+ *   Frame section (FrameSettings.tsx): a Frame's form owns what it shows,
+ *   when it rests and its night, so those give way to it.
  * - Device: setting the device up again, and its console (the screen, its
  *   battery, voice, camera; what the device reports).
  * - Diagnostics: its id and numbers, its token, and Remove.
@@ -46,6 +48,10 @@ import { RungStrip, rungsFor } from '../PanelHealth';
 import { KIOSK_APP_HELP, kioskAppName, kioskKindLine } from '../../lib/kiosk';
 import { useThemes, wornBy } from '../themes/useThemes';
 import { DeviceHealth } from './DeviceHealth';
+import { FrameSection } from './FrameSettings';
+
+/** The built-in board every Frame shows (backend models/frame.py FRAME_BOARD_ID). */
+const FRAME_BOARD = 'frame';
 import { StayOpenRow } from './StayOpen';
 
 type Tab = '' | 'device' | 'diagnostics';
@@ -108,7 +114,7 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
   const roomOf = (roomId: string | null | undefined) => rooms.find((room) => room.id === roomId);
   const boardName = (boardId: string | null | undefined) => dashboards.find((board) => board.id === boardId)?.name ?? null;
   const roomBoard = roomOf(panel.room_id)?.board_id ?? null;
-  const shownBoard = panel.dashboard_id ?? roomBoard;
+  const shownBoard = panel.frame ? FRAME_BOARD : panel.dashboard_id ?? roomBoard;
   const kind: DeviceKind = panel.kind === 'fully' || panel.platform === 'android' || (panel.kind === 'kiosk' && panel.kiosk_app !== 'touchkio')
     ? 'tablet' : (screen?.kind as DeviceKind | undefined) ?? 'wall';
   const viewport = panel.browser_report?.viewport;
@@ -162,7 +168,7 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
       </div>
     </div>
   ) : null;
-  const previewTitle = `${panel.name}, showing ${boardName(shownBoard) ?? 'nothing yet'}`;
+  const previewTitle = `${panel.name}, showing ${panel.frame ? 'its photos' : boardName(shownBoard) ?? 'nothing yet'}`;
 
   return (
     <div className="hda-object">
@@ -212,6 +218,13 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
               themeRow={themeRow}
               onSave={save}
               onPolicySaved={() => { void load(); sent(); }}
+              onFrameChanged={(next, said) => {
+                setPanel(next);
+                refreshHouse();
+                setUndo(null);
+                if (said) setFeedback({ tone: 'ok', message: said });
+                sent(next.frame ? FRAME_BOARD : undefined);
+              }}
             />
           ) : tabNow === 'device' ? (
             <DeviceTab panel={panel} onChanged={() => void load()} />
@@ -377,7 +390,7 @@ function homeChoiceWord(seconds: number): string {
   return seconds ? t('admin.screen.home.after', { minutes: Math.round((seconds / 60) * 10) / 10 }) : t('admin.screen.home.never');
 }
 
-function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, onSave, onPolicySaved }: {
+function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, onSave, onPolicySaved, onFrameChanged }: {
   panel: PanelInfo;
   /** The screen's theme picker, under what it shows. */
   themeRow?: ReactNode;
@@ -387,6 +400,7 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
   roomBoard: string | null;
   onSave: (patch: Partial<PanelInfo>, said: (next: PanelInfo) => string, before: Partial<PanelInfo>, expectBoard?: string | null) => Promise<void>;
   onPolicySaved: () => void;
+  onFrameChanged: (next: PanelInfo, said?: string) => void;
 }) {
   const windowBoards = dashboards.filter(isWindowBoard);
   const retired = panel.dashboard_id && !windowBoards.some((board) => board.id === panel.dashboard_id) ? panel.dashboard_id : null;
@@ -424,46 +438,55 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
           </div>
         </div>
 
-        <div className="hda-frow">
-          <label className="hda-frow__label" htmlFor="screen-board">Shows</label>
-          <div className="hda-frow__control">
-            <Select
-              id="screen-board"
-              value={panel.dashboard_id ?? ''}
-              onChange={(event) => {
-                const board = event.target.value || null;
-                void onSave(
-                  { dashboard_id: board },
-                  (next) => (board
-                    ? `${next.name} shows ${boardName(board) ?? 'that board'} now.`
-                    : `${next.name} shows its room's board now.`),
-                  { dashboard_id: panel.dashboard_id ?? null },
-                  board ?? roomBoard,
-                );
-              }}
-            >
-              {/* No board of its own: its room's (rules/presence.py). Offered only
-                  when the room has one: the server refuses a screen with nothing. */}
-              <option value="" disabled={!roomBoard && !!panel.dashboard_id}>
-                {roomBoard ? `The room's board (${boardName(roomBoard) ?? 'its board'})` : 'Its room has no board'}
-              </option>
-              {retired ? <option value={retired} disabled>A retired grid board</option> : null}
-              {windowBoards.map((board) => (
-                <option key={board.id} value={board.id} disabled={!board.published}>
-                  {board.name}{board.published ? '' : ' (not published yet)'}
-                </option>
-              ))}
-            </Select>
-            <p className="hda-frow__from">
-              {panel.dashboard_id
-                ? 'Its own pick. Choose the room’s board to follow the room again.'
-                : roomBoard
-                  ? 'From the room. Every screen in the room shows it unless it picks another.'
-                  : 'Its room has no board yet. Build one under Rooms.'}
-              {panel.board?.reason ? ` ${capitalise(panel.board.reason)}.` : ''}
-            </p>
+        {panel.frame ? (
+          <div className="hda-frow">
+            <span className="hda-frow__label">Shows</span>
+            <div className="hda-frow__control">
+              <p className="m-0">{t('admin.frame.shows')}</p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="hda-frow">
+            <label className="hda-frow__label" htmlFor="screen-board">Shows</label>
+            <div className="hda-frow__control">
+              <Select
+                id="screen-board"
+                value={panel.dashboard_id ?? ''}
+                onChange={(event) => {
+                  const board = event.target.value || null;
+                  void onSave(
+                    { dashboard_id: board },
+                    (next) => (board
+                      ? `${next.name} shows ${boardName(board) ?? 'that board'} now.`
+                      : `${next.name} shows its room's board now.`),
+                    { dashboard_id: panel.dashboard_id ?? null },
+                    board ?? roomBoard,
+                  );
+                }}
+              >
+                {/* No board of its own: its room's (rules/presence.py). Offered only
+                    when the room has one: the server refuses a screen with nothing. */}
+                <option value="" disabled={!roomBoard && !!panel.dashboard_id}>
+                  {roomBoard ? `The room's board (${boardName(roomBoard) ?? 'its board'})` : 'Its room has no board'}
+                </option>
+                {retired ? <option value={retired} disabled>A retired grid board</option> : null}
+                {windowBoards.map((board) => (
+                  <option key={board.id} value={board.id} disabled={!board.published}>
+                    {board.name}{board.published ? '' : ' (not published yet)'}
+                  </option>
+                ))}
+              </Select>
+              <p className="hda-frow__from">
+                {panel.dashboard_id
+                  ? 'Its own pick. Choose the room’s board to follow the room again.'
+                  : roomBoard
+                    ? 'From the room. Every screen in the room shows it unless it picks another.'
+                    : 'Its room has no board yet. Build one under Rooms.'}
+                {panel.board?.reason ? ` ${capitalise(panel.board.reason)}.` : ''}
+              </p>
+            </div>
+          </div>
+        )}
 
         {themeRow}
 
@@ -516,9 +539,15 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
         <StayOpenRow panel={panel} onSave={onSave} />
       </div>
 
-      {/* When it rests (its screensaver), night and waking: one form, saved together. */}
-      <h2 className="hda-h2">When it rests and at night</h2>
-      <ScreenPolicyEditor panel={panel} onClose={() => undefined} onSaved={onPolicySaved} />
+      {/* When it rests (its screensaver), night and waking: one form, saved
+          together. A Frame's own form sets these, so it has no second one. */}
+      {panel.frame ? null : (
+        <>
+          <h2 className="hda-h2">When it rests and at night</h2>
+          <ScreenPolicyEditor panel={panel} onClose={() => undefined} onSaved={onPolicySaved} />
+        </>
+      )}
+      <FrameSection panel={panel} onChanged={onFrameChanged} />
     </>
   );
 }

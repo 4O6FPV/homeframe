@@ -357,7 +357,8 @@ export function ScreenList({ dashboards }: { dashboards: DashboardSummary[] }) {
                 // The Homeframe tablet app: an agent, but no Pi to SSH into.
                 const tablet = panel.platform === 'android';
                 const href = `#/screens/panel/${encodeURIComponent(panel.id)}`;
-                const shows = panel.dashboard_id
+                // A Frame shows its photos, whatever board it once had.
+                const shows = panel.frame ? 'Frame' : panel.dashboard_id
                   ? (dashboards.find((board) => board.id === panel.dashboard_id)?.name ?? 'A retired board')
                   : roomBoardName(panel.room_id) ? `${isolate(roomBoardName(panel.room_id))} (the room's)` : 'Nothing yet';
                 return (

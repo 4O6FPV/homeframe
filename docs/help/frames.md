@@ -1,0 +1,89 @@
+# Frames: photo-only screens
+
+A **Frame** is a screen with nothing to touch: an old monitor, a TV in art mode,
+a lobby or office display, a Raspberry Pi behind a picture mount. It shows your
+photos full screen, one after another, with a few quiet extras in a corner if
+you want them, and it goes dark at night like every other screen.
+
+## Make a screen a Frame
+
+A Frame is added like any other screen; there is nothing to type on it.
+
+- **Any browser**: open `http://<your-server>:8080/pair` on the display. In the
+  admin, **Screens → Add a screen → Enter the code on the screen**, type the
+  code, and under **What it shows** choose **A Frame**.
+- **A Raspberry Pi**: flash the Homeframe image with Raspberry Pi Imager (it
+  shows a code at its first start), or use **Add a wall screen (Raspberry Pi)**
+  for a Pi that already runs Raspberry Pi OS. Then make it a Frame on its page.
+  A Pi that already starts a desktop at boot (an old kiosk or photo frame
+  project) can be made **a Homeframe screen only**: its desktop is turned off at
+  boot, kept, and can be turned back on.
+- **A screen you already have**: on its page, **Frame → Make this screen a
+  Frame**. **Stop being a Frame** puts it back on its board.
+
+## Photos
+
+A Frame shows the same photos as the rest of Homeframe, from **Pictures**: your
+uploads, a shared iCloud album, picture links, and from Immich an album, your
+**favorites**, or every photo of **one person** (Pictures → *Or follow Immich
+favorites*, *Or follow a person*). Nothing is copied: a photo added to the album
+in Immich is on the Frame at its next look (every fifteen minutes).
+
+With no album checked, a Frame shows its screensaver's photos (**Design →
+Screensavers**), the same ones the walls rest on.
+
+## How it looks
+
+- **Change the photo every**: from ten seconds to an hour, or the screensaver's
+  pace.
+- **Transition**: a fade (the default), a fade with a slow pan and zoom (Ken
+  Burns), a slide, a dissolve through a blur, a stack (the next photo laid on
+  the last), or shuffle. With reduced motion (the device's own setting, or a
+  slower screen) every one is a plain fade.
+- **Order**: shuffled (the default: a new order every time round the album,
+  so a long album never comes back in the same sequence), or the album's own
+  order.
+- **Two portraits side by side** (on by default): on a landscape screen, two
+  portrait photos share the glass, each filling its half, rather than one
+  portrait over a blurred fill.
+- **Shape**: a photo that does not fit the screen is never shown with black
+  bars. *Auto* crops it around what matters when little would be lost, and
+  otherwise shows the whole photo over a soft, blurred copy of itself (a
+  portrait photo on a landscape screen). Or always one, or always the other.
+- **Corner extras**, each off or on: the time, the date, the weather, the next
+  event from the calendars you pick, and a caption with when the photo was
+  taken (Immich photos). The place it was taken is shown only if you also turn
+  on **Include the place**: worth leaving off for a Frame in an office or lobby.
+  The words change color with each photo (dark over a light sky, light over a
+  dark one), on a soft shade of the photo's own color.
+
+## When it is lit
+
+- **Night**: off (the display powers down where the device can), dim, or on all
+  night. By default a Frame follows the house's own night (the sleep entity
+  under **Design → Look**) as well as its night window.
+- **Dim**: a dimmer stretch of the day, the evening for example, at a level
+  you choose.
+- **When the room is empty**: off after a few minutes with nobody in the room,
+  back the moment somebody walks in. It uses the room's presence sensors
+  (**Rooms & people → Rooms**).
+- **Brightness**: a Raspberry Pi with a backlight Homeframe can set dims the
+  backlight itself. An HDMI monitor can only be powered on and off, so there the
+  Frame draws the dim over the photos; the Frame's page says which.
+
+## From Home Assistant
+
+With the Homeframe integration, each Frame is a device with **Next photo** and
+**Previous photo** buttons, a **Paused** switch and an **Album** select, for
+automations and dashboards ([Home Assistant](homeframe-integration.md)). The
+admin has the same controls on the Frame's page.
+
+## If something is wrong
+
+- **"No photos yet"**: the Frame's albums are empty, or Immich is not answering
+  (Settings → Connections says so). Check the albums on the Frame's page.
+- **Black at the wrong time**: check its night window, the house's night, and
+  whether **When the room is empty** is on with a presence sensor that reads
+  "clear" while somebody is there.
+- **A caption is missing**: captions come from Immich; uploaded photos have
+  their dates and places removed when they are saved.

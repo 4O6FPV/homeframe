@@ -474,8 +474,14 @@ def main(site: Path, out: Path) -> int:
                 before = page.evaluate("() => window.__demo.house.states['light.living_room_ceiling'].state")
                 page.locator(".hd-win__tile--light:visible").first.click()
                 page.locator(".hd-win__switch:visible").first.click()
-                page.wait_for_timeout(800)
-                after = page.evaluate("() => window.__demo.house.states['light.living_room_ceiling'].state")
+                # Up to 4 s for the house to answer: a fixed 0.8 s failed on a CI
+                # runner at load 25-36 with the tap itself working (2026-12-02).
+                for _ in range(20):
+                    page.wait_for_timeout(200)
+                    after = page.evaluate(
+                        "() => window.__demo.house.states['light.living_room_ceiling'].state")
+                    if after != before:
+                        break
                 checks.check(before != after, f"wall: tapping a light switches it ({before} -> {after})")
             ctx.close()
 
