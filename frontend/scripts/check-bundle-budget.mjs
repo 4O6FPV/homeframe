@@ -56,7 +56,17 @@ try {
 
 // Source maps ship for debugging but are not parsed by the browser on load,
 // so they are excluded from the budget the panel actually pays.
-const counted = files.filter((f) => ['.js', '.css'].includes(extname(f)));
+const code = files.filter((f) => ['.js', '.css'].includes(extname(f)));
+
+// What a panel loads at start: the files index.html names (its script, styles
+// and module preloads). Everything else is fetched on demand (a language's
+// catalog when a screen first says it), so it has its own, smaller cap per file
+// instead of counting against the start-up budget.
+const indexHtml = readFileSync(join(OUT_DIR, 'index.html'), 'utf8');
+const named = new Set([...indexHtml.matchAll(/(?:src|href)="\.?\/?([^"]+\.(?:js|css))"/g)].map((m) => m[1]));
+const counted = code.filter((f) => named.has(f.replace(OUT_DIR + '/', '')));
+const onDemand = code.filter((f) => !counted.includes(f));
+const ON_DEMAND_CAP_BYTES = 40 * 1024;
 
 let total = 0;
 const rows = [];
@@ -68,7 +78,7 @@ for (const file of counted) {
 }
 
 const failures = [];
-for (const file of counted.filter((f) => extname(f) === '.js')) {
+for (const file of code.filter((f) => extname(f) === '.js')) {
   const contents = readFileSync(file, 'utf8');
   for (const { needle, label } of FORBIDDEN) {
     if (contents.includes(needle)) {
@@ -87,6 +97,13 @@ console.log('─'.repeat(58));
 console.log(`  ${'TOTAL (gzip)'.padEnd(34)} ${''.padStart(9)}   ${kb(total).padStart(9)}`);
 console.log(`  ${'BUDGET'.padEnd(34)} ${''.padStart(9)}   ${kb(BUDGET_BYTES).padStart(9)}`);
 console.log(`  ${'HEADROOM'.padEnd(34)} ${''.padStart(9)}   ${kb(BUDGET_BYTES - total).padStart(9)}\n`);
+
+for (const file of onDemand) {
+  const gz = gzipSync(readFileSync(file)).length;
+  console.log(`  on demand: ${file.replace(OUT_DIR + '/', '').padEnd(34)} ${kb(gz).padStart(9)} gz`);
+  if (gz > ON_DEMAND_CAP_BYTES) failures.push(`On-demand chunk ${file} is ${kb(gz)} gzipped, over the ${kb(ON_DEMAND_CAP_BYTES)} cap`);
+}
+if (counted.length === 0) failures.push('index.html names no script or stylesheet: the budget would count nothing');
 
 if (total > BUDGET_BYTES) {
   failures.push(`Runtime bundle is ${kb(total)} gzipped, over the ${kb(BUDGET_BYTES)} budget`);
