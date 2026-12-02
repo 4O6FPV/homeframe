@@ -23,6 +23,7 @@
  * a gesture this fiddly is a second set of these bugs.
  */
 
+import { isRtl } from './i18n.js';
 import { rateLimited, SETTLE_MS } from './rate.js';
 
 /**
@@ -102,7 +103,8 @@ export function attachDragLevel(element, {
   element.addEventListener('pointermove', (event) => {
     if (!state.dragging) return;
     const deltaY = state.startY - event.clientY;
-    const deltaX = event.clientX - state.startX;
+    // Toward the reading end is up: right to left, a drag to the left raises it.
+    const deltaX = (event.clientX - state.startX) * (isRtl() ? -1 : 1);
     if (Math.abs(deltaY) < DRAG_THRESHOLD_PX && Math.abs(deltaX) < DRAG_THRESHOLD_PX) return;
 
     state.suppressTap = true;

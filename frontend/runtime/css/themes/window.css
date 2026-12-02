@@ -569,7 +569,7 @@
   background-image: none;
 }
 :root[data-th-window='theme'] .hd-win__tile.is-on .hd-win__tile-label svg { color: var(--tile-hue); }
-:root[data-th-window='theme'] .hd-win__tile-bar { background: var(--tile-hue); border-radius: 0 var(--hd-win-r-pill) var(--hd-win-r-pill) 0; }
+:root[data-th-window='theme'] .hd-win__tile-bar { background: var(--tile-hue); border-start-start-radius: 0; border-start-end-radius: var(--hd-win-r-pill); border-end-end-radius: var(--hd-win-r-pill); border-end-start-radius: 0; }
 :root[data-th-window='theme'] .hd-win__tile:active,
 :root[data-th-window='theme'] .hd-win__tile.is-pressed { background-color: var(--hd-surface-2); border-color: var(--hd-text-dim); }
 :root[data-th-window='theme'] .hd-win__tile:focus-visible { outline-color: var(--hd-accent); }
@@ -615,7 +615,7 @@
   border-radius: 0; padding-inline: 0;
 }
 :root[data-th-window='theme'][data-th-chrome='borderless'] .hd-win__tile.is-on:not(.hd-win__tile--camera) { background-color: transparent; }
-:root[data-th-window='theme'][data-th-chrome='borderless'] .hd-win__tile-bar { left: 0; border-radius: 0; }
+:root[data-th-window='theme'][data-th-chrome='borderless'] .hd-win__tile-bar { inset-inline-start: 0; border-radius: 0; }
 :root[data-th-window='theme'][data-th-chrome='borderless'] :is(.hd-win__pill, .hd-win__more) { background: transparent; }
 
 /* --- icons ------------------------------------------------------------------ */
@@ -674,10 +674,10 @@
   transform: rotate(calc(var(--hd-win-level, 0) * 180deg - 90deg)); transform-origin: 50px 52px;
 }
 .hd-win__gauge-hub { fill: var(--hd-text); }
-:root[data-th-viz='rings'] .hd-win__viz { top: .7em; right: .7em; width: 2.9em; height: 2.9em; }
+:root[data-th-viz='rings'] .hd-win__viz { top: .7em; inset-inline-end: .7em; width: 2.9em; height: 2.9em; }
 :root[data-th-viz='rings'] .hd-win__gauge,
 :root[data-th-viz='dials'] .hd-win__ring { display: none; }
-:root[data-th-viz='dials'] .hd-win__viz { right: .6em; bottom: -.4em; width: 4.6em; height: 4.6em; }
+:root[data-th-viz='dials'] .hd-win__viz { inset-inline-end: .6em; bottom: -.4em; width: 4.6em; height: 4.6em; }
 :root[data-th-viz='numeric'] .hd-win__tile-value { font-size: calc(2.3em / var(--hd-text-scale, 1)); }
 
 /* --- the glance: data-th-clock ------------------------------------------------ */
@@ -758,7 +758,7 @@
   row-gap: calc(var(--hd-win-h) * .025);
 }
 :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top {
-  align-items: center; padding: .55em .7em .55em 1em; border-radius: var(--hd-win-r-tile);
+  align-items: center; padding-block: .55em; padding-inline: 1em .7em; border-radius: var(--hd-win-r-tile);
   background: var(--th-band, var(--hd-surface)); color: var(--th-band-ink, var(--hd-text));
   border: var(--th-bw, 1px) solid var(--hd-border);
 }

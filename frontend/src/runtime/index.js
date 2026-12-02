@@ -31,8 +31,8 @@ import peopleWidget from '../widgets/people.js';
 import mediaCenterWidget from '../widgets/media-center.js';
 import musicWidget from '../pages/music.js';
 import windowWidget from '../pages/window.js';
-import recipesWidget from '../pages/recipes.js';
-import mealsWidget from '../pages/meals.js';
+// Recipes and Meals stand in for their pages until those are loaded (pages/kitchen.js).
+import { mealsWidget, recipesWidget } from '../pages/kitchen.js';
 import { tier2Widgets } from '../widgets/tier2.js';
 import { tier1Widgets } from '../widgets/tier1.js';
 import { systemWidgets } from '../widgets/system.js';

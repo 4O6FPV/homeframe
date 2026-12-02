@@ -144,7 +144,7 @@
   min-height: max(calc(48px * var(--hd-scale)), var(--hd-touch-min));
   font: inherit;
   color: var(--hd-text);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -295,7 +295,7 @@
     min-width: min(100%, calc(150px * var(--hd-scale)));
     max-height: max-content;
     gap: calc(10px * var(--hd-scale));
-    padding: calc(8px * var(--hd-scale)) calc(14px * var(--hd-scale)) calc(8px * var(--hd-scale)) calc(8px * var(--hd-scale));
+    padding-block: calc(8px * var(--hd-scale)); padding-inline: calc(8px * var(--hd-scale)) calc(14px * var(--hd-scale));
     border-radius: var(--hd-radius-sm);
   }
   .hd-glance__ic {

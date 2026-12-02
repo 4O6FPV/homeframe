@@ -123,7 +123,7 @@ export function HouseTrips({
                   onClick={() => patch({ trip_calendars: calendars.filter((other) => other !== id) })}
                 >
                   {id}
-                  <span aria-hidden="true" className="ml-0.5 text-ink-2 group-hover:text-alert">×</span>
+                  <span aria-hidden="true" className="ms-0.5 text-ink-2 group-hover:text-alert">×</span>
                 </button>
               ))}
             </div>

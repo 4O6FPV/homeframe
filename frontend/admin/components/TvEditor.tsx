@@ -41,7 +41,7 @@ const LAYOUTS: [string, string, string][] = [
   ['minimal', 'Minimal', 'Big clock and weather only; apps slide up when you press a button.'],
 ];
 /** A choice card (a layout, a theme): the chosen one ringed in the accent. */
-const OPTION = 'flex cursor-pointer rounded-(--radius-chip) border border-rule bg-paper-2 px-sm py-xs text-left text-ink [font:inherit] focus-visible:[box-shadow:var(--ring-offset)] focus-visible:outline-none aria-pressed:border-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--color-accent)]';
+const OPTION = 'flex cursor-pointer rounded-(--radius-chip) border border-rule bg-paper-2 px-sm py-xs text-start text-ink [font:inherit] focus-visible:[box-shadow:var(--ring-offset)] focus-visible:outline-none aria-pressed:border-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--color-accent)]';
 
 const INFO: [string, string][] = [
   ['people', "Who's home and where"], ['doors', 'Doors, gates, garage, locks'], ['dogs', 'Pets fed (and their meals due)'],
@@ -196,7 +196,7 @@ export function CameraChoice({
           <div className="hda-stack hda-stack--tight">
             <div className="hda-chips">
               {favorites.map((camera, index) => (
-                <Chip tone="plain" className="gap-1 pr-1" key={camera}>
+                <Chip tone="plain" className="gap-1 pe-1" key={camera}>
                   <bdi>{label(camera)}</bdi>
                   {index > 0 && (
                     <ChipAction label={`Move ${label(camera)} earlier`} onClick={() => onChange({ camera_favorites: swap(favorites, index - 1, index) })}>‹</ChipAction>
@@ -244,7 +244,7 @@ function EntityList({
       {value.length > 0 && (
         <div className="hda-chips">
           {value.map((id, index) => (
-            <Chip tone="plain" className="gap-1 pr-1" key={id}>
+            <Chip tone="plain" className="gap-1 pe-1" key={id}>
               <bdi>{names.get(id) ?? id}</bdi>
               {index > 0 && (
                 <ChipAction label={`Move ${names.get(id) ?? id} earlier`} onClick={() => onChange(swap(value, index - 1, index))}>‹</ChipAction>
@@ -261,7 +261,7 @@ function EntityList({
         onChange={(event) => setQuery(event.target.value)}
       />
       {matches.length > 0 && (
-        <div className="grid overflow-hidden rounded-(--radius-chip) border border-rule bg-paper-2 [&>button]:flex [&>button]:cursor-pointer [&>button]:flex-wrap [&>button]:items-baseline [&>button]:gap-xs [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-sm [&>button]:py-xs [&>button]:text-left [&>button]:text-ink [&>button]:[font:inherit] [&>button:focus-visible]:bg-paper-3 [&>button:focus-visible]:outline-none [&>button:hover]:bg-paper-3" role="listbox" aria-label={`${label} matches`}>
+        <div className="grid overflow-hidden rounded-(--radius-chip) border border-rule bg-paper-2 [&>button]:flex [&>button]:cursor-pointer [&>button]:flex-wrap [&>button]:items-baseline [&>button]:gap-xs [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-sm [&>button]:py-xs [&>button]:text-start [&>button]:text-ink [&>button]:[font:inherit] [&>button:focus-visible]:bg-paper-3 [&>button:focus-visible]:outline-none [&>button:hover]:bg-paper-3" role="listbox" aria-label={`${label} matches`}>
           {matches.map((entity) => (
             <button
               type="button"
@@ -471,7 +471,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
   if (loadError) {
     return (
       <div className="hda-stack">
-        <div><Button size="sm" variant="quiet" onClick={onBack}>← Screens</Button></div>
+        <div><Button size="sm" variant="quiet" onClick={onBack}><span className="hda-flip-rtl" aria-hidden="true">←</span> Screens</Button></div>
         <Status status={{ tone: 'error', message: loadError }} />
       </div>
     );
@@ -548,7 +548,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
     <div className="hda-stack hda-stack--loose">
       {/* The name and Save stay in view while the long page scrolls. */}
       <div className="hda-row sticky top-0 z-2 bg-paper py-xs [&_.hda-h2]:m-0">
-        <Button size="sm" variant="quiet" onClick={back}>← Screens</Button>
+        <Button size="sm" variant="quiet" onClick={back}><span className="hda-flip-rtl" aria-hidden="true">←</span> Screens</Button>
         <h2 className="hda-h2" dir="auto">{tv.name}</h2>
         <span className="hda-grow" />
         <Status status={save.status} />

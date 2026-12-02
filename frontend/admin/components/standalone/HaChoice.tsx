@@ -54,7 +54,7 @@ export function HaChoice({ standalone, onChange }: { standalone: boolean; onChan
           {/* Not a Note: its body is one paragraph, and this is a sentence and a list. */}
           <div className="hda-note hda-note--accent">
             <p className="m-0">{t('admin.solo.guide.without')}</p>
-            <ul className="m-0 mt-2xs pl-lg">
+            <ul className="m-0 mt-2xs ps-lg">
               {LOSES.map((key) => <li key={key}>{t(`admin.solo.guide.loses.${key}`)}</li>)}
             </ul>
           </div>

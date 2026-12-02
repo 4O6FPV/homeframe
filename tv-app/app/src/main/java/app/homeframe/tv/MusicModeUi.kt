@@ -121,6 +121,7 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
     LaunchedEffect(np?.uri) { if (ambient) pose++ }                     // a new track: a new place too
     val cover = MusicModeLogic.coverUrl(Prefs.hubUrl, np?.image)
     val rows = MusicModeLogic.stageRows(s, tvId)
+    val rtl = isRtl()
 
     // the key that woke the ambient view: its key-up is swallowed too (an OK must not press anything)
     var wokeKey by remember { mutableIntStateOf(-1) }
@@ -173,7 +174,7 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
                         val vertical = dir == MusicModeLogic.Dir.UP || dir == MusicModeLogic.Dir.DOWN
                         // Down right after an Up (or Up after a Down) goes back where it came from
                         val back = undo?.takeIf { vertical && it.second == focused && it.third != dir }?.first
-                        val to = MusicModeLogic.moveFocus(rows, focused, dir, centers, back)
+                        val to = MusicModeLogic.moveFocus(rows, focused, dir, centers, back, rtl)
                         // one line per stage move, so a gate run that lands somewhere odd can be read back (tools/tvcrawl)
                         android.util.Log.i("HFStage", "${dir.name} ${focused} -> $to" + (back?.let { " (undo)" } ?: "") +
                             if (centers.size < rows.sumOf { it.size }) " (no layout yet)" else "")
@@ -272,11 +273,16 @@ private fun MusicModeStage(s: MusicSession, look: Look, cover: String?, tvId: St
                 Spacer(Modifier.height(28.dp))
                 MusicProgress(np, look, still = hidden)
                 Spacer(Modifier.height(28.dp))
-                // row 0: transport and the house volume
+                // row 0: transport and the house volume (previous / play / next stay left to right
+                // on a mirrored screen, like the progress line above them)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StageButton("⏮", look, ctl.mod("prev"), round = true) { MusicMode.transport("previous") }
-                    StageButton(if (np.state == "playing") "❚❚" else "▶", look, ctl.mod("toggle"), round = true, big = true) { MusicMode.transport("toggle") }
-                    StageButton("⏭", look, ctl.mod("next"), round = true) { MusicMode.transport("next") }
+                    LeftToRight {
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StageButton("⏮", look, ctl.mod("prev"), round = true) { MusicMode.transport("previous") }
+                            StageButton(if (np.state == "playing") "❚❚" else "▶", look, ctl.mod("toggle"), round = true, big = true) { MusicMode.transport("toggle") }
+                            StageButton("⏭", look, ctl.mod("next"), round = true) { MusicMode.transport("next") }
+                        }
+                    }
                     Spacer(Modifier.width(10.dp))
                     StageButton(if (s.shuffle) "Shuffle · On" else "Shuffle · Off", look, ctl.mod("shuffle"), on = s.shuffle) { MusicMode.shuffle(!s.shuffle) }
                     StageButton(MusicModeLogic.repeatLabel(s.repeat).replace("Repeat ", "Repeat · ").replace("· off", "· Off").replace("· all", "· All").replace("· one", "· One"),
@@ -361,10 +367,14 @@ private fun MusicProgress(np: MusicNowPlaying, look: Look, still: Boolean = fals
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
         }.background(look.text))
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Text(mmss(pos), Modifier.width(110.dp), style = tabular(18, look.sub), maxLines = 1)
-        Spacer(Modifier.weight(1f))
-        Text("-" + mmss((np.duration - pos).toLong().coerceAtLeast(0L)), Modifier.width(110.dp), style = tabular(18, look.sub, align = TextAlign.End), maxLines = 1)
+    // the line fills from the left in every language (a track plays left to right, as its
+    // transport does), so the times under it keep their sides too
+    LeftToRight {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text(mmss(pos), Modifier.width(110.dp), style = tabular(18, look.sub), maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            Text("-" + mmss((np.duration - pos).toLong().coerceAtLeast(0L)), Modifier.width(110.dp), style = tabular(18, look.sub, align = TextAlign.End), maxLines = 1)
+        }
     }
 }
 
@@ -397,12 +407,16 @@ private fun StageButton(label: String, look: Look, modifier: Modifier = Modifier
 @Composable
 private fun VolumeControl(label: String, level: Int?, muted: Boolean, adjusting: Boolean, look: Look, modifier: Modifier = Modifier,
                           onAdjust: (Boolean) -> Unit, onStep: (Boolean) -> Unit) {
+    // A level, not transport: it mirrors on a right-to-left screen. The fill grows from the start
+    // side and the arrow toward its far end turns it up (Left, when mirrored).
+    val rtl = isRtl()
+    val (startArrow, endArrow) = Rtl.arrows(rtl)
     Surface(onClick = {}, modifier = modifier.onFocusChanged { if (!it.isFocused && adjusting) onAdjust(false) }.onPreviewKeyEvent { e ->
         val k = e.nativeKeyEvent
         val key = when (k.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "ok"
             KeyEvent.KEYCODE_BACK -> "back"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "left"; KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (Rtl.readingStep(k.keyCode, rtl) > 0) "right" else "left"
             KeyEvent.KEYCODE_DPAD_UP -> "up"; KeyEvent.KEYCODE_DPAD_DOWN -> "down"
             else -> return@onPreviewKeyEvent false
         }
@@ -427,18 +441,18 @@ private fun VolumeControl(label: String, level: Int?, muted: Boolean, adjusting:
         Box(Modifier.height(66.dp).width(250.dp)) {
             if (adjusting) {
                 val f = ((if (muted) 0 else level ?: 0) / 100f).coerceIn(0f, 1f)
-                Box(Modifier.fillMaxSize().graphicsLayer { scaleX = f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f) }
+                Box(Modifier.fillMaxSize().graphicsLayer { scaleX = f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 1f else 0f, .5f) }
                     .background(Color(0xFF4F7BD9)))
                 Column(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.Center) {
                     Text("Adjusting  ·  OK to finish", style = TextStyle(fontFamily = LocalLook.current.font, fontSize = 13.sp, fontWeight = FontWeight.Medium),
                         maxLines = 1, color = Color.White.copy(alpha = .85f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("◀", style = TextStyle(fontFamily = LocalLook.current.font, fontSize = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                        Text(startArrow, style = TextStyle(fontFamily = LocalLook.current.font, fontSize = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                         Spacer(Modifier.weight(1f))
                         Text(if (muted) "muted" else level?.let { "$it%" } ?: "–",
                             style = tabular(22, Color.Unspecified, FontWeight.Medium, TextAlign.Center), maxLines = 1)
                         Spacer(Modifier.weight(1f))
-                        Text("▶", style = TextStyle(fontFamily = LocalLook.current.font, fontSize = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                        Text(endArrow, style = TextStyle(fontFamily = LocalLook.current.font, fontSize = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                     }
                 }
             } else Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -704,7 +718,9 @@ private fun AmbientProgress(modifier: Modifier) {
     val now = rememberTick(if (np.state == "playing") 1_000 else 60_000)
     val f = (MusicModeLogic.livePosition(np, now) / np.duration).toFloat().coerceIn(0f, 1f)
     Box(modifier.height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .12f))) {
-        // scaled in the draw phase (MOT-1): a fraction width re-measured the line every second
+        // scaled in the draw phase (MOT-1): a fraction width re-measured the line every second.
+        // From the left in every language, like the stage's progress line (track progress is
+        // transport, which doesn't mirror).
         Box(Modifier.fillMaxSize().graphicsLayer { scaleX = f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f) }
             .background(Color.White.copy(alpha = .5f)))
     }

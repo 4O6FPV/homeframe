@@ -429,8 +429,10 @@ export function firstChars(text, count = 1) {
  * the name: in the DOM with `<bdi>` or `dir="auto"` (core/dom.js bdi, NAME),
  * and inside a string, for a sentence built as one text node or an
  * aria-label, with FIRST STRONG ISOLATE … POP DIRECTIONAL ISOLATE (U+2068,
- * U+2069), the plain-text form of the same isolate. Only a name that holds a
- * right-to-left letter is wrapped: every other house's strings are unchanged.
+ * U+2069), the plain-text form of the same isolate. Only a name that runs
+ * against the page is wrapped: one holding a right-to-left letter, or, on a
+ * right-to-left page, a left-to-right letter; every other house's strings
+ * are unchanged.
  */
 /** Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic, their presentation forms, and the RTL SMP blocks. */
 const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]|\uD802[\uDC00-\uDFFF]|\uD803[\uDC00-\uDFFF]|\uD83A[\uDC00-\uDFFF]|\uD83B[\uDC00-\uDEFF]/;
@@ -449,8 +451,29 @@ export function hasRtl(text) {
  */
 export function isolate(name) {
   const s = name === null || name === undefined ? '' : String(name);
-  if (!s || !hasRtl(s) || (s.startsWith(FSI) && s.endsWith(PDI))) return s;
+  if (!s || !foreign(s) || (s.startsWith(FSI) && s.endsWith(PDI))) return s;
   return `${FSI}${s}${PDI}`;
+}
+
+// A letter written left to right: any letter that is not a right-to-left one.
+const LTR_LETTER = /[^\P{L}\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u;
+
+/** True when the page is laid out right to left (core/i18n.js sets dir on the root). */
+function pageIsRtl() {
+  try {
+    return typeof document !== 'undefined' && document.documentElement?.getAttribute('dir') === 'rtl';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True when a name runs against the page: right-to-left letters on a left to
+ * right page, or, on a right-to-left page (an Arabic house), left-to-right
+ * ones ("Living Room 2" in an Arabic sentence keeps its number with it).
+ */
+function foreign(s) {
+  return hasRtl(s) || (pageIsRtl() && LTR_LETTER.test(s));
 }
 
 /**
@@ -462,6 +485,6 @@ export function isolate(name) {
 export function isolateIn(text, name) {
   const s = text === null || text === undefined ? '' : String(text);
   const n = name === null || name === undefined ? '' : String(name);
-  if (!n || !hasRtl(n) || !s.includes(n)) return s;
+  if (!n || !foreign(n) || !s.includes(n)) return s;
   return s.split(n).join(isolate(n));
 }

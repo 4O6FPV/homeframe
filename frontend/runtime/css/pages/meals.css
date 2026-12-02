@@ -70,7 +70,7 @@
   overflow: hidden;
   color: var(--hd-win-fg);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -166,7 +166,7 @@
   background: var(--hd-surface-2);
   color: var(--hd-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -219,7 +219,7 @@
   align-items: center;
   gap: calc(6px * var(--hd-scale));
   min-height: var(--hd-touch-min);
-  padding: 0 calc(16px * var(--hd-scale)) 0 calc(10px * var(--hd-scale));
+  padding-block: 0; padding-inline: calc(10px * var(--hd-scale)) calc(16px * var(--hd-scale));
   border-radius: var(--hd-radius-chip);
   border: 1px solid var(--hd-border);
   background: var(--hd-surface-2);

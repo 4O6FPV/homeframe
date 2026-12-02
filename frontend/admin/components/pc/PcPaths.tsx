@@ -53,7 +53,7 @@ function PcImagePath({ version }: { version?: string }) {
         <UsbPicture />
         <CodePicture />
       </StepPictures>
-      <ol className="m-0 grid list-decimal gap-2xs pl-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
+      <ol className="m-0 grid list-decimal gap-2xs ps-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
         <li>
           Write the file to a USB stick of 4 GB or more with <On>Raspberry Pi Imager</On> (<On>Use custom</On>),{' '}
           <On>balenaEtcher</On>, or <On>Rufus</On> (choose <On>DD mode</On> when it asks). Everything on the stick is erased.

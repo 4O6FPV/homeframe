@@ -5,7 +5,9 @@ widths, light and dark, checked against the plan's craft rules.
 
 `state` is the house the runner set up (tools/admincrawl/house.py): `fresh`
 (an account and nothing else), `seeded` (Home Assistant, a board, three
-screens) or `firstrun` (a newcomer: Home Assistant with a realistic house, no
+screens), `seeded-rtl` (the seeded house speaking Arabic: the same routes and
+gates with the page right to left, every route checked for `dir="rtl"` on the
+document and for anything pushed off the page, and `rtl-*.png` screenshots) or `firstrun` (a newcomer: Home Assistant with a realistic house, no
 screens, the guide at "What do you have?"; its routes are the guide's steps,
 and its gates walk the first ten minutes: the checklist, a room's starter
 board, and a screen paired into a room). Run against http://127.0.0.1:8080 (scripts/admin-crawl.sh). The
@@ -99,6 +101,11 @@ SOLO_ROUTES = [
     "/settings/guide@done", "/home", "/features", "/settings/sources", "/household/countdowns", "/people",
     "/design/pictures",
 ]
+#: The right-to-left crawl's screenshots (`rtl-<name>-<width>-<scheme>.png`):
+#: Home, Design → Look with its language section, the Boards list, Screens.
+RTL_SHOTS = {"/home": "home", "/design/look": "design-look", "/design": "boards", "/screens": "screens"}
+#: The states crawled right to left (house.py `rtl` sets the house's language to Arabic).
+RTL_STATES = {"seeded-rtl"}
 SOLO_SHOTS = {"/settings/guide@ha", "/settings/guide@sources", "/home", "/features", "/settings/sources"}
 FIRSTRUN_SHOTS = {"/settings/guide@have", "/settings/guide@screen", "/settings/guide@done", "/home", "/rooms"}
 
@@ -189,6 +196,53 @@ CHECKS_JS = r"""
 """
 
 
+# Runs in the page, right to left only. Returns [rule, detail] pairs (ratchet
+# findings like CHECKS_JS's): the body wider than its box, and anything pushed
+# past either edge of the page. Right to left, what spills off the start side
+# (the left) cannot be scrolled to at all, so the document-wide scrollWidth
+# check above never sees it. Inside a box that clips or scrolls (a table's
+# wrap, a device frame) is that box's business, not the page's.
+RTL_JS = r"""
+() => {
+  const out = [];
+  const html = document.documentElement;
+  const body = document.body;
+  if (body.scrollWidth > body.clientWidth + 1) out.push(['rtl-body-overflow', `${body.scrollWidth}>${body.clientWidth}`]);
+  const W = html.clientWidth;
+  const clipped = (el) => {
+    for (let p = el.parentElement; p && p !== body && p !== html; p = p.parentElement) {
+      if (getComputedStyle(p).overflowX !== 'visible') return true;
+    }
+    return false;
+  };
+  const reported = new Set();
+  for (const el of body.querySelectorAll('*')) {
+    if (el.parentElement && reported.has(el.parentElement)) { reported.add(el); continue; }
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) continue;
+    if (r.left >= -1 && r.right <= W + 1) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue;
+    if (clipped(el)) continue;
+    reported.add(el);
+    const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter((c) => c.startsWith('hda-')).slice(0, 2) : [];
+    const side = r.left < -1 ? 'start' : 'end';
+    out.push(['rtl-off-page', `${el.tagName.toLowerCase()}${cls.map((c) => '.' + c).join('')} past the ${side} edge`]);
+  }
+  return out;
+}
+"""
+
+#: Arabic-Indic digits (and the Persian ones) as ASCII: a house speaking Arabic
+#: writes its counts in its own digits, and the gates compare numbers.
+LATIN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def latin(text: str) -> str:
+    """Western digits, and no direction marks (the right-to-left pseudo-locale wraps every sentence in them)."""
+    return re.sub("[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", text.translate(LATIN_DIGITS))
+
+
 #: Each a11y finding's reason as axe gave it (written to <state>-a11y-why.json).
 A11Y_WHY: dict[str, str] = {}
 
@@ -242,6 +296,9 @@ def normalise(detail: str) -> str:
     """A finding's key must not move with the clock or a count: digits fold to
     '#', so "Last seen 9:40" and "3 of 4" stay one finding across runs; and
     React's generated ids (`#_r_1f_`) in an axe target fold to `#id`."""
+    # Direction marks (the right-to-left pseudo-locale's, an isolated name's)
+    # are not part of what a finding says.
+    detail = re.sub("[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", detail)
     return re.sub(r"\d+", "#", re.sub(r"#_r_[\w#]*_", "#id", detail))
 
 
@@ -255,11 +312,11 @@ def login(page: Page) -> None:
     CSRF["X-CSRF-Token"] = r.json()["csrf_token"]
 
 
-def open_route(page: Page, route: str) -> None:
+def open_route(page: Page, route: str, query: str = "") -> None:
     route, _, step = route.partition("@")
     if step:
         page.request.put(f"{BASE}/api/setup/progress", data={"current_step": step}, headers=CSRF)
-    page.goto(f"{BASE}/admin#{route}")
+    page.goto(f"{BASE}/admin{query}#{route}")
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(400)
 
@@ -270,7 +327,7 @@ def gates(page: Page, state: str) -> list[str]:
     status = page.request.get(f"{BASE}/api/status").json()
     counts = status["counts"]
     open_route(page, "/home")
-    body = page.inner_text("body")
+    body = latin(page.inner_text("body"))
     if state == "firstrun-solo":
         try:
             return solo_gates(page)
@@ -309,7 +366,7 @@ def gates(page: Page, state: str) -> list[str]:
     hall = next((s for s in status["screens"] if s["id"] == "hall"), None)
     if not hall or hall["status"]["word"] != "Working":
         failures.append(f"health: the browser screen reads {hall and hall['status']['word']!r} in /api/status, not Working")
-    main_text = page.inner_text("main") if page.locator("main").count() else body
+    main_text = latin(page.inner_text("main")) if page.locator("main").count() else body
     if "Hall screen" in main_text:
         failures.append("health: the working browser screen is listed on Home as needing attention")
     # Feature truth: a healthy house (every screen answering, nothing broken)
@@ -550,6 +607,9 @@ def main() -> int:
     OUT_DIR.append(out)
     routes = {"firstrun": FIRSTRUN_ROUTES, "firstrun-solo": SOLO_ROUTES}.get(state, ROUTES)
     shots = {"firstrun": FIRSTRUN_SHOTS, "firstrun-solo": SOLO_SHOTS}.get(state, SHOTS)
+    rtl = state in RTL_STATES
+    if rtl:
+        shots = set(RTL_SHOTS)
     seen: set[str] = set()
     page_errors: list[str] = []
     gate_failures: list[str] = []
@@ -567,16 +627,28 @@ def main() -> int:
             login(page)
             page.on("pageerror", lambda e, w=width: page_errors.append(f"{w}: {e}"))
             for route in routes:
-                open_route(page, route)
+                # Right to left: the house speaks Arabic (its screens mirror), and
+                # the admin, which has no Arabic words yet and so stays in English
+                # left to right for a person, is crawled mirrored through the
+                # right-to-left pseudo-locale (its English, laid out right to left).
+                open_route(page, route, "?locale=ar-XB" if rtl else "")
                 for rule, detail in page.evaluate(CHECKS_JS, width < 768):
                     seen.add(f"{state}|{rule}|{route}|{normalise(detail)}")
+                if rtl:
+                    # A gate: the pseudo-locale lays every page out right to left.
+                    direction = page.evaluate("[document.documentElement.dir, document.documentElement.lang]")
+                    if direction[0] != "rtl":
+                        gate_failures.append(f"rtl: {route} at {width} is dir={direction[0]!r} lang={direction[1]!r}, not right to left")
+                    for rule, detail in page.evaluate(RTL_JS):
+                        seen.add(f"{state}|{rule}|{route}|{normalise(detail)}")
                 # Every view runs axe (contrast differs light and dark); the desk
                 # walks the keyboard too (a keyboard is a desk's).
                 for rule, detail in a11y_findings(page, axe, keyboard=width == 1440):
                     seen.add(f"{state}|{rule}|{route}|{normalise(detail)}")
                 if route in shots and width in (1440, 390):
                     name = route.strip("/").replace("/", "-").replace("@", "-")
-                    page.screenshot(path=str(out / f"{state}-{name}-{width}-{scheme}.png"), full_page=True)
+                    shot = f"rtl-{RTL_SHOTS[route]}" if rtl else f"{state}-{name}"
+                    page.screenshot(path=str(out / f"{shot}-{width}-{scheme}.png"), full_page=True)
                 if route == "/features" and width == 1440:
                     # The help sheet, opened from a feature's "What it needs".
                     needs = page.get_by_role("button", name="What it needs")

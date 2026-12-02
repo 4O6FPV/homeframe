@@ -20,7 +20,7 @@
      the div tiles get from `body` has to be restated here. */
   color: var(--hd-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
   min-height: var(--hd-touch-min);
   display: flex;
   flex-direction: column;

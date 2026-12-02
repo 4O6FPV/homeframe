@@ -37,6 +37,8 @@ from . import a11y as A11Y
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUDIT = open(os.path.join(HERE, "audit.js")).read()
 INVARIANTS = open(os.path.join(HERE, "invariants.js")).read()
+# A tail of frames still running is looked at again this many seconds (check()).
+TAIL_RECHECKS = 4
 # Frame by frame between settles: a sheet that grew, a placeholder drawn, a
 # picture popping in, the palette switched mid-slide, a scroll that jumped.
 GLITCHES = open(os.path.join(HERE, "glitches.js")).read()
@@ -257,7 +259,22 @@ class Crawl:
         self.ev(WATCH)
         self.settle()
         res = self.ev(INVARIANTS) or {}
-        return res.get("violations") or []
+        found = res.get("violations") or []
+        # GLASS-TAIL-STUCK is a timing (a tail still running a second after the
+        # last change), and a busy host starves the page's frames: it went red
+        # at load 15-19 with four lanes busy and passed on the rerun (kitchen,
+        # TimerStart (back), 2026-12-02). The fault it is for is a tail that
+        # never ends; one that ends within a few more seconds is a slow host.
+        for _ in range(TAIL_RECHECKS):
+            if not any(v and v[0] == "GLASS-TAIL-STUCK" for v in found):
+                break
+            time.sleep(1.0)
+            again = (self.ev(INVARIANTS) or {}).get("violations") or []
+            if not any(v and v[0] == "GLASS-TAIL-STUCK" for v in again):
+                self.log(f"  slow tail (ended within {_ + 1} s more): not stuck")
+                found = [v for v in found if not (v and v[0] == "GLASS-TAIL-STUCK")]
+                break
+        return found
 
     def hittable(self):
         return [k for k in self.controls() if k["hittable"]]
@@ -483,8 +500,10 @@ class Crawl:
     def retime_back(self, edge: dict, times: int) -> list[float | None] | None:
         """The way back from `edge` again `times` times: how long what left
         stayed drawn, per try (GHOST's leave, a timing like any other). None
-        when the way there is lost."""
+        when the way there is lost. The Back press's own feedback per try is
+        left in self.back_feedbacks (PRESS on the way back, a timing too)."""
         samples = []
+        self.back_feedbacks = []
         for _ in range(times):
             if not self.replay(edge.get("path") or []):
                 return None
@@ -496,6 +515,7 @@ class Crawl:
             self.settle()
             _, back, _ = self.go_back(edge["from"])
             samples.append(back.get("leave_ms"))
+            self.back_feedbacks.append(back.get("feedback_ms"))
         self.close_all()
         return samples
 

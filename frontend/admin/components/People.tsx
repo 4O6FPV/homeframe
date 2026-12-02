@@ -171,7 +171,7 @@ function Framer({
 
   return (
     // The stage on the left, zoom and the three previews beside it, under the row's body column.
-    <div className="grid grid-cols-[200px_minmax(0,1fr)] items-start gap-lg pl-[calc(56px+var(--space-md))] max-[720px]:grid-cols-1 max-[720px]:pl-0">
+    <div className="grid grid-cols-[200px_minmax(0,1fr)] items-start gap-lg ps-[calc(56px+var(--space-md))] max-[720px]:grid-cols-1 max-[720px]:ps-0">
       {/* The photograph is a thing, so it gets the one box the admin owns. */}
       <div
         ref={box}
@@ -225,7 +225,7 @@ function Framer({
             reads at 96px can be unrecognizable at 36px and you should find that
             out here. */}
         <div className="flex items-center gap-sm">
-          <span className="hda-cap mr-2xs">How it looks</span>
+          <span className="hda-cap me-2xs">How it looks</span>
           <Avatar person={person} size={36} />
           <Avatar person={person} size={56} />
           <Avatar person={person} size={96} />

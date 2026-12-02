@@ -12,8 +12,8 @@
 
 .hd-kbd {
   position: fixed;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 0;
   z-index: 1100;
   display: flex;
@@ -94,7 +94,7 @@
   display: grid;
   place-items: center;
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
   width: var(--hd-touch-min);
   height: var(--hd-touch-min);
   border: none;
@@ -191,7 +191,7 @@
 .hd-iframe { position: relative; }
 .hd-iframe__keyboard {
   position: absolute;
-  right: calc(12px * var(--hd-scale));
+  inset-inline-end: calc(12px * var(--hd-scale));
   bottom: calc(12px * var(--hd-scale));
   z-index: 2;
   display: flex;

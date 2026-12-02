@@ -115,7 +115,7 @@ export function WhatYouHave({ saver, onSaved }: { saver?: HaveSaver; onSaved?: (
               checked={chosen.has(item.id)}
               onChange={(event) => toggle(item.id, event.target.checked)}
             />
-            <span className="pl-lg text-sm text-ink-2">{t(`admin.have.${item.id}.hint`)}</span>
+            <span className="ps-lg text-sm text-ink-2">{t(`admin.have.${item.id}.hint`)}</span>
           </div>
         ))}
       </fieldset>

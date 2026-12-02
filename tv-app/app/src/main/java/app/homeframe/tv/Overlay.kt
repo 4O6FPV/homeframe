@@ -35,7 +35,7 @@ object Overlay {
             val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; x = dp(48f); y = dp(27f) }
+                PixelFormat.TRANSLUCENT).apply { gravity = windowGravity(ctx, Gravity.TOP or Gravity.END); x = dp(48f); y = dp(27f) }
             runCatching { wm.addView(box, lp); current = box }
             main.postDelayed({ runCatching { wm.removeView(box) }; if (current === box) current = null },
                 (m.until - System.currentTimeMillis()).coerceIn(3_000, 60_000))

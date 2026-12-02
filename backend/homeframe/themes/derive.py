@@ -17,17 +17,22 @@ from __future__ import annotations
 from homeframe.themes import color as C
 from homeframe.themes.schema import HUES, SEASONS, STAGES, Stage, StagePatch, Theme
 
+# Every stack falls to Noto Sans Arabic for Arabic letters, right after its own
+# face (none of the theme faces has them): the runtime vendors it with a
+# unicode-range (frontend runtime/css/tokens/fonts.css), so it is fetched only
+# when Arabic is on the glass.
+_ARABIC = "'Noto Sans Arabic'"
 _SANS = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 FONT_STACKS = {
-    "plus-jakarta-sans": "'Plus Jakarta Sans', " + _SANS,
-    "geist": "'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
-    "geist-mono": "'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
-    "newsreader": "'Newsreader', Georgia, 'Times New Roman', serif",
-    "atkinson-hyperlegible-next": "'Atkinson Hyperlegible Next', " + _SANS,
-    "fredoka": "'Fredoka', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
-    "cormorant-garamond": "'Cormorant Garamond', Georgia, 'Times New Roman', serif",
+    "plus-jakarta-sans": f"'Plus Jakarta Sans', {_ARABIC}, " + _SANS,
+    "geist": f"'Geist', {_ARABIC}, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "geist-mono": f"'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, {_ARABIC}, monospace",
+    "newsreader": f"'Newsreader', {_ARABIC}, Georgia, 'Times New Roman', serif",
+    "atkinson-hyperlegible-next": f"'Atkinson Hyperlegible Next', {_ARABIC}, " + _SANS,
+    "fredoka": f"'Fredoka', {_ARABIC}, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "cormorant-garamond": f"'Cormorant Garamond', {_ARABIC}, Georgia, 'Times New Roman', serif",
 }
-DEFAULT_MONO = "ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace"
+DEFAULT_MONO = f"ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, {_ARABIC}, monospace"
 
 #: Motion personalities (lead decision 8): calm 220 ms (the runtime's own
 #: rhythm, root.css), snappy 140 ms with a

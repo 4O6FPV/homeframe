@@ -25,6 +25,8 @@
     <!-- ACCESS_WIFI_STATE doesn't mean Wi-Fi hardware is needed: Ethernet-only TVs run it too -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
+    <!-- supportsRtl: an Arabic or Hebrew TV gets the screens mirrored (Compose follows the
+         locale); the key handlers that read Left / Right themselves go through Rtl.kt -->
     <application
         android:name=".HomeframeApp"
         android:label="Homeframe"
@@ -33,7 +35,7 @@
         android:banner="@drawable/banner"
         android:theme="@style/Theme.Homeframe"
         android:usesCleartextTraffic="true"
-        android:supportsRtl="false">
+        android:supportsRtl="true">
 
         <!-- screenOrientation: TV screens only, laid out for landscape (DiscouragedApi is about phones/tablets letterboxing) -->
         <activity

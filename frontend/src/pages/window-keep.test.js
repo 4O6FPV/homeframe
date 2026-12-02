@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readRuntimeCss } from '../../tools/runtime-css.mjs';
 import { layerOf } from '../core/layer.js';
@@ -7,6 +7,11 @@ import { setResting } from '../core/rest.js';
 import { createKeep, keepCap, mountCap, prebuilds } from './window-keep.js';
 import { createParking, PRIME_MS } from './window-park.js';
 import { _resetSurfaceManager } from '../core/surface-manager.js';
+import { kitchen } from './kitchen.js';
+
+// Meals and Recipes are loaded on demand (./kitchen.js); a panel has them by the
+// time its menu builds ahead or anybody opens one (core/lazy.js prefetchParts).
+beforeAll(() => kitchen.load());
 
 // One arbiter per test (core/surface-manager.js): a board a test leaves open must not stand in front of the next.
 beforeEach(() => _resetSurfaceManager());

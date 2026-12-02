@@ -13,8 +13,8 @@
 .hd-chores__people { display: flex; flex-wrap: wrap; gap: .6em; }
 .hd-chores__person {
   display: flex; align-items: center; gap: .6em; min-height: max(3.4em, var(--hd-touch-min, 48px));
-  padding: .3em 1em .3em .35em; border-radius: var(--hd-win-r-pill); border: 1px solid var(--hd-win-fg-a16);
-  background: var(--hd-win-fg-a6); color: inherit; font: inherit; cursor: pointer; text-align: left;
+  padding-block: .3em; padding-inline: .35em 1em; border-radius: var(--hd-win-r-pill); border: 1px solid var(--hd-win-fg-a16);
+  background: var(--hd-win-fg-a6); color: inherit; font: inherit; cursor: pointer; text-align: start;
 }
 .hd-chores__person .hd-win__facecircle { width: 2.6em; height: 2.6em; flex: none; }
 /* Their colour from People, when they have one: the ring round their face. */
@@ -27,14 +27,14 @@
 .hd-chores__empty { margin: 0; padding: 1em 0; color: var(--hd-win-fg-a62); }
 .hd-chores__total { display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
 .hd-chores__points { font-size: 2.4em; line-height: 1; letter-spacing: -.02em; color: var(--hd-win-warm); }
-.hd-chores__cheer { margin-left: .6em; color: var(--hd-win-ok); }
+.hd-chores__cheer { margin-inline-start: .6em; color: var(--hd-win-ok); }
 
 .hd-chores__list { display: flex; flex-direction: column; gap: .35em; }
 .hd-chores__item {
   display: flex; align-items: center; gap: .8em; width: 100%;
   min-height: max(3.2em, calc(var(--hd-touch-min, 48px) * 1.25)); padding: .35em .9em;
   border-radius: var(--hd-win-r-1em); border: 1px solid var(--hd-win-fg-a12); background: var(--hd-win-fg-a5);
-  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  color: inherit; font: inherit; text-align: start; cursor: pointer;
 }
 .hd-chores__item .hd-win__row-name { font-size: 1.1em; }
 .hd-chores__item.is-late:not(.is-done) .hd-win__row-level { color: var(--hd-win-chore-late); }
@@ -48,7 +48,7 @@
   border: 2px solid var(--hd-win-fg-a45); transition: background-color .2s ease-out, border-color .2s ease-out;
 }
 .hd-chores__tick::after {
-  content: ''; position: absolute; left: .52em; top: .24em; width: .4em; height: .8em;
+  content: ''; position: absolute; inset-inline-start: .52em; top: .24em; width: .4em; height: .8em;
   border: solid var(--hd-win-chore-done-ink); border-width: 0 .17em .17em 0; transform: rotate(45deg); opacity: 0;
   transition: opacity .2s ease-out;
 }

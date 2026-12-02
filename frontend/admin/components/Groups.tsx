@@ -79,7 +79,7 @@ function GroupRow({
       onRename={rename}
       holds={<>
           <Chip tone={group.resolved_domain ? 'accent' : 'idle'}>{group.resolved_domain ?? 'mixed'}</Chip>
-          <span className="hda-num hda-small text-left text-ink-2">
+          <span className="hda-num hda-small text-start text-ink-2">
             {group.member_count} {group.member_count === 1 ? 'entity' : 'entities'}
           </span>
           {group.members.slice(0, 4).map((member) => (

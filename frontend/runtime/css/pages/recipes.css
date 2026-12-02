@@ -85,7 +85,7 @@
   /* No negative margin to bleed the focus ring past the edge: the scroll box
      clips at its padding box, so the trick cut the whole right-hand column
      off. Room for the ring is made with padding on the scrolling side only. */
-  padding-right: calc(3px * var(--hd-scale));
+  padding-inline-end: calc(3px * var(--hd-scale));
 }
 
 .hd-recipes__empty {
@@ -153,7 +153,7 @@
   background: var(--hd-surface);
   color: var(--hd-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
   overflow: hidden;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -281,7 +281,7 @@
   align-items: center;
   gap: calc(6px * var(--hd-scale));
   min-height: var(--hd-touch-min);
-  padding: 0 calc(16px * var(--hd-scale)) 0 calc(10px * var(--hd-scale));
+  padding-block: 0; padding-inline: calc(10px * var(--hd-scale)) calc(16px * var(--hd-scale));
   border-radius: var(--hd-radius-chip);
   border: 1px solid var(--hd-win-fg-a22);
   /* Frosted rather than solid: the button sits on a photograph, and a solid
@@ -431,7 +431,7 @@
   gap: calc(6px * var(--hd-scale));
   flex: none;
   min-height: var(--hd-touch-min);
-  padding: 0 calc(16px * var(--hd-scale)) 0 calc(10px * var(--hd-scale));
+  padding-block: 0; padding-inline: calc(10px * var(--hd-scale)) calc(16px * var(--hd-scale));
   border-radius: var(--hd-radius-chip);
   border: 1px solid var(--hd-border);
   background: var(--hd-surface-2);
@@ -498,7 +498,7 @@
   align-items: center;
   gap: calc(10px * var(--hd-scale));
   min-height: var(--hd-touch-min);
-  padding: 0 calc(6px * var(--hd-scale)) 0 calc(14px * var(--hd-scale));
+  padding-block: 0; padding-inline: calc(14px * var(--hd-scale)) calc(6px * var(--hd-scale));
   border-radius: var(--hd-radius-chip);
   background: var(--hd-surface-2);
   border: 1px solid var(--hd-border);
@@ -573,7 +573,7 @@
   align-items: center;
   gap: calc(6px * var(--hd-scale));
   min-height: var(--hd-touch-min);
-  padding: 0 calc(14px * var(--hd-scale)) 0 calc(10px * var(--hd-scale));
+  padding-block: 0; padding-inline: calc(10px * var(--hd-scale)) calc(14px * var(--hd-scale));
   border-radius: var(--hd-radius-chip);
   border: 1px solid color-mix(in srgb, var(--hd-accent) 50%, transparent);
   background: var(--hd-accent-soft);

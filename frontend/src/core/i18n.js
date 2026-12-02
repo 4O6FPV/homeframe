@@ -42,9 +42,11 @@
  * what overflows when a language runs long.
  */
 
+import { watchPageText } from './dom.js';
 import { isolate } from './format.js';
 import { toBritish } from './spelling.js';
 import screens from '../i18n/en/screens.json';
+import manifest from '../i18n/languages.json';
 
 const catalogs = new Map(); // locale -> { id: message }
 const parsed = new Map(); // `${locale}\u0000${id}` -> parsed message
@@ -52,10 +54,41 @@ const parsed = new Map(); // `${locale}\u0000${id}` -> parsed message
 export const SOURCE_LOCALE = 'en-US';
 let locale = SOURCE_LOCALE;
 const PSEUDO = 'en-XA';
+/**
+ * The right-to-left pseudo-locale (Android's name for it): the page laid out
+ * right to left, every catalog sentence shown reversed between U+202E and
+ * U+202C (what was put in stays readable), dates and numbers in US English.
+ * A crawl at `?locale=ar-XB` finds a layout that does not mirror, and English
+ * that no catalog holds (it reads forwards).
+ */
+export const PSEUDO_RTL = 'ar-XB';
 /** Where English is spelled the British way: these get en-GB's words. */
 const BRITISH_REGIONS = new Set(['GB', 'IE', 'AU', 'NZ', 'ZA']);
-/** The languages a house or a person can choose (the admin lists these). */
-export const LOCALES = ['en-US', 'en-GB'];
+/**
+ * Languages written right to left: the page mirrors (`dir="rtl"` on the root)
+ * when the active locale's language is one of these, or its script is.
+ * The server holds the same table (homeframe.core.languages RTL_LANGUAGES).
+ */
+export const RTL_LANGUAGES = new Set(['ar', 'he', 'iw', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'ckb', 'dv']);
+const RTL_SCRIPTS = new Set(['Arab', 'Hebr', 'Thaa', 'Syrc', 'Nkoo', 'Adlm', 'Rohg']);
+
+/**
+ * The languages a house or a person can choose (the admin lists these), from
+ * frontend/src/i18n/languages.json (`node tools/i18n-languages.js --write`
+ * after adding or growing a catalog): each with its direction and how much of
+ * English its screens and admin catalogs hold.
+ *
+ * @type {ReadonlyArray<{ tag: string, dir: 'ltr'|'rtl', screens: number, admin: number, digits?: string }>}
+ */
+export const LANGUAGES = Object.freeze(Object.entries(manifest.languages).map(([tag, info]) => Object.freeze({
+  tag,
+  dir: /** @type {'ltr'|'rtl'} */ (info.dir),
+  screens: manifest.messages.screens ? info.screens / manifest.messages.screens : 1,
+  admin: manifest.messages.admin ? info.admin / manifest.messages.admin : 1,
+  ...(info.digits ? { digits: info.digits } : {}),
+})));
+/** Their tags alone. */
+export const LOCALES = LANGUAGES.map((language) => language.tag);
 
 function catalogName(name) {
   // "en" is the source catalog: one catalog, two names.
@@ -178,6 +211,118 @@ export function getLocale() {
 }
 
 /**
+ * "rtl" when `tag` is written right to left (its language or its script),
+ * else "ltr". The pseudo-locale `ar-XB` is right to left; `en-XA` is not.
+ *
+ * @param {string} [tag]
+ * @returns {'ltr'|'rtl'}
+ */
+export function directionOf(tag = locale) {
+  if (tag === PSEUDO_RTL) return 'rtl';
+  if (tag === PSEUDO) return 'ltr';
+  const parts = String(tag ?? '').split(/[-_]/);
+  const lang = parts[0].toLowerCase();
+  // A script subtag decides first: "az-Arab" is right to left, "ks-Deva" is not.
+  // Only before the extensions: "ar-u-nu-latn" is Arabic with Western digits.
+  const ext = parts.findIndex((part, i) => i > 0 && part.length === 1);
+  const script = parts.slice(1, ext < 0 ? undefined : ext).find((part) => /^[A-Za-z]{4}$/.test(part));
+  if (script) return RTL_SCRIPTS.has(script[0].toUpperCase() + script.slice(1).toLowerCase()) ? 'rtl' : 'ltr';
+  return RTL_LANGUAGES.has(lang) ? 'rtl' : 'ltr';
+}
+
+/** True when the page is laid out right to left now (gestures, sliders, keys follow it). */
+export function isRtl() {
+  return documentDirection() === 'rtl';
+}
+
+/**
+ * +1 when `key` moves forward along the reading direction, -1 back, 0 for any
+ * other key: ArrowRight is forward left to right, ArrowLeft right to left (a
+ * mirrored slider, tab list or row). Keys that move through time (a track's
+ * timeline, which stays left to right) do not use this.
+ *
+ * @param {string} key  a KeyboardEvent.key
+ */
+export function inlineStep(key) {
+  const forward = isRtl() ? 'ArrowLeft' : 'ArrowRight';
+  const back = isRtl() ? 'ArrowRight' : 'ArrowLeft';
+  return key === forward ? 1 : key === back ? -1 : 0;
+}
+
+const localeListeners = new Set();
+let surface = 'screens';
+let pageDir = 'ltr';
+
+/**
+ * Which catalog this page says its words from: 'screens' (a wall, a tablet, a
+ * phone) or 'admin'. A right-to-left language whose catalog for this surface
+ * holds no words yet leaves the page in English, left to right, with lang
+ * "en": English mirrored, and read aloud in an Arabic voice, helps nobody.
+ *
+ * @param {'screens'|'admin'} name
+ */
+export function setSurface(name) {
+  surface = name === 'admin' ? 'admin' : 'screens';
+  markDocument();
+}
+
+/** How much of this surface's English `tag`'s catalog holds, 0..1 (languages.json). */
+function coverage(tag) {
+  const base = baseTag(tag);
+  const lang = base.split('-')[0];
+  const found = LANGUAGES.find((language) => language.tag === base) ?? LANGUAGES.find((language) => language.tag === lang);
+  return found ? found[surface] : 0;
+}
+
+/** The page's direction now: the language's, unless this surface has no words in it. */
+function documentDirection() {
+  if (locale === PSEUDO_RTL) return 'rtl';
+  const dir = directionOf(locale);
+  return dir === 'rtl' && coverage(locale) <= 0 ? 'ltr' : dir;
+}
+
+/** Call `listener(locale, dir)` each time the locale changes; returns a stop function. */
+export function onLocale(listener) {
+  localeListeners.add(listener);
+  return () => localeListeners.delete(listener);
+}
+
+/**
+ * The page's root says its language and direction: `lang` for the screen
+ * reader's voice, hyphenation and the font's shaping; `dir` so the whole
+ * layout (logical properties, flex and grid order) mirrors.
+ */
+function markDocument() {
+  try {
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    if (!root) return;
+    const dir = documentDirection();
+    pageDir = dir;
+    // The pseudo-locales' words are English; so is a right-to-left language's
+    // page while this surface has none of its words.
+    const english = locale === PSEUDO || locale === PSEUDO_RTL || (dir !== directionOf(locale));
+    const lang = english ? 'en' : baseTag(locale);
+    if (root.getAttribute('lang') !== lang) root.setAttribute('lang', lang);
+    if (root.getAttribute('dir') !== dir) root.setAttribute('dir', dir);
+    // A board laid out right to left still says in English what no catalog
+    // holds yet: each such sentence isolated left to right (core/dom.js
+    // pageText). Not the admin: React keeps its own text.
+    watchPageText(dir === 'rtl' && surface === 'screens');
+  } catch {
+    /* a page with no document (a worker, a test) */
+  }
+}
+
+/** "ar-EG-u-nu-arab" -> "ar-EG": the tag without its Unicode extensions. */
+function baseTag(tag) {
+  try {
+    return new Intl.Locale(tag).baseName;
+  } catch {
+    return String(tag).split('-u-')[0];
+  }
+}
+
+/**
  * Say words in this locale from now on (an unknown one falls back, see `t`).
  * Returns when the locale's own catalogs, if it has any, have arrived.
  *
@@ -189,19 +334,28 @@ export function setLocale(next) {
   let tag = SOURCE_LOCALE;
   if (typeof next === 'string' && next.trim()) {
     try {
-      tag = next.trim() === PSEUDO ? PSEUDO : Intl.getCanonicalLocales(next.trim())[0] ?? SOURCE_LOCALE;
+      const asked = next.trim();
+      tag = asked === PSEUDO || asked === PSEUDO_RTL ? asked : Intl.getCanonicalLocales(asked)[0] ?? SOURCE_LOCALE;
     } catch {
       tag = SOURCE_LOCALE;
     }
   }
   // Bare "en" is the source: US English.
+  const was = locale;
   locale = tag === 'en' ? SOURCE_LOCALE : tag;
+  markDocument();
+  if (locale !== was) {
+    const dir = directionOf(locale);
+    for (const listener of [...localeListeners]) {
+      try { listener(locale, dir); } catch { /* one listener never stops the rest */ }
+    }
+  }
   return loadCatalogs(locale);
 }
 
-/** The locale Intl formats numbers, dates and plurals for (the pseudo-locale formats as US English). */
+/** The locale Intl formats numbers, dates and plurals for (the pseudo-locales format as US English). */
 function intlLocale() {
-  return locale === PSEUDO ? SOURCE_LOCALE : locale;
+  return locale === PSEUDO || locale === PSEUDO_RTL ? SOURCE_LOCALE : locale;
 }
 
 /**
@@ -215,7 +369,9 @@ export function formatLocale() {
 
 /** The catalogs `tag` reads from, in order: itself, en-GB for British English, its language, US English. */
 function chainFor(tag) {
-  const active = tag === PSEUDO ? SOURCE_LOCALE : catalogName(tag);
+  // A Unicode extension ("ar-u-nu-arab": Arabic-Indic digits) changes the
+  // formatting, never the words: the catalog is the tag without it.
+  const active = tag === PSEUDO || tag === PSEUDO_RTL ? SOURCE_LOCALE : catalogName(String(tag).split('-u-')[0]);
   const chain = [active];
   const lang = active.split('-')[0];
   if (isBritish(active) && !chain.includes('en-GB')) chain.push('en-GB');
@@ -266,7 +422,7 @@ export function t(id, values = {}) {
     if (found.derived) ast = britishParts(ast);
     parsed.set(key, ast);
   }
-  const marked = locale === PSEUDO;
+  const marked = locale === PSEUDO || locale === PSEUDO_RTL;
   let out;
   try {
     out = render(ast, values, null, marked);
@@ -276,7 +432,14 @@ export function t(id, values = {}) {
     const english = catalogs.get(SOURCE_LOCALE)?.[id];
     return english && found.name !== SOURCE_LOCALE ? render(parse(english), values, null, false) : id;
   }
-  return marked ? pseudo(out) : out;
+  if (!marked) {
+    // A sentence said in English (not translated yet) on a right-to-left
+    // page: isolated left to right, so its full stop and its question mark
+    // stay at its end rather than jumping to its start.
+    const english = found.name === SOURCE_LOCALE || found.name === 'en-GB';
+    return english && pageDir === 'rtl' ? `\u2066${out}\u2069` : out;
+  }
+  return locale === PSEUDO_RTL ? pseudoRtl(out) : pseudo(out);
 }
 
 /** True when the catalogs hold `id` (for tests and the scanner). */
@@ -495,6 +658,22 @@ export function pseudo(text) {
   }
   const pad = Math.ceil(letters / 3);
   return `[${out}${pad ? ` ${'~'.repeat(pad)}` : ''}]`;
+}
+
+/**
+ * A rendered sentence in the right-to-left pseudo-locale: its letters shown
+ * reversed (U+202E ... U+202C) so a sentence from a catalog reads backwards and
+ * one that never went through a catalog reads forwards. What was put in (a
+ * name, a number) is isolated left to right and stays readable.
+ */
+export function pseudoRtl(text) {
+  let out = '\u202E';
+  for (const ch of String(text)) {
+    if (ch === KEEP) out += '\u2066';
+    else if (ch === KEPT) out += '\u2069';
+    else out += ch;
+  }
+  return `${out}\u202C`;
 }
 
 // The screens' English is bundled here; the admin registers its own

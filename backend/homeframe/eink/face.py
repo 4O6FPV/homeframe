@@ -12,6 +12,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from homeframe.eink import words
+
 
 @dataclass(frozen=True)
 class Weather:
@@ -56,7 +58,8 @@ class Face:
     # e-ink clock that only changes every quarter of an hour would lie.
     drawn_at: datetime
     hour12: bool = True
-    # The house's language (core/locale.py): "December 1" or "1 December".
+    # The house's language (core/locale.py), any tag with a catalog: "December 1",
+    # "1 December" or "1 ديسمبر", and right to left for Arabic (eink/words.py).
     locale: str = "en-US"
     weather: Weather | None = None
     events: list[Event] = field(default_factory=list)
@@ -88,13 +91,9 @@ def note_of_the_day(notes: Sequence[str], override: str | None, day: date) -> st
     return usable[day.toordinal() % len(usable)].strip()
 
 
-def clock(moment: datetime, hour12: bool) -> str:
-    """"2:05 pm", "6 pm" or "18:00": how the face says a time."""
-    if not hour12:
-        return f"{moment.hour:02d}:{moment.minute:02d}"
-    hour = moment.hour % 12 or 12
-    suffix = "am" if moment.hour < 12 else "pm"
-    return f"{hour} {suffix}" if moment.minute == 0 else f"{hour}:{moment.minute:02d} {suffix}"
+def clock(moment: datetime, hour12: bool, locale: str | None = None) -> str:
+    """"2:05 pm", "6 pm" or "18:00": how the face says a time ("2:05 م" in Arabic)."""
+    return words.clock(moment, hour12, locale)
 
 
 def sample_face(drawn_at: datetime) -> Face:

@@ -29,19 +29,19 @@ import { isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
 import { revealWhenDecoded } from '../core/picture-bg.js';
 import { ownsPage } from './music.js';
+import { MEALS_WIDGET } from './kitchen.js';
 import {
   createRecipesFace, fillRecipe, pictureAt, recipeDetailNode, recipeMeta, recipeSearchBox, revealWhenReady, SEARCH_DEBOUNCE_MS,
 } from './recipes.js';
 import { formatLocale } from '../core/i18n.js';
+import { dinnerLine, isoDay } from './meals-day.js';
+
+// The glance's two (pages/window-meals.js) live in ./meals-day.js: this page is
+// loaded on demand (pages/kitchen.js) and the glance is on every window.
+export { dinnerLine, isoDay };
 
 /** The meals a planner offers, in the order a day eats them. */
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'side'];
-
-/** A date as the house's calendar has it: "2026-11-02", in local time. */
-export function isoDay(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 /** "2026-11-02" as a local date at midnight (not UTC's, which is yesterday out west). */
 export function fromIso(iso) {
@@ -82,20 +82,6 @@ export function rangeLabel(start, end) {
 export function dinnerOn(week, iso) {
   const day = week?.days?.find((d) => d.date === iso);
   return day?.meals?.find((m) => m.slot === 'dinner') ?? null;
-}
-
-/**
- * The glance's line about dinner (pages/window-glance.js): "Tonight: Chili" in
- * the morning brief — what to take out of the freezer — and "Dinner: Chili"
- * through the afternoon and evening. Nothing once dinner is over, and nothing
- * when nothing is planned: an empty line is not news.
- */
-export function dinnerLine(dinner, { morning = false, now = new Date(), from = '14:00', until = '21:00' } = {}) {
-  const name = dinner?.title || dinner?.recipe?.name;
-  if (!name) return '';
-  if (morning) return `Tonight: ${name}`;
-  const hhmm = now.toTimeString().slice(0, 5);
-  return hhmm >= from && hhmm < until ? `Dinner: ${name}` : '';
 }
 
 /** What the shopping button did, in words. */
@@ -602,13 +588,8 @@ export function createMealsFace(ctx) {
 }
 
 export const mealsWidget = {
-  type: 'meals',
-  displayName: 'Meals',
-  category: 'system',
-  description: "The week's meal plan from Mealie: tonight's dinner, plan a day, send the ingredients to the shopping list.",
-  defaultSize: { w: 24, h: 14 },
-  minSize: { w: 6, h: 6 },
-  configSchema: [],
+  // Its registry entry is in ./kitchen.js, which stands in until this page is loaded.
+  ...MEALS_WIDGET,
 
   render(ctx) {
     const face = createMealsFace(ctx);

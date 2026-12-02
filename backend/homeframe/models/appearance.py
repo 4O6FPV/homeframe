@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from homeframe.core.languages import validate_locale
 from homeframe.ha.entity_ids import valid_entity_id
 
 APPEARANCE_RECORD_ID = "appearance"
@@ -57,7 +58,12 @@ class Appearance(BaseModel):
     #
     # US English unless chosen, not "auto": a wall Pi's browser says en-GB out
     # of the box (Raspberry Pi OS's default locale), and nobody chose that.
-    locale: Literal["auto", "en-US", "en-GB"] = "en-US"
+    #
+    # Any language with a catalog (homeframe.core.languages CATALOGS: "en-US",
+    # "en-GB", "ar"…), with a region or a numbering system of its own
+    # ("ar-EG", "ar-u-nu-arab"). A right-to-left language lays every screen
+    # out right to left.
+    locale: str = Field(default="en-US", max_length=35)
     # Temperatures Homeframe reports itself (its own weather, a device's
     # battery). Home Assistant's values keep Home Assistant's unit. "auto":
     # Fahrenheit for US English, Celsius for British English.
@@ -138,6 +144,11 @@ class Appearance(BaseModel):
         Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")],
         Annotated[str, Field(max_length=60)],
     ] = Field(default_factory=dict, max_length=50)
+
+    @field_validator("locale")
+    @classmethod
+    def _known_language(cls, value: str) -> str:
+        return value if value == "auto" else validate_locale(value)
 
     @field_validator("trip_calendars")
     @classmethod

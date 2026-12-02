@@ -204,7 +204,7 @@
 .hd-ambient__npbar::after {
   content: '';
   position: absolute;
-  inset: 0 auto 0 0;
+  inset-block: 0; inset-inline: 0 auto;
   width: var(--np);
   border-radius: inherit;
   background: color-mix(in srgb, var(--scr-ink) 55%, transparent);
@@ -233,8 +233,8 @@
 
 .hd-ambient__tapnote {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: max(calc(14px * var(--hd-scale)), 1.4vh);
   text-align: center;
   color: var(--scr-dim);
@@ -265,7 +265,7 @@
   font-size: 0.26em;
   font-weight: 450;
   letter-spacing: 0;
-  margin-left: 0.14em;
+  margin-inline-start: 0.14em;
   color: var(--scr-dim);
 }
 .hd-ambient__date {
@@ -324,7 +324,7 @@
   align-items: center;
   gap: max(calc(10px * var(--hd-scale)), 0.7vw);
   min-height: max(calc(46px * var(--hd-scale)), 3.2vw);
-  padding: 0 max(calc(16px * var(--hd-scale)), 1.1vw) 0 max(calc(7px * var(--hd-scale)), 0.5vw);
+  padding-block: 0; padding-inline: max(calc(7px * var(--hd-scale)), 0.5vw) max(calc(16px * var(--hd-scale)), 1.1vw);
   border-radius: 999px;
   border: 1px solid var(--scr-line);
 }
@@ -334,7 +334,7 @@
 .hd-ambient__pt {
   display: flex;
   flex-direction: column;
-  text-align: left;
+  text-align: start;
   line-height: 1.25;
 }
 .hd-ambient__pt b {
@@ -378,7 +378,7 @@
   color: var(--scr-dim);
   font-variant-numeric: tabular-nums;
   min-width: max(calc(74px * var(--hd-scale)), 5.2vw);
-  text-align: right;
+  text-align: end;
 }
 
 /* --- what is wrong -------------------------------------------------------- */

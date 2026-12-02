@@ -88,7 +88,7 @@ ENV PYTHONUNBUFFERED=1 \
 # platform-tools may not be redistributed in an image (docs/LICENSING.md, H1).
 # Debian 13's 34.0.5 has `adb pair` (Android 11+ wireless debugging).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl ffmpeg adb \
+    && apt-get install -y --no-install-recommends curl ffmpeg adb libfribidi0 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home --home-dir /home/homeframe homeframe
 

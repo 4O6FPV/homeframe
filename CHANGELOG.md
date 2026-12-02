@@ -45,6 +45,16 @@ would notice adds a line here; the release moves them under a new version.
   sign-in app (the help has the steps for both); the sign-in is stored
   encrypted on the server, and Disconnect forgets it (and ends it at Google)
   (docs/help/calendar-sign-in.md).
+- **Arabic, right to left:** Arabic can be chosen for the house (Design → Look →
+  Language and units) or for a person (Account → Your language), and every
+  screen, the admin, the e-ink faces and the TV and tablet apps are laid out
+  right to left for it: mirrored rows, start and end, chevrons, sliders and
+  swipes, with Noto Sans Arabic behind every theme's font, fetched only when
+  Arabic is shown. The screens' greetings, who is home, commutes and notes are
+  in Arabic; what is not translated yet is said in English, and the pickers say
+  how much is. Dates and numbers follow Intl for the language (Western digits
+  for Arabic, or Arabic-Indic ones as a choice of their own). Hebrew, Persian
+  and Urdu lay out right to left too once they have a catalog.
 
 ## [0.1.0]
 

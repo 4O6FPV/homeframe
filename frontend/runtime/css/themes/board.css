@@ -77,8 +77,8 @@
   border: 0;
   border-top: 1.5px solid var(--hd-text);
   border-radius: 0;
-  padding-left: 0;
-  padding-right: 0;
+  padding-inline-start: 0;
+  padding-inline-end: 0;
   box-shadow: none;
 }
 :root[data-th-chrome='borderless'] .hd-canvas--grid .hd-tile::before { content: none; }
@@ -172,7 +172,7 @@
   display: inline-block;
   width: 0.5em;
   height: 0.5em;
-  margin-right: 0.4em;
+  margin-inline-end: 0.4em;
   border-radius: 50%;
   background: currentColor;
   vertical-align: 0.08em;
@@ -208,8 +208,8 @@
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-  padding-left: calc(10px * var(--hd-scale));
-  padding-right: calc(10px * var(--hd-scale));
+  padding-inline-start: calc(10px * var(--hd-scale));
+  padding-inline-end: calc(10px * var(--hd-scale));
   color: var(--hd-text-dim);
 }
 :root[data-th-status='dot'] .hd-canvas--grid :is(.hd-summary__chip, .hd-summary__scene.is-active, .hd-tabs__tab.is-current) { color: var(--hd-text); }
@@ -218,7 +218,7 @@
   display: inline-block;
   width: calc(10px * var(--hd-scale));
   height: calc(10px * var(--hd-scale));
-  margin-right: calc(8px * var(--hd-scale));
+  margin-inline-end: calc(8px * var(--hd-scale));
   border-radius: 50%;
   background: var(--hd-accent);
   flex: none;
@@ -233,9 +233,9 @@
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-  padding-left: calc(2px * var(--hd-scale));
-  padding-right: calc(2px * var(--hd-scale));
-  margin-right: calc(12px * var(--hd-scale));
+  padding-inline-start: calc(2px * var(--hd-scale));
+  padding-inline-end: calc(2px * var(--hd-scale));
+  margin-inline-end: calc(12px * var(--hd-scale));
   color: var(--hd-text-dim);
 }
 :root[data-th-status='underline'] .hd-canvas--grid .hd-summary__chip { color: var(--hd-text); }
@@ -296,8 +296,8 @@
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  padding-left: calc(4px * var(--hd-scale));
-  padding-right: calc(4px * var(--hd-scale));
+  padding-inline-start: calc(4px * var(--hd-scale));
+  padding-inline-end: calc(4px * var(--hd-scale));
 }
 /* editorial: a large set time in the display face over a rule. */
 :root[data-th-clock='editorial'] .hd-canvas--grid .hd-summary {
@@ -306,8 +306,8 @@
   border-bottom: 1.5px solid var(--hd-text);
   border-radius: 0;
   box-shadow: none;
-  padding-left: calc(2px * var(--hd-scale));
-  padding-right: calc(2px * var(--hd-scale));
+  padding-inline-start: calc(2px * var(--hd-scale));
+  padding-inline-end: calc(2px * var(--hd-scale));
 }
 :root[data-th-clock='editorial'] .hd-canvas--grid .hd-summary__clock { font-size: calc(56px * var(--hd-scale)); line-height: 0.95; }
 :root[data-th-clock='editorial'] .hd-canvas--grid .hd-summary__context {
@@ -356,7 +356,7 @@
   display: block;
   position: absolute;
   top: var(--hd-tile-pad);
-  right: var(--hd-tile-pad-x);
+  inset-inline-end: var(--hd-tile-pad-x);
   width: calc(64px * var(--hd-scale));
 }
 :root[data-th-viz='rings'] .hd-canvas--grid .hd-viz > :not(.hd-viz__ring) { display: none; }
@@ -373,7 +373,7 @@
 :root[data-th-viz='dials'] .hd-canvas--grid .hd-viz:not([hidden]) {
   display: block;
   position: absolute;
-  right: var(--hd-tile-pad-x);
+  inset-inline-end: var(--hd-tile-pad-x);
   bottom: var(--hd-tile-pad);
 }
 /* A tile whose foot is controls (the timer's transport) keeps it at the top. */
@@ -388,7 +388,7 @@
   color: var(--hd-text-dim);
   font-family: var(--hd-font-family);
   letter-spacing: 0;
-  margin-left: 0.25em;
+  margin-inline-start: 0.25em;
 }
 /* dials: the 180-degree ticked scale with the accent needle. */
 :root[data-th-viz='dials'] .hd-canvas--grid .hd-viz:not([hidden]) { width: calc(112px * var(--hd-scale)); }

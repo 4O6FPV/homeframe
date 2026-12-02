@@ -48,7 +48,8 @@
 # (homeframe-gradle-merge), CI_VITEST_ARGS (extra vitest arguments), CI_RUNNER,
 # CI_RUNNER_LANES (else lanes= in the runner file, else 2), CI_PRIORITY (1|0),
 # CI_GRADLE_SLOTS (Gradle builds at once on a runner; 1), CI_UIQA_SET (fast|full|none: the crawl's set, whatever the
-# plan chose), UIQA_JOBS (boards crawled at once; default 1 here, up to 4 on a runner).
+# plan chose), UIQA_JOBS (board states crawled at once; default 1 here, `auto` on a
+# runner: as the host has room), UIQA_MAX_JOBS and UIQA_HOST_SLOTS (auto's ceilings).
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -68,7 +69,7 @@ while [ $# -gt 0 ]; do
     --keep-going) KEEP_GOING=1 ;;
     # Internal: the runner side of a remote run (the plan comes from the client).
     --exec) shift; EXEC_PLAN="${1:?--exec needs a plan file}" ;;
-    -h|--help) sed -n '2,52p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "ci.sh: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -79,6 +80,58 @@ CPU_SHARES="${CI_CPU_SHARES:-512}"
 NICE="${CI_NICE:-10}"
 TAIL="${TAIL:-40}"
 GRADLE_VOLUME="${HOMEFRAME_CI_GRADLE_VOLUME:-homeframe-gradle-merge}"
+
+# Make lane LANE on this runner free for a new run (runs on the runner: the
+# client sends this function over ssh before it copies the tree, and the run
+# calls it again under its run.lock with its own process group as SELF).
+#   - an older run in the lane whose ssh session is gone (its parent is no
+#     longer sshd: the client died) is stopped, by its own process group only;
+#   - a run whose client is still connected is waited for (CI_LANE_WAIT s),
+#     then this run gives up: return 1, nothing touched;
+#   - the containers of runs in this lane that are gone are removed: by their
+#     run id (homeframe.ci.run=<lane>.<pid>.<start>), and those of older
+#     ci.sh versions by their lane label, once no run of theirs is left.
+lane_claim() {
+  local lane="$1" self="${2:-}" plan="$HOME/ci/lanes/$1/plan.sh" wait="${CI_LANE_WAIT:-120}" t=0
+  local found live p pg pp id run rpid rst
+  mkdir -p "$HOME/ci/lanes/$lane"
+  while :; do
+    found=""; live=""
+    for p in $(pgrep -f -- "ci.sh --exec $plan( |\$)" || true); do
+      pg="$(ps -o pgid= -p "$p" 2>/dev/null | tr -d ' ')"
+      [ -n "$pg" ] && [ "$pg" = "$p" ] || continue     # a run's own shell leads its group
+      [ "$pg" = "$self" ] && continue
+      found="$found $p"
+      pp="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
+      if [ -n "$pp" ] && ps -o comm= -p "$pp" 2>/dev/null | grep -Eq "${CI_LIVE_PARENT:-^sshd}"; then
+        live="$live $p"
+      else
+        echo "ci.sh: lane $lane: stopping run $p, whose client is gone (its process group $pg)"
+        kill -TERM -- "-$pg" 2>/dev/null || true
+      fi
+    done
+    [ -z "$found" ] && break
+    if [ "$t" -ge "$wait" ]; then
+      echo "ci.sh: lane $lane on the runner still runs pids$found${live:+ (client connected:$live)}: this run touches nothing there"
+      return 1
+    fi
+    sleep 1; t=$((t + 1))
+  done
+  # No other run's process is left in the lane: the client side also waits for its run.lock.
+  if [ -z "$self" ] && ! flock -w "$wait" "$HOME/ci/lanes/$lane/run.lock" true; then
+    echo "ci.sh: lane $lane on the runner is still held (run.lock): this run touches nothing there"
+    return 1
+  fi
+  docker ps --filter label=homeframe.ci.run --format '{{.ID}} {{.Label "homeframe.ci.run"}}' 2>/dev/null \
+    | while read -r id run; do
+        case "$run" in "$lane".*) ;; *) continue ;; esac
+        rpid="${run#*.}"; rst="${rpid#*.}"; rpid="${rpid%%.*}"
+        [ "$(awk '{print $22}' "/proc/$rpid/stat" 2>/dev/null)" = "$rst" ] && continue   # that run is alive
+        docker rm -f "$id" >/dev/null 2>&1 || true
+      done
+  docker ps -q --filter "label=homeframe.ci.lane=$lane" 2>/dev/null | xargs -r docker rm -f >/dev/null 2>&1 || true
+  return 0
+}
 
 # ============================================================================
 # The runner side of a remote run: the client computed the plan and synced the
@@ -91,11 +144,46 @@ if [ -n "$EXEC_PLAN" ]; then
   CI_CPUS=0           # a dedicated host: no cap beyond its own
   VOL_SUFFIX="-lane$LANE"
   export HOMEFRAME_HA_TEST_VOLUME="homeframe-ha-tests-venv$VOL_SUFFIX"
-  export CI_DOCKER_LABEL="homeframe.ci.lane=$LANE"
-  # A run that lost its client (ssh dropped, ^C) leaves its containers going:
-  # they would write into this lane's tree under the next run.
-  stale="$(docker ps -q --filter "label=$CI_DOCKER_LABEL")"
-  [ -n "$stale" ] && docker rm -f $stale >/dev/null 2>&1 || true
+  # Containers carry this run's own id (lane, pid, start time), so a cleanup
+  # takes exactly one run's containers, never another run's in the same lane
+  # (a run's cleanup by the lane's label once removed the next run's crawl).
+  RUN_ID="$LANE.$$.$(awk '{print $22}' "/proc/$$/stat")"
+  export CI_DOCKER_LABEL="homeframe.ci.run=$RUN_ID"
+  # One run in a lane at a time, on the runner too. The client's lane lock
+  # frees when the client dies (^C, TaskStop, a killed tool call), but this
+  # side used to run on: through the next run's tree copy, its clearing of the
+  # lane's logs and its steps (a lane's logs "vanished" mid-run, 2026-12-02).
+  # Now a run holds run.lock for its life, stops itself when its client is
+  # gone (the keepalive below), and lane_claim stops an older run that cannot.
+  RUN_LOCK="$HOME/ci/lanes/$LANE/run.lock"
+  exec 7>"$RUN_LOCK"
+  if ! flock -w "${CI_LANE_WAIT:-120}" 7; then
+    echo "ci.sh: lane $LANE on this runner still runs another run (pids: $(fuser "$RUN_LOCK" 2>/dev/null | tr -s ' ')); this run touches nothing there"
+    exit 2      # no ::ci-done:: line: the client reports the runner failing, red
+  fi
+  lane_claim "$LANE" "$$" || exit 2
+  # A keepalive line every 20 s: when the client is gone the write fails, and
+  # the run removes its own containers and stops (sshd made this run a process
+  # group of its own, so `kill 0` reaches only it).
+  # It keeps the lane's run.lock until it has cleaned up (its sleep does not).
+  (
+    trap '' PIPE
+    # The run ending normally stops this first (its EXIT trap); a run that
+    # died on a write to the closed channel (SIGPIPE: no trap runs) is
+    # cleaned up here like one whose write here failed.
+    while :; do
+      sleep "${CI_KEEPALIVE:-20}" >/dev/null 2>&1 7>&-
+      if ! kill -0 "$$" 2>/dev/null || ! printf '::ci-alive::\n' 2>/dev/null; then
+        c="$(docker ps -q --filter "label=$CI_DOCKER_LABEL")"
+        [ -n "$c" ] && docker rm -f $c >/dev/null 2>&1
+        kill -TERM 0
+        exit 0
+      fi
+    done
+  ) </dev/null &
+  KEEPALIVE=$!
+  # Its stdout is the ssh channel: the client's ssh would wait for it to end.
+  trap 'kill "$KEEPALIVE" 2>/dev/null || true' EXIT
   # The lane's tree is exactly the client's file list: drop what is not in it
   # (a file another branch had), keeping the lane's caches.
   python3 - "$ROOT" "$EXEC_FILES" <<'PY'
@@ -195,7 +283,7 @@ else
   # The tree is the crawl's inputs (ci_select.is_uiqa_trigger: no tests, no docs).
   UIQA_STATE="$STATE/uiqa-crawled-tree"
   UI_TREE="$(git ls-tree -r HEAD -- frontend/src frontend/runtime frontend/crawl tools/uiqa/crawl \
-    frontend/vite.crawl.config.mjs scripts/uiqa-crawl.sh \
+    frontend/vite.crawl.config.mjs scripts/uiqa-crawl.sh scripts/uiqa-harness.sh \
     | grep -Ev '\.test\.m?js$|/__snapshots__/|\.md$' | sha256sum | cut -c1-16)"
   UI_CRAWLED="$(cat "$UIQA_STATE" 2>/dev/null || true)"
   if [ "${CI_UIQA_MODE:-none}" = none ] && [ "$UI_TREE" != "$UI_CRAWLED" ]; then
@@ -422,10 +510,26 @@ else
   # and `grep` held lane 2 for four hours on 2026-12-01. The keeper's own
   # children (sleep) get neither.
   CI_PID=$$
+  # When this shell ends early (^C, TaskStop, a killed tool call), the keeper
+  # also ends the ssh that streams the runner's output, before it lets go of
+  # the lane: a stream left going kept the runner side going into the next
+  # run in the lane (2026-12-02). With the ssh gone the runner side stops
+  # itself within 20 s (its keepalive), and the next run's lane_claim waits.
+  SSH_PIDF="$STATE/.stream-$$"
+  rm -f "$SSH_PIDF"
   # (A killed shell its parent has not reaped yet is a zombie: gone, for this.)
   ( while kill -0 "$CI_PID" 2>/dev/null && [ "$(cut -d' ' -f3 "/proc/$CI_PID/stat" 2>/dev/null)" != Z ]; do
       sleep 2 8>&- 9>&-
-    done ) </dev/null >/dev/null 2>&1 &
+    done
+    sp="$(cat "$SSH_PIDF" 2>/dev/null)"
+    if [ -n "$sp" ] && tr '\0' ' ' < "/proc/$sp/cmdline" 2>/dev/null | grep -q -- '--exec'; then
+      kill -TERM "$sp" 2>/dev/null
+      # The lane is let go only once the runner side has stopped and cleaned
+      # up (it holds run.lock until then): an older ci.sh would take the lane
+      # at once and not wait for it.
+      ssh -n "${SSH_OPTS[@]}" "$RUNNER" "flock -w 60 ci/lanes/$LANE/run.lock true" 8>&- 9>&- || true
+    fi
+    rm -f "$SSH_PIDF" ) </dev/null >/dev/null 2>&1 &
   exec 8>&- 9>&-
 
   LOGDIR="$STATE/logs/$SHA"
@@ -835,23 +939,18 @@ run_steps() {
   # The UI regression gate (tools/uiqa/crawl): headless, every board of its set.
   if [ "${CI_UIQA_MODE:-none}" != none ]; then
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && step npm-deps fe_deps
-    # Boards at once: a browser each, two cores apiece, on a runner; one here.
-    local jobs="${UIQA_JOBS:-$([ "$CI_CPUS" = 0 ] && echo $(( WORKERS / 2 > 4 ? 4 : (WORKERS / 2 < 1 ? 1 : WORKERS / 2) )) || echo 1)}"
-    # The runner's cores are shared with the other lanes: with both lanes'
-    # crawls at four browsers each, the 8-core runner sat at load 14-16 and the
-    # crawl's timings (GHOST, PRESS) went red on the host, not the code
-    # (2026-12-01). Lanes with containers running now split the browsers.
-    if [ -z "${UIQA_JOBS:-}" ] && [ "$CI_CPUS" = 0 ] && [ -n "${LANE:-}" ]; then
-      local others
-      others="$(docker ps --filter label=homeframe.ci.lane --format '{{.Label "homeframe.ci.lane"}}' 2>/dev/null \
-        | { grep -vx "$LANE" || true; } | sort -u | wc -l)" || others=0
-      if [ "${others:-0}" -gt 0 ]; then
-        jobs=$(( jobs / (others + 1) ))
-        [ "$jobs" -lt 1 ] && jobs=1
-        echo "ci.sh: $others other lane(s) at work on this runner: the crawl runs $jobs board(s) at once"
-      fi
-    fi
-    step uiqa-crawl env CI_CPU_SHARES="$CPU_SHARES" UIQA_JOBS="$jobs" scripts/uiqa-crawl.sh "$CI_UIQA_MODE" "$LOGDIR/uiqa"
+    # Board states at once, a browser each: one here. On a runner, `auto`: the
+    # crawl starts another browser only while the host has the cores and memory
+    # for it (tools/uiqa/crawl/capacity.py), within slots every lane's crawl
+    # shares (~/ci/uiqa). Splitting a fixed count by the busy lanes left three
+    # crawls at one browser each on an idle runner (load 1.3, 55 min each,
+    # 2026-12-02); before that, two lanes at four browsers each beside pytest
+    # sat at load 14-16 and the timings went red on the host (2026-12-01).
+    local jobs="${UIQA_JOBS:-$([ "$CI_CPUS" = 0 ] && echo auto || echo 1)}"
+    local state=""
+    [ "$CI_CPUS" = 0 ] && [ -n "${LANE:-}" ] && state="$HOME/ci/uiqa"
+    step uiqa-crawl env CI_CPU_SHARES="$CPU_SHARES" UIQA_JOBS="$jobs" UIQA_STATE_DIR="${UIQA_STATE_DIR:-$state}" \
+      scripts/uiqa-crawl.sh "$CI_UIQA_MODE" "$LOGDIR/uiqa"
   fi
 
   if [ "$CI_ADMIN_CRAWL" -eq 1 ]; then
@@ -924,12 +1023,16 @@ else
     # LOGDIR and EXEC_FILES are expanded on the runner, where $HOME is the runner's.
     printf 'LANE=%q\nTAIL=%q\n' "$LANE" "$TAIL"
     printf 'LOGDIR="$HOME/%s/logs"\nEXEC_FILES="$HOME/%s/files.list"\n' "$RDIR" "$RDIR"
-    for v in CI_VITEST_ARGS CI_WORKERS CI_GRADLE_WORKERS CI_GRADLE_SLOTS UIQA_BOARDS UIQA_JOBS; do
+    for v in CI_VITEST_ARGS CI_WORKERS CI_GRADLE_WORKERS CI_GRADLE_SLOTS UIQA_BOARDS UIQA_JOBS UIQA_MAX_JOBS \
+      UIQA_HOST_SLOTS; do
       [ -n "${!v:-}" ] && printf 'export %s=%q\n' "$v" "${!v}"
     done
   } > "$PLANF"
   sync_rc=0
-  ssh "${SSH_OPTS[@]}" "$RUNNER" "mkdir -p $RDIR/repo $RDIR/logs" \
+  # The lane's tree is copied only once no run holds the lane there (lane_claim:
+  # a run whose client died is stopped; one whose client is connected waited for).
+  ssh "${SSH_OPTS[@]}" "$RUNNER" "mkdir -p $RDIR/repo $RDIR/logs && CI_LANE_WAIT=${CI_LANE_WAIT:-120} bash -s" \
+      <<<"$(declare -f lane_claim); lane_claim $LANE" \
     && rsync -a -0 --files-from="$LIST" --ignore-missing-args -e "ssh ${SSH_OPTS[*]}" ./ "$RUNNER:$RDIR/repo/" \
     && rsync -a -e "ssh ${SSH_OPTS[*]}" "$LIST" "$RUNNER:$RDIR/files.list" \
     && rsync -a -e "ssh ${SSH_OPTS[*]}" "$PLANF" "$RUNNER:$RDIR/plan.sh" || sync_rc=$?
@@ -942,9 +1045,13 @@ else
     echo "ci.sh: tree copied in ${SYNC_SECONDS}s"
     # Stream the runner's output; its ::ci-step:: lines are the steps' results.
     set +e
-    ssh "${SSH_OPTS[@]}" "$RUNNER" "cd $RDIR/repo && exec bash scripts/ci.sh --exec \$HOME/$RDIR/plan.sh" 2>&1 \
-      | tee "$STREAM" | grep --line-buffered -v '^::ci-\(step\|done\):: '
+    # The ssh's pid goes to the keeper (above), which ends it if this shell dies.
+    { ssh -n "${SSH_OPTS[@]}" "$RUNNER" "cd $RDIR/repo && exec bash scripts/ci.sh --exec \$HOME/$RDIR/plan.sh" 2>&1 &
+      echo "$!" > "$SSH_PIDF"
+      wait "$!"; } \
+      | tee "$STREAM" | grep --line-buffered -v '^::ci-\(step\|done\|alive\)::'
     ssh_rc="${PIPESTATUS[0]}"
+    rm -f "$SSH_PIDF"
     set -e
     while IFS= read -r line; do
       STEPS_JSON+=("${line#::ci-step:: }")

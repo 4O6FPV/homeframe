@@ -333,7 +333,7 @@ class Plan:
 
 
 # The UI crawl gate's own files, and what a board draws or does.
-UIQA_FILES = ("frontend/vite.crawl.config.mjs", "scripts/uiqa-crawl.sh")
+UIQA_FILES = ("frontend/vite.crawl.config.mjs", "scripts/uiqa-crawl.sh", "scripts/uiqa-harness.sh")
 
 
 def is_uiqa_trigger(path: str) -> bool:

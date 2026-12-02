@@ -306,7 +306,7 @@ export function ImportTemplate({ go, initial, back: backTo }: {
             )
           )}
           {changes ? (
-            <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm">
+            <ul className="m-0 grid list-disc gap-2xs ps-[1.2em] text-sm">
               {changes.map((line) => <li key={line}>{line}</li>)}
             </ul>
           ) : null}

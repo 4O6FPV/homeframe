@@ -1,0 +1,249 @@
+"""The words an e-ink face says itself, and its dates, times and digits.
+
+The screens say their words from the frontend's catalogs (frontend/src/i18n);
+the server draws an e-ink face on its own, with no browser and no Intl, so the
+few words that face writes itself live here, per language, beside the date
+and the clock in that language's own order.
+
+English is the house's own: its output is unchanged ("Saturday", "October 31"
+or "31 October", "2:05 pm"). Arabic follows what Intl gives for the same tag
+under current CLDR (48): a bare "ar" writes Western digits, "ar-EG" and the
+other Mashriq regions Arabic-Indic ones, and "-u-nu-arab" / "-u-nu-latn" pick
+either for any region. The months are the Egyptian/MSA names, the Levant's own
+for Iraq, Jordan, Lebanon, Palestine and Syria.
+
+The Arabic words are Homeframe's own, not a catalog's: the frontend has none
+yet for these.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from homeframe.core.languages import canonical, direction
+
+# Where Intl's "ar-<region>" writes Arabic-Indic digits (CLDR 48 defaultNumberingSystem).
+_ARAB_DIGIT_REGIONS = frozenset(
+    "BH DJ EG ER IL IQ JO KM KW LB MR OM PS QA SA SD SO SS SY TD YE".split()
+)
+# Where Arabic names the months the Levant's way (كانون الثاني, …).
+_LEVANT_REGIONS = frozenset({"IQ", "JO", "LB", "PS", "SY"})
+# Where English writes the month first ("December 1"); elsewhere "1 December".
+_MONTH_FIRST_REGIONS = frozenset({"US", "CA", "PH", "PR", "GU", "VI", "AS", "UM", "MP"})
+
+_WESTERN = "0123456789"
+_ARABIC_INDIC = "٠١٢٣٤٥٦٧٨٩"
+_TO_ARABIC_INDIC = str.maketrans(_WESTERN + "%", _ARABIC_INDIC + "٪")
+
+_AR_DAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
+_AR_MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس",
+              "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+_AR_MONTHS_LEVANT = ("كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز",
+                     "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول")
+
+# The face's own words. A language without an entry says the English.
+WORDS: dict[str, dict[str, str]] = {
+    "en": {
+        "coming_up": "Coming up",
+        "home": "Home",
+        "updated": "Updated {time}",
+        "battery": "Battery {percent}%",
+        "note": "Note",
+        "nothing_on": "Nothing on the calendar",
+        "more": "+{count} more",
+        "high": "H {value}",
+        "low": "L {value}",
+        "today": "Today",
+        "tomorrow": "Tomorrow",
+        "now": "Now",
+        "busy": "Busy",
+        "am": "am",
+        "pm": "pm",
+        "lights": "Lights",
+        "lights_on": "{count} on",
+        "off": "Off",
+        "on": "On",
+        "heating": "Heating",
+        "blinds": "Blinds",
+        "open": "Open",
+        "closed": "Closed",
+        "fan": "Fan",
+        "playing": "Playing",
+        "unlocked": "Unlocked",
+        "doors_locks": "Doors & locks",
+        "all_secure": "All secure",
+        "ha_unreachable": "Home Assistant is not reachable",
+        "calendar_unread": "The calendar could not be read",
+        "clear-night": "Clear",
+        "cloudy": "Cloudy",
+        "exceptional": "Unusual weather",
+        "fog": "Fog",
+        "hail": "Hail",
+        "lightning": "Thunder",
+        "lightning-rainy": "Thunderstorms",
+        "partlycloudy": "Partly cloudy",
+        "pouring": "Heavy rain",
+        "rainy": "Rain",
+        "snowy": "Snow",
+        "snowy-rainy": "Sleet",
+        "sunny": "Sunny",
+        "windy": "Windy",
+        "windy-variant": "Windy",
+    },
+    "ar": {
+        "coming_up": "القادم",
+        "home": "المنزل",
+        "updated": "آخر تحديث {time}",
+        "battery": "البطارية {percent}%",
+        "note": "ملاحظة",
+        "nothing_on": "لا شيء في التقويم",
+        "more": "+{count} أخرى",
+        "high": "العظمى {value}",
+        "low": "الصغرى {value}",
+        "today": "اليوم",
+        "tomorrow": "غدًا",
+        "now": "الآن",
+        "busy": "مشغول",
+        "am": "ص",
+        "pm": "م",
+        "lights": "الأضواء",
+        "lights_on": "{count} مضاءة",
+        "off": "مطفأ",
+        "on": "يعمل",
+        "heating": "التدفئة",
+        "blinds": "الستائر",
+        "open": "مفتوح",
+        "closed": "مغلق",
+        "fan": "المروحة",
+        "playing": "قيد التشغيل",
+        "unlocked": "غير مقفل",
+        "doors_locks": "الأبواب والأقفال",
+        "all_secure": "كلها مؤمّنة",
+        "ha_unreachable": "تعذّر الوصول إلى Home Assistant",
+        "calendar_unread": "تعذّرت قراءة التقويم",
+        "clear-night": "صافٍ",
+        "cloudy": "غائم",
+        "exceptional": "طقس غير معتاد",
+        "fog": "ضباب",
+        "hail": "بَرَد",
+        "lightning": "رعد",
+        "lightning-rainy": "عواصف رعدية",
+        "partlycloudy": "غائم جزئيًا",
+        "pouring": "أمطار غزيرة",
+        "rainy": "مطر",
+        "snowy": "ثلج",
+        "snowy-rainy": "مطر وثلج",
+        "sunny": "مشمس",
+        "windy": "عاصف",
+        "windy-variant": "عاصف",
+    },
+}
+
+
+def _parts(tag: str | None) -> tuple[str, str | None, str | None]:
+    """(language, region, numbering system) of a tag, as far as it says them."""
+    parts = canonical(tag or "en-US").split("-")
+    region = nu = None
+    for i, part in enumerate(parts[1:], start=1):
+        if part == "u":
+            rest = parts[i + 1:]
+            if len(rest) >= 2 and rest[0] == "nu":
+                nu = rest[1]
+            break
+        if (len(part) == 2 and part.isalpha()) or (len(part) == 3 and part.isdigit()):
+            region = part
+    return parts[0], region, nu
+
+
+def language(tag: str | None) -> str:
+    """The language whose words the face says: one in WORDS, else English."""
+    lang = _parts(tag)[0]
+    return lang if lang in WORDS else "en"
+
+
+def is_rtl(tag: str | None) -> bool:
+    return direction(tag) == "rtl"
+
+
+def numbering(tag: str | None) -> str:
+    """"arab" (Arabic-Indic digits) or "latn", as Intl picks for `tag`."""
+    lang, region, nu = _parts(tag)
+    if nu in ("arab", "latn"):
+        return nu
+    if lang == "ar" and region in _ARAB_DIGIT_REGIONS:
+        return "arab"
+    return "latn"
+
+
+def digits(text: str, tag: str | None) -> str:
+    """`text` with its digits (and a decimal point between two, and %) in the
+    tag's numbering system; unchanged for Western digits.
+
+    Western digits in a right-to-left language keep their % or ° on their
+    right, as Intl does, with a left-to-right mark either side of it.
+    """
+    if not text:
+        return text
+    if numbering(tag) != "arab":
+        if not is_rtl(tag):
+            return text
+        out = []
+        for i, ch in enumerate(text):
+            if ch in "%°" and i and text[i - 1].isdigit():
+                out.append(f"\u200e{ch}\u200e")
+            else:
+                out.append(ch)
+        return "".join(out)
+    out = []
+    for i, ch in enumerate(text):
+        if ch == "." and 0 < i < len(text) - 1 and text[i - 1].isdigit() and text[i + 1].isdigit():
+            out.append("٫")
+        else:
+            out.append(ch)
+    return "".join(out).translate(_TO_ARABIC_INDIC)
+
+
+def word(tag: str | None, key: str, **values: object) -> str:
+    """One of the face's words in the tag's language, its numbers in its digits."""
+    table = WORDS[language(tag)]
+    text = table.get(key) or WORDS["en"][key]
+    if values:
+        text = text.format(**{k: digits(str(v), tag) for k, v in values.items()})
+    return digits(text, tag)
+
+
+def day_and_date(moment: datetime, tag: str | None) -> tuple[str, str]:
+    """("Saturday", "October 31"), ("Saturday", "31 October") or ("السبت", "31 أكتوبر")."""
+    _, region, _ = _parts(tag)
+    if language(tag) == "ar":
+        months = _AR_MONTHS_LEVANT if region in _LEVANT_REGIONS else _AR_MONTHS
+        day = digits(str(moment.day), tag)
+        return _AR_DAYS[moment.weekday()], f"{day} {months[moment.month - 1]}"
+    if region is not None and region not in _MONTH_FIRST_REGIONS:
+        return moment.strftime("%A"), f"{moment.day} {moment.strftime('%B')}"
+    return moment.strftime("%A"), f"{moment.strftime('%B')} {moment.day}"
+
+
+def short_day(moment: datetime, tag: str | None) -> str:
+    """The day's short name: "Sat"; Arabic (as CLDR) has no shorter than the name."""
+    if language(tag) == "ar":
+        return _AR_DAYS[moment.weekday()]
+    return moment.strftime("%A")[:3]
+
+
+def weekday(moment: datetime, tag: str | None) -> str:
+    """An event's day when it is not today or tomorrow: "Mon", "الاثنين"."""
+    if language(tag) == "ar":
+        return _AR_DAYS[moment.weekday()]
+    return moment.strftime("%a")
+
+
+def clock(moment: datetime, hour12: bool, tag: str | None = None) -> str:
+    """"2:05 pm", "6 pm" or "18:00": how the face says a time; "2:05 م" in Arabic."""
+    if not hour12:
+        text = f"{moment.hour:02d}:{moment.minute:02d}"
+    else:
+        hour = moment.hour % 12 or 12
+        suffix = word(tag, "am" if moment.hour < 12 else "pm")
+        text = f"{hour} {suffix}" if moment.minute == 0 else f"{hour}:{moment.minute:02d} {suffix}"
+    return digits(text, tag)

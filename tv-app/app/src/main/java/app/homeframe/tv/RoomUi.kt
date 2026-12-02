@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
@@ -409,6 +410,10 @@ private fun BrightnessSlider(l: EntityState, actual: Int, look: Look) {
     var focused by remember { mutableStateOf(false) }
     var adjusting by remember { mutableStateOf(false) }
     LaunchedEffect(actual) { if (!pending) value = actual }          // follow HA unless we're mid-change
+    // The bar fills from the start side (the right, on a right-to-left screen): the arrow toward
+    // its far end brightens, so Left does on a mirrored screen.
+    val rtl = isRtl()
+    val (startArrow, endArrow) = Rtl.arrows(rtl)
     LaunchedEffect(value, pending) {
         if (!pending) return@LaunchedEffect
         delay(400)
@@ -423,20 +428,22 @@ private fun BrightnessSlider(l: EntityState, actual: Int, look: Look) {
             when (e.key) {
                 androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter,
                 androidx.compose.ui.input.key.Key.NumPadEnter -> { if (!down) adjusting = !adjusting; true }
-                androidx.compose.ui.input.key.Key.DirectionLeft -> { if (adjusting && down) { value = (value - 10).coerceAtLeast(1); pending = true }; adjusting }
-                androidx.compose.ui.input.key.Key.DirectionRight -> { if (adjusting && down) { value = (value + 10).coerceAtMost(100); pending = true }; adjusting }
+                androidx.compose.ui.input.key.Key.DirectionLeft, androidx.compose.ui.input.key.Key.DirectionRight -> {
+                    if (adjusting && down) { value = (value + 10 * Rtl.readingStep(e.key.nativeKeyCode, rtl)).coerceIn(1, 100); pending = true }
+                    adjusting
+                }
                 androidx.compose.ui.input.key.Key.Back -> { val was = adjusting; if (was && !down) adjusting = false; was }
                 androidx.compose.ui.input.key.Key.DirectionUp, androidx.compose.ui.input.key.Key.DirectionDown -> { adjusting = false; false }
                 else -> false
             }
         }
         .focusable().padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(if (adjusting) "◀" else "", 14, look.accentText, modifier = Modifier.width(18.dp))
+        T(if (adjusting) startArrow else "", 14, look.accentText, modifier = Modifier.width(18.dp))
         Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(50)).background(look.ink.copy(alpha = .15f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(value / 100f).clip(RoundedCornerShape(50))
                 .background(if (focused) look.lamp else look.lamp.copy(alpha = .6f)))
         }
-        T(if (adjusting) "▶" else "", 14, look.accentText, modifier = Modifier.width(26.dp).padding(start = 8.dp))
+        T(if (adjusting) endArrow else "", 14, look.accentText, modifier = Modifier.width(26.dp).padding(start = 8.dp))
         T("$value%", 16, if (focused) look.text else look.sub, modifier = Modifier.width(52.dp))
     }
 }

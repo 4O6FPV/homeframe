@@ -15,7 +15,7 @@
    job, so the declaration says only that. */
 .hd-tile--nav {
   container-name: hd-tile hd-nav-tile;
-  text-align: left;
+  text-align: start;
 }
 .hd-nav__body {
   display: flex;

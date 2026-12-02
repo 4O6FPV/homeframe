@@ -163,3 +163,5 @@
 /* The grid board's variants: tile, widgets, header strip, chips, tabs (themes/board.css). */
 @import './css/themes/board.css';
 @import './css/themes/window.css';
+/* Right to left: what logical properties cannot say (css/rtl.css). Last. */
+@import './css/rtl.css';

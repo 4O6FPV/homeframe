@@ -41,8 +41,8 @@
   --hue-camera: #ff7a6b;
   --hue-climate: #ff8c5a;
   --hue-media: #ee95d1;
-  --hd-font-family: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --hd-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --hd-font-family: 'Geist', 'Noto Sans Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --hd-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Noto Sans Arabic', monospace;
   --hd-radius-lg: calc(22px * var(--hd-scale));
   --hd-radius: calc(20px * var(--hd-scale));
   --hd-radius-sm: calc(16px * var(--hd-scale));

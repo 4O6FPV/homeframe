@@ -6,7 +6,8 @@
  * `openHelp('music-assistant')` (or `openHelp()` for the index). A
  * `HelpLink` is the one way a page links to an article, so every badge and
  * "What you need" line opens the same sheet. On a phone it covers the
- * screen; on a desk it is a side sheet over the page's right edge.
+ * screen; on a desk it is a side sheet over the page's end edge (the left one,
+ * right to left).
  */
 
 import { useEffect, useRef, useState } from 'react';

@@ -241,7 +241,7 @@ export function Profiles({ onChanged }: {
       {profiles === null && <p className="hda-empty" data-nothing-to-do="">Loading…</p>}
       {profiles && profiles.length === 0 && <p className="hda-empty" data-nothing-to-do="">No profiles. The shipped presets are created on first start.</p>}
       {profiles && profiles.length > 0 && (
-        <Table className="[&:not([data-cards])_td:not(:first-child)]:w-[1%] [&:not([data-cards])_td:not(:first-child)]:whitespace-nowrap [&:not([data-cards])_th:not(:first-child)]:w-[1%] [&:not([data-cards])_th:not(:first-child)]:whitespace-nowrap [&:not([data-cards])_td:not(:first-child):not(:last-child)]:pl-lg">
+        <Table className="[&:not([data-cards])_td:not(:first-child)]:w-[1%] [&:not([data-cards])_td:not(:first-child)]:whitespace-nowrap [&:not([data-cards])_th:not(:first-child)]:w-[1%] [&:not([data-cards])_th:not(:first-child)]:whitespace-nowrap [&:not([data-cards])_td:not(:first-child):not(:last-child)]:ps-lg">
           <thead>
             <tr>
               <th scope="col">Profile</th>

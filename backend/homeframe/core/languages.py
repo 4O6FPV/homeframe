@@ -1,0 +1,92 @@
+"""The languages Homeframe has words for, and which way each is written.
+
+The screens and the admin say their words from catalogs
+(frontend/src/i18n/<tag>/, listed with their coverage in
+frontend/src/i18n/languages.json). A house or a person may choose any language
+with a catalog: CATALOGS below is that list, and
+tests/test_languages.py holds it the same as the frontend's manifest.
+
+A chosen tag may carry a region ("ar-EG": Egyptian dates and digits) or a
+numbering system ("ar-u-nu-arab": Arabic-Indic digits, "ar-u-nu-latn":
+Western ones) over a catalog's language: the words are the catalog's, the
+formatting is Intl's for the full tag (docs/TRANSLATING.md, "Digits").
+
+This module imports nothing of Homeframe's, so the models can use it.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+#: Every language with a catalog (frontend/src/i18n/languages.json).
+CATALOGS: tuple[str, ...] = ("en-US", "en-GB", "ar")
+
+#: Languages written right to left (frontend core/i18n.js RTL_LANGUAGES).
+RTL_LANGUAGES = frozenset({"ar", "he", "iw", "fa", "ur", "ps", "sd", "ug", "yi", "ckb", "dv"})
+_RTL_SCRIPTS = frozenset({"Arab", "Hebr", "Thaa", "Syrc", "Nkoo", "Adlm", "Rohg"})
+
+# language[-Script][-REGION][-u-nu-system]: the shapes a picker or an address sends.
+_TAG = re.compile(
+    r"^(?P<lang>[a-z]{2,3})(?:-(?P<script>[A-Z][a-z]{3}))?(?:-(?P<region>[A-Z]{2}|\d{3}))?"
+    r"(?:-u-nu-(?P<nu>arab|arabext|latn))?"
+)
+_CATALOG_LANGUAGES = frozenset(tag.split("-")[0] for tag in CATALOGS)
+
+
+def canonical(tag: str) -> str:
+    """`tag` with its subtags in their usual case ("AR-eg" -> "ar-EG")."""
+    out = []
+    parts = tag.strip().replace("_", "-").split("-")
+    in_ext = False
+    for i, part in enumerate(parts):
+        if i == 0 or in_ext:
+            out.append(part.lower())
+        elif part.lower() == "u":
+            in_ext = True
+            out.append("u")
+        elif len(part) == 4 and part.isalpha():
+            out.append(part.title())
+        elif len(part) == 2 and part.isalpha():
+            out.append(part.upper())
+        else:
+            out.append(part.lower())
+    return "-".join(out)
+
+
+def is_supported(tag: str | None) -> bool:
+    """True when `tag` is a language with a catalog (with a region or digits of its own, or not)."""
+    if not tag or not isinstance(tag, str) or len(tag) > 35:
+        return False
+    if tag in CATALOGS:
+        return True
+    m = _TAG.fullmatch(tag)
+    # The pseudo-locales (en-XA, ar-XB) are for a screen's address, never a choice.
+    return (
+        bool(m)
+        and m.group("lang") in _CATALOG_LANGUAGES
+        and m.group("region") not in ("XA", "XB")
+    )
+
+
+def validate_locale(tag: str) -> str:
+    """A chosen language, canonical, or ValueError for one Homeframe has no words for."""
+    clean = canonical(tag) if isinstance(tag, str) else tag
+    if not is_supported(clean):
+        raise ValueError(
+            f"no catalog for the language {tag!r} (choose one of {', '.join(CATALOGS)})"
+        )
+    return clean
+
+
+def direction(tag: str | None) -> Literal["ltr", "rtl"]:
+    """"rtl" when `tag` is written right to left: its script, else its language."""
+    if not tag:
+        return "ltr"
+    parts = canonical(tag).split("-")
+    for part in parts[1:]:
+        if part == "u":
+            break
+        if len(part) == 4 and part.isalpha():
+            return "rtl" if part in _RTL_SCRIPTS else "ltr"
+    return "rtl" if parts[0] in RTL_LANGUAGES else "ltr"

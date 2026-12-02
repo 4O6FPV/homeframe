@@ -151,9 +151,14 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
                 Spacer(Modifier.height(24.dp))
                 fun svc(s: String, extra: Map<String, Any?> = emptyMap()) = ha()?.callService(s, mapOf("entity_id" to p.id) + extra)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BigButton("⏮", look) { svc("media_player.media_previous_track") }
-                    BigButton(if (p.state == "playing") "⏸" else "▶", look, Modifier.focusRequester(first), primary = true) { svc("media_player.media_play_pause") }
-                    BigButton("⏭", look) { svc("media_player.media_next_track") }
+                    // previous / play / next stay left to right on a mirrored screen (transport, see Rtl.kt)
+                    LeftToRight {
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BigButton("⏮", look) { svc("media_player.media_previous_track") }
+                            BigButton(if (p.state == "playing") "⏸" else "▶", look, Modifier.focusRequester(first), primary = true) { svc("media_player.media_play_pause") }
+                            BigButton("⏭", look) { svc("media_player.media_next_track") }
+                        }
+                    }
                     Spacer(Modifier.width(24.dp))
                     BigButton("−", look) { svc("media_player.volume_down") }
                     T("${((p.attrs["volume_level"] as? Number)?.toDouble()?.times(100))?.toInt() ?: "–"}%", 20, look.sub)
@@ -222,8 +227,11 @@ private fun SpeakerProgress(p: EntityState, look: Look) {
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
                 }.background(look.text))
             }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                T(mmss(pos), 16, look.sub); Spacer(Modifier.weight(1f)); T("-" + mmss(dur - pos), 16, look.sub)
+            // the line fills from the left in every language (transport), so its times keep their sides
+            LeftToRight {
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    T(mmss(pos), 16, look.sub); Spacer(Modifier.weight(1f)); T("-" + mmss(dur - pos), 16, look.sub)
+                }
             }
         }
     }

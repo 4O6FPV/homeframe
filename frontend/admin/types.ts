@@ -460,7 +460,7 @@ export type Appearance = {
   /** `null` follows the language: 12-hour in US English, 24-hour in British English. */
   hour12: boolean | null;
   /** The house's language: "auto" is each device's own. Absent on an old server. */
-  locale?: 'auto' | 'en-US' | 'en-GB';
+  locale?: string; // 'auto', or a language with a catalog (core/i18n.js LANGUAGES): 'en-US', 'en-GB', 'ar', 'ar-u-nu-arab'…
   /** Temperatures Homeframe reports itself (never Home Assistant's). "auto" follows the language. */
   temperature_unit?: 'auto' | 'F' | 'C';
   /** Distances Homeframe writes itself. "auto" follows the language. */

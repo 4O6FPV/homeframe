@@ -111,6 +111,9 @@
   text-decoration: none;
   transition: transform var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
 }
+/* A button whose words are a sentence (a rule's starting shape): it wraps
+   inside the column rather than run past the page's edge on a phone. */
+.hda-btn--wrap { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .hda-btn:hover, .hda-btn.is-hover { --_bg: var(--color-paper-3); }
 .hda-btn:focus-visible, .hda-btn.is-focus { outline: none; box-shadow: var(--ring-offset); }
 .hda-btn:active, .hda-btn.is-active { transform: scale(0.98); }
@@ -238,12 +241,14 @@
 .hda-input--color { padding: 3px; width: 56px; cursor: pointer; }
 .hda-select {
   appearance: none;
-  padding-right: 2.2rem;
+  padding-inline-end: 2.2rem;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; /* rtl-physical: the [dir='rtl'] rule below mirrors it */
   background-size: 5px 5px, 5px 5px;
   background-repeat: no-repeat;
 }
+/* The caret sits at the end of the line, so right to left it is drawn at the left edge. */
+[dir='rtl'] .hda-select { background-position: 7px 50%, 12px 50%; } /* rtl-physical: the right-to-left mirror */
 .hda-check {
   display: inline-flex;
   align-items: center;
@@ -311,7 +316,7 @@
 .hda-fieldset__legend {
   /* A legend floats out of the grid in every browser; float pulls it back into
      flow, above its hint. */
-  float: left;
+  float: left; /* rtl-physical: full width, so the side is moot; float: inline-start needs Chromium 118+ and an ignored float breaks the legend */
   width: 100%;
   padding: 0;
   margin-bottom: var(--space-2xs);
@@ -332,7 +337,8 @@
   align-items: center;
   gap: 7px;
   min-height: 28px;
-  padding: 0 var(--space-sm) 0 10px;
+  padding-block: 0;
+  padding-inline: 10px var(--space-sm);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-pill);
   background: var(--color-paper-2);
@@ -350,7 +356,7 @@
   flex: none;
 }
 .hda-chip--plain::before { display: none; }
-.hda-chip--plain { padding-left: var(--space-sm); }
+.hda-chip--plain { padding-inline-start: var(--space-sm); }
 .hda-chip--ok { --_dot: var(--color-ok); }
 /* Tinted chips take the wall's own ink recipe: the hue mixed 70% toward the
    theme's text colour. The raw status colours measure 4.06:1 (ok) and 4.49:1
@@ -388,7 +394,7 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
 }
 .hda-table th {
   padding: 0 var(--space-sm) var(--space-xs);
-  text-align: left;
+  text-align: start;
   font-size: var(--text-cap);
   font-weight: 750;
   letter-spacing: var(--tracking-cap);
@@ -404,11 +410,11 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
   border-bottom: 1px solid var(--color-rule);
   color: var(--color-ink);
 }
-.hda-table td:first-child, .hda-table th:first-child { padding-left: 0; }
-.hda-table td:last-child, .hda-table th:last-child { padding-right: 0; }
+.hda-table td:first-child, .hda-table th:first-child { padding-inline-start: 0; }
+.hda-table td:last-child, .hda-table th:last-child { padding-inline-end: 0; }
 .hda-table tbody tr:hover td { background: color-mix(in srgb, var(--color-paper-3) 60%, transparent); }
 .hda-table tbody tr:last-child td { border-bottom-color: transparent; }
-.hda-table .hda-num, .hda-table th.hda-num { text-align: right; }
+.hda-table .hda-num, .hda-table th.hda-num { text-align: end; }
 .hda-table__actions { display: flex; gap: var(--space-2xs); justify-content: flex-end; }
 .hda-table__name { font-weight: 600; color: var(--color-ink); }
 .hda-table__meta { display: block; font-size: var(--text-xs); color: var(--color-ink-2); margin-top: 2px; }
@@ -429,13 +435,13 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
    counts and the column does not. */
 .hda-table tr.hda-table__drawer > td > .hda-surface {
   position: sticky;
-  left: 0;
+  inset-inline-start: 0;
   max-width: min(100%, calc(100vw - 2 * var(--space-xl) - 1.5rem));
 }
 /* Columns that hug their content while it is a table (not as cards): the
    leading toggle, or a when / who / what beside a wide detail. */
 .hda-table:not([data-cards]) .hda-table__hug { width: 1%; white-space: nowrap; }
-.hda-table:not([data-cards]) td.hda-table__toggle { width: 1%; padding-right: var(--space-2xs); }
+.hda-table:not([data-cards]) td.hda-table__toggle { width: 1%; padding-inline-end: var(--space-2xs); }
 .hda-table td.hda-table__toggle .hda-check { min-height: 0; }
 /* Cards (set by <Table> when its columns do not fit): each row a card — the
    first cell across the top, then each cell under its column's name, as many
@@ -450,7 +456,7 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
   border-bottom: 1px solid var(--color-rule);
 }
 .hda-table[data-cards] > tbody > tr:last-child { border-bottom-color: transparent; }
-.hda-table[data-cards] > tbody > tr > td { display: block; width: auto; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.hda-table[data-cards] > tbody > tr > td { display: block; width: auto; min-width: 0; padding: 0; border: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .hda-table[data-cards] > tbody > tr > td .hda-id { white-space: normal; overflow-wrap: anywhere; }
 .hda-table[data-cards] > tbody > tr:hover > td { background: transparent; }
 .hda-table[data-cards] > tbody > tr > td:first-child,
@@ -459,7 +465,7 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
 /* A leading on/off switch shares the first line with the row's name. */
 .hda-table[data-cards] > tbody > tr > td.hda-table__toggle { grid-column: auto; align-self: end; }
 /* Numbers line up down a column; in a card there is no column to line up. */
-.hda-table[data-cards] > tbody > tr > td.hda-num { text-align: left; }
+.hda-table[data-cards] > tbody > tr > td.hda-num { text-align: start; }
 /* Cards do not scroll sideways, so the drawer has nothing to stay in view of. */
 .hda-table[data-cards] tr.hda-table__drawer > td > .hda-surface { position: static; max-width: none; }
 .hda-table[data-cards] > tbody > tr.hda-table__drawer { display: block; padding-block: 0; }
@@ -607,7 +613,7 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
 .hda-dialog__title { margin: 0; font-size: var(--text-md); font-weight: 650; letter-spacing: var(--tracking-display); }
 .hda-dialog__body { margin: 0; color: var(--color-ink-2); font-size: var(--text-base); max-width: var(--measure); }
 .hda-dialog__actions { display: flex; justify-content: space-between; gap: var(--space-xs); margin-top: var(--space-xs); }
-.hda-dialog__actions > :last-child { margin-left: auto; }
+.hda-dialog__actions > :last-child { margin-inline-start: auto; }
 @keyframes hda-dialog-in {
   from { opacity: 0; transform: translateY(6px) scale(0.985); }
   to { opacity: 1; transform: none; }
@@ -655,7 +661,7 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
 
 /* A chip that can be removed: the remove button keeps a 24 px target inside the 28 px pill. */
 .hda-chip__remove {
-  display: inline-grid; place-items: center; width: 24px; height: 24px; margin: 0 -8px 0 2px;
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin-block: 0; margin-inline: 2px -8px;
   border: 0; border-radius: 50%; background: transparent; color: var(--color-ink-2); cursor: pointer;
 }
 .hda-chip__remove:hover { background: var(--color-paper-3); color: var(--color-ink); }

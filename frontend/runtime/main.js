@@ -7,6 +7,7 @@
  */
 
 import { bootRuntime, registerBuiltinWidgets } from '../src/runtime/index.js';
+import { prefetchParts } from '../src/core/lazy.js';
 
 /**
  * The service worker keeps the board up when the server is not (see
@@ -148,6 +149,10 @@ if (!dashboardId) {
       build: config.build ?? null,
     });
     clearAttempts();
+    // What most screens never show at start (music mode's screen, the kitchen's
+    // pages) is not in the start-up bundle (NFR-2): fetched now, in idle time
+    // after the first paint, so the first tap on it finds it in memory.
+    prefetchParts();
   } catch (error) {
     reportBootFailure(mountPoint, error, bumpAttempt());
   }

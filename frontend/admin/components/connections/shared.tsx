@@ -59,7 +59,7 @@ export async function forget(
 
 export const ActionRow = ({ children }: { children: React.ReactNode }) => (
   // Test · Save · Forget, the danger one pushed to the far end so it is never beside Save.
-  <div className="hda-row gap-sm pt-2xs [&>.hda-btn--danger]:ml-auto">{children}</div>
+  <div className="hda-row gap-sm pt-2xs [&>.hda-btn--danger]:ms-auto">{children}</div>
 );
 
 /**

@@ -112,6 +112,7 @@ fun AppRow(cfg: TvConfig, look: Look, activity: HomeActivity, first: FocusReques
         saveFavorites(favs + rest)
     }
 
+    val rtl = isRtl()
     LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(arr.rowGap.dp), contentPadding = PaddingValues(vertical = 12.dp, horizontal = SAFE_X),
         modifier = Modifier.rowEdges(enter = { mem.enter() }).onPreviewKeyEvent { e ->
             val m = moving ?: return@onPreviewKeyEvent false
@@ -121,11 +122,10 @@ fun AppRow(cfg: TvConfig, look: Look, activity: HomeActivity, first: FocusReques
             // (launch) the highlighted app.
             if (finish) { if (e.type == KeyEventType.KeyUp) { justMoved = m; moving = null; persist() }; return@onPreviewKeyEvent true }
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
-            when (e.key) {
-                Key.DirectionLeft -> if (i > 0) { favs = favs.toMutableList().apply { add(i - 1, removeAt(i)) }; runCatching { req(m).requestFocus() } }
-                Key.DirectionRight -> if (i < favs.size - 1) { favs = favs.toMutableList().apply { add(i + 1, removeAt(i)) }; runCatching { req(m).requestFocus() } }
-                else -> Unit
-            }
+            // the tile goes the way the arrow points: on a right-to-left screen the row is
+            // mirrored, so Left moves it later in the list
+            val to = i + Rtl.readingStep(e.key.nativeKeyCode, rtl)
+            if (to != i && to in favs.indices) { favs = favs.toMutableList().apply { add(to, removeAt(i)) }; runCatching { req(m).requestFocus() } }
             true
         }) {
         itemsIndexed(favs, key = { _, f -> f.`package` }) { i, f ->
@@ -231,14 +231,15 @@ fun AllApps(look: Look, activity: HomeActivity) {
 private fun ChoiceRow(label: String, value: String, look: Look, modifier: Modifier = Modifier, onPrev: () -> Unit, onNext: () -> Unit) {
     val toggle = value == "On" || value == "Off"
     var adjusting by remember { mutableStateOf(false) }
+    val rtl = isRtl()
     Surface(onClick = { if (toggle) onNext() else adjusting = !adjusting },
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp).onFocusChanged { if (!it.isFocused) adjusting = false }
             .onPreviewKeyEvent { e ->
                 if (!adjusting) return@onPreviewKeyEvent false
                 val down = e.type == KeyEventType.KeyDown
                 when (e.key) {
-                    Key.DirectionLeft -> { if (down) onPrev(); true }
-                    Key.DirectionRight -> { if (down) onNext(); true }
+                    // the next choice in reading order: Left on a right-to-left screen
+                    Key.DirectionLeft, Key.DirectionRight -> { if (down) { if (Rtl.readingStep(e.key.nativeKeyCode, rtl) > 0) onNext() else onPrev() }; true }
                     Key.Back -> { if (!down) adjusting = false; true }
                     Key.DirectionUp, Key.DirectionDown -> { adjusting = false; false }
                     else -> false
@@ -254,7 +255,7 @@ private fun ChoiceRow(label: String, value: String, look: Look, modifier: Modifi
             when {
                 adjusting -> T("◀  $value  ▶", 22, look.accentText, FontWeight.Medium)
                 toggle -> T(value, 22, look.sub)
-                else -> T("$value  ›", 22, look.sub)
+                else -> T(if (rtl) "‹  $value" else "$value  ›", 22, look.sub)
             }
         }
     }

@@ -67,7 +67,7 @@ object SleepMenu {
         val d = maxOf(ctx.resources.displayMetrics.widthPixels, ctx.resources.displayMetrics.heightPixels) / 1920f
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, 0, PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.END; x = (SAFE_X.value * d).toInt(); y = (SAFE_Y.value * d).toInt()
+            gravity = windowGravity(ctx, Gravity.TOP or Gravity.END); x = (SAFE_X.value * d).toInt(); y = (SAFE_Y.value * d).toInt()
         }
         runCatching { wm.addView(v, lp); view = v }
         main.postDelayed({ close(ctx) }, 20_000)

@@ -24,7 +24,7 @@
 .hd-overlay__close {
   position: absolute;
   top: 6px;
-  right: 6px;
+  inset-inline-end: 6px;
   z-index: 2;
   min-width: var(--hd-touch-min);
   min-height: var(--hd-touch-min);
@@ -38,7 +38,7 @@
 
 .hd-reactive-button__holder {
   position: fixed;
-  right: calc(var(--hd-safe-right) + 16px);
+  inset-inline-end: calc(var(--hd-safe-inline-end) + 16px);
   bottom: calc(var(--hd-safe-bottom) + 16px);
   z-index: 800;
 }

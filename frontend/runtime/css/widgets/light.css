@@ -27,7 +27,7 @@
 .hd-tile--light.has-drag .hd-light__body::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: 50%; /* rtl-physical: centered with translateX(-50%) */
   bottom: calc(10px * var(--hd-scale));
   transform: translateX(-50%);
   width: calc(44px * var(--hd-scale));
@@ -51,7 +51,7 @@
    than a faint tint. */
 .hd-light__fill {
   position: absolute;
-  left: 0; right: 0; bottom: 0;
+  inset-inline-start: 0; inset-inline-end: 0; bottom: 0;
   background: linear-gradient(
     to top,
     color-mix(in srgb, var(--tile-hue) 42%, transparent),

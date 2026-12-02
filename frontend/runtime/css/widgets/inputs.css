@@ -59,20 +59,20 @@
 /* `appearance: none` removes the dropdown arrow along with the chrome, so it
    has to be drawn back — a select with no arrow does not look tappable. */
 .hd-selectwrap { position: relative; }
-.hd-selectwrap > .hd-select { flex: none; width: 100%; min-width: 0; padding-right: calc(36px * var(--hd-scale)); }
+.hd-selectwrap > .hd-select { flex: none; width: 100%; min-width: 0; padding-inline-end: calc(36px * var(--hd-scale)); }
 /* Only while the dropdown is the control: the chips face (six options or
    fewer) hides the select, and the arrow was still drawn — over the last
    chip's word, as a chevron that opened nothing. */
 .hd-selectwrap:has(> .hd-select:not([hidden]))::after {
   content: '';
   position: absolute;
-  right: calc(14px * var(--hd-scale));
+  inset-inline-end: calc(14px * var(--hd-scale));
   /* Centred in the field, which now sits on the card's foot: half the touch
      floor up from the bottom edge, nudged the way a down-chevron wants. */
   bottom: calc(var(--hd-touch-min) / 2);
   width: 9px;
   height: 9px;
-  border-right: 2px solid var(--hd-text-dim);
+  border-inline-end: 2px solid var(--hd-text-dim);
   border-bottom: 2px solid var(--hd-text-dim);
   transform: translateY(25%) rotate(45deg);
   pointer-events: none;

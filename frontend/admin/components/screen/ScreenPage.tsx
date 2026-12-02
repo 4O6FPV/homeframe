@@ -94,7 +94,7 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
   if (missing) {
     return (
       <div className="hda-object">
-        <a className="hda-back" href="#/screens"><ArrowLeft aria-hidden="true" />Screens</a>
+        <a className="hda-back" href="#/screens"><ArrowLeft className="hda-flip-rtl" aria-hidden="true" />Screens</a>
         <Status status={{ tone: 'error', message: missing }} />
       </div>
     );
@@ -160,7 +160,7 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
   return (
     <div className="hda-object">
       <a className="hda-back" href="#/screens" onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); go(''); }}>
-        <ArrowLeft aria-hidden="true" />Screens
+        <ArrowLeft className="hda-flip-rtl" aria-hidden="true" />Screens
       </a>
       <ObjectHead panel={panel} word={screen?.status.word} tone={screen?.status.tone} detail={screen ? statusLine(screen, Date.now()) : ''}
         onRenamed={(next, before) => {

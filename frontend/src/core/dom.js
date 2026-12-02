@@ -135,7 +135,7 @@ export function el(tag, options = {}) {
   }
 
   if (options.text !== undefined && options.text !== null) {
-    node.appendChild(document.createTextNode(String(options.text)));
+    node.appendChild(document.createTextNode(pageText(String(options.text))));
   }
 
   if (options.attrs) {
@@ -203,6 +203,80 @@ export function el(tag, options = {}) {
   return node;
 }
 
+/*
+ * English on a right-to-left page. A board in Arabic still says in English
+ * what no catalog holds yet ("1 of 2 on", "54°, partly cloudy", "Done."), and
+ * a right-to-left paragraph moves a sentence's leading number and its
+ * trailing full stop to the wrong end ("of 2 on 1"). Such a sentence is
+ * isolated left to right (LEFT-TO-RIGHT ISOLATE ... POP DIRECTIONAL ISOLATE),
+ * as core/i18n.js t() isolates a catalog's English: it reads as English, in
+ * a box that still lines up right to left. Only on a right-to-left page, and
+ * only a text with a left-to-right letter, no right-to-left one outside an
+ * isolated name, and something besides letters and spaces that could move (a
+ * number, a stop, a name);
+ * text that already carries direction marks is left as it is.
+ */
+const RTL_LETTER = /[֐-ࣿיִ-﷿ﹰ-ﻼ]|\uD802[\uDC00-\uDFFF]|\uD803[\uDC00-\uDFFF]|\uD83A[\uDC00-\uDFFF]|\uD83B[\uDC00-\uDEFF]/;
+const LTR_LETTER = /[^\P{L}֐-ࣿיִ-﷿ﹰ-ﻼ]/u;
+const ISOLATED_NAME = /⁨[^⁦-⁩]*⁩/g;
+const DIRECTION_MARK = /[‎‏‪-‮⁦-⁩]/;
+const ONLY_WORDS = /^[\p{L}\p{M}\s]*$/u;
+
+/** `text` as it should go on the page: isolated left to right when it is English on a right-to-left page. */
+export function pageText(text) {
+  if (!text || typeof document === 'undefined' || document.documentElement?.getAttribute('dir') !== 'rtl') return text;
+  const outside = text.replace(ISOLATED_NAME, ' ');
+  if (DIRECTION_MARK.test(outside) || RTL_LETTER.test(outside) || !LTR_LETTER.test(outside)) return text;
+  if (outside === text && ONLY_WORDS.test(text)) return text;
+  return `⁦${text}⁩`;
+}
+
+/** Text nodes whose words are not the page's (a script, a style, a field's own text). */
+const NOT_PAGE_TEXT = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'TITLE', 'NOSCRIPT']);
+let textWatch = null;
+
+function fixText(node) {
+  const parent = node.parentNode;
+  if (!parent || NOT_PAGE_TEXT.has(parent.nodeName)) return;
+  const was = node.nodeValue;
+  const now = pageText(was);
+  if (now !== was) node.nodeValue = now;
+}
+
+function fixTree(node) {
+  if (node.nodeType === 3) fixText(node);
+  else if (node.nodeType === 1 && !NOT_PAGE_TEXT.has(node.nodeName)) {
+    const walker = document.createTreeWalker(node, 4 /* NodeFilter.SHOW_TEXT */);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) fixText(text);
+  }
+}
+
+/**
+ * pageText() for every word on a right-to-left page, also the ones a widget
+ * writes straight into `textContent` rather than through el() and setText():
+ * core/i18n.js turns this on while a board is laid out right to left, and off
+ * again. A left-to-right page never runs it.
+ *
+ * @param {boolean} on
+ */
+export function watchPageText(on) {
+  if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+  if (!on) {
+    textWatch?.disconnect();
+    textWatch = null;
+    return;
+  }
+  if (textWatch) return;
+  textWatch = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === 'characterData') fixText(record.target);
+      else for (const node of record.addedNodes) fixTree(node);
+    }
+  });
+  textWatch.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+  if (document.body) fixTree(document.body);
+}
+
 /**
  * Attributes for an element that holds only a name a person gave something
  * (a room, a device, a person, a song): `dir="auto"` reads its direction from
@@ -246,7 +320,7 @@ export function replaceChildren(parent, ...children) {
 
 /** Set text content safely; no-op if unchanged, to avoid needless layout. */
 export function setText(node, value) {
-  const text = value === null || value === undefined ? '' : String(value);
+  const text = pageText(value === null || value === undefined ? '' : String(value));
   if (node.textContent !== text) node.textContent = text;
   return node;
 }
@@ -273,7 +347,9 @@ export function icon(pathData, { size = 24, class: className } = {}) {
   svg.setAttribute('height', String(size));
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  if (className) svg.setAttribute('class', className);
+  // An icon that points along the reading direction mirrors right to left (css/rtl.css).
+  const flips = pathData !== null && typeof pathData === 'object' && pathData.flip === true;
+  if (className || flips) svg.setAttribute('class', [className, flips ? 'hd-icon--flip' : ''].filter(Boolean).join(' '));
 
   const stroked = pathData !== null && typeof pathData === 'object' && pathData.stroke === true;
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');

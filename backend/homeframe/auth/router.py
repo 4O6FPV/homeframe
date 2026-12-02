@@ -11,16 +11,15 @@ Cookie policy, in one place so it cannot drift between login and logout:
 
 from __future__ import annotations
 
-from typing import Literal
-
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, generate_token
 from homeframe.auth.deps import _client_ip, current_user, get_context, require_csrf
 from homeframe.auth.passwords import MIN_LENGTH, PasswordError
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
+from homeframe.core.languages import validate_locale
 from homeframe.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -277,8 +276,14 @@ def logout_everywhere(
 
 
 class LocaleRequest(BaseModel):
-    # None: the house's language.
-    locale: Literal["en-US", "en-GB"] | None = None
+    # None: the house's language. Any language with a catalog
+    # (homeframe.core.languages), as the house's.
+    locale: str | None = Field(default=None, max_length=35)
+
+    @field_validator("locale")
+    @classmethod
+    def _known_language(cls, value: str | None) -> str | None:
+        return None if value is None else validate_locale(value)
 
 
 @router.put("/me/locale")

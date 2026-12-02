@@ -123,6 +123,8 @@ export function Lane({ label, points, start, end, name, colour, strong = false }
           const left = Math.max(0, (at - start) / span) * 100;
           const width = Math.max(0.25, ((Math.min(until, end) - Math.max(at, start)) / span) * 100);
           const text = `${name(value as string)} · ${clock(Math.max(at, start))}–${clock(until)}`;
+          // A time axis, drawn left to right in every language like the
+          // clock under it (rtl-physical: chart axis).
           return (
             <span
               key={`${at}-${value}`}

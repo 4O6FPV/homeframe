@@ -356,7 +356,7 @@ export function Rules({ dashboards }: { dashboards: DashboardSummary[] }) {
                 shapes, and starting from one turns a page of fields into a name. */}
             <div className="hda-row">
               {presets(firstBoard).map((preset) => (
-                <Button key={preset.label} size="sm" onClick={() => applyPreset(preset.build())}>
+                <Button key={preset.label} size="sm" className="hda-btn--wrap" onClick={() => applyPreset(preset.build())}>
                   {preset.label}
                 </Button>
               ))}

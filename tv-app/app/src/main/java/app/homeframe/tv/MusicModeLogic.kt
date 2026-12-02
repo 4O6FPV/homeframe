@@ -319,15 +319,29 @@ object MusicModeLogic {
      * far left and Up came back to previous, 2026-11-27 crawl); else the control in that row
      * whose center is nearest across ([centerX], the laid-out positions); else, before anything is
      * laid out, the same place in proportion.
+     *
+     * Left/Right: the nearest control that way on screen, by [centerX]. A right-to-left screen
+     * mirrors the row but keeps previous / play / next left to right inside it (media transport
+     * never mirrors), so the list's order is not the screen's. Before anything is laid out, the
+     * list's order, run backwards when [rtl].
      */
-    fun moveFocus(rows: List<List<String>>, cur: String?, dir: Dir, centerX: Map<String, Float> = emptyMap(), back: String? = null): String {
+    fun moveFocus(rows: List<List<String>>, cur: String?, dir: Dir, centerX: Map<String, Float> = emptyMap(), back: String? = null,
+                  rtl: Boolean = false): String {
         val all = rows.flatten()
         val r = rows.indexOfFirst { cur in it }
         if (r < 0 || cur == null) return all.firstOrNull { it == STAGE_START } ?: all.first()
         val c = rows[r].indexOf(cur)
         return when (dir) {
-            Dir.LEFT -> rows[r][(c - 1).coerceAtLeast(0)]
-            Dir.RIGHT -> rows[r][(c + 1).coerceAtMost(rows[r].size - 1)]
+            Dir.LEFT, Dir.RIGHT -> {
+                val x = centerX[cur]
+                if (x != null && rows[r].all { it in centerX }) {
+                    val ahead = rows[r].filter { if (dir == Dir.RIGHT) centerX.getValue(it) > x else centerX.getValue(it) < x }
+                    ahead.minByOrNull { kotlin.math.abs(centerX.getValue(it) - x) } ?: cur
+                } else {
+                    val step = if ((dir == Dir.RIGHT) != rtl) 1 else -1
+                    rows[r][(c + step).coerceIn(0, rows[r].size - 1)]
+                }
+            }
             Dir.UP, Dir.DOWN -> {
                 val to = r + if (dir == Dir.UP) -1 else 1
                 if (to !in rows.indices || rows[to].isEmpty()) return cur

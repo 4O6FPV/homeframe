@@ -145,12 +145,12 @@ export function OtherWays({ title, open: initial = false, children }: { title: s
     <div className="hda-stack" data-other-ways="">
       <Button
         variant="quiet"
-        className="self-start"
+        className="hda-btn--wrap self-start"
         aria-expanded={open}
         aria-controls={body}
         onClick={() => setOpen((was) => !was)}
       >
-        <Icon aria-hidden="true" size={16} />
+        <Icon className="hda-flip-rtl" aria-hidden="true" size={16} />
         {title}
       </Button>
       {open ? <div id={body} className="hda-stack">{children}</div> : null}

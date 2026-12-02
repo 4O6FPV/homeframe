@@ -20,6 +20,7 @@ import { setMusicMode } from '../core/music-mode.js';
 import { createMockMusicServer } from '../pages/music-mode/mock.js';
 import { wearWorld } from '../core/world.js';
 import { setLocale } from '../core/i18n.js';
+import { prefetchParts } from '../core/lazy.js';
 import THEMES from './themes.json';
 
 const params = new URLSearchParams(globalThis.location.search);
@@ -141,6 +142,9 @@ const ctx = {
 const root = windowWidget.render(ctx);
 canvas.append(root);
 windowWidget.update?.(root, { ...ctx, states });
+// What a panel fetches ahead after its first paint (runtime/main.js): music
+// mode's screen and the kitchen's pages, so a first tap is timed as a wall's is.
+prefetchParts();
 
 /* --- the state matrix and the invariants' view of the arbiter ----------
  * (tools/uiqa/crawl/invariants.js, soak.py). Harness only, never shipped:

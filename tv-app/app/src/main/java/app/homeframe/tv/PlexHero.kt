@@ -151,8 +151,9 @@ fun PlexHero(look: Look, machine: String) {
     val all by PlexDetails.all.collectAsState()
     val bundle by Repo.bundle.collectAsState()
     val d = key?.let { all[it] } ?: return
+    val fromStart = if (isRtl()) 1 else -1   // a nudge in from the start side (the right, mirrored)
     AnimatedContent(d, transitionSpec = {
-        (fadeIn(tween(350)) + slideInHorizontally(tween(400)) { -it / 24 }) togetherWith fadeOut(tween(150))
+        (fadeIn(tween(350)) + slideInHorizontally(tween(400)) { fromStart * it / 24 }) togetherWith fadeOut(tween(150))
     }, label = "hero") { dd ->
         Column(Modifier.widthIn(max = 980.dp)) {
             T(if (dd.type == "episode") "TV SERIES" + (dd.seasons?.let { "  ·  $it season" + if (it > 1) "s" else "" } ?: "") else "MOVIE",

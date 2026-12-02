@@ -16,6 +16,7 @@
 
 import { el, icon as iconEl } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
+import { inlineStep } from '../../core/i18n.js';
 import { ICONS } from '../../core/icons.js';
 import {
   coverAt,
@@ -26,6 +27,7 @@ import {
   sessionPhase,
 } from '../../core/music-mode.js';
 import { createMusicModeController } from './controller.js';
+import { matchRooms } from './match.js';
 import { createFinders } from './find.js';
 import { createLyrics, lyricsOf } from './lyrics.js';
 import { createActionSheet, iconButton, textButton } from './parts.js';
@@ -34,6 +36,10 @@ import { createQueue, rowsInView } from './queue.js';
 import { createRoomChips, createRoomLevels, createRoomList } from './rooms.js';
 import { createHouseChip } from '../music/room-chip.js';
 import { musicModeTier, readSurface } from './tier.js';
+
+/* Here for the screen's tests and older imports; it lives in ./match.js so the
+ * board's own callers do not pull this screen into the start-up bundle. */
+export { matchRooms };
 
 export const END_MESSAGE =
   'Playback stops in every room, the rooms are ungrouped, each room’s volume goes back to where it was before, and any TV goes back to what it was doing.';
@@ -90,20 +96,6 @@ function drawBackdrop(picture, src, current) {
     if (img.complete && img.naturalWidth) draw();
     else img.addEventListener('load', draw, { once: true });
   });
-}
-
-/** Which of the session's rooms a list of names or ids means. */
-export function matchRooms(rooms, wanted = []) {
-  const keys = wanted.map((value) => String(value ?? '').trim().toLowerCase()).filter(Boolean);
-  if (!keys.length) return [];
-  return rooms
-    .filter((room) => room.available)
-    .filter((room) => {
-      const id = room.id.toLowerCase();
-      const name = room.name.toLowerCase();
-      return keys.some((key) => key === id || key === name || key.startsWith(`${name} `) || key.endsWith(` ${name}`));
-    })
-    .map((room) => room.id);
 }
 
 /**
@@ -323,7 +315,8 @@ export function createMusicModeView({
     tabs.addEventListener('keydown', (event) => {
       const keys = Object.keys(panes).filter((k) => !tabButtons[k].hidden);
       const at = keys.indexOf(paneKey || (phone ? 'now' : 'queue'));
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      // Along the tabs as they read: right to left, ArrowLeft is the next one.
+      const step = inlineStep(event.key);
       if (!step) return;
       event.preventDefault();
       const next = keys[(at + step + keys.length) % keys.length];

@@ -125,7 +125,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .hd-room__name[disabled] { cursor: default; }
@@ -156,7 +156,7 @@
 .hd-room__level {
   font-size: var(--hd-font);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
   color: var(--hd-text-dim);
 }
 .hd-room.is-on .hd-room__level { color: var(--hd-text); }

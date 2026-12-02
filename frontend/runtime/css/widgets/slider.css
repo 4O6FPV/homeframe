@@ -17,10 +17,10 @@
 .hd-slider--vertical { width: var(--hd-touch-min); height: 100%; }
 .hd-slider__fill {
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   bottom: 0;
   background: linear-gradient(
-    to right,
+    var(--hd-to-inline-end),
     color-mix(in srgb, var(--hd-accent) 78%, transparent),
     var(--hd-accent)
   );
@@ -32,7 +32,7 @@
    tablet's quiet rooms, 2026-11-28; crawl SLIDER-LENS). Above zero it is at
    least a full circle, a knob at the start of the track; at zero, nothing. */
 .hd-slider--horizontal .hd-slider__fill:not(.is-zero) { min-width: 100cqh; }
-.hd-slider--vertical .hd-slider__fill { right: 0; }
+.hd-slider--vertical .hd-slider__fill { inset-inline-end: 0; }
 .hd-slider.is-dragging .hd-slider__fill { transition: none; }
 .hd-slider.is-disabled { opacity: 0.5; cursor: default; }
 .hd-slider--temp .hd-slider__fill {
@@ -40,6 +40,6 @@
      depiction of colour temperature — 2000K amber through neutral to 6500K
      blue. Theming it would make the warm end of the scale mean something
      different in a dark room, which is the one thing it cannot mean. */
-  background: linear-gradient(to right, #ffb46b, #fff4e0, #a8c8ff);
+  background: linear-gradient(var(--hd-to-inline-end), #ffb46b, #fff4e0, #a8c8ff);
 }
 

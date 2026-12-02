@@ -9,7 +9,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import en from '../i18n/en/screens.json';
 import ar from '../i18n/ar/screens.json';
-import { catalogIds, formatList, formatNumber, onWords, parse, pseudo, registerCatalog, setLocale, t } from './i18n.js';
+import {
+  catalogIds, directionOf, formatList, formatNumber, getLocale, isRtl, onLocale, onWords, parse, pseudo, pseudoRtl,
+  registerCatalog, setLocale, setSurface, t,
+} from './i18n.js';
 
 /** Every translated screens catalog, by its folder's locale. */
 const TRANSLATED = Object.fromEntries(
@@ -143,13 +146,84 @@ describe('the Arabic screens catalog', () => {
   it('says the words in Arabic when the locale is ar', async () => {
     await setLocale('ar');
     expect(t('glance.allSecure')).toBe('كل شيء مؤمَّن');
-    expect(t('phone.out', { name: 'Sam' })).toBe('Sam بالخارج');
-    expect(t('glance.attention', { name: 'Sam', more: 0 })).toBe('Sam');
-    expect(t('glance.open', { name: 'Sam' })).toBe(ar['glance.open'].replace('{name}', 'Sam'));
+    // The page is right to left now: a Latin name is isolated in an Arabic sentence.
+    const sam = '\u2068Sam\u2069';
+    expect(t('phone.out', { name: 'Sam' })).toBe(`${sam} بالخارج`);
+    expect(t('glance.attention', { name: 'Sam', more: 0 })).toBe(sam);
+    expect(t('glance.open', { name: 'Sam' })).toBe(ar['glance.open'].replace('{name}', sam));
   });
   it('says a sentence it does not have yet in English', async () => {
     registerCatalog('en', { 'test.onlyEnglish': '{count, plural, one {One timer} other {Timers}}' });
     await setLocale('ar-EG');
-    expect(t('test.onlyEnglish', { count: 3 })).toBe('Timers');
+    // Isolated left to right on the right-to-left page: its punctuation stays at its end.
+    expect(t('test.onlyEnglish', { count: 3 })).toBe('\u2066Timers\u2069');
+  });
+});
+
+describe('right to left', () => {
+  it('knows a language by its direction, and a script over its language', () => {
+    for (const tag of ['ar', 'ar-EG', 'ar-u-nu-arab', 'ar-u-nu-latn', 'fa-u-nu-latn', 'he', 'he-IL', 'fa', 'ur', 'az-Arab', 'ar-XB']) expect(directionOf(tag)).toBe('rtl');
+    for (const tag of ['en-US', 'en-GB', 'en-XA', 'en-u-nu-arab', 'de', 'ja', 'pa-Guru', 'ks-Deva', '']) expect(directionOf(tag)).toBe('ltr');
+  });
+
+  it('marks the page root with the language and its direction', async () => {
+    await setLocale('ar');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+    expect(document.documentElement.getAttribute('lang')).toBe('ar');
+    expect(isRtl()).toBe(true);
+    await setLocale('ar-EG-u-nu-arab');
+    // The extension is for the digits: lang names the language and region alone.
+    expect(document.documentElement.getAttribute('lang')).toBe('ar-EG');
+    await setLocale('en-GB');
+    expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+    expect(document.documentElement.getAttribute('lang')).toBe('en-GB');
+    expect(isRtl()).toBe(false);
+  });
+
+  it('tells a listener when the locale changes, and only then', async () => {
+    const heard = [];
+    const stop = onLocale((tag, dir) => heard.push(`${tag} ${dir}`));
+    await setLocale('ar');
+    await setLocale('ar');
+    await setLocale('en-US');
+    stop();
+    await setLocale('ar');
+    expect(heard).toEqual(['ar rtl', 'en-US ltr']);
+  });
+
+  it('formats numbers as Intl does for the tag, and the digits a tag asks for', async () => {
+    await setLocale('ar-u-nu-arab');
+    expect(formatNumber(1234)).toBe(new Intl.NumberFormat('ar-u-nu-arab').format(1234));
+    expect(formatNumber(7)).toBe('\u0667');
+    await setLocale('ar-u-nu-latn');
+    expect(formatNumber(7)).toBe('7');
+    // The words are still Arabic's: the extension never changes the catalog.
+    expect(t('glance.allSecure')).toBe(ar['glance.allSecure']);
+  });
+
+  it("leaves a surface with none of the language's words in English, left to right", async () => {
+    setSurface('admin');
+    try {
+      await setLocale('ar');
+      expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+      expect(document.documentElement.getAttribute('lang')).toBe('en');
+      expect(isRtl()).toBe(false);
+    } finally {
+      setSurface('screens');
+    }
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+  });
+
+  it('has a right-to-left pseudo-locale: the page mirrored, catalog words reversed, values readable', async () => {
+    await setLocale('ar-XB');
+    expect(getLocale()).toBe('ar-XB');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+    const said = t('phone.out', { name: 'Sam' });
+    expect(said.startsWith('\u202E')).toBe(true);
+    expect(said.endsWith('\u202C')).toBe(true);
+    expect(said).toMatch(/\u2066[\u2068]?Sam[\u2069]?\u2069/);
+    expect(pseudoRtl('Hi')).toBe('\u202EHi\u202C');
+    // Numbers and dates as US English.
+    expect(formatNumber(1234.5)).toBe('1,234.5');
   });
 });

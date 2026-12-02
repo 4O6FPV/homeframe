@@ -110,7 +110,7 @@ export function ThemeReview({ staged, go, back }: {
                   aria-hidden="true"
                 >
                   <span className="rounded-(--radius-chip) px-sm py-2xs text-sm font-[650]" style={{ background: swatch.card, color: swatch.ink }}>
-                    Aa <i className="ml-2xs inline-block size-3 rounded-full align-middle" style={{ background: swatch.accent }} />
+                    Aa <i className="ms-2xs inline-block size-3 rounded-full align-middle" style={{ background: swatch.accent }} />
                   </span>
                 </div>
                 <span className="text-sm text-ink-2">{t(`admin.themeImport.stage.${stage}`)}</span>
@@ -125,11 +125,11 @@ export function ThemeReview({ staged, go, back }: {
 
       <section className="grid min-w-0 max-w-[48rem] gap-sm" aria-labelledby="theme-import-file">
         <h2 id="theme-import-file" className="m-0 text-md font-[650]">{t('admin.themeImport.inFile')}</h2>
-        <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm">
+        <ul className="m-0 grid list-disc gap-2xs ps-[1.2em] text-sm">
           {summary.privacy.included.map((line) => <li key={line}>{line}</li>)}
         </ul>
         <h3 className="m-0 mt-xs text-md font-[650]">{t('admin.themeImport.never')}</h3>
-        <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm text-ink-2">
+        <ul className="m-0 grid list-disc gap-2xs ps-[1.2em] text-sm text-ink-2">
           {summary.privacy.never.map((line) => <li key={line}>{line}</li>)}
         </ul>
       </section>
@@ -155,7 +155,7 @@ export function ThemeReview({ staged, go, back }: {
           )
         )}
         {changes ? (
-          <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm">
+          <ul className="m-0 grid list-disc gap-2xs ps-[1.2em] text-sm">
             {changes.map((line) => <li key={line}>{line}</li>)}
           </ul>
         ) : null}

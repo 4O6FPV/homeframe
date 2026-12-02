@@ -5,10 +5,14 @@
   </picture>
 </h1>
 
-[![License: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/homeframe/homeframe?label=release)](https://github.com/homeframe/homeframe/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Works with Home Assistant](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhomeframe%2Fhomeframe%2Fha-compat-badge%2Fha-compat.json)](https://github.com/homeframe/homeframe/actions/workflows/ha-nightly.yml)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support%20the%20project-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/homeframe)
 
 **Every screen in your home, one calm system.**
+
+**Version 0.1.0 is out:** install it as a Home Assistant add-on, with Docker, or on a Raspberry Pi or mini PC from the [latest release](https://github.com/homeframe/homeframe/releases/latest). See [Quick start](#quick-start).
 
 Walls, tablets, phones, TVs and e-ink, run by your own Home Assistant. No
 subscription, no YAML.

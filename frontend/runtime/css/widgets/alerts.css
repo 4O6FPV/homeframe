@@ -42,7 +42,7 @@
   background: color-mix(in srgb, var(--hd-alert) 12%, transparent);
   color: color-mix(in srgb, var(--hd-alert) 72%, var(--hd-text));
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   flex: none;
 }
@@ -63,7 +63,7 @@
   font-weight: 600;
 }
 .hd-alerts__age {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 0.82em;
   opacity: 0.75;
   white-space: nowrap;

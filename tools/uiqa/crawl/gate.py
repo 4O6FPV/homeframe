@@ -76,6 +76,7 @@ import time
 import re
 
 from . import a11y as A11Y
+from . import capacity
 from . import phone_music as PM
 from . import sequences as SEQ
 from .engine import Crawl
@@ -152,12 +153,20 @@ LARGE_EDGE = {"name": "larger-edge", "query": "photo=1&data=edge&text=larger"}
 # sentence accented and a third longer, so FIT finds what a longer language
 # would cut, and plain English on the glass is what no catalog holds yet.
 PSEUDO = {"name": "pseudo-locale", "query": "photo=1&locale=en-XA"}
+# Right to left (core/i18n.js, docs/TRANSLATING.md "Right to left"): the board
+# in Arabic, its root dir="rtl", every layout mirrored. The same checks as the
+# house in English (FIT finds what a mirrored row cuts or pushes off the glass,
+# CONTRAST, A11Y and the keyboard walk), and DIR: every surface the crawl
+# reaches is laid out right to left. Its words are the Arabic catalog's where
+# it has them and English where it does not yet, which is what a house that
+# chooses Arabic sees.
+RTL = {"name": "rtl", "query": "photo=1&locale=ar", "dir": "rtl"}
 # Reduced motion asked for (the browser's own setting, as a person sets it):
 # nothing may still move (a11y.py MOTION_WATCH), and the crawl's checks hold.
 REDUCED = {"name": "reduced-motion", "query": "photo=1", "reduced": True}
 # The accessibility audit (a11y.py: axe's WCAG A/AA rules, the keyboard walk) on
 # every surface of these: the house as it is, the edge house, the media stage.
-A11Y_VARIANTS = ("day-photo", "edge-data", "stage")
+A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl")
 MATRIX = [
     BASE,
     {"name": "night", "query": "night=1"},
@@ -169,22 +178,25 @@ MATRIX = [
 ]
 SETS = {
     "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone"], "depth": 2, "steps": 45, "trace": False,
-             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO], "phone": [BASE, LARGE_TEXT],
-                          "livingtab": [STAGE, REDUCED]},
+             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL], "phone": [BASE, LARGE_TEXT, RTL],
+                          "livingtab": [STAGE, REDUCED, RTL]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
     "full": {"boards": list(PROFILES), "depth": 5, "steps": 400, "trace": True,
              # A phone has no media stage (window-playing.js): its board, day and edge.
-             "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED],
-                          "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED],
-                          "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED],
-                          "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE]},
+             "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL],
+                          "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
+                          "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
+                          "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL]},
              "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
                                        and k not in SEQ.NATIVE_SEQUENCES],
                            "phone": SEQ.PHONE_FAST}},
     # Just the edge house, every board (on demand: scripts/uiqa-crawl.sh edge).
     "edge": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
              "variants": {"*": [EDGE]}, "sequences": {}},
+    # Just right to left, every board (on demand: scripts/uiqa-crawl.sh rtl).
+    "rtl": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
+            "variants": {"*": [RTL]}, "sequences": {}},
     # Just Larger text, every board (on demand: scripts/uiqa-crawl.sh large).
     "large": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
               "variants": {"*": [LARGE_TEXT, LARGE_EDGE]}, "sequences": {}},
@@ -200,8 +212,13 @@ THEMES = ["artifact", "bloom", "cinema", "clear", "instrument", "linen", "mono",
 PHASES = ("day", "night")
 # The fast set: the kitchen's board and first sheets (about +4 min of CI on the
 # runner's four jobs); the full set adds the phone, the tablet, the bedside and the desk.
-THEME_CONTRAST = {"fast": {"boards": ["kitchen"], "depth": 1, "steps": 30},
-                  "full": {"boards": ["kitchen", "phone", "livingtab", "bedside", "desk"], "depth": 2, "steps": 60}}
+THEME_CONTRAST = {"fast": {"boards": ["kitchen"], "depth": 1, "steps": 30, "rtl": True},
+                  "full": {"boards": ["kitchen", "phone", "livingtab", "bedside", "desk"], "depth": 2, "steps": 60, "rtl": True},
+                  "rtl": {"boards": ["kitchen", "phone", "livingtab"], "depth": 2, "steps": 60, "rtl": True, "phases": ()}}
+# With "rtl", each theme is crawled once more by day in Arabic (RTL): a theme's
+# variants move things (a tile's bar, a gauge's corner, the dial), so each is
+# judged mirrored too, for FIT, CONTRAST and DIR (THEME_RTL_CHECKS).
+THEME_RTL_CHECKS = ("FIT", "CONTRAST", "DIR", "TXT")
 
 # Known failing: bugs found by the 2026-11-27 audit, not fixed yet. A failure
 # line matching `match` (a regex) is XFAIL under `bug`. `fast`: the fast set
@@ -295,6 +312,9 @@ def judge(board: str, result: dict) -> list[str]:
         # A right-to-left name not isolated from the text around it (audit.js bidi).
         if a.get("bidi"):
             fails.append(f"BIDI {key}: not isolated {json.dumps(a['bidi'], ensure_ascii=False)[:160]}")
+        # Right to left asked for (the rtl variant): every surface is laid out so.
+        if result.get("expect_dir") and a.get("dir") != result["expect_dir"]:
+            fails.append(f"DIR {key}: laid out {a.get('dir')}, not {result['expect_dir']}")
         tiny = [t for t in a.get("tinyText", []) if t[2] < MIN_TEXT_PX]
         if tiny:
             fails.append(f"TXT {key}: under {MIN_TEXT_PX}px {json.dumps(tiny)[:160]}")
@@ -368,7 +388,11 @@ def retime(crawl, result: dict, log) -> None:
             continue
         samples = crawl.retime(e, RETRIES)
         if not samples:
-            log(f"  retime lost: {e['from']} > {e['control']}")
+            # Judged on its one try, but with the host's load beside it: a lost
+            # retime at load 28 on 8 cores left a 214 ms task red with no load
+            # recorded, where its retimed twin would have been a warning (2026-12-02).
+            e["load_per_core"] = host_load_per_core()
+            log(f"  retime lost: {e['from']} > {e['control']} (host load {e['load_per_core']}/core)")
             continue
         longs = [e.get("long_ms") or 0] + [s["long_ms"] or 0 for s in samples]
         feeds = [e["feedback_ms"]] + [s["feedback_ms"] for s in samples]
@@ -383,26 +407,42 @@ def retime(crawl, result: dict, log) -> None:
             e["feedback_ms"] = None
         log(f"  retimed {e['from']} > {e['control']}: long {longs} feedback {feeds}")
     for e in result["edges"]:
-        if (e.get("back_leave_ms") or 0) <= LEAVE_MS:
+        slow_leave = (e.get("back_leave_ms") or 0) > LEAVE_MS
+        # The Back press's own feedback is a timing like a press's: one slow try
+        # on a busy host is gone through again, not judged alone ("PRESS House >
+        # Recipes (back): 168.9 ms" at load 16 on 8 cores, 2026-12-02).
+        slow_back_press = (e.get("back_feedback_ms") or 0) > FEEDBACK_MS
+        if not (slow_leave or slow_back_press):
             continue
         samples = crawl.retime_back(e, RETRIES)
         if not samples:
-            log(f"  retime lost: {e['from']} > {e['control']} (back)")
+            e["back_load_per_core"] = host_load_per_core()
+            log(f"  retime lost: {e['from']} > {e['control']} (back, host load {e['back_load_per_core']}/core)")
             continue
-        # A try that lost its way back measured nothing: counted as over budget.
-        leaves = [e["back_leave_ms"]] + [s if s is not None else 10 ** 6 for s in samples]
-        e["back_first"] = e["back_leave_ms"]
-        e["back_samples"] = leaves
-        e["back_leave_ms"] = round(_median(leaves), 1)
         e["back_load_per_core"] = host_load_per_core()
-        log(f"  retimed {e['from']} > {e['control']} (back): leave {leaves}")
+        if slow_leave:
+            # A try that lost its way back measured nothing: counted as over budget.
+            leaves = [e["back_leave_ms"]] + [s if s is not None else 10 ** 6 for s in samples]
+            e["back_first"] = e["back_leave_ms"]
+            e["back_samples"] = leaves
+            e["back_leave_ms"] = round(_median(leaves), 1)
+            log(f"  retimed {e['from']} > {e['control']} (back): leave {leaves}")
+        feeds = getattr(crawl, "back_feedbacks", None)
+        if slow_back_press and feeds:
+            # No feedback at all on a try counts as over budget.
+            tries = [e["back_feedback_ms"]] + [f if f is not None else 10 ** 6 for f in feeds]
+            e["back_feedback_first"] = e["back_feedback_ms"]
+            e["back_feedback_samples"] = tries
+            e["back_feedback_ms"] = round(_median(tries), 1)
+            log(f"  retimed {e['from']} > {e['control']} (back): feedback {tries}")
 
 
 def crawl_board(pw, port: int, board: str, cfg: dict, out: str, log, variant: dict | None = None,
-                seqs: list[str] | None = None) -> dict:
+                seqs: list[str] | None = None, cdp: int | None = None) -> dict:
     prof = PROFILES[board]
     variant = variant or BASE
-    cdp = 9400 + list(PROFILES).index(board)
+    # A browser's DevTools port: its own per job when jobs run at once.
+    cdp = cdp or 9400 + list(PROFILES).index(board)
     browser = pw.chromium.launch(args=[f"--remote-debugging-port={cdp}", "--remote-debugging-address=127.0.0.1"])
     try:
         # A phone says it is one: the page brings its own on-screen keyboard to
@@ -434,6 +474,8 @@ def crawl_board(pw, port: int, board: str, cfg: dict, out: str, log, variant: di
             retime(crawl, result, log)
         result["sequences"] = SEQ.run(crawl, seqs or [])
         result["axe_missing"] = bool(crawl.a11y and not crawl.axe)
+        if variant.get("dir"):
+            result["expect_dir"] = variant["dir"]
         calls = page.evaluate("window.__crawlCalls")
         result["service_calls"] = calls
         return result
@@ -441,27 +483,44 @@ def crawl_board(pw, port: int, board: str, cfg: dict, out: str, log, variant: di
         browser.close()
 
 
-def _crawl_board_variants(port: int, board: str, cfg: dict, out: str) -> list[dict]:
-    """Every variant of one board, in order, in one Playwright: (name, result, fails)."""
+def variant_name(board: str, variant: dict) -> str:
+    """The report's name for a board state: the board alone for its day with a photo."""
+    return board if variant["name"] == BASE["name"] else f"{board}@{variant['name']}"
+
+
+def variant_sequences(board: str, cfg: dict, variant: dict) -> list[str]:
+    """The sequences a board state runs: its own, else the board's set ones on the base
+    state. By name, never by identity: a job's arguments are copies (a pool pickles
+    them), and `variant is BASE` was False in every job, so the parallel crawl ran
+    the kitchen's and the phone's base without their sequences (2026-12-02)."""
+    if variant.get("sequences"):
+        return list(variant["sequences"])
+    return list(cfg["sequences"].get(board) or []) if variant["name"] == BASE["name"] else []
+
+
+def _crawl_variant(port: int, board: str, cfg: dict, out: str, variant: dict, cdp: int | None = None) -> list[dict]:
+    """One board state in its own Playwright and browser: [(name, result, fails)]."""
     from playwright.sync_api import sync_playwright
-    done = []
+    name = variant_name(board, variant)
     with sync_playwright() as pw:
-        variants = cfg["variants"].get(board, cfg["variants"]["*"])
-        for variant in variants:
-            name = board if variant is BASE else f"{board}@{variant['name']}"
-            t0 = time.time()
-            result = crawl_board(pw, port, board, cfg, os.path.join(out, name),
-                                 log=lambda s, n=name: print(f"[{n}] {s}", flush=True), variant=variant,
-                                 seqs=variant.get("sequences") or (cfg["sequences"].get(board) if variant is BASE else None))
-            fails = judge(board, result) + SEQ.judge(result.get("sequences") or [])
-            # Nothing the crawl presses may reach the house.
-            if result.get("service_calls"):
-                fails.append(f"SAFETY service calls made: {json.dumps(result['service_calls'])[:200]}")
-            json.dump(result, open(os.path.join(out, f"{name}.json"), "w"), indent=1, default=str)
-            done.append({"name": name, "fails": fails, "surfaces": len(result["surfaces"]),
-                         "presses": len(result["edges"]), "sequences": len(result.get("sequences") or []),
-                         "seconds": round(time.time() - t0), "load": [round(x, 1) for x in os.getloadavg()]})
-    return done
+        t0 = time.time()
+        result = crawl_board(pw, port, board, cfg, os.path.join(out, name),
+                             log=lambda s, n=name: print(f"[{n}] {s}", flush=True), variant=variant,
+                             seqs=variant_sequences(board, cfg, variant), cdp=cdp)
+        fails = judge(board, result) + SEQ.judge(result.get("sequences") or [])
+        # Nothing the crawl presses may reach the house.
+        if result.get("service_calls"):
+            fails.append(f"SAFETY service calls made: {json.dumps(result['service_calls'])[:200]}")
+        json.dump(result, open(os.path.join(out, f"{name}.json"), "w"), indent=1, default=str)
+        return [{"name": name, "fails": fails, "surfaces": len(result["surfaces"]),
+                 "presses": len(result["edges"]), "sequences": len(result.get("sequences") or []),
+                 "seconds": round(time.time() - t0), "load": [round(x, 1) for x in os.getloadavg()]}]
+
+
+def _crawl_board_variants(port: int, board: str, cfg: dict, out: str) -> list[dict]:
+    """Every state of one board, in order (the serial crawl)."""
+    return [x for variant in cfg["variants"].get(board, cfg["variants"]["*"])
+            for x in _crawl_variant(port, board, cfg, out, variant)]
 
 
 def _theme_contrast(port: int, theme: str, cfg: dict, out: str, cdp: int) -> list[dict]:
@@ -473,8 +532,12 @@ def _theme_contrast(port: int, theme: str, cfg: dict, out: str, cdp: int) -> lis
     with sync_playwright() as pw:
         for board in cfg["boards"]:
             prof = PROFILES[board]
-            for phase in PHASES:
-                name = f"{board}@{theme}-{phase}"
+            passes = [(phase, "") for phase in cfg.get("phases", PHASES)]
+            if cfg.get("rtl"):
+                passes.append(("day", "&locale=ar"))
+            for phase, extra in passes:
+                rtl = bool(extra)
+                name = f"{board}@{theme}-{phase}" + ("-rtl" if rtl else "")
                 browser = pw.chromium.launch(args=[f"--remote-debugging-port={cdp}", "--remote-debugging-address=127.0.0.1"])
                 try:
                     ua = {"user_agent": PHONE_UA} if prof.get("mobile") else {}
@@ -482,7 +545,7 @@ def _theme_contrast(port: int, theme: str, cfg: dict, out: str, cdp: int) -> lis
                                               has_touch=True, is_mobile=bool(prof.get("mobile")), timezone_id="UTC", **ua)
                     page = ctx.new_page()
                     page.goto(f"http://127.0.0.1:{port}/crawl/index.html?board={board}&touch={prof['touch']}"
-                              f"&theme={theme}&phase={phase}")
+                              f"&theme={theme}&phase={phase}{extra}")
                     page.wait_for_function("window.__crawlReady === true", timeout=30000)
                     time.sleep(4)
                     crawl = Crawl({"host": "127.0.0.1", "port": cdp, "page_match": "/crawl/"}, os.path.join(out, name),
@@ -492,18 +555,144 @@ def _theme_contrast(port: int, theme: str, cfg: dict, out: str, cdp: int) -> lis
                 finally:
                     browser.close()
                 surfaces += len(result["surfaces"])
+                if rtl:
+                    result["expect_dir"] = "rtl"
+                    fails += [f"{f.split(' ', 1)[0]} {name} {f.split(' ', 1)[1]}" for f in judge(board, result)
+                              if f.split(" ", 1)[0] in THEME_RTL_CHECKS]
+                    continue
                 for key, sf in result["surfaces"].items():
                     if sf["audit"].get("lowContrast"):
                         fails.append(f"CONTRAST {name} {key}: {json.dumps(sf['audit']['lowContrast'])[:200]}")
     return [{"name": f"theme-{theme}", "fails": fails, "surfaces": surfaces, "seconds": round(time.time() - t0)}]
 
 
-def _phone_music(port: int, which: str, devices: list[str] | None = None) -> list[dict]:
+def _phone_music(port: int, which: str, devices: list[str] | None = None, part: str = "all") -> list[dict]:
+    """The music probe: every part, or a phone's `states` or `sheets` alone."""
     from playwright.sync_api import sync_playwright
     t0 = time.time()
     with sync_playwright() as pw:
-        fails = PM.run(pw, port, which, log=lambda s: print(s, flush=True), devices=devices)
+        fails = PM.run(pw, port, which, log=lambda s: print(s, flush=True), devices=devices,
+                       states=part != "sheets", sheets=part != "states")
     return [{"name": "phone-music", "fails": fails, "seconds": round(time.time() - t0)}]
+
+
+# A board state's rough seconds on the runner (fast set), when no timings file
+# says better: only the order jobs start in depends on it.
+BOARD_SECONDS = {"kitchen": 155, "phone": 225, "livingtab": 160, "standalone": 60}
+
+
+def estimate(board: str, cfg: dict, variant: dict) -> float:
+    if variant.get("crawl") is False:
+        return 30
+    base = BOARD_SECONDS.get(board, 150) * (1 if cfg["steps"] <= 60 else 4)
+    return base + 5 * len(variant_sequences(board, cfg, variant))
+
+
+def default_max_jobs() -> int:
+    """The most browsers one crawl runs (--jobs auto) when UIQA_MAX_JOBS does not
+    say: one and a half per core. On the idle 8-core runner 12 at once held
+    3.5 cores busy and the timings were as clean as one at a time (PRESS p95
+    18 ms, no retimes, 2026-12-02); capacity.py keeps it lower while the host
+    is busy."""
+    return max(1, capacity.ncpu() * 3 // 2)
+
+
+def default_host_slots() -> int:
+    """Browsers at once across every crawl on the host (UIQA_HOST_SLOTS): two
+    per core, so lanes share them and capacity.py's CPU rule is the one that bites."""
+    return max(1, capacity.ncpu() * 2)
+
+
+def load_timings(path: str | None) -> dict:
+    try:
+        with open(path) as f:
+            got = json.load(f)
+        return {k: float(v) for k, v in got.items()} if isinstance(got, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def save_timings(path: str | None, past: dict, results: list) -> None:
+    if not path:
+        return
+    now = dict(past)
+    for label, seconds in getattr(results, "seconds", {}).items():
+        now[label] = seconds
+    try:
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w") as f:
+            json.dump(now, f, indent=1, sort_keys=True)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+class _Results(list):
+    seconds: dict
+
+
+def _job(conn, fn, args) -> None:
+    capacity.close_inherited()
+    try:
+        out = ("ok", fn(*args))
+    except BaseException:  # noqa: BLE001 - the parent reports it as the job's failure
+        import traceback
+        out = ("crash", traceback.format_exc())
+    try:
+        conn.send(out)
+    finally:
+        conn.close()
+
+
+def run_pool(work: list, order: list[int], adm, poll: float = 1.5, log=None) -> list:
+    """Run work [(label, fn, args)] in forked processes, starting them in `order`
+    as `adm` (capacity.Admission) allows; the results come back in work's order.
+    fork: the jobs reach the page server this process runs (a thread here). A job
+    that dies is a red line in the report, never a lost one."""
+    import multiprocessing
+    import multiprocessing.connection
+    log = log or (lambda s: print(s, flush=True))
+    ctx = multiprocessing.get_context("fork")
+    pending, running = list(order), {}
+    results = _Results([None] * len(work))
+    results.seconds = {}
+    said, said_at = "", 0.0
+    while pending or running:
+        adm.tick(len(running))
+        while pending and adm.may_start(len(running), pending[0]):
+            i = pending.pop(0)
+            r, w = ctx.Pipe(duplex=False)
+            proc = ctx.Process(target=_job, args=(w, work[i][1], work[i][2]), daemon=False)
+            proc.start()
+            w.close()
+            running[i] = (proc, r, time.time())
+            log(f"uiqa: start {work[i][0]} ({len(running)} running)")
+        if pending and adm.why and (adm.why.split(":")[0] != said or time.time() - said_at > 60):
+            said, said_at = adm.why.split(":")[0], time.time()
+            log(f"uiqa: {len(running)} running, {len(pending)} waiting: {adm.why}")
+        ready = multiprocessing.connection.wait([r for _, r, _ in running.values()], timeout=poll)
+        for i, (proc, r, started) in list(running.items()):
+            if r not in ready:
+                continue
+            try:
+                status, val = r.recv()
+            except EOFError:
+                proc.join()
+                status, val = "crash", f"the job ended with exit status {proc.exitcode} and no result"
+            proc.join()
+            r.close()
+            adm.done(i)
+            del running[i]
+            label = work[i][0]
+            results.seconds[label] = round(time.time() - started)
+            if status == "ok":
+                results[i] = val
+            else:
+                log(f"uiqa: {label} crashed:\n{val}")
+                last = val.strip().splitlines()[-1][:200] if val.strip() else "?"
+                results[i] = [{"name": label, "fails": [f"CRASH {label}: {last}"], "surfaces": 0, "presses": 0,
+                               "sequences": 0, "seconds": results.seconds[label], "load": [0, 0, 0]}]
+    return results
 
 
 def main(argv=None) -> int:
@@ -513,43 +702,74 @@ def main(argv=None) -> int:
     ap.add_argument("--set", default="fast", choices=list(SETS))
     ap.add_argument("--boards", default=None)
     ap.add_argument("--sequences-only", action="store_true", help="skip the crawl: the set's sequences alone (never strict)")
-    # Boards crawled at once, one browser each (a board's variants stay in order in
-    # one process: they share its CDP port). 1, the default, is the serial crawl.
+    # Jobs at once, one browser each: a number (that many, whatever the host is
+    # doing), or `auto` (capacity.py: another browser only while the host has
+    # the cores and memory for it, up to --max-jobs, within the runner-wide
+    # slots of --slots). 1, the default, is the serial crawl, in this process.
     # Timings stay judged on the median of RETRIES tries, and every board records
     # the host load it saw.
-    ap.add_argument("--jobs", type=int, default=int(os.environ.get("UIQA_JOBS") or 1))
+    ap.add_argument("--jobs", default=os.environ.get("UIQA_JOBS") or "1")
+    ap.add_argument("--max-jobs", type=int, default=int(os.environ.get("UIQA_MAX_JOBS") or 0) or None)
+    ap.add_argument("--slots", default=os.environ.get("UIQA_SLOTS_DIR") or None,
+                    help="a directory shared by every crawl on this host: its browser slots")
+    ap.add_argument("--host-slots", type=int, default=int(os.environ.get("UIQA_HOST_SLOTS") or 0) or None)
+    ap.add_argument("--timings", default=os.environ.get("UIQA_TIMINGS") or None,
+                    help="a JSON file of each job's last seconds: the longest start first")
     args = ap.parse_args(argv)
+    auto = args.jobs == "auto"
+    jobs = (args.max_jobs or default_max_jobs()) if auto else max(1, int(args.jobs))
     cfg = {**SETS[args.set], "sequences_only": args.sequences_only}
     boards = args.boards.split(",") if args.boards else cfg["boards"]
     os.makedirs(args.out, exist_ok=True)
     srv, port = serve(args.harness)
     # The work, in the order a serial crawl does it; the report keeps that order
-    # whatever order the jobs end in.
-    work = [(_crawl_board_variants, (port, board, cfg, args.out)) for board in boards]
+    # whatever order the jobs end in. (label, fn, args, estimated seconds)
+    work = []
+    for board in boards:
+        if jobs > 1:
+            # A job per board state, each its own browser and DevTools port.
+            for variant in cfg["variants"].get(board, cfg["variants"]["*"]):
+                work.append((variant_name(board, variant), _crawl_variant,
+                             (port, board, cfg, args.out, variant, 9500 + len(work)),
+                             estimate(board, cfg, variant)))
+        else:
+            work.append((board, _crawl_board_variants, (port, board, cfg, args.out), 0))
     # Music mode on a phone, at the phones' glasses, and the page under every phone sheet.
     # Only for the sets the probe has (fast, full): the edge set crashed here on a KeyError.
     if "phone" in boards and not args.sequences_only and args.set in PM.SETS:
-        if args.jobs > 1:
-            # A job per phone: the probe's devices are independent, each its own browser.
-            work += [(_phone_music, (port, args.set, [d])) for d in PM.SETS[args.set]]
+        if jobs > 1:
+            # A job per phone, and its sheets apart (each opens its own state):
+            # the probe's devices are independent, each its own browser.
+            for d, states in PM.SETS[args.set].items():
+                if states:
+                    work.append((f"phone-music:{d}", _phone_music, (port, args.set, [d], "states"), 15 + 45 * len(states)))
+                if d in PM.SHEET_DEVICES:
+                    work.append((f"phone-music:{d}:sheets", _phone_music, (port, args.set, [d], "sheets"), 180))
         else:
-            work.append((_phone_music, (port, args.set)))
+            work.append(("phone-music", _phone_music, (port, args.set), 0))
     # Every theme, by day and at night (not with --boards: a board alone is a quick look).
     if args.set in THEME_CONTRAST and not args.boards and not args.sequences_only:
         tc = THEME_CONTRAST[args.set]
-        work += [(_theme_contrast, (port, theme, tc, os.path.join(args.out, "themes"), 9450 + i))
+        work += [(f"theme-{theme}", _theme_contrast, (port, theme, tc, os.path.join(args.out, "themes"), 9450 + i),
+                  30 * len(tc["boards"]) * len(PHASES) * (2 if tc["depth"] > 1 else 1))
                  for i, theme in enumerate(THEMES)]
-    if args.jobs > 1 and len(work) > 1:
-        import concurrent.futures
-        import multiprocessing
-        # fork: the jobs reach the page server this process runs (a thread here).
-        with concurrent.futures.ProcessPoolExecutor(
-                max_workers=min(args.jobs, len(work)),
-                mp_context=multiprocessing.get_context("fork")) as pool:
-            futures = [pool.submit(fn, *a) for fn, a in work]
-            results = [f.result() for f in futures]
+    t0 = time.time()
+    if jobs > 1 and len(work) > 1:
+        past = load_timings(args.timings)
+        # The longest first, so the last to end is a short one (the report keeps
+        # the serial order).
+        order = sorted(range(len(work)), key=lambda i: -past.get(work[i][0], work[i][3]))
+        slots = capacity.Slots(args.slots, args.host_slots or default_host_slots()) if args.slots else None
+        adm = capacity.Admission(min(jobs, len(work)), slots, adaptive=auto)
+        print(f"uiqa: {len(work)} jobs, " + (f"up to {adm.max_jobs} at once as the host has room"
+              + (f" (runner-wide slots: {slots.size})" if slots else "") if auto else f"{adm.max_jobs} at once"),
+              flush=True)
+        results = run_pool([(w[0], w[1], w[2]) for w in work], order, adm)
+        print(f"uiqa: {round(time.time() - t0)} s, at most {adm.peak} jobs at once", flush=True)
+        save_timings(args.timings, past, results)
     else:
-        results = [fn(*a) for fn, a in work]
+        results = [fn(*a) for _, fn, a, _ in work]
+        adm = None
 
     items = [x for done in results for x in done]
     # The phones' parts, run apart, are one report line as in a serial crawl.
@@ -586,6 +806,8 @@ def main(argv=None) -> int:
         print(f"   {f}", flush=True)
     summary["xpass"] = xpass
     summary["jobs"] = args.jobs
+    summary["peak_jobs"] = adm.peak if adm else 1
+    summary["seconds"] = round(time.time() - t0)
     failed = failed or bool(xpass)
     srv.shutdown()
     json.dump(summary, open(os.path.join(args.out, "gate.json"), "w"), indent=1)

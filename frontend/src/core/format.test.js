@@ -388,6 +388,17 @@ describe('isolate: right-to-left names in a left-to-right sentence', () => {
   it('never wraps twice', () => {
     expect(isolate(isolate('מטבח'))).toBe(`${FSI}מטבח${PDI}`);
   });
+  it('on a right-to-left page, wraps a name written left to right as well', () => {
+    document.documentElement.setAttribute('dir', 'rtl');
+    try {
+      expect(isolate('Living Room 2')).toBe(`${FSI}Living Room 2${PDI}`);
+      expect(isolate('غرفة المعيشة')).toBe(`${FSI}غرفة المعيشة${PDI}`);
+      // Digits and symbols alone have no direction of their own to defend.
+      expect(isolate('21°')).toBe('21°');
+    } finally {
+      document.documentElement.removeAttribute('dir');
+    }
+  });
   it('knows which text holds a right-to-left letter', () => {
     expect(hasRtl('書斎 · مكتب')).toBe(true);
     expect(hasRtl('ﷺ')).toBe(true);

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The admin crawl (tools/admincrawl, ADMIN-UX-PLAN §14.1): a real backend with
 # the repo's mock Home Assistant, the built admin, and a headless browser over
-# every admin route, first on a fresh install and then on a seeded demo house;
-# then, on a server of its own, a newcomer's first run against a realistic house.
+# every admin route, first on a fresh install and then on a seeded demo house
+# (and that house again in Arabic, right to left); then, on a server of its
+# own, a newcomer's first run against a realistic house.
 #
 #   scripts/admin-crawl.sh [OUT] [--update-baseline]
 #
@@ -92,6 +93,9 @@ crawl standalone /out ${UPDATE:+"$UPDATE"} || rc=1
 house seeded
 docker exec -d "$NAME" /venv/bin/python /repo/tools/admincrawl/house.py heartbeat
 crawl seeded /out ${UPDATE:+"$UPDATE"} || rc=1
+# The same house speaking Arabic: every route again, right to left.
+house rtl
+crawl seeded-rtl /out ${UPDATE:+"$UPDATE"} || rc=1
 # The first run on a server of its own: a newcomer's house, nothing set up yet.
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 server "$FIRST"

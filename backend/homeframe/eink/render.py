@@ -11,6 +11,14 @@ On a 1-bit panel the ink is drawn without anti-aliasing (FreeType's hinted
 mono glyphs), the sharpest text that panel can show; on 4 or 16 grays it is
 anti-aliased and its edges land on the panel's own grays.
 
+Right to left: a house whose language is written right to left (Arabic) gets
+the same layouts mirrored. The canvas flips every x it is given, so the day
+and date sit on the right, the weather on the left, a state's value before
+its label; text is anchored at its other edge, never mirrored itself. The
+weather icons and the clock are drawn the right way round. Text in a script
+the house faces lack (Arabic) is drawn in Noto Sans Arabic, shaped
+(eink/text.py); text without it is drawn exactly as before.
+
 Three layouts, picked by shape rather than by model: `wide` (7.5" 800x480,
 10.3" 1872x1404 and anything landscape), `tall` (the same blocks stacked, for
 a portrait panel) and `strip` (2.9" 296x128 and other small panels: the date,
@@ -22,6 +30,8 @@ from __future__ import annotations
 
 import io
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
@@ -30,6 +40,8 @@ from typing import Literal
 
 from PIL import Image, ImageDraw, ImageFont
 
+from homeframe.eink import text as script
+from homeframe.eink import words
 from homeframe.eink.dither import Dither, check_levels, dither, grey_values, quantize_nearest
 from homeframe.eink.face import Face, Weather, clock
 from homeframe.eink.style import DEFAULT as DEFAULT_STYLE
@@ -52,10 +64,25 @@ LIGHT = 215  # the note's background (dithered)
 
 # The theme the face is being drawn in (eink/style.py): set for one render.
 _STYLE: ContextVar[Style] = ContextVar("eink_style", default=DEFAULT_STYLE)
+# The house's language for one render: its words, its digits, its direction.
+_LOCALE: ContextVar[str] = ContextVar("eink_locale", default="en-US")
 
 
 def style() -> Style:
     return _STYLE.get()
+
+
+def locale() -> str:
+    return _LOCALE.get()
+
+
+def right_to_left() -> bool:
+    """Whether the house's language is written right to left."""
+    return words.is_rtl(_LOCALE.get())
+
+
+def say(key: str, **values: object) -> str:
+    return words.word(_LOCALE.get(), key, **values)
 
 
 @lru_cache(maxsize=32)
@@ -66,6 +93,7 @@ def display_font(name: str, weight: int, size: int) -> ImageFont.FreeTypeFont:
         f.set_variation_by_axes([weight])
     except OSError:
         pass  # a face with no weight axis draws at its own
+    f.hf_bold = weight >= 600  # type: ignore[attr-defined]  # which Arabic face stands in
     return f
 
 
@@ -85,9 +113,17 @@ def font(weight: Weight, size: int) -> ImageFont.FreeTypeFont:
     name = "Inter-Bold.ttf" if weight == "bold" else "Inter-Regular.ttf"
     # Basic layout, not raqm: raqm is only there when the system has libraqm, and
     # the same face must draw the same pixels on every server (and in the tests).
-    return ImageFont.truetype(
+    f = ImageFont.truetype(
         str(FONT_DIR / name), max(6, size), layout_engine=ImageFont.Layout.BASIC
     )
+    f.hf_bold = weight == "bold"  # type: ignore[attr-defined]
+    return f
+
+
+def length(text: str, f: ImageFont.FreeTypeFont) -> float:
+    """How wide `text` is drawn: `f.getlength` for text in the face's own
+    scripts; with the Arabic face and its shaping for text that needs them."""
+    return script.length(text, f, right_to_left())
 
 
 @dataclass(frozen=True)
@@ -114,8 +150,10 @@ class Spec:
 class Canvas:
     """The two layers, and drawing calls that know which layer they draw on."""
 
-    def __init__(self, spec: Spec) -> None:
+    def __init__(self, spec: Spec, *, rtl: bool | None = None) -> None:
         self.spec = spec
+        # Right to left: every x is mirrored about the middle (see the module).
+        self.rtl = right_to_left() if rtl is None else rtl
         size = (spec.width, spec.height)
         self.art = Image.new("L", size, WHITE)
         self.ink = Image.new("L", size, WHITE)
@@ -124,6 +162,36 @@ class Canvas:
         self._ink = ImageDraw.Draw(self.ink)
         self._mask = ImageDraw.Draw(self.mask)
         self.mono = spec.levels == 2
+
+    # --- mirroring ---------------------------------------------------------
+
+    def _x(self, x: float) -> float:
+        """A pixel column's mirror image (shapes)."""
+        return self.spec.width - 1 - x if self.rtl else x
+
+    def _box(self, box):
+        if not self.rtl:
+            return box
+        x0, y0, x1, y1 = box
+        return (self._x(x1), y0, self._x(x0), y1)
+
+    def _points(self, points):
+        if not self.rtl:
+            return points
+        return [(self._x(px), py) for px, py in points]
+
+    @contextmanager
+    def upright(self, box) -> Iterator[tuple]:
+        """Draw inside `box` (in layout coordinates) the right way round:
+        yields where the box lands, with mirroring off while inside it. For
+        what is not read in a direction: weather, clocks, charts."""
+        landed = self._box(box)
+        was = self.rtl
+        self.rtl = False
+        try:
+            yield landed
+        finally:
+            self.rtl = was
 
     def tone(self, grey: int) -> int:
         """Secondary grays are black on a 1-bit panel: a dithered letter is noise."""
@@ -139,18 +207,20 @@ class Canvas:
         are the hardest thing on a face to read."""
         if snap:
             grey = min(grey_values(self.spec.levels), key=lambda v: abs(v - grey))
+        box = self._box(box)
         if radius:
             self._art.rounded_rectangle(box, radius=radius, fill=grey)
         else:
             self._art.rectangle(box, fill=grey)
 
     def art_ellipse(self, box, grey: int) -> None:
-        self._art.ellipse(box, fill=grey)
+        self._art.ellipse(self._box(box), fill=grey)
 
     # --- ink (crisp) --------------------------------------------------------
 
     def rect(self, box, *, fill: int | None = None, outline: int | None = None,
              width: int = 1, radius: int = 0) -> None:
+        box = self._box(box)
         for draw, value in ((self._ink, None), (self._mask, 255)):
             f = None if fill is None else (value if value is not None else fill)
             o = None if outline is None else (value if value is not None else outline)
@@ -160,11 +230,13 @@ class Canvas:
                 draw.rectangle(box, fill=f, outline=o, width=width)
 
     def line(self, points, *, fill: int = BLACK, width: int = 1) -> None:
+        points = self._points(points)
         self._ink.line(points, fill=fill, width=width)
         self._mask.line(points, fill=255, width=width)
 
     def ellipse(self, box, *, fill: int | None = None, outline: int | None = None,
                 width: int = 1) -> None:
+        box = self._box(box)
         self._ink.ellipse(box, fill=fill, outline=outline, width=width)
         self._mask.ellipse(
             box,
@@ -174,6 +246,7 @@ class Canvas:
         )
 
     def polygon(self, points, *, fill: int = BLACK) -> None:
+        points = self._points(points)
         self._ink.polygon(points, fill=fill)
         self._mask.polygon(points, fill=255)
 
@@ -187,16 +260,29 @@ class Canvas:
         """
         if not text:
             return
-        left, top, right, bottom = f.getbbox(text, anchor=anchor)
+        if self.rtl:
+            # Anchored at the other edge of where the layout put it.
+            xy = (self.spec.width - xy[0], xy[1])
+            anchor = {"l": "r", "r": "l"}.get(anchor[0], anchor[0]) + anchor[1:]
         x, y = round(xy[0]), round(xy[1])
-        box = (x + left, y + top, x + right, y + bottom)
-        width, height = box[2] - box[0], box[3] - box[1]
-        if width <= 0 or height <= 0:
-            return
-        glyphs = Image.new("L", (width, height), 0)
-        draw = ImageDraw.Draw(glyphs)
-        draw.fontmode = "1" if self.mono else "L"
-        draw.text((-left, -top), text, font=f, fill=255, anchor=anchor)
+        if script.has_arabic(text):
+            laid = self._lay_out(text, f, anchor)
+            if laid is None:
+                return
+            glyphs, (left, top) = laid
+            width, height = glyphs.size
+            box = (x + left, y + top, x + left + width, y + top + height)
+        else:
+            text = script.plain(text)
+            left, top, right, bottom = f.getbbox(text, anchor=anchor)
+            box = (x + left, y + top, x + right, y + bottom)
+            width, height = box[2] - box[0], box[3] - box[1]
+            if width <= 0 or height <= 0:
+                return
+            glyphs = Image.new("L", (width, height), 0)
+            draw = ImageDraw.Draw(glyphs)
+            draw.fontmode = "1" if self.mono else "L"
+            draw.text((-left, -top), text, font=f, fill=255, anchor=anchor)
         if slant:
             lean = math.ceil(slant * height)
             glyphs = glyphs.transform(
@@ -212,6 +298,38 @@ class Canvas:
         # The mask keeps the brighter of what was there and the new glyphs.
         region = self.mask.crop(box)
         self.mask.paste(Image.composite(glyphs, region, glyphs), box[:2])
+
+    def _lay_out(self, text: str, f: ImageFont.FreeTypeFont, anchor: str):
+        """A line in more than one face (eink/text.py) as one glyph mask, and
+        where its top-left sits from the anchor point; None when it has no ink.
+
+        The runs share the base face's baseline, placed by the anchor's
+        vertical part as that face alone would place it.
+        """
+        runs = script.runs(text, f, self.rtl)
+        advances = [run.length() for run in runs]
+        total = sum(advances)
+        start = {"l": 0.0, "m": -total / 2, "r": -total}.get(anchor[0], 0.0)
+        vertical = anchor[1] if len(anchor) > 1 else "a"
+        baseline = f.getbbox("H", anchor="l" + vertical)[1] - f.getbbox("H", anchor="ls")[1]
+        boxes = []
+        pen = start
+        for run, advance in zip(runs, advances, strict=True):
+            boxes.append((pen, *run.font.getbbox(run.drawn, anchor="ls", **run.kwargs())))
+            pen += advance
+        left = math.floor(min(p + x0 for p, x0, _, _, _ in boxes))
+        right = math.ceil(max(p + x1 for p, _, _, x1, _ in boxes))
+        top = min(y0 for _, _, y0, _, _ in boxes) + baseline
+        bottom = max(y1 for _, _, _, _, y1 in boxes) + baseline
+        if right <= left or bottom <= top:
+            return None
+        glyphs = Image.new("L", (right - left, bottom - top), 0)
+        draw = ImageDraw.Draw(glyphs)
+        draw.fontmode = "1" if self.mono else "L"
+        for run, (pen, *_rest) in zip(runs, boxes, strict=True):
+            draw.text((round(pen - left), baseline - top), run.drawn, font=run.font, fill=255,
+                      anchor="ls", **run.kwargs())
+        return glyphs, (left, top)
 
     # --- the panel's image -------------------------------------------------
 
@@ -229,13 +347,13 @@ class Canvas:
 
 def fit(text: str, f: ImageFont.FreeTypeFont, width: int) -> str:
     """`text`, cut with an ellipsis to fit `width` pixels."""
-    if f.getlength(text) <= width:
+    if length(text, f) <= width:
         return text
     ellipsis = "…"
     lo, hi = 0, len(text)
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if f.getlength(text[:mid].rstrip() + ellipsis) <= width:
+        if length(text[:mid].rstrip() + ellipsis, f) <= width:
             lo = mid
         else:
             hi = mid - 1
@@ -249,7 +367,7 @@ def wrap(text: str, f: ImageFont.FreeTypeFont, width: int, lines: int) -> list[s
     current = ""
     for index, word in enumerate(words):
         trial = f"{current} {word}".strip()
-        if f.getlength(trial) <= width or not current:
+        if length(trial, f) <= width or not current:
             current = trial
             continue
         out.append(current)
@@ -264,14 +382,12 @@ def wrap(text: str, f: ImageFont.FreeTypeFont, width: int, lines: int) -> list[s
 
 
 def drawn(face: Face) -> str:
-    return clock(face.drawn_at, face.hour12)
+    return clock(face.drawn_at, face.hour12, face.locale)
 
 
 def _date_words(face: Face) -> tuple[str, str]:
-    moment = face.drawn_at
-    if face.locale == "en-GB":
-        return moment.strftime("%A"), f"{moment.day} {moment.strftime('%B')}"
-    return moment.strftime("%A"), f"{moment.strftime('%B')} {moment.day}"
+    """The day and the date in the house's language and order."""
+    return words.day_and_date(face.drawn_at, face.locale)
 
 
 # --- weather icons ---------------------------------------------------------
@@ -318,6 +434,12 @@ def _cloud(c: Canvas, x: float, y: float, w: float, stroke: int, grey: int = MID
 
 
 def weather_icon(c: Canvas, weather: Weather, box: tuple[int, int, int, int]) -> None:
+    """The sky in `box`; never mirrored (a cloud has no reading direction)."""
+    with c.upright(box) as landed:
+        _weather_icon(c, weather, landed)
+
+
+def _weather_icon(c: Canvas, weather: Weather, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
     size = min(x1 - x0, y1 - y0)
     stroke = max(1, round(size / 22))
@@ -393,8 +515,8 @@ def _alert_band(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> int:
     tri = 22 * s
     _warning(c, x + 12 * s, y + (h - tri) / 2, tri, WHITE, BLACK)
     f = font("bold", round(22 * s))
-    more = f"  +{len(face.alerts) - 1} more" if len(face.alerts) > 1 else ""
-    room = w - round(48 * s) - round(f.getlength(more)) - round(12 * s)
+    more = "  " + say("more", count=len(face.alerts) - 1) if len(face.alerts) > 1 else ""
+    room = w - round(48 * s) - round(length(more, f)) - round(12 * s)
     c.text((x + 44 * s, y + h / 2), fit(face.alerts[0], f, room) + more, f, fill=WHITE, anchor="lm")
     return h
 
@@ -408,7 +530,7 @@ def _people_line(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> int
     line_h = round(28 * s)
     row = 0
     for person in face.people:
-        need = 2 * r + 6 * s + f.getlength(person.name) + 16 * s
+        need = 2 * r + 6 * s + length(person.name, f) + 16 * s
         if cx > x and cx + need > x + w:
             row += 1
             cx = x
@@ -430,12 +552,12 @@ def _heading(c: Canvas, text: str, x: int, y: int, s: float) -> int:
 
 def _footer(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> None:
     f = font("regular", round(15 * s))
-    bits = [f"Updated {drawn(face)}"]
+    bits = [say("updated", time=drawn(face))]
     if face.battery is not None:
-        bits.append(f"Battery {face.battery}%")
+        bits.append(say("battery", percent=face.battery))
     right = "  ·  ".join(bits)
     c.text((x + w, y), right, f, fill=c.tone(DARK), anchor="rs")
-    room = w - round(f.getlength(right)) - round(24 * s)
+    room = w - round(length(right, f)) - round(24 * s)
     if face.problem:
         bold = font("bold", round(15 * s))
         c.text((x, y), fit(face.problem, bold, room), bold, anchor="ls")
@@ -454,8 +576,8 @@ def _note(c: Canvas, face: Face, x: int, y: int, w: int, s: float, *, draw: bool
     f = font("regular", round(19 * s))
     label = font("bold", round(19 * s))
     pad = round(10 * s)
-    lead = "Note  "
-    indent = round(label.getlength(lead))
+    lead = say("note") + "  "
+    indent = round(length(lead, label))
     lines = wrap(face.note, f, w - 2 * pad - indent - round(4 * s), 2)
     line_h = round(25 * s)
     h = pad * 2 + line_h * len(lines)
@@ -490,15 +612,15 @@ def _daily_note(c: Canvas, face: Face, x: int, bottom: int, w: int, s: float) ->
 
 
 def _events(c: Canvas, face: Face, x: int, y: int, w: int, bottom: int, s: float) -> None:
-    y += _heading(c, "Coming up", x, y, s)
+    y += _heading(c, say("coming_up"), x, y, s)
     when_f = font("bold", round(19 * s))
     what_f = font("regular", round(21 * s))
     row_h = round(33 * s)
     if not face.events:
-        c.text((x, y + row_h / 2), "Nothing on the calendar", what_f, fill=c.tone(DARK),
+        c.text((x, y + row_h / 2), say("nothing_on"), what_f, fill=c.tone(DARK),
                anchor="lm")
         return
-    when_w = max(round(when_f.getlength(e.when)) for e in face.events)
+    when_w = max(round(length(e.when, when_f)) for e in face.events)
     when_w = min(when_w, round(w * 0.45)) + round(14 * s)
     for event in face.events:
         if y + row_h > bottom:
@@ -511,7 +633,7 @@ def _events(c: Canvas, face: Face, x: int, y: int, w: int, bottom: int, s: float
 
 
 def _house(c: Canvas, face: Face, x: int, y: int, w: int, bottom: int, s: float) -> None:
-    y += _heading(c, "Home", x, y, s)
+    y += _heading(c, say("home"), x, y, s)
     y += _people_line(c, face, x, y, w, s)
     if face.people:
         y += round(6 * s)
@@ -523,7 +645,7 @@ def _house(c: Canvas, face: Face, x: int, y: int, w: int, bottom: int, s: float)
             break
         mid = y + row_h / 2
         value = fit(state.value, value_f, w // 2)
-        value_w = round(value_f.getlength(value))
+        value_w = round(length(value, value_f))
         if state.attention and style().status in ("dot", "underline"):
             # The word, in a shape that is not a fill: a filled dot before it,
             # or a rule under it (the theme's status language).
@@ -558,14 +680,14 @@ def _weather(c: Canvas, weather: Weather | None, right: int, top: int, s: float)
     hi_lo = "  ".join(
         part
         for part in (
-            f"H {weather.high}" if weather.high else "",
-            f"L {weather.low}" if weather.low else "",
+            say("high", value=weather.high) if weather.high else "",
+            say("low", value=weather.low) if weather.low else "",
         )
         if part
     )
     lines = [weather.condition] + ([hi_lo] if hi_lo else [])
-    text_w = max([round(temp_f.getlength(weather.temperature))]
-                 + [round(small.getlength(line)) for line in lines])
+    text_w = max([round(length(weather.temperature, temp_f))]
+                 + [round(length(line, small)) for line in lines])
     c.text((right, top), weather.temperature, temp_f, anchor="ra")
     for i, line in enumerate(lines):
         c.text((right, top + round((54 + i * 20) * s)), line, small, fill=c.tone(DARK), anchor="ra")
@@ -657,13 +779,14 @@ def _strip(c: Canvas, face: Face) -> None:
     m = round(8 * s)
     x, w = m, spec.width - 2 * m
     day, date = _date_words(face)
-    c.text((x, m - round(2 * s)), f"{day[:3]} {date}", font("bold", round(22 * s)))
-    c.text((x, m + round(26 * s)), f"Updated {drawn(face)}", font("regular", round(13 * s)),
+    short = words.short_day(face.drawn_at, face.locale)
+    c.text((x, m - round(2 * s)), f"{short} {date}", font("bold", round(22 * s)))
+    c.text((x, m + round(26 * s)), say("updated", time=drawn(face)), font("regular", round(13 * s)),
            fill=c.tone(DARK))
     if face.weather:
         temp_f = font("bold", round(30 * s))
         c.text((x + w, m - round(4 * s)), face.weather.temperature, temp_f, anchor="ra")
-        tw = round(temp_f.getlength(face.weather.temperature))
+        tw = round(length(face.weather.temperature, temp_f))
         icon = round(34 * s)
         right = x + w - tw - round(6 * s)
         weather_icon(c, face.weather, (right - icon, m, right, m + icon))
@@ -699,6 +822,7 @@ def render(face: Face, spec: Spec, theme: Style | None = None) -> Image.Image:
     `theme` is the display's theme as a panel wears it (eink/style.py
     `style_for`); none is the house's own face, unchanged."""
     token = _STYLE.set(theme or DEFAULT_STYLE)
+    lang = _LOCALE.set(face.locale or "en-US")
     try:
         c = Canvas(spec)
         if spec.layout == "strip":
@@ -707,6 +831,7 @@ def render(face: Face, spec: Spec, theme: Style | None = None) -> Image.Image:
             _wide(c, face, stacked=spec.layout == "tall")
         return c.image()
     finally:
+        _LOCALE.reset(lang)
         _STYLE.reset(token)
 
 

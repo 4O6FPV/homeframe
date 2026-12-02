@@ -209,7 +209,7 @@
     width: 100%;
     min-height: 0;
   }
-  .hd-thermostat__detail { text-align: left; padding-left: calc(4px * var(--hd-scale)); }
+  .hd-thermostat__detail { text-align: start; padding-inline-start: calc(4px * var(--hd-scale)); }
 
   /* The artifact's primary-control spec (`.pri`, 78px): the +/- pair is the
    * most-pressed control a thermostat has, and a wide tile has the glass to

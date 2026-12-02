@@ -52,7 +52,7 @@
   font-size: var(--hd-font-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  text-align: right;
+  text-align: end;
 }
 /* One quiet line where the rows would start; no private padding, so it shares
    the tile's left edge with the header. */

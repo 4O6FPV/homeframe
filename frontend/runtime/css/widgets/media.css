@@ -80,7 +80,7 @@
   display: flex;
   align-items: center;
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
   gap: calc(var(--hd-gap) / 2);
 }
 
@@ -235,8 +235,8 @@
    border-radius + overflow clip its corners for free. */
 .hd-media__progress {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 0;
   height: calc(4px * var(--hd-scale));
   background: transparent;
@@ -251,7 +251,7 @@
   /* Scaled, not sized: a width transition lays the strip out on every frame,
      a scaleX is the compositor's. Linear because the thing it depicts is
      time. */
-  transform-origin: left;
+  transform-origin: left; /* rtl-physical: a track's timeline runs left to right (css/rtl.css) */
   transform: scaleX(0);
   transition: transform 1s linear;
 }

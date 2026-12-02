@@ -170,7 +170,7 @@
 }
 .hd-camera__badge {
   /* Pinned right whether or not the activity chip is present on its left. */
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 2px 8px;
   border-radius: var(--hd-radius-pill, 999px);
   background: var(--hd-scrim-heavy);
@@ -322,8 +322,8 @@
   /* The strip is scrollable and has no scrollbar, so a chip sliced clean off at
      the tile edge reads as a rendering fault. The fade says "there is more" —
      which is the same thing the logbook's list does, for the same reason. */
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent 100%);
+  -webkit-mask-image: linear-gradient(var(--hd-to-inline-end), #000 calc(100% - 36px), transparent 100%);
+  mask-image: linear-gradient(var(--hd-to-inline-end), #000 calc(100% - 36px), transparent 100%);
 }
 .hd-camera__events::-webkit-scrollbar { display: none; }
 
@@ -338,7 +338,7 @@
   gap: 6px;
   flex: none;
   min-height: var(--hd-touch-min);
-  padding: 0 8px 0 0;
+  padding-block: 0; padding-inline: 0 8px;
   border: 1px solid var(--hd-border);
   border-radius: var(--hd-radius-chip);
   background: var(--hd-surface-2);

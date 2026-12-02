@@ -1,0 +1,26 @@
+{
+ "source": "en-US",
+ "messages": {
+  "screens": 75,
+  "admin": 744
+ },
+ "languages": {
+  "en-US": {
+   "dir": "ltr",
+   "screens": 75,
+   "admin": 744
+  },
+  "en-GB": {
+   "dir": "ltr",
+   "screens": 75,
+   "admin": 744,
+   "derived": true
+  },
+  "ar": {
+   "dir": "rtl",
+   "screens": 75,
+   "admin": 0,
+   "digits": "arab"
+  }
+ }
+}

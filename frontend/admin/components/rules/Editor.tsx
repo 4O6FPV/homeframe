@@ -491,7 +491,7 @@ export function Editor({
         </Button>
         <Button onClick={onCancel} disabled={saving}>Cancel</Button>
         {onDelete ? (
-          <Button variant="danger" onClick={onDelete} disabled={saving} className="ml-auto">
+          <Button variant="danger" onClick={onDelete} disabled={saving} className="ms-auto">
             Delete
           </Button>
         ) : null}

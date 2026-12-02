@@ -8,7 +8,9 @@
  * is on its way to a tap (./intent.js musicModePress), shown by the click.
  */
 
-export { createMusicModeView, matchRooms, END_MESSAGE } from './view.js';
+// The screen itself (./view.js) is loaded on demand (./screen.js), so it is not
+// re-exported here: importing it would put it back in the start-up bundle.
+export { matchRooms } from './match.js';
 export { musicModeTier, readSurface } from './tier.js';
 export { createMusicModeController } from './controller.js';
 export {
@@ -20,5 +22,6 @@ export {
   isMusicModeOpen,
   closeMusicMode,
   KEEP_MS,
+  musicModeScreen,
 } from './screen.js';
 export { musicModePress, PRESS_HOLD_MS, PRESS_SLOP_PX, RELEASE_GRACE_MS, RENDER_HOLD_MS, STILL_PX } from './intent.js';

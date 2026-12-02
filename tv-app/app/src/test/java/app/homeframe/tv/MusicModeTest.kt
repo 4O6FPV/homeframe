@@ -250,6 +250,31 @@ class MusicModeTest {
         assertEquals("this_room", MusicModeLogic.moveFocus(rows, "prev", D))
     }
 
+    @Test fun leftAndRightOnTheStageGoTheWayTheyPointOnARightToLeftScreen() {
+        val rows = MusicModeLogic.stageRows(session, "tv-study")
+        val (L, R) = listOf(MusicModeLogic.Dir.LEFT, MusicModeLogic.Dir.RIGHT)
+        // mirrored (an Arabic TV): the row runs right to left, but previous / play / next keep
+        // their left-to-right order inside it, so volume is leftmost and next rightmost
+        val cx = mapOf("volume" to 470f, "repeat" to 715f, "shuffle" to 890f, "prev" to 1045f, "toggle" to 1134f, "next" to 1223f,
+            "this_room" to 1750f, "rooms" to 1543f, "queue" to 1369f, "search" to 1242f, "end" to 1067f)
+        fun mv(cur: String, d: MusicModeLogic.Dir) = MusicModeLogic.moveFocus(rows, cur, d, cx, rtl = true)
+        assertEquals("next", mv("toggle", R))             // the transport still reads left to right
+        assertEquals("prev", mv("toggle", L))
+        assertEquals("shuffle", mv("prev", L))            // and the rest of the row is mirrored
+        assertEquals("volume", mv("repeat", L))
+        assertEquals("volume", mv("volume", L))            // edges hold, by what is on screen
+        assertEquals("next", mv("next", R))
+        assertEquals("rooms", mv("queue", R))
+        // left to right, the laid-out positions agree with the list's order
+        val ltr = mapOf("prev" to 697f, "toggle" to 786f, "next" to 875f, "shuffle" to 1028f, "repeat" to 1205f, "volume" to 1449f,
+            "this_room" to 170f, "rooms" to 377f, "queue" to 551f, "search" to 678f, "end" to 853f)
+        assertEquals("shuffle", MusicModeLogic.moveFocus(rows, "next", R, ltr))
+        assertEquals("prev", MusicModeLogic.moveFocus(rows, "prev", L, ltr))
+        // before layout: the list's order, backwards when mirrored
+        assertEquals("prev", MusicModeLogic.moveFocus(rows, "toggle", R, rtl = true))
+        assertEquals("next", MusicModeLogic.moveFocus(rows, "toggle", L, rtl = true))
+    }
+
     @Test fun theVolumeControlChangesOnlyAfterOkAndOnlyWithLeftRight() {
 
         assertEquals(MusicModeLogic.VolumeKey.ENTER, MusicModeLogic.volumeKey(false, "ok"))

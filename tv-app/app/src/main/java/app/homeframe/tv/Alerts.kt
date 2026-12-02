@@ -178,6 +178,7 @@ fun AlertChip(a: Alert, look: Look, modifier: Modifier = Modifier, focusRequeste
     val accent = when (a.kind) { "alarm", "weather", "smoke", "leak" -> look.alarm; else -> look.accent }
     val buttons = ChipLogic.buttons(a)
     val shape = RoundedCornerShape(18.dp)
+    val rtl = isRtl()
     // A camera's alert shows what it sees, when there is a Frigate connection to ask;
     // without one it is drawn like any other alert, by its glyph.
     val snapshot = if (a.camera.isNotEmpty()) CameraUrls.snapshot(cfg.camera_snapshot_base, a.camera, 360) else null
@@ -185,8 +186,8 @@ fun AlertChip(a: Alert, look: Look, modifier: Modifier = Modifier, focusRequeste
         modifier.width(if (snapshot != null) 560.dp else 480.dp)
             .onFocusChanged { focused = it.hasFocus }
             // Right off a chip's last button stays put: it went up to whatever sat right of it
-            // higher on the screen (music mode's chip), not to anything to the right
-            .focusProperties { exit = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
+            // higher on the screen (music mode's chip), not to anything to the right (Left, mirrored)
+            .focusProperties { exit = { d -> if (Rtl.asLtr(d, rtl) == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default } }
             .focusGroup()
             .onPreviewKeyEvent { e ->
                 when (ChipLogic.route(e.nativeKeyEvent.keyCode)) {
@@ -271,11 +272,12 @@ fun AlertChipItems(look: Look, grabFocus: Boolean = false, fresh: Boolean = fals
     val first = remember { FocusRequester() }
     // the overlay window takes the remote later than it appears when somebody was mid-press
     val remote by AlertOverlay.hasRemote.collectAsState()
+    val fromEnd = if (isRtl()) -1 else 1     // in from the screen's edge: the left, when mirrored
     alerts.reversed().forEachIndexed { i, a ->
         key(a.key) {
             var shown by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { shown = true }
-            AnimatedVisibility(shown, enter = slideInHorizontally(tween(350, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(300))) {
+            AnimatedVisibility(shown, enter = slideInHorizontally(tween(350, easing = FastOutSlowInEasing)) { fromEnd * it / 2 } + fadeIn(tween(300))) {
                 AlertChip(a, look, focusRequester = if (i == 0) first else null, overlay = fresh, glance = glance)
             }
         }
@@ -382,7 +384,7 @@ object AlertOverlay {
             // added without the remote; offer() hands it over when the remote is still
             val params = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END }
+                PixelFormat.TRANSLUCENT).apply { gravity = windowGravity(ctx, Gravity.TOP or Gravity.END) }
             runCatching { wm.addView(v, params); view = v; lp = params }
         }
     }
@@ -471,7 +473,7 @@ object CameraPip {
         // explicit size: a WRAP_CONTENT overlay came out narrower than the 1280x720 design
         val params = WindowManager.LayoutParams((1280 * d).toInt(), (720 * d).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, 0, PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.END
+            gravity = windowGravity(ctx, Gravity.TOP or Gravity.END)
             x = (SAFE_X.value * d).toInt(); y = (SAFE_Y.value * d).toInt()
         }
         runCatching { wm.addView(v, params); view = v }

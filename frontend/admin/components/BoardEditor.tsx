@@ -207,7 +207,7 @@ export function BoardEditor({
             size="sm"
             onClick={() => void leave(onClose)}
           >
-            ← Boards
+            <span className="hda-flip-rtl" aria-hidden="true">←</span> Boards
           </Button>
 
           <Input
@@ -260,13 +260,13 @@ export function BoardEditor({
               has to stay one row on a laptop; the name is on the button for
               anyone who cannot see the arrow. */}
           <Button variant="quiet" size="sm" icon disabled={!editor.canUndo} onClick={editor.undo} aria-label="Undo" title="Undo (Ctrl+Z)">
-            <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <svg className="hda-flip-rtl" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M7 6 3.5 9.5 7 13" />
               <path d="M3.5 9.5H12a4 4 0 0 1 0 8H9" />
             </svg>
           </Button>
           <Button variant="quiet" size="sm" icon disabled={!editor.canRedo} onClick={editor.redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">
-            <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <svg className="hda-flip-rtl" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="m13 6 3.5 3.5L13 13" />
               <path d="M16.5 9.5H8a4 4 0 0 0 0 8h3" />
             </svg>

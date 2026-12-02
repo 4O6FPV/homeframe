@@ -66,6 +66,28 @@ describe('HouseAppearance', () => {
     expect(screen.getByRole('button', { name: 'As the language writes it' }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('lists every language with a catalog, partial ones with their coverage, and says Arabic is right to left', async () => {
+    mocked.getAppearance?.mockResolvedValue(SETTINGS);
+    mocked.saveAppearance?.mockImplementation(async (body: unknown) => ({ ...(body as object), panels_reloaded: 0 }));
+    render(<HouseAppearance />);
+    await screen.findByRole('button', { name: 'Save appearance' });
+    const select = screen.getByLabelText('Language') as HTMLSelectElement;
+    const values = [...select.options].map((option) => option.value);
+    expect(values).toEqual(['en-US', 'en-GB', 'ar', 'ar-u-nu-arab', 'auto']);
+    const arabic = [...select.options].find((option) => option.value === 'ar')!;
+    expect(arabic.textContent).toMatch(/العربية/);
+    // The screens' Arabic is complete now (#61), so the option carries no
+    // percentage; the admin is not translated yet, so the hint still says partly.
+    expect(arabic.textContent).not.toMatch(/\d+% translated/);
+    expect([...select.options].find((option) => option.value === 'ar-u-nu-arab')!.textContent).toMatch(/١٢٣/);
+
+    fireEvent.change(select, { target: { value: 'ar' } });
+    expect(screen.getByText(/Written right to left/)).toBeTruthy();
+    expect(screen.getByText(/Partly translated/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save appearance' }));
+    await waitFor(() => expect(mocked.saveAppearance).toHaveBeenCalledWith({ ...SETTINGS, locale: 'ar' }));
+  });
+
   it('sends the clock choice and reports how many panels it reached', async () => {
     mocked.getAppearance?.mockResolvedValue(SETTINGS);
     mocked.saveAppearance?.mockImplementation(async (body: unknown) => ({ ...(body as object), panels_reloaded: 3 }));

@@ -53,7 +53,10 @@ export function installGlance(w) {
     const hhmm = now.toTimeString().slice(0, 5);
     // The brief's people by name: everyone in this room, or the one in front of it, or the phone's own.
     const name = joinNames(briefNames(w.brief));
-    const greeting = previewPins().morning || (hhmm >= morning.from && hhmm < morning.until) ? ` · Good morning${name ? `, ${name}` : ''}` : '';
+    // The greeting is English (no catalog holds it yet): beside an Arabic
+    // date it is isolated, so its words keep their order (format.js isolate;
+    // a left-to-right page's line is unchanged).
+    const greeting = previewPins().morning || (hhmm >= morning.from && hhmm < morning.until) ? ` · ${isolate(`Good morning${name ? `, ${name}` : ''}`)}` : '';
     setText(dateNode, now.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'long', day: 'numeric' }) + greeting);
   }
 

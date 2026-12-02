@@ -318,7 +318,7 @@ function BriefEditor({ initial, people, rooms, nameOf, onPersonSaved, onBack, on
   return (
     <div className="hda-object hda-brief">
       <a className="hda-back" href="#/household/brief" onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); void leave(onBack); }}>
-        <ArrowLeft aria-hidden="true" />Morning brief
+        <ArrowLeft className="hda-flip-rtl" aria-hidden="true" />Morning brief
       </a>
       <header className="hda-objhead">
         <h2 className="hda-h1 hda-objhead__name" dir="auto">{saved.name}</h2>

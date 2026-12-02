@@ -24,12 +24,48 @@ import { api } from '../api';
 import type { Appearance as AppearanceSettings } from '../types';
 import { EntityPicker } from './EntityPicker';
 import { horizonError, HouseTrips } from './HouseTrips';
-import { Button, Check, Field, Input, Segmented, Status } from './ui/ad';
+import { Button, Check, Field, Input, Segmented, Select, Status } from './ui/ad';
+import { choiceFor, languageChoices } from './languages';
 import { Section } from './Shell';
 import { applyHouseLanguage } from '../../src/core/locale.js';
 import { t } from '../../src/core/i18n.js';
 
 export type Face = 'artifact' | 'bloom';
+
+/** The house's language choices, with the one it has kept even when the list no longer holds it. */
+function houseChoices(current: string) {
+  const choices = languageChoices('screens');
+  const kept = choiceFor(current, 'screens');
+  return kept && !choices.some((choice) => choice.value === kept.value) ? [...choices, kept] : choices;
+}
+
+/**
+ * What a chosen language means beyond its words: how much of it is translated
+ * when it is partial, and that it is laid out right to left.
+ */
+export function LanguageHints({ tag, surface, id }: { tag: string; surface: 'screens' | 'admin'; id: string }) {
+  const choice = choiceFor(tag, surface);
+  if (!choice) return null;
+  const partial = choice.screens < 1 || choice.admin < 1;
+  return (
+    <>
+      {partial && (
+        <span className="hda-field__hint" id={`${id}-coverage`}>{t('admin.language.coverage', { screens: choice.screens, admin: choice.admin })}</span>
+      )}
+      {choice.dir === 'rtl' && <span className="hda-field__hint" id={`${id}-rtl`}>{t('admin.language.rtl')}</span>}
+    </>
+  );
+}
+
+/** The ids of the hints LanguageHints shows for `tag`, for the select's aria-describedby. */
+export function languageHintIds(tag: string, surface: 'screens' | 'admin', id: string): string {
+  const choice = choiceFor(tag, surface);
+  if (!choice) return '';
+  return [
+    choice.screens < 1 || choice.admin < 1 ? `${id}-coverage` : '',
+    choice.dir === 'rtl' ? `${id}-rtl` : '',
+  ].filter(Boolean).join(' ');
+}
 
 /**
  * Put the house's face on this document. The runtime does the same from
@@ -178,20 +214,22 @@ export function HouseAppearance() {
         hint={t('admin.language.hint')}
       >
         <div className="hda-field">
-          <span className="hda-field__label">{t('admin.language.language')}</span>
+          <label className="hda-field__label" htmlFor="house-language">{t('admin.language.language')}</label>
           <div>
-            <Segmented
-              label={t('admin.language.language')}
+            <Select
+              id="house-language"
+              aria-describedby={[languageHintIds(settings.locale ?? 'en-US', 'screens', 'house-language'), 'house-language-auto'].filter(Boolean).join(' ')}
               value={settings.locale ?? 'en-US'}
-              options={[
-                { value: 'en-US', label: t('admin.language.en_us') },
-                { value: 'en-GB', label: t('admin.language.en_gb') },
-                { value: 'auto', label: t('admin.language.auto') },
-              ]}
-              onChange={(value) => patch({ locale: value })}
-            />
+              onChange={(event) => patch({ locale: event.target.value })}
+            >
+              {houseChoices(settings.locale ?? 'en-US').map((choice) => (
+                <option key={choice.value} value={choice.value} dir="auto">{choice.label}</option>
+              ))}
+              <option value="auto">{t('admin.language.auto')}</option>
+            </Select>
           </div>
-          <span className="hda-field__hint">
+          <LanguageHints tag={settings.locale ?? 'en-US'} surface="screens" id="house-language" />
+          <span className="hda-field__hint" id="house-language-auto">
             {t('admin.language.auto_hint')}
           </span>
         </div>

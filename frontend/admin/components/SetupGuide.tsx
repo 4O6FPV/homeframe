@@ -81,7 +81,7 @@ function Welcome() {
         This walks you through connecting your screens to your home. It takes a few minutes, and
         you can leave at any point — it remembers where you were.
       </p>
-      <ol className="m-0 grid gap-2xs pl-lg">
+      <ol className="m-0 grid gap-2xs ps-lg">
         <li><strong>Home Assistant</strong> — the one thing needed. Everything else reads from it.</li>
         <li><strong>Rooms and people</strong> — taken from Home Assistant; tick what you want.</li>
         <li><strong>Optional extras</strong> — cameras, photos, music, recipes. Skip any of them.</li>
@@ -104,7 +104,7 @@ function HaStep({ onReady, viaAddon }: { onReady: () => void; viaAddon: boolean 
           </p>
           <details className="text-sm">
             <summary className="cursor-pointer">How do I get a token?</summary>
-            <ol className="m-0 mt-2xs grid gap-2xs pl-lg">
+            <ol className="m-0 mt-2xs grid gap-2xs ps-lg">
               <li>Open Home Assistant and click your name at the bottom of the sidebar.</li>
               <li>Open the <strong>Security</strong> tab.</li>
               <li>Under <strong>Long-lived access tokens</strong>, press <strong>Create token</strong> and give it a name.</li>
@@ -635,7 +635,7 @@ export function SetupGuide() {
           {next ? (
             <Button
               variant="primary"
-              className="ml-auto"
+              className="ms-auto"
               disabled={blocked}
               title={blocked ? 'Test and save the connection first' : undefined}
               onClick={() => void advance(next.id)}
@@ -647,7 +647,7 @@ export function SetupGuide() {
       ) : (
         <div className="hda-row flex-wrap gap-sm border-t border-rule pt-md">
           <Button onClick={() => go('screen')}>Back</Button>
-          <a className="hda-btn hda-btn--primary ml-auto" href="#/home">Go to Home</a>
+          <a className="hda-btn hda-btn--primary ms-auto" href="#/home">Go to Home</a>
         </div>
       )}
       {blocked ? (

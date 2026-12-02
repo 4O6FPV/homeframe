@@ -227,12 +227,12 @@
   inset: 0;
   border-radius: 999px;
   background: var(--hd-accent);
-  transform-origin: left center;
+  transform-origin: left center; /* rtl-physical: a track's timeline runs left to right (css/rtl.css) */
   transform: scaleX(0);
 }
 .hd-mm__knob {
   position: absolute;
-  left: calc(-8px * var(--hd-scale));
+  inset-inline-start: calc(-8px * var(--hd-scale));
   top: 50%;
   width: calc(16px * var(--hd-scale));
   height: calc(16px * var(--hd-scale));
@@ -449,7 +449,7 @@
 .hd-mm__rowacts { display: flex; flex: none; gap: 8px; }
 /* Remove stands apart from move-down (UI-STANDARDS TCH-2: 16 px between a
    destructive action and its neighbour): a slipped finger moved, never lost. */
-.hd-mm__rowacts .hd-mm__remove { margin-left: 8px; }
+.hd-mm__rowacts .hd-mm__remove { margin-inline-start: 8px; }
 .hd-mm__grip {
   flex: none;
   width: var(--hd-touch-min);
@@ -732,7 +732,7 @@
   justify-items: center;
   gap: 8px;
   flex-wrap: nowrap;
-  padding: 4px calc(4px + env(safe-area-inset-right, 0px)) 4px calc(4px + env(safe-area-inset-left, 0px));
+  padding: 4px calc(4px + env(safe-area-inset-right, 0px)) 4px calc(4px + env(safe-area-inset-left, 0px)); /* rtl-physical: the device's safe-area edges */
 }
 .hd-mm[data-layout='phone'] .hd-mm__close { grid-column: 1; }
 .hd-mm[data-layout='phone'] .hd-mm__menubtn { grid-column: 3; }
@@ -766,7 +766,7 @@
   flex: 1 1 0;
   min-height: 0;
   gap: 0;
-  padding: 4px var(--mm-pad-r) 10px var(--mm-pad-l);
+  padding: 4px var(--mm-pad-r) 10px var(--mm-pad-l); /* rtl-physical: the device's safe-area edges */
   /* Only on glass too short for even the smallest art (a phone on its side
      with the keyboard up): never on a phone held upright. */
   overflow-y: auto;
@@ -839,7 +839,7 @@
   gap: 8px;
   max-width: none;
   overflow: visible;
-  padding: 4px calc(4px + env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) calc(4px + env(safe-area-inset-left, 0px));
+  padding: 4px calc(4px + env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) calc(4px + env(safe-area-inset-left, 0px)); /* rtl-physical: the device's safe-area edges */
   border: 0;
   border-top: 1px solid var(--hd-border);
   border-radius: 0;
@@ -873,7 +873,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   gap: 12px;
-  padding: 8px var(--mm-pad-r) 20px var(--mm-pad-l);
+  padding: 8px var(--mm-pad-r) 20px var(--mm-pad-l); /* rtl-physical: the device's safe-area edges */
   border: 0;
   border-radius: 0;
   background: none;
@@ -924,7 +924,7 @@
 .hd-mm__roomtext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hd-mm__roomname { font-size: 1.0625rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hd-mm__roomstate { color: var(--hd-text-dim); font-size: 0.875rem; }
-.hd-mm__room .hd-win__switch { font-size: 1rem; margin-right: 6px; }
+.hd-mm__room .hd-win__switch { font-size: 1rem; margin-inline-end: 6px; }
 .hd-mm__room .hd-win__switch.is-on { background: var(--hd-accent); }
 .hd-mm__roomlevel { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .hd-mm__room.is-muted .hd-mm__vol { opacity: 0.45; }
@@ -937,7 +937,7 @@
   display: grid;
   align-items: end;
   justify-items: center;
-  padding: 8px calc(8px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px));
+  padding: 8px calc(8px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px)); /* rtl-physical: the device's safe-area edges */
   background: var(--hd-scrim);
 }
 .hd-mm__sheet[hidden] { display: none; }
@@ -998,7 +998,7 @@
   overscroll-behavior: contain;
   margin: 0 auto;
   justify-content: center;
-  padding: 8px var(--mm-pad-r) calc(20px + env(safe-area-inset-bottom, 0px)) var(--mm-pad-l);
+  padding: 8px var(--mm-pad-r) calc(20px + env(safe-area-inset-bottom, 0px)) var(--mm-pad-l); /* rtl-physical: the device's safe-area edges */
 }
 .hd-mm[data-layout='phone'] .hd-mm__starttitle { font-size: 1.75rem; }
 .hd-mm[data-layout='phone'] .hd-mm__confirmbox h3 { font-size: 1.25rem; }

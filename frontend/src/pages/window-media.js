@@ -20,7 +20,7 @@ import { createProgressDriver } from '../core/progress.js';
 import { createSlider } from '../core/slider.js';
 import { getMusicMode, musicModeLabel, onMusicMode, roomsIn } from '../core/music-mode.js';
 import { createMusicModeController } from './music-mode/controller.js';
-import { matchRooms } from './music-mode/view.js';
+import { matchRooms } from './music-mode/match.js';
 import { musicModePress, openMusicMode } from './music-mode/index.js';
 import { dockTimeline } from '../runtime/nowplaying.js';
 import { chip, chips, closeButton, label } from './window-parts.js';

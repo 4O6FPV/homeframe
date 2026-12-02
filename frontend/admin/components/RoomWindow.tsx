@@ -241,7 +241,7 @@ export function RoomWindow({ roomId, onDirty }: {
         >
           Set a screen's room under Screens and it shows up here.
         </EmptyState> : (
-        <ul className="m-0 pl-[1.2em]">
+        <ul className="m-0 ps-[1.2em]">
           {plan.panels.map((p) => (
             <li key={p.id}><bdi>{p.name}</bdi> <span className="hda-dim hda-small">{p.dashboard_id === plan.board_id ? 'shows this board' : p.dashboard_id ? 'shows another board' : 'shows nothing yet'}</span></li>
           ))}

@@ -149,13 +149,13 @@
   background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .hd-ph__room-name { font-size: 1.05em; font-weight: 500; }
-.hd-ph__room-sub, .hd-ph__climate .hd-win__row-level { color: var(--hd-win-fg-a66); font-size: .85em; text-align: left; }
+.hd-ph__room-sub, .hd-ph__climate .hd-win__row-level { color: var(--hd-win-fg-a66); font-size: .85em; text-align: start; }
 .hd-ph__room.is-on .hd-ph__room-name { color: var(--hd-win-warm); }
-.hd-ph__room-head .hd-win__switch { margin-right: .5em; }
+.hd-ph__room-head .hd-win__switch { margin-inline-end: .5em; }
 .hd-ph__scenes { margin-top: 0; gap: .45em; }
 .hd-ph__scenes .hd-win__chip { min-height: var(--hd-touch-min, 44px); padding: 0 .95em; font-size: .9em; }
 
@@ -203,7 +203,7 @@
 .hd-ph__cam.is-ready img { opacity: 1; }
 .hd-ph__cam-label {
   position: absolute;
-  left: .45em;
+  inset-inline-start: .45em;
   bottom: .45em;
   max-width: calc(100% - .9em);
   display: inline-flex;
@@ -244,8 +244,8 @@
 .hd-ph-mini {
   position: fixed;
   z-index: 5;
-  left: calc(8px + env(safe-area-inset-left, 0px));
-  right: calc(8px + env(safe-area-inset-right, 0px));
+  left: calc(8px + env(safe-area-inset-left, 0px)); /* rtl-physical: the device's safe-area edges */
+  right: calc(8px + env(safe-area-inset-right, 0px)); /* rtl-physical: the device's safe-area edges */
   bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   max-width: 640px;
   height: var(--hd-ph-bar);
@@ -253,7 +253,7 @@
   display: flex;
   align-items: center;
   gap: .15em;
-  padding: 0 .3em 0 .4em;
+  padding-block: 0; padding-inline: .4em .3em;
   border-radius: var(--hd-win-r-1_1em);
   background: var(--hd-win-phone-card-a97);
   border: 1px solid var(--hd-win-fg-a16);
@@ -277,7 +277,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .hd-ph-mini__art {
@@ -336,11 +336,11 @@
 /* Back takes no room (Close stands level with it); Close gives back all but the
    .6em the title line always stood below them. */
 .hd-win--phone .hd-win__sheet > .hd-win__back {
-  align-self: flex-start; margin-left: -.8em; margin-bottom: calc(-1 * (var(--hd-touch-min, 48px) + 1.4em));
+  align-self: flex-start; margin-inline-start: -.8em; margin-bottom: calc(-1 * (var(--hd-touch-min, 48px) + 1.4em));
 }
 .hd-win--phone .hd-win__sheet > .hd-win__back:not([hidden]) + .hd-win__close { margin-top: 0; }
 .hd-win--phone .hd-win__sheet > .hd-win__close {
-  align-self: flex-end; margin-left: auto; margin-right: -.8em;
+  align-self: flex-end; margin-inline-start: auto; margin-inline-end: -.8em;
   margin-bottom: calc(-1 * (max(2.4em, var(--hd-touch-min, 48px)) + 1.4em) + .6em);
 }
 /* Their press, which the solid ground above would otherwise hide (RESP-1). */
@@ -393,8 +393,8 @@
    title's own type left it one letter wide, crawl larger-text 2026-11-30). It
    stands on its own line below them instead, the full width of the sheet. */
 :root[data-text-size] .hd-win--phone .hd-win__sheet > .hd-win__section:first-of-type > .hd-win__section-title {
-  margin-left: 0;
-  margin-right: 0;
+  margin-inline-start: 0;
+  margin-inline-end: 0;
   margin-top: calc(var(--hd-touch-min, 48px) + .3em);
 }
 /* The hours wrap on a phone rather than run its sheet sideways (Weather at

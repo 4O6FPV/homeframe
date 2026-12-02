@@ -36,7 +36,7 @@
 .hd-people__person {
   cursor: pointer;
   font: inherit;
-  text-align: left;
+  text-align: start;
   transition: background var(--hd-motion-fast) var(--hd-ease),
               border-color var(--hd-motion-fast) var(--hd-ease);
 }

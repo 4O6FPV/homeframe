@@ -425,15 +425,19 @@ def check_sheets(ph: Phone) -> list[str]:
     return fails
 
 
-def run(pw, port, which="fast", shots=None, log=print, sheets=True, devices=None) -> list[str]:
-    """Every device of the set (or only `devices`), each in its own browser."""
+def run(pw, port, which="fast", shots=None, log=print, sheets=True, devices=None, states=True) -> list[str]:
+    """Every device of the set (or only `devices`), each in its own browser.
+    `states=False`: the sheets alone (each opens its own state; the parallel
+    gate runs a phone's sheets as a job of its own)."""
     fails = []
-    for device, states in SETS[which].items():
+    for device, device_states in SETS[which].items():
         if devices is not None and device not in devices:
+            continue
+        if not states and not (sheets and device in SHEET_DEVICES):
             continue
         ph = Phone(pw, port, device, shots=shots, log=log)
         try:
-            for state in states:
+            for state in (device_states if states else []):
                 t0 = time.time()
                 got = check_state(ph, state)
                 log(f"[phone-music] {device} {state}: {len(got)} failures, {round(time.time() - t0)} s")

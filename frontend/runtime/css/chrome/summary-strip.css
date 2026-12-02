@@ -81,7 +81,7 @@
 .hd-summary__context {
   flex: none;
   align-self: center;
-  padding-left: calc(12px * var(--hd-scale));
+  padding-inline-start: calc(12px * var(--hd-scale));
   font-size: calc(14px * var(--hd-scale) * var(--hd-text-scale, 1));
   color: var(--hd-text-dim);
   white-space: nowrap;
@@ -200,7 +200,7 @@
   overflow: hidden;
   /* The artifact's `.exc { margin-left: auto }`: the exception cluster keeps
      the right edge, the clock and its context anchor the left. */
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .hd-summary__chips {
   display: flex;
@@ -392,7 +392,7 @@
   color: var(--hd-text-dim);
   font-weight: 600;
   letter-spacing: -0.01em;
-  padding-right: calc(6px * var(--hd-scale));
+  padding-inline-end: calc(6px * var(--hd-scale));
 }
 @keyframes hd-summary-in {
   from { opacity: 0; transform: translateY(calc(-4px * var(--hd-scale))); }
@@ -431,7 +431,7 @@
      6.5+ in both themes. */
   color: color-mix(in srgb, var(--hd-alert) 72%, var(--hd-text));
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 /* A row that only states a fact. The alert rows above are buttons into the
@@ -448,7 +448,7 @@
 /* The duration qualifies the fact, so it is set quieter than the fact and
    pushed to the end of the row rather than given a line of its own. */
 .hd-summary-sheet__age {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-style: normal;
   font-size: 0.82em;
   opacity: 0.75;

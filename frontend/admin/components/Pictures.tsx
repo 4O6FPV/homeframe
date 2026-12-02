@@ -157,7 +157,7 @@ function Album({ album, onChange, onDeleted }: {
               {ref.startsWith('u/') && (
                 <button
                   type="button"
-                  className="absolute top-2xs right-2xs size-7 cursor-pointer rounded-full border-0 bg-[color-mix(in_srgb,var(--color-ink)_60%,transparent)] text-paper-2 focus-visible:[box-shadow:var(--ring)] focus-visible:outline-none pointer-coarse:size-10"
+                  className="absolute top-2xs inset-e-2xs size-7 cursor-pointer rounded-full border-0 bg-[color-mix(in_srgb,var(--color-ink)_60%,transparent)] text-paper-2 focus-visible:[box-shadow:var(--ring)] focus-visible:outline-none pointer-coarse:size-10"
                   aria-label="Delete photo" onClick={() => removePhoto(ref)}>×</button>
               )}
             </li>

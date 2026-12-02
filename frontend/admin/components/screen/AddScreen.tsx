@@ -100,7 +100,7 @@ export function AddScreen({ arg }: { arg?: string }) {
 
   return (
     <>
-      <a className="hda-back" href="#/screens/add"><ArrowLeft aria-hidden="true" />All kinds of screen</a>
+      <a className="hda-back" href="#/screens/add"><ArrowLeft className="hda-flip-rtl" aria-hidden="true" />All kinds of screen</a>
       {kind === 'adopt' ? <PairByCode focus adopting={adopting ?? undefined} /> : null}
       {kind === 'pi' ? <AddPi focus prefill={handed('pi')} /> : null}
       {kind === 'pc' ? <AddPc focus /> : null}

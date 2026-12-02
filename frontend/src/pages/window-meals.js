@@ -12,7 +12,7 @@
  * moves the hours the evening line shows.
  */
 
-import { dinnerLine, isoDay } from './meals.js';
+import { dinnerLine, isoDay } from './meals-day.js';
 
 export function installMeals(w) {
   w.dinner = null;

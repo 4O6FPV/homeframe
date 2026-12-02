@@ -179,7 +179,7 @@
   gap: calc(10px * var(--hd-scale));
 }
 .hd-cal.is-dense .hd-cal__event-summary { flex: 1 1 auto; min-width: 0; }
-.hd-cal.is-dense .hd-cal__event-when { flex: none; margin-inline-start: auto; text-align: right; }
+.hd-cal.is-dense .hd-cal__event-when { flex: none; margin-inline-start: auto; text-align: end; }
 .hd-cal.is-dense .hd-cal__day-title { margin-bottom: calc(2px * var(--hd-scale)); }
 /* The row is a button (tap opens the event): hover where a pointer can, a
    ring for the keyboard. */

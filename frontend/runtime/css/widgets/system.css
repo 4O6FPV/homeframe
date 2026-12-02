@@ -2,7 +2,7 @@
 
 .hd-header { display: flex; flex-direction: column; justify-content: center; height: 100%; }
 .hd-header[data-align='center'] { align-items: center; text-align: center; }
-.hd-header[data-align='right'] { align-items: flex-end; text-align: right; }
+.hd-header[data-align='right'] { align-items: flex-end; text-align: end; }
 /* A section heading has to actually group the page. At 12px dimmed it was
    quiet enough that the dashboard read as one long list of tiles rather than
    three sections — so it keeps the uppercase tracking, which says "label", but
@@ -80,8 +80,8 @@
 .hd-md__pre { padding: 10px; overflow-x: auto; }
 .hd-md__quote {
   margin: 0 0 0.6em;
-  padding-left: 10px;
-  border-left: 3px solid var(--hd-border);
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--hd-border);
   color: var(--hd-text-dim);
 }
 

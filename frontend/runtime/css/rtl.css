@@ -1,0 +1,43 @@
+/* --- right to left -------------------------------------------------------- *
+ *
+ * core/i18n.js puts dir="rtl" on the root for a right-to-left language
+ * (Arabic, Hebrew, Persian, Urdu; the ar-XB pseudo-locale). Nearly all of the
+ * mirroring is the stylesheets' own: they are written in logical properties
+ * (margin-inline-start, inset-inline-end, text-align: start...), so flex and
+ * grid rows, paddings and positions follow the reading direction by
+ * themselves; frontend/tools/physical-css.test.js keeps it that way. What CSS
+ * has no logical form for (a translateX, a gradient's side, a transform's
+ * origin) reads --hd-inline-sign, --hd-to-inline-end and
+ * --hd-inline-start-side (tokens/root.css), which flip here.
+ *
+ * What is NOT mirrored, on purpose (docs/TRANSLATING.md, "Right to left"):
+ *   - a track's transport and timeline: play, previous and next, and the bar
+ *     that shows where the track is, run left to right in every language, as
+ *     on every music player (Material's bidirectionality guidance: media
+ *     controls depict the direction of the tape, not of reading);
+ *   - clocks, numbers, charts and the history graph, maps and camera views,
+ *     the color wheel, a TV remote's D-pad.
+ */
+:is(.hd-transport, .hd-media__transport, .hd-media__progress, .hd-dock__transport, .hd-dock__bar,
+  .hd-win__np-transport, .hd-win__np-progress, .hd-mm__transport, .hd-mm__progress, .hd-win__dpad) {
+  direction: ltr;
+}
+
+/* An icon that points along the reading direction (a chevron, Back, the
+   keyboard's backspace: core/icons.js `m`) turns to point the other way. */
+:root[dir='rtl'] .hd-icon--flip { transform: scaleX(-1); }
+/* Not a TV remote's D-pad: its left key is the remote's left. */
+:root[dir='rtl'] .hd-win__dpad-key .hd-icon--flip { transform: none; }
+:root[dir='rtl'] .hd-win__dpad-key.is-right .hd-icon--flip { transform: scaleX(-1); }
+/* Turned icons that mean a side: the folded summary chip's chevron points up
+   (the dock below), so it is not mirrored; the media center's Back (an up
+   chevron turned to the start) turns to the right. */
+:root[dir='rtl'] .hd-summary__chip[data-dock='folded'] .hd-summary__chip-go .hd-icon--flip { transform: none; }
+:root[dir='rtl'] .hd-mc__back svg { transform: rotate(90deg); }
+/* The dock's group volume rides in its transport row, but a volume is a
+   level, not the tape: it mirrors like every other slider (core/slider.js
+   reads the page's direction). */
+:root[dir='rtl'] .hd-dock__vol { direction: rtl; }
+/* A way back drawn as an arrow in the text ("← Kitchen lights" over a sheet,
+   music mode's "← Now playing"): it points to where the page starts. */
+:root[dir='rtl'] :is(.hd-detail__back-arrow, .hd-mm__back-arrow) { display: inline-block; transform: scaleX(-1); }

@@ -4,7 +4,7 @@
 
 .hd-voice {
   position: fixed;
-  left: 50%;
+  left: 50%; /* rtl-physical: centered with translateX(-50%) */
   bottom: max(1.2em, env(safe-area-inset-bottom, 0px));
   z-index: 15000;
   transform: translateX(-50%);

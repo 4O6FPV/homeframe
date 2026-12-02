@@ -1,6 +1,6 @@
 # Translating Homeframe
 
-Homeframe is written in US English, and speaks British English too. Its screens also speak Arabic. This page is how its words move into catalogs so that other languages can follow, and how to add one.
+Homeframe is written in US English, and speaks British English too. Its screens also speak Arabic, laid out right to left. This page is how its words move into catalogs so that other languages can follow, and how to add one.
 
 ## Where the words live
 
@@ -27,7 +27,7 @@ The Android apps get theirs as generated `values-en-rGB/strings.xml` files: run 
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| Language: English (US), English (UK), or each device's own | Design → Look → Language and units (the house), Account → Your language (a person: their admin and their phone) | English (US). A person who has not chosen gets British English in their own admin when their browser asks for en-GB. Walls follow only the house: a Raspberry Pi's browser says en-GB out of the box, so "each device's own" is a choice, never the default. |
+| Language: English (US), English (UK), Arabic (and any language with a catalog), or each device's own | Design → Look → Language and units (the house), Account → Your language (a person: their admin and their phone) | English (US). A person who has not chosen gets British English in their own admin when their browser asks for en-GB. Walls follow only the house: a Raspberry Pi's browser says en-GB out of the box, so "each device's own" is a choice, never the default. |
 | Clock | Design → Look → Clock | As the language writes it for a new house: 12-hour in US English, 24-hour in British English. A house that saved 12-hour or 24-hour keeps it. |
 | Temperature | Language and units | As the language uses: °F in US English (and where the region is unknown), °C in British English. |
 | Distance | Language and units | As the language uses: miles in US English, kilometers in British English. |
@@ -82,14 +82,37 @@ The house chooses under Design → Look → Language and units, and a person und
 
 - `?locale=en-XA` on a screen (or the crawl's `pseudo` variant) shows the pseudo-locale: every catalog sentence accented, a third longer and in brackets. Plain English on screen is a string not yet in a catalog; a cut or overflowing line is one that will break in a longer language.
 - The TV app: a debug or qa build (`isPseudoLocalesEnabled`) carries Android's pseudo-locales. `python3 -m tools.tvcrawl run tools/tvcrawl/scenarios/pseudo.json --target <tv>` sets the app to `en-XA` (Android 13+ per-app locales: a Google TV Streamer; on a Shield, pick the language in Settings), reads Home and the screens a server opens, and lists in `result.json` which words came from `strings.xml` (accented, in brackets) and which are plain English still in code. It puts the app back to the system's language at the end. By hand: `adb shell cmd locale set-app-locales app.homeframe.tv --locales en-XA`, and `--locales ''` to undo.
-- Right-to-left languages (Arabic): the screens isolate names today, but each line still starts on the left, so a sentence that mixes Arabic and a Latin name can sit in an unexpected order. A full right-to-left layout (the board mirrored, `dir="rtl"` on the page) is not built yet.
+- Right-to-left languages: `?locale=ar` shows the screens in Arabic, laid out right to left; `?locale=ar-XB` is the right-to-left pseudo-locale: the page mirrored, every catalog sentence shown reversed (English that reads forwards never went through a catalog), names and numbers readable. The crawl's `rtl` variant and `scripts/uiqa-crawl.sh rtl` crawl every board in Arabic.
 - The frontend tests (`frontend/src/core/i18n.test.js`) check every translated catalog against English: each id exists in English, each message parses, and its `{placeholders}` match the English message's. They print how much of English each language covers (`i18n ar: 26 of 40 screen messages`) and which ids are still said in English. That is a report, never a failure.
+
+## Right to left
+
+Arabic, Hebrew, Persian and Urdu (and any tag with an Arabic or Hebrew script subtag) are written right to left. The table is `RTL_LANGUAGES` in `frontend/src/core/i18n.js` and in `backend/homeframe/core/languages.py`. When the active language is one of them, `core/i18n.js` puts `dir="rtl"` and `lang` on the page's root, and the whole layout mirrors:
+
+- **Stylesheets say start and end.** Margins, paddings, positions, borders and text alignment are logical properties (`margin-inline-start`, `inset-inline-end`, `text-align: start`). `frontend/tools/physical-css.test.js` fails on `margin-left`, `padding-right`, `left:`, `text-align: right` and lopsided shorthands in the screens' and the admin's CSS. A line that is physical on purpose says why in a comment on that line: `/* rtl-physical: <why> */`. What CSS has no logical form for reads `--hd-inline-sign`, `--hd-to-inline-end` and `--hd-inline-start-side` (`runtime/css/tokens/root.css`), which flip right to left.
+- **Icons that point along the line mirror.** Chevrons, Back and the keyboard's backspace (`core/icons.js` `m`, `.hd-icon--flip`; `.hda-flip-rtl` in the admin). Play and pause, a clock, a chart, a map, a camera view and numbers do not.
+- **Media stays left to right.** A track's previous, play and next buttons and its timeline run left to right in every language, as Material's bidirectionality guidance has it (they depict the tape, not the reading). So do a TV remote's D-pad keys, and a timeline's own arrow keys (Right moves forward in the track). A round dial keeps Right for up. Everything else that moves along a line mirrors: sliders and level bars fill from the right, drag-to-dim follows the finger toward the reading end, arrow keys on a slider or a tab list move along the reading direction (`inlineStep`), and a page slides in from the reading end.
+- **A surface with none of the language's words stays left to right.** The admin has no Arabic words yet, so an admin in Arabic stays in English, left to right, with `lang="en"`: English mirrored, and read aloud in an Arabic voice, helps nobody. It mirrors once `i18n/ar/admin.json` holds words. A sentence a right-to-left screen says in English (not translated yet) is isolated left to right, so its full stop stays at its end. `?locale=ar-XB` on the admin's address lays it out right to left anyway, for checking a page.
+- **Names stay whole.** A name put into a sentence is isolated when it runs against the page: a right-to-left name on a left-to-right page, and on a right-to-left page a Latin one ("Living Room 2" keeps its number). Do not add your own direction marks.
+- **Fonts.** Every font stack falls back to Noto Sans Arabic (SIL OFL) right after its own face. The screens fetch it only when Arabic letters are on the glass. The e-ink renderer sets Arabic with it, shaped (joined letters, right to left) by Pillow's raqm layout.
+- **Android.** The TV and tablet apps support right to left: Compose lays them out by the device's language. They have no Arabic strings yet (`values-ar/strings.xml`): until someone translates them, an Android device in Arabic shows English words in a mirrored layout. Media transport and track progress stay left to right there too, and the D-pad's Left and Right follow the mirrored screen where they mean previous and next (the camera grid, favorites, a level). Try it on a debug or qa build with Android's right-to-left pseudo-locale: `adb shell cmd locale set-app-locales app.homeframe.tv --locales ar-XB`. The tablet app's page mirrors itself.
+
+### Digits
+
+Numbers and dates are Intl's for the chosen tag. For bare `ar`, current browsers (CLDR 42 and later) write Western digits (123) with Arabic month and day names. Regional tags follow their region (`ar-EG`, `ar-SA` write Arabic-Indic digits: ١٢٣). The pickers offer Arabic twice: as Intl writes it, and "digits ١٢٣" (`ar-u-nu-arab`), which asks for Arabic-Indic digits whatever the browser's default. `-u-nu-latn` asks for Western ones. The extension changes the digits only: the words are the language's catalog. The server accepts a catalog's language with a region or a numbering system (`homeframe.core.languages`).
+
+### For translators
+
+- Translate words, not directions: a sentence never says "on the left" for something the layout puts at the start. If English has one, ask for it to be reworded.
+- Leave `{placeholders}` where the grammar wants them. The value is isolated, so it keeps its own direction.
+- Punctuation and numbers are your language's: write the Arabic comma (،) and question mark (؟) in Arabic text; numbers come from `{n, number}` and `#`, never typed.
+- Check a screen with `?locale=<tag>` and with `?locale=ar-XB` for layout alone.
 
 ## Adding a language
 
 1. Make your language's folder, named for its locale: `frontend/src/i18n/<locale>/` (`ar`, `de`, `pt-BR`). Use the language alone unless the words differ by region; `pt-BR` falls back to `pt`, then to English.
 2. Copy `frontend/src/i18n/en/screens.json` into it and translate the values. Keep every id and `{placeholder}`. Leave out an id you are not sure of: it is said in English. That is all the code there is: the file is found and loaded on its own, with nothing to register.
 3. Optionally, do the same for `admin.json`. It is large, and fine as a pull request of its own.
-4. Try it: `?locale=<locale>` on a screen's address. The house can choose it too, when its language is set to each device's own and the device is in that language. The admin's language list is English only until the server accepts more.
+4. Run `node tools/i18n-languages.js --write` in `frontend/` (it lists your language, its direction and how much of English it covers in `frontend/src/i18n/languages.json`), and add the tag to `CATALOGS` in `backend/homeframe/core/languages.py` (a test holds the two the same). The admin's language pickers then list it, with its coverage while it is partial. Try it with `?locale=<locale>` on a screen's address.
 5. For the Android apps, copy each `strings.xml` to `values-<lang>/strings.xml` and translate.
 6. Run the i18n tests (`npx vitest run src/core/i18n.test.js` in `frontend/`), add a line under "Unreleased" in `CHANGELOG.md`, and open a pull request.

@@ -49,8 +49,10 @@ export function NamedRow({ id, name, onRename, holds, actions, children }: {
   return (
     <li className="grid min-w-0 gap-sm border-b border-rule py-sm last:border-b-0">
       {/* Name · holds · actions; narrower, the actions stay beside the name and
-          what it holds takes a line of its own. */}
-      <div className="grid min-h-12 grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)_auto] items-center gap-md max-[900px]:grid-cols-[minmax(0,1fr)_auto]">
+          what it holds takes a line of its own. On a phone the actions take at
+          most 60% of the row and wrap there, rather than push the row's last
+          button off the glass (a room's Delete was cut off at 390px). */}
+      <div className="grid min-h-12 grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)_auto] items-center gap-md max-[900px]:grid-cols-[minmax(0,1fr)_fit-content(60%)]">
         <div className="grid min-w-0 gap-3xs max-[900px]:col-start-1 max-[900px]:row-start-1">
           <Input
             className="hda-input--sm max-w-72"
@@ -68,7 +70,7 @@ export function NamedRow({ id, name, onRename, holds, actions, children }: {
         <div className="flex min-w-0 flex-wrap items-center gap-xs max-[900px]:col-span-full max-[900px]:row-start-2">
           {holds}
         </div>
-        <div className="flex items-center justify-end gap-2xs max-[900px]:col-start-2 max-[900px]:row-start-1">
+        <div className="flex flex-wrap items-center justify-end gap-2xs max-[900px]:col-start-2 max-[900px]:row-start-1">
           {actions}
         </div>
       </div>

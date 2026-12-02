@@ -16,7 +16,7 @@ export const STATUS_SENTENCE = 'mt-2xs block max-w-[38ch] text-xs leading-[1.45]
 export const NUMBERS = 'hda-table__meta hda-panels-numbers tabular-nums';
 
 /** Two everyday actions and "More…": one line, right-aligned; in a card, at its foot. */
-export const ACTIONS = 'hda-table__actions ml-auto flex-nowrap whitespace-nowrap in-data-cards:ml-0 in-data-cards:flex-wrap in-data-cards:justify-start';
+export const ACTIONS = 'hda-table__actions ms-auto flex-nowrap whitespace-nowrap in-data-cards:ms-0 in-data-cards:flex-wrap in-data-cards:justify-start';
 
 /** The first cell, the screen's name: first in a card too. */
 export const NAME_CELL = 'in-data-cards:order-[-2]';

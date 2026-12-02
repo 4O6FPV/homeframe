@@ -33,6 +33,7 @@ import { hasNativeKeyboard, openKeyboardFor } from '../core/keyboard.js';
 import { searchBox } from '../core/searchbox.js';
 import { cookMethod } from './cook.js';
 import { ownsPage } from './music.js';
+import { RECIPES_WIDGET } from './kitchen.js';
 
 /**
  * A recipe picture at the size it is drawn. Pictures are stored at import size
@@ -545,13 +546,8 @@ export function createRecipesFace(ctx, { onLeave = null, leaveLabel = 'Back' } =
 }
 
 export const recipesWidget = {
-  type: 'recipes',
-  displayName: 'Recipes',
-  category: 'system',
-  description: 'Search and read the house recipe book. Fills the page when it is alone on one.',
-  defaultSize: { w: 24, h: 14 },
-  minSize: { w: 6, h: 6 },
-  configSchema: [],
+  // Its registry entry is in ./kitchen.js, which stands in until this page is loaded.
+  ...RECIPES_WIDGET,
 
   render(ctx) {
     const face = createRecipesFace(ctx);

@@ -97,7 +97,7 @@ export function ThemeEditor({ id, compare = false, dashboards, go }: {
 
   const back = (
     <a className="hda-back" href="#/design/themes" onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); go('themes'); }}>
-      <ArrowLeft aria-hidden="true" />Themes
+      <ArrowLeft className="hda-flip-rtl" aria-hidden="true" />Themes
     </a>
   );
   if (missing) {

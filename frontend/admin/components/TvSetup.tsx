@@ -257,7 +257,7 @@ export function TvSetup({ tv, foundAt, onAdded, onClose }: {
                 type="button"
                 role="radio"
                 aria-checked={device === option.value}
-                className={`hda-surface grid gap-2xs text-left ${device === option.value ? 'ring-2 ring-accent' : ''}`}
+                className={`hda-surface grid gap-2xs text-start ${device === option.value ? 'ring-2 ring-accent' : ''}`}
                 onClick={() => setDevice(option.value)}
               >
                 <span className="font-semibold text-ink">{option.title}</span>
@@ -644,7 +644,7 @@ function InstallStep({ number, id, address, back, next }: {
       lines={['This puts the TV app on the TV and makes it the home screen. The Google home screen stays installed.']}
       back={running ? undefined : back}
     >
-      <ol className="m-0 grid gap-2xs pl-[1.4em] text-sm text-ink-2" aria-live="polite" aria-label="Install progress">
+      <ol className="m-0 grid gap-2xs ps-[1.4em] text-sm text-ink-2" aria-live="polite" aria-label="Install progress">
         {INSTALL.map(([what, label], index) => {
           const at = progress[index] ?? 'waiting';
           return (

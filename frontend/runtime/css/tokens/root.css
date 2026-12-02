@@ -43,6 +43,16 @@
    one (the night screen's) kept it centred only through that default. */
 /* :where(): no specificity, so a component that centres its own name still does. */
 :where([dir='auto']:not(button, input, select, textarea, option)) { text-align: match-parent; }
+/* Right to left: the same, in the form Chromium reads. An older Chromium
+   (the crawl's 131 among them) has no unprefixed match-parent: the
+   declaration above is dropped, and the inherited "start" is read against
+   the name's own direction, so an English name in an Arabic row (a person,
+   a room) sat at the left, away from its face and its neighbors.
+   -webkit-match-parent is the same rule under its old name. Still no
+   specificity: a component that centers its own name still does. */
+@supports not (text-align: match-parent) {
+  :where(:root[dir='rtl'] [dir='auto']:not(button, input, select, textarea, option)) { text-align: -webkit-match-parent; }
+}
 
 :root {
   /* The artifact's board rhythm: tiles-gap 10px. */
@@ -51,14 +61,25 @@
   --hd-safe-right: 0px;
   --hd-safe-bottom: 0px;
   --hd-safe-left: 0px;
+  /* The safe area at the reading start and end: the left and right ones,
+     swapped right to left (below), for what sits at a reading edge. */
+  --hd-safe-inline-start: var(--hd-safe-left);
+  --hd-safe-inline-end: var(--hd-safe-right);
+  /* What CSS has no logical keyword for, flipped right to left (below):
+     a translateX toward the reading end is multiplied by the sign, a
+     gradient along the reading runs to its end, and a transform grows from
+     the reading start. */
+  --hd-inline-sign: 1;
+  --hd-to-inline-end: to right;
+  --hd-inline-start-side: left;
 
-  --hd-font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI',
+  --hd-font-family: 'Plus Jakarta Sans', 'Noto Sans Arabic', system-ui, -apple-system, 'Segoe UI',
     Roboto, sans-serif;
   /* The display face: the figures' family where a theme gives one
      (core/world.js); the body face otherwise. */
   --hd-font-display: var(--hd-font-family);
   /* The artifact's mono stack, for the few places a value is code. */
-  --hd-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas,
+  --hd-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, 'Noto Sans Arabic',
     monospace;
 
   /* Geometry — the artifact's radius tier system (tokens.radii), scaled with
@@ -643,3 +664,11 @@
   --hd-border: rgba(255, 255, 255, 0.65);
 }
 
+/* Right to left (core/i18n.js puts dir on the root): the reading edges swap. */
+:root[dir='rtl'] {
+  --hd-safe-inline-start: var(--hd-safe-right);
+  --hd-safe-inline-end: var(--hd-safe-left);
+  --hd-inline-sign: -1;
+  --hd-to-inline-end: to left;
+  --hd-inline-start-side: right;
+}

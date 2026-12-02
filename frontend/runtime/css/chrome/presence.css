@@ -33,8 +33,8 @@
    green, a call is red (pulsing while it rings). Seen from across the room. */
 .hd-edgelight {
   position: fixed;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 0;
   height: max(5px, .55vh);
   z-index: 15400;
@@ -42,7 +42,7 @@
   opacity: 0;
   transition: opacity .35s ease;
   background: var(--hd-edge, var(--hd-win-sense-blue));
-  border-radius: var(--hd-win-r-6px) 6px 0 0;
+  border-start-start-radius: var(--hd-win-r-6px); border-start-end-radius: 6px; border-end-end-radius: 0; border-end-start-radius: 0;
 }
 /* The glow above the line: a gradient on the strip's own layer, not a blurred
    drop shadow. "No drop shadows" (DESIGN-LANGUAGE.md), and a 22px blur is
@@ -51,8 +51,8 @@
 .hd-edgelight::before {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 100%;
   height: 28px;
   background: linear-gradient(to top, var(--hd-edge-glow, var(--hd-win-sense-blue-a50)), transparent);

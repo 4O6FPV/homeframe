@@ -14,11 +14,13 @@ from __future__ import annotations
 
 from typing import Literal
 
+from homeframe.core.languages import CATALOGS, is_supported
 from homeframe.models.appearance import Appearance
 
-Locale = Literal["en-US", "en-GB"]
+#: A language tag with a catalog (homeframe.core.languages).
+Locale = str
 
-SUPPORTED: tuple[Locale, ...] = ("en-US", "en-GB")
+SUPPORTED: tuple[str, ...] = CATALOGS
 
 # Where Fahrenheit is the everyday unit (and miles the road unit, the UK aside).
 _FAHRENHEIT_REGIONS = frozenset(
@@ -29,12 +31,14 @@ _TWELVE_HOUR_REGIONS = frozenset(
     {"US", "CA", "AU", "NZ", "PH", "IN", "EG", "SA", "PK", "BD", "MX", "CO"}
 )
 _MILES_REGIONS = frozenset({"US", "GB", "LR", "MM", "PR", "GU", "VI", "AS"})
+# A language with no region whose clock Intl writes in 12 hours ("2:05 م").
+_TWELVE_HOUR_LANGUAGES = frozenset({"ar"})
 
 
 def house_locale(appearance: Appearance, person: str | None = None) -> Locale:
     """The language words are said in: a person's own choice, then the house's."""
     for choice in (person, appearance.locale):
-        if choice in SUPPORTED:
+        if choice != "auto" and is_supported(choice):
             return choice  # type: ignore[return-value]
     return "en-US"
 
@@ -43,6 +47,8 @@ def _region(tag: str) -> str | None:
     """The tag's region; None for a bare "en" (read as the US), "XX" for another bare language."""
     parts = tag.replace("_", "-").split("-")
     for part in parts[1:]:
+        if len(part) == 1:
+            break  # an extension ("-u-nu-arab"): its "nu" is no region
         if len(part) == 2 and part.isalpha():
             return part.upper()
     return None if parts[0].lower() == "en" else "XX"
@@ -93,7 +99,10 @@ def hour12(appearance: Appearance, locale: str | None = None) -> bool:
     """12-hour clocks: the house's setting, else the language's (US yes, British no)."""
     if appearance.hour12 is not None:
         return appearance.hour12
-    region = _region(locale or house_locale(appearance))
+    tag = locale or house_locale(appearance)
+    region = _region(tag)
+    if region == "XX":
+        return tag.replace("_", "-").split("-")[0].lower() in _TWELVE_HOUR_LANGUAGES
     return region is None or region in _TWELVE_HOUR_REGIONS
 
 

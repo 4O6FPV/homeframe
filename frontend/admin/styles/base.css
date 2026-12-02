@@ -15,6 +15,11 @@ html {
   overflow-x: clip;
   scrollbar-gutter: stable;
 }
+/* Right to left, no reserved gutter: Chromium paints the root's stable gutter
+   on the right but lays fixed boxes out as if it were on the left, so the
+   bottom bar, the toasts and every other fixed box sat a gutter's width past
+   the page's left edge (the More tab cut off at 390px). */
+:root[dir='rtl'] { scrollbar-gutter: auto; }
 
 html, body, #admin-root {
   height: 100%;
@@ -74,7 +79,7 @@ body {
 }
 .hda-num {
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 
@@ -127,3 +132,9 @@ body {
 
 /* A slider's drawn track stays thin; its hit area is a finger's height. */
 input[type='range'] { min-height: 32px; }
+
+/* A sign that points back or forward (an arrow, a disclosure chevron, undo)
+   points the way the page reads: right to left it is drawn mirrored. Media
+   keys, clocks, ticks and the search glass stay as they are. */
+.hda-flip-rtl { display: inline-block; }
+[dir='rtl'] .hda-flip-rtl { transform: scaleX(-1); }

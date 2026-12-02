@@ -19,7 +19,9 @@ import { useEffect, useState } from 'react';
 import { api, ApiError, type AdminUser } from '../api';
 import { PasswordForm } from './ChangePassword';
 import { Section } from './Shell';
-import { Button, Chip, Field, Id, Input, Segmented, Status } from './ui/ad';
+import { Button, Chip, Field, Id, Input, Select, Status } from './ui/ad';
+import { LanguageHints, languageHintIds } from './HouseAppearance';
+import { languageChoices, languageName } from './languages';
 import { t } from '../../src/core/i18n.js';
 import { applyHouseLanguage, setPersonLocale } from '../../src/core/locale.js';
 import { confirmDialog } from './ui/confirm';
@@ -312,16 +314,22 @@ function Language() {
   };
   return (
     <Section id="account-language" title={t('admin.account.language.title')} hint={t('admin.account.language.hint')}>
-      <Segmented
-        label={t('admin.account.language.title')}
+      <Select
+        aria-label={t('admin.account.language.title')}
+        aria-describedby={choice ? languageHintIds(choice, 'admin', 'account-language') || undefined : undefined}
         value={choice === undefined ? 'house' : choice ?? 'house'}
-        options={[
-          { value: 'house', label: t('admin.account.language.house'), disabled: choice === undefined },
-          { value: 'en-US', label: t('admin.language.en_us'), disabled: choice === undefined },
-          { value: 'en-GB', label: t('admin.language.en_gb'), disabled: choice === undefined },
-        ]}
-        onChange={choose}
-      />
+        disabled={choice === undefined}
+        onChange={(event) => void choose(event.target.value)}
+      >
+        <option value="house">{t('admin.account.language.house')}</option>
+        {languageChoices('admin').map((option) => (
+          <option key={option.value} value={option.value} dir="auto">{option.label}</option>
+        ))}
+        {choice && !languageChoices('admin').some((option) => option.value === choice) && (
+          <option value={choice} dir="auto">{languageName(choice)}</option>
+        )}
+      </Select>
+      {choice && <LanguageHints tag={choice} surface="admin" id="account-language" />}
       <Status status={status} />
     </Section>
   );

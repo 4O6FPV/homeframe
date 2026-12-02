@@ -68,7 +68,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -107,8 +107,8 @@
 .hd-musicstart__fav[data-state] .hd-musicstart__art::after {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 0;
   padding: 3px 0;
   font-size: var(--hd-font-xs, 12px);

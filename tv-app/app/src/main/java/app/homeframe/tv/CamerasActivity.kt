@@ -192,9 +192,12 @@ private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.Center) {
             val grid = gridFor(tiles.size, maxWidth.value, maxHeight.value, gap)
             val colsOf = remember(pages, maxWidth, maxHeight) { pages.map { gridFor(it.size, maxWidth.value, maxHeight.value, gap).cols } }
+            val rtl = isRtl()
             Column(Modifier.onPreviewKeyEvent { e ->
+                // The grid's rows are Compose rows, mirrored on a right-to-left screen: tile 0 is on
+                // the right there, so Left is the next tile (CamMove's LEFT / RIGHT are in tile order).
                 val dir = when (e.key) {
-                    Key.DirectionLeft -> CamMove.LEFT; Key.DirectionRight -> CamMove.RIGHT
+                    Key.DirectionLeft, Key.DirectionRight -> if (Rtl.readingStep(e.key.nativeKeyCode, rtl) > 0) CamMove.RIGHT else CamMove.LEFT
                     Key.DirectionUp -> CamMove.UP; Key.DirectionDown -> CamMove.DOWN; else -> null
                 } ?: return@onPreviewKeyEvent false
                 if (e.type != KeyEventType.KeyDown || tiles.isEmpty()) return@onPreviewKeyEvent true
@@ -303,13 +306,14 @@ private fun FullCamera(cam: String, cams: List<String>, base: String, snaps: Str
     LaunchedEffect(poke, cam) { chrome = true; delay(4000); chrome = false }
     val focus = remember { FocusRequester() }
     val now = rememberNow()
+    val rtl = isRtl()
     Box(Modifier.fillMaxSize().focusRequester(focus).onKeyEvent { e ->
         if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
         poke++
         val i = cams.indexOf(cam)
         when (e.key) {
-            Key.DirectionRight -> { switch(cams[(i + 1).mod(cams.size)]); true }
-            Key.DirectionLeft -> { switch(cams[(i - 1).mod(cams.size)]); true }
+            // the next camera in reading order (Left on a right-to-left screen, as the grid runs)
+            Key.DirectionRight, Key.DirectionLeft -> { switch(cams[(i + Rtl.readingStep(e.key.nativeKeyCode, rtl)).mod(cams.size)]); true }
             Key.DirectionCenter, Key.Enter -> { setMuted(!muted); true }
             else -> false
         }

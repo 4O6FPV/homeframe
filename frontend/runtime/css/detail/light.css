@@ -48,7 +48,7 @@
   position: absolute;
   width: calc(34px * var(--hd-scale));
   height: calc(34px * var(--hd-scale));
-  margin: calc(-17px * var(--hd-scale)) 0 0 calc(-17px * var(--hd-scale));
+  margin: calc(-17px * var(--hd-scale)) 0 0 calc(-17px * var(--hd-scale)); /* rtl-physical: the color wheel's dot, placed by x/y */
   border-radius: 50%;
   box-shadow: 0 0 0 3px var(--hd-on-media);
   pointer-events: none;
@@ -59,7 +59,7 @@
 .hd-temp {
   height: calc(60px * var(--hd-scale));
   border-radius: var(--hd-radius-sm);
-  background: linear-gradient(to right, rgb(255 150 60), rgb(255 240 255));
+  background: linear-gradient(var(--hd-to-inline-end), rgb(255 150 60), rgb(255 240 255));
 }
 /* The fill is invisible and its right edge is the thumb. Painting a solid fill
    over a gradient that *is* the scale would hide the half of the range you are
@@ -67,7 +67,7 @@
    light currently sits. */
 .hd-temp .hd-slider__fill {
   background: transparent;
-  border-right: 3px solid var(--hd-on-media);
+  border-inline-end: 3px solid var(--hd-on-media);
   box-shadow: 0 0 0 1px rgba(16, 21, 28, 0.35);
 }
 .hd-temp::after {

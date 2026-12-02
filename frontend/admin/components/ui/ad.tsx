@@ -217,7 +217,7 @@ export function RowForm({ title, hint, inset = false, children, ...rest }: {
  * reads as two choices — so a field holding one keeps its natural width.
  */
 export const FIELD_FLOW =
-  'flex flex-wrap items-start gap-x-lg gap-y-md [&>.hda-field]:max-w-[22rem] [&>.hda-field]:flex-[1_1_14rem] [&>.hda-field:has(.hda-segmented)]:max-w-none [&>.hda-field:has(.hda-segmented)]:flex-none';
+  'flex flex-wrap items-start gap-x-lg gap-y-md [&>.hda-field]:max-w-[22rem] [&>.hda-field]:flex-[1_1_14rem] [&>.hda-field:has(.hda-segmented)]:max-w-none [&>.hda-field:has(.hda-segmented)]:flex-[0_1_auto]';
 
 /**
  * A button that picks a file. The label is the visible control and the real

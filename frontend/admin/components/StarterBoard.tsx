@@ -35,7 +35,7 @@ function HouseFacts({ house }: { house: StarterPreview['house'] }) {
   return (
     <div className="grid gap-2xs">
       <h4 className="m-0 text-sm font-semibold">{t('admin.starter.everywhere')}</h4>
-      <ul className="m-0 grid gap-2xs pl-lg text-sm">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
+      <ul className="m-0 grid gap-2xs ps-lg text-sm">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
     </div>
   );
 }
@@ -137,7 +137,7 @@ export function StarterBoard({ scope, deferred = false, choice: chosen, onChoose
           {preview.notes.length ? (
             <div className="grid gap-2xs">
               <h4 className="m-0 text-sm font-semibold">{t('admin.starter.for_room')}</h4>
-              <ul className="m-0 grid gap-2xs pl-lg text-sm">
+              <ul className="m-0 grid gap-2xs ps-lg text-sm">
                 {preview.notes.map((note) => <li key={note}>{t(`admin.starter.note.${note}`)}</li>)}
               </ul>
             </div>

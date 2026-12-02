@@ -214,7 +214,7 @@
   place-items: center;
   position: absolute;
   top: calc(var(--hd-safe-top, 0px) + var(--hd-gap));
-  right: calc(var(--hd-safe-right, 0px) + var(--hd-gap));
+  inset-inline-end: calc(var(--hd-safe-inline-end, 0px) + var(--hd-gap));
   z-index: 2;
   min-width: var(--hd-touch-min);
   min-height: var(--hd-touch-min);

@@ -75,7 +75,7 @@
    Two at most: a photo frame read from across a room gets one glance. */
 .hd-photoframe__alerts {
   position: absolute;
-  right: max(calc(24px * var(--hd-scale)), 1.6vw);
+  inset-inline-end: max(calc(24px * var(--hd-scale)), 1.6vw);
   bottom: max(calc(26px * var(--hd-scale)), 2.4vh);
   display: flex;
   gap: max(calc(8px * var(--hd-scale)), 0.55vw);
@@ -126,7 +126,7 @@
 .hd-photoframe__ampm {
   font-size: 0.38em;
   font-weight: 500;
-  margin-left: 0.25em;
+  margin-inline-start: 0.25em;
   letter-spacing: 0.06em;
 }
 .hd-photoframe__date {

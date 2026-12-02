@@ -26,7 +26,7 @@
 .hd-win__alarm {
   flex: 0 1 auto; min-width: 0; max-width: 100%;
   min-height: var(--hd-touch-min, 48px); padding: 0 .2em; border: 0; background: none; color: var(--hd-win-fg-a95);
-  font: inherit; font-size: 1.45em; font-weight: 400; text-align: left; cursor: pointer;
+  font: inherit; font-size: 1.45em; font-weight: 400; text-align: start; cursor: pointer;
   white-space: normal; overflow-wrap: anywhere;
 }
 .hd-win__alarm[data-kind='none'], .hd-win__alarm[data-kind='skipped'] { color: var(--hd-win-fg-a86); }
@@ -81,7 +81,7 @@ html.hd-win-night.hd-bedside:not(.hd-rest-window) .hd-backdrop { opacity: .4; tr
 .hd-alarms__open {
   flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .1em;
   min-height: var(--hd-touch-min, 48px); padding: .3em 0; border: 0; background: none; color: inherit;
-  font: inherit; text-align: left; cursor: pointer;
+  font: inherit; text-align: start; cursor: pointer;
 }
 .hd-alarms__time { font-size: 2.3em; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.05; white-space: nowrap; }
 .hd-alarms__details { color: var(--hd-win-fg-a72); }
@@ -121,7 +121,7 @@ html.hd-win-night.hd-bedside:not(.hd-rest-window) .hd-backdrop { opacity: .4; tr
 }
 .hd-alarm-form__step svg { width: 1.7em; height: 1.7em; }
 .hd-alarm-form__step:active { background-color: var(--hd-win-fg-a28); }
-.hd-alarm-form__half { display: flex; flex-direction: column; gap: .5em; margin-left: .7em; }
+.hd-alarm-form__half { display: flex; flex-direction: column; gap: .5em; margin-inline-start: .7em; }
 .hd-alarm-form__half .hd-win__chip { min-width: 3.6em; }
 /* The quarter hours: four equal pills in one row, however narrow the sheet. */
 .hd-alarm-form__quarters { display: grid; grid-template-columns: repeat(4, minmax(0, 4.4em)); justify-content: center; gap: .5em; width: 100%; }
@@ -144,7 +144,7 @@ html.hd-win-night.hd-bedside:not(.hd-rest-window) .hd-backdrop { opacity: .4; tr
   .hd-alarm-form__digits { font-size: 3em; }
   .hd-alarm-form__colon { font-size: 2.6em; }
   .hd-alarm-form__step { width: calc(var(--hd-touch-min, 48px) * 1.5); }
-  .hd-alarm-form__half { margin-left: .4em; }
+  .hd-alarm-form__half { margin-inline-start: .4em; }
 }
 .hd-win.is-night .hd-alarm-form__step { background: var(--hd-win-glow-a8); border-color: var(--hd-win-glow-a16); }
 .hd-win.is-night .hd-alarms__details, .hd-win.is-night .hd-alarm-form__note { color: var(--hd-win-night-ink-a70); }
@@ -166,7 +166,7 @@ html.hd-win-night.hd-bedside:not(.hd-rest-window) .hd-backdrop { opacity: .4; tr
 }
 @keyframes hd-alarm-in { from { opacity: 0; } to { opacity: 1; } }
 .hd-alarm-ring__time { font-size: min(24vh, 16vw); font-weight: 200; line-height: .9; letter-spacing: -.03em; }
-.hd-alarm-ring__time small { font-size: .25em; margin-left: .2em; color: var(--hd-win-alarm-ink-a70); }
+.hd-alarm-ring__time small { font-size: .25em; margin-inline-start: .2em; color: var(--hd-win-alarm-ink-a70); }
 .hd-alarm-ring__label { font-size: min(5vh, 3.4vw); color: var(--hd-win-alarm-ink-a80); }
 .hd-alarm-ring__actions { display: flex; gap: 3vw; width: min(100%, 1100px); margin-top: 2vh; }
 .hd-alarm-ring__btn {

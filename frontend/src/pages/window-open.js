@@ -232,8 +232,18 @@ export function installOpen(w) {
 
   /** A kept page's sheet: `spec` is `{ key, className, title, icon, build }`
    *  (window-menu.js hosted, musicPage, watchPage), `build()` returning
-   *  `{ node, paint, destroy }`. Always a page. */
+   *  `{ node, paint, destroy }`. Always a page. A spec with a `part` (core/lazy.js)
+   *  builds from code loaded on demand: fetched ahead in idle time, so this
+   *  only waits for it when the open came first, and then opens once it is in,
+   *  unless the glass went elsewhere meanwhile. */
   function openKept(spec, { then = null } = {}) {
+    if (spec.part && !spec.part.loaded && !keep.has(spec.key)) {
+      const at = nav.path();
+      spec.part.load().then(() => {
+        if (nav.path() === at) openKept(spec, { then });
+      }, (error) => console.error(`homeframe: "${spec.key}" could not be loaded`, error));
+      return;
+    }
     const page = keep.take(spec.key);
     if (!page) {
       openUnbuilt(spec, then);
@@ -429,6 +439,13 @@ export function installOpen(w) {
       stopWarm = null;
       const page = nextWarm();
       if (!page) return;
+      // Its code not in yet (core/lazy.js): built ahead once it is.
+      if (page.part && !page.part.loaded) {
+        page.part.load().then(() => warmNext(), () => {
+          warmDone = true;
+        });
+        return;
+      }
       try {
         warm(page);
       } catch (error) {

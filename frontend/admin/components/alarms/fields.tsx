@@ -114,7 +114,7 @@ export function VolumeSlider({ value, onChange }: { value: number; onChange: (vo
         <input type="range" min={10} max={100} step={5} value={value} aria-valuetext={`${value} %`}
           className="m-0 h-8 max-[767px]:h-11 w-full min-w-0 max-w-72 flex-1 rounded-[4px] accent-accent focus-visible:[box-shadow:var(--ring-offset)] focus-visible:outline-none"
           onChange={(e) => onChange(bounded(e.target.value, 10, 100))} />
-        <output className="w-12 shrink-0 text-right tabular-nums">{value} %</output>
+        <output className="w-12 shrink-0 text-end tabular-nums">{value} %</output>
       </span>
     </Field>
   );
@@ -135,7 +135,7 @@ export function EntityList({ label, hint, domain, value, onChange, add = `Add a 
               <button key={id} type="button" className="hda-chip hda-chip--plain hda-chip--mono group"
                 aria-label={`Remove ${id}`} title="Remove" onClick={() => onChange(value.filter((other) => other !== id))}>
                 {id}
-                <span aria-hidden="true" className="ml-0.5 text-ink-2 group-hover:text-alert">×</span>
+                <span aria-hidden="true" className="ms-0.5 text-ink-2 group-hover:text-alert">×</span>
               </button>
             ))}
           </div>

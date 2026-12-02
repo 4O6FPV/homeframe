@@ -51,7 +51,7 @@
      the winning declaration must be the only one made. A people pill fills
      the card (below); a map row is a fixed-height list item (map.css). */
   min-block-size: var(--hd-people-row);
-  padding: 0 calc(14px * var(--hd-scale)) 0 calc(5px * var(--hd-scale));
+  padding-block: 0; padding-inline: calc(5px * var(--hd-scale)) calc(14px * var(--hd-scale));
   border: 1px solid var(--hd-border);
   border-radius: var(--hd-radius-pill, 999px);
   background: transparent;

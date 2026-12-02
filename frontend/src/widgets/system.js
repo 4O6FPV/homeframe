@@ -24,7 +24,7 @@ import roomsWidget from './rooms.js';
 import scenesWidget from './scenes.js';
 import { ClockFace } from '../parts/clock-face.js';
 import { statusWidget } from './status.js';
-import { formatLocale } from '../core/i18n.js';
+import { formatLocale, isRtl } from '../core/i18n.js';
 
 // --- Header / Title --------------------------------------------------------
 
@@ -543,6 +543,15 @@ function revealCurrentTab(root) {
     if (!(root.scrollWidth > root.clientWidth)) return;
     const pill = root.querySelector('.hd-tabs__tab.is-current');
     if (!pill) return;
+    if (isRtl()) {
+      // Right to left a scroller starts at its right end and scrollLeft runs
+      // negative from there: move it by how far the pill sits from the middle,
+      // measured on the glass, which reads the same in either direction.
+      const box = root.getBoundingClientRect();
+      const at = pill.getBoundingClientRect();
+      root.scrollLeft += (at.left + at.width / 2) - (box.left + root.clientWidth / 2);
+      return;
+    }
     const target = pill.offsetLeft - (root.clientWidth - pill.offsetWidth) / 2;
     root.scrollLeft = Math.max(0, target);
   };

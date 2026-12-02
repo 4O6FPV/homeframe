@@ -66,7 +66,7 @@
   min-height: var(--hd-touch-min);
   /* The corner close is absolute; the header leaves it its corner so the
      action buttons never sit underneath it. */
-  padding-right: calc(var(--hd-touch-min) + 12px);
+  padding-inline-end: calc(var(--hd-touch-min) + 12px);
 }
 .hd-detail__title {
   display: flex;
@@ -163,7 +163,7 @@
 .hd-detail__close {
   position: absolute;
   top: calc(var(--hd-safe-top) + 10px);
-  right: calc(10px * var(--hd-scale));
+  inset-inline-end: calc(10px * var(--hd-scale));
   z-index: 5;
   min-width: var(--hd-touch-min);
   min-height: var(--hd-touch-min);

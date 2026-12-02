@@ -6,7 +6,7 @@
  * row or a button behaves the same in every pane.
  */
 
-import { NAME, el, icon as iconEl } from '../../core/dom.js';
+import { NAME, el, icon as iconEl, wordGap } from '../../core/dom.js';
 import { ICONS } from '../../core/icons.js';
 import { coverAt } from '../../core/music-mode.js';
 import { revealWhenDecoded } from '../../core/picture-bg.js';
@@ -33,13 +33,18 @@ export function setGlyph(button, name, size = 22) {
 /**
  * A text button: a verb in words. `className` adds a role (`is-primary`, or a
  * placement class). Like the icon button, the tap stops here, so a button
- * inside a row never also counts as a tap on the row.
+ * inside a row never also counts as a tap on the row. A way back ("← Now
+ * playing") draws its arrow apart, unread, so a right-to-left page turns it
+ * to point the way back there (runtime/css/rtl.css).
  */
 export function textButton(text, onClick, className = '') {
+  const back = typeof text === 'string' && text.startsWith('← ');
   return el('button', {
     class: ['hd-mm__textbtn', className],
     attrs: { type: 'button' },
-    text,
+    ...(back
+      ? { children: [el('span', { class: 'hd-mm__back-arrow', attrs: { 'aria-hidden': 'true' }, text: '←' }), wordGap(), el('span', { text: text.slice(2) })] }
+      : { text }),
     on: { click: (event) => { event.stopPropagation(); onClick(event); } },
   });
 }

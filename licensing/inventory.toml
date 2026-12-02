@@ -63,7 +63,17 @@ licence = "OFL-1.1"
 copyright = "Copyright 2016 The Inter Project Authors"
 url = "https://github.com/rsms/inter"
 where = "server image (e-ink rendering), TV app"
-paths = ["backend/homeframe/eink/fonts/*", "tv-app/app/src/main/res/font/inter_*.ttf"]
+paths = ["backend/homeframe/eink/fonts/Inter-*.ttf", "backend/homeframe/eink/fonts/OFL.txt", "backend/homeframe/eink/fonts/*.woff2", "backend/homeframe/eink/fonts/THEMES-OFL.txt", "tv-app/app/src/main/res/font/inter_*.ttf"]
+
+[[item]]
+name = "Noto Sans Arabic"
+kind = "font"
+version = "2.013 (e-ink: unhinted Regular and Bold); Google Fonts v33 Arabic subset, variable 100-900 (screens)"
+licence = "OFL-1.1"
+copyright = "Copyright 2022 The Noto Project Authors"
+url = "https://github.com/notofonts/arabic"
+where = "screen runtime and admin (Arabic letters, fetched only when shown), server image (e-ink rendering of Arabic)"
+paths = ["frontend/runtime/fonts/noto-sans-arabic-*.woff2", "backend/homeframe/eink/fonts/NotoSansArabic-*.ttf", "backend/homeframe/eink/fonts/NotoSansArabic-OFL.txt"]
 
 [[item]]
 name = "Geist and Geist Mono"

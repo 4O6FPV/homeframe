@@ -24,10 +24,17 @@ import { BoardEditor } from './components/BoardEditor';
 import { DashboardList } from './components/Boards';
 import { SetupGuide } from './components/SetupGuide';
 import { FirstRun, SignInNotice } from './components/SignIn';
-import { applyHouseLanguage, setPersonalDevice, setPersonLocale } from '../src/core/locale.js';
+import { applyHouseLanguage, pinLocale, setPersonalDevice, setPersonLocale } from '../src/core/locale.js';
 
 // The admin is a person's own browser: its British English counts (core/locale.js).
 setPersonalDevice();
+// `?locale=<tag>` in the admin's address wins over the house and the person,
+// as on a screen: `?locale=ar-XB` lays the admin out right to left with its
+// English words (the admin crawl's seeded-rtl, a translator checking a page).
+{
+  const pinned = new URLSearchParams(globalThis.location?.search ?? '').get('locale');
+  if (pinned) void pinLocale(pinned);
+}
 
 export function App() {
   const [ready, setReady] = useState(false);

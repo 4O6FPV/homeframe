@@ -85,7 +85,7 @@ function PiImagePath({ version }: { version?: string }) {
   return (
     <div className="hda-stack" data-path="image">
       <h3 className="hda-h3">Write the Homeframe image with Raspberry Pi Imager</h3>
-      <a className="hda-btn hda-btn--primary self-start" href={manifest} download>
+      <a className="hda-btn hda-btn--primary hda-btn--wrap self-start" href={manifest} download>
         <Download aria-hidden="true" size={16} />
         Download the Homeframe Imager file
       </a>
@@ -97,7 +97,7 @@ function PiImagePath({ version }: { version?: string }) {
         <ImagerPicture />
         <CodePicture />
       </StepPictures>
-      <ol className="m-0 grid list-decimal gap-2xs pl-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
+      <ol className="m-0 grid list-decimal gap-2xs ps-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
         <li>
           Install <On>Raspberry Pi Imager</On> 2.0 or newer on your computer, and put the microSD card in.
         </li>
@@ -177,7 +177,7 @@ function OfficialPaths({ found, line, error }: { found?: { name: string; round: 
 function ImagerPath({ line }: { line: OneLine | null }) {
   return (
     <div className="hda-stack" data-path="imager">
-      <ol className="m-0 grid list-decimal gap-2xs pl-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
+      <ol className="m-0 grid list-decimal gap-2xs ps-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
         <li>Put the microSD card in your computer and open <On>Raspberry Pi Imager</On>.</li>
         <li>
           For <On>Device</On>, pick your Pi. For <On>Operating System</On>, pick <On>Raspberry Pi OS (other)</On>, then{' '}

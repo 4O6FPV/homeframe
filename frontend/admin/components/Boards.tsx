@@ -20,7 +20,7 @@ import { isolate } from '../../src/core/format.js';
 const shownOn = (panel: PanelInfo) => panel.board?.board_id ?? panel.dashboard_id;
 
 /** A board's name in display weight, a taller target than its line without moving the line. */
-const BOARD_NAME = '-my-[5px] min-w-0 rounded-[4px] border-0 bg-transparent py-[5px] text-left text-md leading-(--leading-tight) font-[650] tracking-(--tracking-display) text-ink [overflow-wrap:anywhere] font-(family-name:--font-display)';
+const BOARD_NAME = '-my-[5px] min-w-0 rounded-[4px] border-0 bg-transparent py-[5px] text-start text-md leading-(--leading-tight) font-[650] tracking-(--tracking-display) text-ink [overflow-wrap:anywhere] font-(family-name:--font-display)';
 
 function describeProfile(profile: DeviceProfile | undefined, profileId: string) {
   if (!profile) return null;

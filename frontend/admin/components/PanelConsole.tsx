@@ -1038,7 +1038,7 @@ export function PanelConsole({ panel, onClose }: { panel: PanelInfo; onClose: ()
           </figcaption>
         </figure>
 
-        <section className="max-h-105 overflow-auto [&_ol]:m-0 [&_ol]:grid [&_ol]:list-none [&_ol]:gap-1 [&_ol]:p-0 [&_ol]:text-xs [&_time]:mr-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums" aria-label="History">
+        <section className="max-h-105 overflow-auto [&_ol]:m-0 [&_ol]:grid [&_ol]:list-none [&_ol]:gap-1 [&_ol]:p-0 [&_ol]:text-xs [&_time]:me-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums" aria-label="History">
           <h4 className="mt-0 mb-xs">History</h4>
           {eventsError ? (
             <p className="hda-empty text-alert" data-nothing-to-do="">Could not read the history: {eventsError}</p>

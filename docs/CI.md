@@ -94,10 +94,13 @@ the test that tried fails, naming the address. Every service a test talks to
 is a double on 127.0.0.1. Before this guard, two tablet tests port-scanned a
 made-up tablet's address from the house server, 31,000 connects per test.
 
-The UI crawl (`tools/uiqa/crawl/gate.py --jobs N`, `UIQA_JOBS`) crawls N
-boards at once, each in its own browser. A board's states stay in order in one
-process because they share its CDP port. The report keeps the serial order. A
-runner uses up to 4 jobs (two cores each); a local run uses 1, as before.
+The UI crawl (`tools/uiqa/crawl/gate.py --jobs N|auto`, `UIQA_JOBS`) runs
+its work as jobs, each in its own browser and DevTools port: one per board
+state, per phone of the music probe, per theme. The longest start first (their
+last durations are kept in `~/ci/uiqa/timings-<set>.json` on a runner), and the
+report keeps the serial order. A local run uses 1 job, as before. A runner uses
+`auto` (see "UI crawl jobs" under Runner): another browser starts only while
+the host has room for it.
 `CI_UIQA_SET=fast|full|none` picks the crawl's set whatever the plan chose:
 `--full` with `CI_UIQA_SET=fast` runs every suite with the fast crawl. The full
 set is 26 board states, about ten minutes each.
@@ -230,15 +233,75 @@ minute: `ci.sh: lane 2 is held by orphaned pids 123 124 (...): ... Free it with:
 kill 123 124`. It never kills them itself. The tests are in `tools/ci/tests`
 (run whenever `scripts/ci.sh` changes).
 
-**Memory and CPU.** The runner has 8 cores and 10 GB for every lane. The
-crawl's browsers are split between the lanes that have containers running
-(`UIQA_JOBS`, below 4 each when lanes are busy), and one Gradle build (about
-3 GB at its peak) runs at a time across the lanes by default (`gradle_slots`);
-another lane's Android step waits for the slot, which its log says.
+**Memory and CPU.** The runner has 8 cores and 10 GB for every lane. One
+Gradle build (about 3 GB at its peak) runs at a time across the lanes by
+default (`gradle_slots`); another lane's Android step waits for the slot, which
+its log says. The crawl's browsers follow the host's real load (below).
 
-When the client side ends early (^C), the lane's containers keep running.
-The next run in that lane removes them first (they carry the label
-`homeframe.ci.lane=<n>`).
+**UI crawl jobs.** The crawl is mostly waiting (the settles after each press,
+the seconds a board is given to build its heavy pages), so a browser keeps well
+under a core busy; what a crowded host breaks is its timing checks (PRESS,
+LONG, GHOST). With `UIQA_JOBS=auto` (the runner's default), the gate
+(`tools/uiqa/crawl/capacity.py`) starts one more browser, one every 4 s at
+most, only while:
+
+- the cores the rest of the host uses now (`/proc/stat` less the crawl's own
+  container), plus the crawl's browsers at their measured average (never below
+  `UIQA_JOB_CPU`, 0.5 core) and one more, stay within `UIQA_CPU_TARGET` (0.7)
+  of the cores;
+- `MemAvailable` stays above `UIQA_JOB_MEM_MB` + `UIQA_MEM_RESERVE_MB`
+  (450 + 1200 MB);
+- a browser slot is free in `~/ci/uiqa/slots`, which every lane's crawl shares
+  (`UIQA_HOST_SLOTS`; flock'd files, so a lost run frees its slots);
+- and this crawl has fewer than `UIQA_MAX_JOBS` running.
+
+One job always runs, so a busy host slows the crawl and never stalls it. With
+more than one job, the un-themed checks (boardcheck, themecheck: colors, not
+timings) run beside the gate instead of after it. On the runner the fast crawl
+takes about 5.5 minutes this way (it took 50 at one board at a time, 16 at four).
+`UIQA_JOBS=N` runs N at once whatever the host does. The crawl's log says
+each start and why it waits (`uiqa: 3 running, 9 waiting: cpu: ...`).
+
+**Crawl image and page.** The Playwright image has the browsers but not the
+Python package; `scripts/uiqa-crawl.sh` builds `homeframe-uiqa-crawl:pw<pin>-<recipe>`
+from it once (pip at each start cost 3-4 s and a download), rebuilds when the
+pin changes and removes the older tags. If that build fails it falls back to
+pip at the start. The crawl page (`frontend/vite.crawl.config.mjs`) is built by
+`scripts/uiqa-harness.sh`, cached per frontend tree in
+`~/.cache/homeframe-uiqa/harness` (four kept): a rerun, and the WebKit checks
+after the full crawl, copy it instead of building it again.
+
+**One run per lane on the runner too.** The client's lane lock frees when the
+client dies (^C, TaskStop, a killed tool call), but the runner side used to run
+on for a minute or more: the next run in that lane cleared its logs and copied
+its tree while it still wrote and chowned there, and its cleanup by the lane's
+label removed the next run's container (2026-12-02). Now:
+
+- The runner side holds `~/ci/lanes/<n>/run.lock` for its whole run.
+- It prints a `::ci-alive::` line every 20 s (the client hides it). When that
+  write fails, or the run's shell died on a write to the closed channel, the
+  run removes its own containers and stops its own process group, then lets
+  go of the lock.
+- Containers carry the run's own id, `homeframe.ci.run=<lane>.<pid>.<start>`,
+  so a cleanup takes exactly one run's containers.
+- Before it copies the tree, a new run claims the lane (`lane_claim`, sent
+  over ssh): a run still in the lane whose ssh session is gone (its parent is
+  no longer sshd) is stopped, by its own process group only; one whose client
+  is still connected is waited for (up to 2 minutes, `CI_LANE_WAIT`), and if it
+  is still there the new run touches nothing and ends red (`runner` step).
+  Then containers of runs that are gone are removed, by run id (and those of
+  older ci.sh versions by their lane label).
+
+The tests are in `tools/ci/tests/test_runner_lane.py`.
+
+**Stopping a run safely.** Stop the `scripts/ci.sh` on the client: ^C, or kill
+its process (TaskStop does this). Its lock keeper then ends the ssh that
+streams the runner's output (a stream left going kept the runner side going),
+the runner side notices within 20 s and stops itself with its containers, and
+the next run in that lane waits for it. Do not edit `scripts/ci.sh` in a
+worktree while a run from it is going: bash reads the script as it runs.
+Do not kill runner processes or `docker rm` containers by the lane label by
+hand: another run may be in that lane already.
 
 **What the runner holds.** The source tree, public images and caches: no
 secrets. `check-private` and its deny-list stay on the client, and no step reads

@@ -111,7 +111,7 @@ export function Ignored() {
         <ul className="hda-chips m-0 list-none p-0 [&>li]:contents" aria-label="Hidden entities">
           {entityIds.map((entityId) => (
             <li key={entityId}>
-              <Chip mono tone="plain" className="max-w-full gap-1 pr-1">
+              <Chip mono tone="plain" className="max-w-full gap-1 pe-1">
                 <span className="min-w-0 truncate">{entityId}</span>
                 <ChipAction label={`Notice ${entityId} again`} onClick={() => setEntityIds(entityIds.filter((id) => id !== entityId))}>
                   ×

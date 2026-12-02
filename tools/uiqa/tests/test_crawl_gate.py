@@ -113,6 +113,20 @@ class WhatFails(unittest.TestCase):
         retime(Fake([380, 410, 390, 400]), slow, log=lambda s: None)
         self.assertEqual([f.split(" ")[0] for f in judge("x", slow)], ["LONG"])
 
+    def test_a_lost_retime_on_a_busy_host_warns_and_on_a_quiet_one_fails(self):
+        from unittest import mock
+
+        class Lost:
+            def retime(self, edge, times):
+                return []
+        once = {"from": "Watch something#1", "control": "Find music", "cls": "hd-win__chip", "kind": "nav",
+                "feedback_ms": 13, "changed": True, "long_ms": 214, "path": []}
+        for load, want in ((3.6, "WARN-LONG"), (0.5, "LONG")):
+            with mock.patch.object(gate, "host_load_per_core", lambda load=load: load):
+                b = board(edges=[dict(once)])
+                retime(Lost(), b, log=lambda s: None)
+                self.assertEqual([f.split(" ")[0] for f in judge("x", b)], [want])
+
     def test_a_slow_way_back_is_gone_through_again_and_judged_on_the_median(self):
         # "Window AC Off (back): still drawn 415.7 ms" at load 14.5 on the
         # 8-core runner (2026-12-01): one late frame on a busy host, not a ghost.
@@ -151,6 +165,29 @@ class WhatFails(unittest.TestCase):
         left = board(edges=[{**once, "back_leave_ms": 120, "back_left_on": ["closing:Window AC"]}])
         retime(Fake([]), left, log=lambda s: None)
         self.assertEqual([f.split(" ")[0] for f in judge("x", left)], ["GHOST"])
+
+    def test_a_slow_back_press_is_pressed_again_and_judged_on_the_median(self):
+        # "PRESS House#1 > Recipes (back): 168.9 ms" at load 16 on 8 cores (2026-12-02).
+        class Fake:
+            def __init__(self, feeds):
+                self.feeds = feeds
+            def retime(self, edge, times):
+                raise AssertionError("not a slow press")
+            def retime_back(self, edge, times):
+                self.back_feedbacks = self.feeds[:times]
+                return [200] * times
+        once = {"from": "House#1", "control": "Recipes", "cls": "hd-win__chip", "kind": "nav", "feedback_ms": 20,
+                "changed": True, "long_ms": 0, "path": [], "back": "hd-win__back", "back_lands": True,
+                "back_feedback_ms": 168.9, "back_leave_ms": 205.4, "back_left_on": [], "back_open_layers": 1,
+                "back_repainted": True}
+        noisy = board(edges=[dict(once)])
+        retime(Fake([20, 15, 30, 18]), noisy, log=lambda s: None)
+        self.assertEqual(judge("x", noisy), [])
+        self.assertEqual(noisy["edges"][0]["back_feedback_samples"], [168.9, 20, 15, 30, 18])
+        self.assertEqual(noisy["edges"][0]["back_leave_ms"], 205.4)   # in budget: not re-judged
+        slow = board(edges=[dict(once)])
+        retime(Fake([150, 160, 170, None]), slow, log=lambda s: None)
+        self.assertEqual([f.split(" ")[0] for f in judge("x", slow)], ["PRESS"])
 
     def test_below_the_fold_is_scrolling_not_a_fault(self):
         a = {"vw": 390, "offscreen": [["CTL x", "y", 20, 100, 1400]], "tinyText": []}
@@ -211,6 +248,22 @@ class Invariants(unittest.TestCase):
         for code in ("SHEET-GREW", "PLACEHOLDER-DRAWN", "IMG-POP", "THEME-MIDMOVE", "SCROLL-JUMP"):
             self.assertIn(code, WATCH)
         self.assertNotIn("__GLITCHES__", WATCH)
+
+    def test_right_to_left_is_crawled_and_judged(self):
+        # Arabic, laid out right to left: the wall, the tablet and the phone in the
+        # fast set, every board in the full one, and each theme mirrored.
+        fast = gate.SETS["fast"]["variants"]
+        for board in ("kitchen", "phone", "livingtab"):
+            self.assertIn(gate.RTL, fast[board])
+        self.assertIn(gate.RTL, gate.SETS["full"]["variants"]["*"])
+        self.assertIn("rtl", gate.A11Y_VARIANTS)
+        self.assertTrue(gate.THEME_CONTRAST["fast"]["rtl"])
+        self.assertIn("locale=ar", gate.RTL["query"])
+        audit = {"vw": 1920, "dir": "ltr"}
+        result = {"surfaces": {"board": {"audit": audit}}, "edges": [], "expect_dir": "rtl"}
+        self.assertEqual(gate.judge("kitchen", result), ["DIR board: laid out ltr, not rtl"])
+        audit["dir"] = "rtl"
+        self.assertEqual(gate.judge("kitchen", result), [])
 
     def test_the_media_stage_is_crawled(self):
         # The living room tablet's evening face: crawled in the fast set, on every board in the full.
@@ -275,6 +328,34 @@ class KnownFailing(unittest.TestCase):
         for k in self.saved:
             re.compile(k["match"])
             self.assertTrue(k["bug"] and k["why"])
+
+
+class SlowTail(unittest.TestCase):
+    """GLASS-TAIL-STUCK is a timing: a tail that ends a little later is a busy host."""
+
+    def crawl(self, answers):
+        from unittest import mock
+        from tools.uiqa.crawl import engine
+        c = engine.Crawl.__new__(engine.Crawl)
+        c.invariants, c.log = True, (lambda s: None)
+        c.settle = lambda: 0
+        seq = iter(answers)
+        c.ev = lambda js: None if js == engine.WATCH else next(seq)
+        p = mock.patch.object(engine.time, "sleep", lambda s: None)
+        p.start()
+        self.addCleanup(p.stop)
+        return c
+
+    def test_a_tail_that_ends_is_not_stuck(self):
+        stuck = {"violations": [["GLASS-TAIL-STUCK", "x"], ["LAYER-X", "y"]]}
+        c = self.crawl([stuck, stuck, {"violations": [["LAYER-X", "y"]]}])
+        self.assertEqual(c.check(), [["LAYER-X", "y"]])
+
+    def test_a_tail_that_never_ends_is(self):
+        stuck = {"violations": [["GLASS-TAIL-STUCK", "x"]]}
+        from tools.uiqa.crawl import engine
+        c = self.crawl([stuck] * (engine.TAIL_RECHECKS + 1))
+        self.assertEqual(c.check(), [["GLASS-TAIL-STUCK", "x"]])
 
 
 if __name__ == "__main__":

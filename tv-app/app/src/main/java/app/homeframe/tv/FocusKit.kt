@@ -106,25 +106,27 @@ fun Modifier.homeFocus(key: String): Modifier = composed {
 
 /**
  * A horizontal row that keeps focus at its ends: Left on the first item / Right on the last
- * does nothing, instead of jumping to whatever is nearest that way (the gear, a chip).
+ * does nothing, instead of jumping to whatever is nearest that way (the gear, a chip). On a
+ * right-to-left screen the row is mirrored and so are its ends ([Rtl.asLtr]).
  * [up] / [down], when given, say where leaving the row that way goes (a row's own next stop,
  * not whatever happens to be nearest above it); null or [FocusRequester.Default] = nearest.
- * [right] = false lets Right off the last item go to the nearest thing that way.
+ * [right] = false lets Right off the last item (Left, mirrored) go to the nearest thing that way.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.rowEdges(up: (() -> FocusRequester)? = null, down: (() -> FocusRequester)? = null, right: Boolean = true,
-                      enter: (() -> FocusRequester)? = null): Modifier = this
-    .focusProperties {
+                      enter: (() -> FocusRequester)? = null): Modifier = composed {
+    val rtl = isRtl()
+    focusProperties {
         if (enter != null) this.enter = { enter() }
-        exit = { d -> when (d) {
+        exit = { d -> when (Rtl.asLtr(d, rtl)) {
             FocusDirection.Left -> FocusRequester.Cancel
             FocusDirection.Right -> if (right) FocusRequester.Cancel else FocusRequester.Default
             FocusDirection.Up -> up?.invoke() ?: FocusRequester.Default
             FocusDirection.Down -> down?.invoke() ?: FocusRequester.Default
             else -> FocusRequester.Default
         } }
-    }
-    .focusGroup()
+    }.focusGroup()
+}
 
 /**
  * Where the highlight was in one lazy row, so coming back into the row (Up from the apps, Down

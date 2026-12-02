@@ -84,7 +84,7 @@ export function CheckStep({ number, saved, update, go }: StepProps) {
       )}
       {probe && said && (
         <>
-          <ul className="m-0 grid gap-2xs pl-[1.2em] text-sm text-ink" aria-label="What was found">
+          <ul className="m-0 grid gap-2xs ps-[1.2em] text-sm text-ink" aria-label="What was found">
             {said.ok.map((line) => <li key={line}>{line}</li>)}
           </ul>
           {said.problems.map((line) => <Note key={line} tone="alert">{line}</Note>)}
@@ -111,7 +111,7 @@ export function CheckStep({ number, saved, update, go }: StepProps) {
           {probe.notes.length > 0 && (
             <details className="text-sm text-ink-2">
               <summary>Details for a helper</summary>
-              <ul className="m-0 pl-[1.2em]">{probe.notes.map((note) => <li key={note}>{note}</li>)}</ul>
+              <ul className="m-0 ps-[1.2em]">{probe.notes.map((note) => <li key={note}>{note}</li>)}</ul>
             </details>
           )}
         </>

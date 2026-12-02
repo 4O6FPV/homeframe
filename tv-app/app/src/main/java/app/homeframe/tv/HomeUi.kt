@@ -333,6 +333,8 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
     // The theme's TV layout arranges Frame; Panel and Minimal keep their own (Looks.kt TvArrangement).
     val arr = remember(look.layout, cfg.layout) { TvArrangement.of(look.layout, cfg.layout) }
     DisposableEffect(Unit) { onDispose { PlexDetails.clear() } }
+    // the focus exits below are written for the left-to-right layout; mirrored, Left and Right swap
+    val rtl = isRtl()
     Column(Modifier.fillMaxSize().padding(vertical = SAFE_Y)) {
         Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = SAFE_X)) {
             val showHero = hero != null && details.containsKey(hero)
@@ -340,7 +342,7 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
                 // the preview's buttons: Down goes to the tab row under them, Up and Left go nowhere
                 // (nothing is there; Up used to jump across to the right column)
                 Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { heroFocus = it.hasFocus }.focusRequester(HomeFocus.heroReq)
-                    .focusProperties { exit = { d -> when (d) {
+                    .focusProperties { exit = { d -> when (Rtl.asLtr(d, rtl)) {
                         FocusDirection.Down -> HomeFocus.tabTarget()
                         FocusDirection.Up, FocusDirection.Left -> FocusRequester.Cancel
                         else -> FocusRequester.Default
@@ -378,7 +380,7 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
                 // to whatever the geometry finds nearest (it found the tab row, far below). Down out
                 // of its foot goes to the tab row under it: from an alert chip's button the geometry
                 // went up and left to the room's buttons (2026-11-27).
-                Column(Modifier.focusProperties { exit = { d -> when (d) {
+                Column(Modifier.focusProperties { exit = { d -> when (Rtl.asLtr(d, rtl)) {
                     FocusDirection.Left -> HomeFocus.leftTarget()
                     FocusDirection.Down -> HomeFocus.tabTarget()
                     else -> FocusRequester.Default
@@ -390,9 +392,9 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
                         Row(verticalAlignment = Alignment.Top) {
                             // Left: nothing to press beside it, so it stays (it went down and across to the
                             // thermostat chip, a diagonal jump, 2026-11-27 crawl); the panel layout's controls
-                            // on the left are still reached the usual way
+                            // on the left are still reached the usual way. `start`: Right, when mirrored.
                             WeatherCard(look, compact = false, Modifier.homeFocus("weather").focusProperties {
-                                left = if (HomeFocus.leftShown) FocusRequester.Default else FocusRequester.Cancel
+                                start = if (HomeFocus.leftShown) FocusRequester.Default else FocusRequester.Cancel
                             }) { activity.screen.value = "weather" }
                             Spacer(Modifier.width(12.dp))
                             GearButton(look, Modifier.homeFocus("gear")) { activity.screen.value = "settings" }

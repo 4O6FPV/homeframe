@@ -159,7 +159,7 @@ export function TvLink() {
         </Field>
       </div>
       <p className="hda-section__hint">Home Assistant: {current.ha_url || 'not connected yet (Connections)'}.</p>
-      <div className="hda-row gap-sm pt-2xs [&>.hda-btn--danger]:ml-auto">
+      <div className="hda-row gap-sm pt-2xs [&>.hda-btn--danger]:ms-auto">
         <Button variant="primary" disabled={!lanUrl} onClick={() => save()}>Save</Button>
         {current.has_ha_token ? <Button variant="danger" onClick={() => save({ ha_token: '' })}>Remove token</Button> : null}
         {current.has_bridge_token ? <Button variant="danger" onClick={() => save({ bridge_token: '' })}>Remove bridge token</Button> : null}

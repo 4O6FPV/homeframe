@@ -106,7 +106,7 @@
    fact, not a state worth colour. */
 .hd-mc__chip[data-status='not_requested'] {
   background: none;
-  padding-left: 0;
+  padding-inline-start: 0;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-size: calc(var(--hd-font-sm) * 0.85);
@@ -245,7 +245,7 @@
   background: transparent;
   color: var(--hd-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
 }
 .hd-mc__row:active { background: var(--hd-surface-2); }
 .hd-mc__row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -292,7 +292,7 @@
   background: var(--hd-surface-2);
   color: var(--hd-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
 }
 .hd-mc__target:active { background: var(--hd-accent-soft); }
 .hd-mc__target-state { color: var(--hd-text-dim); font-size: var(--hd-font-sm); }

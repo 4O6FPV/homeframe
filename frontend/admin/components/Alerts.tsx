@@ -206,7 +206,7 @@ function EntityList({
               onClick={() => onChange(ids.filter((other) => other !== id))}
             >
               {id}
-              <span aria-hidden="true" className="ml-0.5 text-ink-2 group-hover:text-alert">×</span>
+              <span aria-hidden="true" className="ms-0.5 text-ink-2 group-hover:text-alert">×</span>
             </button>
           ))}
         </div>
@@ -385,7 +385,7 @@ function Editor({
         </Button>
         <Button onClick={onCancel} disabled={saving}>Cancel</Button>
         {onDelete ? (
-          <Button variant="danger" onClick={onDelete} disabled={saving} className="ml-auto">
+          <Button variant="danger" onClick={onDelete} disabled={saving} className="ms-auto">
             Delete
           </Button>
         ) : null}

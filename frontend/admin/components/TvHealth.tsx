@@ -78,7 +78,7 @@ function TvDay({ tv }: { tv: TvHealthInfo }) {
         <Button size="tiny" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} recent events</Button>
       </div>
       {open && (
-        <ol className="m-0 grid list-none gap-2xs p-0 text-xs [&_time]:mr-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums">
+        <ol className="m-0 grid list-none gap-2xs p-0 text-xs [&_time]:me-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums">
           {tv.last_events.slice().reverse().map((event, index) => (
             <li key={`${event.ts}-${index}`}>
               <time>{when(event.ts)}</time> {EVENT_LABEL[event.kind] ?? event.kind}

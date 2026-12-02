@@ -1,0 +1,79 @@
+"""The languages a house or a person may choose (homeframe.core.languages),
+the same as the catalogs the frontend has (frontend/src/i18n/languages.json),
+and which way each is written."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from homeframe.core.languages import (
+    CATALOGS,
+    RTL_LANGUAGES,
+    direction,
+    is_supported,
+    validate_locale,
+)
+from homeframe.core.locale import hour12, house_locale
+from homeframe.models.appearance import Appearance
+
+MANIFEST = Path(__file__).resolve().parents[3] / "frontend" / "src" / "i18n" / "languages.json"
+
+
+@pytest.mark.skipif(not MANIFEST.exists(), reason="no frontend tree beside the backend")
+def test_the_server_accepts_exactly_the_languages_with_a_catalog() -> None:
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    assert set(CATALOGS) == set(manifest["languages"]), (
+        "add the language to homeframe.core.languages CATALOGS (docs/TRANSLATING.md)"
+    )
+    for tag, info in manifest["languages"].items():
+        assert direction(tag) == info["dir"], tag
+
+
+def test_a_language_with_a_catalog_is_accepted_with_its_region_or_digits() -> None:
+    for tag in (
+        "en-US", "en-GB", "en-AU", "ar", "ar-EG", "ar-SA", "ar-u-nu-arab", "ar-EG-u-nu-latn",
+    ):
+        assert is_supported(tag), tag
+    for tag in (
+        "he", "fr", "de-DE", "", None, "ar-", "ar-u-ca-islamic", "en-US-x-private", "ar\n",
+        "ar-XB", "en-XA", "ar-u-nu-thai",
+    ):
+        assert not is_supported(tag), tag
+
+
+def test_a_tag_is_kept_in_its_usual_case() -> None:
+    assert validate_locale("AR-eg") == "ar-EG"
+    assert validate_locale("ar_u_nu_ARAB") == "ar-u-nu-arab"
+    with pytest.raises(ValueError):
+        validate_locale("klingon")
+
+
+def test_right_to_left_by_language_or_script() -> None:
+    assert {"ar", "he", "fa", "ur"} <= RTL_LANGUAGES
+    for tag in ("ar", "ar-EG", "ar-u-nu-arab", "he-IL", "fa", "ur-PK", "az-Arab"):
+        assert direction(tag) == "rtl", tag
+    for tag in ("en-US", "en-GB", "de", "pa-Guru", None, ""):
+        assert direction(tag) == "ltr", tag
+
+
+def test_the_house_can_speak_arabic() -> None:
+    house = Appearance(locale="ar")
+    assert house.locale == "ar"
+    assert house_locale(house) == "ar"
+    assert house_locale(Appearance(locale="en-US"), "ar-u-nu-arab") == "ar-u-nu-arab"
+    assert house_locale(Appearance(locale="auto")) == "en-US"
+    with pytest.raises(ValidationError):
+        Appearance(locale="tlh")
+
+
+def test_arabic_clocks_are_12_hour_as_intl_writes_them() -> None:
+    house = Appearance(locale="ar")
+    assert hour12(house) is True
+    assert hour12(house, "ar-MA") is False
+    # The digits choice is no region (not Niue): still Arabic's 12-hour clock.
+    assert hour12(Appearance(locale="ar-u-nu-arab")) is True
+    assert hour12(Appearance(locale="en-GB")) is False

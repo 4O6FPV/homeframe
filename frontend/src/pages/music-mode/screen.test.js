@@ -6,7 +6,7 @@
  * commit before prepare finished finishes it first; a cancel leaves nothing in
  * the document or the layers; every way in without a press opens as before.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetMusicMode, setMusicMode } from '../../core/music-mode.js';
 import { _resetLayers, checkLayers, layerOf } from '../../core/layer.js';
@@ -21,10 +21,15 @@ import {
   isMusicModeOpen,
   KEEP_MS,
   musicModePrepared,
+  musicModeScreen,
   openMusicMode,
   prepareMusicMode,
 } from './screen.js';
 import { musicModePress, RELEASE_GRACE_MS } from './intent.js';
+
+// The screen's code is loaded on demand; a panel has it by the first tap
+// (core/lazy.js prefetchParts), and so do these.
+beforeAll(() => musicModeScreen.load());
 
 const wait = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
 const screens = () => [...document.querySelectorAll('.hd-detail--musicmode')];
@@ -322,5 +327,44 @@ describe('a way in, pressed (./intent.js with the real lifecycle)', () => {
     await wait(RELEASE_GRACE_MS + 60);
     expect(screens()).toHaveLength(0);
     expect(isDetailOpen()).toBe(false);
+  });
+});
+
+describe('before its code is in (core/lazy.js: a tap that beat the prefetch)', () => {
+  it('says the press was heard, then opens once the screen is loaded', async () => {
+    // A fresh module graph: this one has not loaded the screen yet.
+    vi.resetModules();
+    const fresh = await import('./screen.js');
+    const origin = document.createElement('button');
+    document.body.append(origin);
+    const onOpen = vi.fn();
+    try {
+      expect(fresh.musicModeScreen.loaded).toBeNull();
+      expect(fresh.openMusicMode(ctx, { origin, onOpen })).toBeNull();
+      expect(origin.getAttribute('aria-busy')).toBe('true');
+      expect(screens()).toHaveLength(0);
+      await fresh.musicModeScreen.load();
+      await wait(0);
+      expect(fresh.isMusicModeOpen()).toBe(true);
+      expect(screens()).toHaveLength(1);
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      expect(origin.hasAttribute('aria-busy')).toBe(false);
+    } finally {
+      fresh.closeMusicMode();
+      fresh._resetMusicModeScreen();
+      (await import('../../detail/screen.js')).closeAllDetails();
+    }
+  });
+
+  it('a close before it is in means it never opens', async () => {
+    vi.resetModules();
+    const fresh = await import('./screen.js');
+    expect(fresh.openMusicMode(ctx)).toBeNull();
+    fresh.closeMusicMode();
+    await fresh.musicModeScreen.load();
+    await wait(0);
+    expect(fresh.isMusicModeOpen()).toBe(false);
+    expect(screens()).toHaveLength(0);
+    fresh._resetMusicModeScreen();
   });
 });

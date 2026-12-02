@@ -211,8 +211,8 @@
      width a card has, and the wrap above must not fire here. */
   .hd-weather__period { min-width: 0; }
   .hd-weather__forecast { flex-wrap: nowrap; }
-  .hd-weather__period-label { flex: 1 1 auto; text-align: left; font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)); }
-  .hd-weather__period-high { margin-left: auto; font-size: calc(13px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+  .hd-weather__period-label { flex: 1 1 auto; text-align: start; font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+  .hd-weather__period-high { margin-inline-start: auto; font-size: calc(13px * var(--hd-scale) * var(--hd-text-scale, 1)); }
   .hd-weather__period-low { font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)); }
   /* Sideways, a 34px vertical track is taller than the row it sits in and the
      glyph is a second copy of what the condition already said. Both go. */
@@ -231,8 +231,8 @@
 /* No opacity fade: the row is already set in the dim ink, and 0.62 on top of
    it composited to ~2.65:1 on the card — double de-emphasis. The dim colour
    alone is the de-emphasis and clears AA (~6:1 on the light card). */
-.hd-weather__period-low { text-align: right; }
-.hd-weather__period-high { text-align: right; }
+.hd-weather__period-low { text-align: end; }
+.hd-weather__period-high { text-align: end; }
 
 /* The range bar: where this day's low-to-high sits inside the whole week's.
    Positioned against a shared scale, so a cold Thursday is visibly shorter and
@@ -262,8 +262,8 @@
 }
 .hd-weather__range-fill {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   border-radius: inherit;
   /* Cold end to warm end, so the bar carries temperature as well as extent.
      Untokenised for the same reason the colour-temperature slider is: cold and

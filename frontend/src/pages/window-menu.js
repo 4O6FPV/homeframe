@@ -18,8 +18,7 @@ import { musicModePress, openMusicMode } from './music-mode/index.js';
 import { avatarStyle, personFor } from '../core/people.js';
 import { pictureFor } from '../widgets/people.js';
 import { todoListFace } from '../widgets/tier2.js';
-import mealsWidget from './meals.js';
-import recipesWidget from './recipes.js';
+import { kitchen, mealsWidget, recipesWidget } from './kitchen.js';
 import { choresIo, choresSheet } from './window-chores.js';
 import { timersSheet } from './window-timers.js';
 import { t } from '../core/i18n.js';
@@ -43,9 +42,9 @@ export function installMenu(w) {
    *  Kept between opens under `key`, its sheet parked while closed
    *  (window-open.js openKept): a reopen shows the page as it was left and
    *  refreshes its data under it. */
-  function hosted(key, widget, config, title, icon) {
+  function hosted(key, widget, config, title, icon, part = null) {
     const stateOf = (states) => (config.entity_id ? states?.[config.entity_id] : undefined);
-    return { key, className: 'hd-win__hosted', title, icon, build: () => {
+    return { key, className: 'hd-win__hosted', title, icon, part, build: () => {
       const ctx = { ...w.live, config, state: stateOf(w.live.states), pageId: null, widgetId: null };
       const node = widget.render(ctx);
       return {
@@ -55,9 +54,11 @@ export function installMenu(w) {
       };
     } };
   }
-  const recipesPage = () => hosted('recipes', recipesWidget, {}, 'Recipes', 'list');
+  // Both are loaded on demand (pages/kitchen.js): `part` makes an open wait for
+  // the chunk rather than keep a stand-in (window-open.js openKept).
+  const recipesPage = () => hosted('recipes', recipesWidget, {}, 'Recipes', 'list', kitchen);
   // Its shopping button feeds this board's list; a different list is a different page.
-  const mealsPage = () => hosted(`meals:${shoppingList() ?? ''}`, mealsWidget, { todo: shoppingList() }, 'Meals', 'food');
+  const mealsPage = () => hosted(`meals:${shoppingList() ?? ''}`, mealsWidget, { todo: shoppingList() }, 'Meals', 'food', kitchen);
 
   function openHosted(title, icon, parts, back = openHouse, route = null) {
     w.openBuilt({

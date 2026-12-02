@@ -64,7 +64,7 @@
   background: var(--hd-surface-2);
   color: var(--hd-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .hd-group-row.is-on {

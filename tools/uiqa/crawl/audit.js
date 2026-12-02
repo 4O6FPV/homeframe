@@ -106,11 +106,34 @@
       else if (!depth && RTL.test(ch)) return false;
     } return true; };
   out.bidi = [];
+  // The page's own direction (core/i18n.js puts it on the root). Laid out
+  // right to left (an Arabic house), Arabic is the page's own text, not a name
+  // to isolate: the check is for right-to-left names on a left-to-right board.
+  out.dir = document.documentElement.getAttribute('dir') || 'ltr';
   const bw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let n; (n = bw.nextNode());) {
+  for (let n; out.dir !== 'rtl' && (n = bw.nextNode());) {
     const t = n.textContent;
     if (!RTL.test(t) || !n.parentElement || n.parentElement.closest('script, style') || !vis(n.parentElement)) continue;
     if (isoText(t) || isoEl(n.parentElement)) continue;
+    out.bidi.push([cls(n.parentElement), t.replace(/\s+/g, ' ').trim().slice(0, 48)]);
+  }
+  // The mirror image on a right-to-left page: a sentence that mixes the page's
+  // right-to-left words with a left-to-right name ("Living Room 2" in an
+  // Arabic sentence) holds the name in an isolate (core/format.js isolate).
+  // A text node that is all English (a sentence not translated yet) is not
+  // mixed, and is not judged here.
+  const LTR = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
+  const isoLtr = (t) => { let depth = 0;
+    for (const ch of t) {
+      if (ch === '\u2066' || ch === '\u2067' || ch === '\u2068') depth++;
+      else if (ch === '\u2069') depth = Math.max(0, depth - 1);
+      else if (!depth && LTR.test(ch)) return false;
+    } return true; };
+  const rw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n; out.dir === 'rtl' && (n = rw.nextNode());) {
+    const t = n.textContent;
+    if (!RTL.test(t) || !LTR.test(t) || !n.parentElement || n.parentElement.closest('script, style') || !vis(n.parentElement)) continue;
+    if (isoLtr(t)) continue;
     out.bidi.push([cls(n.parentElement), t.replace(/\s+/g, ' ').trim().slice(0, 48)]);
   }
   const ctl = [...root.querySelectorAll('button, [role=button], [role=slider], [role=switch], [data-control], a[href], input, select, .hd-win__chip')]

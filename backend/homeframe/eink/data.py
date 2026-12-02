@@ -39,6 +39,7 @@ from homeframe.core.logging import get_logger
 from homeframe.eink.face import Event, Face, Person, State, Weather, clock, note_of_the_day
 from homeframe.eink.models import EinkDisplay
 from homeframe.eink.refresh import SEVERITY_RANK, Presence, Watched
+from homeframe.eink.words import WORDS, digits, weekday, word
 from homeframe.ha.local import is_local
 
 log = get_logger(__name__)
@@ -47,22 +48,12 @@ HA_TIMEOUT = 10.0
 MAX_EVENTS = 8
 MAX_STATES = 8
 
+# Home Assistant's weather conditions the face says in words (eink/words.py).
 CONDITIONS = {
-    "clear-night": "Clear",
-    "cloudy": "Cloudy",
-    "exceptional": "Unusual weather",
-    "fog": "Fog",
-    "hail": "Hail",
-    "lightning": "Thunder",
-    "lightning-rainy": "Thunderstorms",
-    "partlycloudy": "Partly cloudy",
-    "pouring": "Heavy rain",
-    "rainy": "Rain",
-    "snowy": "Snow",
-    "snowy-rainy": "Sleet",
-    "sunny": "Sunny",
-    "windy": "Windy",
-    "windy-variant": "Windy",
+    key: WORDS["en"][key]
+    for key in ("clear-night", "cloudy", "exceptional", "fog", "hail", "lightning",
+                "lightning-rainy", "partlycloudy", "pouring", "rainy", "snowy", "snowy-rainy",
+                "sunny", "windy", "windy-variant")
 }
 UNAVAILABLE = ("unavailable", "unknown", None)
 
@@ -140,12 +131,12 @@ def _degrees(value: Any, *, tenths: bool = False) -> str | None:
     return f"{int(round(number))}°"
 
 
-def _day_word(day: date, today: date) -> str:
+def _day_word(day: date, today: date, locale: str = "en-US") -> str:
     if day == today:
-        return "Today"
+        return word(locale, "today")
     if day == today + timedelta(days=1):
-        return "Tomorrow"
-    return day.strftime("%a")
+        return word(locale, "tomorrow")
+    return weekday(datetime.combine(day, datetime.min.time()), locale)
 
 
 def _parse_start(value: Any) -> tuple[datetime | None, date | None]:
@@ -168,12 +159,13 @@ def _parse_start(value: Any) -> tuple[datetime | None, date | None]:
     return moment, None
 
 
-def events_from(raw: list[dict], now: datetime, hour12: bool) -> list[Event]:
+def events_from(raw: list[dict], now: datetime, hour12: bool,
+                locale: str = "en-US") -> list[Event]:
     """Upcoming events, soonest first, said the way a person reads a fridge."""
     rows: list[tuple[datetime, Event]] = []
     today = now.date()
     for event in raw:
-        title = str(event.get("summary") or "").strip() or "Busy"
+        title = str(event.get("summary") or "").strip() or word(locale, "busy")
         moment, day = _parse_start(event.get("start"))
         end_moment, end_day = _parse_start(event.get("end"))
         if moment is not None:
@@ -181,21 +173,22 @@ def events_from(raw: list[dict], now: datetime, hour12: bool) -> list[Event]:
                 continue
             if end_moment is None and moment < now - timedelta(hours=1):
                 continue
-            when = f"{_day_word(moment.date(), today)} {clock(moment, hour12)}"
+            when = f"{_day_word(moment.date(), today, locale)} {clock(moment, hour12, locale)}"
             if moment <= now:
-                when = "Now"
+                when = word(locale, "now")
             rows.append((moment, Event(when, title)))
         elif day is not None:
             if end_day is not None and end_day <= today:
                 continue
             shown_day = max(day, today)
             rows.append((datetime.combine(shown_day, datetime.min.time()), Event(
-                _day_word(shown_day, today), title)))
+                _day_word(shown_day, today, locale), title)))
     rows.sort(key=lambda row: row[0])
     return [event for _, event in rows][:MAX_EVENTS]
 
 
-def weather_from(states: dict, entity_id: str | None, forecast: list[dict]) -> Weather | None:
+def weather_from(states: dict, entity_id: str | None, forecast: list[dict],
+                 locale: str = "en-US") -> Weather | None:
     if not entity_id:
         return None
     state = states.get(entity_id)
@@ -211,12 +204,16 @@ def weather_from(states: dict, entity_id: str | None, forecast: list[dict]) -> W
         today = forecast[0] or {}
         high = _degrees(today.get("temperature"))
         low = _degrees(today.get("templow"))
+    said = (
+        word(locale, condition) if condition in CONDITIONS
+        else condition.replace("-", " ").capitalize()
+    )
     return Weather(
-        temperature=temperature,
-        condition=CONDITIONS.get(condition, condition.replace("-", " ").capitalize()),
+        temperature=digits(temperature, locale),
+        condition=said,
         icon=condition,
-        high=high,
-        low=low,
+        high=digits(high, locale) if high else high,
+        low=digits(low, locale) if low else low,
     )
 
 
@@ -231,7 +228,7 @@ def people_from(states: dict, entities: list[str]) -> list[Person]:
     return out
 
 
-def _tile_state(states: dict, tile: dict) -> State | None:
+def _tile_state(states: dict, tile: dict, locale: str = "en-US") -> State | None:
     kind = tile.get("kind")
     label = str(tile.get("label") or "").strip()
     entity = tile.get("entity")
@@ -241,28 +238,34 @@ def _tile_state(states: dict, tile: dict) -> State | None:
     ]
     if not known:
         return None
+    def say(key: str, **values: object) -> str:
+        return word(locale, key, **values)
+
     if kind == "light":
         on = sum(1 for s in known if s.get("state") == "on")
-        return State(label or "Lights", f"{on} on" if on else "Off")
+        return State(label or say("lights"), say("lights_on", count=on) if on else say("off"))
     if kind == "climate":
         attrs = known[0].get("attributes") or {}
         current = _degrees(attrs.get("current_temperature"), tenths=True)
-        return State(label or "Heating", current or str(known[0].get("state")).capitalize())
+        return State(label or say("heating"),
+                     digits(current, locale) if current
+                     else str(known[0].get("state")).capitalize())
     if kind == "cover":
         is_open = any(s.get("state") in ("open", "opening") for s in known)
-        return State(label or "Blinds", "Open" if is_open else "Closed")
+        return State(label or say("blinds"), say("open") if is_open else say("closed"))
     if kind == "fan":
-        return State(label or "Fan", "On" if known[0].get("state") == "on" else "Off")
+        running = known[0].get("state") == "on"
+        return State(label or say("fan"), say("on") if running else say("off"))
     if kind == "media":
         value = str(known[0].get("state"))
         if value in ("off", "standby", "idle"):
             return None
         title = ((known[0].get("attributes") or {}).get("media_title") or "")
-        return State(label or "Playing", str(title) or value.capitalize())
+        return State(label or say("playing"), str(title) or value.capitalize())
     return None
 
 
-def doors_from(states: dict, locks: dict | None) -> list[State]:
+def doors_from(states: dict, locks: dict | None, locale: str = "en-US") -> list[State]:
     """The doors and locks that want a look; or one line saying none does."""
     entities = [e for e in ((locks or {}).get("entities") or []) if isinstance(e, str)]
     if not entities:
@@ -275,19 +278,20 @@ def doors_from(states: dict, locks: dict | None) -> list[State]:
             continue
         domain = entity_id.split(".", 1)[0]
         if domain == "lock" and value not in ("locked", "locking"):
-            problems.append(State(_name(states, entity_id), "Unlocked", attention=True))
+            problems.append(State(_name(states, entity_id), word(locale, "unlocked"),
+                                  attention=True))
         elif domain == "cover" and value in ("open", "opening"):
-            problems.append(State(_name(states, entity_id), "Open", attention=True))
+            problems.append(State(_name(states, entity_id), word(locale, "open"), attention=True))
         elif domain == "binary_sensor" and value == "on":
-            problems.append(State(_name(states, entity_id), "Open", attention=True))
-    return problems or [State("Doors & locks", "All secure")]
+            problems.append(State(_name(states, entity_id), word(locale, "open"), attention=True))
+    return problems or [State(word(locale, "doors_locks"), word(locale, "all_secure"))]
 
 
-def states_from(states: dict, config: dict) -> list[State]:
-    out = doors_from(states, config.get("locks"))
+def states_from(states: dict, config: dict, locale: str = "en-US") -> list[State]:
+    out = doors_from(states, config.get("locks"), locale)
     for tile in config.get("tiles") or []:
         if isinstance(tile, dict):
-            line = _tile_state(states, tile)
+            line = _tile_state(states, tile, locale)
             if line is not None:
                 out.append(line)
     # The ones wanting a look first, the rest in the board's order.
@@ -415,7 +419,7 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         face = Face(title=title, drawn_at=now, hour12=hour12, locale=locale,
                     alerts=alerts, note=note,
                     daily_note=daily, trip=trip, battery=battery,
-                    problem="Home Assistant is not reachable")
+                    problem=word(locale, "ha_unreachable"))
         return Gathered(face, Presence(), watched)
     states = {s["entity_id"]: s for s in raw or [] if isinstance(s, dict) and "entity_id" in s}
 
@@ -466,7 +470,7 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
     problem = None
     if isinstance(got_events, BaseException):
         log.info("eink_calendar_unread", display_id=display.id, error=str(got_events))
-        got_events, problem = [], "The calendar could not be read"
+        got_events, problem = [], word(locale, "calendar_unread")
     if isinstance(got_forecast, BaseException):
         got_forecast = []
 
@@ -475,10 +479,10 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         drawn_at=now,
         hour12=hour12,
         locale=locale,
-        weather=weather_from(states, weather_id, got_forecast),
-        events=events_from(got_events, now, hour12),
+        weather=weather_from(states, weather_id, got_forecast, locale),
+        events=events_from(got_events, now, hour12, locale),
         people=people_from(states, (config.get("people") or {}).get("entities") or []),
-        states=states_from(states, config),
+        states=states_from(states, config, locale),
         alerts=alerts,
         note=note,
         daily_note=daily,

@@ -15,7 +15,7 @@
   background: var(--color-paper-3);
   color: var(--color-ink);
   font: 400 var(--text-sm) / 1.25 var(--font-body);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .hda-pane .hda-picker__trigger { min-height: 34px; }
@@ -33,8 +33,7 @@
   position: absolute;
   z-index: var(--z-dropdown);
   top: calc(100% + var(--space-2xs));
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   min-width: min(22rem, 80vw);
   display: grid;
   gap: var(--space-xs);
@@ -60,7 +59,7 @@
   background: transparent;
   color: var(--color-ink);
   font: 400 var(--text-sm) / 1.25 var(--font-body);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .hda-picker__option:hover { background: var(--color-paper-3); }
@@ -95,7 +94,10 @@
 .hda-picker__expand:focus-visible { outline: none; box-shadow: var(--ring); }
 .hda-picker__expand svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-short) var(--ease-out); }
 .hda-picker__expand[aria-expanded="true"] svg { transform: rotate(90deg); }
-.hda-picker__members { list-style: none; margin: 0; padding: 0 0 0 var(--space-sm); border-left: 1px solid var(--color-rule); margin-left: var(--space-xs); display: grid; gap: 1px; }
+/* Closed, the chevron points the way the page reads; open, it points down either way. */
+[dir='rtl'] .hda-picker__expand svg { transform: scaleX(-1); }
+[dir='rtl'] .hda-picker__expand[aria-expanded="true"] svg { transform: rotate(90deg); }
+.hda-picker__members { list-style: none; margin: 0; padding: 0; padding-inline-start: var(--space-sm); border-inline-start: 1px solid var(--color-rule); margin-inline-start: var(--space-xs); display: grid; gap: 1px; }
 .hda-picker__empty { padding: var(--space-sm) var(--space-xs); color: var(--color-ink-2); font-size: var(--text-sm); }
 
 

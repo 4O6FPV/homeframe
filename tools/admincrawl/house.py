@@ -16,6 +16,8 @@ Run between fresh and seeded (seeded's Home Assistant makes the house full).
 the realistic house (mock_ha `build_house_state`, seven areas): the state a
 newcomer is in on the guide's "What do you have?", their first screen and the
 Rooms page with its starter boards (core/starter.py).
+`rtl`: the seeded house switched to Arabic (Design → Look's language), so
+the admin reads right to left; run after the seeded crawl, for `seeded-rtl`.
 `heartbeat` keeps the two live ones checking in until killed.
 Demo data only (ADMIN-UX-PLAN: no PII).
 """
@@ -137,6 +139,15 @@ OFFICE_PI = {"agent_version": "0.3.2", "hardware": {
     "model": "Raspberry Pi 3 Model B Rev 1.2", "memory_mb": 906, "os_codename": "bookworm", "arch": "aarch64"}}
 
 
+def rtl() -> None:
+    """The house's language to Arabic, as Design → Look saves it: the whole
+    appearance record back with only `locale` changed."""
+    c = session()
+    appearance = c.get("/api/appearance").json()
+    appearance["locale"] = "ar"
+    c.put("/api/appearance", json=appearance).raise_for_status()
+
+
 def waiting() -> None:
     """A Pi showing its pairing code, for "Waiting to be set up" (lives 10 minutes)."""
     with httpx.Client(base_url=BASE, timeout=20) as dev:
@@ -181,6 +192,8 @@ if __name__ == "__main__":
         firstrun_solo()
     elif what == "seeded":
         seed()
+    elif what == "rtl":
+        rtl()
     elif what == "heartbeat":
         beats = 0
         while True:

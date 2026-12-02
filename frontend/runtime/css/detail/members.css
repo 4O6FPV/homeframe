@@ -56,7 +56,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 /* The artifact's row grammar opens with a 12px state dot — the column of dots
@@ -92,7 +92,7 @@
   font-size: var(--hd-font);
   color: var(--hd-text-dim);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -107,7 +107,7 @@
     gap: calc(8px * var(--hd-scale)) calc(12px * var(--hd-scale));
   }
   .hd-member__slider { grid-column: 1 / -1; grid-row: 2; }
-  .hd-member__state { text-align: right; }
+  .hd-member__state { text-align: end; }
 }
 /* The artifact's "hold" hint pill: the one thing on a row that says a deeper
    screen exists. Quiet — a hairline pill in dim ink — because it is a lesson,

@@ -12,6 +12,7 @@
  */
 
 import { el } from './dom.js';
+import { inlineStep, isRtl } from './i18n.js';
 import { clamp } from './format.js';
 import { rateLimited, DEFAULT_INTERVAL_MS, SETTLE_MS } from './rate.js';
 
@@ -118,7 +119,8 @@ export function createSlider({
     const ratio =
       orientation === 'vertical'
         ? 1 - (event.clientY - rect.top) / rect.height
-        : (event.clientX - rect.left) / rect.width;
+        // Right to left the track fills from its right end (widgets/slider.css).
+        : isRtl() ? (rect.right - event.clientX) / rect.width : (event.clientX - rect.left) / rect.width;
     const raw = min + clamp(ratio, 0, 1) * (max - min);
     return clamp(Math.round(raw / step) * step, min, max);
   };
@@ -186,12 +188,16 @@ export function createSlider({
     if (disabled) return;
     const large = (max - min) / 10;
     const moves = {
-      ArrowRight: step, ArrowUp: step,
-      ArrowLeft: -step, ArrowDown: -step,
+      ArrowUp: step, ArrowDown: -step,
       PageUp: large, PageDown: -large,
       Home: min - current, End: max - current,
     };
-    const delta = moves[event.key];
+    // Left and right follow the track, which is mirrored right to left (WAI-ARIA
+    // slider); a vertical track has no reading direction: Right raises it.
+    const along = orientation === 'vertical'
+      ? ({ ArrowRight: 1, ArrowLeft: -1 }[event.key] ?? 0)
+      : inlineStep(event.key);
+    const delta = along ? along * step : moves[event.key];
     if (delta === undefined) return;
     event.preventDefault();
     // A step is a commit with no drag behind it, so nothing an earlier drag

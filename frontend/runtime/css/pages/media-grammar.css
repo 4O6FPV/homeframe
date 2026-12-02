@@ -114,7 +114,7 @@
   text-overflow: ellipsis;
 }
 .hd-musicopts__close {
-  margin-left: auto;
+  margin-inline-start: auto;
   min-width: var(--hd-touch-min);
   min-height: var(--hd-touch-min);
   border: 1px solid var(--hd-border);
@@ -144,7 +144,7 @@
   background: var(--hd-surface);
   color: var(--hd-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   min-width: 0;
 }
@@ -195,7 +195,7 @@
   font-weight: 650;
   color: var(--hd-text-dim);
   min-width: 3.2em;
-  text-align: right;
+  text-align: end;
 }
 
 /* The bar's rooms: ✓ in the group (drop it), + to add. Small pills — the bar
@@ -261,8 +261,8 @@
 .hd-dock__vol::before {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   top: 50%;
   height: calc(24px * var(--hd-scale));
   transform: translateY(-50%);

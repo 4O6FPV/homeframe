@@ -265,13 +265,15 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
   /** Open music mode; with an item, play it there (or start with it). */
   const openMode = (item = null, origin = null) => {
     const session = getMusicMode();
-    const screen = openMusicMode(ctx, {
+    // Played once the screen is open: at once, or once its code is in (music-mode/screen.js).
+    return openMusicMode(ctx, {
       preferRooms: selectedNames(),
       startItem: session.active ? null : item,
       origin,
+      onOpen: (screen) => {
+        if (item && session.active) screen.view.controller.play(item, 'play');
+      },
     });
-    if (item && session.active) screen.view.controller.play(item, 'play');
-    return screen;
   };
 
   /** Whether a search has the face (see `summary`). */

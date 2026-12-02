@@ -39,7 +39,17 @@
 import { buildDetailFrame, closeDetail, presentDetail, raiseDetail } from '../../detail/screen.js';
 import { createLayer, layerOf } from '../../core/layer.js';
 import { applyOrigin, originFrom } from '../../core/motion.js';
-import { createMusicModeView } from './view.js';
+import { busyUntil, lazyPart } from '../../core/lazy.js';
+
+/**
+ * The screen's own code (./view.js and what only it uses: the player, up next,
+ * search, lyrics) is loaded on demand: most boards never open music mode, and
+ * it is the heaviest screen on the glass (NFR-2, core/lazy.js). It is fetched
+ * ahead in idle time after the first paint, so a press finds it in memory and
+ * everything below runs exactly as it did; a prepare that beats it waits for
+ * it before its first chunk, and an open that beats it opens once it is in.
+ */
+export const musicModeScreen = lazyPart('music mode', () => import('./view.js'));
 
 /** A screen built ahead and not shown is kept out of the document this long. */
 export const KEEP_MS = 4000;
@@ -49,6 +59,8 @@ const DECODE_CAP_MS = 800;
 const FOCUS_FRAMES = 30;
 
 let open = null;
+/** An open asked for before the screen's code was in: the latest one wins. */
+let waiting = null;
 /** The screen being built ahead, or built and waiting: at most one. */
 let prepared = null;
 /** One built ahead and canceled, kept out of the document for a quick re-press. */
@@ -89,7 +101,7 @@ const sameRequest = (p, ctx, options) => p.api === ctx?.api && p.key === request
 /* The steps of a build, in order. Prepare runs them a chunk at a time; a
  * commit runs what is left at once. */
 function buildView(p) {
-  p.view = createMusicModeView({
+  p.view = musicModeScreen.loaded.createMusicModeView({
     api: p.ctx.api,
     notify: p.ctx.notify ?? (() => {}),
     preferRooms: p.options.preferRooms ?? [],
@@ -158,6 +170,10 @@ async function drive(p) {
   const run = {};
   p.run = run;
   const mine = () => prepared === p && p.run === run;
+  if (!musicModeScreen.loaded) {
+    await musicModeScreen.load();
+    if (!mine()) return;
+  }
   while (p.at < p.steps.length) {
     await nextChunk();
     if (!mine()) return;
@@ -303,13 +319,17 @@ function focusWhenReachable(root, target) {
  * @param {string[]} [options.preferRooms] rooms to preselect on the start view (ids or names)
  * @param {object} [options.startItem] something to play when the session starts
  * @param {HTMLElement} [options.origin] what was pressed, for the screen to grow from
+ * @param {(screen: object) => void} [options.onOpen] called with the screen once it is open
+ *   (at once, or once its code is in: see openOnceLoaded)
  */
 export function commitMusicMode(ctx, options = {}) {
+  if (!open && !musicModeScreen.loaded) return openOnceLoaded(ctx, options);
   // One music mode screen at a time: a second open is the same screen, in
   // front: buried under a screen opened from it, it comes back (L7).
   if (open) {
     cancelMusicMode();
     raiseDetail(open.root);
+    options.onOpen?.(open);
     return open;
   }
   let p = null;
@@ -356,7 +376,31 @@ export function commitMusicMode(ctx, options = {}) {
   });
   p.screen = screen;
   open = { root: screen.root, view, close: screen.close };
+  options.onOpen?.(open);
   return open;
+}
+
+/**
+ * An open that came before the screen's code (a tap in the first moments of a
+ * boot, before the idle prefetch): what was pressed says it was heard
+ * (`aria-busy`), and the screen opens as soon as its code is in, unless
+ * something else was asked for meanwhile. Returns null: there is no screen
+ * yet; `options.onOpen` gets it when there is.
+ */
+function openOnceLoaded(ctx, options) {
+  const ask = { ctx, options };
+  waiting = ask;
+  const loading = musicModeScreen.load();
+  busyUntil(options.origin, loading);
+  loading.then(() => {
+    if (waiting !== ask) return;
+    waiting = null;
+    commitMusicMode(ctx, options);
+  }, (error) => {
+    if (waiting === ask) waiting = null;
+    console.error('homeframe: music mode could not be loaded', error);
+  });
+  return null;
 }
 
 export const openMusicMode = commitMusicMode;
@@ -366,6 +410,7 @@ export function isMusicModeOpen() {
 }
 
 export function closeMusicMode() {
+  waiting = null;
   if (open?.root?.isConnected) open.close?.() ?? closeDetail();
 }
 
@@ -376,4 +421,5 @@ export function _resetMusicModeScreen() {
   prepared = null;
   kept = null;
   open = null;
+  waiting = null;
 }

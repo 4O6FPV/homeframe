@@ -21,8 +21,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -142,13 +144,17 @@ fun WeatherScreen(look: Look) {
                         WeatherIcon(d.condition, 36.dp, look.text, animate = false, night = false)
                         T(if ((d.precip ?: 0) >= 10) "${d.precip}%" else "", 18, look.rain, modifier = Modifier.width(90.dp).padding(start = 16.dp))
                         T("${d.low?.toInt() ?: "–"}°", 22, look.sub, modifier = Modifier.width(70.dp))
+                        // cold to warm the way the row reads, low beside the low and high beside the high
+                        // (the row is mirrored on a right-to-left screen, a canvas draws by the pixel)
                         Canvas(Modifier.weight(1f).height(8.dp)) {
-                            val span = (hi - lo).coerceAtLeast(1.0)
-                            val a = (((d.low ?: lo) - lo) / span).toFloat() * size.width
-                            val b = (((d.high ?: hi) - lo) / span).toFloat() * size.width
-                            drawLine(look.ink.copy(alpha = .12f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, StrokeCap.Round)
-                            drawLine(Brush.horizontalGradient(listOf(look.rain, look.attention), a, b),
-                                Offset(a, size.height / 2), Offset(b.coerceAtLeast(a + 1), size.height / 2), size.height, StrokeCap.Round)
+                            scale(if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, 1f) {
+                                val span = (hi - lo).coerceAtLeast(1.0)
+                                val a = (((d.low ?: lo) - lo) / span).toFloat() * size.width
+                                val b = (((d.high ?: hi) - lo) / span).toFloat() * size.width
+                                drawLine(look.ink.copy(alpha = .12f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, StrokeCap.Round)
+                                drawLine(Brush.horizontalGradient(listOf(look.rain, look.attention), a, b),
+                                    Offset(a, size.height / 2), Offset(b.coerceAtLeast(a + 1), size.height / 2), size.height, StrokeCap.Round)
+                            }
                         }
                         T("${d.high?.toInt() ?: "–"}°", 22, look.text, modifier = Modifier.width(80.dp).padding(start = 16.dp))
                     }

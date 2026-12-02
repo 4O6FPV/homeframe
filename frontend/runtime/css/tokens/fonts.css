@@ -89,3 +89,23 @@
     U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191,
     U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+
+/* Arabic script: Noto Sans Arabic (SIL OFL 1.1), the Arabic subset, variable
+   100-900, vendored for the same offline reason. Every font stack names it
+   right after its own face (tokens/root.css, tokens/bloom.css, the themes'
+   stacks: backend homeframe/themes/derive.py), and no face above covers Arabic
+   letters, so they fall to it. The unicode-range is the point: a browser
+   fetches it only when Arabic letters are on the glass (an Arabic house, or a
+   name written in Arabic), so a house that never shows one never loads it.
+   It covers Arabic and Persian letters; Urdu reads in its Naskh forms rather
+   than Nastaliq, and Hebrew falls to the system's faces. ../../fonts/OFL.txt. */
+@font-face {
+  font-family: 'Noto Sans Arabic';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../../fonts/noto-sans-arabic-arabic.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74,
+    U+FE76-FEFC;
+}

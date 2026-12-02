@@ -19,8 +19,8 @@
 .hd-dock__open { min-height: var(--hd-touch-min); }
 .hd-dock {
   position: fixed;
-  left: var(--hd-gap);
-  right: var(--hd-gap);
+  inset-inline-start: var(--hd-gap);
+  inset-inline-end: var(--hd-gap);
   bottom: calc(var(--hd-safe-bottom) + var(--hd-gap));
   z-index: 500;
   height: var(--hd-dock-height);
@@ -83,7 +83,7 @@
    state must cost almost nothing. */
 .hd-dock__start {
   position: fixed;
-  right: var(--hd-gap);
+  inset-inline-end: var(--hd-gap);
   bottom: calc(var(--hd-safe-bottom) + var(--hd-gap));
   z-index: 500;
   display: inline-flex;
@@ -139,7 +139,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   /* Nothing inside the line may paint under the transport. It was `visible`,
      and on a phone the title ran 69px under ⏮ and play; with the progress
@@ -253,7 +253,7 @@
      restarted by a 1 s tick and by every state batch sped the line up and
      slowed it down (2026-11-26). It stands still while the panel rests
      (nowplaying.js pauses it), and the low tier steps once a second. */
-  transform-origin: left;
+  transform-origin: left; /* rtl-physical: a track's timeline runs left to right (css/rtl.css) */
   transform: scaleX(0);
 }
 /* The v1 accent-slab block for `.hd-dock__play` stood here and is retired.

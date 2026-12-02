@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { bdi, el, icon, NAME, replaceChildren, resolvePicture, safeUrl, setText } from './dom.js';
+import { bdi, el, icon, NAME, pageText, replaceChildren, resolvePicture, safeUrl, setText, watchPageText } from './dom.js';
 
 const XSS_STRINGS = [
   '<script>window.__pwned = true</script>',
@@ -280,5 +280,61 @@ describe('names a person gave something (right-to-left isolation)', () => {
   it('bdi() of nothing is an empty isolate, not "null"', () => {
     expect(bdi(null).textContent).toBe('');
     expect(bdi(undefined).textContent).toBe('');
+  });
+});
+
+describe('pageText(): English on a right-to-left page', () => {
+  const LRI = '⁦';
+  const PDI = '⁩';
+  const rtl = (fn) => {
+    document.documentElement.setAttribute('dir', 'rtl');
+    try { fn(); } finally { document.documentElement.removeAttribute('dir'); }
+  };
+
+  it('changes nothing on a left-to-right page', () => {
+    expect(pageText('1 of 2 on')).toBe('1 of 2 on');
+    expect(el('span', { text: '54°, partly cloudy' }).textContent).toBe('54°, partly cloudy');
+  });
+
+  it('isolates an English sentence whose number or stop would move', () => rtl(() => {
+    expect(pageText('1 of 2 on')).toBe(`${LRI}1 of 2 on${PDI}`);
+    expect(pageText('Done.')).toBe(`${LRI}Done.${PDI}`);
+    expect(pageText('Turn ⁨Kitchen⁩ off')).toBe(`${LRI}Turn ⁨Kitchen⁩ off${PDI}`);
+    expect(el('span', { text: '54°, partly cloudy' }).textContent).toBe(`${LRI}54°, partly cloudy${PDI}`);
+    const node = el('span');
+    setText(node, '2 blinds open');
+    expect(node.textContent).toBe(`${LRI}2 blinds open${PDI}`);
+  }));
+
+  it('leaves words alone, Arabic, numbers and text that already says its direction', () => rtl(() => {
+    expect(pageText('Lights off')).toBe('Lights off');
+    expect(pageText('كل شيء مؤمّن')).toBe('كل شيء مؤمّن');
+    expect(pageText('⁨Alex⁩ في المنزل')).toBe('⁨Alex⁩ في المنزل');
+    expect(pageText('3:09')).toBe('3:09');
+    expect(pageText('78%')).toBe('78%');
+    expect(pageText(`${LRI}Done.${PDI}`)).toBe(`${LRI}Done.${PDI}`);
+    expect(pageText('‮Hi‬')).toBe('‮Hi‬');
+  }));
+
+  it('watches a right-to-left page for English written straight into the text', async () => {
+    document.documentElement.setAttribute('dir', 'rtl');
+    const node = document.createElement('p');
+    document.body.appendChild(node);
+    watchPageText(true);
+    try {
+      node.textContent = 'Starts in every room that can play.';
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(node.textContent).toBe(`${LRI}Starts in every room that can play.${PDI}`);
+      node.firstChild.nodeValue = '3 rooms';
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(node.textContent).toBe(`${LRI}3 rooms${PDI}`);
+    } finally {
+      watchPageText(false);
+      node.remove();
+      document.documentElement.removeAttribute('dir');
+    }
+    node.textContent = '3 rooms';
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(node.textContent).toBe('3 rooms');
   });
 });

@@ -29,7 +29,7 @@ export function GuideStep({ number, total, labelId, title, lines, children, back
         <h3 className="hda-h3 m-0" id={labelId}>{title}</h3>
       </div>
       {lines && lines.length > 0 && (
-        <ol className="m-0 grid gap-2xs pl-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
+        <ol className="m-0 grid gap-2xs ps-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
           {lines.map((line, index) => <li key={index}>{line}</li>)}
         </ol>
       )}

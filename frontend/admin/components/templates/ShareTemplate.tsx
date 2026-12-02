@@ -92,7 +92,7 @@ export function ShareTemplate({ kind, id, go }: { kind: ShareKind; id: string; g
 
   const { privacy } = result;
   return (
-    <div className="grid min-w-0 gap-lg">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-lg">
       <div>{back}</div>
       <div className="grid gap-2xs">
         <h2 className="m-0 text-lg font-[650]">Share “<bdi>{result.document.name}</bdi>”</h2>
@@ -106,7 +106,7 @@ export function ShareTemplate({ kind, id, go }: { kind: ShareKind; id: string; g
         )}
       </div>
 
-      <div className="grid max-w-[40rem] gap-sm">
+      <div className="grid min-w-0 max-w-[40rem] gap-sm">
         <Field label="Name">
           <Input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} onBlur={() => void build()} />
         </Field>
@@ -131,17 +131,17 @@ export function ShareTemplate({ kind, id, go }: { kind: ShareKind; id: string; g
 
       <section className="grid min-w-0 max-w-[48rem] gap-sm" aria-labelledby="share-privacy">
         <h3 id="share-privacy" className="m-0 text-md font-[650]">What’s in the file</h3>
-        <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm">
+        <ul className="m-0 grid list-disc gap-2xs ps-[1.2em] text-sm">
           {privacy.included.map((line) => <li key={line}>{line}</li>)}
         </ul>
         <h3 className="m-0 mt-xs text-md font-[650]">Never in it</h3>
-        <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm text-ink-2">
+        <ul className="m-0 grid list-disc gap-2xs ps-[1.2em] text-sm text-ink-2">
           {privacy.never.map((line) => <li key={line}>{line}</li>)}
         </ul>
         {privacy.left_out.length > 0 && (
           <>
             <h3 className="m-0 mt-xs text-md font-[650]">Left out of this board</h3>
-            <ul className="m-0 grid list-disc gap-2xs pl-[1.2em] text-sm text-ink-2">
+            <ul className="m-0 grid list-disc gap-2xs ps-[1.2em] text-sm text-ink-2">
               {privacy.left_out.map((line) => <li key={line}>{line}</li>)}
             </ul>
           </>
@@ -149,7 +149,7 @@ export function ShareTemplate({ kind, id, go }: { kind: ShareKind; id: string; g
       </section>
 
       <div className="flex flex-wrap items-center gap-sm">
-        <Button variant="primary" state={busy ? 'loading' : 'idle'} findable disabled={busy || !name.trim()} onClick={() => void download()}>
+        <Button variant="primary" className="hda-btn--wrap" state={busy ? 'loading' : 'idle'} findable disabled={busy || !name.trim()} onClick={() => void download()}>
           Download <bdi>{result.file_name}</bdi>
         </Button>
         <Button disabled={busy || !name.trim() || !license} onClick={() => void forGallery()}>{t('admin.share.gallery.button')}</Button>

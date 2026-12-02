@@ -41,7 +41,7 @@ function RangeCells({
     <>
       <td className="hda-num">
         <Input
-          className="hda-input--sm w-22 text-right tabular-nums"
+          className="hda-input--sm w-22 text-end tabular-nums"
           type="number"
           inputMode="numeric"
           min={0}
@@ -54,7 +54,7 @@ function RangeCells({
       </td>
       <td className="hda-num">
         <Input
-          className="hda-input--sm w-22 text-right tabular-nums"
+          className="hda-input--sm w-22 text-end tabular-nums"
           type="number"
           inputMode="numeric"
           min={0}
@@ -68,7 +68,7 @@ function RangeCells({
       <td>
         {/* The range drawn as the span it is, so a typo shows before it is saved. */}
         <div className="relative h-2 min-w-30 rounded-[4px] bg-paper-3" aria-hidden="true">
-          <i className={`absolute inset-y-0 rounded-[4px] ${invalid ? 'bg-alert' : 'bg-accent'}`} style={{ left: `${Math.min(value.min, value.max)}%`, right: `${100 - Math.max(value.min, value.max)}%` }} />
+          <i className={`absolute inset-y-0 rounded-[4px] ${invalid ? 'bg-alert' : 'bg-accent'}`} style={{ insetInlineStart: `${Math.min(value.min, value.max)}%`, insetInlineEnd: `${100 - Math.max(value.min, value.max)}%` }} />
         </div>
       </td>
     </>

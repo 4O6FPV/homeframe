@@ -8,7 +8,7 @@ import { NAME, el } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
 import { getMusicMode, musicModeLabel } from '../../core/music-mode.js';
 import { createMusicModeController } from '../music-mode/controller.js';
-import { matchRooms } from '../music-mode/view.js';
+import { matchRooms } from '../music-mode/match.js';
 import { subtitleFor } from './model.js';
 import { artwork } from './parts.js';
 

@@ -144,7 +144,7 @@
    the second entry into a fade and read as a rendering fault. */
 .hd-entity__logbook { display: block; }
 /* The range toggle rides the section label's own line, right-aligned. */
-.hd-entity__range { display: inline-flex; gap: 4px; margin-left: auto; }
+.hd-entity__range { display: inline-flex; gap: 4px; margin-inline-start: auto; }
 .hd-detail__label:has(.hd-entity__range) { display: flex; align-items: center; }
 .hd-entity__rangebtn {
   border: 1px solid var(--hd-border);
@@ -198,10 +198,10 @@
   content: '';
   width: calc(8px * var(--hd-scale));
   height: calc(8px * var(--hd-scale));
-  border-right: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
   transform: rotate(-45deg);
-  margin: 0 calc(4px * var(--hd-scale)) 0 calc(2px * var(--hd-scale));
+  margin-block: 0; margin-inline: calc(2px * var(--hd-scale)) calc(4px * var(--hd-scale));
   flex: none;
   opacity: 0.8;
 }

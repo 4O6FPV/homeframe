@@ -59,8 +59,8 @@
    the number and its position in the range are one glance, not two. */
 .hd-gauge__readout {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   /* Inside the arc, not on its baseline. At 8% the digits sat exactly on the
      line the arc starts and ends on and read as colliding with it. */
   bottom: 13%;

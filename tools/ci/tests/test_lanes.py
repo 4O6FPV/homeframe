@@ -133,8 +133,17 @@ class LaneTests(unittest.TestCase):
         self.assertNotIn("lane-", fds)
         self.assertNotIn("sha-locks", fds)
         self.assertFalse(_flock_free(self.lane(1)), "the live run holds its lane")
+        stream = int(next(self.tmp.glob("ssh-fds.*")).name.split(".")[1])
         os.kill(p.pid, signal.SIGKILL)          # only ci.sh itself: its helpers live on
         _wait(lambda: _flock_free(self.lane(1)), 10, "the lane to free after its run died")
+        # ...but not the ssh that streams the runner side: with it gone, the runner
+        # side stops itself (tools/ci/tests/test_runner_lane.py).
+        def gone(pid: int) -> bool:
+            try:
+                return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
+            except OSError:
+                return True
+        _wait(lambda: gone(stream), 10, "the stream's ssh to end with its run")
 
     def test_orphaned_holders_are_reported_not_killed(self) -> None:
         self.runner(1)

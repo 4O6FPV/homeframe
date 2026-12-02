@@ -22,6 +22,11 @@
 
 /** A stroked glyph — the only value shape in the set. */
 const s = (d) => ({ d, stroke: true });
+// A stroke that points along the reading direction (back, forward, the next
+// one): mirrored right to left (core/dom.js icon, css/rtl.css). Play, next
+// and previous track are not among them: a track's transport runs left to
+// right in every language.
+const m = (d) => ({ d, stroke: true, flip: true });
 
 export const ICONS = {
   // domains
@@ -102,8 +107,8 @@ export const ICONS = {
   // ui
   chevronUp: s('M6.6 14.6 12 9.2l5.4 5.4'),
   chevronDown: s('M6.6 9.4 12 14.8l5.4-5.4'),
-  chevronLeft: s('M14.6 6.6 9.2 12l5.4 5.4'),
-  chevronRight: s('M9.4 6.6 14.8 12l-5.4 5.4'),
+  chevronLeft: m('M14.6 6.6 9.2 12l5.4 5.4'),
+  chevronRight: m('M9.4 6.6 14.8 12l-5.4 5.4'),
   // A fork and a knife: the week's meals (pages/meals.js).
   food: s('M7 3.8v6.4M5 3.8v4.4a2 2 0 0 0 4 0V3.8M7 10.2v10M16.6 20.2V3.8c-2 .9-3.2 3.3-3.2 6.2v3.4h3.2'),
   close: s('M6.2 6.2l11.6 11.6M17.8 6.2 6.2 17.8'),
@@ -124,7 +129,7 @@ export const ICONS = {
   tune: s('M4 7.2h9M17 7.2h3M13 4.9v4.6M4 16.8h3M11 16.8h9M7 14.5v4.6'),
   chart: s('M4 20h16M7.2 20v-5.6M12 20V8.6M16.8 20v-8.4'),
   floorPlan: s('M4.4 4.4h15.2v15.2H4.4ZM10.8 4.4v6M4.4 12h6.4M10.8 12v3.6'),
-  backspace: s('M8.2 5h11.4a.9.9 0 0 1 .9.9v12.2a.9.9 0 0 1-.9.9H8.2L2.9 12ZM11.6 9.6l4.8 4.8M16.4 9.6l-4.8 4.8'),
+  backspace: m('M8.2 5h11.4a.9.9 0 0 1 .9.9v12.2a.9.9 0 0 1-.9.9H8.2L2.9 12ZM11.6 9.6l4.8 4.8M16.4 9.6l-4.8 4.8'),
   keyboard: s('M3.4 6.6h17.2a.8.8 0 0 1 .8.8v9.2a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8V7.4a.8.8 0 0 1 .8-.8ZM6.4 9.8h.01M9.6 9.8h.01M12.8 9.8h.01M16 9.8h.01M18.6 9.8h.01M6.4 12.8h.01M9.6 12.8h.01M12.8 12.8h.01M16 12.8h.01M18.6 12.8h.01M8 15.6h8'),
   // A trip (the countdown on the glance): an aeroplane seen from above, nose up.
   airplane: s('M12 3.6c.9 0 1.6.8 1.6 1.8v5.4l6.8 3.9v1.9l-6.8-2.1v3.6l2 1.5v1.6L12 20.2l-3.6 1v-1.6l2-1.5v-3.6l-6.8 2.1v-1.9l6.8-3.9V5.4c0-1 .7-1.8 1.6-1.8Z'),

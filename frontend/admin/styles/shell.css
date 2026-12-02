@@ -18,8 +18,15 @@
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   /* The rail's ground runs the page's whole height, not only the viewport's. */
-  background: linear-gradient(90deg, var(--color-rail) calc(var(--rail-w) - 1px), var(--color-rule) 0 var(--rail-w), var(--color-paper) 0);
+  background: linear-gradient(90deg, var(--color-rail) calc(var(--rail-w) - 1px), var(--color-rule) 0 var(--rail-w), var(--color-paper) 0); /* rtl-physical: the [dir='rtl'] rule below mirrors it */
   color: var(--color-ink);
+}
+/* Right to left the rail stands at the right edge, so its ground starts there.
+   Not on a phone, where there is no rail and the ground is the page's. */
+@media (min-width: 768px) {
+  [dir='rtl'] .hda-shell {
+    background: linear-gradient(270deg, var(--color-rail) calc(var(--rail-w) - 1px), var(--color-rule) 0 var(--rail-w), var(--color-paper) 0); /* rtl-physical: the right-to-left mirror */
+  }
 }
 
 .hda-skip {
@@ -27,7 +34,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  left: var(--space-sm);
+  inset-inline-start: var(--space-sm);
   top: -100px;
   z-index: var(--z-modal);
   padding: var(--space-xs) var(--space-sm);
@@ -49,7 +56,7 @@
   padding: var(--space-lg) var(--space-sm) var(--space-md);
   overflow-y: auto;
   background: var(--color-rail);
-  border-right: 1px solid var(--color-rule);
+  border-inline-end: 1px solid var(--color-rule);
 }
 .hda-wordmark {
   display: inline-flex;
@@ -75,13 +82,14 @@
   gap: 10px;
   width: 100%;
   min-height: 40px;
-  padding: 0 10px 0 12px;
+  padding-block: 0;
+  padding-inline: 12px 10px;
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-chip);
   background: var(--color-paper-2);
   color: var(--color-ink-2);
   font: 500 var(--text-sm) / 1 var(--font-body);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .hda-jump > svg { width: 16px; height: 16px; flex: none; }
@@ -113,7 +121,7 @@
 
 /* A count worth interrupting for, and it says what it means. */
 .hda-count {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: inline-grid;
   place-items: center;
   min-width: 22px;
@@ -190,8 +198,7 @@
 .hda-pagetabs > a[aria-current='page']::after {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   bottom: -1px;
   height: 2px;
   border-radius: 2px;
@@ -217,7 +224,7 @@
   }
   .hda-jump { justify-content: center; padding: 0; }
   .hda-rail__item { justify-content: center; padding: 0; }
-  .hda-rail__item .hda-count { position: absolute; top: 2px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; }
+  .hda-rail__item .hda-count { position: absolute; top: 2px; inset-inline-end: 6px; min-width: 18px; height: 18px; padding: 0 5px; }
   .hda-rail__foot { align-items: center; padding: 0; }
 }
 
@@ -233,18 +240,18 @@
     align-items: center;
     gap: var(--space-sm);
     min-height: 56px;
-    padding: 0 var(--space-xs) 0 var(--space-md);
+    padding-block: 0;
+    padding-inline: var(--space-md) var(--space-xs);
     background: var(--color-rail);
     border-bottom: 1px solid var(--color-rule);
   }
   .hda-topbar .hda-wordmark { min-height: 44px; padding: 0; }
   /* The quiet buttons' second ink was 4.4:1 on the bar's warmer ground (light). */
   .hda-topbar .hda-btn--quiet:not(:hover):not(.is-hover) { --_fg: color-mix(in oklab, var(--color-ink-2) 80%, var(--color-ink)); }
-  .hda-topbar__end { margin-left: auto; display: flex; }
+  .hda-topbar__end { margin-inline-start: auto; display: flex; }
   .hda-bottombar {
     position: fixed;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     bottom: 0;
     z-index: var(--z-sticky);
     display: grid;
@@ -276,7 +283,7 @@
   .hda-bottombar [aria-current='page'] { color: var(--color-ink); }
   .hda-bottombar [aria-current='page'] svg { color: var(--color-accent-text); }
   .hda-bottombar > :focus-visible { outline: none; box-shadow: var(--ring); }
-  .hda-count--small { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; min-width: 18px; height: 18px; padding: 0 5px; background: var(--color-alert); color: var(--color-alert-ink); }
+  .hda-count--small { position: absolute; top: 4px; inset-inline-start: calc(50% + 6px); margin: 0; min-width: 18px; height: 18px; padding: 0 5px; background: var(--color-alert); color: var(--color-alert-ink); }
   .hda-main { padding: var(--space-lg) var(--space-md) calc(96px + env(safe-area-inset-bottom)); }
   .hda-pagetabs > a { min-height: 44px; }
 }
@@ -383,7 +390,7 @@
   font-size: var(--text-base);
   cursor: pointer;
 }
-.hda-palette__item small { margin-left: auto; font-size: var(--text-xs); color: var(--color-ink-2); }
+.hda-palette__item small { margin-inline-start: auto; font-size: var(--text-xs); color: var(--color-ink-2); }
 .hda-palette__item .hda-id { font-size: var(--text-xs); }
 .hda-palette__item[aria-selected='true'] { background: var(--color-paper-3); }
 .hda-palette__empty { padding: var(--space-md) var(--space-sm); color: var(--color-ink-2); font-size: var(--text-sm); }

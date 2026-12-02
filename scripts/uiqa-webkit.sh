@@ -6,10 +6,10 @@
 #   scripts/uiqa-webkit.sh [OUT] [CHECKS]     CHECKS: 1,2,3,4,5,6 (default all)
 #   UIQA_WEBKIT_SERVER=0 scripts/uiqa-webkit.sh   the crawl page's checks only (3, 4, 6)
 #
-# Three containers, at reduced CPU weight: node builds the crawl page (as
-# scripts/uiqa-crawl.sh does), the demo image (deploy/Dockerfile --target demo:
-# the server, the demo house's mock Home Assistant, its public phone account)
-# runs for checks 1, 2, 4 and 5, and the Playwright image drives WebKit against
+# Three containers, at reduced CPU weight: node builds the crawl page
+# (scripts/uiqa-harness.sh, cached per tree, shared with scripts/uiqa-crawl.sh),
+# the demo image (deploy/Dockerfile --target demo: the server, the demo house's
+# mock Home Assistant, its public phone account) runs for checks 1, 2, 4 and 5, and the Playwright image drives WebKit against
 # both, sharing the demo container's network so the server is 127.0.0.1.
 # Run it on the CI runner, not on a house server. Exit status: nonzero on any
 # failed check.
@@ -23,7 +23,6 @@ SHARES="${CI_CPU_SHARES:-512}"
 LIMITS=(--cpu-shares="$SHARES")
 [ "${CI_CPUS:-3}" != 0 ] && LIMITS+=(--cpus="${CI_CPUS:-3}")
 [ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL")
-NODE_IMAGE=node:22-bookworm
 # WebKit 26. The crawl's v1.49 image has WebKit 18.2, whose renderer crashed on
 # the real runtime under is_mobile (2026-12-01); its Chromium crawl stays on it.
 PW_IMAGE=mcr.microsoft.com/playwright/python:v1.62.0-noble
@@ -35,13 +34,8 @@ trap cleanup EXIT
 mkdir -p "$OUT" "$WORK/harness"
 
 [ -d frontend/node_modules/vite ] || { echo "uiqa-webkit: no frontend/node_modules (scripts/ci.sh installs them)"; exit 2; }
-docker run --rm "${LIMITS[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CRAWL_OUT=/out \
-  -v "$ROOT:/repo" \
-  --tmpfs /repo/frontend/node_modules/.vite:uid="$(id -u)",gid="$(id -g)" \
-  --tmpfs /repo/frontend/node_modules/.vite-temp:uid="$(id -u)",gid="$(id -g)" \
-  -v "$WORK/harness:/out" -w /repo/frontend "$NODE_IMAGE" \
-  nice -n 10 npx vite build --config vite.crawl.config.mjs >"$OUT/build.log" 2>&1 \
-  || { tail -20 "$OUT/build.log"; exit 2; }
+# The crawl page, built once per tree (the full crawl just built this one).
+CI_CPUS="${CI_CPUS:-3}" scripts/uiqa-harness.sh "$WORK/harness" "$OUT/build.log" || exit 2
 
 NET=()
 ARGS=(--harness /harness)

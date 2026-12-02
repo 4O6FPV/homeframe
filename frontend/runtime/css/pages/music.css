@@ -283,7 +283,7 @@
   background: var(--hd-surface-2);
   color: var(--hd-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .hd-result:active { transform: scale(0.99); }
@@ -461,7 +461,7 @@
 }
 
 .hd-result__go {
-  margin-left: auto;
+  margin-inline-start: auto;
   flex: none;
   display: inline-flex;
   align-items: center;

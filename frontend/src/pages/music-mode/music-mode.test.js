@@ -1,12 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetMusicMode, getMusicMode, setMusicMode } from '../../core/music-mode.js';
 import { createNowPlaying } from '../../runtime/nowplaying.js';
 import { createMockMusicServer } from './mock.js';
 import { parseLyrics } from './lyrics.js';
-import { createMusicModeView, END_MESSAGE, matchRooms, musicModeTier, openMusicMode, closeMusicMode } from './index.js';
+import { matchRooms, musicModeTier, musicModeScreen, openMusicMode, closeMusicMode } from './index.js';
+import { createMusicModeView, END_MESSAGE } from './view.js';
 import { WALL_ZOOM } from './tier.js';
 import { sessionRoomsFor } from '../music/playback.js';
+
+// The screen's code is loaded on demand (./screen.js); a panel has it by the
+// first tap (core/lazy.js prefetchParts), and so do these.
+beforeAll(() => musicModeScreen.load());
 
 const wait = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
 const WIDE = { tier: 'high', held: '', width: 1280, height: 800 };

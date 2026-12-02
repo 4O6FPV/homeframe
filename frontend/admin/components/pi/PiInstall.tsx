@@ -107,7 +107,7 @@ export function InstallStep({ number, saved, update, go, onInstalled }: StepProp
         />
       )}
       {stages.length > 0 && (
-        <ol className="m-0 grid gap-2xs pl-[1.4em] text-sm text-ink-2" aria-live="polite" aria-label="Install progress">
+        <ol className="m-0 grid gap-2xs ps-[1.4em] text-sm text-ink-2" aria-live="polite" aria-label="Install progress">
           {stages.map((stage) => (
             <li key={stage.id} className={stage.state === 'running' ? 'text-ink' : undefined} data-progress={stage.state}>
               {stage.label}{MARK[stage.state]}
@@ -125,7 +125,7 @@ export function InstallStep({ number, saved, update, go, onInstalled }: StepProp
         <details className="text-sm text-ink-2">
           <summary>Details for a helper</summary>
           {job?.error && <pre className="m-0 whitespace-pre-wrap text-xs">{job.error}</pre>}
-          <ul className="m-0 pl-[1.2em]">{job?.result?.warnings.map((line) => <li key={line}>{line}</li>)}</ul>
+          <ul className="m-0 ps-[1.2em]">{job?.result?.warnings.map((line) => <li key={line}>{line}</li>)}</ul>
         </details>
       )}
       {job?.state !== 'done' && (
@@ -224,7 +224,7 @@ export function VerifyStep({ number, saved, go, onDone }: StepProps & { onDone: 
   const mark = (ok: boolean) => (ok ? ' ✓' : '…');
   return (
     <Step number={number} title="Check the screen" lines={['Waiting for the Pi to start up and show its board. After a restart this takes a minute or two.']}>
-      <ol className="m-0 grid gap-2xs pl-[1.4em] text-sm text-ink-2" aria-live="polite" aria-label="Checks">
+      <ol className="m-0 grid gap-2xs ps-[1.4em] text-sm text-ink-2" aria-live="polite" aria-label="Checks">
         <li data-progress={checks.agent ? 'done' : 'running'}>The Pi checked in with this server{mark(checks.agent)}</li>
         <li data-progress={checks.page ? 'done' : 'running'}>The screen is showing its board{mark(checks.page)}</li>
       </ol>

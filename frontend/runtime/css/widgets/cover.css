@@ -24,8 +24,8 @@
 /* The fill sits behind everything in the tile, like the light's brightness. */
 .hd-cover__level {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   bottom: 0;
   pointer-events: none;
   background: linear-gradient(
