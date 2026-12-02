@@ -6,6 +6,7 @@
 </h1>
 
 [![License: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+[![Works with Home Assistant](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhomeframe%2Fhomeframe%2Fha-compat-badge%2Fha-compat.json)](https://github.com/homeframe/homeframe/actions/workflows/ha-nightly.yml)
 
 **Every screen in your home, one calm system.**
 

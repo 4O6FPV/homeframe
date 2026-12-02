@@ -10,8 +10,7 @@ from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
 
 from custom_components.homeframe.const import CONF_TOKEN, DOMAIN
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from .harness import AiohttpClientMocker, MockConfigEntry
 
 URL = "http://homeframe.local:8080"
 TOKEN = "hfm_test-token"  # noqa: S105 - a test value

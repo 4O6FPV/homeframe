@@ -42,6 +42,10 @@ updates:
       # against); moved by hand with the HA test job's Python.
       - dependency-name: pytest-homeassistant-custom-component
         versions: [">=0.13.317"]
+      # docs/requirements.txt pins the backend lockfile's pydantic (the docs
+      # build compiles gallery themes with the backend's own reader); it moves
+      # with backend/requirements.lock (and its pydantic-core), by hand.
+      - dependency-name: pydantic
     groups:
       pip:
         applies-to: version-updates

@@ -1,0 +1,133 @@
+# Homeframe against Home Assistant's next release, every night (docs/CI.md,
+# "Home Assistant beta and dev"): the promise that Homeframe works the day a
+# new Home Assistant ships, checked before it ships.
+#
+# For each channel, scripts/ha-nightly.sh runs the integration's tests
+# (custom_components/homeframe, ha_tests) inside Home Assistant's own container
+# image, `beta` or `dev`, under pytest-homeassistant from core at that image's
+# revision; then starts the image, onboards it, and runs the backend's websocket
+# contract test (backend/tests/integration/test_ha_live_contract.py) against it.
+#
+# Why the container tags and not PyPI: `dev` exists only as the container (Home
+# Assistant publishes no dev builds to PyPI); the image has Home Assistant and
+# every dependency already built (no compiling on a free runner, one ~1.5 GB
+# pull); it is what users run; and the contract test needs a running Home
+# Assistant anyway. PyPI's newest pre-release (`pip install --pre homeassistant`)
+# is looked up only to show it beside the image's version in the summary.
+#
+# A red night opens (or updates) the one issue labeled ha-compat, with the
+# version and the failing tests; the first green night closes it. A green beta
+# also writes the README badge's JSON (shields.io endpoint) to the
+# ha-compat-badge branch. The test jobs can only read; only the report job,
+# which runs no third-party code, can write, and only issues and that branch.
+
+name: Home Assistant beta and dev
+
+on:
+  schedule:
+    # Home Assistant builds its dev image at about 02:30 UTC.
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ha-nightly
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Home Assistant ${{ matrix.channel }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [beta, dev]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Integration tests and websocket contract
+        env:
+          CHANNEL: ${{ matrix.channel }}
+        run: scripts/ha-nightly.sh "$CHANNEL" "$RUNNER_TEMP/ha-nightly"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ha-nightly-${{ matrix.channel }}
+          path: ${{ runner.temp }}/ha-nightly
+          if-no-files-found: ignore
+          retention-days: 14
+
+  report:
+    name: Issue and badge
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the ha-compat-badge branch, nothing else
+      issues: write     # the ha-compat issue and its label
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ha-nightly-*
+          path: ${{ runner.temp }}/results
+      - name: Verdict
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 -I tools/ci/ha_nightly.py report "$RUNNER_TEMP/results" --expect beta,dev \
+            --run-url "$RUN_URL" --out "$RUNNER_TEMP/report"
+          cat "$RUNNER_TEMP/report/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Open, update or close the ha-compat issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          report="$RUNNER_TEMP/report"
+          gh label create ha-compat --color 41BDF5 --force \
+            --description "Homeframe fails against an upcoming Home Assistant (ha-nightly.yml)"
+          number="$(gh issue list --label ha-compat --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ "$(cat "$report/verdict")" = red ]; then
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --title "$(cat "$report/issue-title.txt")" --body-file "$report/issue.md"
+            else
+              gh issue create --label ha-compat --title "$(cat "$report/issue-title.txt")" --body-file "$report/issue.md"
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "Green again on Home Assistant beta and dev: $RUN_URL"
+          fi
+      - name: Publish the badge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          badge="$RUNNER_TEMP/report/ha-compat.json"
+          if [ ! -f "$badge" ]; then
+            echo "No green beta tonight: the badge keeps the last green version."
+            exit 0
+          fi
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::${auth#AUTHORIZATION: basic }"
+          remote="https://github.com/$GITHUB_REPOSITORY.git"
+          cd "$(mktemp -d)"
+          git init -q
+          if git -c http.extraheader="$auth" fetch -q --depth 1 "$remote" ha-compat-badge 2>/dev/null \
+              && [ "$(git show FETCH_HEAD:ha-compat.json 2>/dev/null)" = "$(cat "$badge")" ]; then
+            echo "The badge is already $(cat "$badge")"
+            exit 0
+          fi
+          # One commit, replaced each time: the branch holds the badge and nothing else.
+          cp "$badge" ha-compat.json
+          git add ha-compat.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Works with Home Assistant $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["message"])' ha-compat.json)"
+          git -c http.extraheader="$auth" push -q -f "$remote" HEAD:refs/heads/ha-compat-badge

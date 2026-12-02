@@ -578,12 +578,11 @@ class MockHA:
 
     async def _cmd_logbook(self, connection: ServerConnection, message: dict) -> None:
         entity_ids = message.get("entity_ids") or []
+        # As Home Assistant answers: a state change's entry has no `name` (the
+        # live contract test, tests/integration/test_ha_live_contract.py).
         entries = [
             {
                 "when": 1721003600.0,
-                "name": self.state.states.get(entity_id, {})
-                .get("attributes", {})
-                .get("friendly_name", entity_id),
                 "state": "on",
                 "entity_id": entity_id,
             }

@@ -47,6 +47,8 @@ gallery/ (the community gallery's entries): the check every entry passes
   generator's tests (tools/gallery) and the docs site that publishes them.
 image/ (the Pi image and the mini-PC installer) and .github/workflows/ (the
   image build workflow they check): `pytest image/tests` (no build, seconds).
+.github/workflows/: actionlint over every workflow, the version GitHub's
+  workflows job runs (ci.yml), so a workflow GitHub would refuse is red here first.
 demo drift (tools/demo/drift.py, scripts/demo-capture.sh): the demo house captured
   afresh and compared, by shape, with the committed frontend/demo/fixtures/capture.json,
   when what shapes the server's answers changes (DEMO_DRIFT: the API routes and the
@@ -162,6 +164,15 @@ DEMO_DRIFT = (
     "demo/*", "tools/demo/capture.py", "tools/demo/drift.py", "scripts/demo-capture.sh",
     "frontend/demo/fixtures/*",
 )
+
+
+# GitHub's workflows: a change runs actionlint over all of them, as ci.yml's
+# `workflows` job does (a lint failure reached GitHub on 2026-12-02).
+WORKFLOW_FILES = (".github/workflows/*.yml", ".github/workflows/*.yaml")
+
+
+def is_workflow_trigger(path: str) -> bool:
+    return any(match(path, p) for p in WORKFLOW_FILES)
 
 
 def is_demo_drift_trigger(path: str) -> bool:
@@ -310,6 +321,7 @@ class Plan:
         self.ha: list[str] = []
         self.docs: list[str] = []
         self.image: list[str] = []
+        self.workflows: list[str] = []
         self.tools: set[str] = set()
         self.uiqa: list[str] = []
         self.demo_drift: list[str] = []
@@ -376,7 +388,7 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
     plan = Plan()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift"):
+                     "demo_drift", "workflows"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
         plan.ruff = []  # full ruff runs over the whole python tree (see ci.sh)
@@ -411,6 +423,8 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             plan.uiqa.append(path)
         if is_demo_drift_trigger(path):
             plan.demo_drift.append(path)
+        if is_workflow_trigger(path):
+            plan.workflows.append(path)
         if is_image_trigger(path):
             plan.image.append(path)
             # Backend tests that read the file by name too (test_ha_addon.py: release.yml).
@@ -673,6 +687,12 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    if plan.image else "image: pytest image/tests (--full)")
     else:
         data["image_mode"] = "none"
+    if plan.full.get("workflows") or plan.workflows:
+        data["actionlint"] = "1"
+        why.append(f"workflows: actionlint ({len(plan.workflows)} changed workflow file(s))"
+                   if plan.workflows else "workflows: actionlint (--full)")
+    else:
+        data["actionlint"] = ""
     data["tools_suites"] = sorted(plan.tools)
     if plan.tools:
         why.append(f"tools: unit tests of {', '.join(sorted(plan.tools))}")

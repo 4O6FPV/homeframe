@@ -755,6 +755,19 @@ notices_check() {
       $n apps --check'
 }
 
+# GitHub's workflow files, linted as ci.yml's `workflows` job lints them, with
+# the same actionlint (its image tag is read from ci.yml, so the two never part).
+actionlint_run() {
+  local image f files=()
+  image="$(grep -o 'rhysd/actionlint:[0-9][0-9.]*' "$ROOT/.github/workflows/ci.yml" | head -n 1)"
+  # Named one by one: a runner lane's copy has no .git, where actionlint finds
+  # no project to search on its own.
+  for f in "$ROOT"/.github/workflows/*.yml "$ROOT"/.github/workflows/*.yaml; do
+    [ -e "$f" ] && files+=(".github/workflows/${f##*/}")
+  done
+  "${DOCKER_RUN[@]}" -v "$ROOT:/repo:ro" -w /repo "${image:-rhysd/actionlint:1.7.7}" -no-color "${files[@]}"
+}
+
 # The admin crawl serves from the backend venv: make sure it is this lockfile's
 # even when no backend test ran (a fresh runner lane).
 admin_crawl() {
@@ -856,6 +869,7 @@ run_steps() {
   # The device images' build files (image/, and the workflows image/tests reads):
   # their checks, no build. In the backend's venv (it has pytest).
   [ "${CI_IMAGE_MODE:-none}" != none ] && step image-tests pytest_in image tests
+  [ -n "${CI_ACTIONLINT:-}" ] && step actionlint actionlint_run
 
   [ "${#CI_TOOLS_SUITES[@]}" -gt 0 ] && step tools tools_run "${CI_TOOLS_SUITES[@]}"
   # THIRD_PARTY_NOTICES.md as GitHub's licences job writes it (npm and pip too,

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from ipaddress import ip_address
 
+import pytest
+
 from homeassistant.config_entries import SOURCE_HASSIO, SOURCE_USER, SOURCE_ZEROCONF
 from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
@@ -12,8 +14,7 @@ from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from custom_components.homeframe.const import CONF_TOKEN, DOMAIN
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from .harness import AiohttpClientMocker, MockConfigEntry
 
 from .conftest import API, INFO, SCREENS, SERVER_ID, TOKEN, URL
 
@@ -115,6 +116,11 @@ async def test_zeroconf_for_a_server_already_set_up_is_dropped(hass: HomeAssista
     assert result["reason"] == "already_configured"
 
 
+# Home Assistant 2026.12 schedules a delayed write of its own config entry
+# store after the reauth updates the entry; the timer can still be pending at
+# teardown (seen on beta and dev, not every run). It is Home Assistant's, not
+# the integration's: a warning, not a failure.
+@pytest.mark.parametrize("expected_lingering_timers", [True])
 async def test_a_revoked_token_asks_for_a_new_one(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, config_entry: MockConfigEntry
 ) -> None:

@@ -676,11 +676,28 @@ async def entity_logbook(
         log.info("logbook_unavailable", entity_id=entity_id, error=str(exc))
         return {"entity_id": entity_id, "entries": [], "error": LOGBOOK_UNAVAILABLE}
 
-    return {
-        "entity_id": entity_id,
-        "hours": hours,
-        "entries": result if isinstance(result, list) else [],
-    }
+    entries = result if isinstance(result, list) else []
+    # Home Assistant leaves `name` off a state change's entry (its own frontend
+    # names the line from the entity), so the timeline read " changed to on".
+    # Found by the live contract test against a real Home Assistant
+    # (tests/integration/test_ha_live_contract.py, 2026-12-02).
+    name = _entity_name(ctx, entity_id)
+    for entry in entries:
+        if isinstance(entry, dict) and not entry.get("name") \
+                and entry.get("entity_id", entity_id) == entity_id:
+            entry["name"] = name
+    return {"entity_id": entity_id, "hours": hours, "entries": entries}
+
+
+def _entity_name(ctx: AppContext, entity_id: str) -> str:
+    """What a person calls the entity: its friendly name, else the registry's
+    name, else its id."""
+    state = ctx.states.get(entity_id) or {}
+    friendly = (state.get("attributes") or {}).get("friendly_name")
+    if isinstance(friendly, str) and friendly:
+        return friendly
+    info = ctx.registry.get_entity(entity_id)
+    return info.name if info and info.name else entity_id
 
 
 @router.get("/state")

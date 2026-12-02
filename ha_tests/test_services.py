@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from conftest import device_for
+from .conftest import device_for
 
 import pytest
 import voluptuous as vol
@@ -12,8 +12,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.homeframe.const import DOMAIN
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from .harness import AiohttpClientMocker, MockConfigEntry, async_mock_service
 
 from .conftest import API, SERVER_ID, posted
 

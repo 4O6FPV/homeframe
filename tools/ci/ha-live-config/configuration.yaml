@@ -1,0 +1,24 @@
+# The Home Assistant the nightly contract test talks to (scripts/ha-nightly.sh,
+# docs/CI.md "Home Assistant beta and dev"): a throwaway instance with a few
+# entities of the kinds Homeframe reads. Nothing here reaches a real house.
+default_config:
+
+homeassistant:
+  name: Homeframe CI
+  unit_system: us_customary
+  time_zone: UTC
+  currency: USD
+  country: US
+
+input_boolean:
+  ci_switch:
+    name: CI switch
+
+template:
+  - sensor:
+      - name: CI temperature
+        unique_id: homeframe_ci_temperature
+        unit_of_measurement: "°F"
+        device_class: temperature
+        state_class: measurement
+        state: "{{ 70 }}"

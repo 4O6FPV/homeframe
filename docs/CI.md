@@ -37,6 +37,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | the third-party licenses: the lockfiles, `licensing/`, `scripts/third-party-notices.py`, `THIRD_PARTY_NOTICES.md`, a Gradle build, any font, sound, image or model, and shipped frontend sources (a new import can make a package shipped) | the `tools/licences/` unit tests, then step `notices`: `THIRD_PARTY_NOTICES.md` regenerated from this tree's npm and pip packages (Android from the committed `licensing/android-deps.json`) and compared with the committed copy, the license policy, and the apps' `licences.json`. When it is stale the step is red and the current file is in `logs/<sha>/notices/` |
 | `custom_components/`, `ha_tests/` | `scripts/test-ha-integration.sh` |
 | `image/` (the Pi image, the mini-PC installer, the Imager list), `.github/workflows/` (image/tests checks the image workflow) | `pytest image/tests` (step `image-tests`, in the backend's test venv): the build files' checks, no build |
+| `.github/workflows/*.yml` | actionlint over every workflow (step `actionlint`), the same version as GitHub's `workflows` job: ci.sh reads the `rhysd/actionlint:<version>` tag from `ci.yml`. A workflow GitHub would refuse is red here first (one reached GitHub on 2026-12-02) |
 | the docs site: `mkdocs.yml`, `docs/`, `tools/mkdocs/`, the root `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | `mkdocs build --strict` (step `docs-site`, MkDocs from `docs/requirements.txt` in its own volume): a broken link or a nav entry with no page is red |
 | what a board draws (`frontend/src`, `frontend/runtime`, the crawl page and gate; not tests or docs) | the UI crawl gate's fast set (`scripts/uiqa-crawl.sh fast`). It also runs when that tree differs from the last committed tree the crawl passed on (`$HOMEFRAME_CI_STATE/uiqa-crawled-tree`), whatever the diff against the base: a merge whose own diff touched no board can still ship board code the crawl never passed together |
 | what shapes the server's answers to the demo house: the API routes (`backend/homeframe/api/`), the models, `*/model.py`, `*/models.py`, `*/admin.py`, `panels/`, `alerts/`, the lockfile, the mock Home Assistant, `demo/`, the capture and the drift check, the committed fixtures | the demo drift check (step `demo-drift`, below) |
@@ -335,4 +336,86 @@ longer need a local host:
 | Third-party licenses | `THIRD_PARTY_NOTICES.md`, `licensing/android-deps.json` (from the TV app job's fresh Gradle classpaths) and the apps' `licences.json` regenerated and compared, and the policy. The local `notices` step does the same except the Gradle side |
 
 Playwright stays out of CI here too. A release (`v*` tag) runs
-`.github/workflows/release.yml` instead ([RELEASING.md](RELEASING.md)).
+`.github/workflows/release.yml` instead ([RELEASING.md](RELEASING.md)), and
+`ha-nightly.yml` runs once a night (below).
+
+## Home Assistant beta and dev: `.github/workflows/ha-nightly.yml`
+
+Homeframe promises to work the day a new Home Assistant ships. Every night
+(05:23 UTC, and on demand from the Actions tab) GitHub checks that promise
+against the two Home Assistants that have not shipped yet:
+
+- **beta**: `ghcr.io/home-assistant/home-assistant:beta`, the newest beta while
+  one is out, the stable release between betas;
+- **dev**: `ghcr.io/home-assistant/home-assistant:dev`, last night's build of
+  Home Assistant core's dev branch, a month or more ahead of the release.
+
+For each, `scripts/ha-nightly.sh <channel> <outdir>` (run it by hand on any
+host with docker, git and python3) does two things:
+
+1. **The integration's tests** (`ha_tests/`, for `custom_components/homeframe`)
+   run inside that image, under `pytest-homeassistant` taken from Home
+   Assistant core at the image's own revision: the release tag for a beta, and
+   for dev the commit of the dev branch the image was built from (the last one
+   before the image's build time). The test helpers always match the Home
+   Assistant they test. `ha_tests/harness.py` takes the helpers from
+   `pytest_homeassistant` when it is there and from
+   `pytest-homeassistant-custom-component` otherwise, which the per-push job
+   still uses.
+2. **The websocket contract.** The image is started with
+   `tools/ci/ha-live-config/configuration.yaml` (default_config, an
+   input_boolean, a template sensor), onboarded (`tools/ci/ha_nightly.py
+   onboard`: an owner and an access token, nothing else), and
+   `backend/tests/integration/test_ha_live_contract.py` runs against it with the
+   backend's locked dependencies. It sends the backend's own commands through
+   the backend's own client: sign-in and a wrong token, `get_states`,
+   `get_config`, `get_services`, `auth/current_user`, the three registries,
+   `state_changed` events after a `call_service`, `subscribe_entities` (its
+   first frame, a change, and the refusal of an invalid id),
+   `render_template` and its errors, history, the logbook, statistics, the
+   energy preferences and an unknown command. Where the mock Home Assistant
+   (`tests/doubles/mock_ha.py`) answers the same command, every key of the
+   mock's answer must be in the real one, with the same kind of value. So the
+   rest of the backend suite, which trusts the mock, is held to the real thing.
+   The known differences are listed, with the reason for each, in `MOCK_ONLY`
+   in that file. Anywhere else, the file is skipped: it needs
+   `HOMEFRAME_LIVE_HA_URL` and `HOMEFRAME_LIVE_HA_TOKEN`.
+
+The backend's other Home Assistant tests (`test_ha_client.py` and the rest)
+run against the mock, which does not change with Home Assistant, so the
+nightly run does not repeat them: the contract test is what ties them to a
+real Home Assistant.
+
+**Why the container tags and not PyPI.** Home Assistant publishes betas to
+PyPI (`pip install --pre homeassistant`) but no dev builds: dev exists only as
+the container. The image comes with Home Assistant and every dependency already
+built, so a free GitHub runner pulls about 1.5 GB once per channel instead of
+resolving and compiling Home Assistant's dependencies, and it is what users
+run. The contract test needs a running Home Assistant anyway. PyPI's newest
+release, betas included, is only looked up and shown beside the image's version
+in the run's summary. Each channel takes about five minutes.
+
+**Red.** A red channel fails its job. The report job then opens one issue
+labeled `ha-compat`, or updates the one that is open: the title names the red
+channels and their versions, the body has each channel's steps, its Home
+Assistant version, image and core commit, and the failing tests (up to 30;
+the run's `ha-nightly-<channel>` artifact has the logs, the junit XML and
+Home Assistant's own log). A channel whose job ended without a result counts as
+red. The first night both channels are green, it closes the issue with a
+link to the run.
+
+**The badge.** The README's "works with Home Assistant" badge is a shields.io
+endpoint badge. A green beta writes its version to `ha-compat.json` on the
+`ha-compat-badge` branch, one commit replaced each time, and the badge reads it
+from raw.githubusercontent.com. A red beta leaves the file alone, so the badge
+always names the newest Home Assistant release (beta or stable) the suite passed
+on. Dev builds never name it. GitHub Pages is not used for the file because
+the docs workflow deploys the whole site as one artifact: a file written there
+by another workflow would be gone with the next docs deploy. Until the first
+green night, the badge reads "invalid". The branch is never part of the
+publish, which pushes only `main`.
+
+**Permissions.** The test jobs only read the repository (and run Home
+Assistant's and PyPI's code). The report job runs none of that: it can write
+issues (and the label) and contents (for the badge branch, which it
+force-pushes; nothing else).

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from conftest import device_for
+from .conftest import device_for
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_URL
@@ -12,8 +12,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from custom_components.homeframe.const import CONF_TOKEN, DOMAIN
 from custom_components.homeframe.entity import device_name
 from custom_components.homeframe.diagnostics import async_get_config_entry_diagnostics
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from .harness import AiohttpClientMocker, MockConfigEntry
 
 from .conftest import SERVER_ID, TOKEN, URL
 
