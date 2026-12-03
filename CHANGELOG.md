@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.2.0]
+
+Frames, messages for people, the automation API and AI assistants, a family
+calendar, Arabic and right-to-left layouts, more weather services, calendars by
+signing in, adopting screens that already run a kiosk app, and a TV morning
+screen that never fails silently.
+
 - **Frames (beta):** a screen with nothing to touch (an old monitor, a TV, a
   lobby display) can be a Frame: your photos full screen with a fade, a slow
   pan, a slide, a blur, a stack or shuffle, never black bars (a blurred fill or

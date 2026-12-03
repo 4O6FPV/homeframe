@@ -5,4 +5,4 @@ Backend: holds the single upstream Home Assistant WebSocket + credentials
 the SPA. See docs/ARCHITECTURE.md and docs/REQUIREMENTS.md.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
