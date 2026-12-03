@@ -44,6 +44,8 @@ async def test_entities_only_where_mqtt_does_not_already_have_them(
         f"{SERVER_ID}:hall-tablet:screen",
         f"{SERVER_ID}:tv:lounge-tv:online",
         f"{SERVER_ID}:tv:lounge-tv:activity",
+        # The scoped voice agent for Kid and Guest tablets (#68), on the server.
+        f"{SERVER_ID}:scoped_voice",
     }
     # The MQTT-published wall screen has none of its own here.
     assert not any(":kitchen:" in uid for uid in unique_ids)

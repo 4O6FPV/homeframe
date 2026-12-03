@@ -8,6 +8,7 @@ import pytest
 
 from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 
 from custom_components.homeframe.const import CONF_TOKEN, DOMAIN
 from .harness import AiohttpClientMocker, MockConfigEntry
@@ -51,12 +52,21 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load custom_components/homeframe in every test."""
 
 
+@pytest.fixture(autouse=True)
+async def core_integration(hass: HomeAssistant) -> None:
+    """Home Assistant's own core integration, always loaded in a real Home
+    Assistant: the scoped voice agent's conversation integration needs it."""
+    assert await async_setup_component(hass, "homeassistant", {})
+
+
 @pytest.fixture
 def mock_api(aioclient_mock: AiohttpClientMocker) -> AiohttpClientMocker:
     aioclient_mock.get(f"{API}/info", json=INFO)
     aioclient_mock.get(f"{API}/screens", json=SCREENS)
     for path in ("alert", "display", "announce", "note", "tv_command", "notify_person"):
         aioclient_mock.post(f"{API}/{path}", json={"ok": True})
+    # Scoped voice (#68): no Kid or Guest tablet unless a test says so.
+    aioclient_mock.post(f"{API}/voice/report", json={"screens": []})
     return aioclient_mock
 
 

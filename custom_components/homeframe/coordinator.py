@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -13,6 +13,9 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import HomeframeAuthError, HomeframeClient, HomeframeError
 from .const import DOMAIN, SCAN_INTERVAL
+
+if TYPE_CHECKING:
+    from .scoped_voice import ScopedVoiceManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +37,8 @@ class HomeframeData:
     client: HomeframeClient
     coordinator: HomeframeCoordinator
     info: dict[str, Any]
+    # Kid and Guest tablets' voice through the scoped agent (#68).
+    voice: ScopedVoiceManager | None = None
 
 
 type HomeframeConfigEntry = ConfigEntry[HomeframeData]

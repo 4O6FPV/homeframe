@@ -95,6 +95,16 @@ class HomeframeClient:
     async def frame(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", "/frame", payload)
 
+    # Kid and Guest tablets' scoped voice (#68, scoped_voice.py).
+    async def voice_report(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/voice/report", payload)
+
+    async def voice_check(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/voice/check", payload)
+
+    async def voice_queue_song(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/voice/queue_song", payload)
+
 
 def _detail(payload: Any) -> str | None:
     """FastAPI's error body: a string, or a list of validation errors."""

@@ -66,10 +66,33 @@ DEFAULT_KINDS: dict[str, tuple[str, ...] | None] = {
     "simple": None,
 }
 
+#: What a Kid or Guest tablet's voice assistant may do (#68,
+#: docs/PERMISSIONS.md "Voice"), by category, in the admin's words. Things to
+#: switch count only in the screen's own room; the rest has no room.
+VOICE_CATEGORIES: tuple[str, ...] = (
+    "lights", "fans", "covers", "climate", "timers", "weather", "time", "music", "lists",
+)
+#: The categories that switch things, and the domains behind each.
+VOICE_DOMAINS: dict[str, tuple[str, ...]] = {
+    "lights": ("light",),
+    "fans": ("fan",),
+    "covers": ("cover",),
+    "climate": ("climate",),
+}
+#: Each profile's voice as it comes.
+DEFAULT_VOICE: dict[str, tuple[str, ...]] = {
+    "kid": ("lights", "timers", "weather", "time", "music"),
+    "guest": ("lights", "timers", "weather", "time", "music"),
+}
+#: The profiles whose tablets get the scoped assistant.
+VOICE_PROFILES: tuple[str, ...] = tuple(DEFAULT_VOICE)
+
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _SCREEN_KEY = re.compile(r"^(panel|tv):[a-z0-9][a-z0-9_-]{0,63}$|^visitors$")
 _PERSON_KEY = re.compile(r"^[a-z0-9][a-z0-9_-]{0,96}$")
 _ROOM = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_SCENE = re.compile(r"^(scene|script)\.[a-z0-9_]{1,128}$")
+_ENTITY = re.compile(r"^[a-z_]+\.[a-z0-9_]{1,128}$")
 
 
 class Hours(BaseModel):
@@ -102,6 +125,50 @@ class Hours(BaseModel):
         return self
 
 
+class VoiceOptions(BaseModel):
+    """A Kid or Guest profile's voice assistant (#68): on or off, and what it
+    may do. Unset fields keep the profile's own."""
+
+    #: Off: the tablets with this profile have no voice assistant at all.
+    enabled: bool = True
+    #: What it may do, by category (VOICE_CATEGORIES). None: the profile's default.
+    allow: list[str] | None = Field(default=None, max_length=len(VOICE_CATEGORIES))
+    #: Scenes and scripts it may run, by entity id. None by default: Homeframe
+    #: cannot see inside one, so each is the admin's own choice.
+    scenes: list[str] = Field(default_factory=list, max_length=32)
+    #: Kid only: a grown-up the house's voice ID recognizes gets full access
+    #: on this screen. Off unless chosen.
+    adult_voice: bool = False
+
+    @field_validator("allow")
+    @classmethod
+    def _allow(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        unknown = [value for value in values if value not in VOICE_CATEGORIES]
+        if unknown:
+            raise ValueError(f"not something the voice assistant does: {', '.join(unknown)}")
+        return [category for category in VOICE_CATEGORIES if category in values]
+
+    @field_validator("scenes")
+    @classmethod
+    def _scenes(cls, values: list[str]) -> list[str]:
+        out: list[str] = []
+        for value in values:
+            value = value.strip().lower()
+            if not _SCENE.match(value):
+                raise ValueError(f"{value!r} is not a scene or a script")
+            if value not in out:
+                out.append(value)
+        return out
+
+    def categories(self, profile: str) -> tuple[str, ...]:
+        """What this profile's voice may do: the choice, else the default."""
+        if self.allow is not None:
+            return tuple(self.allow)
+        return DEFAULT_VOICE.get(profile, ())
+
+
 class Options(BaseModel):
     """A restricted profile's options. Unset fields keep the profile's own."""
 
@@ -117,6 +184,8 @@ class Options(BaseModel):
     #: How much of the music (MusicLevel). None: the profile's default (Guest
     #: "queue only"; Kid and Simple "full" when they have TV and music, else none).
     music: MusicLevel | None = None
+    #: The voice assistant on this profile's tablets (#68): Kid and Guest only.
+    voice: VoiceOptions | None = None
 
     @field_validator("kinds")
     @classmethod
@@ -182,6 +251,10 @@ class PermissionsConfig(BaseModel):
     guest_queue_limit: int = Field(default=3, ge=1, le=50)
     #: "Added by" on the queue's songs that guests added, for the hosts (#67).
     guest_badges: bool = False
+    #: The house's voice ID, if it has one (#68): an entity whose state names
+    #: the last voice it recognized (`person.alex`, a name, or `name@<epoch>`).
+    #: Empty: no voice ID, and a Kid screen's voice is always a kid's.
+    voice_speaker_entity: str = Field(default="", max_length=160)
     revision: int = Field(default=0, ge=0)
     schema_version: int = PERMISSIONS_SCHEMA_VERSION
 
@@ -218,7 +291,26 @@ class PermissionsConfig(BaseModel):
                     )
             if options.media_hours and profile != "kid":
                 raise ValueError("TV and music hours are a Kid option")
+            if options.voice is not None:
+                if profile not in VOICE_PROFILES:
+                    raise ValueError("The voice assistant's options are for Kid and Guest")
+                if options.voice.adult_voice and profile != "kid":
+                    raise ValueError("A grown-up's voice is a Kid option")
         return values
+
+    @field_validator("voice_speaker_entity")
+    @classmethod
+    def _speaker_entity(cls, value: str) -> str:
+        value = value.strip()
+        if value and not _ENTITY.match(value):
+            raise ValueError(f"{value!r} is not an entity id")
+        return value
+
+    def voice(self, profile: str) -> VoiceOptions:
+        """A profile's voice options as they apply (the defaults when unset)."""
+        options = self.options.get(profile)
+        return (options.voice if options is not None and options.voice is not None
+                else VoiceOptions())
 
     @property
     def restricts_anything(self) -> bool:
@@ -254,6 +346,15 @@ def profiles_catalog() -> list[dict[str, object]]:
         }
         for profile in PROFILES
     ]
+
+
+def voice_catalog() -> dict[str, object]:
+    """The voice assistant's categories and each profile's defaults (#68)."""
+    return {
+        "categories": list(VOICE_CATEGORIES),
+        "defaults": {profile: list(allowed) for profile, allowed in DEFAULT_VOICE.items()},
+        "rooms": sorted(VOICE_DOMAINS),
+    }
 
 
 def kinds_catalog() -> list[dict[str, object]]:

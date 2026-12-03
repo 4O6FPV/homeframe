@@ -322,6 +322,91 @@ async def music_transport(
     return await _run(ctx, "music_transport", body, token, request)
 
 
+# --- scoped voice (#68) -----------------------------------------------------------
+#
+# A Kid or Guest tablet's voice runs through the integration's scoped agent
+# (voice/scoped.py, docs/PERMISSIONS.md "Voice"). The integration reports how it
+# routed each tablet's satellite and hears back which ones need it; the agent
+# asks `check` before each request runs.
+
+
+class VoiceReport(BaseModel):
+    #: Only asking which tablets need the scoped assistant; nothing is reported.
+    query: bool = False
+    #: The scoped agent's entity and the pipeline that uses it.
+    agent: str | None = Field(default=None, max_length=255)
+    pipeline: str | None = Field(default=None, max_length=255)
+    #: The integration can route satellites through the scoped pipeline.
+    ready: bool = False
+    #: Why not, in words (no Assist pipeline, a pipeline someone changed...).
+    problem: str | None = Field(default=None, max_length=300)
+    #: panel id -> {routed, satellite, select, problem}.
+    screens: dict[str, dict[str, Any]] = Field(default_factory=dict, max_length=256)
+
+
+class VoiceCheck(BaseModel):
+    intent: str = Field(default="", max_length=120)
+    targets: list[str] = Field(default_factory=list, max_length=64)
+    text: str = Field(default="", max_length=1000)
+    #: Which satellite: the panel (when the integration knows it), the ESPHome
+    #: name, the assist_satellite entity, the device id.
+    panel: str | None = Field(default=None, max_length=64)
+    esphome: str | None = Field(default=None, max_length=64)
+    satellite: str | None = Field(default=None, max_length=255)
+    device: str | None = Field(default=None, max_length=64)
+    #: The person Home Assistant knows is speaking, if any.
+    person: str | None = Field(default=None, max_length=255)
+
+
+class VoiceSong(BaseModel):
+    song: str = Field(min_length=1, max_length=200)
+    panel: str | None = Field(default=None, max_length=64)
+    esphome: str | None = Field(default=None, max_length=64)
+    satellite: str | None = Field(default=None, max_length=255)
+    device: str | None = Field(default=None, max_length=64)
+
+
+@v1.post("/voice/report")
+def voice_report(
+    body: VoiceReport,
+    ctx: AppContext = Depends(get_context),
+    _token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """How the integration routed each tablet's satellite; answers which tablets
+    need the scoped assistant (`screens[].scope`: kid, guest or null)."""
+    from homeframe.voice.scoped import scoped_voice_of
+
+    scoped = scoped_voice_of(ctx)
+    if body.query:
+        return {"screens": scoped.scopes()}
+    return scoped.report(body.model_dump())
+
+
+@v1.post("/voice/check")
+def voice_check(
+    body: VoiceCheck,
+    ctx: AppContext = Depends(get_context),
+    _token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """May this satellite's voice do this? `allow`, and `speech` when not."""
+    from homeframe.voice.scoped import scoped_voice_of
+
+    return scoped_voice_of(ctx).check(body.model_dump())
+
+
+@v1.post("/voice/queue_song")
+async def voice_queue_song(
+    body: VoiceSong,
+    ctx: AppContext = Depends(get_context),
+    _token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """"Add <song> to the queue" from a scoped screen: one song to the end of its
+    room's queue, held to the screen's music level (#67). `speech` says how it went."""
+    from homeframe.voice.scoped import scoped_voice_of
+
+    return await scoped_voice_of(ctx).queue_song(body.model_dump())
+
+
 # --- screens -------------------------------------------------------------------
 
 

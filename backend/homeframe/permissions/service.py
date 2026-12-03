@@ -21,10 +21,10 @@ from typing import Any
 from homeframe.core.logging import get_logger
 from homeframe.models.person import person_id_for
 from homeframe.permissions.model import (
-    NEVER_SENSITIVE,
     PERMISSIONS_RECORD_ID,
     PERMISSIONS_SCHEMA_VERSION,
     RESTRICTED,
+    VOICE_PROFILES,
     Assignment,
     PermissionsConfig,
 )
@@ -39,6 +39,7 @@ from homeframe.permissions.policy import (
     music_level,
     policy_for,
 )
+from homeframe.permissions.voice import VoicePolicy
 from homeframe.storage.json_store import JsonCollection, RecordNotFound, StorageError
 
 log = get_logger(__name__)
@@ -287,7 +288,14 @@ class Permissions:
             log.debug("permissions_short_name_failed", caller=caller)
         return "A guest"
 
-    def _write_down(self, caller: str, refusal: Refusal, what: str, targets: list[str]) -> None:
+    def write_down(self, caller: str, refusal: Refusal, what: str, targets: list[str],
+                   *, extra: dict[str, Any] | None = None) -> None:
+        """A refusal from elsewhere (the scoped voice, #68), written down like
+        the screens' own."""
+        self._write_down(caller, refusal, what, targets, extra=extra)
+
+    def _write_down(self, caller: str, refusal: Refusal, what: str, targets: list[str],
+                    *, extra: dict[str, Any] | None = None) -> None:
         log.info("permission_refused", caller=caller, profile=refusal.profile,
                  why=refusal.why, what=what, targets=targets[:8])
         key = (caller, what, ",".join(targets[:8]))
@@ -307,7 +315,7 @@ class Permissions:
             action=REFUSED,
             target=targets[0] if targets else what,
             detail={"profile": refusal.profile, "why": refusal.why, "what": what,
-                    "targets": targets[:8]},
+                    "targets": targets[:8], **(extra or {})},
             outcome="refused",
         )
 
@@ -350,7 +358,10 @@ class Permissions:
         detail = entry.get("detail") or {}
         what = str(detail.get("what") or "")
         target = str(entry.get("target") or "")
-        if what in _ROUTE_WORDS:
+        if what == "voice":
+            said = str(detail.get("text") or "").strip()
+            thing = f"to ask by voice: “{said}”" if said else "to ask that by voice"
+        elif what in _ROUTE_WORDS:
             thing = _ROUTE_WORDS[what]
         else:
             fact = self.facts(target) if "." in target else None
@@ -413,19 +424,50 @@ class Permissions:
             "play_next": may_play_next(policies),
         }
 
+    def voice_policy(self, key: str) -> VoicePolicy | None:
+        """A Kid or Guest screen's voice assistant, made concrete (#68); None for
+        any other screen, whose voice is the house's own."""
+        for policy in self.screen_policies(key):
+            if policy.profile in VOICE_PROFILES:
+                return self._voice_policy(policy, self.screen_room(key))
+        return None
+
+    def default_voice_policy(self, profile: str) -> VoicePolicy | None:
+        """A profile's voice with no screen: a satellite Homeframe can't place."""
+        policy = self._policy(Assignment(profile=profile), None)  # type: ignore[arg-type]
+        return self._voice_policy(policy, None) if policy is not None else None
+
+    def _voice_policy(self, policy: Policy, room: str | None) -> VoicePolicy:
+        voice = self.get().voice(policy.profile)
+        return VoicePolicy(
+            profile=policy.profile,
+            allow=frozenset(voice.categories(policy.profile)),
+            room=room,
+            scenes=frozenset(voice.scenes),
+            enabled=voice.enabled,
+            ended=policy.ended,
+            music=policy.music,
+            media_hours=policy.media_hours,
+        )
+
     def voice_held_by(self, panel_id: str) -> str | None:
         """The profile that keeps this tablet's voice assistant off, or None.
 
         A tablet's wake word talks to Home Assistant's Assist, which acts as
-        Home Assistant's own user, past every check here: on a Kid or a Guest
-        screen "unlock the front door" would work. So the voice assistant is off
-        there whatever its own setting says, and cannot be turned on while the
-        profile holds (docs/PERMISSIONS.md, "Voice").
+        Home Assistant's own user, past every check here. On a Kid or Guest
+        screen it runs only through the Homeframe integration's scoped agent
+        (#68, voice/scoped.py): off while that profile's voice is off, the
+        guest's stay has ended, or the integration has not routed this tablet
+        through the scoped pipeline (docs/PERMISSIONS.md, "Voice").
         """
-        for policy in self.screen_policies(f"panel:{panel_id}"):
-            if policy.profile in NEVER_SENSITIVE:
-                return policy.profile
-        return None
+        state = self.voice_state(panel_id)
+        return state["profile"] if state["mode"] == "off" else None
+
+    def voice_state(self, panel_id: str) -> dict[str, Any]:
+        """`ScopedVoice.state`: mode full, scoped or off, the profile, and why."""
+        from homeframe.voice.scoped import scoped_voice_of
+
+        return scoped_voice_of(self._ctx).state(panel_id)
 
     @staticmethod
     def simple(policies: list[Policy]) -> bool:

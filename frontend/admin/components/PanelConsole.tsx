@@ -222,9 +222,15 @@ function wakeWordOptions(...current: Array<string | null>) {
  */
 export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
   const saved = { ...VOICE_DEFAULTS, ...panel.tablet_voice };
-  // A Kid or Guest screen keeps its voice assistant off (docs/PERMISSIONS.md):
-  // Assist acts past every profile, so a wake word there could unlock a door.
-  const held = panel.voice_held_by ?? null;
+  // A Kid or Guest screen's voice runs only through the Homeframe integration's
+  // scoped agent (#68, docs/PERMISSIONS.md "Voice"): Assist acts past every
+  // profile, so a wake word routed anywhere else could unlock a door. Off while
+  // that profile's voice is off or a guest's stay ended (not changed here), and
+  // until Home Assistant routes it (the switch still saves).
+  const heldBy = panel.voice_held_by ?? null;
+  const why = panel.voice_held_why ?? (heldBy ? 'profile_off' : null);
+  const held = heldBy && why !== 'routing' ? heldBy : null;
+  const scoped = panel.voice_scoped ?? null;
   const [enabled, setEnabled] = useState(saved.enabled);
   const [wake, setWake] = useState(saved.wake_word);
   const [second, setSecond] = useState(saved.second_wake_word ?? '');
@@ -242,7 +248,12 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
         Assistant&rsquo;s Assist. Add it in Home Assistant under the ESPHome integration as{' '}
         <code>{name || fallback}</code>. Nothing is sent until it hears the wake word.
       </p>
-      {held ? <Note tone="accent">{t('admin.voice.held', { profile: t(`admin.permissions.profile.${held}`) })}</Note> : null}
+      {heldBy ? (
+        <Note tone="accent">{t(`admin.voice.held.${why}`, { profile: t(`admin.permissions.profile.${heldBy}`) })}</Note>
+      ) : null}
+      {scoped ? (
+        <Note>{t('admin.voice.scoped', { profile: t(`admin.permissions.profile.${scoped}`) })}</Note>
+      ) : null}
       <div className="hda-row flex-wrap items-end gap-sm">
         <Check label="On" checked={held ? false : enabled} disabled={Boolean(held)}
           onChange={(event) => setEnabled(event.target.checked)} />

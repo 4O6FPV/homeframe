@@ -1,7 +1,8 @@
 /**
  * Permissions (People → Permissions): who may do what on the screens
  * (docs/PERMISSIONS.md). A profile for each screen and each person, the Kid,
- * Guest and Simple profiles' options, Preview as, and the last refusals.
+ * Guest and Simple profiles' options (Kid's and Guest's scoped voice, #68),
+ * Preview as, and the last refusals.
  *
  * Nothing changes until something here does: every screen and person is Adult
  * until given another profile. The hard rule is not an option here because it
@@ -14,7 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   api, ApiError,
   type Assignment, type DashboardSummary, type Hours, type MusicLevel, type PermissionScreen, type PermissionsConfig,
-  type PermissionsView, type ProfileId, type ProfileOptions,
+  type PermissionsView, type ProfileId, type ProfileOptions, type VoiceCategory, type VoiceOptions,
 } from '../api';
 import { isolate } from '../../src/core/format.js';
 import { formatLocale, t } from '../../src/core/i18n.js';
@@ -24,6 +25,18 @@ import { Button, Check, Empty, EmptyState, Field, FieldGroup, Input, Note, Selec
 import { ViewAsPanel } from './ViewAs';
 
 const RESTRICTED: ProfileId[] = ['kid', 'guest', 'simple'];
+
+/** The scoped voice's categories and defaults, for a server that sends none (#68). */
+const VOICE_CATEGORIES: VoiceCategory[] = ['lights', 'fans', 'covers', 'climate', 'timers', 'weather', 'time', 'music', 'lists'];
+const VOICE_DEFAULTS: Record<string, VoiceCategory[]> = {
+  kid: ['lights', 'timers', 'weather', 'time', 'music'],
+  guest: ['lights', 'timers', 'weather', 'time', 'music'],
+};
+
+/** Scene and script ids, as typed (one per line or comma), tidied. */
+function sceneIds(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))];
+}
 
 export const profileName = (id: string) => t(`admin.permissions.profile.${id}`);
 
@@ -245,6 +258,58 @@ function HoursEditor({ hours, onChange, id }: { hours: Hours[]; onChange: (next:
   );
 }
 
+/**
+ * A Kid or Guest profile's voice assistant (#68): on or off, what it may do by
+ * category, the scenes and scripts it may run, and (Kid) a grown-up's voice.
+ * What it never does is said, not offered.
+ */
+function VoiceEditor({ view, voice, profile, onChange }: {
+  view: PermissionsView; voice: VoiceOptions; profile: ProfileId; onChange: (next: VoiceOptions) => void;
+}) {
+  const categories = view.voice?.categories ?? VOICE_CATEGORIES;
+  const defaults = view.voice?.defaults?.[profile] ?? VOICE_DEFAULTS[profile] ?? [];
+  const allow = voice.allow ?? defaults;
+  const enabled = voice.enabled ?? true;
+  const [scenes, setScenes] = useState((voice.scenes ?? []).join(', '));
+  const id = `permissions-${profile}-voice`;
+  const name = profileName(profile);
+  return (
+    <FieldGroup legend={t('admin.permissions.voice.legend')} hint={t('admin.permissions.voice.hint')}>
+      <Check id={`${id}-on`} label={t('admin.permissions.voice.on')}
+        aria-label={t('admin.permissions.voice.onFor', { profile: name })}
+        checked={enabled} onChange={(event) => onChange({ ...voice, enabled: event.target.checked })} />
+      {enabled ? (
+        <>
+          {categories.map((category) => (
+            <Check key={category} id={`${id}-${category}`} label={t(`admin.permissions.voice.category.${category}`)}
+              checked={allow.includes(category)}
+              onChange={(event) => onChange({
+                ...voice,
+                allow: event.target.checked ? [...allow, category] : allow.filter((c) => c !== category),
+              })} />
+          ))}
+          <Field label={t('admin.permissions.voice.scenes')} hint={t('admin.permissions.voice.scenesHint')}>
+            <Input id={`${id}-scenes`} size="sm" value={scenes}
+              onChange={(event) => {
+                setScenes(event.target.value);
+                onChange({ ...voice, scenes: sceneIds(event.target.value) });
+              }} />
+          </Field>
+          {profile === 'kid' ? (
+            <>
+              <Check id={`${id}-adult`} label={t('admin.permissions.voice.adultVoice')}
+                checked={Boolean(voice.adult_voice)}
+                onChange={(event) => onChange({ ...voice, adult_voice: event.target.checked })} />
+              <p className="text-sm text-ink-2">{t('admin.permissions.voice.adultVoiceHint')}</p>
+            </>
+          ) : null}
+          <p className="text-sm text-ink-2">{t('admin.permissions.voice.never')}</p>
+        </>
+      ) : <p className="text-sm text-ink-2">{t('admin.permissions.voice.offHint')}</p>}
+    </FieldGroup>
+  );
+}
+
 function Options({ view, draft, setDraft, profile }: {
   view: PermissionsView; draft: PermissionsConfig; setDraft: (next: PermissionsConfig) => void; profile: ProfileId;
 }) {
@@ -262,7 +327,7 @@ function Options({ view, draft, setDraft, profile }: {
       <h3 className="hda-h3" id={`${id}-title`}>{profileName(profile)}</h3>
       <p className="text-sm text-ink-2">{t(`admin.permissions.about.${profile}`)}</p>
       {info?.never_locks ? (
-        <Note tone="accent">{t('admin.permissions.neverLocks')} {t('admin.permissions.voiceOff')}</Note>
+        <Note tone="accent">{t('admin.permissions.neverLocks')}</Note>
       ) : null}
       <FieldGroup legend={t('admin.permissions.kinds.legend')}>
         {offered.map((kind) => (
@@ -292,6 +357,10 @@ function Options({ view, draft, setDraft, profile }: {
       {profile === 'kid' ? (
         <HoursEditor id={`${id}-hours`} hours={options.media_hours ?? []} onChange={(media_hours) => set({ media_hours })} />
       ) : null}
+      {profile === 'kid' || profile === 'guest' ? (
+        <VoiceEditor view={view} voice={options.voice ?? {}} profile={profile}
+          onChange={(voice) => set({ voice })} />
+      ) : null}
       {profile === 'simple' ? (
         <>
           <Check id="permissions-simple-locks" label={t('admin.permissions.simpleLocks')} checked={draft.simple_locks}
@@ -319,6 +388,38 @@ function GuestMusic({ draft, setDraft }: { draft: PermissionsConfig; setDraft: (
         checked={Boolean(draft.guest_badges)}
         onChange={(event) => setDraft({ ...draft, guest_badges: event.target.checked })} />
       <p className="text-sm text-ink-2">{t('admin.permissions.guestMusic.badgesHint')}</p>
+    </Section>
+  );
+}
+
+/**
+ * The scoped voice, house-wide (#68): the house's voice ID for a grown-up's
+ * voice on a Kid screen, and how each Kid or Guest tablet's voice works now.
+ */
+function VoiceHouse({ view, draft, setDraft }: {
+  view: PermissionsView; draft: PermissionsConfig; setDraft: (next: PermissionsConfig) => void;
+}) {
+  const tablets = view.voice?.tablets ?? [];
+  const problem = view.voice?.integration?.problem;
+  const state = (mode: string, why: string | null) =>
+    mode === 'scoped' ? t('admin.permissions.voice.state.scoped') : t(`admin.permissions.voice.state.${why ?? 'routing'}`);
+  return (
+    <Section id="permissions-voice" title={t('admin.permissions.voice.title')} hint={t('admin.permissions.voice.houseHint')}>
+      {problem ? <Note tone="alert">{t('admin.permissions.voice.problem', { problem })}</Note> : null}
+      {tablets.length ? (
+        <ul className="m-0 grid list-none gap-xs p-0" aria-label={t('admin.permissions.voice.tablets')}>
+          {tablets.map((tablet) => (
+            <li key={tablet.key} className="grid">
+              <span dir="auto">{tablet.name} · {profileName(tablet.profile ?? 'guest')}</span>
+              <span className={`text-sm ${tablet.mode === 'scoped' ? 'text-ink-2' : 'text-alert'}`}>{state(tablet.mode, tablet.why)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-ink-2">{t('admin.permissions.voice.noTablets')}</p>}
+      <Field label={t('admin.permissions.voice.speaker')} hint={t('admin.permissions.voice.speakerHint')}>
+        <Input id="permissions-voice-speaker" size="sm" value={draft.voice_speaker_entity ?? ''}
+          onChange={(event) => setDraft({ ...draft, voice_speaker_entity: event.target.value.trim() })} />
+      </Field>
     </Section>
   );
 }
@@ -421,6 +522,7 @@ export function Permissions({ dashboards = [] }: { dashboards?: DashboardSummary
         ) : null}
       </Section>
       <GuestMusic draft={draft} setDraft={setDraft} />
+      <VoiceHouse view={view} draft={draft} setDraft={setDraft} />
       <Refusals view={view} />
       {preview ? (
         <ViewAsPanel dashboard={{ id: preview.board, name: preview.name }} profile={undefined}

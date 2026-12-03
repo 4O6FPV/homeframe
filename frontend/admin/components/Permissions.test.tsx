@@ -183,4 +183,63 @@ describe('Permissions', () => {
     expect(saved.screens['panel:kitchen']).toEqual({ profile: 'guest' });
     expect(saved.people.person_alex).toEqual({ profile: 'adult', music: 'none' });
   });
+
+  it('gives Kid and Guest a Voice section with the defaults ticked, and saves a change (#68)', async () => {
+    render(<Permissions />);
+    const kid = await screen.findByRole('group', { name: 'Kid' });
+    const ticked = (group: HTMLElement, name: string) =>
+      (within(group).getByRole('checkbox', { name }) as HTMLInputElement).checked;
+    for (const name of ['Lights in the room', 'Timers', 'Weather', 'Time and date']) expect(ticked(kid, name)).toBe(true);
+    for (const name of ['Fans in the room', 'Heating and cooling in the room', 'Shopping lists and notes']) {
+      expect(ticked(kid, name)).toBe(false);
+    }
+    expect(within(kid).getByText(/Never by voice/)).toBeTruthy();
+    expect(within(kid).getByRole('checkbox', { name: 'A grown-up’s voice gets full access' })).toBeTruthy();
+    const guest = screen.getByRole('group', { name: 'Guest' });
+    expect(ticked(guest, 'Lights in the room')).toBe(true);
+    expect(within(guest).queryByRole('checkbox', { name: 'A grown-up’s voice gets full access' })).toBeNull();
+    // Simple's voice is the house's own: no Voice section.
+    expect(within(screen.getByRole('group', { name: 'Simple' })).queryByText(/Never by voice/)).toBeNull();
+
+    fireEvent.click(within(kid).getByRole('checkbox', { name: 'Weather' }));
+    fireEvent.click(within(kid).getByRole('checkbox', { name: 'Shopping lists and notes' }));
+    fireEvent.change(within(kid).getByRole('textbox', { name: /Scenes and scripts it may run/ }),
+      { target: { value: 'scene.Bedtime, script.story' } });
+    fireEvent.click(within(guest).getByRole('checkbox', { name: 'Voice assistant on for Guest' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
+    const saved = mocked.savePermissions.mock.lastCall?.[0];
+    expect(saved.options.kid.voice).toEqual({
+      allow: ['lights', 'timers', 'time', 'music', 'lists'], scenes: ['scene.bedtime', 'script.story'],
+    });
+    expect(saved.options.guest.voice).toEqual({ enabled: false });
+  });
+
+  it('shows how each Kid or Guest tablet\'s voice works, and takes the house\'s voice ID (#68)', async () => {
+    mocked.getPermissions.mockResolvedValue({
+      ...view(),
+      voice: {
+        categories: ['lights', 'fans', 'covers', 'climate', 'timers', 'weather', 'time', 'music', 'lists'],
+        defaults: { kid: ['lights'], guest: ['lights'] }, rooms: ['lights'],
+        integration: { reported: true, at: null, agent: null, pipeline: null, problem: 'No speech-to-text' },
+        tablets: [
+          { key: 'panel:playroom', name: 'Playroom', esphome: 'homeframe-playroom', mode: 'scoped', profile: 'kid', why: null },
+          { key: 'panel:guest', name: 'Guest room', esphome: 'homeframe-guest', mode: 'off', profile: 'guest', why: 'routing' },
+        ],
+      },
+    });
+    render(<Permissions />);
+    const list = await screen.findByRole('list', { name: 'Kid and Guest tablets' });
+    expect(within(list).getByText('Voice on, limited to this profile')).toBeTruthy();
+    expect(within(list).getByText(/Voice off until Home Assistant routes it/)).toBeTruthy();
+    expect(screen.getByText(/No speech-to-text/)).toBeTruthy();
+    // The server's defaults, not the page's own.
+    const kid = screen.getByRole('group', { name: 'Kid' });
+    expect((within(kid).getByRole('checkbox', { name: 'Timers' }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.change(screen.getByRole('textbox', { name: /The house’s voice ID/ }),
+      { target: { value: 'input_text.voice_last_speaker' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
+    expect(mocked.savePermissions.mock.lastCall?.[0].voice_speaker_entity).toBe('input_text.voice_last_speaker');
+  });
 });

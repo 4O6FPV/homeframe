@@ -20,7 +20,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, intent
 
@@ -73,6 +73,10 @@ class RequestMediaIntent(intent.IntentHandler):
         return response
 
 
-@callback
-def async_setup_intents(hass: HomeAssistant) -> None:
+async def async_setup_intents(hass: HomeAssistant) -> None:
+    """Register the intent once. Home Assistant's intent integration calls this
+    itself (this module is an intent platform), and so does `async_setup`, for
+    a Home Assistant that loads the intent integration after this one."""
+    if any(h.intent_type == INTENT_REQUEST_MEDIA for h in intent.async_get(hass)):
+        return
     intent.async_register(hass, RequestMediaIntent())

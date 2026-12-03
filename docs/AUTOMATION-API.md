@@ -307,3 +307,12 @@ are the actions `alert`, `display`, `announce`, `add_note`, `notify_person`,
 now also in the audit trail (`via: integration`), and an alert's buttons that
 would touch a lock, a garage door or an alarm are dropped (the answer lists them
 in `dropped_buttons`).
+
+The integration's scoped voice agent for Kid and Guest tablets (#68,
+[PERMISSIONS.md](PERMISSIONS.md#voice)) has three routes of its own, with the
+same token: `voice/report` (how it routed each tablet's satellite; with
+`{"query": true}` only which tablets need it), `voice/check` (`intent`,
+`targets`, `text`, and which satellite: `panel`, `esphome`, `satellite`,
+`device`, `person`; answers `allow`, `scoped`, `profile` and, when refused,
+`speech`) and `voice/queue_song` (`song`: one song to the end of the room's
+queue, answering `speech`).

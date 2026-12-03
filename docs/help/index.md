@@ -30,7 +30,7 @@
 - [Plex and Seasons](plex.md) · [Plex rows publisher](plex-rows-publisher.md) · [Overseerr](overseerr.md) · [Immich](immich.md) · [Mealie](mealie.md)
 
 ## Voice
-- [Voice speakers](voice-satellites.md) · [Speech recognition and voice](voice-pipeline.md) · [ESPHome](esphome.md)
+- [Voice speakers](voice-satellites.md) · [Speech recognition and voice](voice-pipeline.md) · [ESPHome](esphome.md) · [Voice on Kid and Guest tablets](scoped-voice.md)
 
 ## Screens
 - [Raspberry Pi](raspberry-pi.md) · [Turning a screen](screen-rotation.md) · [Raspberry Pi Imager](raspberry-pi-imager.md) · [Mini PC](mini-pc.md) · [SSH and the Pi's address](raspberry-pi-ssh.md) · [Screen updates](screen-updates.md) · [The Homeframe images](images.md) · [Android tablets](android-tablet.md) · [The app on your phone](phone-app.md) · [Android TV](android-tv.md) · [Developer mode](android-debugging.md) · [HDMI-CEC](hdmi-cec.md) · [Fully Kiosk](fully-kiosk.md) · [FreeKiosk](freekiosk.md) · [Kiosk Satellite](kiosk-satellite.md) · [Panel Assistant](panel-assistant.md) · [TouchKio](touchkio.md) · [WallPanel](wallpanel.md) · [Smart plug](smart-plug.md) · [E-ink](eink-displays.md) · [Frames](frames.md)

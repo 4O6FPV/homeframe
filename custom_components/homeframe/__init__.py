@@ -31,11 +31,13 @@ from .const import CONF_TOKEN, DOMAIN, KIND_MODEL
 from .coordinator import HomeframeConfigEntry, HomeframeCoordinator, HomeframeData
 from .entity import screen_device_info, screen_id_from_identifier, server_identifier
 from .intent import async_setup_intents
+from .scoped_voice import ScopedVoiceManager
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.CONVERSATION,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
@@ -47,7 +49,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """The services exist whether or not a server is loaded (they say so)."""
     async_setup_services(hass)
-    async_setup_intents(hass)
+    await async_setup_intents(hass)
     return True
 
 
@@ -91,6 +93,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomeframeConfigEntry) ->
 
     sync_devices()
     entry.async_on_unload(coordinator.async_add_listener(sync_devices))
+
+    # Kid and Guest tablets' voice through the scoped agent (#68): kept in step
+    # with Homeframe on every poll (scoped_voice.py).
+    def agent_entity_id() -> str | None:
+        return er.async_get(hass).async_get_entity_id(
+            "conversation", DOMAIN, f"{server_id}:scoped_voice")
+
+    voice = ScopedVoiceManager(hass, entry.entry_id, client, agent_entity_id)
+    entry.runtime_data.voice = voice
+    entry.async_on_unload(voice.async_stop)
+
+    @callback
+    def sync_voice() -> None:
+        entry.async_create_background_task(hass, voice.async_sync(), "homeframe_scoped_voice")
+
+    entry.async_on_unload(coordinator.async_add_listener(sync_voice))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

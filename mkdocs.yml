@@ -220,6 +220,7 @@ nav:
       - Voice:
           - Voice speakers: help/voice-satellites.md
           - Speech recognition and voice: help/voice-pipeline.md
+          - Voice on Kid and Guest tablets: help/scoped-voice.md
   - Gallery:
       - Gallery: gallery/index.md
       - Installing from the gallery: help/community-gallery.md

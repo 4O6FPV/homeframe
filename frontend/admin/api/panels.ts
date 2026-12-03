@@ -731,6 +731,10 @@ export interface PanelInfo {
   tablet_voice?: TabletVoice;
   /** The Kid or Guest profile keeping this tablet's voice assistant off (docs/PERMISSIONS.md). */
   voice_held_by?: 'kid' | 'guest';
+  /** Why: the profile's voice is off, the guest's stay ended, or Home Assistant has not routed it yet (#68). */
+  voice_held_why?: 'profile_off' | 'ended' | 'routing';
+  /** The profile this tablet's voice is limited to, through the scoped agent (#68). */
+  voice_scoped?: 'kid' | 'guest';
   /** Each kind of sound's saved level; absent from an older server. */
   tablet_volume?: TabletVolume;
   /** The screen's own board; null shows its room's board. */

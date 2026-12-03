@@ -116,11 +116,18 @@ def public(ctx: AppContext, panel: Panel) -> dict:
 
 def _voice_held(ctx: AppContext, panel: Panel) -> dict:
     """`voice_held_by`: the Kid or Guest profile keeping a tablet's voice
-    assistant off (docs/PERMISSIONS.md, "Voice"); absent when nothing does."""
-    from homeframe.permissions.service import voice_held_by
-
-    held = voice_held_by(ctx, panel.id) if panel.platform == "android" else None
-    return {"voice_held_by": held} if held else {}
+    assistant off, with `voice_held_why` (profile_off, ended, routing); or
+    `voice_scoped`: the profile its voice is limited to (#68, docs/PERMISSIONS.md
+    "Voice"). Absent when the voice is the house's own."""
+    permissions = getattr(ctx, "permissions", None)
+    if panel.platform != "android" or permissions is None:
+        return {}
+    state = permissions.voice_state(panel.id)
+    if state["mode"] == "off":
+        return {"voice_held_by": state["profile"], "voice_held_why": state["why"]}
+    if state["mode"] == "scoped":
+        return {"voice_scoped": state["profile"]}
+    return {}
 
 
 def _board_of(ctx: AppContext, panel: Panel) -> dict:

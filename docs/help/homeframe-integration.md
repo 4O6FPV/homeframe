@@ -20,6 +20,7 @@ Needs Home Assistant 2025.2 or later.
 - Actions: `homeframe.alert`, `homeframe.clear_alert`, `homeframe.show_camera`, `homeframe.display`, `homeframe.announce`, `homeframe.note`, `homeframe.tv_command`.
 - A device for each screen, with an online sensor, and an activity sensor for each TV (playing, paused, idle).
 - For each Frame (a display-only photo frame): **Next photo** and **Previous photo** buttons, a **Paused** switch, and an **Album** select (*Screensaver photos*, *Built-in*, or an album from the picture library).
+- **Homeframe Scoped voice**, a conversation agent, and the **Homeframe scoped voice** Assist pipeline that uses it, made only when a tablet has the Kid or Guest profile. Kid and Guest tablets' voice goes through it, so they can do only what their profile allows ([Voice on Kid and Guest tablets](scoped-voice.md)).
 
 ## How Homeframe finds it
 
@@ -28,4 +29,5 @@ Homeframe knows the integration is installed when Home Assistant has it, and tha
 ## Common problems
 
 - **"Reconfigure" notice in Home Assistant**: the token was revoked. Make a new one and paste it.
+- **A Kid or Guest tablet's voice stays off**: see [Voice on Kid and Guest tablets](scoped-voice.md).
 - **Not discovered**: Homeframe runs in a container without host networking, or on another network. Add it by address.

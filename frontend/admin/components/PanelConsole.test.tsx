@@ -396,6 +396,36 @@ describe('the panel console', () => {
     expect(mocks.tabletVoice.mock.lastCall?.[1]).not.toHaveProperty('enabled');
   });
 
+  it('lets a Kid tablet waiting for Home Assistant still save its switch, and says a scoped one is limited (#68)', async () => {
+    registerCatalog('en', adminWords);
+    mocks.tabletVoice.mockResolvedValue({});
+    const waiting = {
+      ...PANEL, id: 'playroom', platform: 'android', voice_held_by: 'guest', voice_held_why: 'routing',
+      tablet_voice: { enabled: false, wake_word: 'okay_nabu', second_wake_word: null, name: null },
+    } as unknown as PanelInfo;
+    const { unmount } = render(<PanelConsole panel={waiting} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    let voice = screen.getByRole('region', { name: 'Voice satellite' });
+    const on = within(voice).getByLabelText('On') as HTMLInputElement;
+    expect(on.disabled).toBe(false);
+    expect(voice.textContent).toContain('scoped assistant');
+    fireEvent.click(on);
+    fireEvent.click(within(voice).getByRole('button', { name: 'Save voice satellite' }));
+    await waitFor(() => expect(mocks.tabletVoice).toHaveBeenCalled());
+    expect(mocks.tabletVoice.mock.lastCall?.[1]).toMatchObject({ enabled: true });
+    unmount();
+
+    const scoped = {
+      ...PANEL, id: 'playroom', platform: 'android', voice_scoped: 'kid',
+      tablet_voice: { enabled: true, wake_word: 'okay_nabu', second_wake_word: null, name: null },
+    } as unknown as PanelInfo;
+    render(<PanelConsole panel={scoped} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    voice = screen.getByRole('region', { name: 'Voice satellite' });
+    expect((within(voice).getByLabelText('On') as HTMLInputElement).checked).toBe(true);
+    expect(voice.textContent).toContain('does only what that profile allows');
+  });
+
   it('shows and sets the tablet\'s sound levels, sending only what changed', async () => {
     mocks.tabletVolume.mockResolvedValue({
       percent: 40, levels: { replies: 30, announcements: 40, calls: 70, alarms: 80 },

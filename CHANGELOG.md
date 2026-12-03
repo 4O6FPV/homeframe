@@ -10,6 +10,18 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Scoped voice on Kid and Guest tablets (#68):** a Kid or Guest tablet keeps
+  its wake word instead of having its voice assistant turned off. Its voice goes
+  through the Homeframe integration's new scoped agent in Home Assistant, which
+  asks Homeframe before anything runs: by default lights in the tablet's room,
+  timers, weather, the time and adding a song to the queue, and never locks,
+  the alarm, garage doors, doors, announcements or requests. A refusal is
+  answered calmly ("That needs a grown-up", "That's not available on this
+  screen") and written in the audit trail. Each profile has a Voice section
+  under Permissions (categories, listed scenes, voice off), and an optional
+  "a grown-up's voice gets full access" for Kid with the house's voice ID. The
+  integration makes the "Homeframe scoped voice" Assist pipeline and
+  points those tablets at it; until it has, their voice stays off.
 - **Requests need an adult on Kid screens (#103):** a Kid screen's media tile
   no longer requests movies and shows from Seerr; it says "Ask an adult" (a
   Guest screen: "Not available on this screen"), as the TVs already did, and

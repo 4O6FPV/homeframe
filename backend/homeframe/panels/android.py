@@ -204,28 +204,39 @@ def _voice(panel: Panel) -> TabletVoice:
     return current if isinstance(current, TabletVoice) else TabletVoice.model_validate(current)
 
 
+def voice_device_name(panel: Panel) -> str:
+    """The ESPHome name this tablet advertises (`homeframe-<panel id>` unless set)."""
+    return _voice(panel).device_name(panel.id)
+
+
 def voice_settings(panel: Panel, ctx: Any = None) -> dict[str, Any]:
     """`voice` in the tablet's agent config: whether it is a voice satellite,
     its wake words, and the ESPHome name it advertises (models/panel.py
     `TabletVoice`), that name resolved as `device_name`.
 
-    Off on a Kid or a Guest screen whatever is stored (docs/PERMISSIONS.md,
-    "Voice"): Assist would act past the profile. `held_by` says which; the
-    stored setting is kept and comes back when the profile changes."""
+    On a Kid or a Guest screen (docs/PERMISSIONS.md, "Voice", #68) the voice
+    is `scoped` (that profile) when the Homeframe integration routes the
+    tablet's satellite through its scoped agent; otherwise it is off whatever
+    is stored, with `held_by` (the profile) and `held_why` (profile_off, ended
+    or routing). The stored setting is kept and comes back when that changes."""
     settings = _voice(panel)
     out = {**settings.model_dump(mode="json"), "device_name": settings.device_name(panel.id)}
-    held = _voice_held(ctx, panel.id)
-    if held:
-        out.update({"enabled": False, "held_by": held})
-    return out
+    return _with_state(out, _voice_state(ctx, panel.id))
 
 
-def _voice_held(ctx: Any, panel_id: str) -> str | None:
-    if ctx is None:
+def _with_state(out: dict[str, Any], state: dict[str, Any] | None) -> dict[str, Any]:
+    if state is None or state["mode"] == "full":
+        return out
+    if state["mode"] == "scoped":
+        return {**out, "scoped": state["profile"]}
+    return {**out, "enabled": False, "held_by": state["profile"], "held_why": state["why"]}
+
+
+def _voice_state(ctx: Any, panel_id: str) -> dict[str, Any] | None:
+    permissions = getattr(ctx, "permissions", None) if ctx is not None else None
+    if permissions is None:
         return None
-    from homeframe.permissions.service import voice_held_by
-
-    return voice_held_by(ctx, panel_id)
+    return permissions.voice_state(panel_id)
 
 
 def set_voice(
@@ -242,13 +253,15 @@ def set_voice(
     panel = _panel(ctx, panel_id)
     if panel.platform != "android":
         raise Invalid("Only a tablet running the Homeframe app can be a voice satellite")
-    held = _voice_held(ctx, panel_id)
-    if held and sent.get("enabled"):
-        # The hard rule (docs/PERMISSIONS.md): Assist acts as Home Assistant's
-        # own user, so a wake word on a kid's or a guest's screen could unlock a door.
+    state = _voice_state(ctx, panel_id)
+    if state is not None and state["mode"] == "off" and state["why"] != "routing" \
+            and sent.get("enabled"):
+        # The profile's voice is off, or the guest's stay has ended
+        # (docs/PERMISSIONS.md, "Voice"): turned on under Permissions, not here.
+        held = str(state["profile"])
         raise Invalid(
-            f"The voice assistant stays off while this screen has the {held.title()} profile: "
-            "it could reach the locks, the alarm and the garage. Change the profile first.")
+            f"The voice assistant stays off while this screen has the {held.title()} profile "
+            "and that profile's voice is off. Turn it on under Permissions first.")
     merged = _voice(panel).model_dump(mode="json")
     for key in VOICE_SETTINGS:
         if key not in sent:
@@ -269,7 +282,7 @@ def set_voice(
                      detail=settings.model_dump(mode="json"), request=request)
     ctx.directives.send(panel_id, {"type": "agent_config"})
     out = {**settings.model_dump(mode="json"), "device_name": settings.device_name(panel_id)}
-    return {**out, "enabled": False, "held_by": held} if held else out
+    return _with_state(out, _voice_state(ctx, panel_id))
 
 
 # --- sound levels ---------------------------------------------------------------

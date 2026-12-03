@@ -175,34 +175,151 @@ drawn. Homeframe for TV is checked on the server the same way.
 
 ## Voice
 
-A tablet's wake word talks to Home Assistant's Assist, which acts as Home
-Assistant's own user, not through Homeframe: on a Kid or Guest tablet, "unlock
-the front door" would work. So on a screen whose profile is **Kid or Guest**
-(an ended Guest included) the tablet's **voice assistant is off**, whatever its
-own setting says:
+A tablet's wake word talks to Home Assistant's Assist, and Assist acts as Home
+Assistant's own user, past every check Homeframe makes: "unlock the front door"
+would work on any screen. So a **Kid or Guest** tablet keeps its wake word, but
+its voice goes through the **scoped assistant** of the Homeframe integration
+for Home Assistant, which does only what that profile allows.
 
-- the tablet is told so in its config (`voice.enabled: false`, `held_by`), and
-  is asked to read it again the moment the profile changes;
-- it cannot be turned on while the profile holds: the admin's switch is off and
-  grayed out with a note saying why, and the server refuses a request to turn
-  it on;
-- the setting you chose is kept, and comes back when the screen's profile is
-  Adult, Admin or Simple again.
+### What they may ask
+
+| | Kid | Guest |
+| --- | --- | --- |
+| Lights in the tablet's own room | yes | yes |
+| Timers | yes | yes |
+| Weather | yes | yes |
+| The time and date | yes | yes |
+| Add a song to the queue ("add Yellow Submarine to the queue") | yes, if its [music](#guest-music-queue-only) allows | yes (queue only) |
+| Fans, blinds and shades, heating and cooling in the room | no (you can allow it) | no (you can allow it) |
+| Shopping lists and notes | no (you can allow it) | no (you can allow it) |
+| Scenes and scripts | only ones you list | only ones you list |
+| **Never**: locks, the alarm, garage doors, gates and doors; anything outside the room; announcements to other rooms; [requesting movies and shows](#requests-movies-and-shows); scripts and scenes you did not list; anything else | | |
+
+A refused request gets a calm spoken answer: **"That needs a grown-up."** on a
+Kid tablet, **"That's not available on this screen."** on a Guest one. Nothing
+runs, and the refusal is written down like any other (below), with the words
+that were said. Something the assistant didn't understand runs nothing either.
+
+The hard rule holds here as everywhere: a lock, the alarm, a garage door, a gate
+or a door is refused whatever is ticked, by the same test the taps get. "Turn
+on the lights" with no room means the tablet's room; "turn off all the lights"
+reaches other rooms, so it is refused.
+
+### Setting it
+
+Under **Rooms & people → Permissions → Profile options**, Kid and Guest each
+have a **Voice** section:
+
+- **Voice assistant on**: off, that profile's tablets have no voice assistant
+  at all (and it can't be turned on at the tablet).
+- A checkbox per category, ticked as in the table above until you change them.
+- **Scenes and scripts it may run**: entity ids (`scene.bedtime`). Homeframe
+  can't see what a scene or script does, so list only ones you trust.
+- **A grown-up's voice gets full access** (Kid only, off unless you turn it
+  on; see below).
+
+**Permissions → Scoped voice** lists each Kid and Guest tablet and whether its
+voice is on, and why not when it isn't.
+
+### How it works, and why this way
+
+The tablet is an ESPHome voice satellite in Home Assistant, and Home Assistant
+runs whichever Assist pipeline the satellite's **Assistant** select names. The
+Homeframe integration (the version released with this Homeframe, [help](help/homeframe-integration.md))
+adds a conversation agent, **Homeframe Scoped voice**, and keeps an Assist
+pipeline that uses it, **Homeframe scoped voice**: a copy of your preferred
+pipeline's speech-to-text, text-to-speech and language, with that agent and
+"prefer handling commands locally" off. Every 30 seconds, and at once when
+someone changes one by hand, it points each Kid or Guest tablet's Assistant
+select at that pipeline, and puts back what was chosen before when the tablet
+is Adult again.
+
+For each request the scoped agent:
+
+1. recognizes the words with Home Assistant's own sentence matcher, without
+   acting on them, and works out which entities the intent would act on, the
+   way Home Assistant's intent handlers do (only entities exposed to Assist);
+2. asks Homeframe (`POST /api/integration/v1/voice/check`), which holds the
+   profiles, the allow-lists and the hard rule, and writes down a refusal;
+3. if allowed, hands the words to Home Assistant's built-in agent, which
+   recognizes them the same way and acts. If not, it speaks the refusal.
+
+Fail closed: Homeframe serves a Kid or Guest tablet `voice.enabled: false`
+(with `held_by` and `held_why: routing`) until the integration reports that the
+tablet's satellite runs through the scoped pipeline; a pipeline or select
+changed in Home Assistant turns it off again until the integration puts it
+back. When Homeframe can't be reached, the agent runs nothing ("I can't check
+that right now"). A satellite that is not a Homeframe tablet but was pointed at
+the scoped pipeline is held to the strictest screen in its room, or to the
+Guest defaults.
+
+The choices we did not make:
+
+- **A filtered set of exposed entities for a dedicated pipeline.** Home
+  Assistant exposes entities per assistant ("Assist", Alexa, Google), not per
+  pipeline or satellite: what a Kid tablet could reach would be what every
+  satellite in the house could reach.
+- **Blocking on the Home Assistant side** (wrapping intent handlers,
+  automations that undo things, hand-edited permissions). It needs changes to
+  each house's configuration, can't tell a Kid tablet from a kitchen speaker,
+  and would act after the fact.
+- **The scoped agent**, chosen, runs before anything happens, works with any
+  Home Assistant that has the integration, without hand-editing its
+  configuration, keeps the decision and the audit trail in Homeframe next to
+  the rest of the profiles, and is visible in Home Assistant (Settings → Voice
+  assistants) and in Homeframe's admin.
+
+What it costs:
+
+- A Kid or Guest tablet's voice is Home Assistant's built-in assistant, not the
+  house's preferred agent: an LLM agent's free-form answers are not available
+  there, because Homeframe can only check requests it can see the targets of.
+- Home Assistant runs **sentence-trigger automations** (an automation with a
+  "Sentence" trigger) before any agent, on every pipeline. One that unlocks a
+  door would also work from a Kid tablet. Keep such automations to things a
+  kid may do, or add a condition on the satellite (`trigger.device_id`).
+
+### A grown-up's voice on a Kid tablet
+
+If the house has voice ID, a known adult speaking on a Kid tablet can get the
+house's full assistant for that request. Off by default; to use it:
+
+1. Under **Permissions → Scoped voice**, set **The house's voice ID** to the
+   entity whose state names who spoke last: a `person.*`, a person's name, or
+   `name@<unix time>` (the form some voice-ID speech-to-text add-ons write to an
+   `input_text`). The word counts for 45 seconds.
+2. Under the Kid profile's Voice section, turn on **A grown-up's voice gets full
+   access**.
+
+The speaker must be one of the household's people, not a kid, with the Adult or
+Admin profile. A Home Assistant user known to the conversation (a typed Assist
+in the companion app) counts the same way.
+
+### Voice off, and voice search
+
+The tablet's own switch (the screen's console → **Voice satellite**) still
+turns its voice off. A Kid or Guest profile with **Voice assistant on**
+unticked, and a guest whose last day has passed, keep it off whatever that
+switch says (`held_why: profile_off` or `ended`); the setting you chose is kept
+and comes back when the profile changes.
 
 Voice **search** (the microphone button for music on walls, tablets and TVs)
 stays: it runs Home Assistant's speech-to-text only (`assist_satellite.ask_question`
 with no answers), so no intent runs and nothing in the house is controlled by it.
 Homeframe for TV has no voice assistant of its own.
 
+### Requests: movies and shows
+
 **Requesting a movie or show by voice** (`homeframe.request_media`,
-[help/overseerr.md](help/overseerr.md)) is checked by who is speaking when Home
-Assistant knows (a Kid or Guest person is refused), and otherwise by where. A
-satellite doesn't say who is speaking, so a request from an unknown voice is an
-adult's, as before, unless the call names the satellite that heard it (the
-voice intent does this itself): when any screen in that satellite's room (its
-Home Assistant area) is a Kid or Guest screen, nothing is requested and the
-answer is "Requests need an adult". This is deliberately simple: it goes by the
-room, not the voice, so an adult asking in the playroom is refused too.
+[help/overseerr.md](help/overseerr.md)) is never allowed through the scoped
+assistant. Elsewhere it is checked by who is speaking when Home Assistant knows
+(a Kid or Guest person is refused), and otherwise by where. A satellite doesn't
+say who is speaking, so a request from an unknown voice is an adult's, as
+before, unless the call names the satellite that heard it (the voice intent
+does this itself): when any screen in that satellite's room (its Home Assistant
+area) is a Kid or Guest screen, nothing is requested and the answer is
+"Requests need an adult". This is deliberately simple: it goes by the room, not
+the voice, so an adult asking in the playroom is refused too.
 
 ## Refusals are written down
 
@@ -222,6 +339,9 @@ For **Kid**, **Guest** and **Simple** you can change:
   screen is in.
 - **TV and music hours** (Kid): one or more windows, such as 7:00–8:00 and
   16:00–19:30 on school days. None set means any time.
+- **Voice** (Kid and Guest): on or off, what the scoped assistant may do by
+  category, the scenes and scripts it may run, and (Kid) a grown-up's voice
+  ([Voice](#voice)).
 
 Admin and Adult have no options: they are what Homeframe always did.
 
@@ -235,9 +355,13 @@ One record, `permissions`, in the configuration store (and in backups):
               "tv:guest_room": {"profile": "guest", "expires": "2026-12-27"},
               "panel:living": {"profile": "adult", "music": "queue", "play_next": true}},
   "people":  {"person_sam": {"profile": "kid"}},
-  "tweaks":  {"kid": {"kinds": ["lights", "media", "lists"], "media_hours": [{"start": "16:00", "end": "19:30"}]}},
+  "options": {"kid": {"kinds": ["lights", "media", "lists"], "media_hours": [{"start": "16:00", "end": "19:30"}],
+                       "voice": {"allow": ["lights", "timers", "weather", "time"], "scenes": ["scene.bedtime"],
+                                 "adult_voice": true}},
+              "guest": {"voice": {"enabled": false}}},
   "guest_queue_limit": 3,
-  "guest_badges": false
+  "guest_badges": false,
+  "voice_speaker_entity": "input_text.voice_last_speaker"
 }
 ```
 
@@ -251,7 +375,8 @@ These are the defaults for now; the owner may revisit them.
 | --- | --- |
 | Visitors on your Wi-Fi (the guest board, not signed in) | **Adult**, as before, until you give them a profile |
 | A Guest past its last day | Can do **nothing** until an admin changes its profile; it does not become Adult |
-| Scripts and scenes on Kid and Guest | **Blocked**. A list of scripts an admin vouches for is a follow-up |
+| Scripts and scenes on Kid and Guest | **Blocked** on the screens. By voice, only the ones listed in the profile's Voice section |
+| Kid and Guest tablets' voice | **Scoped**: lights in the room, timers, weather, the time, adding songs; a grown-up's voice off |
 | Homeframe for TV | Enforced on the server; hiding the TV's controls is a follow-up |
 | What a profile can see | Unchanged beyond Guest's cameras |
 | "Screen settings" | The tablet's volume levels only |

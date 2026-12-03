@@ -20,7 +20,12 @@ from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.models.person import person_id_for
-from homeframe.permissions.model import PermissionsConfig, kinds_catalog, profiles_catalog
+from homeframe.permissions.model import (
+    PermissionsConfig,
+    kinds_catalog,
+    profiles_catalog,
+    voice_catalog,
+)
 from homeframe.permissions.service import VISITORS, Conflict
 
 log = get_logger(__name__)
@@ -75,15 +80,30 @@ def _people(ctx: AppContext) -> list[dict[str, Any]]:
              "accounts": accounts.get(p["id"], [])} for p in people]
 
 
-def _voice_held(ctx: AppContext) -> dict[str, str]:
-    """Each tablet whose voice assistant a Kid or Guest profile holds off."""
-    out: dict[str, str] = {}
+def _voice_modes(ctx: AppContext) -> dict[str, tuple[str, str | None]]:
+    """Each tablet's voice: the house's own, scoped to a profile, or off (#68)."""
+    out: dict[str, tuple[str, str | None]] = {}
     for panel in ctx.panels.list():
         if panel.platform == "android":
-            held = ctx.permissions.voice_held_by(panel.id)
-            if held:
-                out[panel.id] = held
+            state = ctx.permissions.voice_state(panel.id)
+            out[panel.id] = (state["mode"], state["profile"])
     return out
+
+
+def _voice(ctx: AppContext) -> dict[str, Any]:
+    """The voice catalog, and how each Kid or Guest tablet's voice works now:
+    the integration's routing as it last reported it (#68)."""
+    from homeframe.voice.scoped import scoped_voice_of
+
+    scoped = scoped_voice_of(ctx)
+    tablets = []
+    for row in scoped.scopes():
+        state = ctx.permissions.voice_state(row["panel"])
+        if state["profile"] is None:
+            continue
+        tablets.append({"key": f"panel:{row['panel']}", "name": row["name"],
+                        "esphome": row["esphome"], **state})
+    return {**voice_catalog(), "integration": scoped.integration(), "tablets": tablets}
 
 
 def _body(ctx: AppContext) -> dict[str, Any]:
@@ -92,6 +112,7 @@ def _body(ctx: AppContext) -> dict[str, Any]:
         "config": permissions.get().model_dump(mode="json"),
         "profiles": profiles_catalog(),
         "kinds": kinds_catalog(),
+        "voice": _voice(ctx),
         "screens": _screens(ctx),
         "people": _people(ctx),
         "rooms": _rooms(ctx),
@@ -148,7 +169,7 @@ def put_permissions(
     admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
     revision = body.get("revision")
-    held_before = _voice_held(ctx)
+    held_before = _voice_modes(ctx)
     music_before = _tv_music(ctx)
     try:
         config = PermissionsConfig.model_validate({**body, "revision": 0})
@@ -168,7 +189,7 @@ def put_permissions(
         ) from None
     # A tablet whose voice assistant a profile now holds off (or lets go of)
     # reads its config again at once, not at its next restart.
-    held_after = _voice_held(ctx)
+    held_after = _voice_modes(ctx)
     for panel_id in sorted(set(held_before) | set(held_after)):
         if held_before.get(panel_id) != held_after.get(panel_id):
             ctx.directives.send(panel_id, {"type": "agent_config"})

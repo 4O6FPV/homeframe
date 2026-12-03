@@ -62,6 +62,11 @@
         "name": "Previous photo"
       }
     },
+    "conversation": {
+      "scoped_voice": {
+        "name": "Scoped voice"
+      }
+    },
     "select": {
       "album": {
         "name": "Album",
