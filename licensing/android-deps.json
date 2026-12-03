@@ -1041,7 +1041,7 @@
   "shipped": true,
   "url": "",
   "version": "2.8.9",
-  "where": "TV app (APK)"
+  "where": "TV app (APK), tablet app (APK)"
  },
  {
   "ecosystem": "gradle",
@@ -1050,7 +1050,7 @@
   "shipped": true,
   "url": "http://github.com/tink-crypto/tink-java",
   "version": "1.8.0",
-  "where": "TV app (APK)"
+  "where": "TV app (APK), tablet app (APK)"
  },
  {
   "ecosystem": "gradle",

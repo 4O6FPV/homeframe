@@ -44,6 +44,8 @@ sealed interface Directive {
     data class IntercomCall(val call: JsonObject) : Directive
     /** `{"type":"use","use":"room"|"personal"}`: the admin made this a room's screen or someone's own app (#90). */
     data class Use(val use: String) : Directive
+    /** `{"type":"speaker_duck","seconds":n}`: the page is chiming; the speaker's music dips that long (#85). */
+    data class SpeakerDuck(val seconds: Int) : Directive
     /** The server checking on us; answered with `{"type":"pong"}`. */
     data object Ping : Directive
     /** hello, pong, Pi-only directives (kiosk_type, screen_cycle, leave_safe_mode) and anything new. */
@@ -79,6 +81,7 @@ sealed interface Directive {
                 "camera_presence" -> CameraPresence(obj.bool("house_empty"))
                 "intercom" -> obj.obj("call")?.let { IntercomCall(it) } ?: Ignored(type)
                 "use" -> UsePolicy.parse(obj.str("use"))?.let { Use(it) } ?: Ignored(type)
+                "speaker_duck" -> SpeakerDuck((obj.num("seconds") ?: 3.0).toInt().coerceIn(1, 30))
                 else -> Ignored(type)
             }
         }

@@ -25,7 +25,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type {
   BatteryCareMode, CameraMode, CameraStream, CameraStreamUpdate, PanelEvent, PanelInfo, TabletDisplay,
-  TabletVoice, TabletVolume,
+  TabletSpeaker, TabletVoice, TabletVolume,
 } from '../api';
 import { confirmDialog } from './ui/confirm';
 import { Button, Check, Input, Note, Segmented, Select, Status } from './ui/ad';
@@ -303,6 +303,62 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
             })}
         >
           Save voice satellite
+        </Button>
+        <Status status={status} />
+      </div>
+    </section>
+  );
+}
+
+const SPEAKER_DEFAULTS: TabletSpeaker = { enabled: false, server_url: null };
+
+/** A Sendspin server's address (backend models/panel.py `SENDSPIN_URL`). */
+const SENDSPIN_URL = /^wss?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/;
+
+/**
+ * The tablet as a speaker (backend models/panel.py `TabletSpeaker`, #85): a player in
+ * Music Assistant that plays in sync with the house's other speakers (Sendspin), and a
+ * media player in Home Assistant (the tablet's ESPHome device) for announcements,
+ * chimes and URLs. Off unless turned on here.
+ */
+export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
+  const saved = { ...SPEAKER_DEFAULTS, ...panel.tablet_speaker };
+  const [enabled, setEnabled] = useState(saved.enabled);
+  const [address, setAddress] = useState(saved.server_url ?? '');
+  const { status, run } = useAction();
+  const device = panel.tablet_voice?.name || defaultDeviceName(panel.id);
+  const addressOk = address === '' || SENDSPIN_URL.test(address);
+  return (
+    <section className="flex flex-col gap-xs" aria-label={t('admin.speaker.title')}>
+      <h3 className="m-0 text-sm">{t('admin.speaker.title')}</h3>
+      <p className="m-0 text-xs">{t('admin.speaker.about', { player: panel.name, device })}</p>
+      <div className="hda-row flex-wrap items-end gap-sm">
+        <Check label={t('admin.speaker.use')} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        <label className="hda-field">
+          <span className="hda-field__label">{t('admin.speaker.address')}</span>
+          <Input
+            size="sm"
+            value={address}
+            placeholder="ws://music-assistant:8927/sendspin"
+            maxLength={255}
+            onChange={(event) => setAddress(event.target.value.trim())}
+          />
+        </label>
+      </div>
+      <p className="m-0 text-xs">{t('admin.speaker.addressHint')}</p>
+      {!addressOk && <Note tone="alert">{t('admin.speaker.addressBad')}</Note>}
+      <div className="hda-row flex-wrap items-center gap-sm">
+        <Button
+          size="tiny"
+          variant="primary"
+          disabled={!addressOk}
+          onClick={() =>
+            run(t('admin.speaker.saving'), async () => {
+              await api.tabletSpeaker(panel.id, { enabled, server_url: address });
+              return t('admin.speaker.saved');
+            })}
+        >
+          {t('admin.speaker.save')}
         </Button>
         <Status status={status} />
       </div>
@@ -1013,6 +1069,7 @@ export function PanelConsole({ panel, onClose }: { panel: PanelInfo; onClose: ()
       {tablet && <CameraStreamEditor panel={panel} />}
       {tablet && <DisplayCareEditor panel={panel} />}
       {tablet && <VoiceSatelliteEditor panel={panel} />}
+      {tablet && <SpeakerEditor panel={panel} />}
       {tablet && <SoundLevelsEditor panel={panel} />}
       {tablet && <IntercomEditor panel={panel} />}
       {panel.use !== 'personal' && <MessageChimeEditor panel={panel} />}

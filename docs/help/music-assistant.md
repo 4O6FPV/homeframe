@@ -8,6 +8,7 @@
 - **Whole-home music**: one queue in any set of rooms, each at its own volume, with TVs playing along in rooms without a speaker.
 - **The TV's music card**: what is playing, add or remove this room, and move the music here.
 - **Guest music**: guests see the queue and add songs, nothing else. See [Guest music](guest-music.md).
+- **Tablets as speakers**: a Homeframe tablet becomes a Music Assistant player that plays in sync with the rest. See [A tablet as a speaker](tablet-speaker.md).
 
 ## Do you need it?
 

@@ -141,6 +141,10 @@ dependencies {
     implementation(project(":microfeatures"))
     implementation("com.google.ai.edge.litert:litert:1.4.1")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
+    // The tablet as a speaker (speaker/, docs/TABLET-APP.md): Sendspin's Noise handshake
+    // needs X25519, which Android's own providers lack below API 31; Tink's (Apache-2.0),
+    // the version the TV app already ships.
+    implementation("com.google.crypto.tink:tink-android:1.8.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

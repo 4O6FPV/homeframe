@@ -204,6 +204,9 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # The voice satellite (models/panel.py `TabletVoice`): wake words and
         # the ESPHome name, which the app runs itself; to a tablet only.
         **({"voice": _voice(ctx, panel)} if panel.platform == "android" else {}),
+        # The tablet as a speaker (models/panel.py `TabletSpeaker`): Music
+        # Assistant over Sendspin, and the media player; to a tablet only.
+        **({"speaker": _speaker(ctx, panel)} if panel.platform == "android" else {}),
         # Each kind of sound's level (models/panel.py `TabletVolume`), so the
         # app has them again after a restart; to a tablet only.
         **({"volume": _volume(panel)} if panel.platform == "android" else {}),
@@ -273,6 +276,12 @@ def _voice(ctx: AppContext, panel: Panel) -> dict:
     from homeframe.panels import android
 
     return android.voice_settings(panel, ctx)
+
+
+def _speaker(ctx: AppContext, panel: Panel) -> dict:
+    from homeframe.panels import android
+
+    return android.speaker_settings(panel, ctx)
 
 
 def _volume(panel: Panel) -> dict:

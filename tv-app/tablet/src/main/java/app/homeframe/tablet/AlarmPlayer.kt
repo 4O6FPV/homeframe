@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import app.homeframe.tablet.speaker.SpeakerFocus
 
 /**
  * The native ring's sound: the alarm's own sound from [SoundCache] (the one the page
@@ -45,6 +46,7 @@ class AlarmPlayer(private val ctx: Context) {
 
     fun start(ring: AlarmRing? = null) {
         if (player != null || tone != null) return
+        SpeakerFocus.hold(SpeakerFocus.Hold.NATIVE_ALARM, true)
         rampMs = (ring?.riseSeconds ?: 60) * 1_000L
         // No ring at all (the page could not say which): the whole stream, as before.
         peak = (if (ring == null) 100 else SoundMix.alarmPeak(ring.volume, MediaVolume.levels.alarms)) / 100f
@@ -62,6 +64,7 @@ class AlarmPlayer(private val ctx: Context) {
     }
 
     fun stop() {
+        SpeakerFocus.hold(SpeakerFocus.Hold.NATIVE_ALARM, false)
         main.removeCallbacks(ramp)
         player?.let { runCatching { it.stop() }; it.release() }
         player = null

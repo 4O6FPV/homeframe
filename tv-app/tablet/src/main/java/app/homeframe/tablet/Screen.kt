@@ -47,6 +47,7 @@ class ScreenController(private val serverUrl: () -> String) {
         is Directive.CameraPresence -> emptyList() // the service's: the camera's
         is Directive.IntercomCall -> emptyList() // the service's: Intercom.kt
         is Directive.Use -> emptyList() // the service's: the personal app (#90)
+        is Directive.SpeakerDuck -> emptyList() // the service's: the speaker's music (#85)
         is Directive.Ignored -> emptyList()
     }
 

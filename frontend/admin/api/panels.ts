@@ -304,6 +304,12 @@ export const tabletApi = {
   tabletVoice: (id: string, body: TabletVoiceUpdate) =>
     request<TabletVoice & { device_name?: string }>('PUT', `${panelPath(id)}/voice`, body),
   /**
+   * The tablet as a speaker (#85): a Music Assistant player and a media player in Home
+   * Assistant. Omitted fields keep what is set; `server_url: ""` is back to Music Assistant's.
+   */
+  tabletSpeaker: (id: string, body: Partial<TabletSpeaker>) =>
+    request<TabletSpeaker & { player_name?: string }>('PUT', `${panelPath(id)}/speaker`, body),
+  /**
    * Each kind of sound's level: what is saved, else what the tablet reports (`levels`),
    * and its media stream as last reported (`percent`).
    */
@@ -581,6 +587,17 @@ export interface TabletVoice {
 export type TabletVoiceUpdate = Partial<TabletVoice>;
 
 /**
+ * A tablet as a speaker (backend models/panel.py `TabletSpeaker`, #85): a Music
+ * Assistant player over Sendspin, in sync with the other speakers, and a media
+ * player in Home Assistant for announcements, chimes and URLs.
+ */
+export interface TabletSpeaker {
+  enabled: boolean;
+  /** Music Assistant's Sendspin server (`ws://host:8927/sendspin`); null is Music Assistant's own host. */
+  server_url: string | null;
+}
+
+/**
  * How loud each kind of sound is on a tablet, 0..100 (backend models/panel.py
  * `TabletVolume`); null is not set yet.
  */
@@ -745,6 +762,8 @@ export interface PanelInfo {
   tablet_display?: TabletDisplay;
   /** The voice satellite: on, wake words, ESPHome name; absent from an older server. */
   tablet_voice?: TabletVoice;
+  /** The tablet as a speaker (#85); absent from an older server. */
+  tablet_speaker?: TabletSpeaker;
   /** The Kid or Guest profile keeping this tablet's voice assistant off (docs/PERMISSIONS.md). */
   voice_held_by?: 'kid' | 'guest';
   /** Why: the profile's voice is off, the guest's stay ended, or Home Assistant has not routed it yet (#68). */

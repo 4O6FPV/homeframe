@@ -11,6 +11,7 @@ import android.media.MediaRecorder
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import app.homeframe.tablet.speaker.SpeakerFocus
 import app.homeframe.tablet.voice.VoiceSatellite
 import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
@@ -81,6 +82,7 @@ object Intercom {
 
     private fun holdAudio(ctx: Context, on: Boolean) {
         VoiceSatellite.intercomHolds(on)
+        SpeakerFocus.hold(SpeakerFocus.Hold.INTERCOM, on)
         SleepPlayer.duck(on)
         val am = ctx.getSystemService(AudioManager::class.java) ?: return
         runCatching {

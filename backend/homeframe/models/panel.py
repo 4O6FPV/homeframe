@@ -405,6 +405,31 @@ class TabletVoice(BaseModel):
 # --- end Tablet voice satellite ---
 
 
+# --- Tablet as a speaker (docs/TABLET-APP.md, "The tablet as a speaker") ---
+# A Sendspin server's address: ws:// on the home network (the protocol
+# encrypts inside it), with a path.
+SENDSPIN_URL = r"^wss?://[^\s/?#]+(/[^\s?#]*)?$"
+
+
+class TabletSpeaker(BaseModel):
+    """The tablet as a speaker, per tablet (#85): a Music Assistant player
+    over Sendspin, in sync with the house's other speakers, and a
+    `media_player` in Home Assistant (the ESPHome device the voice satellite
+    is, run for its media player alone while the voice is off).
+
+    Served to the app as `speaker` in its agent config (api/agent.py),
+    edited on the screen's console (`PUT /api/panels/{id}/android/speaker`).
+    Off by default: on, the tablet keeps a connection open to Music
+    Assistant and listens for Home Assistant on its ESPHome port.
+    """
+
+    enabled: bool = False
+    # Music Assistant's Sendspin server; None is the Music Assistant
+    # connection's host on Sendspin's port (8927), else found on the network.
+    server_url: str | None = Field(default=None, pattern=SENDSPIN_URL, max_length=255)
+# --- end Tablet as a speaker ---
+
+
 # --- Tablet sound levels (docs/TABLET-APP.md) ---
 class TabletVolume(BaseModel):
     """How loud each kind of sound is on this tablet, 0..100 each; None is not
@@ -867,6 +892,8 @@ class Panel(BaseModel):
     tablet_display: TabletDisplay = Field(default_factory=TabletDisplay)
     # --- Tablet voice satellite: wake words, the ESPHome name ---
     tablet_voice: TabletVoice = Field(default_factory=TabletVoice)
+    # --- Tablet as a speaker: Music Assistant (Sendspin), a media player ---
+    tablet_speaker: TabletSpeaker = Field(default_factory=TabletSpeaker)
     # --- Tablet sound levels: replies, announcements, calls, alarms ---
     tablet_volume: TabletVolume = Field(default_factory=TabletVolume)
     # MQTT topic prefix the Pi's screen agent publishes under (FR-P-1).
@@ -1059,6 +1086,12 @@ class Panel(BaseModel):
                 self.tablet_voice.model_dump(mode="json")
                 if hasattr(self.tablet_voice, "model_dump")
                 else dict(self.tablet_voice)
+            ),
+            # --- Tablet as a speaker ---
+            "tablet_speaker": (
+                self.tablet_speaker.model_dump(mode="json")
+                if hasattr(self.tablet_speaker, "model_dump")
+                else dict(self.tablet_speaker)
             ),
             # --- Tablet sound levels ---
             "tablet_volume": (

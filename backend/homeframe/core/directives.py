@@ -59,6 +59,8 @@ SINGLE_EXECUTOR: dict[str, tuple[str, ...]] = {
     "page_rotation": ("browser",),
     # A message's chime (messages/chime.py): the page plays it, never twice.
     "message_chime": ("browser",),
+    # The tablet's music dips under that chime (#85): the app's business.
+    "speaker_duck": ("agent",),
 }
 
 

@@ -1,6 +1,6 @@
 # Android tablets
 
-The Homeframe tablet app turns an Android tablet into a screen that really turns off, wakes when you walk up or look at it, keeps its battery healthy, and can be an intercom, a voice speaker or a camera.
+The Homeframe tablet app turns an Android tablet into a screen that really turns off, wakes when you walk up or look at it, keeps its battery healthy, and can be an intercom, a voice speaker, a music speaker or a camera.
 
 ## What you need
 
@@ -19,6 +19,7 @@ Screens → Add a screen → **Android tablet**, and follow the steps: turn on W
 - **Battery care**: see [A smart plug for the charger](smart-plug.md).
 - **Intercom**: live calls with other tablets and phones.
 - **Voice assistant**: see [ESPHome](esphome.md).
+- **Speaker**: music from Music Assistant in sync with your other speakers, and announcements from Home Assistant. See [A tablet as a speaker](tablet-speaker.md).
 - **Security camera**: the front camera into Frigate, see [go2rtc](go2rtc.md).
 - **People and pets count**: published to Home Assistant over [MQTT](mqtt.md).
 

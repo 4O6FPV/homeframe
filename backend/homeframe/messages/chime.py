@@ -53,6 +53,8 @@ REPEAT_AFTER = 30.0
 #: The page's chime, at this share of full scale: soft, because a bedside
 #: tablet's media stream sits at 100%.
 SCREEN_LEVEL = 0.15
+#: How long a tablet used as a speaker dips its music for a chime (`speaker_duck`).
+SPEAKER_DUCK_SECONDS = 3
 CALLER = "messages:chime"
 
 
@@ -152,6 +154,11 @@ class MessageChime:
         panel = self._panel(key)
         return panel is None or bool(getattr(panel, "message_chime", True))
 
+    def _is_speaker(self, key: str) -> bool:
+        """A Homeframe tablet used as a speaker (models/panel.py `TabletSpeaker`)."""
+        speaker = getattr(self._panel(key), "tablet_speaker", None)
+        return bool(getattr(speaker, "enabled", False))
+
     def _sounds_itself(self, key: str) -> bool:
         """A Pi or the Homeframe tablet app: launched to play without a touch."""
         panel = self._panel(key)
@@ -206,6 +213,10 @@ class MessageChime:
                     "repeat": ring.repeat,
                     "level": SCREEN_LEVEL,
                 })
+                # A tablet that is a speaker (#85) dips its music while its page
+                # chimes: the page cannot tell the app, so the server does.
+                if self._is_speaker(key):
+                    directives.send(key, {"type": "speaker_duck", "seconds": SPEAKER_DUCK_SECONDS})
         house = getattr(self._ctx, "house", None)
         send = getattr(house, "send_tvs", None)
         if send is not None:

@@ -126,6 +126,8 @@ somebody looks up. Where the sound comes from depends on the screen:
 - **Private messages** shown on every screen as "Message for Sam" do not chime
   (unless urgent), so the whole house does not ding for one person.
 - **Phones** do not chime here: a phone notification makes its own sound.
+- **A tablet used as a speaker** ([A tablet as a speaker](help/tablet-speaker.md))
+  dips its music for three seconds while its screen chimes.
 - **Turning it off:** a message sent with **Silent** (the admin's checkbox, or
   `silent: true` from Home Assistant and the API) never chimes. **Household →
   Send a message → Chime on screens** turns it off for the house, and a

@@ -47,6 +47,7 @@ from homeframe.models.panel import (
     AndroidHealth,
     Panel,
     TabletDisplay,
+    TabletSpeaker,
     TabletVoice,
     TabletVolume,
     issue_token,
@@ -283,6 +284,87 @@ def set_voice(
     ctx.directives.send(panel_id, {"type": "agent_config"})
     out = {**settings.model_dump(mode="json"), "device_name": settings.device_name(panel_id)}
     return _with_state(out, _voice_state(ctx, panel_id))
+
+
+# --- the tablet as a speaker (#85) ---------------------------------------------
+
+SPEAKER_SETTINGS = ("enabled", "server_url")
+# Sendspin's port and path on a Music Assistant server (its default; the
+# address can be set by hand when it differs).
+SENDSPIN_PORT = 8927
+SENDSPIN_PATH = "/sendspin"
+
+
+def _speaker(panel: Panel) -> TabletSpeaker:
+    current = panel.tablet_speaker
+    return current if isinstance(current, TabletSpeaker) else TabletSpeaker.model_validate(current)
+
+
+def _music_sendspin_url(ctx: Any) -> str | None:
+    """Sendspin on the Music Assistant this server is connected to: its host,
+    Sendspin's port. None without a Music Assistant connection."""
+    from urllib.parse import urlsplit
+
+    store = getattr(ctx, "music_config", None) if ctx is not None else None
+    try:
+        connection = store.get() if store is not None else None
+    except Exception:  # noqa: BLE001 - a missing address, never a failed config
+        return None
+    if connection is None:
+        return None
+    host = urlsplit(connection.base_url).hostname
+    if not host:
+        return None
+    if ":" in host:  # an IPv6 literal
+        host = f"[{host}]"
+    return f"ws://{host}:{SENDSPIN_PORT}{SENDSPIN_PATH}"
+
+
+def speaker_settings(panel: Panel, ctx: Any = None) -> dict[str, Any]:
+    """`speaker` in the tablet's agent config: whether the tablet is a
+    speaker, the name it goes by in Music Assistant (the screen's name), and
+    the Sendspin server it connects to, `server_url` as set, else the Music
+    Assistant connection's host (null: the app looks on the network)."""
+    settings = _speaker(panel)
+    return {
+        **settings.model_dump(mode="json"),
+        "player_name": panel.name[:64],
+        "server_url": settings.server_url or _music_sendspin_url(ctx),
+    }
+
+
+def set_speaker(
+    ctx: AppContext,
+    panel_id: str,
+    sent: dict[str, Any],
+    *,
+    actor: str = "admin",
+    request: Any = None,
+) -> dict[str, Any]:
+    """Turn the tablet as a speaker on or off, or set its Sendspin server;
+    absent fields keep what is set, `server_url` sent as "" or null goes back
+    to the Music Assistant connection's. The app reads its config again at once."""
+    panel = _panel(ctx, panel_id)
+    if panel.platform != "android":
+        raise Invalid("Only a tablet running the Homeframe app can be a speaker")
+    merged = _speaker(panel).model_dump(mode="json")
+    if sent.get("enabled") is not None:
+        merged["enabled"] = bool(sent["enabled"])
+    if "server_url" in sent:
+        merged["server_url"] = sent["server_url"] or None
+    try:
+        settings = TabletSpeaker.model_validate(merged)
+    except ValueError as exc:
+        raise Invalid(str(exc).splitlines()[0]) from exc
+    try:
+        ctx.panels.update(panel_id, {"tablet_speaker": settings.model_dump(mode="json")})
+    except RecordNotFound as exc:
+        raise NotFound("Panel not found") from exc
+    ctx.audit.record(actor=actor, action="panel.android.speaker", target=panel_id,
+                     detail=settings.model_dump(mode="json"), request=request)
+    ctx.directives.send(panel_id, {"type": "agent_config"})
+    updated = ctx.panels.get(panel_id)
+    return speaker_settings(updated if updated is not None else panel, ctx)
 
 
 # --- sound levels ---------------------------------------------------------------

@@ -3,6 +3,7 @@ package app.homeframe.tablet
 import android.content.Context
 import android.media.AudioManager
 import android.os.Build
+import app.homeframe.tablet.speaker.SpeakerFocus
 import app.homeframe.tablet.voice.VoiceSatellite
 import kotlin.math.roundToInt
 
@@ -79,6 +80,8 @@ object MediaVolume {
     /** Whether an alarm rings here now (the served `alarms.ringing`), after every config. */
     @Synchronized
     fun alarmRinging(ctx: Context, ringing: Boolean) {
+        // The speaker's music is silent while an alarm rings (it would be at full here).
+        SpeakerFocus.hold(SpeakerFocus.Hold.ALARM, ringing)
         val am = am(ctx) ?: return
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val now = am.getStreamVolume(AudioManager.STREAM_MUSIC)

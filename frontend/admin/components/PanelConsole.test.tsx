@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   tabletCamera: vi.fn(),
   tabletDisplay: vi.fn(),
   tabletVoice: vi.fn(),
+  tabletSpeaker: vi.fn(),
   tabletVolume: vi.fn(),
   setTabletVolume: vi.fn(),
 }));
@@ -434,6 +435,34 @@ describe('the panel console', () => {
     voice = screen.getByRole('region', { name: 'Voice satellite' });
     expect((within(voice).getByLabelText('On') as HTMLInputElement).checked).toBe(true);
     expect(voice.textContent).toContain('does only what that profile allows');
+  });
+
+  it('turns the tablet into a speaker, off by default, with an optional address (#85)', async () => {
+    registerCatalog('en', adminWords);
+    mocks.tabletSpeaker.mockResolvedValue({});
+    const tablet = { ...PANEL, id: 'living_room', platform: 'android' } as unknown as PanelInfo;
+    render(<PanelConsole panel={tablet} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    const speaker = screen.getByRole('region', { name: 'Speaker' });
+    expect(speaker.textContent).toContain('“Kitchen”');
+    expect(speaker.textContent).toContain('homeframe-living-room');
+    const on = within(speaker).getByLabelText('Use as a speaker') as HTMLInputElement;
+    expect(on.checked).toBe(false);
+    const address = within(speaker).getByLabelText('Music Assistant address (optional)') as HTMLInputElement;
+    fireEvent.change(address, { target: { value: 'http://nope' } });
+    const save = within(speaker).getByRole('button', { name: 'Save speaker' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(address, { target: { value: '' } });
+    fireEvent.click(on);
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.tabletSpeaker).toHaveBeenCalledWith('living_room', { enabled: true, server_url: '' }));
+  });
+
+  it('shows no speaker on a screen that is not a tablet', async () => {
+    registerCatalog('en', adminWords);
+    render(<PanelConsole panel={PANEL} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    expect(screen.queryByRole('region', { name: 'Speaker' })).toBeNull();
   });
 
   it('shows and sets the tablet\'s sound levels, sending only what changed', async () => {

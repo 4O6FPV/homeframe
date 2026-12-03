@@ -188,6 +188,7 @@ export type {
   TabletDisplay,
   TabletVoice,
   TabletVoiceUpdate,
+  TabletSpeaker,
   TabletVolume,
   TabletOrientation,
   AdbTarget,

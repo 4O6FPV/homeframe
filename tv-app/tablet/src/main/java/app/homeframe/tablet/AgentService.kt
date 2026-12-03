@@ -16,6 +16,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.lifecycle.LifecycleService
+import app.homeframe.tablet.speaker.Speaker
+import app.homeframe.tablet.speaker.SpeakerConfig
+import app.homeframe.tablet.speaker.SpeakerFocus
 import app.homeframe.tablet.voice.VoiceSatellite
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CompletableDeferred
@@ -106,6 +109,7 @@ class AgentService : LifecycleService() {
         PresenceSense.onChange = null
         VoiceSatellite.onMicChange = null
         VoiceSatellite.stop()
+        Speaker.stop()
         FaceSense.motionSensor(false)
         if (::streamer.isInitialized) streamer.stop()
         super.onDestroy()
@@ -247,7 +251,9 @@ class AgentService : LifecycleService() {
         Panel.config.volume?.let { MediaVolume.follow(this, it, force = false) }
         MediaVolume.alarmRinging(this, Panel.config.alarms?.ringing?.isNotEmpty() == true)
         heardRinging(Panel.config.alarms?.ringing)
-        VoiceSatellite.follow(this, VoiceConfig.effective(Panel.config.voice, Prefs.voiceTrial))
+        val speaker = SpeakerConfig.effective(Panel.config.speaker, Prefs.speakerTrial)
+        VoiceSatellite.follow(this, VoiceConfig.effective(Panel.config.voice, Prefs.voiceTrial), speaker = speaker?.enabled == true)
+        Speaker.follow(this, speaker)
         cfg.obj("camera")?.takeIf { it.containsKey("house_empty") }?.let { presence.heard(it.bool("house_empty"), SystemClock.elapsedRealtime()) }
         cameraWake.trySend(Unit)
         Prefs.kioskPath = Panel.config.kioskPath
@@ -282,6 +288,7 @@ class AgentService : LifecycleService() {
                             is Directive.CameraPresence -> heardPresence(d.houseEmpty)
                             is Directive.IntercomCall -> Intercom.follow(this, d.call, client.baseUrl, Prefs.panelToken)
                             is Directive.Use -> lifecycleScope.launch { heardUse(d.use) }
+                            is Directive.SpeakerDuck -> SpeakerFocus.duckFor(d.seconds * 1_000L)
                             // The house's alarms changed (set, ringing, answered): the next report now, so
                             // this tablet's own rings and its screen follow at once, not at the heartbeat.
                             is Directive.Ignored -> if (d.type == "alarms") reportWake.trySend(Unit)
@@ -415,6 +422,7 @@ class AgentService : LifecycleService() {
             presence = PresenceSense.report(FaceSense.presenceRunning),
             presencePaused = if (foreground && Panel.presencePaused && Panel.config.presence.enabled) DarkPause.REASON else null,
             voice = VoiceSatellite.report(this),
+            speaker = Speaker.report(),
             crashes = crashCount,
             lastCrash = if (crashCount != sentCrashes) CrashLog.last(this).also { sentCrashes = crashCount } else null,
             lightLux = if (foreground) Panel.lightLux else null,

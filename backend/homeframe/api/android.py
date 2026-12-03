@@ -18,6 +18,7 @@ are the setup guide's steps and the console's buttons, over ADB:
     PUT  /api/panels/{id}/android/camera             the security-camera stream
     PUT  /api/panels/{id}/android/display            face wake, brightness, burn-in
     PUT  /api/panels/{id}/android/voice              the voice satellite, wake words
+    PUT  /api/panels/{id}/android/speaker            the tablet as a speaker (#85)
     POST /api/panels/{id}/android/switch-back        back to Fully Kiosk
     GET/PUT /api/panels/{id}/android/volume          sound levels (the screen itself too)
 
@@ -35,7 +36,7 @@ from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.screen_url import screen_base
-from homeframe.models.panel import ESPHOME_NAME, VOLUME_KINDS, WAKE_WORD
+from homeframe.models.panel import ESPHOME_NAME, SENDSPIN_URL, VOLUME_KINDS, WAKE_WORD
 from homeframe.panels import android, tablet_camera
 
 router = APIRouter(prefix="/api/panels", tags=["android"])
@@ -101,6 +102,15 @@ class VoiceBody(BaseModel):
     wake_word: str | None = Field(default=None, pattern=WAKE_WORD)
     second_wake_word: str | None = Field(default=None, pattern=WAKE_WORD)
     name: str | None = Field(default=None, pattern=f"^$|{ESPHOME_NAME}")
+
+
+class SpeakerBody(BaseModel):
+    """The tablet as a speaker (models/panel.py `TabletSpeaker`). Absent fields
+    keep what is set; `server_url` sent as "" or null is back to the Music
+    Assistant connection's."""
+
+    enabled: bool | None = None
+    server_url: str | None = Field(default=None, pattern=f"^$|{SENDSPIN_URL}", max_length=255)
 
 
 class ExitPin(BaseModel):
@@ -274,6 +284,17 @@ def put_voice(
     """The tablet as a Home Assistant voice satellite: on, wake words, name."""
     sent = {key: getattr(body, key) for key in body.model_fields_set}
     return android.set_voice(ctx, panel_id, sent, actor=admin.id, request=request)
+
+
+@router.put("/{panel_id}/android/speaker")
+def put_speaker(
+    panel_id: str, body: SpeakerBody, request: Request,
+    ctx: AppContext = Depends(get_context), admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """The tablet as a speaker: a Music Assistant player (Sendspin) and a
+    media player in Home Assistant."""
+    sent = {key: getattr(body, key) for key in body.model_fields_set}
+    return android.set_speaker(ctx, panel_id, sent, actor=admin.id, request=request)
 
 
 @router.post("/{panel_id}/android/switch-back")

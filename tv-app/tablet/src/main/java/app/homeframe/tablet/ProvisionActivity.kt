@@ -16,6 +16,11 @@ import android.webkit.WebView
  *
  *   am start -n app.homeframe.tablet/.ProvisionActivity --es voice_trial on|off
  *
+ * The tablet as a speaker on trial, likewise for a server that does not serve `speaker`
+ * yet: `on` finds Music Assistant on the network, an address dials that one:
+ *
+ *   am start -n app.homeframe.tablet/.ProvisionActivity --es speaker_trial on|off|ws://<host>:8927/sendspin
+ *
  * The access screen (camera, microphone and the special access, each with what it is
  * for) on a tablet that is already set up, to review or change them:
  *
@@ -70,6 +75,7 @@ class ProvisionActivity : Activity() {
         i.getStringExtra("exit_pin")?.let { Prefs.exitPin = it }
         // Read again at once: the service's sync follows the voice config.
         i.getStringExtra("voice_trial")?.let { Prefs.voiceTrial = it == "on"; changed = true }
+        i.getStringExtra("speaker_trial")?.let { Prefs.speakerTrial = if (it == "off") "" else it; changed = true }
         i.getStringExtra("webview_debug")?.let {
             Prefs.webViewDebug = it == "on"
             // The switch is the whole process's: set now, not only when the next WebView is made.

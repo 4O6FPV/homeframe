@@ -57,7 +57,9 @@ The Pi agent's protocol, unchanged, with the panel's device token in the
   a resting page drawing); `power_ok` is true only as device owner.
 - `WS /api/agent/ws`: the directives `screen_power`, `screensaver`,
   `brightness`, `volume` (sound levels, below), `navigate`, `reload`, `screenshot`, `remote_tap`,
-  `agent_config` (fetch the config again; to the agent only), and
+  `agent_config` (fetch the config again; to the agent only), `speaker_duck`
+  (the page is chiming for a message: the speaker's music dips for `seconds`; to
+  the agent only), and
   `camera_presence` (whether the house is empty, for a camera in `away`); the app
   ignores Pi-only ones (`kiosk_type`, `screen_cycle`, `leave_safe_mode`).
   The screenshot is a JPEG (the server takes nothing else); a remote tap is
@@ -643,6 +645,104 @@ Built from Ava (github.com/brownard/Ava, Apache-2.0; `tv-app/third_party/ava`).
   Devices & services → the discovered ESPHome device `<device_name>` → Configure
   (or Add integration → ESPHome → host `<tablet ip>`, port 6053, no encryption
   key) → finish the voice assistant wizard (pick the pipeline, the wake word).
+
+## The tablet as a speaker (#85)
+
+The tablet joins the house's audio: Music Assistant plays on it in sync with the
+other speakers, and Home Assistant can play announcements, chimes and links on it.
+Off until the admin turns it on for that screen.
+
+- **The setting** (per tablet, `tablet_speaker`): `enabled` (default off) and
+  `server_url`, Music Assistant's Sendspin server (default none: the Music
+  Assistant connection's host on Sendspin's port, `ws://<host>:8927/sendspin`;
+  without that connection the tablet looks for `_sendspin-server._tcp` on the
+  network). Edited on the screen's console under **Speaker** ("Use as a
+  speaker"; `PUT /api/panels/{id}/android/speaker`, absent fields kept,
+  `server_url: ""` back to the default) and served in the agent config as
+  `speaker`: `{enabled, server_url, player_name}`, `player_name` being the
+  screen's name. A change sends `agent_config`.
+- **Music Assistant: a Sendspin player** (`speaker/`). Sendspin
+  (github.com/Sendspin/spec, 1.0) is Music Assistant's own protocol for
+  synchronized playback, the one its web player, phones and ESPHome speakers
+  speak. The app is a Sendspin client with the `player@v1` role, written from
+  the spec:
+  - it dials the server (client-initiated, so it works across subnets where
+    Music Assistant cannot discover the tablet), and keeps dialing with a 2 s to
+    60 s backoff;
+  - the cleartext `client/init`, then the Noise `KKpsk2` handshake
+    (`25519_AESGCM_SHA256`; X25519 from Tink, AES-GCM and SHA-256 from the
+    platform), then everything encrypted. Its identity (a Curve25519 key, made
+    once and kept) is its `client_id`, Music Assistant's id for the player;
+  - **unpaired access is on**, so Music Assistant approves it as a guest and
+    plays to it at once, with no pairing step. The pairing-PSK method is
+    offered, as the spec requires of every client, and a pairing a server runs
+    is kept (at most five records), with the in-band re-handshake to it. Its
+    pairing token is not shown anywhere yet;
+  - one format, PCM 48 kHz, 16-bit stereo (about 1.5 Mbit/s): Music Assistant
+    resamples and decodes, the tablet decodes nothing. `buffer_capacity` is
+    1.5 MB (about eight seconds), `required_lead_time_ms` 300, `min_buffer_ms`
+    250;
+  - the clock: bursts of eight `client/time` messages (every second until the
+    filter has five measurements, then every five seconds), the best of each
+    burst fed to the spec's Kalman time filter;
+  - playback (`SyncAudio`, `PcmTimeline`): an `AudioTrack` on the media stream
+    (`USAGE_MEDIA`) fed in 10 ms blocks. Each block is asked for at the server
+    time it will be heard: the track's own `AudioTimestamp`s say when frame 0
+    played (smoothed; nothing plays until two of them agree, so a stream starts
+    in place), the time filter turns that into the server's clock. Errors under
+    0.4 ms are left alone; above, one frame is dropped or repeated per block
+    (two above 2 ms, at most 0.42% speed, under the spec's 0.5%); above 30 ms,
+    or at a start or after an underrun, it jumps. Measured on a Galaxy Tab A9+
+    (SM-X210) against Music Assistant 2.11: within ±0.5 ms of the filter's
+    clock after two seconds, about two corrections a second (the tablet's audio
+    clock runs about 40 ppm off the server's);
+  - volume and mute are Music Assistant's (`server/command`), kept across
+    restarts, applied as a gain (`(volume/100)^1.5`, ramped per block) under the
+    tablet's media stream, which the tablet's own sound levels keep setting.
+    `output_delay_ms` (0) can be set from the server;
+  - not offered: metadata, artwork, controller and visualizer roles; other
+    codecs.
+- **Home Assistant: a media player.** The ESPHome device of the voice satellite
+  (above) runs whenever the tablet is a speaker. With the voice satellite off it
+  runs for its media player alone: no voice assistant feature flags (Home
+  Assistant makes no satellite of it), no switches, never the microphone, the
+  same name (`homeframe-<panel id>`) and MAC, so turning the voice on later is
+  the same device. `media_player.<name>_media_player` plays a URL or an
+  announcement (TTS, chimes, camera audio) on the media usage, at the
+  announcements level; its volume is the tablet's media stream. Add it in Home
+  Assistant as for the voice satellite (the discovered ESPHome device, or host
+  `<tablet ip>`, port 6053, no key). Music Assistant can also see it through
+  Home Assistant, without sync; the Sendspin player is the one to group.
+- **Sharing the speaker.** No audio focus is taken or followed, so nothing
+  stops anything else; the music keeps its place on the server's timeline (and
+  in sync with the other speakers) and only its loudness here changes
+  (`SpeakerFocus`):
+
+  | While | The music |
+  | --- | --- |
+  | the voice satellite listens, thinks or replies | 20% |
+  | Home Assistant plays on the media player (an announcement, a chime, a link) | 20% |
+  | the page chimes for a new message (the server sends the app `speaker_duck`, three seconds, beside the page's `message_chime`) | 20% |
+  | an intercom call or message | silent |
+  | an alarm rings (the server's ring, or the app's own) | silent |
+
+  The sleep sound, the wake sound and the page's other sounds (a kitchen
+  timer's chime) play over it as they are.
+- **The report** carries `speaker: {state, server?, error?}` while it is on
+  (`connecting`, `connected`, `playing`; the server keeps nothing of it yet).
+- **On trial before the server knows `speaker`**, as for voice:
+  `am start -n app.homeframe.tablet/.ProvisionActivity --es speaker_trial on`
+  (look on the network), `--es speaker_trial ws://<host>:8927/sendspin`, or `off`.
+  Once the server serves `speaker`, it decides.
+
+### Why these protocols (the trade-off)
+
+| Way | For | Against | Chosen |
+| --- | --- | --- | --- |
+| **Sendspin player** | Music Assistant's native sync: the tablet plays in time with the house's other Sendspin speakers and groups like them; volume, grouping and guest approval come with it | A new protocol (1.0 release candidates since 2026-09) with Noise encryption to implement; Music Assistant only | Yes, for music |
+| **ESPHome media player** | The tablet already is an ESPHome device for Home Assistant (the voice satellite): the same entity, the same pairing, announcements and TTS through Home Assistant's own proxy, no new code on the wire | No synchronized playback; one Home Assistant connection at a time | Yes, for Home Assistant |
+| DLNA renderer (UPnP AV) | Many controllers know it, Music Assistant included | SSDP and a SOAP server on the tablet, no sync, a second media player for the same tablet | No: the two above cover its uses |
+| AirPlay receiver on the tablet | iPhones and Macs could play to the tablet directly | AirPlay 1 needs RTSP, RTP, ALAC and its own timing on the tablet; AirPlay 2 receivers exist only as native daemons (Shairport Sync), not for Android apps | Not on the tablet: Music Assistant's AirPlay Receiver plugin (alpha, built on Shairport Sync) takes AirPlay from an iPhone and plays it on any of its players, this tablet included, in sync |
 
 ## Sound levels
 

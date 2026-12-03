@@ -149,6 +149,7 @@ nav:
       - The Homeframe images: help/images.md
       - Tablets:
           - Android tablets: help/android-tablet.md
+          - A tablet as a speaker: help/tablet-speaker.md
           - The app on your phone: help/phone-app.md
           - The tablet app: TABLET-APP.md
           - Fully Kiosk: help/fully-kiosk.md

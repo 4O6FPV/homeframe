@@ -43,8 +43,11 @@ class Tvs:
         self.sent.append((message, ids))
 
 
-def panel(pid: str, room: str, kind: str = "agent", chime: bool = True):
-    return SimpleNamespace(id=pid, room_id=room, kind=kind, message_chime=chime)
+def panel(pid: str, room: str, kind: str = "agent", chime: bool = True, speaker: bool = False):
+    return SimpleNamespace(
+        id=pid, room_id=room, kind=kind, message_chime=chime,
+        tablet_speaker=SimpleNamespace(enabled=speaker),
+    )
 
 
 def satellite(entity_id: str, area: str, name: str = "Voice PE"):
@@ -119,6 +122,16 @@ def test_a_message_chimes_once_on_the_screen_it_arrives_on(house) -> None:
         "level": SCREEN_LEVEL,
     }
     assert SCREEN_LEVEL <= 0.2, "soft: a bedside tablet's stream is at 100%"
+
+
+def test_a_tablet_used_as_a_speaker_dips_its_music_for_the_chime(house) -> None:
+    house.panels["bed-tab"] = panel("bed-tab", "bedroom", speaker=True)
+    m = message()
+    tick(house, [m], {m.id: Route((screen("bed-tab"),), "On the screens in Bedroom")})
+    sent = house.ctx.directives.sent
+    assert [d["type"] for _, d in sent] == ["message_chime", "speaker_duck"]
+    duck = {"type": "speaker_duck", "seconds": chime_mod.SPEAKER_DUCK_SECONDS}
+    assert sent[1] == ("bed-tab", duck)
 
 
 def test_it_chimes_again_only_where_it_moves_to(house) -> None:

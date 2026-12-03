@@ -9,6 +9,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.media3.common.C
+import app.homeframe.esphomeproto.api.MediaPlayerState
 import app.homeframe.esphomeproto.api.VoiceAssistantFeature
 import app.homeframe.esphomeproto.api.deviceInfoResponse
 import app.homeframe.tablet.BuildConfig
@@ -20,6 +21,7 @@ import app.homeframe.tablet.VoiceConfig
 import app.homeframe.tablet.VoiceEvents
 import app.homeframe.tablet.VoiceReport
 import app.homeframe.tablet.WakeWordPolicy
+import app.homeframe.tablet.speaker.SpeakerFocus
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,8 +43,11 @@ import kotlin.random.Random
  * The tablet as a Home Assistant voice satellite (docs/TABLET-APP.md, Voice
  * satellite): an ESPHome native API device on port 6053, the way a Voice PE is one,
  * built from Ava's satellite (third_party/ava). Off unless the server's `voice`
- * says on. The agent service drives it ([follow], [micAllowed]); all of it runs on
- * the main thread except the microphone loop.
+ * says on, or its `speaker` does (#85): then the device runs for its media player
+ * alone, with no voice assistant and no microphone, so Home Assistant can play
+ * announcements, chimes and links on the tablet. The agent service drives it
+ * ([follow], [micAllowed]); all of it runs on the main thread except the
+ * microphone loop.
  *
  * Around Ava's satellite, the tablet's part: the page hears the state as a
  * `homeframe-voice` event and the wake word as a `homeframe-sensed` wake, the
@@ -81,8 +86,15 @@ object VoiceSatellite {
 
     val running: Boolean get() = device != null
 
+    /**
+     * What the ESPHome device is for: the voice satellite (its media player too), or the
+     * media player alone, for a tablet used as a speaker with its voice off (#85).
+     */
+    private enum class Mode { VOICE, MEDIA }
+    private var runningMode: Mode? = null
+
     /** Whether the microphone should be open now (on, not muted, allowed to record). */
-    fun wantsMic(ctx: Context): Boolean = running && !micMuted.value && permitted(ctx)
+    fun wantsMic(ctx: Context): Boolean = running && runningMode == Mode.VOICE && !micMuted.value && permitted(ctx)
 
     fun permitted(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -93,10 +105,14 @@ object VoiceSatellite {
     private val intercomHolds = MutableStateFlow(false)
     fun intercomHolds(on: Boolean) { intercomHolds.value = on }
 
-    /** The served `voice`, after every config read. */
-    fun follow(ctx: Context, cfg: VoiceConfig) {
+    /**
+     * The served `voice`, after every config read; [speaker]: the tablet is a speaker
+     * (the served `speaker`), so the device runs for its media player even with the
+     * voice off.
+     */
+    fun follow(ctx: Context, cfg: VoiceConfig, speaker: Boolean = false) {
         app = ctx.applicationContext
-        scope.launch { apply(ctx.applicationContext, cfg) }
+        scope.launch { apply(ctx.applicationContext, cfg, speaker) }
     }
 
     fun stop() { scope.launch { shutdown() } }
@@ -104,11 +120,17 @@ object VoiceSatellite {
     /** The served levels changed (MediaVolume.follow): a playing announcement takes its new gain. */
     fun levelsChanged() { scope.launch { output?.levelsChanged() } }
 
-    private suspend fun apply(ctx: Context, cfg: VoiceConfig) {
-        if (!cfg.enabled) { shutdown(); return }
+    private suspend fun apply(ctx: Context, cfg: VoiceConfig, speaker: Boolean) {
+        val mode = when {
+            cfg.enabled -> Mode.VOICE
+            speaker -> Mode.MEDIA
+            else -> { shutdown(); return }
+        }
         val name = cfg.deviceName ?: VoiceConfig.defaultName(Prefs.panelId)
-        if (device != null && name != runningName) shutdown()
-        if (device == null) start(ctx, name)
+        // Home Assistant reads what a device offers when it connects: a new mode is a new start.
+        if (device != null && (name != runningName || mode != runningMode)) shutdown()
+        if (device == null) start(ctx, name, mode)
+        if (mode != Mode.VOICE) return
         // The server's wake words, unless Home Assistant chose since the server last did.
         val words = activeWakeWords ?: return
         val available = wakeWords(ctx).get().map { it.id }.toSet()
@@ -123,7 +145,8 @@ object VoiceSatellite {
     private fun wakeWords(ctx: Context) = wakeProvider ?: AssetWakeWordProvider(ctx.assets, AssetWakeWordProvider.WAKE_WORDS).also { wakeProvider = it }
     private fun stopWords(ctx: Context) = stopProvider ?: AssetWakeWordProvider(ctx.assets, AssetWakeWordProvider.STOP_WORDS).also { stopProvider = it }
 
-    private fun start(ctx: Context, name: String) {
+    private fun start(ctx: Context, name: String, mode: Mode) {
+        val voice = mode == Mode.VOICE
         val mac = Prefs.voiceMac.ifEmpty { randomMac().also { Prefs.voiceMac = it } }
         val am = ctx.getSystemService(AudioManager::class.java)
         readStream(am)
@@ -133,7 +156,7 @@ object VoiceSatellite {
             ttsPlayer = tts,
             mediaPlayer = media,
             enableWakeSound = { wakeSound.value },
-            duckChanged = { SleepPlayer.duck(it) },
+            duckChanged = { SleepPlayer.duck(it); SpeakerFocus.hold(SpeakerFocus.Hold.VOICE, it) },
             // Each under the media stream, at its own level (SoundLevels).
             repliesGain = { MediaVolume.levels.repliesGain() },
             announcementsGain = { MediaVolume.levels.announcementsGain() },
@@ -152,7 +175,8 @@ object VoiceSatellite {
             activeStopWords = SettingState(listOf("stop")),
             muted = micMuted,
             // Not while an intercom call holds the microphone (IntercomCall.kt).
-            allowed = combine(micAllowed, intercomHolds) { allowed, held -> allowed && !held }.map { it && permitted(ctx) },
+            // As a speaker only, never: the microphone is not this device's.
+            allowed = combine(micAllowed, intercomHolds) { allowed, held -> allowed && !held }.map { it && voice && permitted(ctx) },
         )
         val assistant = VoiceAssistant(
             coroutineContext = scope.coroutineContext,
@@ -172,7 +196,8 @@ object VoiceSatellite {
                 projectName = "homeframe.tablet"
                 projectVersion = BuildConfig.VERSION_NAME
                 esphomeVersion = ESPHOME_VERSION
-                voiceAssistantFeatureFlags = VoiceAssistantFeature.VOICE_ASSISTANT.flag or
+                // As a speaker only, no voice assistant: Home Assistant makes no satellite of it.
+                voiceAssistantFeatureFlags = if (!voice) 0 else VoiceAssistantFeature.VOICE_ASSISTANT.flag or
                     VoiceAssistantFeature.API_AUDIO.flag or
                     VoiceAssistantFeature.TIMERS.flag or
                     VoiceAssistantFeature.ANNOUNCE.flag or
@@ -186,6 +211,7 @@ object VoiceSatellite {
                     getMutedState = streamMuted, setMuted = { setStreamMuted(am, it) },
                     currentVolume = { volume.value },
                 ),
+            ) + if (!voice) emptyList() else listOf(
                 SwitchEntity(key = 1, name = "Mute Microphone", objectId = "mute_microphone", icon = "mdi:microphone-off",
                     getState = micMuted, setState = { micMuted.set(it) }),
                 SwitchEntity(key = 2, name = "Enable Wake Sound", objectId = "enable_wake_sound", icon = "mdi:bullhorn",
@@ -194,6 +220,7 @@ object VoiceSatellite {
         )
         device = d
         runningName = name
+        runningMode = mode
         d.start()
         deviceJob = scope.launch {
             launch { d.state.collect { connected = it == Connected } }
@@ -201,6 +228,12 @@ object VoiceSatellite {
                 .onEach { (s, t) -> tellPage(stateName(s), t) }
                 .launchIn(this)
             assistant.allTimers.onEach { timers -> tellTimers(timers) }.launchIn(this)
+            // Home Assistant playing on the media player (an announcement, a chime, a link):
+            // the speaker's music gives way while it does.
+            output.state.onEach {
+                SpeakerFocus.hold(SpeakerFocus.Hold.MEDIA, it == MediaPlayerState.MEDIA_PLAYER_STATE_PLAYING ||
+                    it == MediaPlayerState.MEDIA_PLAYER_STATE_ANNOUNCING)
+            }.launchIn(this)
             // The stream's volume changes under us (volume keys, the page): Home Assistant sees it.
             while (isActive) {
                 readStream(am)
@@ -209,19 +242,22 @@ object VoiceSatellite {
         }
         nsd = EspHomeNsd(name, DEFAULT_SERVER_PORT, mac, friendly).also { it.register(ctx) }
         holdLocks(ctx, true)
-        VLog.i("voice satellite $name on :$DEFAULT_SERVER_PORT")
+        VLog.i("${if (voice) "voice satellite" else "media player"} $name on :$DEFAULT_SERVER_PORT")
         onMicChange?.invoke()
     }
 
     private fun shutdown() {
         val d = device ?: return
-        VLog.i("voice satellite off")
+        VLog.i(if (runningMode == Mode.VOICE) "voice satellite off" else "media player off")
         deviceJob?.cancel()
         deviceJob = null
         d.close()
         device = null
         output = null
         runningName = null
+        runningMode = null
+        SpeakerFocus.hold(SpeakerFocus.Hold.VOICE, false)
+        SpeakerFocus.hold(SpeakerFocus.Hold.MEDIA, false)
         activeWakeWords = null
         app?.let { ctx -> nsd?.unregister(ctx); holdLocks(ctx, false) }
         nsd = null
@@ -311,7 +347,7 @@ object VoiceSatellite {
 
     /** What the report says of the satellite; null while it is off. */
     fun report(ctx: Context): VoiceReport? {
-        if (!running) return null
+        if (!running || runningMode != Mode.VOICE) return null
         val am = ctx.getSystemService(AudioManager::class.java)
         val mediaVolume = am?.let { (it.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / it.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)).roundToInt() }
         val error = when {

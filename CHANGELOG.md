@@ -10,6 +10,18 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A tablet as a speaker (#85):** a screen's new Speaker section has "Use as
+  a speaker" (off by default). The tablet then becomes a Music Assistant player
+  that plays in sync with the house's other speakers (Sendspin, Music
+  Assistant's own protocol: the app is a Sendspin client with Noise encryption,
+  approved as a guest, PCM, kept within a millisecond of the server's clock),
+  and Home Assistant gets a media player for announcements, chimes and links
+  (the tablet's ESPHome device, run for its media player alone when the voice
+  assistant is off). The music gets quieter while the voice assistant listens
+  or speaks and during an announcement, and goes silent during an intercom call
+  or an alarm. Music Assistant finds the tablet at its own address, or the one
+  set on the screen. AirPlay reaches it through Music Assistant's AirPlay
+  Receiver plugin.
 - **Scoped voice on Kid and Guest tablets (#68):** a Kid or Guest tablet keeps
   its wake word instead of having its voice assistant turned off. Its voice goes
   through the Homeframe integration's new scoped agent in Home Assistant, which

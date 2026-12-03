@@ -5,6 +5,7 @@
 ## What it adds
 
 - **A Homeframe tablet as a voice assistant**: the tablet appears to Home Assistant as an ESPHome voice device, with an on-device wake word.
+- **A Homeframe tablet as a speaker**: the same ESPHome device, with only its media player when the voice is off. See [A tablet as a speaker](tablet-speaker.md).
 - **ESPHome e-ink displays**: Homeframe writes the device configuration for supported boards, and you flash it from the ESPHome add-on.
 
 ## Do you need it?

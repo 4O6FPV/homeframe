@@ -223,6 +223,8 @@ data class AgentConfig(
     val volume: SoundLevels? = null,
     /** A room's screen or someone's own app ([UsePolicy], #90); null from a server that does not say. */
     val use: String? = null,
+    /** The tablet as a speaker ([app.homeframe.tablet.speaker.SpeakerConfig], #85); null until the server says. */
+    val speaker: app.homeframe.tablet.speaker.SpeakerConfig? = null,
 ) {
     fun merge(o: JsonObject): AgentConfig = copy(
         kioskPath = o.str("kiosk_path")?.takeIf { it.startsWith("/") } ?: kioskPath,
@@ -236,11 +238,12 @@ data class AgentConfig(
         voice = o.obj("voice")?.let { VoiceConfig.from(it) } ?: voice,
         volume = o.obj("volume")?.let { SoundLevels.from(it) } ?: volume,
         use = UsePolicy.parse(o.str("use")) ?: use,
+        speaker = o.obj("speaker")?.let { app.homeframe.tablet.speaker.SpeakerConfig.from(it) } ?: speaker,
     )
 
     /** Never the exit PIN or the camera's URL. */
     override fun toString(): String =
-        "AgentConfig(kioskPath=$kioskPath, heartbeatSeconds=$heartbeatSeconds, exitPin=${if (exitPin == null) "none" else "set"}, camera=$camera, display=$display, alarms=$alarms, presence=$presence, voice=$voice, volume=$volume)"
+        "AgentConfig(kioskPath=$kioskPath, heartbeatSeconds=$heartbeatSeconds, exitPin=${if (exitPin == null) "none" else "set"}, camera=$camera, display=$display, alarms=$alarms, presence=$presence, voice=$voice, volume=$volume, speaker=${speaker?.enabled})"
 }
 
 /** A crash's stack trace, cut to what a heartbeat carries. */
@@ -293,6 +296,8 @@ data class DeviceState(
     val presencePaused: String? = null,
     /** The voice satellite, while it is on ([VoiceReport]). */
     val voice: VoiceReport? = null,
+    /** The tablet as a speaker, while it is on ([app.homeframe.tablet.speaker.SpeakerReport]). */
+    val speaker: app.homeframe.tablet.speaker.SpeakerReport? = null,
     /** Crashes since the app was installed ([CrashLog]). */
     val crashes: Int? = null,
     /** The last crash's stack trace: sent only when [crashes] moved since the last report. */
@@ -329,6 +334,7 @@ data class DeviceState(
         presence?.let { put("presence", it.toJson()) }
         if (presence == null) presencePaused?.let { put("presence_paused", it.take(32)) }
         voice?.let { put("voice", it.toJson()) }
+        speaker?.let { put("speaker", it.toJson()) }
         crashes?.let { put("crashes", it.coerceAtLeast(0)) }
         lastCrash?.takeIf { it.isNotBlank() }?.let { put("last_crash", CrashText.trim(it)) }
         distribution?.let { put("distribution", it) }

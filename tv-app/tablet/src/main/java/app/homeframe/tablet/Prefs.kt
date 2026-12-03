@@ -99,6 +99,15 @@ object Prefs {
         get() = p.getBoolean("voice_wake_sound", true)
         set(v) = p.edit().putBoolean("voice_wake_sound", v).apply()
 
+    // --- the tablet as a speaker (speaker/Speaker.kt, PrefsSendspinStore) ---
+    /** The ADB trial switch for the speaker: "" off, "on", or a Sendspin address (SpeakerConfig.effective). */
+    var speakerTrial: String
+        get() = p.getString("speaker_trial", "") ?: ""
+        set(v) = p.edit().putString("speaker_trial", v).apply()
+    /** The Sendspin client's own values (identity, pairing records, player settings), by name. */
+    fun speakerString(key: String): String = p.getString("speaker_$key", "") ?: ""
+    fun setSpeakerString(key: String, value: String) { p.edit().putString("speaker_$key", value).commit() }
+
     /**
      * Chrome DevTools may inspect the board's WebView (Policy.webViewDebugging). Set only by
      * the server over ADB (ProvisionActivity `--es webview_debug on|off`); off unless it is.
