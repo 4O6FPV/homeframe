@@ -470,7 +470,10 @@ const mediaCenterWidget = {
             button.classList.remove('hd-mc__request--queued');
             chip.dataset.status = item.status;
             chip.textContent = STATUS_LABELS[item.status] ?? '';
-            notify(error?.message ?? 'Request failed', 'error');
+            // A Kid or Guest screen is refused (#103): the server's reason in the
+            // screen's words ("Ask an adult", core/access.js), said calmly.
+            notify(error?.message ?? 'Request failed',
+              error?.code === 'not_permitted' ? 'info' : 'error');
           }
         });
         children.push(button);

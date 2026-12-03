@@ -10,6 +10,20 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Requests need an adult on Kid screens (#103):** a Kid screen's media tile
+  no longer requests movies and shows from Seerr; it says "Ask an adult" (a
+  Guest screen: "Not available on this screen"), as the TVs already did, and
+  the refusal is in Settings → Activity. By voice, a request from a satellite
+  whose room has a Kid or Guest screen is refused too; Home Assistant's voice
+  intent now says which satellite heard it, and `homeframe.request_media` and
+  the automation API take an optional `satellite`. A request from an unknown
+  voice elsewhere is unchanged.
+- **Weather units follow a screen's language (#95):** when the house leaves
+  units to the language, Homeframe's own weather now reads in each screen's
+  units: a screen or e-ink display in British English in a US house shows °C
+  and km/h. A unit chosen for the house or the weather's place still wins. The
+  e-ink preview for a display not added yet has a Language choice
+  (`/api/eink/preview.png?locale=`).
 - **Guest music (#67):** a new **Queue only** music setting lets guests see
   what is playing and the queue and add songs, and nothing else: no skipping,
   pausing, seeking, volume, choosing rooms, or removing and reordering. The

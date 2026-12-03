@@ -218,6 +218,21 @@ describe('the request button', () => {
     expect(ctx.notify).toHaveBeenCalledWith('502 Bad Gateway', 'error');
   });
 
+  it('a Kid screen is told to ask an adult (#103), calmly, and the title stays requestable', async () => {
+    const { ctx, root, refs } = await mount();
+    ctx.api.mediaRequest.mockRejectedValue(
+      Object.assign(new Error('Ask an adult'), { code: 'not_permitted', status: 403 }),
+    );
+    const card = await cardFor(UNREQUESTED, ctx, root, refs);
+
+    card.querySelector('.hd-mc__request').click();
+    await flush();
+
+    expect(card.querySelector('.hd-mc__request').textContent).toBe('Request');
+    expect(card.querySelector('.hd-mc__chip').textContent).toBe('Not requested');
+    expect(ctx.notify).toHaveBeenCalledWith('Ask an adult', 'info');
+  });
+
   it('treats a 409 as the truth: someone already requested it', async () => {
     const { ctx, root, refs } = await mount();
     ctx.api.mediaRequest.mockRejectedValue(new Error('409 Conflict'));

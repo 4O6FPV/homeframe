@@ -41,7 +41,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 
-from homeframe.core.locale import weather_units
+from homeframe.core.locale import weather_units, weather_units_follow_language
 from homeframe.core.logging import get_logger
 from homeframe.ha.errors import HACommandError
 from homeframe.ha.local import NOT_LOCAL, is_local
@@ -198,6 +198,11 @@ class LocalSources:
         """The weather's units: the place's choice, else the house's language and units."""
         chosen = place.units if place is not None else None
         return weather_units(self._appearance(), chosen)
+
+    def units_follow_language(self, place: WeatherSource | None = None) -> bool:
+        """Whether a screen's own language picks the weather's units (#95)."""
+        chosen = place.units if place is not None else None
+        return weather_units_follow_language(self._appearance(), chosen)
 
     def mode(self) -> str:
         return self.config().mode
@@ -693,6 +698,8 @@ class LocalSources:
             log.info("weather_failed", code=exc.code)
             return self._weather
         attributes = dict(self._weather["state"]["attributes"])
+        # Left to the language (#95): a screen in another language converts.
+        attributes["units_follow_language"] = self.units_follow_language(place)
         attributes["rain_soon"] = self._weather.get("rain_soon")
         attributes["notices"] = self._weather.get("notices")
         self._weather["state"]["attributes"] = attributes

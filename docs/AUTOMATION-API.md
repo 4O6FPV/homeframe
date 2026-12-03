@@ -195,14 +195,14 @@ screen id is `tv:<id>` (see `screens`).
 | `tv_command` | tv | `command` (`go_home`, `show_weather`, `show_morning`, `show_night`, `show_cameras`, `show_camera`, `start_screensaver`, `next_wallpaper`, `open_app`, `search`, `play_plex`), `data`, `rooms`, `screens` |
 | `music_volume` | tv | `direction` (`up`, `down`), `scope` (`home`, `room`), `room`, `step` (1–10, 3) |
 | `music_transport` | tv | `action` (`next`, `previous`) |
-| `request_media` | media | `title` (as said: "Dune Part Two", "the Up series", "the new season of Severance"), `type` (`movie`, `show`), `year`, `seasons` (`all`, `latest` or numbers), `person` (who asks, when known): requests one clear match in Seerr ([help/overseerr.md](help/overseerr.md)) |
+| `request_media` | media | `title` (as said: "Dune Part Two", "the Up series", "the new season of Severance"), `type` (`movie`, `show`), `year`, `seasons` (`all`, `latest` or numbers), `person` (who asks, when known), `satellite` (the voice satellite that heard it: an `assist_satellite` entity or device id): requests one clear match in Seerr ([help/overseerr.md](help/overseerr.md)) |
 
 `request_media` always answers with a sentence to say (`speech`) and an
 `outcome`: `requested`, `in_plex`, `already_requested`, `ambiguous` (nothing was
 requested; `candidates` lists the two or three best with `title`, `year`, `kind`
 and `description`, so an assistant can ask and call again with the `year` or
-`type`), `not_found`, `not_permitted` (a Kid or Guest `person`: nothing is
-searched or requested), `not_configured` or `unavailable`. The words are read for
+`type`), `not_found`, `not_permitted` (a Kid or Guest `person`, or a `satellite` in a
+room with a Kid or Guest screen: nothing is searched or requested), `not_configured` or `unavailable`. The words are read for
 hints: "series", "show", "documentary", "animated", "movie", a year, "the new
 season of", "season 2 of", and an actor ("the one with Keanu Reeves"). When the
 first search fits none of them it searches again in other words ("Up series",

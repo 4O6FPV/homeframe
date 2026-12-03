@@ -624,6 +624,8 @@
   "admin.screen.language.saved_house": "{name} uses the house’s language now.",
   "admin.eink.language.label": "Language on this display",
   "admin.eink.language.hint": "Its words, dates and numbers, from its next wake.",
+  "admin.eink.preview.language.label": "Language",
+  "admin.eink.preview.language.hint": "As a display given this language would draw it: its words, dates and weather units.",
   "admin.account.language.title": "Your language",
   "admin.account.language.hint": "How this admin and your phone spell and write the date. Screens on the walls say their own language, chosen on each screen’s page, or the house’s (Design → Look).",
   "admin.account.language.house": "The house’s",

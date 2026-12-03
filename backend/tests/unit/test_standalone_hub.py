@@ -345,6 +345,8 @@ async def test_the_weather_units_follow_the_house_unless_chosen(tmp_path: Path) 
     await local.refresh_weather(force=True)
     assert asked == ["metric"]
     assert local.get("weather.homeframe")["attributes"]["temperature_unit"] == "°C"
+    # Left to the language, so a screen in another language converts (#95).
+    assert local.get("weather.homeframe")["attributes"]["units_follow_language"] is True
 
     # The house changes its language: the next fetch follows it.
     house = Appearance(locale="en-US")
@@ -355,6 +357,7 @@ async def test_the_weather_units_follow_the_house_unless_chosen(tmp_path: Path) 
     store.update(lambda c: setattr(c.weather, "units", "metric"))
     await local.refresh_weather(force=True)
     assert asked[-1] == "metric"
+    assert local.get("weather.homeframe")["attributes"]["units_follow_language"] is False
 
 
 def test_with_nothing_wired_the_weather_is_a_new_houses_us_units(sources: LocalSources) -> None:

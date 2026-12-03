@@ -51,6 +51,7 @@ from .const import (
     ATTR_PERSON,
     ATTR_ROOM,
     ATTR_ROOMS,
+    ATTR_SATELLITE,
     ATTR_SCREENS,
     ATTR_SEASONS,
     ATTR_SECONDS,
@@ -193,6 +194,7 @@ REQUEST_MEDIA_SCHEMA = vol.Schema(
         vol.Optional(ATTR_YEAR): vol.All(vol.Coerce(int), vol.Range(min=1888, max=2100)),
         vol.Optional(ATTR_SEASONS): seasons_value,
         vol.Optional(ATTR_PERSON): cv.string,
+        vol.Optional(ATTR_SATELLITE): cv.string,
     }
 )
 
@@ -218,6 +220,11 @@ async def request_media_for(
     person = (data.get(ATTR_PERSON) or "").strip() or person_for_user(hass, user_id)
     if person:
         payload["person"] = person
+    # The voice satellite the words came from (#103): Homeframe refuses when
+    # the screen in its room is a Kid or Guest screen.
+    satellite = (data.get(ATTR_SATELLITE) or "").strip()
+    if satellite:
+        payload["satellite"] = satellite
     return await _send(entry, "request_media", payload)
 
 

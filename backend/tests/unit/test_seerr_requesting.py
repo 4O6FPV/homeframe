@@ -192,6 +192,47 @@ def test_a_kid_or_guest_speaker_is_never_requested_for(seerr) -> None:
     assert adult["outcome"] == "requested"
 
 
+def house_with_satellites(screens: dict[str, str]) -> dict[str, Any]:
+    """A playroom with a satellite (by entity) and a tablet, a den whose satellite
+    is known by its device, and a kitchen satellite with no room."""
+    entities = {
+        "assist_satellite.playroom": SimpleNamespace(area_id="playroom", device_id="dev-p"),
+        "assist_satellite.den": SimpleNamespace(area_id=None, device_id="dev-den"),
+        "assist_satellite.kitchen": SimpleNamespace(area_id=None, device_id=None),
+    }
+    devices = {"dev-p": SimpleNamespace(area_id="playroom"),
+               "dev-den": SimpleNamespace(area_id="den")}
+    registry = SimpleNamespace(snapshot=SimpleNamespace(entities=entities, devices=devices))
+    panels = SimpleNamespace(list=lambda: [SimpleNamespace(id="playroom_tab", room_id="playroom"),
+                                           SimpleNamespace(id="hall", room_id=None)])
+    watch = SimpleNamespace(tv_list=lambda: [{"id": "den_tv", "room": "den"}])
+    return {"permissions": StubPermissions(screens=screens), "registry": registry,
+            "panels": panels, "watch": watch}
+
+
+def test_a_satellite_in_a_kid_room_is_never_requested_for(seerr) -> None:
+    """#103: a satellite doesn't say who is speaking, but it says where."""
+    house = house_with_satellites({"panel:playroom_tab": "kid", "tv:den_tv": "guest"})
+    out = voice(requests_for(seerr, **house), "Dune Part Two",
+                satellite="assist_satellite.playroom")
+    assert out["outcome"] == "not_permitted" and out["why"] == "Ask an adult"
+    assert out["speech"].startswith("Requests need an adult")
+    assert seerr.requested == [] and seerr.queries == []
+    # By its device id; and a Guest TV holds its room too.
+    by_device = voice(requests_for(seerr, **house), "Dune Part Two", satellite="dev-p")
+    assert by_device["outcome"] == "not_permitted"
+    den = voice(requests_for(seerr, **house), "Dune Part Two", satellite="assist_satellite.den")
+    assert den["outcome"] == "not_permitted"
+    # Nothing changes for an unknown voice: no satellite, one Homeframe can't
+    # place, or one in a room without a Kid or Guest screen.
+    for satellite in (None, "assist_satellite.kitchen", "assist_satellite.nowhere"):
+        out = voice(requests_for(seerr, **house), "Dune Part Two", satellite=satellite)
+        assert out["outcome"] in ("requested", "already_requested"), satellite
+    adult = house_with_satellites({"panel:playroom_tab": "adult"})
+    out = voice(requests_for(seerr, **adult), "The Bear", satellite="assist_satellite.playroom")
+    assert out["outcome"] == "requested"
+
+
 def test_not_set_up_says_so(seerr) -> None:
     service = MediaRequests(SimpleNamespace(overseerr_config=StubConfig(False)),
                             client_for(seerr, StubConfig(False)))

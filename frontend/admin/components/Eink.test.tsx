@@ -194,6 +194,14 @@ describe('Screens → E-ink', () => {
       .toContain('homeframe-kitchen-e-ink');
   });
 
+  it('previews a display not added yet in a language of its own (#95)', async () => {
+    render(<Eink dashboards={[]} />);
+    const image = await screen.findByAltText('E-ink preview, 800 by 480') as HTMLImageElement;
+    expect(image.src).not.toContain('locale=');
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'en-GB' } });
+    expect(image.src).toContain('locale=en-GB');
+  });
+
   it('removes a display after asking', async () => {
     render(<Eink dashboards={[]} />);
     const hall = await screen.findByRole('listitem', { name: 'Hall' });

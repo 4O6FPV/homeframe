@@ -284,6 +284,12 @@ request_media:
         entity:
           filter:
             domain: person
+    satellite:
+      example: assist_satellite.playroom
+      selector:
+        entity:
+          filter:
+            domain: assist_satellite
     config_entry_id:
       selector:
         config_entry:

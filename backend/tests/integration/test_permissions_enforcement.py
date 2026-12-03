@@ -438,6 +438,42 @@ def test_a_guest_screen_cannot_use_music_or_cameras(house) -> None:
 
 
 @pytest.mark.adversarial
+def test_a_kid_screen_cannot_request_from_the_media_tile(house, ha) -> None:
+    """#103: the Kid profile allows TV and music (`media`), but asking Seerr for
+    a title is an adult's, as on the TVs: refused, and written down."""
+    admin, token = house
+    ctx = ctx_of(admin)
+    asked: list = []
+
+    async def request_media(*args, **kwargs):
+        asked.append(args)
+        return {"id": 1}
+
+    ctx.overseerr.request_media = request_media
+    assign(admin, screens={"panel:kitchen": {"profile": "kid"}})
+    with without_session(admin) as anon:
+        response = anon.post("/api/media/request", headers=_panel_headers(token),
+                             json={"media_type": "movie", "media_id": 929590})
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"] == {"error": "Ask an adult", "code": "not_permitted",
+                                         "reason": "ask_adult"}
+    assert asked == []
+    trail = [e for e in ctx.audit.tail(200) if e["action"] == "permissions.refused"]
+    assert trail[0]["actor"] == "panel:kitchen"
+    assert trail[0]["detail"]["what"] == "media_request"
+    assert trail[0]["detail"]["why"] == "request"
+    # A guest screen is told it is not for this screen; an Adult screen requests.
+    assign(admin, screens={"panel:kitchen": {"profile": "guest"}},
+           options={"guest": {"kinds": ["lights", "media"]}})
+    with without_session(admin) as anon:
+        response = anon.post("/api/media/request", headers=_panel_headers(token),
+                             json={"media_type": "movie", "media_id": 929590})
+    assert response.status_code == 403
+    assert response.json()["detail"]["reason"] == "not_here"
+    assert asked == []
+
+
+@pytest.mark.adversarial
 def test_a_kid_screens_todo_call_is_a_panel_call_not_an_accounts(house, ha) -> None:
     """A wall adding to a list used to be named `user:<panel id>`; under a
     profile that would have read as an unknown account, with no profile."""

@@ -89,9 +89,11 @@ A screen says its words in the first of these that is set:
 
 The server makes this choice in one place (`screen_choice` in `backend/homeframe/core/languages.py`) and sends the answer with `hello` (`appearance.locale`), so the screen only resolves "each device's own". The clock and the units follow the language the screen says its words in wherever the house leaves them to the language ("As the language uses"): a screen in British English in a US house reads 24-hour, °C and kilometers.
 
+That includes Homeframe's own weather (#95). The server fetches it once, in the house's units; when neither the weather's place (Settings → Calendars & weather → Weather) nor the house chose the units, its state says `units_follow_language`, and a screen whose language implies other units converts it as it arrives (`core/weather-units.js`; the forecast from `/api/ha/weather/forecast`, which says its `units`, too): °C, km/h and millimeters in British English, °F, mph and inches in US English. A unit the house or the place chose is never converted. Home Assistant's weather keeps Home Assistant's units.
+
 Changing a screen's language reaches it while it runs, without a reload (`runtime/screen-language.js`): the server sends a `language` directive, the screen fetches the language's catalog if it does not have it yet, then switches its words, its `lang` and its direction (right to left for Arabic) and draws the board again. The new language is written into the screen's offline cache, so a reboot paints in it before the server answers. A screen that is off when it changes gets it with its next `hello`.
 
-**E-ink displays** have the same choice in their settings (Language on this display). The server draws their faces, in that language, from their next wake.
+**E-ink displays** have the same choice in their settings (Language on this display). The server draws their faces, in that language, from their next wake, with Homeframe's own weather in its units as above (`standalone/weather_units.py`). The preview for a display not added yet takes the language too (Screens → E-ink → Preview → Language; `GET /api/eink/preview.png?locale=en-GB`).
 
 **TVs** do not take it. The TV app draws itself natively (it has no web pages), so its words, dates and layout follow Android's language: the TV's own system language. (A TV's language set for its other apps is often not the household's; a language per TV, sent with its config and applied as the app's own Android 13 per-app language, is still to come.)
 

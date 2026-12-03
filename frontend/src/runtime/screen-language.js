@@ -17,6 +17,7 @@
 
 import { getLocale, loadCatalogs, SOURCE_LOCALE } from '../core/i18n.js';
 import { applyHouseLanguage } from '../core/locale.js';
+import { FOLLOWS, screenWeather } from '../core/weather-units.js';
 
 /** How long the switch waits on a catalog before it goes ahead in English. */
 export const CATALOG_WAIT_MS = 4000;
@@ -54,6 +55,10 @@ export function createScreenLanguage({ connection, remount, apply = applyHouseLa
     // The switch itself is synchronous (core/i18n.js setLocale); what it
     // returns is the catalog, which is here already or late (onWords redraws).
     Promise.resolve(apply(connection.appearance ?? { locale: tag })).catch(() => undefined);
+    // Homeframe's own weather in the new language's units (#95).
+    for (const [id, state] of Object.entries(connection.states ?? {})) {
+      if (state?.attributes?.[FOLLOWS]) connection.states[id] = screenWeather(state);
+    }
     const moved = getLocale() !== before;
     if (moved) remount('language');
     return moved;

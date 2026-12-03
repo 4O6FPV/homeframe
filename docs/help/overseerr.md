@@ -90,4 +90,11 @@ candidates as data, for an assistant that follows up itself
 or Assist typed by a signed-in user), Homeframe never requests for a Kid or
 Guest person; it says "Requests need an adult". A voice satellite's wake word
 does not say who is speaking, so requests from a satellite are not limited by
-person. For an automation, pass `person:` yourself.
+person, but they are by room: when a screen in the satellite's room has the Kid
+or Guest profile, nothing is requested (the voice intent sends the satellite;
+an automation can pass `satellite:`). For an automation, pass `person:`
+yourself.
+
+The media tile on the walls and tablets follows the same rule: a Kid screen's
+**Request** says "Ask an adult", a Guest screen's "Not available on this
+screen", and the refusal is in Settings → Activity.

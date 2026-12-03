@@ -6,7 +6,8 @@ webhooks and assistants.
 The words are ranked by overseerr/finder.py and one clear match is requested
 (overseerr/requesting.py); anything less is a question to speak back, with the
 candidates as data. A known Kid or Guest speaker (`person`) is never requested
-for. The answer is always a sentence to say (`speech`), not an error, so a
+for, and neither is a voice satellite (`satellite`) in a room with a Kid or
+Guest screen (#103). The answer is always a sentence to say (`speech`), not an error, so a
 voice satellite has something to speak; the trail records what happened.
 """
 
@@ -40,6 +41,11 @@ class RequestMediaBody(BaseModel):
     person: str | None = Field(default=None, max_length=128,
                                description="Who is asking (a person.* entity or a name), "
                                "when known: a Kid or Guest is never requested for.")
+    satellite: str | None = Field(default=None, max_length=255,
+                                  description="The voice satellite that heard it (its "
+                                  "assist_satellite entity or device id), when known: "
+                                  "nothing is requested when a screen in its room is a "
+                                  "Kid or Guest screen.")
 
     @field_validator("seasons")
     @classmethod
@@ -59,7 +65,8 @@ class RequestMediaBody(BaseModel):
     It requests only one clear match. When it is unsure it requests nothing and returns
     `outcome: ambiguous` with a question to ask and the `candidates` (title, year, kind):
     ask the person, then call again with the year or type. It also says when a title is
-    already in Plex or already requested. Never requests for a Kid or Guest `person`.""",
+    already in Plex or already requested. Never requests for a Kid or Guest `person`,
+    or for a `satellite` in a room with a Kid or Guest screen.""",
     said="asked Seerr for a title", target=lambda b: b.title,
     outcome=lambda r: str(r.get("outcome") or "ok"),
 )
@@ -70,7 +77,7 @@ async def request_media(ctx: Any, body: RequestMediaBody, caller: Caller) -> dic
     try:
         result = await requests_of(ctx).by_voice(
             body.title, media_type=kind, year=body.year, seasons=body.seasons,
-            person=body.person, via=caller.via,
+            person=body.person, satellite=body.satellite, via=caller.via,
         )
     except OverseerrError as exc:
         log.warning("automation_request_media_failed", code=exc.code, error=str(exc))

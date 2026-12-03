@@ -34,7 +34,7 @@ from typing import Any
 
 from homeframe.core.calendar_filter import shown
 from homeframe.core.locale import hour12 as clock_hour12
-from homeframe.core.locale import house_locale
+from homeframe.core.locale import house_locale, weather_units
 from homeframe.core.logging import get_logger
 from homeframe.eink.face import Event, Face, Person, State, Weather, clock, note_of_the_day
 from homeframe.eink.models import EinkDisplay
@@ -215,6 +215,30 @@ def weather_from(states: dict, entity_id: str | None, forecast: list[dict],
         high=digits(high, locale) if high else high,
         low=digits(low, locale) if low else low,
     )
+
+
+def in_screen_units(states: dict, entity_id: str | None, forecast: list[dict],
+                    appearance: Any, locale: str) -> tuple[dict, list[dict]]:
+    """Homeframe's own weather in the units this display's language implies,
+    when the house left the units to the language (#95). Home Assistant's
+    weather, and units the house chose, are as they are."""
+    from homeframe.standalone.weather_units import (
+        FOLLOWS,
+        convert_forecast,
+        convert_state,
+        units_of,
+    )
+
+    state = states.get(entity_id) if entity_id else None
+    attrs = (state or {}).get("attributes") or {}
+    source = units_of(attrs)
+    if not state or not attrs.get(FOLLOWS) or source is None:
+        return states, forecast
+    target = weather_units(appearance, locale=locale)
+    if target == source:
+        return states, forecast
+    return ({**states, entity_id: convert_state(state, target)},
+            convert_forecast(forecast, source, target))
 
 
 def people_from(states: dict, entities: list[str]) -> list[Person]:
@@ -473,6 +497,7 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         got_events, problem = [], word(locale, "calendar_unread")
     if isinstance(got_forecast, BaseException):
         got_forecast = []
+    states, got_forecast = in_screen_units(states, weather_id, got_forecast, appearance, locale)
 
     face = Face(
         title=title,

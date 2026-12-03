@@ -9,6 +9,7 @@
 import { previewPins } from './preview-pins.js';
 import { withBase } from '../core/base.js';
 import { refusalWords } from '../core/access.js';
+import { FOLLOWS, screenForecast } from '../core/weather-units.js';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 
@@ -680,7 +681,8 @@ export function createApi() {
         entity_id: entityId,
         forecast_type: type,
       });
-      return data.forecast ?? [];
+      // Homeframe's own weather in this screen's units (#95).
+      return screenForecast(data.forecast ?? [], data.units, data[FOLLOWS]);
     },
 
     /**

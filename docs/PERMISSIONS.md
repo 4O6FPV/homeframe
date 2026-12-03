@@ -18,6 +18,7 @@ behaved before profiles existed.
 | **Locks, alarm, garage, doors** | yes | yes | **never** | **never** | no, unless you allow it |
 | **Rooms** | all | all | all (you can narrow it) | only the room the screen is in (you can add rooms) | all (you can narrow it) |
 | **TV and music** | any time | any time | any time, or only in the hours you set | no (you can allow it) | any time |
+| **Request movies and shows** (Seerr, from a TV, the media tile or by voice) | yes | yes | no: "Ask an adult" | no | yes |
 | **Music** ([Guest music](#guest-music-queue-only)) | full control | full control | full control | **queue only**: see the queue and add songs | full control |
 | **Delete things** (calendar events, a meal plan, playlist tracks, alarms) | yes | yes | no | no | no |
 | **Screen settings** (the tablet's volume levels) | yes | yes | no | no | no |
@@ -87,7 +88,8 @@ a hand-written request is refused the same way a tap is. The checks sit at:
   screen, sheet or route asked; and its calendar commands;
 - the TV's own Home Assistant proxy, including the calls that wait for an answer;
 - the screens' other HTTP routes: TV and music (music mode, Play on the TV, the
-  TV's remote), deleting things, screen settings and cameras;
+  TV's remote), asking Seerr for a title from the media tile
+  (`/api/media/request`), deleting things, screen settings and cameras;
 - music mode's routes on the TVs' own listener, by the TV's device token, and
   each music route's own check of what a "queue only" caller adds
   (`backend/homeframe/api/music_mode.py`, `api/music.py`, `music/guest.py`).
@@ -183,6 +185,16 @@ Voice **search** (the microphone button for music on walls, tablets and TVs)
 stays: it runs Home Assistant's speech-to-text only (`assist_satellite.ask_question`
 with no answers), so no intent runs and nothing in the house is controlled by it.
 Homeframe for TV has no voice assistant of its own.
+
+**Requesting a movie or show by voice** (`homeframe.request_media`,
+[help/overseerr.md](help/overseerr.md)) is checked by who is speaking when Home
+Assistant knows (a Kid or Guest person is refused), and otherwise by where. A
+satellite doesn't say who is speaking, so a request from an unknown voice is an
+adult's, as before, unless the call names the satellite that heard it (the
+voice intent does this itself): when any screen in that satellite's room (its
+Home Assistant area) is a Kid or Guest screen, nothing is requested and the
+answer is "Requests need an adult". This is deliberately simple: it goes by the
+room, not the voice, so an adult asking in the playroom is refused too.
 
 ## Refusals are written down
 

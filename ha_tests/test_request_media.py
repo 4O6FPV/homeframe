@@ -80,6 +80,23 @@ async def test_the_intent_speaks_homeframes_answer(
     assert posted(aioclient_mock, "request_media") == [{"title": "Dune"}]
 
 
+async def test_the_satellite_rides_along_from_the_service_and_the_intent(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """#103: Homeframe refuses for a Kid room's satellite, so it must be told which."""
+    aioclient_mock.post(f"{API}/request_media", json=REQUESTED)
+    await hass.services.async_call(DOMAIN, "request_media", {
+        "title": "Dune", "satellite": "assist_satellite.playroom"}, blocking=True)
+    assert posted(aioclient_mock, "request_media")[-1] == {
+        "title": "Dune", "satellite": "assist_satellite.playroom"}
+    await intent.async_handle(
+        hass, "test", INTENT_REQUEST_MEDIA, {"title": {"value": "Dune"}},
+        context=Context(), device_id="dev-playroom",
+    )
+    assert posted(aioclient_mock, "request_media")[-1] == {
+        "title": "Dune", "satellite": "dev-playroom"}
+
+
 async def test_the_intent_says_when_homeframe_is_away(
     hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:

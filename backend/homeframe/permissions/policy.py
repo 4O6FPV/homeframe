@@ -116,7 +116,7 @@ class Refusal:
     #: What the glass says (REASONS).
     reason: str
     #: Why, for the audit trail: sensitive, target, kind, room, destructive,
-    #: hours, settings, cameras, ended.
+    #: hours, settings, cameras, ended, request (asking Seerr, #103).
     why: str
 
     @property
@@ -317,9 +317,12 @@ def _check_one(
 
 #: The screens' HTTP routes that are not a service call, by what they do.
 #: `music` is every music command but adding to a queue (`music_add`, #67).
+#: `media_request` is asking Seerr for a title (#103).
 CATEGORIES: tuple[str, ...] = (
-    "media", "music", "music_add", "destructive", "settings", "cameras",
+    "media", "media_request", "music", "music_add", "destructive", "settings", "cameras",
 )
+#: Profiles that may look in Seerr but not request (overseerr/requesting.py).
+NO_REQUEST_PROFILES: frozenset[str] = frozenset({"kid", "guest"})
 
 
 def check_category(
@@ -334,6 +337,8 @@ def check_category(
                 return _reason(policy, "kind")
             if now is not None and policy.media_hours and not in_hours(now, policy.media_hours):
                 return _reason(policy, "hours")
+        elif category == "media_request" and policy.profile in NO_REQUEST_PROFILES:
+            return _reason(policy, "request")
         elif category in ("music", "music_add"):
             wanted = "full" if category == "music" else "queue"
             if _MUSIC_RANK.get(policy.music, 0) < _MUSIC_RANK[wanted]:

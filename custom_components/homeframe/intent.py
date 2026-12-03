@@ -58,6 +58,11 @@ class RequestMediaIntent(intent.IntentHandler):
         for key in ("type", "year"):
             if key in slots:
                 data[key] = slots[key]["value"]
+        # Which satellite heard it (#103): its entity, else its device.
+        satellite = getattr(intent_obj, "satellite_id", None) or getattr(
+            intent_obj, "device_id", None)
+        if satellite:
+            data["satellite"] = str(satellite)
         try:
             user_id = intent_obj.context.user_id if intent_obj.context else None
             result = await request_media_for(hass, entries[0], data, user_id)

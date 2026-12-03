@@ -426,6 +426,10 @@
           "name": "Person",
           "description": "Who is asking, when known (else the user who called it). A Kid or Guest is never requested for."
         },
+        "satellite": {
+          "name": "Voice satellite",
+          "description": "The voice satellite that heard it, when known (the voice intent sends it itself). Nothing is requested when a screen in its room is a Kid or Guest screen."
+        },
         "config_entry_id": {
           "name": "Homeframe server",
           "description": "Only needed with more than one Homeframe server."

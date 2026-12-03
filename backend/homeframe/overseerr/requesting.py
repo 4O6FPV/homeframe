@@ -16,7 +16,14 @@ person, may look but not request, and is told why in the profile's words. The
 check reads the permissions service when the server has one (`ctx.permissions`),
 and a person's own `kid` flag (the chores' kid profiles) either way. Adult,
 Admin and Simple may request. Every request and every refusal is written to the
-audit trail.
+audit trail. The walls' and tablets' media tile (`/api/media/request`) is
+refused by the permissions themselves (permissions/http.py, `media_request`).
+
+By voice, a known speaker is checked as a person. A satellite does not say who
+is speaking, so an unknown voice is an adult's, unless the call names the
+satellite that heard it (#103) and a screen in that satellite's room is a Kid
+or Guest screen: then nothing is requested. Deliberately simple: the room, not
+the voice.
 """
 
 from __future__ import annotations
@@ -31,6 +38,7 @@ from homeframe.core.logging import get_logger
 from homeframe.models.person import person_id_for
 from homeframe.overseerr import finder
 from homeframe.overseerr.client import OverseerrClient, OverseerrError
+from homeframe.permissions.policy import NO_REQUEST_PROFILES
 
 log = get_logger(__name__)
 
@@ -54,7 +62,6 @@ WORDS = {
     "not_here": "Not available on this screen",
     "ended": "Guest access has ended",
 }
-NO_REQUEST_PROFILES = frozenset({"kid", "guest"})
 AUDIT_ACTION = "media.request"
 
 
@@ -94,6 +101,58 @@ def refusal_for_screen(ctx: Any, key: str) -> Refusal | None:
     for policy in policies or []:
         profile = str(getattr(policy, "profile", ""))
         refusal = _refusal(profile, bool(getattr(policy, "ended", False)))
+        if refusal is not None:
+            return refusal
+    return None
+
+
+def satellite_room(ctx: Any, satellite: str | None) -> str | None:
+    """The room (Home Assistant area) of a voice satellite, named by its entity
+    (`assist_satellite.playroom`) or its device id. None when unknown."""
+    name = (satellite or "").strip()
+    snapshot = getattr(getattr(ctx, "registry", None), "snapshot", None)
+    if not name or snapshot is None:
+        return None
+    entities = getattr(snapshot, "entities", None) or {}
+    devices = getattr(snapshot, "devices", None) or {}
+    entity = entities.get(name)
+    if entity is not None:
+        if getattr(entity, "area_id", None):
+            return str(entity.area_id)
+        name = str(getattr(entity, "device_id", None) or "")
+    device = devices.get(name)
+    area = getattr(device, "area_id", None) if device is not None else None
+    return str(area) if area else None
+
+
+def room_screens(ctx: Any, room: str) -> list[str]:
+    """The screens in a room: its walls and tablets (`panel:<id>`) and TVs (`tv:<id>`)."""
+    keys: list[str] = []
+    panels = getattr(ctx, "panels", None)
+    try:
+        keys += [f"panel:{p.id}" for p in (panels.list() if panels is not None else [])
+                 if getattr(p, "room_id", None) == room]
+    except Exception:  # noqa: BLE001 - no screens listed: nothing to hold it to
+        log.exception("seerr_room_screens_unreadable", room=room)
+    watch = getattr(ctx, "watch", None)
+    try:
+        keys += [f"tv:{tv['id']}" for tv in (watch.tv_list() if watch is not None else [])
+                 if tv.get("room") == room]
+    except Exception:  # noqa: BLE001
+        log.exception("seerr_room_tvs_unreadable", room=room)
+    return keys
+
+
+def refusal_for_satellite(ctx: Any, satellite: str | None) -> Refusal | None:
+    """A satellite's refusal (#103): a Kid or Guest screen in its room. None for
+    a satellite Homeframe can't place, or a room without such a screen."""
+    if getattr(ctx, "permissions", None) is None:
+        return None
+    room = satellite_room(ctx, satellite)
+    if room is None:
+        return None
+    for key in room_screens(ctx, room):
+        refusal = refusal_for_screen(ctx, key)
         if refusal is not None:
             return refusal
     return None
@@ -363,6 +422,7 @@ class MediaRequests:
         year: int | None = None,
         seasons: str | list[int] | None = None,
         person: str | None = None,
+        satellite: str | None = None,
         via: str = "integration",
     ) -> dict[str, Any]:
         """Find what the words mean and request it when it is clear. Always an
@@ -379,10 +439,11 @@ class MediaRequests:
 
         if not self.configured:
             return answer("not_configured", "Seerr isn't set up in Homeframe yet.")
-        refusal = refusal_for_person(self._ctx, person)
+        refusal = refusal_for_person(self._ctx, person) or refusal_for_satellite(
+            self._ctx, satellite)
         if refusal is not None:
             log.info("seerr_request_refused", profile=refusal.profile, via=via,
-                     person=person_key(person))
+                     person=person_key(person), satellite=satellite or None)
             words = ("Guest access has ended, so I didn't request anything."
                      if refusal.reason == "ended" else
                      f"Requests need an adult, so I didn't request {said}. "

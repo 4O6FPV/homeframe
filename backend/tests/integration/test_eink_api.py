@@ -386,6 +386,27 @@ def test_previews(admin_client, house) -> None:
     assert admin_client.get("/api/eink/preview.png", params={"levels": 3}).status_code == 422
 
 
+def test_a_preview_for_a_display_not_added_yet_takes_its_language(
+    admin_client, house, monkeypatch
+) -> None:
+    """#95: the language a display would be given (its words, dates and units)."""
+    from homeframe.eink import service as eink_service
+
+    seen: list[str | None] = []
+    real = eink_service.gather
+
+    async def gather(ctx, display, now=None):
+        seen.append(display.locale)
+        return await real(ctx, display, now)
+
+    monkeypatch.setattr(eink_service, "gather", gather)
+    assert _png(admin_client.get("/api/eink/preview.png", params={"locale": "en-GB"})).size == (
+        800, 480)
+    assert _png(admin_client.get("/api/eink/preview.png")).size == (800, 480)
+    assert seen == ["en-GB", None]
+    assert admin_client.get("/api/eink/preview.png", params={"locale": "xx-YY"}).status_code == 422
+
+
 class _Alerts:
     """The house's alerts as the face reads them (alerts/watcher.py)."""
 

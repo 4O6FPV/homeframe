@@ -69,17 +69,25 @@ def temperature_unit(appearance: Appearance, locale: str | None = None) -> Liter
 
 
 def weather_units(
-    appearance: Appearance, chosen: str | None = None
+    appearance: Appearance, chosen: str | None = None, locale: str | None = None
 ) -> Literal["metric", "imperial"]:
     """The units of Homeframe's own weather (standalone/weather.py, Open-Meteo).
 
     The place's own choice when it has one (Content → Sources → Weather); else the
     house's: imperial (°F, mph) where its temperatures are Fahrenheit, so in US
     English and where the region is unknown, metric in British English and the rest.
+    With `locale` (a screen's language, #95), the units that language implies
+    when the house left them to the language.
     """
     if chosen in ("metric", "imperial"):
         return chosen  # type: ignore[return-value]
-    return "imperial" if temperature_unit(appearance) == "F" else "metric"
+    return "imperial" if temperature_unit(appearance, locale) == "F" else "metric"
+
+
+def weather_units_follow_language(appearance: Appearance, chosen: str | None = None) -> bool:
+    """Whether the weather's units are the language's to choose (#95): neither
+    the weather's place nor the house chose them, so each screen's language does."""
+    return chosen not in ("metric", "imperial") and appearance.temperature_unit not in ("F", "C")
 
 
 def distance_unit(appearance: Appearance, locale: str | None = None) -> Literal["mi", "km"]:

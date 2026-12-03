@@ -165,6 +165,9 @@ def test_weather_by_town_with_no_key(admin_client: AdminClient, offline: dict) -
     )
     assert forecast.status_code == 200, forecast.text
     assert len(forecast.json()["forecast"]) == 7
+    # Its units, left to the language: a screen in another language converts (#95).
+    assert (forecast.json()["units"], forecast.json()["units_follow_language"]) == (
+        "imperial", True)
     assert offline["forecast"]
 
     cleared = admin_client.delete("/api/standalone/weather").json()

@@ -14,6 +14,7 @@
 
 import { noteServiceCall } from './interactionlog.js';
 import { refusalWords } from './access.js';
+import { FOLLOWS, screenWeather } from './weather-units.js';
 import { wsUrl } from '../core/base.js';
 
 /**
@@ -29,7 +30,9 @@ import { wsUrl } from '../core/base.js';
  */
 export function normaliseState(state) {
   if (!state || typeof state !== 'object') return state;
-  let out = state;
+  // Homeframe's own weather in this screen's units, when the house left them
+  // to the language (#95, core/weather-units.js).
+  let out = state.attributes?.[FOLLOWS] ? screenWeather(state) : state;
   for (const key of ['last_changed', 'last_updated', 'last_reported']) {
     const value = state[key];
     if (typeof value === 'number' && Number.isFinite(value)) {

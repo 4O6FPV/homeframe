@@ -10,6 +10,7 @@ from homeframe.core.locale import (
     house_locale,
     temperature_unit,
     weather_units,
+    weather_units_follow_language,
 )
 from homeframe.eink.face import Face
 from homeframe.eink.render import _date_words
@@ -95,3 +96,14 @@ def test_a_chosen_weather_unit_wins() -> None:
     assert weather_units(Appearance(locale="en-GB"), "imperial") == "imperial"
     # Anything else is no choice.
     assert weather_units(Appearance(locale="en-GB"), "kelvin") == "metric"
+
+
+def test_the_weather_units_follow_a_screens_language_when_left_to_it() -> None:
+    """#95: an en-GB screen in a US house gets metric; a chosen unit still wins."""
+    assert weather_units(Appearance(), locale="en-GB") == "metric"
+    assert weather_units(Appearance(locale="en-GB"), locale="en-US") == "imperial"
+    assert weather_units(Appearance(temperature_unit="F"), locale="en-GB") == "imperial"
+    assert weather_units(Appearance(), "imperial", locale="en-GB") == "imperial"
+    assert weather_units_follow_language(Appearance()) is True
+    assert weather_units_follow_language(Appearance(temperature_unit="C")) is False
+    assert weather_units_follow_language(Appearance(), "metric") is False

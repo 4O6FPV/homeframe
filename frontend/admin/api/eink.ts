@@ -104,6 +104,8 @@ export interface EinkPreview {
   room_id?: string;
   board_id?: string;
   sample?: boolean;
+  /** The display's own language (#95): its words, dates and units. Unset: the house's. */
+  locale?: string;
 }
 
 /** An image URL for an `<img>`: the admin session's cookie authorizes it. */
@@ -117,6 +119,7 @@ export function previewUrl(options: EinkPreview, nonce = 0): string {
   });
   if (options.room_id) params.set('room_id', options.room_id);
   if (options.board_id) params.set('board_id', options.board_id);
+  if (options.locale) params.set('locale', options.locale);
   return `/api/eink/preview.png?${params}`;
 }
 

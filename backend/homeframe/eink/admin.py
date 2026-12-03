@@ -9,7 +9,7 @@
   GET    /api/eink/displays/{id}/config.yaml?server=   its ESPHome config (key as !secret)
   GET    /api/eink/displays/{id}/preview.png           what it would show now
   GET    /api/eink/displays/{id}/log        what its firmware last logged (TRMNL)
-  GET    /api/eink/preview.png?width&height&levels&dither&room_id&board_id&sample
+  GET    /api/eink/preview.png?width&height&levels&dither&room_id&board_id&sample&locale
                                             a preview before a display exists
 """
 
@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from homeframe.auth.deps import get_context, require_admin
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
+from homeframe.core.languages import validate_screen_locale
 from homeframe.eink import esphome
 from homeframe.eink.dither import LEVELS
 from homeframe.eink.models import (
@@ -280,12 +281,19 @@ async def preview(
     room_id: str | None = Query(None, max_length=64, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"),
     board_id: str | None = Query(None, max_length=64, pattern=ID_PATTERN),
     sample: bool = False,
+    locale: str | None = Query(None, max_length=35,
+                               description="The display's own language (#95); unset: the house's"),
     _admin: User = Depends(require_admin),
 ) -> Response:
-    """A picture for a display not added yet: the house now, or the made-up one."""
+    """A picture for a display not added yet: the house now, or the made-up one,
+    in the language it would be given (`locale`: its words, dates and units)."""
     eink = service(request)
     if levels not in LEVELS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "levels is 2, 4 or 16")
+    try:
+        locale = validate_screen_locale(locale)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     spec = Spec(width, height, levels, dither)
     if sample:
         data, media_type = await eink.sample_image(spec)
@@ -293,7 +301,7 @@ async def preview(
         draft = EinkDisplay(
             id="preview", name="Preview", protocol="esphome", model="preview",
             width=width, height=height, levels=levels, dither=dither,
-            room_id=room_id, board_id=board_id,
+            room_id=room_id, board_id=board_id, locale=locale,
         )
         data, media_type, _ = await eink.face_image(draft, fmt="png")
     return Response(data, media_type=media_type, headers={"Cache-Control": "no-store"})

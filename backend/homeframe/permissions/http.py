@@ -30,6 +30,8 @@ ROUTES: tuple[tuple[frozenset[str], re.Pattern[str], str], ...] = (
     (_WRITE, re.compile(r"^/api/music/(mode/)?play$"), "music_add"),
     (_WRITE, re.compile(r"^/api/music/(?!(mode/)?play$)"), "music"),
     (_WRITE, re.compile(r"^/api/media/(watch|request)$"), "media"),
+    # Asking Seerr for a title is an adult's, as on the TVs (#103).
+    (_WRITE, re.compile(r"^/api/media/request$"), "media_request"),
     (_WRITE, re.compile(r"^/api/rooms/[^/]+/tv(/|$)"), "media"),
     (_WRITE, re.compile(r"^/api/alarms/sleep/"), "media"),
     (frozenset({"POST"}), re.compile(r"^/api/ha/calendar/event/delete$"), "destructive"),

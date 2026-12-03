@@ -180,6 +180,10 @@ def test_categories() -> None:
     for policy in (guest, kid, simple):
         assert check_category([policy], "settings", now=NOON).why == "settings"
         assert check_category([policy], "destructive", now=NOON).why == "destructive"
+    # Asking Seerr (#103): Kid and Guest look but don't request; Simple may.
+    assert check_category([kid], "media_request", now=NOON).reason == "ask_adult"
+    assert check_category([guest], "media_request", now=NOON).reason == "not_here"
+    assert check_category([simple], "media_request", now=NOON) is None
 
 
 @pytest.mark.parametrize("entity_id,fact,expected", [

@@ -554,7 +554,23 @@ async def weather_forecast(
         {"type": forecast_type},
     )
     forecast = (response.get(entity_id) or {}).get("forecast", []) if response else []
-    return {"entity_id": entity_id, "type": forecast_type, "forecast": forecast}
+    return {"entity_id": entity_id, "type": forecast_type, "forecast": forecast,
+            **_forecast_units(ctx, entity_id)}
+
+
+def _forecast_units(ctx: AppContext, entity_id: str) -> dict:
+    """Homeframe's own weather says its units and whether they follow the
+    language (#95), so a screen in another language converts the forecast as
+    it does the state (frontend core/weather-units.js). Home Assistant's: nothing."""
+    if not is_local(entity_id):
+        return {}
+    from homeframe.standalone.weather_units import FOLLOWS, units_of
+
+    attributes = (ctx.states.get(entity_id) or {}).get("attributes") or {}
+    units = units_of(attributes)
+    if units is None:
+        return {}
+    return {"units": units, FOLLOWS: bool(attributes.get(FOLLOWS))}
 
 
 def _local_colour(ctx: AppContext, entity_id: str) -> str:

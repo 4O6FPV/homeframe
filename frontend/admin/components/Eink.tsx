@@ -192,6 +192,8 @@ function Preview({ listing, rooms, boards }: { listing: EinkListing; rooms: Room
   const [room, setRoom] = useState('');
   const [board, setBoard] = useState('');
   const [sample, setSample] = useState(false);
+  const [locale, setLocale] = useState<string | null>(null);
+  const house = useHouseLanguage();
   const [nonce, setNonce] = useState(0);
   const [width, height] = size.split('x').map(Number) as [number, number];
   return (
@@ -211,13 +213,18 @@ function Preview({ listing, rooms, boards }: { listing: EinkListing; rooms: Room
         </Select>
       </Field>
       <RoomBoard rooms={rooms} boards={boards} room={room} board={board} onRoom={setRoom} onBoard={setBoard} />
+      <div className="hda-field">
+        <label className="hda-field__label" htmlFor="eink-preview-language">{t('admin.eink.preview.language.label')}</label>
+        <ScreenLanguage id="eink-preview-language" value={locale} house={house} onChange={setLocale} />
+        <span className="hda-field__hint" id="eink-preview-language-hint">{t('admin.eink.preview.language.hint')}</span>
+      </div>
       <Check label="A made-up household (before Home Assistant is connected)" checked={sample}
         onChange={(event) => setSample(event.target.checked)} />
       <Button size="sm" onClick={() => setNonce(nonce + 1)}>Draw again</Button>
       <img
         className="max-w-full border"
         alt={`E-ink preview, ${width} by ${height}`}
-        src={withBase(previewUrl({ width, height, levels, room_id: room || undefined, board_id: board || undefined, sample }, nonce))}
+        src={withBase(previewUrl({ width, height, levels, room_id: room || undefined, board_id: board || undefined, sample, locale: locale || undefined }, nonce))}
       />
     </Section>
   );
