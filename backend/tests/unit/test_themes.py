@@ -156,6 +156,28 @@ def test_night_ink_is_capped_at_seventy_percent() -> None:
 
 
 @pytest.mark.parametrize("theme_id", sorted(LAUNCH))
+def test_every_theme_has_a_light_ink_on_photos_in_every_stage(theme_id: str) -> None:
+    """#100: the words over a photograph sit on a dark scrim in every stage of
+    every theme, so their ink is light in all of them, never the paper's ink."""
+    c = compile_theme(_theme(theme_id))
+    for stage in STAGES:
+        ink = c["stages"][stage]["--hd-ink-on-photo"]
+        assert C.lum(C.from_hex(ink)) > 0.8, (stage, ink)
+        assert c["stages"][stage]["--hd-ink-on-photo-dim"].startswith(ink)
+
+
+def test_a_dark_ink_on_photos_fails_contrast_and_fix_lightens_it() -> None:
+    data = _theme("clear").dump()
+    data["tokens"]["stages"]["day"]["on_photo"] = "oklch(30% 0.02 250)"  # the paper's ink
+    broken = Theme.model_validate(data)
+    names = {p.name for p in check(broken).failures}
+    assert {"Ink on a white photo", "Ink on a black photo"} <= names
+    fixed, moves = fix(broken)
+    assert check(fixed).ok
+    assert any(m["token"] == "on_photo" and m["stage"] == "day" for m in moves)
+
+
+@pytest.mark.parametrize("theme_id", sorted(LAUNCH))
 def test_compiled_values_are_safe_css(theme_id: str) -> None:
     """Every value a screen is sent is a hex color, a length, a time, a
     curve or a font stack: nothing that could close a rule."""

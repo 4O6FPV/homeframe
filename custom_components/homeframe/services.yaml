@@ -253,6 +253,42 @@ notify_person:
         config_entry:
           integration: homeframe
 
+request_media:
+  fields:
+    title:
+      required: true
+      example: Dune Part Two
+      selector:
+        text:
+    type:
+      selector:
+        select:
+          translation_key: media_type
+          options:
+            - movie
+            - show
+    year:
+      example: 2024
+      selector:
+        number:
+          min: 1888
+          max: 2100
+          mode: box
+    seasons:
+      example: latest
+      selector:
+        text:
+    person:
+      example: person.sam
+      selector:
+        entity:
+          filter:
+            domain: person
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: homeframe
+
 tv_command:
   fields:
     command:

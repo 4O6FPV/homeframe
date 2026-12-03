@@ -184,4 +184,8 @@ def tv_row(row: dict[str, Any]) -> dict[str, Any]:
     out.pop("token_hash", None)
     out.pop("pending_token_hash", None)
     out["online"] = time.time() - (out.get("last_seen") or 0) < 90
+    # Whether its default keyboard draws on the screen (keyboards.py), for the admin.
+    from homeframe.tv import keyboards
+
+    out["keyboard"] = keyboards.describe(out["state"] if isinstance(out["state"], dict) else {})
     return out

@@ -436,6 +436,19 @@
           "default": null,
           "title": "On Alert"
         },
+        "on_photo": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On Photo"
+        },
         "paper": {
           "maxLength": 48,
           "title": "Paper",
@@ -704,6 +717,19 @@
           ],
           "default": null,
           "title": "On Accent"
+        },
+        "on_photo": {
+          "anyOf": [
+            {
+              "maxLength": 48,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On Photo"
         },
         "paper": {
           "anyOf": [

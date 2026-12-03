@@ -184,11 +184,16 @@
            calc(12px * var(--hd-scale));
   /* The scrim, not a solid bar: a title has to stay readable over a dark
      photograph and a bright one, and a bar would hide a third of the picture
-     that is the reason the card works at all. Fixed dark ink on it in both
-     themes — the ink sits on the photograph, not on the page. */
+     that is the reason the card works at all. The fade happens in the top
+     padding only: everywhere the words can be, two lines of name and the
+     servings, the scrim holds at least .72, so the ink clears 4.5:1 over a
+     white photograph (themes/contrast.py). The ink is the theme's ink on
+     photos, light in every theme: it sits on the photograph, not on the page. */
   background: linear-gradient(to top,
-    var(--hd-win-photo-scrim-a92) 0%, var(--hd-win-photo-scrim-a72) 42%, var(--hd-win-photo-scrim-a0) 100%);
-  color: var(--hd-win-fg);
+    var(--hd-win-photo-scrim-a92) 0%,
+    var(--hd-win-photo-scrim-a72) calc(100% - 26px * var(--hd-scale)),
+    var(--hd-win-photo-scrim-a0) 100%);
+  color: var(--hd-ink-on-photo);
 }
 .hd-recipecard__name {
   font-size: var(--hd-font-name);
@@ -202,12 +207,12 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  text-shadow: 0 1px 3px var(--hd-win-shadow-a45);
+  text-shadow: var(--hd-ink-on-photo-shadow);
 }
 .hd-recipecard__meta {
   font-size: var(--hd-font-sm);
-  color: var(--hd-win-fg-a78);
-  text-shadow: 0 1px 3px var(--hd-win-shadow-a45);
+  color: var(--hd-ink-on-photo-dim);
+  text-shadow: var(--hd-ink-on-photo-shadow);
 }
 
 /* No photograph: the card becomes an ordinary surface rather than a grey hole,
@@ -249,7 +254,7 @@
   border: 1px solid var(--hd-border);
   background: var(--hd-surface-2);
   overflow: hidden;
-  color: var(--hd-win-fg);
+  color: var(--hd-ink-on-photo);
 }
 .hd-recipe__heroimg {
   position: absolute;
@@ -270,6 +275,24 @@
 }
 .hd-recipe__hero > .hd-recipe__back,
 .hd-recipe__hero > .hd-recipe__titles { position: relative; z-index: 1; }
+/* Under the title and servings, a scrim exactly as tall as they are: .72
+   behind every line, out to the head's edges, fading out in the 24px above.
+   The head's own scrim is a share of its height, and put a two-line title on
+   .41 over a bright photograph (#100); one this dark over the whole head would
+   hide the picture a one-line title leaves room for. The back button carries
+   its own frosted chip. */
+.hd-recipe__titles::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(-24px * var(--hd-scale)) calc(-14px * var(--hd-scale)) calc(-14px * var(--hd-scale));
+  background: linear-gradient(to top,
+    var(--hd-win-photo-scrim-a72) 0%,
+    var(--hd-win-photo-scrim-a72) calc(100% - 24px * var(--hd-scale)),
+    var(--hd-win-photo-scrim-a0) 100%);
+  pointer-events: none;
+}
+.hd-recipe__hero.is-blank .hd-recipe__titles::before { display: none; }
 
 .hd-recipe__hero.is-blank { color: var(--hd-text); background: var(--hd-surface); }
 .hd-recipe__hero.is-blank::after,
@@ -283,12 +306,12 @@
   min-height: var(--hd-touch-min);
   padding-block: 0; padding-inline: calc(10px * var(--hd-scale)) calc(16px * var(--hd-scale));
   border-radius: var(--hd-radius-chip);
-  border: 1px solid var(--hd-win-fg-a22);
+  border: 1px solid color-mix(in srgb, var(--hd-ink-on-photo) 22%, transparent);
   /* Frosted rather than solid: the button sits on a photograph, and a solid
      chip there reads as a sticker somebody left on the picture. */
   background: var(--hd-win-photo-scrim-2-a45);
   backdrop-filter: blur(10px);
-  color: var(--hd-win-fg);
+  color: var(--hd-ink-on-photo);
   font: inherit;
   font-size: var(--hd-font-sm);
   font-weight: 650;
@@ -310,12 +333,12 @@
   font-weight: 750;
   letter-spacing: -0.025em;
   line-height: 1.1;
-  text-shadow: 0 1px 6px var(--hd-win-shadow-a40);
+  text-shadow: var(--hd-ink-on-photo-shadow);
 }
 .hd-recipe__meta {
   font-size: var(--hd-font-sm);
-  color: var(--hd-win-fg-a80);
-  text-shadow: 0 1px 4px var(--hd-win-shadow-a40);
+  color: var(--hd-ink-on-photo-dim);
+  text-shadow: var(--hd-ink-on-photo-shadow);
 }
 .hd-recipe__hero.is-blank .hd-recipe__name,
 .hd-recipe__hero.is-blank .hd-recipe__meta { text-shadow: none; }

@@ -13,7 +13,11 @@ The rules, per stage:
   ink on the band (Linen)       >= 4.5:1 (it carries the clock, large text)
   ink on glass, worst case      >= the ink target (glass at 78% over the photo tint)
   night ink                     <= 70% lightness
-Every number is from color.py: OKLCH -> sRGB -> WCAG 2.
+  ink on photos (and its quiet  >= 4.5:1 on the photo scrim at its lightest
+  step) over a white photo and     under words, and over a black photo
+  a black one
+Every number is from color.py: OKLCH -> sRGB -> WCAG 2. Ink on photos is
+composited in sRGB, as the glass composites it.
 """
 
 from __future__ import annotations
@@ -21,7 +25,42 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from homeframe.themes import color as C
+from homeframe.themes.derive import ON_PHOTO_DIM, on_photo
 from homeframe.themes.schema import HUES, STAGES, Stage, Theme
+
+#: The photo scrim (frontend tokens/root.css --hd-win-photo-scrim) and the
+#: lightest it may be anywhere words sit on it. Every scrim under ink on a
+#: photograph holds at least this alpha where the words are: .72 on the recipe
+#: card and under the recipe and meal heads' words, .62 of black under a
+#: camera tile's name (a shade darker than .62 of this). Measured on the glass
+#: over white and black photos (#100).
+PHOTO_SCRIM = (6, 9, 13)
+PHOTO_SCRIM_FLOOR = 0.62
+
+
+def _rgb(value: str) -> tuple[float, float, float]:
+    h = C.hex_of(value)[1:7]
+    return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+def _over(fg: tuple, a: float, bg: tuple) -> tuple:
+    """`fg` at alpha `a` over `bg`, in sRGB as a browser composites it."""
+    return tuple(f * a + b * (1 - a) for f, b in zip(fg, bg, strict=True))
+
+
+def _lum_rgb(rgb: tuple) -> float:
+    def lin(c: float) -> float:
+        c /= 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (lin(c) for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def on_photo_ratio(ink: str, alpha: float, photo: tuple) -> float:
+    """Ink (at `alpha`) on the photo scrim at its floor over a `photo` color."""
+    ground = _over(PHOTO_SCRIM, PHOTO_SCRIM_FLOOR, photo)
+    return C.ratio_l(_lum_rgb(_over(_rgb(ink), alpha, ground)), _lum_rgb(ground))
 
 
 @dataclass
@@ -119,6 +158,11 @@ def check_stage(theme: Theme, name: str, s: Stage) -> list[Pair]:
             C.ratio_l(C.lum(s.ink), C.lum_lab(glass)),
             need_ink,
         )
+    ink = on_photo(s)
+    white, black = (255, 255, 255), (0, 0, 0)
+    add("Ink on a white photo", "on_photo", on_photo_ratio(ink, 1.0, white), 4.5)
+    add("Quiet ink on a white photo", "on_photo", on_photo_ratio(ink, ON_PHOTO_DIM, white), 4.5)
+    add("Ink on a black photo", "on_photo", on_photo_ratio(ink, 1.0, black), 4.5)
     if night:
         L = C.lightness(s.ink)
         out.append(Pair(name, "Night ink no brighter than 70%", "ink", L, 70.0, L <= 70.0005))
@@ -167,7 +211,7 @@ def fix(theme: Theme) -> tuple[Theme, list[dict]]:
                 cap = (
                     70.0
                     if name == "night" and tok == "ink"
-                    else (72.0 if name == "night" else 100.0)
+                    else (72.0 if name == "night" and tok != "on_photo" else 100.0)
                 )
                 cur = before
                 for _step in range(100):
@@ -178,6 +222,8 @@ def fix(theme: Theme) -> tuple[Theme, list[dict]]:
                         L = 70.0
                     elif tok == "on_accent":
                         L = L + 1 if C.lightness(s.accent) < 55 else L - 1
+                    elif tok == "on_photo":
+                        L = L + 1  # the scrim is dark in every stage
                     else:
                         L = L + 1 if dark else L - 1
                     L = max(0.0, min(cap, L))

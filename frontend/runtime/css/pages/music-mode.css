@@ -157,7 +157,7 @@
   width: 100%;
   height: 100%;
   background: hsl(var(--art-hue, 300) 28% 26%);
-  color: var(--hd-on-media);
+  color: var(--hd-ink-on-photo);
   font-size: calc(64px * var(--hd-scale));
   font-weight: 300;
 }

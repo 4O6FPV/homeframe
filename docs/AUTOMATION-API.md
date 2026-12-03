@@ -40,6 +40,7 @@ tokens and the screens' device tokens. It is sent as
 | `screens` | Messages, cameras, pages and boards on screens; alerts; announcements; the TVs' photo frame | Yes |
 | `lists` | List items, notes, timers and countdowns: add, tick off, remove | Yes |
 | `tv` | TV commands and music mode | No |
+| `media` | Ask Seerr (Overseerr, Jellyseerr) for movies and shows; this starts downloads | No |
 | `delete` | Delete boards (kept in Activity for 30 days and restorable) and countdowns | No |
 
 A key can be renamed, have its scopes changed, and be revoked; the admin
@@ -47,7 +48,7 @@ shows when each key was last used. Making, changing and revoking a key are
 audit-logged, as is every key that is refused.
 
 The Home Assistant integration's token is the same kind of record with a fixed
-set of scopes: `read`, `screens`, `lists`, `tv`, and one only it holds,
+set of scopes: `read`, `screens`, `lists`, `tv`, `media`, and one only it holds,
 `service_buttons` (an alert's buttons that call a Home Assistant service).
 
 ### Webhooks
@@ -194,6 +195,20 @@ screen id is `tv:<id>` (see `screens`).
 | `tv_command` | tv | `command` (`go_home`, `show_weather`, `show_morning`, `show_night`, `show_cameras`, `show_camera`, `start_screensaver`, `next_wallpaper`, `open_app`, `search`, `play_plex`), `data`, `rooms`, `screens` |
 | `music_volume` | tv | `direction` (`up`, `down`), `scope` (`home`, `room`), `room`, `step` (1–10, 3) |
 | `music_transport` | tv | `action` (`next`, `previous`) |
+| `request_media` | media | `title` (as said: "Dune Part Two", "the Up series", "the new season of Severance"), `type` (`movie`, `show`), `year`, `seasons` (`all`, `latest` or numbers), `person` (who asks, when known): requests one clear match in Seerr ([help/overseerr.md](help/overseerr.md)) |
+
+`request_media` always answers with a sentence to say (`speech`) and an
+`outcome`: `requested`, `in_plex`, `already_requested`, `ambiguous` (nothing was
+requested; `candidates` lists the two or three best with `title`, `year`, `kind`
+and `description`, so an assistant can ask and call again with the `year` or
+`type`), `not_found`, `not_permitted` (a Kid or Guest `person`: nothing is
+searched or requested), `not_configured` or `unavailable`. The words are read for
+hints: "series", "show", "documentary", "animated", "movie", a year, "the new
+season of", "season 2 of", and an actor ("the one with Keanu Reeves"). When the
+first search fits none of them it searches again in other words ("Up series",
+"Up collection"). A title is requested only when it fits every hint and clearly
+leads the next one; otherwise the answer is a question. Each call is in the
+audit trail with its outcome.
 
 ```bash
 # A message on the kitchen's screens for two minutes
@@ -285,9 +300,9 @@ curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/js
 
 ### Home Assistant's integration
 
-`/api/integration/v1/{alert,display,announce,note,notify_person,tv_command,music_volume,music_transport,frame}`
+`/api/integration/v1/{alert,display,announce,note,notify_person,tv_command,music_volume,music_transport,frame,request_media}`
 are the actions `alert`, `display`, `announce`, `add_note`, `notify_person`,
-`tv_command`, `music_volume`, `music_transport` and `frame` with the integration's token
+`tv_command`, `music_volume`, `music_transport`, `frame` and `request_media` with the integration's token
 ([HOME-ASSISTANT.md](HOME-ASSISTANT.md)). Their answers are unchanged; they are
 now also in the audit trail (`via: integration`), and an alert's buttons that
 would touch a lock, a garage door or an alarm are dropped (the answer lists them

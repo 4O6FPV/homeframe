@@ -7,7 +7,7 @@
  * into do nothing until confirmed.
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TvConfig, TvInfo } from '../tvhub';
@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   saveConfig: vi.fn(),
   vehicles: vi.fn(),
   adb: vi.fn(),
+  adbKeyboard: vi.fn(),
   confirmDialog: vi.fn(),
 }));
 vi.mock('../tvhub', async (importOriginal) => {
@@ -57,6 +58,13 @@ const TV: TvInfo = {
 };
 
 beforeEach(() => {
+  // What the editor reads beside the hub (camera names, the areas and entities
+  // of its pickers, the screensavers, the themes) has no server here. Those
+  // were real requests to jsdom's localhost, five a test, each refused
+  // whenever the loaded box got round to it: an error and a re-render landing
+  // mid-test, or in the next one. Refused at once instead; every caller
+  // already copes with that.
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('no server in this test'); }));
   mocks.getTv.mockResolvedValue(TV);
   mocks.vehicles.mockResolvedValue({ vehicles: [] });
   mocks.listAlbums.mockResolvedValue([{ id: 'bundled', name: 'Built-in', kind: 'bundled', count: 3, images: ['b/a.jpg'] }]);
@@ -68,7 +76,22 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const fn of Object.values(mocks)) fn.mockReset();
+  vi.unstubAllGlobals();
 });
+
+/** A group of choices by its name (a selector, not a role query). */
+function group(name: string): HTMLElement {
+  const found = document.querySelector<HTMLElement>(`[role="group"][aria-label="${name}"]`);
+  expect(found, name).toBeTruthy();
+  return found!;
+}
+
+/** One of the editor's sections, by its title (a DOM walk, not a role query). */
+function sectionTitled(title: string): HTMLElement {
+  const heading = [...document.querySelectorAll('section h2')].find((h) => h.textContent === title);
+  expect(heading, title).toBeTruthy();
+  return heading!.closest('section')!;
+}
 
 describe('the TV editor', () => {
   it('saves the changed keys as a patch with PUT, and says the TV got it', async () => {
@@ -76,23 +99,33 @@ describe('the TV editor', () => {
       ok: true, pushed: true, config: { ...CONFIG, ...patch },
     }));
     render(<TvEditor id="office" onBack={() => {}} />);
+    // Every load is an answered mock: wait for the editor once, by a selector,
+    // then ask each question inside the part of the page it is about. A role
+    // query over the whole editor (500-odd nodes) costs 50-200 ms, and
+    // findByRole ran one per poll and per DOM change while the editor loaded:
+    // the first test of the file took 15 s under a loaded CI run and timed out
+    // (vitest-clock, 2026-12-03). Same questions, each over the few nodes it is about.
+    const layout = within(await waitFor(() => group('Layout')));
+    const theme = within(group('Theme'));
+    const info = within(sectionTitled('Home screen information'));
+    const bar = within(screen.getByText('Office', { selector: 'h2' }).parentElement!);
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Minimal/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Frost/ }));
+    fireEvent.click(layout.getByRole('button', { name: /^Minimal/ }));
+    fireEvent.click(theme.getByRole('button', { name: /^Frost/ }));
     // An ordered pick list: search, pick, and it lands after what was there.
-    fireEvent.change(screen.getByRole('textbox', { name: 'Add a calendar' }), { target: { value: 'wor' } });
-    fireEvent.click(screen.getByRole('option', { name: /Work/ }));
+    fireEvent.change(info.getByRole('textbox', { name: 'Add a calendar' }), { target: { value: 'wor' } });
+    fireEvent.click(info.getByRole('option', { name: /Work/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(bar.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledTimes(1));
     expect(mocks.saveConfig).toHaveBeenCalledWith('office', {
       layout: 'minimal',
       theme: 'frost',
       calendars: ['calendar.family', 'calendar.work'],
     });
-    expect(await screen.findByText('Saved and sent to the TV.')).toBeTruthy();
+    expect(await bar.findByText('Saved and sent to the TV.')).toBeTruthy();
     // Saved: nothing is pending, so the button offers a resend instead.
-    expect(screen.getByRole('button', { name: 'Save and resend' })).toBeTruthy();
+    expect(bar.getByRole('button', { name: 'Save and resend' })).toBeTruthy();
   });
 
   it('sets how often the background changes, in plain words and within a day', async () => {
@@ -149,6 +182,25 @@ describe('the TV editor', () => {
     fireEvent.click(rollback);
     await waitFor(() => expect(mocks.adb).toHaveBeenCalledWith('office', 'rollback', { ip: '192.0.2.50' }));
     expect((await screen.findByTestId('adb-output')).textContent).toMatch(/restored/);
+  });
+
+  it('offers the on-screen keyboard only when the TV types on a phone, and only on a click', async () => {
+    mocks.getTv.mockResolvedValue({ ...TV, keyboard: { default: 'com.google.android.tv.remote.service/.ImeBridgeService', on_screen: false } });
+    mocks.adbKeyboard.mockResolvedValue({ keyboard: 'com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME' });
+    render(<TvEditor id="office" onBack={() => {}} />);
+    const offer = await screen.findByRole('button', { name: 'Use the on-screen keyboard' });
+    expect(mocks.adbKeyboard).not.toHaveBeenCalled();
+    fireEvent.click(offer);
+    await waitFor(() => expect(mocks.adbKeyboard).toHaveBeenCalledWith('office', { ip: '192.0.2.50' }));
+    await waitFor(() => expect(screen.queryByTestId('tv-keyboard')).toBeNull());
+    expect((await screen.findByTestId('adb-output')).textContent).toMatch(/on-screen keyboard again/);
+  });
+
+  it('says nothing about the keyboard when the TV draws its own, or does not say', async () => {
+    mocks.getTv.mockResolvedValue({ ...TV, keyboard: { default: 'com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME', on_screen: true } });
+    render(<TvEditor id="office" onBack={() => {}} />);
+    await screen.findByRole('button', { name: 'Restore Google home' });
+    expect(screen.queryByTestId('tv-keyboard')).toBeNull();
   });
 
   it('sets what the info lines read, sending the roles whole', async () => {

@@ -224,13 +224,13 @@
      which may be any colour at all, and a surface token would vanish against
      a bright driveway at noon. */
   background: var(--hd-scrim-strong);
-  color: var(--hd-on-media);
+  color: var(--hd-ink-on-photo);
   font-size: calc(28px * var(--hd-scale) * var(--hd-text-scale, 1));
   line-height: 1;
   cursor: pointer;
 }
 .hd-camera__close:focus-visible {
-  outline: 2px solid var(--hd-on-media);
+  outline: 2px solid var(--hd-ink-on-photo);
   outline-offset: 2px;
 }
 

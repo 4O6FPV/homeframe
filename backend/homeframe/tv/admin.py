@@ -178,6 +178,13 @@ async def adb_make_default(tv_id: str, body: AdbTarget) -> dict[str, Any]:
     return {"done": await devices.make_default(tv_id, body)}
 
 
+@router.post("/tvs/{tv_id}/adb/keyboard")
+async def adb_keyboard(tv_id: str, body: AdbTarget) -> dict[str, Any]:
+    """"Use the on-screen keyboard": Gboard (or Leanback) as the default input method again,
+    for a TV whose default is the phone bridge (keyboards.py). Only when the admin asks."""
+    return await devices.use_on_screen_keyboard(tv_id, body)
+
+
 @router.post("/tvs/{tv_id}/adb/rollback")
 async def adb_rollback(tv_id: str, body: AdbTarget) -> dict[str, Any]:
     return {"done": await devices.rollback(tv_id, body)}

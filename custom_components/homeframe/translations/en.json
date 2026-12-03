@@ -171,6 +171,12 @@
         "search": "Search",
         "play_plex": "Play from Plex"
       }
+    },
+    "media_type": {
+      "options": {
+        "movie": "Movie",
+        "show": "Show"
+      }
     }
   },
   "services": {
@@ -389,6 +395,36 @@
         "hours": {
           "name": "Hours",
           "description": "How long it waits to be seen before it expires. 0 means 24 hours."
+        },
+        "config_entry_id": {
+          "name": "Homeframe server",
+          "description": "Only needed with more than one Homeframe server."
+        }
+      }
+    },
+    "request_media": {
+      "name": "Request a movie or show",
+      "description": "Asks the house's Seerr (Overseerr or Jellyseerr) for a movie or a show by name, which starts its download. It requests only one clear match; otherwise it requests nothing and answers with a question and the candidates. Its response has a sentence to speak (speech). Never requests for a Kid or Guest person.",
+      "fields": {
+        "title": {
+          "name": "Title",
+          "description": "As said: \"Dune Part Two\", \"the Up series\", \"the new season of Severance\"."
+        },
+        "type": {
+          "name": "Type",
+          "description": "A movie or a show, when known."
+        },
+        "year": {
+          "name": "Year",
+          "description": "The year it came out, to tell remakes apart."
+        },
+        "seasons": {
+          "name": "Seasons",
+          "description": "For a show: all, latest, or season numbers such as 2, 3. Empty: every season not in Plex yet."
+        },
+        "person": {
+          "name": "Person",
+          "description": "Who is asking, when known (else the user who called it). A Kid or Guest is never requested for."
         },
         "config_entry_id": {
           "name": "Homeframe server",

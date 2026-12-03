@@ -547,10 +547,37 @@ describe('the window navigation stack (window-nav.js)', () => {
 });
 
 describe('the page frame\'s rules (runtime/css/pages/window.css)', () => {
-  it('moves pages with transform and opacity only, on the motion curves, and stills them where motion is off', async () => {
+  /* The sheet read once, and its rules found in one pass. These tests used
+   * `css.matchAll(/([^{}]*\.is-page[^{}]*)\{([^}]*)\}/g)` on the whole 900 KB
+   * sheet: from every character the leading `[^{}]*` runs to the next brace
+   * and backs off, so the cost is the square of every run between braces (the
+   * long comments). Two seconds each on an idle runner, past the 15 s timeout
+   * under a loaded CI run (vitest-clock, 2026-12-03). This walk is linear and
+   * gives the same rules: the text since the last brace, then the block up to
+   * the next `}`. */
+  let sheet;
+  const read = async () => {
+    if (sheet) return sheet;
     const { readRuntimeCss } = await import('../../tools/runtime-css.mjs');
     const css = readRuntimeCss();
-    const rules = [...css.matchAll(/([^{}]*\.is-page[^{}]*)\{([^}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] }));
+    const rules = [];
+    let from = 0;
+    for (let i = 0; i < css.length; i += 1) {
+      if (css[i] === '{') {
+        rules.push({ selector: css.slice(from, i).trim(), body: css.slice(i + 1, css.indexOf('}', i)) });
+        from = i + 1;
+      } else if (css[i] === '}') {
+        from = i + 1;
+      }
+    }
+    sheet = { css, rules };
+    return sheet;
+  };
+  const rulesWith = (rules, cls) => rules.filter((r) => r.selector.includes(cls));
+
+  it('moves pages with transform and opacity only, on the motion curves, and stills them where motion is off', async () => {
+    const { css, rules: all } = await read();
+    const rules = rulesWith(all, '.is-page');
     expect(rules.length).toBeGreaterThan(3);
     for (const { selector, body } of rules) {
       for (const t of body.match(/transition:\s*([^;]+)/g) ?? []) {
@@ -568,12 +595,11 @@ describe('the page frame\'s rules (runtime/css/pages/window.css)', () => {
   });
 
   it('pushes a page over another opaque from its first frame: no fade through what it covers', async () => {
-    const { readRuntimeCss } = await import('../../tools/runtime-css.mjs');
-    const css = readRuntimeCss();
+    const { rules } = await read();
     // A stacked page faded in over the page or sheet it covered: two dense pages
     // drawn through each other, a double exposure on the kitchen glass.
-    const stacked = [...css.matchAll(/([^{}]*\.is-stacked[^{}]*)\{([^}]*)\}/g)]
-      .filter((m) => !m[1].includes('is-leaving') && !m[1].includes('data-tier') && /opacity:\s*0\b/.test(m[2]));
-    expect(stacked.map((m) => m[1].trim())).toEqual([]);
+    const stacked = rulesWith(rules, '.is-stacked')
+      .filter((r) => !r.selector.includes('is-leaving') && !r.selector.includes('data-tier') && /opacity:\s*0\b/.test(r.body));
+    expect(stacked.map((r) => r.selector)).toEqual([]);
   });
 });

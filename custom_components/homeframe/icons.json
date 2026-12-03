@@ -33,6 +33,7 @@
     "announce": {"service": "mdi:bullhorn-outline"},
     "note": {"service": "mdi:note-text-outline"},
     "notify_person": {"service": "mdi:account-voice"},
+    "request_media": {"service": "mdi:movie-search-outline"},
     "tv_command": {"service": "mdi:television-play"}
   }
 }

@@ -41,7 +41,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 
-/** One search across Plex, music and YouTube. The mic button uses the room's voice satellite. */
+/** One search across Plex, music, YouTube and, with Seerr on the hub, what isn't in Plex yet to
+ *  request (SeerrSearch.kt). The mic button uses the room's voice satellite. */
 object Search {
     /** A query that arrived by voice (the brain sends "search" with the words). */
     val pending = MutableStateFlow("")
@@ -87,6 +88,15 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
     var query by remember { mutableStateOf("") }
     var plex by remember { mutableStateOf<List<Map<String, Any?>>?>(null) }
     var music by remember { mutableStateOf<List<Pair<String, List<MusicItem>>>?>(null) }
+    // Seerr's results ("Not in your library · Request it"); only with Seerr set up on the hub
+    val seerrInfo = Repo.bundle.collectAsState().value.seerr
+    var seerr by remember { mutableStateOf<SeerrFound?>(null) }
+    val mine by SeerrSearch.local.collectAsState()
+    var askSeerr by remember { mutableStateOf<Pair<SeerrTitle, String>?>(null) }
+    var pickSeasons by remember { mutableStateOf<Triple<SeerrTitle, String, List<SeerrSeason>>?>(null) }
+    // Search's own D-pad keyboard, on a TV whose default input method draws none (Keyboard.kt)
+    var grid by remember { mutableStateOf(false) }
+    val softKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var searched by remember { mutableStateOf("") }
     // "Ask the speaker": the room's satellite listens once, bounded by the server (VoiceSearch,
     // /api/voice/listen: ends at the first pause, 4 s on silence, 8 s at most). It used to run the
@@ -109,13 +119,15 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
     // the speech-to-text's "We'll be right back" on a silent room) stayed there for good (2026-11-27).
     fun go(q: String, voice: Boolean = false) {
         val t = q.trim(); if (t.isEmpty()) return
-        query = t; searched = t; plex = null; music = null; typing = false
+        query = t; searched = t; plex = null; music = null; seerr = null; typing = false; grid = false
         if (!voice) { Search.remember(t); recent = Search.recent() }
         val p = scope.launch { plex = Search.plex(t) }
         val m = scope.launch { music = MusicApi.search(t) }
+        val r = scope.launch { if (seerrInfo.search) seerr = SeerrSearch.search(t) ?: SeerrFound() }
         if (voice) scope.launch {
-            p.join(); m.join()
-            if (searched == t && (!plex.isNullOrEmpty() || music.orEmpty().any { it.second.isNotEmpty() })) { Search.remember(t); recent = Search.recent() }
+            p.join(); m.join(); r.join()
+            if (searched == t && (!plex.isNullOrEmpty() || music.orEmpty().any { it.second.isNotEmpty() } ||
+                    !seerr?.results.isNullOrEmpty())) { Search.remember(t); recent = Search.recent() }
         }
     }
     val pending by Search.pending.collectAsState()
@@ -148,7 +160,7 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
             // The box is always there and the field is drawn over it while typing (as the music search does):
             // the highlight can always go back to the box (DPAD-7: Back on the keyboard, then Back leaves)
             Box(Modifier.weight(1f)) {
-            Surface(onClick = { typing = true }, modifier = Modifier.fillMaxWidth().focusRequester(box).onFocusChanged { boxFocused = it.isFocused }
+            Surface(onClick = { if (Keyboards.useBuiltIn(ctx)) grid = true else typing = true }, modifier = Modifier.fillMaxWidth().focusRequester(box).onFocusChanged { boxFocused = it.isFocused }
                 .focusProperties { down = if (searched.isEmpty() && recent.isNotEmpty()) firstRecent else FocusRequester.Default },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
                 colors = ClickableSurfaceDefaults.colors(containerColor = look.ink.copy(alpha = .08f), contentColor = look.text,
@@ -163,7 +175,8 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
             if (typing) BasicTextField(query, { query = it }, singleLine = true,
                 textStyle = TextStyle(color = look.text, fontSize = 28.sp, fontFamily = LocalLook.current.font),
                 cursorBrush = SolidColor(look.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+                    imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { go(query) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged {
                     val was = fieldFocused; fieldFocused = it.isFocused
@@ -185,6 +198,11 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
         }
         if (voiceNote.isNotEmpty()) T(voiceNote, 20, if (listening != null) look.accentText else look.sub, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(24.dp))
+        if (grid) {
+            DpadKeyboard(query, look, onText = { query = it }, onSearch = { go(query) },
+                onPhone = { grid = false; typing = true })
+            return@Column
+        }
         if (searched.isEmpty()) {
             T("Press OK on the box to type, or ask the speaker in this room.", 20, look.sub)
             if (recent.isNotEmpty()) {
@@ -217,6 +235,37 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
                     }
                 }
             }
+            if (seerrInfo.search) item(key = "seerr") {
+                Section(SeerrSearch.SECTION, look, Modifier.hiddenWhenCut(results, "seerr")) {
+                    val found = seerr
+                    // the Plex section's titles are left out, so wait for it as well
+                    val shown = if (found == null || plex == null) null else SeerrSearch.notInPlex(found.results, plex.orEmpty())
+                    when {
+                        shown == null -> PosterSkeletons()
+                        shown.isEmpty() -> T("Nothing else to request for “$searched”", 18, look.sub)
+                        else -> LazyRow(Modifier.rowEdges(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(6.dp)) {
+                            items(shown, key = { it.key }) { t ->
+                                val state = SeerrSearch.state(t, mine)
+                                SeerrTile(t, state, look) {
+                                    when (val ok = SeerrSearch.onOk(t, state, seerrInfo)) {
+                                        is SeerrSearch.Ok.OpenPlex -> if (machine != null) Apps.openPlex(ctx, machine, ok.key, t.title)
+                                        is SeerrSearch.Ok.Ask -> askSeerr = t to ok.title
+                                        is SeerrSearch.Ok.PickSeasons -> scope.launch {
+                                            val seasons = SeerrSearch.seasons(t.tmdb_id)
+                                            if (SeerrSearch.seasonChoices(seasons).isEmpty())
+                                                android.widget.Toast.makeText(ctx, "Every season is in Plex or requested", android.widget.Toast.LENGTH_SHORT).show()
+                                            else pickSeasons = Triple(t, ok.title, seasons)
+                                        }
+                                        is SeerrSearch.Ok.Say -> android.widget.Toast.makeText(ctx, ok.words, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (!seerrInfo.request && seerrInfo.why.isNotEmpty())
+                        T("${seerrInfo.why} to request one", 16, look.sub, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
             item(key = "yt") {
                 Section("YouTube", look, Modifier.hiddenWhenCut(results, "yt")) {
                     HeroButton("Search YouTube for “$searched”", look, modifier = Modifier.focusRequester(resultsFocus)) {
@@ -247,7 +296,26 @@ fun SearchScreen(look: Look, activity: HomeActivity) {
         delay(150)
         if (searched.isNotEmpty()) runCatching { resultsFocus.requestFocus() } else runCatching { box.requestFocus() }
     }
-    LaunchedEffect(typing) { if (typing) { delay(100); runCatching { field.requestFocus() } } }
+    // Focus brings the keyboard up; asked for as well, as an IME that came up late can miss the
+    // focus (the phone bridge's prompt then stood alone)
+    LaunchedEffect(typing) { if (typing) { delay(100); runCatching { field.requestFocus() }; delay(50); softKeyboard?.show() } }
+    androidx.activity.compose.BackHandler(enabled = grid) { grid = false; refocus++ }
+    fun send(t: SeerrTitle, title: String, seasons: List<Int>?) = scope.launch {
+        val words = when (val sent = SeerrSearch.request(t, seasons)) {
+            is SeerrSearch.Sent.Done -> if (sent.state == SeerrSearch.AVAILABLE) "$title is already in Plex" else "Requested $title"
+            is SeerrSearch.Sent.No -> sent.words
+        }
+        android.widget.Toast.makeText(ctx, words, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    // Starts on Cancel: a second press of OK on the tile doesn't request anything
+    askSeerr?.let { (t, title) ->
+        TileMenu("Request $title?", look, listOf(MenuItem("Request") { send(t, title, null) }, MenuItem("Cancel") {}), focus = 1) { askSeerr = null }
+    }
+    pickSeasons?.let { (t, title, seasons) ->
+        val choices = SeerrSearch.seasonChoices(seasons)
+        TileMenu("Request $title?", look, choices.map { (label, numbers) -> MenuItem(label) { send(t, title, numbers) } } + MenuItem("Cancel") {},
+            focus = choices.size) { pickSeasons = null }
+    }
     // the field goes and the box comes back in its place: the highlight goes with it (the first
     // request can land before the box is attached, and the recent searches took it, 2026-11-27)
     OnKeyboardHidden(typing) { if (typing) { typing = false; refocus++ } }
@@ -262,6 +330,31 @@ private fun Section(title: String, look: Look, modifier: Modifier = Modifier, co
     Column(modifier) {
         T(title.uppercase(), 15, look.sub, FontWeight.Medium, Modifier.padding(bottom = 10.dp))
         content()
+    }
+}
+
+/** A Seerr result: its poster (relayed by the hub), title and year, and where it stands along its foot. */
+@Composable
+private fun SeerrTile(t: SeerrTitle, state: String, look: Look, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val requestable = state == SeerrSearch.REQUESTABLE || state == SeerrSearch.PARTIAL
+    Column(Modifier.width(130.dp)) {
+        Card(onClick = onClick, modifier = Modifier.width(130.dp).aspectRatio(2f / 3f).onFocusChanged { focused = it.isFocused },
+            shape = CardDefaults.shape(RoundedCornerShape(10.dp)), scale = CardDefaults.scale(focusedScale = 1.08f, pressedScale = 1.08f * PRESSED),
+            border = CardDefaults.border(focusedBorder = Border(BorderStroke(look.ring(2.dp), look.accent))),
+            colors = CardDefaults.colors(containerColor = look.surface)) {
+            Box(Modifier.fillMaxSize()) {
+                if (t.poster.isNotEmpty()) AsyncImage(plexPic(t.poster), t.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else T(t.title, 15, look.text, FontWeight.Medium, Modifier.padding(8.dp), maxLines = 4)
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(if (requestable) look.accent else Color.Black.copy(alpha = .7f)).padding(vertical = 3.dp),
+                    contentAlignment = Alignment.Center) {
+                    T(SeerrSearch.label(state), 12, if (requestable) Color.Black else Color.White, FontWeight.Medium)
+                }
+            }
+        }
+        T(t.title, 15, if (focused) look.text else look.sub, FontWeight.Medium, Modifier.padding(top = 6.dp))
+        T(listOfNotNull(t.year?.toString(), if (t.isShow) "Show" else "Movie").joinToString(" · "), 13, look.sub)
     }
 }
 

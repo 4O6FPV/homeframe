@@ -123,9 +123,17 @@ def public_result(item: dict[str, Any]) -> dict[str, Any] | None:
 
 
 class OverseerrClient:
-    def __init__(self, config: OverseerrConfigStore, *, timeout: float = DEFAULT_TIMEOUT) -> None:
+    def __init__(
+        self,
+        config: OverseerrConfigStore,
+        *,
+        timeout: float = DEFAULT_TIMEOUT,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self._config = config
         self._timeout = timeout
+        # Tests hand in an httpx.MockTransport; production dials the network.
+        self._transport = transport
         self._last_version: str = ""
         # (media_type, tmdb_id) → monotonic time of the last successful request.
         self._recent_requests: dict[tuple[str, int], float] = {}
@@ -153,12 +161,16 @@ class OverseerrClient:
     async def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         url = f"{self._base_url()}{path}"
         headers = {"X-Api-Key": self._config.get_api_key() or ""}
+        # Tests hand in a transport; otherwise httpx's own (and nothing passed, so
+        # a test that patches AsyncClient with its own transport still can).
+        extra: dict[str, Any] = {"transport": self._transport} if self._transport else {}
         try:
             async with httpx.AsyncClient(
                 timeout=self._timeout,
                 follow_redirects=True,
                 # X-Api-Key is a header httpx would carry to another host.
                 event_hooks=same_host_redirects(),
+                **extra,
             ) as client:
                 response = await client.request(method, url, headers=headers, **kwargs)
         except httpx.HTTPError as exc:
@@ -212,6 +224,20 @@ class OverseerrClient:
             "page": body.get("page", page),
             "total_results": body.get("totalResults", len(results)),
         }
+
+    async def search_raw(self, query: str, *, page: int = 1) -> list[dict[str, Any]]:
+        """Overseerr's search results as it sends them: movies, shows and people,
+        with the fields `public_result` leaves out (popularity, genres, a
+        person's `knownFor`, `mediaInfo.ratingKey`). For the TVs' search and the
+        voice request (overseerr/finder.py), which rank and describe titles."""
+        body = await self._json(
+            "GET", f"/api/v1/search?query={quote(query, safe='')}&page={int(page)}"
+        )
+        raw = body.get("results") if isinstance(body, dict) else None
+        if not isinstance(raw, list):
+            raise OverseerrError("Overseerr returned an unexpected search shape",
+                                 code="bad_response")
+        return [item for item in raw if isinstance(item, dict)]
 
     async def details(self, media_type: str, tmdb_id: int) -> dict[str, Any]:
         """One title's details as Overseerr answers them (its `mediaInfo` is the status)."""

@@ -105,6 +105,10 @@ class Stage(_Strict):
     hues: Hues
     # optional, derived when absent
     on_alert: Color | None = None
+    #: Ink drawn over a photograph or a camera frame, on the photo scrim (a
+    #: recipe's title, a camera's name, the Frame's corner). Light in every
+    #: stage: the scrim is dark whatever the theme. Derived when absent.
+    on_photo: Color | None = None
     paper_2: Color | None = None
     card_2: Color | None = None
     card_raised: Color | None = None
@@ -133,6 +137,7 @@ class StagePatch(_Strict):
     accent_text: Color | None = None
     alert: Color | None = None
     ok: Color | None = None
+    on_photo: Color | None = None
     hues: Hues | None = None
     band: Color | None = None
     band_ink: Color | None = None

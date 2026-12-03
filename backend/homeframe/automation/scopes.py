@@ -16,6 +16,7 @@ READ = "read"
 SCREENS = "screens"
 LISTS = "lists"
 TV = "tv"
+MEDIA = "media"
 DELETE = "delete"
 # An alert's buttons that call a Home Assistant service: Home Assistant's own
 # integration only. Never offered for an API key (its automations are the
@@ -41,6 +42,9 @@ SCOPES: tuple[Scope, ...] = (
     Scope(LISTS, "Lists and notes",
           "Add, tick off and remove list items; notes, timers and countdowns.", True),
     Scope(TV, "TVs and music", "Send the TVs commands; music mode's volume and tracks.", False),
+    Scope(MEDIA, "Media requests",
+          "Ask Seerr (Overseerr or Jellyseerr) for movies and shows: starts downloads.",
+          False),
     Scope(DELETE, "Delete",
           "Delete boards (kept in Activity for 30 days) and countdowns. "
           "Only for a key you trust with that.", False),
@@ -49,7 +53,7 @@ SCOPES: tuple[Scope, ...] = (
 KEY_SCOPES = frozenset(scope.id for scope in SCOPES)
 DEFAULT_SCOPES = tuple(scope.id for scope in SCOPES if scope.default)
 #: Home Assistant's integration token: what its services have always done.
-INTEGRATION_SCOPES = frozenset({READ, SCREENS, LISTS, TV, SERVICE_BUTTONS})
+INTEGRATION_SCOPES = frozenset({READ, SCREENS, LISTS, TV, MEDIA, SERVICE_BUTTONS})
 
 
 def clean(scopes: list[str] | None) -> list[str]:

@@ -156,7 +156,8 @@
 .hd-win__tile--camera { background-size: cover; }
 .hd-win__tile--camera::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, var(--hd-win-shadow-a60)); }
 .hd-win__tile--camera > * { position: relative; z-index: 1; }
-.hd-win__tile--camera .hd-win__tile-label { align-self: flex-start; padding: .25em .7em; border-radius: var(--hd-win-r-pill); background: var(--hd-win-label-shade-a55); color: var(--hd-win-fg); }
+/* The chip at .66: the ink on photos at 4.5:1 or better over a white frame in every theme (#100). */
+.hd-win__tile--camera .hd-win__tile-label { align-self: flex-start; padding: .25em .7em; border-radius: var(--hd-win-r-pill); background: var(--hd-win-label-shade-a66); color: var(--hd-ink-on-photo); }
 .hd-win__tile--camera .hd-win__tile-value { font-size: 1.05em; font-weight: 400; }
 /* An old copy of a camera's picture says so (core/snapshot.js, UI-STANDARDS ERR-4,
    ERR-9): "Stale · Nov 23" in place of "Live", and on a Cameras cell over its
@@ -1004,12 +1005,12 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 .hd-win__house > .hd-win__chip > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-win__camgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14em, 100%), 1fr)); gap: .8em; }
 .hd-win__camcell {
-  position: relative; aspect-ratio: 16 / 9; border: 0; border-radius: var(--hd-win-r-card); color: var(--hd-win-fg);
+  position: relative; aspect-ratio: 16 / 9; border: 0; border-radius: var(--hd-win-r-card); color: var(--hd-ink-on-photo);
   background: var(--hd-win-fg-a8) center / cover no-repeat; padding: 0; overflow: hidden;
 }
 .hd-win__camcell > span {
   position: absolute; inset-inline-start: .7em; bottom: .6em; font-size: 1.05em;
-  padding: .2em .6em; border-radius: var(--hd-win-r-frame); background: var(--hd-win-shadow-a55);
+  padding: .2em .6em; border-radius: var(--hd-win-r-frame); background: var(--hd-win-shadow-a65);
 }
 /* Old widgets hosted in a wide sheet: sized by the sheet, scrolling inside it. */
 .hd-win__sheet.is-wide .hd-win__section > .hd-win__hosted {

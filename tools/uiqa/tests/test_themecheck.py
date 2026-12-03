@@ -70,6 +70,22 @@ class Unthemed(unittest.TestCase):
             [],
         )
 
+    def test_ink_on_photos_under_both_themes_is_not_judged(self):
+        # A recipe card's name on its scrim: the theme's ink on photos, which
+        # both themes may leave white (#100). Its face is still judged.
+        name = {"color": "rgb(255, 255, 255)", "font": "Atkinson", "photoInk": True}
+        a = {"span.hd-recipecard__name#1": dict(name)}
+        b = {"span.hd-recipecard__name#1": dict(name)}
+        fails = compare(a, b)
+        self.assertEqual(len(fails), 1)
+        self.assertIn("font Atkinson", fails[0])
+
+    def test_a_white_that_is_ink_on_photos_under_one_theme_only_is_judged(self):
+        # White on the alert under one theme is not ink on photos under the other.
+        a = {"b.hd-badge#1": {"color": "rgb(255, 255, 255)", "photoInk": True}}
+        b = {"b.hd-badge#1": {"color": "rgb(255, 255, 255)"}}
+        self.assertEqual(len(compare(a, b)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

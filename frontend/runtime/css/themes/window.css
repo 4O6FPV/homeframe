@@ -574,9 +574,9 @@
 :root[data-th-window='theme'] .hd-win__tile.is-pressed { background-color: var(--hd-surface-2); border-color: var(--hd-text-dim); }
 :root[data-th-window='theme'] .hd-win__tile:focus-visible { outline-color: var(--hd-accent); }
 /* A camera tile is its picture: the theme's corner and edge, the picture's ink. */
-:root[data-th-window='theme'] .hd-win__tile--camera { background-color: var(--hd-surface-2); background-size: cover; color: var(--hd-on-media); }
-:root[data-th-window='theme'] .hd-win__tile--camera .hd-win__tile-label { color: var(--hd-on-media); background: var(--hd-scrim-strong); }
-:root[data-th-window='theme'] .hd-win__tile--camera .hd-win__tile-label svg { color: var(--hd-on-media); }
+:root[data-th-window='theme'] .hd-win__tile--camera { background-color: var(--hd-surface-2); background-size: cover; color: var(--hd-ink-on-photo); }
+:root[data-th-window='theme'] .hd-win__tile--camera .hd-win__tile-label { color: var(--hd-ink-on-photo); background: var(--hd-scrim-heavy); }
+:root[data-th-window='theme'] .hd-win__tile--camera .hd-win__tile-label svg { color: var(--hd-ink-on-photo); }
 :root[data-th-window='theme'] .hd-win__stale { background: var(--hd-alert); color: var(--hd-alert-ink); border-radius: var(--hd-win-r-pill); }
 
 /* The top bar's controls: the pill, the faces and the menu. */

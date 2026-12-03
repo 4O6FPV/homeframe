@@ -255,9 +255,16 @@ export function createMealsFace(ctx) {
         dinner.recipe?.image
           ? el('img', { class: 'hd-meals__heroimg', attrs: { src: pictureAt(dinner.recipe.image, 900), alt: '', decoding: 'async' } })
           : null,
-        el('span', { class: 'hd-meals__eyebrow', text: 'Tonight' }),
-        el('b', { class: ['hd-meals__heroname', 'hd-figure'], text: dinner.title, attrs: { ...NAME } }),
-        recipeMeta(dinner.recipe) ? el('span', { class: 'hd-meals__herometa', text: recipeMeta(dinner.recipe) }) : null,
+        // The words in one block, so the scrim under them is as tall as they
+        // are (pages/meals.css .hd-meals__herotext::before).
+        el('span', {
+          class: 'hd-meals__herotext',
+          children: [
+            el('span', { class: 'hd-meals__eyebrow', text: 'Tonight' }),
+            el('b', { class: ['hd-meals__heroname', 'hd-figure'], text: dinner.title, attrs: { ...NAME } }),
+            recipeMeta(dinner.recipe) ? el('span', { class: 'hd-meals__herometa', text: recipeMeta(dinner.recipe) }) : null,
+          ].filter(Boolean),
+        }),
       ].filter(Boolean),
       on: { click: () => (dinner.recipe ? openRecipe(dinner) : openPlanner({ date: today, slot: 'dinner', meal: dinner })) },
     });

@@ -336,6 +336,44 @@ describe('the weather forecast low (#132)', () => {
   });
 });
 
+describe('words over a photograph (#100)', () => {
+  // On a light theme the window's ink (--hd-win-fg) turns dark, and it put dark
+  // recipe titles on a dark scrim. Words over a picture wear the theme's ink on
+  // photos instead: light in every theme (backend themes/derive.py on_photo).
+  // Each at the start of its line: `.hd-recipecard--waiting .hd-recipecard__body {` comes first.
+  const OVER_PHOTOS = [
+    '.hd-recipecard__body {', '.hd-recipecard__meta {', '.hd-recipe__hero {', '.hd-recipe__back {',
+    '.hd-recipe__meta {', '.hd-meals__hero {', '.hd-meals__hero .hd-meals__eyebrow {', '.hd-meals__herometa {',
+    '.hd-win__camcell {', '.hd-ph__cam {', '.hd-musicstart__art {', '.hd-camera__badge {',
+  ].map((sel) => `\n${sel}`);
+
+  it('set them in the ink on photos, not the window ink', () => {
+    for (const sel of OVER_PHOTOS) expect(block(sel), sel).toMatch(/(^|[^-])color: var\(--hd-ink-on-photo(-dim)?\)/);
+  });
+
+  it('keep the scrim at .72 or more where the words are, which carries the quiet ink at AA over white', () => {
+    // The card fades only in its top padding (30px; the stop is 26px down).
+    expect(block('\n.hd-recipecard__body {')).toContain('padding: calc(30px * var(--hd-scale))');
+    expect(block('\n.hd-recipecard__body {')).toContain('rgba(6, 9, 13, 0.72) calc(100% - 26px * var(--hd-scale))');
+    // The heads carry a scrim on the block of words itself, as tall as they
+    // are and fading in the 24px above them, not a share of a head whose
+    // height varies (a two-line title in a short head sat on .41).
+    for (const sel of ['\n.hd-recipe__titles::before {', '\n.hd-meals__herotext::before {']) {
+      const rule = block(sel);
+      expect(rule, sel).toContain('inset: calc(-24px * var(--hd-scale))');
+      expect(rule, sel).toContain('rgba(6, 9, 13, 0.72) 0%,');
+      expect(rule, sel).toContain('rgba(6, 9, 13, 0.72) calc(100% - 24px * var(--hd-scale))');
+    }
+    const ground = mix([6, 9, 13], [255, 255, 255], 72);
+    const vars = {};
+    for (const m of css.matchAll(/(--hd-ink-on-photo(?:-dim)?): ([^;]+);/g)) vars[m[1]] ??= m[2];
+    expect(vars['--hd-ink-on-photo']).toBe('#ffffff');
+    const dim = Number(/rgba\(255, 255, 255, ([\d.]+)\)/.exec(vars['--hd-ink-on-photo-dim'])[1]);
+    expect(ratio(hex('#ffffff'), ground)).toBeGreaterThanOrEqual(7);
+    expect(ratio(mix([255, 255, 255], ground, dim * 100), ground)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('the camera name scrim (#133)', () => {
   it('holds a dense zone through the label band, and that zone carries AA over white', () => {
     const header = block('.hd-tile--camera .hd-tile__header');

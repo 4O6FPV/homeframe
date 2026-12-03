@@ -32,7 +32,7 @@ import { confirmDialog } from '../ui/confirm';
 import { DevicePreview, StageStrip, type DeviceKind } from '../ui/DevicePreview';
 import { DEVICES, previewBoard } from './ThemeGallery';
 import {
-  AXES, AXIS_SWITCHES, changeWords, COLOUR_WORDS, DENSITY, FONTS, HUE_WORDS, MAIN_COLOURS, MOTION, pairWords,
+  AXES, AXIS_SWITCHES, changeWords, colourWords, DENSITY, FONTS, HUE_WORDS, MAIN_COLOURS, MOTION, pairWords,
   STAGE_WORDS, tokenWords, VALUE_TEXT, valueWords,
 } from './words';
 
@@ -40,7 +40,7 @@ type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 type Fix = { theme: ThemeFile; moves: ContrastMove[]; contrast: ContrastReport };
 
 /** World colors a theme may carry beyond the main nine; shown only when it has them. */
-const MORE_COLOURS = ['band', 'band_ink', 'field_1', 'field_2', 'art_1', 'art_2', 'art_3', 'photo_tint'];
+const MORE_COLOURS = ['band', 'band_ink', 'field_1', 'field_2', 'art_1', 'art_2', 'art_3', 'photo_tint', 'on_photo'];
 
 export function ThemeEditor({ id, compare = false, dashboards, go }: {
   id: string;
@@ -447,7 +447,7 @@ function Slider({ label, min, max, step, value, said, onChange, readOnly }: {
 }
 
 /** A stage's colors: each a swatch and its name, opened to its three sliders. */
-function ColourList({ keys, readOnly, failsFor, onChange, resolve, label = (key) => COLOUR_WORDS[key] ?? key }: {
+function ColourList({ keys, readOnly, failsFor, onChange, resolve, label = colourWords }: {
   keys: string[];
   readOnly: boolean;
   failsFor: (key: string) => boolean;

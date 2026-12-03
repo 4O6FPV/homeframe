@@ -1,0 +1,29 @@
+# Voice sentences for Homeframe's Seerr requests (docs/help/seerr.md).
+# Copy this file to /config/custom_sentences/en/ in Home Assistant, then restart
+# Home Assistant (or reload Assist). Assist and voice satellites then answer:
+#   "request Dune Part Two"
+#   "add The Bear to the download queue"
+#   "download the new season of Severance"
+# The title is passed on as said; Homeframe works out "series", "documentary",
+# "the new season of", a year and so on, and asks when it isn't sure.
+language: "en"
+intents:
+  HomeframeRequestMedia:
+    data:
+      - sentences:
+          - "request [the] (movie|film) {title}"
+        slots:
+          type: movie
+      - sentences:
+          - "request [the] (show|tv show) {title}"
+        slots:
+          type: show
+      - sentences:
+          - "request {title}"
+          - "(can|could) you request {title}"
+          - "(add|put) {title} (to|on|in) [the|my] (download|downloads|request|requests) (queue|list)"
+          - "(download|grab|get) {title} (on|in|for|to) plex"
+          - "download {title}"
+lists:
+  title:
+    wildcard: true

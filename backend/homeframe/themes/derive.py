@@ -7,9 +7,9 @@ panel, webview and the TV's Compose theme reads hex; the OKLCH source stays
 the theme's.
 
 Derived tokens (a second card, the raised card, the border, the ink on an
-alert fill, the glyph on a hue disc) are computed here from paper, card and
-ink unless the theme names them, so a theme cannot break the scale by leaving
-one out.
+alert fill, the ink over a photograph, the glyph on a hue disc) are computed
+here from paper, card and ink unless the theme names them, so a theme cannot
+break the scale by leaving one out.
 """
 
 from __future__ import annotations
@@ -82,6 +82,25 @@ def _best(fg_options: list[str], bg: str) -> str:
     return max(fg_options, key=lambda f: C.ratio(f, bg))
 
 
+_WHITE = "oklch(100% 0 0)"
+#: The quiet ink over a photograph (a recipe's servings, a camera's "Live") is
+#: the ink at this alpha: still 4.5:1 on the photo scrim at its lightest
+#: (contrast.py, "Quiet ink on a white photo").
+ON_PHOTO_DIM = 0.9
+
+
+def on_photo(s: Stage) -> str:
+    """The ink over a photograph: the theme's own, else white with a tenth of
+    the stage's lightest color in it, so it is the theme's white and still
+    light on the photo scrim in every stage. The scrim never flips with the
+    theme, so neither may this: the window's ink, dark on a light theme, put
+    dark titles on dark scrims (#100)."""
+    if s.on_photo:
+        return s.on_photo
+    lightest = max((s.paper, s.card, s.ink), key=C.lum)
+    return C.mix(lightest, _WHITE, 0.1)
+
+
 def stage_vars(s: Stage) -> dict[str, str]:
     paper, card, ink = s.paper, s.card, s.ink
     out = {
@@ -98,6 +117,8 @@ def stage_vars(s: Stage) -> dict[str, str]:
         "--hd-ok": s.ok,
         "--hd-alert": s.alert,
         "--hd-alert-ink": s.on_alert or _best([paper, ink, card], s.alert),
+        "--hd-ink-on-photo": on_photo(s),
+        "--hd-ink-on-photo-dim": C.with_alpha(on_photo(s), ON_PHOTO_DIM),
         "--hd-border": s.border or C.with_alpha(ink, 0.12),
         "--th-rule": s.rule or s.border or C.with_alpha(ink, 0.12),
         "--th-glyph": _best([ink, card], C.mix(s.hues.light, s.hues.media, 0.5)),

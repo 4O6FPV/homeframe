@@ -4,7 +4,8 @@ The Homeframe server (installed with Docker, or as the Home Assistant add-on)
 drives the screens; this integration connects Home Assistant to it with an API
 token made in Homeframe's admin. It gives automations services — raise and
 clear an alert, show a camera, show a message or page, announce, leave a note,
-send the TVs a command — a device per screen to aim them at, each TV's
+send the TVs a command, request a movie or a show in Seerr (and its voice
+intent) — a device per screen to aim them at, each TV's
 activity as a sensor, and a Frame's controls (next, previous, pause, album).
 """
 
@@ -29,6 +30,7 @@ from .api import HomeframeAuthError, HomeframeClient, HomeframeError
 from .const import CONF_TOKEN, DOMAIN, KIND_MODEL
 from .coordinator import HomeframeConfigEntry, HomeframeCoordinator, HomeframeData
 from .entity import screen_device_info, screen_id_from_identifier, server_identifier
+from .intent import async_setup_intents
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [
@@ -45,6 +47,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """The services exist whether or not a server is loaded (they say so)."""
     async_setup_services(hass)
+    async_setup_intents(hass)
     return True
 
 

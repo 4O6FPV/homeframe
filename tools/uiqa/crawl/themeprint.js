@@ -3,8 +3,12 @@
 // and face where it carries text, its ground where it has one, its edge where
 // it has one, its corner where it has a ground or an edge. Keyed by a path of
 // tags and classes (no ids, no text), so the same element is found again under
-// another theme. Pictures, camera frames and what sits on them are left out:
-// ink over a photograph is --hd-on-media and does not change with the theme.
+// another theme. Pictures, camera frames and what sits on them are left out.
+// Words over a photograph elsewhere (a recipe card's name on its scrim) wear
+// the theme's ink on photos, --hd-ink-on-photo or its quiet step, which a
+// theme may leave white: their text and glyph colors are marked `photoInk`
+// when they resolve to that token here, and themecheck.py does not judge a
+// color that is the ink on photos under both themes (#100).
 (() => {
   const MEDIA = /(^|[\s_-])(cam|camera|photo|picture|cover|art|poster|thumb|frame|still|video|snapshot|wallpaper|backdrop-img|avatar|face(circle)?)([\s_-]|$)/i;
   const out = {};
@@ -21,6 +25,11 @@
     }
     return false;
   };
+  const probe = document.createElement('span');
+  document.body.append(probe);
+  const inkOf = (name) => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+  const PHOTO_INK = new Set([inkOf('--hd-ink-on-photo'), inkOf('--hd-ink-on-photo-dim')]);
+  probe.remove();
   const opaque = (c) => c && c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c);
   const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
   const keyOf = (el) => {
@@ -45,6 +54,7 @@
     const bw = parseFloat(cs.borderTopWidth) || parseFloat(cs.borderBottomWidth);
     if (bw > 0 && cs.borderTopStyle !== 'none' && opaque(cs.borderTopColor)) rec.edge = cs.borderTopColor;
     if (el.tagName.toLowerCase() === 'svg' && opaque(cs.color)) rec.glyph = cs.color;
+    if ((rec.color || rec.glyph) && PHOTO_INK.has(cs.color)) rec.photoInk = true;
     if ((rec.bg || rec.edge) && cs.borderTopLeftRadius) rec.radius = cs.borderTopLeftRadius;
     if (Object.keys(rec).length) {
       rec.label = (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 40);

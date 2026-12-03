@@ -186,7 +186,7 @@
   border: 0;
   border-radius: var(--hd-win-r-0_8em);
   background: var(--hd-win-phone-ground);
-  color: var(--hd-win-fg);
+  color: var(--hd-ink-on-photo);
   font: inherit;
   cursor: pointer;
 }

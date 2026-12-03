@@ -199,6 +199,9 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
             put("crashes", Watchdog.recentCrashes(ctx))
             put("adb_keeper", AdbKeeper.allowed(ctx))
             put("safe_mode", Watchdog.safeMode(ctx))
+            // The TV's default input method: the hub offers the on-screen keyboard back when it is
+            // the phone bridge, which draws none (Keyboard.kt, the admin's TV page)
+            put("keyboard", Keyboards.current(ctx) ?: "")
             Repo.activity.value.let { a ->
                 put("foreground", listOf(a["app"], a["title"]).filter { !it.isNullOrBlank() }.joinToString(" · "))
             }

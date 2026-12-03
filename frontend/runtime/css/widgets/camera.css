@@ -51,7 +51,7 @@
   width: calc(34px * var(--hd-scale));
   height: calc(34px * var(--hd-scale));
   background: color-mix(in srgb, var(--hd-scrim) 78%, transparent);
-  color: var(--hd-on-media);
+  color: var(--hd-ink-on-photo);
   box-shadow: none;
 }
 .hd-tile--camera .hd-tile__icon svg {
@@ -87,14 +87,14 @@
     rgba(0, 0, 0, 0.28) 90%,
     transparent
   );
-  color: var(--hd-on-media);
+  color: var(--hd-ink-on-photo);
   pointer-events: none;
 }
 .hd-tile--camera .hd-tile__name {
-  color: var(--hd-on-media);
+  color: var(--hd-ink-on-photo);
   text-shadow: 0 1px 2px var(--hd-scrim-heavy);
 }
-.hd-tile--camera .hd-tile__value { color: var(--hd-on-media-dim); }
+.hd-tile--camera .hd-tile__value { color: var(--hd-ink-on-photo-dim); }
 
 /* `width: 100%` explicitly on both.
  *
@@ -174,7 +174,7 @@
   padding: 2px 8px;
   border-radius: var(--hd-radius-pill, 999px);
   background: var(--hd-scrim-heavy);
-  color: var(--hd-on-media);
+  color: var(--hd-ink-on-photo);
   font-size: var(--hd-font-sm);
 }
 
@@ -269,7 +269,7 @@
    a fault, so it must not wear the fault palette. */
 .hd-camera__badge[data-tone='wait'] {
   background: var(--hd-scrim);
-  color: var(--hd-on-media-dim);
+  color: var(--hd-ink-on-photo-dim);
 }
 
 /* The skeleton: a camera that is still fetching its first frame shimmers

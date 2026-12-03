@@ -92,6 +92,9 @@ class Action:
     said: str = ""
     #: What the trail's `target` is, from the input.
     target: Callable[[Any], str | None] | None = field(default=None)
+    #: The trail's outcome from the result, for an action that answers rather
+    #: than fails when it did nothing ("ambiguous", "not_permitted"); else "ok".
+    outcome: Callable[[dict[str, Any]], str] | None = field(default=None)
 
 
 ACTIONS: dict[str, Action] = {}
@@ -213,6 +216,12 @@ async def run(ctx: Any, name: str, params: Any, caller: Caller) -> dict[str, Any
             _refuse(ctx, act, caller, body, error)
         raise
     if act.write:
-        _audit(ctx, act, caller, body, "ok")
+        said = "ok"
+        if act.outcome is not None:
+            try:
+                said = act.outcome(result) or "ok"
+            except Exception:  # noqa: BLE001 - a trail line is never worth a failed action
+                said = "ok"
+        _audit(ctx, act, caller, body, said)
         log.info("automation_action", action=act.name, key=caller.token.id, via=caller.via)
     return result

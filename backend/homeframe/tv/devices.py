@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 from typing import Any
 
 from pydantic import BaseModel
@@ -114,6 +115,23 @@ async def make_default(tv_id: str, body: AdbTarget) -> Any:
     return await adb.make_default(
         target, body.disable_stock, stock, await migrate.app_package(target)
     )
+
+
+async def use_on_screen_keyboard(tv_id: str, body: AdbTarget) -> dict[str, Any]:
+    """The admin's "Use the on-screen keyboard": Gboard (or Leanback) as the TV's default
+    input method again, in place of the phone bridge (keyboards.py). Asked for, never automatic."""
+    tv = tvs._tv(tv_id)
+    target = await _target(tv, body)
+    try:
+        chosen = await adb.use_on_screen_keyboard(target)
+    except adb.AdbError as exc:
+        raise Conflict(str(exc)) from exc
+    # Said at once on the page; the TV's next heartbeat says so too.
+    rows = db.q("select state from tvs where id = ?", tv_id)
+    state = json.loads((rows[0]["state"] if rows else None) or "{}")
+    state["keyboard"] = chosen
+    db.x("update tvs set state = ? where id = ?", json.dumps(state), tv_id)
+    return {"keyboard": chosen}
 
 
 async def rollback(tv_id: str, body: AdbTarget) -> Any:

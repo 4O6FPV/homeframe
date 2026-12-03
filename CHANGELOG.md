@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Titles over photos on light themes (#100):** recipe card titles, the
+  recipe and meal headers, camera names in the Cameras sheet and on the phone,
+  and the play glyph on music covers were dark text on a dark photo shade under
+  light themes. They now use a new theme color, "Text on photos": light in
+  every theme with a soft shadow, and checked at 4.5:1 or better over both
+  bright and dark photos. The shade under recipe and meal titles is now dark
+  enough behind every line of the title, not just the bottom one.
 - **The app as your personal app (#90):** the Android app now asks on its
   first screen how the device will be used: **as a screen for a room** (the
   wall screen it always was) or **as my personal app**. A phone offers the
@@ -25,6 +32,18 @@ would notice adds a line here; the release moves them under a new version.
   showing a room's board scrolls back to the clock when it rests, and on its
   side the now-playing popup no longer covers the status row
   (docs/help/phone-app.md, docs/TABLET-APP.md "Phone mode").
+- **Request from the TV's Search and by voice (#102):** with Seerr (Overseerr,
+  Jellyseerr) connected, a TV's Search has a third section, "Not in your
+  library · Request it": Seerr's results not in Plex, with poster, year, movie
+  or show and status; OK asks "Request *title*?" (for a show, all seasons or
+  one) and the tile then says "Requested ✓". Kid and Guest TVs can look but not
+  request. Home Assistant gets `homeframe.request_media` and a voice intent
+  ("request Dune Part Two", "download the new season of Severance") that
+  requests only a clear match and otherwise asks which one ("the Up series" no
+  longer means Pixar's Up). On a TV whose default keyboard is Google TV's
+  phone-keyboard bridge, Search now shows its own D-pad keyboard instead of
+  only "use your phone", and the admin's TV page offers "Use the on-screen
+  keyboard" to set Gboard back (docs/help/overseerr.md).
 - **Store builds, before the Play test (#88):** the TV explains "Display over
   other apps" (what alerts over other apps need, and what works without it)
   once after pairing and under Settings → Alerts over other apps, with a

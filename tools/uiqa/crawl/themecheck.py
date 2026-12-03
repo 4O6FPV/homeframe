@@ -14,8 +14,10 @@ again under the second and fingerprinted (themeprint.js).
 
 What is never judged: pictures, camera frames and what sits on them
 (themeprint.js leaves them out), glyphs and text in a monospace face (code),
-corners that are circles or pills (50%, 999 px), and the reviewed ALLOW list
-below — each with its reason.
+corners that are circles or pills (50%, 999 px), a text or glyph color that is
+the theme's ink on photos (--hd-ink-on-photo or its quiet step) under both
+themes, which a theme may keep white because the scrim under it never flips
+(#100), and the reviewed ALLOW list below — each with its reason.
 """
 
 from __future__ import annotations
@@ -59,6 +61,8 @@ def compare(fa: dict, fb: dict) -> list[str]:
             if prop not in a or prop not in b or a[prop] != b[prop]:
                 continue
             if prop == "font" and "mono" in a[prop].lower():
+                continue
+            if prop in ("color", "glyph") and a.get("photoInk") and b.get("photoInk"):
                 continue
             if prop == "radius" and (a[prop] in ("0px", "") or ROUND.match(a[prop])):
                 continue

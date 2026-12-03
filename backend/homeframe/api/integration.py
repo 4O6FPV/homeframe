@@ -52,6 +52,7 @@ from homeframe.automation.core import ActionError, Caller
 from homeframe.automation.core import run as run_action
 from homeframe.automation.frames import FrameBody
 from homeframe.automation.lists import NoteBody
+from homeframe.automation.media import RequestMediaBody
 from homeframe.automation.messages import NotifyPersonBody
 from homeframe.automation.screens import AlertBody, AnnounceBody, DisplayBody
 from homeframe.automation.targets import screens_listing
@@ -272,6 +273,18 @@ async def notify_person(
     """A message to a person (the screen nearest them, else their phone, else
     it waits until they are home) or to a room's screens (messages/route.py)."""
     return await _run(ctx, "notify_person", body, token, request)
+
+
+@v1.post("/request_media")
+async def request_media(
+    body: RequestMediaBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """Ask Seerr for a movie or a show by name (automation/media.py): requested when
+    one match is clear, else a question to speak back with the candidates."""
+    return await _run(ctx, "request_media", body, token, request)
 
 
 @v1.post("/tv_command")

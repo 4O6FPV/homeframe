@@ -240,6 +240,18 @@
    * deliberate exception that says why. */
   --hd-on-media: #ffffff;
   --hd-on-media-dim: rgba(255, 255, 255, 0.75);
+  /* Words over a photograph, a camera frame or cover art: the theme's ink on
+     photos (#100). Every theme names or derives it per stage (backend
+     themes/derive.py on_photo, held at 4.5:1 on the photo scrim at its
+     lightest, over a white photo and a black one: themes/contrast.py), and it
+     is light in all of them, because the scrim under it never flips. These
+     are the values with no theme. `--hd-on-media` above stays for the marks
+     that are not words (a wheel's ring, a slider's edge).
+     Not `--hd-win-fg`: that is the window's own ink, which a theme turns dark
+     on a light paper, and it put dark titles on dark scrims. */
+  --hd-ink-on-photo: #ffffff;
+  --hd-ink-on-photo-dim: rgba(255, 255, 255, 0.9);
+  --hd-ink-on-photo-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   /* The veil under a modal, and behind text laid over a picture. Three depths
      because they are three different jobs: a scrim that only has to separate a
      sheet from the board, one that has to make a caption legible over an

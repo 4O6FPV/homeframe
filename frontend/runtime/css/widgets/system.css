@@ -34,10 +34,11 @@
  * honest answer is a colour that carries its own legibility everywhere. */
 [data-background] .hd-header__title,
 [data-background] .hd-rooms {
-  /* Deliberately not a theme token — see `--hd-on-media`. What is behind this
-     is a photograph, not the panel's paper, and it is light in one corner and
-     dark in another; a theme-derived ink would be correct half the time. */
-  color: var(--hd-on-media);
+  /* Not the paper's ink: what is behind this is a photograph, not the panel's
+     paper, and it is light in one corner and dark in another; the paper's ink
+     would be correct half the time. The theme's ink on photos is light in
+     every theme (tokens/root.css). */
+  color: var(--hd-ink-on-photo);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 12px var(--hd-scrim);
 }
 /* The summary needs no rescue over a picture any more: it is a card now

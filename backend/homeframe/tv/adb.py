@@ -581,6 +581,23 @@ async def wifi_owners(target: str) -> list[tuple[str, str]]:
     return res
 
 
+async def use_on_screen_keyboard(target: str) -> str:
+    """Make Gboard (or the Leanback keyboard) the TV's default input method again, in place
+    of a phone bridge that draws none (keyboards.py). Returns the one set."""
+    from homeframe.tv import keyboards
+
+    installed = (await shell(target, "ime list -a -s")).splitlines()
+    chosen = keyboards.pick(installed)
+    if chosen is None:
+        raise AdbError("This TV has no on-screen keyboard installed (Gboard or Leanback).")
+    await shell(target, f"ime enable {shlex.quote(chosen)}")
+    await shell(target, f"ime set {shlex.quote(chosen)}")
+    now = (await shell(target, "settings get secure default_input_method")).strip()
+    if now != chosen:
+        raise AdbError(f"The TV kept {now or 'no keyboard'} as its keyboard.")
+    return chosen
+
+
 async def set_home_activity(target: str, component: str = HOME_ACTIVITY) -> str:
     """Make `component` the default HOME (the TV's, or another app's)."""
     return await shell(target, f"cmd package set-home-activity {shlex.quote(component)}")

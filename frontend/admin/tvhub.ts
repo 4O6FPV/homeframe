@@ -286,6 +286,12 @@ export interface TvInfo {
   connected: boolean;
   /** Runs the TV app under its old application id: its next update moves it to the new one. */
   legacy_app?: boolean;
+  /**
+   * Its default input method, as the TV reports it (null: an app too old to say). `on_screen`
+   * false: it draws no keyboard, such as Google TV's phone bridge ("Use the keyboard on your
+   * mobile device"), and the page offers the on-screen keyboard back.
+   */
+  keyboard?: { default: string; on_screen: boolean } | null;
 }
 
 export interface TvAlbum {
@@ -461,6 +467,9 @@ export const tvHub = {
   /** Wireless debugging's pairing code; with the connect `port`, a check follows. */
   adbPair: (id: string, body: { ip: string; pair_port: number; code: string; port?: number | null }) =>
     request<{ paired: boolean; check?: AdbCheck }>('POST', `${BASE}/tvs/${enc(id)}/adb/pair`, body),
+  /** Gboard (or Leanback) as the TV's default keyboard again, in place of the phone bridge. */
+  adbKeyboard: (id: string, target: { ip?: string | null; port?: number | null }) =>
+    request<{ keyboard: string }>('POST', `${BASE}/tvs/${enc(id)}/adb/keyboard`, target),
   /** Turns the 7-day authorization timeout off; false when the TV would not take it. */
   adbKeepAuthorized: (id: string, target: { ip?: string | null; port?: number | null }) =>
     request<{ keeps_authorization: boolean }>('POST', `${BASE}/tvs/${enc(id)}/adb/keep-authorized`, target),

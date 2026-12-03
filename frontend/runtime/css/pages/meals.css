@@ -68,7 +68,7 @@
   border: 1px solid var(--hd-border);
   background: var(--hd-surface-2);
   overflow: hidden;
-  color: var(--hd-win-fg);
+  color: var(--hd-ink-on-photo);
   font: inherit;
   text-align: start;
   cursor: pointer;
@@ -92,7 +92,26 @@
     var(--hd-win-photo-scrim-a88) 0%, var(--hd-win-photo-scrim-a40) 55%, var(--hd-win-photo-scrim-a20) 100%);
 }
 .hd-meals__hero > :not(.hd-meals__heroimg) { position: relative; z-index: 1; }
-.hd-meals__hero > .hd-meals__eyebrow { color: var(--hd-win-fg-a82); }
+/* The words, and under them a scrim exactly as tall as they are: .72 behind
+   every line, out to the head's edges, fading out in the 24px above. The
+   head's own scrim is a share of its height, and put a two-line title on .41
+   over a bright photograph (#100); one this tall over the whole head would
+   hide the picture a one-line title leaves room for. The recipe's head does
+   the same (recipes.css .hd-recipe__titles::before). */
+.hd-meals__herotext { display: flex; flex-direction: column; gap: calc(4px * var(--hd-scale)); min-width: 0; }
+.hd-meals__herotext::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(-24px * var(--hd-scale)) calc(-16px * var(--hd-scale)) calc(-16px * var(--hd-scale));
+  background: linear-gradient(to top,
+    var(--hd-win-photo-scrim-a72) 0%,
+    var(--hd-win-photo-scrim-a72) calc(100% - 24px * var(--hd-scale)),
+    var(--hd-win-photo-scrim-a0) 100%);
+  pointer-events: none;
+}
+.hd-meals__hero.is-blank .hd-meals__herotext::before { display: none; }
+.hd-meals__hero .hd-meals__eyebrow { color: var(--hd-ink-on-photo-dim); }
 .hd-meals__heroname {
   /* The display figure (tile/figure.css): its 40px ceiling, sized to the card. */
   --hd-figure: calc(40px * var(--hd-scale));
@@ -100,9 +119,9 @@
   font-weight: 750;
   letter-spacing: -0.02em;
   line-height: 1.12;
-  text-shadow: 0 1px 3px var(--hd-win-shadow-a45);
+  text-shadow: var(--hd-ink-on-photo-shadow);
 }
-.hd-meals__herometa { font-size: var(--hd-font-sm); color: var(--hd-win-fg-a82); }
+.hd-meals__herometa { font-size: var(--hd-font-sm); color: var(--hd-ink-on-photo-dim); text-shadow: var(--hd-ink-on-photo-shadow); }
 
 /* No photograph, or nothing planned: an ordinary surface in the page's ink. */
 .hd-meals__hero.is-blank,
@@ -113,8 +132,8 @@
 .hd-meals__hero.is-blank .hd-meals__heroimg { display: none; }
 .hd-meals__hero.is-blank .hd-meals__heroname,
 .hd-meals__hero.is-empty .hd-meals__heroname { text-shadow: none; }
-.hd-meals__hero.is-blank > .hd-meals__eyebrow,
-.hd-meals__hero.is-empty > .hd-meals__eyebrow,
+.hd-meals__hero.is-blank .hd-meals__eyebrow,
+.hd-meals__hero.is-empty .hd-meals__eyebrow,
 .hd-meals__hero.is-blank .hd-meals__herometa { color: var(--hd-text-dim); }
 .hd-meals__heroactions { display: flex; flex-wrap: wrap; gap: calc(8px * var(--hd-scale)); margin-top: calc(8px * var(--hd-scale)); }
 

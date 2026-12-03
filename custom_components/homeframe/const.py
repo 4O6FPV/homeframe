@@ -31,6 +31,10 @@ SERVICE_ANNOUNCE: Final = "announce"
 SERVICE_NOTE: Final = "note"
 SERVICE_NOTIFY_PERSON: Final = "notify_person"
 SERVICE_TV_COMMAND: Final = "tv_command"
+SERVICE_REQUEST_MEDIA: Final = "request_media"
+
+# The voice intent `homeframe.request_media` answers (sentences/en/homeframe_media.yaml).
+INTENT_REQUEST_MEDIA: Final = "HomeframeRequestMedia"
 
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
 ATTR_KEY: Final = "key"
@@ -54,6 +58,10 @@ ATTR_DATA: Final = "data"
 ATTR_PERSON: Final = "person"
 ATTR_ROOM: Final = "room"
 ATTR_URGENT: Final = "urgent"
+ATTR_TYPE: Final = "type"
+ATTR_YEAR: Final = "year"
+ATTR_SEASONS: Final = "seasons"
+MEDIA_TYPES: Final = ["movie", "show"]
 
 SEVERITIES: Final = ["info", "warn", "alert", "critical"]
 DISPLAY_KINDS: Final = ["camera", "message", "page", "clear"]

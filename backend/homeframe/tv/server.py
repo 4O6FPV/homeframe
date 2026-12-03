@@ -129,6 +129,9 @@ def bind(ctx: Any) -> None:
     tv_api.connection = ctx.tv_connection
     tv_api.secret_store = ctx.secrets
     tv_api.seasonal = ctx.seasons
+    from homeframe.overseerr.requesting import requests_of
+
+    tv_api.seerr = requests_of(ctx)
     tv_api.plex_feeds = ctx.plex_feeds
     tv_api.plex_rows = getattr(ctx, "plex_rows", None)
     tv_api.panel_display = ctx.house.display

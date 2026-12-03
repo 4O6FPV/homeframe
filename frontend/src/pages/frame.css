@@ -19,7 +19,10 @@
   overflow: hidden;
   background: var(--hd-win-shadow);
   contain: strict;
-  --hd-frame-ink: var(--scr-ink);
+  /* Light ink on the corner's own scrim: the theme's ink on photos (#100),
+     like every other word over a picture; dark only where the corner of the
+     photograph is bright (data-ink, pictures/tone.py). */
+  --hd-frame-ink: var(--hd-ink-on-photo);
   --hd-frame-ink-shadow: var(--hd-win-shadow-a55);
 }
 .hd-frame[data-ink='dark'] {

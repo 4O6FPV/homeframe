@@ -244,7 +244,13 @@ data class Bundle(
     val trip: TripCountdown? = null,
     /** The theme this TV wears (the server's themes/tv.py, Looks.kt); absent: the app's own look. */
     val world: World? = null,
+    /** Search's "Not in your library · Request it" (SeerrSearch.kt); absent (an older hub): hidden. */
+    val seerr: SeerrInfo = SeerrInfo(),
 )
+
+/** Whether Search shows Seerr's results ([search]: Seerr is set up on the hub) and whether this TV
+ *  may request ([request]); a Kid or Guest TV may not, and [why] is what it says instead. */
+@Serializable data class SeerrInfo(val search: Boolean = false, val request: Boolean = false, val why: String = "")
 
 /**
  * The trip countdown as the server says it: [text] is the whole line ("Vietnam in 4 days",

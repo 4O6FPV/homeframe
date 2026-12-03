@@ -6,6 +6,7 @@
  */
 
 import type { ThemeStage } from '../../api/themes';
+import { t } from '../../../src/core/i18n.js';
 
 export const STAGE_WORDS: Record<ThemeStage, string> = {
   day: 'Day', evening: 'Evening', night: 'Night', resting: 'Resting',
@@ -130,6 +131,12 @@ export function pairWords(name: string): string {
   if (hue) return `${HUE_WORDS[hue[1]!.toLowerCase()] ?? hue[1]} color on a card`;
   const glyph = /^Glyph on the (\w+) hue$/.exec(name);
   if (glyph) return `Icon on the ${(HUE_WORDS[glyph[1]!] ?? glyph[1]!).toLowerCase()} color`;
+  // Ink on photos (#100): its three pairs, a bright and a dark photograph.
+  const photo = /^(Quiet ink|Ink) on a (white|black) photo$/.exec(name);
+  if (photo) {
+    if (photo[2] === 'black') return t('admin.themes.pair.inkOnDarkPhoto');
+    return t(photo[1] === 'Ink' ? 'admin.themes.pair.inkOnBrightPhoto' : 'admin.themes.pair.quietOnBrightPhoto');
+  }
   return ({
     'Ink on paper': 'Text on the background',
     'Ink on card': 'Text on a card',
@@ -148,5 +155,11 @@ export function pairWords(name: string): string {
 /** Which color a pair's "Fix" moves, in words. */
 export function tokenWords(token: string): string {
   if (token.startsWith('hues.')) return `${HUE_WORDS[token.slice(5)] ?? token.slice(5)} color`;
-  return COLOUR_WORDS[token] ?? token;
+  return colourWords(token);
+}
+
+/** A stage color's name, by its key. */
+export function colourWords(key: string): string {
+  if (key === 'on_photo') return t('admin.themes.colour.onPhoto');
+  return COLOUR_WORDS[key] ?? key;
 }

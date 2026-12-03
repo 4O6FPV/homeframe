@@ -13,6 +13,10 @@ messages, same status codes. A TV cannot tell which server it reached.
     GET /api/tv/plex/feed/{name}  the Plex rows / search results (seasons/feeds.py)
     GET /seerr/poster/{file}  a request tile's poster, relayed from Overseerr's image proxy
     POST /api/tv/request      request a seasonal row's suggested title (seasons/requests.py)
+    GET  /api/tv/seerr/search?q=      Search's "Not in your library · Request it"
+                                      (overseerr/requesting.py)
+    GET  /api/tv/seerr/show/{tmdb_id} a show's seasons, for "Which seasons?"
+    POST /api/tv/seerr/request        request a title a search showed this TV
 
     POST /api/bridge/command   HA / voice brain -> TVs (X-Bridge-Token, a separate secret)
     POST /api/bridge/note      "leave a note on the TVs" by voice
@@ -145,6 +149,9 @@ connection: Any = None
 secret_store: Any = None
 # The seasonal Plex rows (seasons/service.SeasonalRows), bound at startup; none in a bare TV app.
 seasonal: Any = None
+# Seerr search and requests for the TVs' Search (overseerr/requesting.MediaRequests), bound at
+# startup; none in a bare TV app, whose Search then has no request section.
+seerr: Any = None
 # The house publisher's Plex rows and their artwork (seasons/feeds.PlexFeeds), bound at startup.
 plex_feeds: Any = None
 # Who fills those rows, and this server building them (seasons/rows_source.PlexRowsSource).
@@ -339,6 +346,10 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         # Requested in Overseerr and not in Plex yet, for a TV that shows it.
         "coming_soon": seasonal.coming_soon()
         if seasonal is not None and cfg.get("coming_soon") else [],
+        # Search's "Not in your library · Request it": shown only with Seerr set up, and
+        # whether this TV may request (a Kid or Guest TV may look, not ask: why, in words).
+        "seerr": seerr.for_tv(tv["id"]) if seerr is not None
+        else {"search": False, "request": False, "why": ""},
         # Its sleep timer (tv/actions.py), and what the other TVs are doing (tv/activity.py).
         "sleep_timer_ends": tv_actions.sleep_ends(tv["id"]) if tv_actions is not None else 0,
         "tv_activity": activity.others(tv["id"]),
@@ -428,6 +439,9 @@ async def tv_socket(ws: WebSocket) -> None:
                                 "package",
                                 # `play`: updated by Google Play, never by deploy.py
                                 "distribution",
+                                # Its default input method (tv/keyboards.py): the admin offers
+                                # the on-screen keyboard when it is one that draws none.
+                                "keyboard",
                             )
                         }
                     ),
@@ -622,6 +636,71 @@ async def tv_request(
 
     await seasonal.changed(tvs.push_all)
     return {"ok": True, "request": state}
+
+
+def _seerr_or_404() -> Any:
+    if seerr is None or not seerr.configured:
+        raise HTTPException(404, "Seerr is not set up")
+    return seerr
+
+
+def _seerr_fail(tv: dict[str, Any], exc: OverseerrError, what: str) -> HTTPException:
+    log.warning("tv_seerr_failed", tv=tv["id"], what=what, code=exc.code)
+    if exc.code == "not_offered":
+        return HTTPException(404, "not a title this TV was shown")
+    return HTTPException(502, str(exc))
+
+
+@router.get("/api/tv/seerr/search")
+async def tv_seerr_search(
+    q: str = Query(min_length=1, max_length=200), x_device_token: str | None = Header(None)
+) -> dict[str, Any]:
+    """Seerr's movies and shows for a search, with where each stands. The TV leaves out
+    the ones its Plex results already show."""
+    tv = tv_for_token(x_device_token)
+    found = _seerr_or_404()
+    try:
+        results = await found.tv_search(q)
+    except OverseerrError as exc:
+        raise _seerr_fail(tv, exc, "search") from exc
+    return {"results": results, **found.for_tv(tv["id"])}
+
+
+@router.get("/api/tv/seerr/show/{tmdb_id}")
+async def tv_seerr_show(tmdb_id: int, x_device_token: str | None = Header(None)) -> dict[str, Any]:
+    """A show's seasons and where each stands, for "Which seasons?"."""
+    tv = tv_for_token(x_device_token)
+    found = _seerr_or_404()
+    try:
+        return {"seasons": await found.tv_seasons(tmdb_id)}
+    except OverseerrError as exc:
+        raise _seerr_fail(tv, exc, "show") from exc
+
+
+class SeerrRequest(BaseModel):
+    media_type: str = Field(pattern="^(movie|tv)$")
+    tmdb_id: int = Field(ge=1)
+    # A show's seasons; none: every season not in Plex or asked for already.
+    seasons: list[int] | None = Field(default=None, max_length=100)
+
+
+@router.post("/api/tv/seerr/request")
+async def tv_seerr_request(
+    body: SeerrRequest, x_device_token: str | None = Header(None)
+) -> dict[str, Any]:
+    """OK on "Request <title>?" in Search. Refused, in the profile's words, on a Kid
+    or Guest TV (docs/PERMISSIONS.md); only a title a search showed a TV."""
+    tv = tv_for_token(x_device_token)
+    found = _seerr_or_404()
+    try:
+        reply = await found.tv_request(tv["id"], body.media_type, body.tmdb_id, body.seasons)
+    except OverseerrError as exc:
+        raise _seerr_fail(tv, exc, "request") from exc
+    if reply.get("refused"):
+        raise HTTPException(403, {"error": reply["why"], "code": "not_permitted"})
+    log.info("tv_seerr_requested", tv=tv["id"], media_type=body.media_type,
+             tmdb_id=body.tmdb_id, outcome=reply.get("outcome"))
+    return reply
 
 
 @router.get("/clip/{name}")

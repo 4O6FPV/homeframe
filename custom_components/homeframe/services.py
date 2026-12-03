@@ -1,6 +1,8 @@
 """The Homeframe services: what replaces `script.house_alert` and `script.display`.
 
 And what the TVs used to be sent through `script.homeframe_command`: `tv_command`.
+`request_media` asks the house's Seerr for a movie or a show by name, and
+answers with a sentence to speak (also the voice intent's, intent.py).
 `notify_person` is a message for a person or a room rather than a device:
 Homeframe picks the screen nearest them, their phone, or waits until they are
 home.
@@ -50,21 +52,26 @@ from .const import (
     ATTR_ROOM,
     ATTR_ROOMS,
     ATTR_SCREENS,
+    ATTR_SEASONS,
     ATTR_SECONDS,
     ATTR_SEVERITY,
     ATTR_TEXT,
     ATTR_TITLE,
+    ATTR_TYPE,
     ATTR_URGENT,
     ATTR_WHAT,
+    ATTR_YEAR,
     DISPLAY_KINDS,
     DOMAIN,
     EVENT_ALERT_DISMISSED,
+    MEDIA_TYPES,
     SERVICE_ALERT,
     SERVICE_ANNOUNCE,
     SERVICE_CLEAR_ALERT,
     SERVICE_DISPLAY,
     SERVICE_NOTE,
     SERVICE_NOTIFY_PERSON,
+    SERVICE_REQUEST_MEDIA,
     SERVICE_SHOW_CAMERA,
     SERVICE_TV_COMMAND,
     SEVERITIES,
@@ -163,6 +170,55 @@ NOTIFY_PERSON_SCHEMA = vol.Schema(
         vol.Optional(ATTR_HOURS, default=24): vol.All(vol.Coerce(float), vol.Range(min=0, max=168)),
     }
 )
+
+
+def seasons_value(value: Any) -> str | list[int]:
+    """`all`, `latest`, a season number, a list of them, or "1, 2" as text."""
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("all", "latest"):
+            return text
+        value = [part for part in text.replace(" ", ",").split(",") if part]
+    numbers = [int(n) for n in cv.ensure_list(value)]
+    if not numbers or any(n < 1 or n > 200 for n in numbers):
+        raise vol.Invalid("seasons are all, latest, or season numbers from 1")
+    return sorted(set(numbers))
+
+
+REQUEST_MEDIA_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required(ATTR_TITLE): vol.All(cv.string, vol.Length(min=1, max=200)),
+        vol.Optional(ATTR_TYPE): vol.In(MEDIA_TYPES),
+        vol.Optional(ATTR_YEAR): vol.All(vol.Coerce(int), vol.Range(min=1888, max=2100)),
+        vol.Optional(ATTR_SEASONS): seasons_value,
+        vol.Optional(ATTR_PERSON): cv.string,
+    }
+)
+
+
+def person_for_user(hass: HomeAssistant, user_id: str | None) -> str | None:
+    """The `person.*` whose user asked (a voice satellite's call has none)."""
+    if not user_id:
+        return None
+    for state in hass.states.async_all("person"):
+        if state.attributes.get("user_id") == user_id:
+            return state.entity_id
+    return None
+
+
+async def request_media_for(
+    hass: HomeAssistant, entry: Any, data: dict[str, Any], user_id: str | None
+) -> dict[str, Any]:
+    """Ask Homeframe to request a title; its answer has `speech` to say."""
+    payload: dict[str, Any] = {"title": data[ATTR_TITLE]}
+    for key in (ATTR_TYPE, ATTR_YEAR, ATTR_SEASONS):
+        if data.get(key) not in (None, ""):
+            payload[key] = data[key]
+    person = (data.get(ATTR_PERSON) or "").strip() or person_for_user(hass, user_id)
+    if person:
+        payload["person"] = person
+    return await _send(entry, "request_media", payload)
 
 
 TV_COMMAND_SCHEMA = vol.Schema(
@@ -390,6 +446,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         })
         return result if call.return_response else None
 
+    async def request_media(call: ServiceCall) -> ServiceResponse:
+        """A movie or a show by name, through Homeframe's Seerr connection: requested
+        when one match is clear, else a question back (docs/help/seerr.md)."""
+        entry = _entry(hass, call)
+        result = await request_media_for(hass, entry, dict(call.data), call.context.user_id)
+        return result if call.return_response else None
+
     for name, handler, schema in (
         (SERVICE_ALERT, alert, ALERT_SCHEMA),
         (SERVICE_CLEAR_ALERT, clear_alert, CLEAR_ALERT_SCHEMA),
@@ -399,6 +462,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         (SERVICE_NOTE, note, NOTE_SCHEMA),
         (SERVICE_NOTIFY_PERSON, notify_person, NOTIFY_PERSON_SCHEMA),
         (SERVICE_TV_COMMAND, tv_command, TV_COMMAND_SCHEMA),
+        (SERVICE_REQUEST_MEDIA, request_media, REQUEST_MEDIA_SCHEMA),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=SupportsResponse.OPTIONAL

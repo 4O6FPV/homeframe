@@ -15,5 +15,7 @@ const WORDS = {
 
 /** The words for a refusal (`{code: 'not_permitted', reason}`), else null. */
 export function refusalWords(said) {
-  return said?.code === 'not_permitted' ? WORDS[said.reason]?.() ?? null : null;
+  if (said?.code !== 'not_permitted') return null;
+  // Only our own reasons: a name like "constructor" must not reach Object's methods.
+  return Object.hasOwn(WORDS, said.reason) ? WORDS[said.reason]() : null;
 }

@@ -31,6 +31,7 @@ import { ScreensaverPicker } from './Screensavers';
 import { THEMES, TvPreview } from './TvPreview';
 import { TvSetup } from './TvSetup';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 import { TvTheme } from './themes/TvTheme';
 
 // --- the vocabulary ------------------------------------------------------------
@@ -503,6 +504,21 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
     }
   };
 
+  /** The TV's keyboard is the phone bridge: put Gboard (or Leanback) back, only when asked. */
+  const restoreOnScreenKeyboard = async () => {
+    setAdbBusy(true);
+    setAdbOut(t('admin.tv.keyboard.working'));
+    try {
+      const result = await tvHub.adbKeyboard(id, { ip: ip || null });
+      setTv((current) => (current ? { ...current, keyboard: { default: result.keyboard, on_screen: true } } : current));
+      setAdbOut(t('admin.tv.keyboard.done'));
+    } catch (cause) {
+      setAdbOut(`✕ ${cause instanceof ApiError ? cause.message : String(cause)}`);
+    } finally {
+      setAdbBusy(false);
+    }
+  };
+
   /** After a factory reset: install, then make it the home screen, in one go. */
   const restore = async () => {
     if (!(await confirmDialog({
@@ -569,6 +585,13 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
         <div className="hda-row">
           <Note tone="accent" className="hda-grow">Homeframe is not on this TV yet.</Note>
           <Button variant="primary" onClick={() => setGuide(true)}>Continue setting up</Button>
+        </div>
+      )}
+
+      {tv.keyboard && !tv.keyboard.on_screen && (
+        <div className="hda-row" data-testid="tv-keyboard">
+          <Note tone="accent" className="hda-grow">{t('admin.tv.keyboard.note')}</Note>
+          <Button disabled={adbBusy} onClick={() => void restoreOnScreenKeyboard()}>{t('admin.tv.keyboard.use')}</Button>
         </div>
       )}
 
