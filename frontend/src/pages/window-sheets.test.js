@@ -90,6 +90,25 @@ describe('a timer counts down on its own', () => {
   });
 });
 
+describe('the doors on a kid\'s or a guest\'s screen (docs/PERMISSIONS.md)', () => {
+  it('shows each door\'s status, nothing to press, and says why calmly', () => {
+    const live = { states: { 'lock.front': { state: 'locked', attributes: { friendly_name: 'Front door lock' } } },
+      callService: () => { throw new Error('a read-only door was pressed'); } };
+    const sheet = locksSheet(live, ['lock.front'], [], { readOnly: true, ask: 'ask_adult' });
+    const root = document.createElement('div');
+    root.append(...sheet.sections);
+    sheet.paint(live.states);
+    expect(root.querySelector('.hd-win__chip')).toBe(null);
+    expect(root.textContent).toContain('Ask an adult');
+  });
+  it('says nothing more on an ordinary screen', () => {
+    const live = { states: { 'lock.front': { state: 'locked', attributes: {} } }, callService: () => {} };
+    const root = document.createElement('div');
+    root.append(...locksSheet(live, ['lock.front']).sections);
+    expect(root.textContent).not.toContain('Ask an adult');
+  });
+});
+
 describe('a lock from a wall', () => {
   it('locks at one tap and unlocks only at the second', () => {
     vi.useFakeTimers();

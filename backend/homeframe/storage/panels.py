@@ -50,6 +50,16 @@ log = get_logger(__name__)
 TOKEN_CACHE_TTL_SECONDS = 60.0
 
 
+_DISPLAY_FIELDS = ("display_transform", "rotate_ok", "rotate_why_not", "touch_follows")
+
+
+def _display_of(display: dict | None, before: PanelHealth) -> dict:
+    """The report's display fields, or the last ones when it sent none."""
+    if display is None:
+        return {name: getattr(before, name, None) for name in _DISPLAY_FIELDS}
+    return {name: display.get(name) for name in _DISPLAY_FIELDS}
+
+
 class PanelStore:
     def __init__(self, store: JsonStore) -> None:
         self._panels = store.collection(
@@ -219,6 +229,7 @@ class PanelStore:
         safe_mode: bool | None = None,
         disk_free_mb: float | None = None,
         backlight: str | None = None,
+        display: dict | None = None,
         browser_ua: str | None = None,
         browser_clock_skew_s: int | None = None,
         android: AndroidHealth | None = None,
@@ -284,6 +295,9 @@ class PanelStore:
                     # Carried forward: the mechanism is found once at the
                     # agent's start and does not change between reports.
                     backlight=(backlight or panel.health.backlight or None),
+                    # Which way up (agent display.py): carried forward as a
+                    # whole when a report says nothing of it (an older agent).
+                    **_display_of(display, panel.health),
                 )
                 if android is not None:
                     # The tablet app's rungs, stamped with this report. Only

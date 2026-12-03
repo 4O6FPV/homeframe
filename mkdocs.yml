@@ -136,6 +136,7 @@ nav:
       - Tested hardware: HARDWARE.md
       - Hardware guide: help/hardware-guide.md
       - Add a screen: ADD-A-SCREEN.md
+      - Turning a screen: help/screen-rotation.md
       - Raspberry Pi:
           - Raspberry Pi wall screens: help/raspberry-pi.md
           - Setting up a Pi: PI-SETUP.md
@@ -191,6 +192,7 @@ nav:
       - People and presence:
           - Where is everyone: WHERE-IS-EVERYONE.md
           - Messages for people: MESSAGES.md
+          - Kid, guest and simple screens: PERMISSIONS.md
           - Room presence: help/room-presence.md
           - Bermuda: help/bermuda.md
           - Bluetooth proxies: help/bluetooth-proxies.md

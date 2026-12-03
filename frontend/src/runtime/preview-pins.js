@@ -11,6 +11,8 @@
  *                         (runtime/preview-theme.js)
  *   ?device=wall|tv|phone the device class the theme adapts to, with ?theme
  *   ?rest=1               show the resting face, with ?theme
+ *   ?as=kid|guest|simple|panel:<id>   Preview as (docs/PERMISSIONS.md): the board
+ *                         as that profile or screen may use it (an admin's session only)
  *
  * The morning brief's editor draws the brief in a device frame with them at
  * 2pm. Like the phase pin they are honored ONLY on a load with no `?token=`:
@@ -20,10 +22,11 @@
 
 const THEME_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const DEVICES = ['wall', 'tv', 'phone'];
+const AS = /^(kid|guest|simple|visitors|(panel|tv):[a-z0-9][a-z0-9_-]{0,63})$/;
 
 export function previewPins(search = typeof window !== 'undefined' ? window.location.search : '') {
   const params = new URLSearchParams(search);
-  if (params.get('token')) return { morning: false, person: null, draft: false, theme: null, device: null, rest: false };
+  if (params.get('token')) return { morning: false, person: null, draft: false, theme: null, device: null, rest: false, as: null };
   const person = params.get('person');
   const theme = params.get('theme');
   const device = params.get('device');
@@ -35,5 +38,6 @@ export function previewPins(search = typeof window !== 'undefined' ? window.loca
     theme: themed ? theme : null,
     device: themed && DEVICES.includes(device) ? device : null,
     rest: themed && params.get('rest') === '1',
+    as: AS.test(params.get('as') ?? '') ? params.get('as') : null,
   };
 }

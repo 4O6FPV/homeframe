@@ -400,6 +400,8 @@ export interface InstallStage {
 /** What the guide asks before installing. Each is passed only when asked. */
 export interface InstallChoices {
   rotate?: 0 | 90 | 180 | 270;
+  /** Mirrored left to right as well (with `rotate`): backend models/rotation.py. */
+  flip?: boolean;
   timezone?: string;
   /** Restart the Pi at the end, to prove it starts by itself. */
   reboot?: boolean;

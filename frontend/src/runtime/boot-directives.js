@@ -22,6 +22,7 @@ import { showIdentify } from './identify.js';
 import { withBase } from '../core/base.js';
 import { sendToFrame } from '../core/frame-bus.js';
 import { forgetWander } from './home-wander.js';
+import { applyRotation } from './rotation.js';
 
 /** Builds the overlay host and subscribes to directives, from the boot's shared `rt` (runtime/index.js). */
 export function wireDirectives(rt) {
@@ -298,6 +299,13 @@ export function wireDirectives(rt) {
         // A Frame's commands, and the levels a Frame on a monitor with no
         // backlight to set draws itself (core/frame-bus.js, pages/frame.js).
         sendToFrame(directive);
+        break;
+
+      case 'page_rotation':
+        // The screen's Rotation, turned in the browser (runtime/rotation.js):
+        // at once, and kept for the next cold boot.
+        applyRotation(directive.transform ?? null);
+        connection.rememberRotation?.(directive.transform ?? null);
         break;
 
       case 'reload':

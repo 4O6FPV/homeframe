@@ -157,6 +157,9 @@ describe('checking and choosing', () => {
     expect(screen.getByRole('button', { name: 'Normal' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'A quarter turn' }));
     expect(remembered()).toMatchObject({ rotate: 90, reboot: true, newPi: true });
+    // Mirrored as well, for a screen seen in a mirror or from behind glass.
+    fireEvent.click(screen.getByLabelText('Flip (mirror left to right)'));
+    expect(remembered()).toMatchObject({ rotate: 90, flip: true });
     click('Next');
     // The room's board is the default; the panel is created in that room.
     mocks.createPanel.mockResolvedValue({});
@@ -235,6 +238,16 @@ describe('installing and seeing it work', () => {
     expect(screen.getByText('Hiding the mouse pointer ✓')).toBeTruthy();
     click('Next');
     expect(screen.getByRole('heading', { name: 'Check the screen' })).toBeTruthy();
+  });
+
+  it('carries a mirrored turn to the install', async () => {
+    resumeAt({ step: 'install', host: '192.0.2.40', user: 'alex', panelId: 'kitchen-screen', rotate: 180, flip: true });
+    mocks.installAgent.mockResolvedValue(job({}));
+    render(<PiSetup />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(mocks.installAgent).toHaveBeenCalledWith({
+      host: '192.0.2.40', user: 'alex', use_server_key: true, panel_id: 'kitchen-screen', rotate: 180, flip: true, reboot: false,
+    }));
   });
 
   it('carries "a Homeframe screen only" to the install', async () => {

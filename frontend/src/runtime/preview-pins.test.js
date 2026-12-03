@@ -8,10 +8,17 @@ describe('the admin preview pins', () => {
   });
   it('are ignored on a wall (a token in the URL)', () => {
     expect(previewPins('?token=abc&morning=1&person=person.alex&draft=1&theme=linen&rest=1&device=tv'))
-      .toEqual({ morning: false, person: null, draft: false, theme: null, device: null, rest: false });
+      .toEqual({ morning: false, person: null, draft: false, theme: null, device: null, rest: false, as: null });
   });
   it('take only a person entity', () => {
     expect(previewPins('?person=../../etc')).toMatchObject({ morning: false, person: null, draft: false });
+  });
+  it('previews as a profile or a screen, and nothing else (docs/PERMISSIONS.md)', () => {
+    expect(previewPins('?as=kid').as).toBe('kid');
+    expect(previewPins('?as=panel:kitchen').as).toBe('panel:kitchen');
+    expect(previewPins('?as=admin').as).toBe(null);
+    expect(previewPins('?as=panel:../x').as).toBe(null);
+    expect(previewPins('?token=abc&as=kid').as).toBe(null);
   });
   it('pins the draft for a session load', () => {
     expect(previewPins('?draft=1').draft).toBe(true);

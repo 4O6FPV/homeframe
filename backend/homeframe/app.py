@@ -62,6 +62,7 @@ from homeframe.api import pages as pages_api
 from homeframe.api import pairing as pairing_api
 from homeframe.api import panels as panels_api
 from homeframe.api import people as people_api
+from homeframe.api import permissions as permissions_api
 from homeframe.api import photos as photos_api
 from homeframe.api import pictures as pictures_api
 from homeframe.api import problem_report as problem_report_api
@@ -422,6 +423,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # around the middleware would be an asset served without `nosniff`.
     # Innermost of these: the bundle and the shell's scripts leave compressed
     # (core/compress.py), under the security headers.
+    # Who may do what (docs/PERMISSIONS.md): the screens' routes that are not a
+    # service call (music, the TV, deleting, a screen's settings, cameras).
+    # Innermost, so a refusal still wears the security headers.
+    from homeframe.permissions.http import PermissionsMiddleware
+
+    app.add_middleware(PermissionsMiddleware)
     app.add_middleware(StaticGZipMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(AuditMiddleware)
@@ -445,6 +452,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         trusted_proxies=settings.trusted_proxy_ips_list,
         evidence=app.state.ctx.proxy_evidence,
     )
+
+    # A profile's refusal that a route did not catch itself (a to-do item from a
+    # Kid screen, an alert's action): 403 with the words the glass shows.
+    from homeframe.ha.service import NotPermitted
+
+    @app.exception_handler(NotPermitted)
+    async def _not_permitted(_request: Request, exc: NotPermitted) -> JSONResponse:
+        return JSONResponse(
+            {"detail": {"error": exc.message, "code": exc.code, "reason": exc.reason}},
+            status_code=403,
+        )
 
     # A record that is not there, or an id no record could have, is a 404
     # wherever it surfaces — not a 500 from every route that forgot to catch it.
@@ -536,6 +554,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(voice_api.router)
     app.include_router(users_api.router)
     app.include_router(access_api.router)
+    app.include_router(permissions_api.router)
     # Home Assistant's Homeframe integration: its tokens and its versioned API.
     app.include_router(integration_api.router)
     app.include_router(integration_api.v1)

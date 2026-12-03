@@ -1,0 +1,46 @@
+/* --- the page turned in the browser (runtime/rotation.js) --------------------
+   A screen whose own system cannot turn its picture (a plain browser screen,
+   another kiosk app) can be turned here instead: the whole page, as a
+   fallback, from the screen's Rotation row in the admin. A Pi with the agent
+   and the tablet app turn the real display and never get this.
+
+   The body is laid out at the turned size (a quarter turn swaps width and
+   height), pinned to the corner and turned into place. Position: fixed
+   children (the window card, overlays, the keyboard) take the turned body as
+   their containing block, so they turn with it, and taps are hit-tested
+   through the transform. What does not turn: CSS that measures the viewport
+   itself (media queries, vw and vh: the window's own height is said again
+   below), and anything that is not the page (the browser's or the app's own
+   bars and dialogs, the system keyboard). */
+
+:root[data-rotate] { overflow: hidden; }
+:root[data-rotate] body {
+  position: fixed;
+  top: 0;
+  left: 0; /* rtl-physical: the turn is about the glass, not the reading direction */
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+:root[data-rotate='180'] body,
+:root[data-rotate='flipped'] body,
+:root[data-rotate='flipped-180'] body { width: 100vw; height: 100vh; }
+:root[data-rotate='90'] body,
+:root[data-rotate='270'] body,
+:root[data-rotate='flipped-90'] body,
+:root[data-rotate='flipped-270'] body { width: 100vh; height: 100vw; }
+/* The window is sized from the glass's height (pages/window.css); on a
+   quarter turn that is the viewport's width. */
+:root[data-rotate='90'],
+:root[data-rotate='270'],
+:root[data-rotate='flipped-90'],
+:root[data-rotate='flipped-270'] { --hd-win-h: 100vw; }
+
+/* Turned clockwise; the flipped ones mirrored left to right first (wlroots'
+   order, the same as the Pi's). Read right to left. */
+:root[data-rotate='90'] body { transform: translateX(100vw) rotate(90deg); }
+:root[data-rotate='180'] body { transform: translate(100vw, 100vh) rotate(180deg); }
+:root[data-rotate='270'] body { transform: translateY(100vh) rotate(-90deg); }
+:root[data-rotate='flipped'] body { transform: translateX(100vw) scaleX(-1); }
+:root[data-rotate='flipped-90'] body { transform: translateX(100vw) rotate(90deg) translateX(100vh) scaleX(-1); }
+:root[data-rotate='flipped-180'] body { transform: translate(100vw, 100vh) rotate(180deg) translateX(100vw) scaleX(-1); }
+:root[data-rotate='flipped-270'] body { transform: translateY(100vh) rotate(-90deg) translateX(100vh) scaleX(-1); }

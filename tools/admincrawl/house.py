@@ -6,7 +6,7 @@ Alex (shadow mode), and three screens:
   - Hall screen: a browser paired by code, drawing its board, no agent
     (the P0-1 case: it must read Working everywhere);
   - Kitchen screen: a Pi whose agent reports;
-  - Office screen: added, never opened (Setting up).
+  - Office screen: added, never opened (Setting up), with the Kid profile.
 A board template installed from a shared file ("Calm evenings") sits beside
 the built-in ones under Design → Templates.
 `standalone`: the fresh house answering "No" to Home Assistant
@@ -105,6 +105,13 @@ def seed() -> None:
         brief["where"].update({"speakers": True, "speaker_rooms": ["kitchen"], "default_room": "kitchen",
                                "speak_for": {"living_room": "kitchen"}})
         c.put(f"/api/briefs/{brief['id']}", json=brief).raise_for_status()
+    # Who may do what (docs/PERMISSIONS.md): the office screen is a kid's, with
+    # TV time after school, so the Permissions page has choices to show.
+    permissions = c.get("/api/permissions").json()["config"]
+    if not permissions["screens"]:
+        permissions["screens"] = {"panel:office": {"profile": "kid"}}
+        permissions["options"] = {"kid": {"media_hours": [{"start": "16:00", "end": "19:30"}]}}
+        c.put("/api/permissions", json=permissions).raise_for_status()
 
 
 #: A board somebody shared (homeframe-board/v1, backend packages/schema.py).

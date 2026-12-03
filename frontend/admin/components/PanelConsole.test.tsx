@@ -28,6 +28,8 @@ vi.mock('./EntityPicker', () => ({
 }));
 
 import { PanelConsole, builtinStatus } from './PanelConsole';
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin.json';
 import type { PanelInfo } from '../api';
 
 const PANEL = {
@@ -325,8 +327,8 @@ describe('the panel console', () => {
     fireEvent.change(screen.getByLabelText('Up to (px)'), { target: { value: '2' } });
     fireEvent.click(save);
     await waitFor(() => expect(mocks.tabletDisplay).toHaveBeenCalledWith('kitchen', {
+      // Which way up is the Overview's Rotation row now (screen/RotationRow.tsx).
       face_wake: false, auto_brightness: true, burn_in_shift: true, burn_in_minutes: 3, burn_in_px: 2,
-      orientation: 'auto',
     }));
     expect(await screen.findByText('Saved. The tablet picks it up at once.')).toBeTruthy();
     unmount();
@@ -373,6 +375,25 @@ describe('the panel console', () => {
     render(<PanelConsole panel={PANEL} onClose={() => {}} />);
     await screen.findByAltText('What Kitchen is showing');
     expect(screen.queryByRole('region', { name: 'Voice satellite' })).toBeNull();
+  });
+
+  it('keeps a Kid or Guest tablet\'s voice assistant off, and says why (docs/PERMISSIONS.md)', async () => {
+    registerCatalog('en', adminWords);
+    mocks.tabletVoice.mockResolvedValue({});
+    const tablet = {
+      ...PANEL, id: 'playroom', platform: 'android', voice_held_by: 'kid',
+      tablet_voice: { enabled: true, wake_word: 'okay_nabu', second_wake_word: null, name: null },
+    } as unknown as PanelInfo;
+    render(<PanelConsole panel={tablet} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    const voice = screen.getByRole('region', { name: 'Voice satellite' });
+    const on = within(voice).getByLabelText('On') as HTMLInputElement;
+    expect(on.checked).toBe(false);
+    expect(on.disabled).toBe(true);
+    expect(voice.textContent).toContain('the Kid profile');
+    fireEvent.click(within(voice).getByRole('button', { name: 'Save voice satellite' }));
+    await waitFor(() => expect(mocks.tabletVoice).toHaveBeenCalled());
+    expect(mocks.tabletVoice.mock.lastCall?.[1]).not.toHaveProperty('enabled');
   });
 
   it('shows and sets the tablet\'s sound levels, sending only what changed', async () => {

@@ -26,6 +26,7 @@
 /* The document and the board: the root, the canvas and its fit regimes, the
    surface and the chrome rows. */
 @import './css/board/canvas.css';
+@import './css/board/rotation.css';
 
 /* The tile: the design language and domain hues, the anatomy, the display
    figure's one rule, the tight and held rungs, the overflow guard, the shed

@@ -304,10 +304,14 @@ def test_the_labwc_drop_in_replaces_exec_start_and_exits_with_the_browser() -> N
     lines = [line for line in text.splitlines() if line.startswith("ExecStart=")]
     # An empty ExecStart= first: a drop-in otherwise *adds* a second command.
     assert lines[0] == "ExecStart="
-    assert lines[1].split() == [
-        "ExecStart=/usr/bin/labwc", "-C", "/etc/hadash-kiosk/labwc",
-        "-S", "/usr/lib/hadash-kiosk/hadash-browser",
-    ]
+    command = lines[1]
+    assert command.startswith("ExecStart=/bin/sh -c ")
+    # The agent's copy (with touch calibration, display.py) when it has one,
+    # else the shipped config; never labwc with no rc.xml (its defaults bind
+    # a terminal). `$$` is a literal `$` to systemd.
+    assert 'c=/var/lib/hadash-agent/display/labwc; [ -s "$$c/rc.xml" ] || c=/etc/hadash-kiosk/labwc' in command
+    assert 'exec /usr/bin/labwc -C "$$c" -S /usr/lib/hadash-kiosk/hadash-browser' in command
+    assert "$c" not in command.replace("$$c", ""), "a bare $ is expanded by systemd itself"
 
 
 def test_the_labwc_config_suppresses_the_default_keybinds() -> None:
@@ -347,17 +351,25 @@ def test_the_kiosk_has_no_pointer() -> None:
 
 
 def test_a_sideways_screen_is_turned_by_kanshi_and_kept_turned() -> None:
-    """--rotate writes kanshi's profile and a kiosk drop-in that runs it beside
-    the browser, so an output that returns after a monitor power-cycle is
-    turned again; 0 removes both, and no flag leaves them alone."""
+    """kanshi runs beside the browser from the agent's own copy of its config
+    (display.py writes it when the admin's Rotation changes; --rotate seeds
+    it), so an output that returns after a monitor power-cycle is turned
+    again. No file, no kanshi."""
     dropin = directives("32-rotate-screen.conf")
-    assert any(line.startswith("ExecStartPost=-") and "kanshi -c /etc/hadash-kiosk/kanshi/config" in line
-               for line in dropin)
+    [line] = [line for line in dropin if line.startswith("ExecStartPost=-")]
+    assert "c=/var/lib/hadash-agent/display/kanshi" in line
+    assert '[ -s "$$c" ] || exit 0; kanshi -c "$$c"' in line
+    assert "$c" not in line.replace("$$c", ""), "a bare $ is expanded by systemd itself"
     script = (AGENT_DIR / "install.sh").read_text()
     assert "--rotate) ROTATE=" in script
     assert "output * transform" in script
-    assert 'rm -f "$ROTATE_DROPIN" "$KANSHI"' in script
-    assert '^(0|90|180|270)$' in script
+    assert "^(0|normal|90|180|270|flipped|flipped-90|flipped-180|flipped-270)$" in script
+    # Written as the kiosk's user into its own directory, never as root.
+    assert 'runuser -u "$AGENT_USER" -- sh -c \'cat > "$1.tmp" && mv -f "$1.tmp" "$1"\' sh "$DISPLAY_DIR/kanshi"' in script
+    # A Pi installed before: its turn moves from /etc to the agent's copy.
+    assert 'rm -f "$LEGACY_KANSHI"' in script
+    for tool in ("kanshi", "wlr-randr"):
+        assert tool in script
 
 
 def test_wifi_power_saving_is_off() -> None:

@@ -13,6 +13,7 @@
  */
 
 import { noteServiceCall } from './interactionlog.js';
+import { refusalWords } from './access.js';
 import { wsUrl } from '../core/base.js';
 
 /**
@@ -96,13 +97,15 @@ export class PanelConnection {
    * @param {string|null} [options.pageId]
    * @param {Storage} [options.storage]
    */
-  constructor({ dashboardId, pageId = null, storage = null, draft = false } = {}) {
+  constructor({ dashboardId, pageId = null, storage = null, draft = false, as = null } = {}) {
     this.dashboardId = dashboardId;
     this.pageId = pageId;
     // The board editor's draft preview (runtime/preview-pins.js): the socket
     // asks for the draft, and nothing is cached, so the draft never becomes
     // what this browser paints first on a later, ordinary load.
     this.draft = draft;
+    // An admin's Preview as (docs/PERMISSIONS.md): the server honors it for an admin only.
+    this.as = as;
     this.storage = draft ? null : (storage ?? safeLocalStorage());
 
     this.state = ConnectionState.DISCONNECTED;
@@ -227,6 +230,8 @@ export class PanelConnection {
       // default look reflowing into the real one when hello lands.
       this.appearance = cached.appearance ?? null;
       this.textSize = cached.text_size ?? null;
+      // Turned in the browser (runtime/rotation.js), before the first paint.
+      this.rotation = cached.rotation ?? null;
       return true;
     } catch {
       return false; // corrupt cache is the same as no cache
@@ -246,6 +251,7 @@ export class PanelConnection {
           night_window: this.nightWindow ?? null,
           appearance: this.appearance ?? null,
           text_size: this.textSize ?? null,
+          rotation: this.rotation ?? null,
           cachedAt: Date.now(),
         }),
       );
@@ -299,6 +305,16 @@ export class PanelConnection {
     this._flushCache();
   }
 
+  /**
+   * The page's turn changed (core/directives.py `page_rotation`): kept for
+   * the next cold boot, which paints from the cache before hello.
+   */
+  rememberRotation(transform) {
+    this.rotation = typeof transform === 'string' ? transform : null;
+    this._cacheDirty = true;
+    this._flushCache();
+  }
+
   /** Write now if anything is owed; the debounce timer stands down. */
   _flushCache() {
     clearTimeout(this._cacheTimer);
@@ -339,6 +355,7 @@ export class PanelConnection {
     const params = new URLSearchParams({ dashboard_id: this.dashboardId });
     if (this.pageId) params.set('page_id', this.pageId);
     if (this.draft) params.set('draft', '1');
+    if (this.as) params.set('as', this.as);
     return wsUrl(`/ws/panel?${params}`);
   }
 
@@ -450,6 +467,7 @@ export class PanelConnection {
         this.profile = message.profile;
         this.appearance = message.appearance ?? null;
         this.textSize = message.text_size ?? null;
+        this.rotation = message.rotation ?? null;
         /* The server keeps template subscriptions per socket, so they died
          * with the last one — and a subscribe sent before the socket opened
          * (every cache boot) was never sent at all. Hello is the point where
@@ -512,7 +530,8 @@ export class PanelConnection {
           this._pending.delete(message.id);
           if (message.success) pending.resolve(message);
           else {
-            const error = new Error(message.error || 'Service call failed');
+            // A profile's refusal says it in the screen's own words (core/access.js).
+            const error = new Error(refusalWords(message) ?? (message.error || 'Service call failed'));
             // The server's reason, machine-readable: `pin_required` is what
             // the PIN retry keys on, `not_allowed` is what a scoped panel
             // sees for an off-board target. Without it every refusal was

@@ -27,7 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from homeframe.api.mealie import _fail
-from homeframe.auth.deps import entity_scope, get_context, require_admin, require_viewer
+from homeframe.auth.deps import caller_of, entity_scope, get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
@@ -323,7 +323,7 @@ async def shop_for_week(
     for text in lines["add"]:
         result = await ctx.services.call(
             "todo", "add_item", target={"entity_id": entity_id},
-            service_data={"item": text}, caller=f"user:{user.id}",
+            service_data={"item": text}, caller=caller_of(user),
         )
         if not result.ok:
             log.warning("mealplan_shopping_add_failed", entity_id=entity_id, error=result.error)

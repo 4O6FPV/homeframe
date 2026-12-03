@@ -73,7 +73,7 @@ export function InstallStep({ number, saved, update, go, onInstalled }: StepProp
         user: saved.user ?? '',
         use_server_key: true,
         panel_id: panelId,
-        ...(saved.rotate !== undefined ? { rotate: saved.rotate } : {}),
+        ...(saved.rotate !== undefined ? { rotate: saved.rotate, ...(saved.flip ? { flip: true } : {}) } : {}),
         ...(saved.timezone ? { timezone: saved.timezone } : {}),
         reboot: Boolean(saved.reboot),
         ...(saved.replaceDesktop ? { replace_desktop: true } : {}),

@@ -17,6 +17,8 @@ Two behaviors worth stating because they are what the phase gate measures:
 
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 
 from homeframe.api.panel_ws.connection import (
@@ -136,6 +138,13 @@ async def panel_websocket(
     # never a panel's token, and nothing about it is a screen showing a board —
     # no presence note, no viewer key for reroutes, no cache on the page.
     previewing = draft and panel is None and user is not None and _is_admin(ctx, user)
+    # Preview as (docs/PERMISSIONS.md): an admin's session drawing the board as
+    # a kid's or a guest's screen would, refused what they would be refused.
+    # Never a panel's token, never anybody else's session.
+    seen_as = websocket.query_params.get("as") or ""
+    if (seen_as and panel is None and user is not None and _is_admin(ctx, user)
+            and _AS.match(seen_as)):
+        identity = f"as:{seen_as}/user:{user}"
     dashboard = (
         (
             ctx.dashboards.get_draft(dashboard_id)
@@ -209,6 +218,9 @@ async def panel_websocket(
         log.info("panel_disconnected", dashboard_id=dashboard_id, caller=identity)
         if panel is not None:
             ctx.events.record(panel.id, "page_disconnected", dashboard_id=dashboard_id)
+
+
+_AS = re.compile(r"^(kid|guest|simple|visitors|(panel|tv):[a-z0-9][a-z0-9_-]{0,63})$")
 
 
 def _is_admin(ctx: AppContext, user_id: str) -> bool:

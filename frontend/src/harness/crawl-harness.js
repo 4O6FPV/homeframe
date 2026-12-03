@@ -9,6 +9,7 @@ import windowWidget from '../pages/window.js';
 import frameWidget from '../pages/frame.js';
 import { applyTouchMin } from '../runtime/sizing.js';
 import { applyTextSize } from '../runtime/text-size.js';
+import { applyRotation } from '../runtime/rotation.js';
 import { attachAutoKeyboard, closeKeyboard } from '../core/keyboard.js';
 import { watchGlass } from '../core/glass.js';
 import { scopedBoard } from '../core/playing.js';
@@ -27,6 +28,7 @@ import { loadPeople } from '../core/people.js';
 import { setCalendarMode } from '../pages/window-house.js';
 import { prefetchParts } from '../core/lazy.js';
 import THEMES from './themes.json';
+import { refusalWords } from '../core/access.js';
 
 const params = new URLSearchParams(globalThis.location.search);
 // `?locale=en-XA`: the pseudo-locale (core/i18n.js), for the crawl's pseudo run;
@@ -46,7 +48,20 @@ const withLocks = lockCount ? { ...base, config: { ...base.config, locks: { enti
 // (window-playing.js: now playing with the TV's remote beside it, the living
 // room tablet's usual evening face), the rooms' speakers at low levels.
 const stageOn = params.get('stage') === '1';
-const board = stageOn ? { ...withLocks, config: { ...withLocks.config, media: { entity: 'media_player.living', tv_room: 'living_room' } } } : withLocks;
+const staged = stageOn ? { ...withLocks, config: { ...withLocks.config, media: { entity: 'media_player.living', tv_room: 'living_room' } } } : withLocks;
+// `?access=kid|guest`: the board as a kid's or a guest's screen is served it
+// (docs/PERMISSIONS.md, the server's permissions/service.py `board_for`): the
+// doors as status only with a calm line under them, a tile for a thing the
+// profile may never switch left off, and a press it may not make answered
+// "Ask an adult" (or "Not available on this screen") rather than sent.
+const access = ['kid', 'guest'].includes(params.get('access')) ? params.get('access') : null;
+const NEVER = { kid: /^(lock|alarm_control_panel|script|scene|climate)\.|garage/, guest: /^(lock|alarm_control_panel|script|scene|media_player|switch)\.|garage/ };
+const refusedHere = (id) => Boolean(access) && NEVER[access].test(String(id ?? ''));
+const board = access ? { ...staged, config: {
+  ...staged.config,
+  tiles: (staged.config.tiles ?? []).filter((tile) => !refusedHere(tile.entity)),
+  locks: { ...(Array.isArray(staged.config.locks) ? { entities: staged.config.locks } : staged.config.locks), read_only: true, ask: access === 'kid' ? 'ask_adult' : 'not_here' },
+} } : staged;
 
 document.documentElement.dataset.tier = board.tier;
 // `?theme=<id>`: the board wearing a shipped theme (core/world.js; the catalog
@@ -67,6 +82,9 @@ applyTouchMin(Number(params.get('touch')) || 52);
 // `?text=large|larger`: Larger text (runtime/text-size.js), the screen's
 // step, so the gate's FIT and overflow checks run at the bigger type.
 if (params.get('text')) applyTextSize({ screen: params.get('text') }, { phone: board.held === 'phone' });
+// `?rotate=<transform>`: the page turned in the browser (runtime/rotation.js),
+// a browser screen's Rotation fallback, so the checks run on a turned page.
+if (params.get('rotate')) applyRotation(params.get('rotate'));
 attachAutoKeyboard(document);
 // As the runtime boots it (runtime/boot-saver.js): every change gets its tail of frames.
 watchGlass(document);
@@ -139,7 +157,15 @@ const ctx = {
     inTask: () => false,
     isIdle: () => true,
   },
-  callService: async (domain, service, data) => { calls.push({ domain, service, data }); return {}; },
+  callService: async (domain, service, data) => {
+    const ids = [].concat(data?.target?.entity_id ?? []);
+    if (access && (refusedHere(`${domain}.`) || ids.some(refusedHere))) {
+      const said = { code: 'not_permitted', reason: access === 'kid' ? 'ask_adult' : 'not_here' };
+      throw Object.assign(new Error(refusalWords(said)), said);
+    }
+    calls.push({ domain, service, data });
+    return {};
+  },
   notify: () => {},
   navigate: () => {},
   onStates: (fn) => listeners.add(fn),

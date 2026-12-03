@@ -1,0 +1,226 @@
+"""What a profile is, as stored: assignments to screens and people, and the
+per-profile options (docs/PERMISSIONS.md).
+
+One record, `permissions`, in the configuration collection. No record means
+every screen and every person is Adult, which is what Homeframe did before
+profiles existed: nothing changes until an admin chooses something.
+
+The hard rule lives in the shapes as well as in the check (policy.py): the
+options of a Kid or Guest profile cannot name locks, scenes or scripts, and
+there is no field anywhere that loosens locks, the alarm, garage doors or doors
+for them. A record that asks for it is refused when it is saved, and the check
+does not read it even if one were stored by hand.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+PERMISSIONS_RECORD_ID = "permissions"
+PERMISSIONS_SCHEMA_VERSION = 1
+
+ProfileId = Literal["admin", "adult", "kid", "guest", "simple"]
+PROFILES: tuple[str, ...] = ("admin", "adult", "kid", "guest", "simple")
+#: The profiles that restrict anything, and so have options.
+RESTRICTED: tuple[str, ...] = ("kid", "guest", "simple")
+#: Never locks, alarm, garage or doors, whatever their options say.
+NEVER_SENSITIVE: frozenset[str] = frozenset({"kid", "guest"})
+
+#: What a profile may switch, by kind, in the admin's words; each kind is the
+#: Home Assistant domains behind it. A domain no kind names is not offered to a
+#: restricted profile at all.
+KINDS: dict[str, tuple[str, ...]] = {
+    "lights": ("light",),
+    "switches": ("switch", "input_boolean"),
+    "fans": ("fan",),
+    "covers": ("cover",),
+    "climate": ("climate", "humidifier", "water_heater"),
+    "media": ("media_player", "remote", "music_assistant"),
+    "lists": ("todo", "shopping_list"),
+    "calendars": ("calendar",),
+    "vacuums": ("vacuum", "lawn_mower"),
+    # Simple only: a script or a scene can do anything, Homeframe cannot see
+    # inside one, so Kid and Guest are never offered these.
+    "scenes": ("scene", "script", "button", "input_button"),
+}
+#: Kinds a Kid or Guest profile can never be given. Locks, the alarm and the
+#: garage are no kind at all: they are `simple_locks`, Simple's alone.
+FORBIDDEN_KINDS: frozenset[str] = frozenset({"scenes"})
+#: The TV and music kind, which Kid's hours apply to.
+MEDIA_DOMAINS: frozenset[str] = frozenset(KINDS["media"])
+
+#: Each restricted profile as it comes, before any option is changed.
+DEFAULT_KINDS: dict[str, tuple[str, ...] | None] = {
+    "kid": ("lights", "switches", "fans", "covers", "media", "lists"),
+    "guest": ("lights", "climate", "fans"),
+    # None: every kind; locks, the alarm and the garage only with `simple_locks`.
+    "simple": None,
+}
+
+_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_SCREEN_KEY = re.compile(r"^(panel|tv):[a-z0-9][a-z0-9_-]{0,63}$|^visitors$")
+_PERSON_KEY = re.compile(r"^[a-z0-9][a-z0-9_-]{0,96}$")
+_ROOM = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+class Hours(BaseModel):
+    """A window of the day, `start` to `end` (16:00-19:30; 21:00-07:00 runs over
+    midnight), on the days listed (0 is Monday; all days when empty)."""
+
+    start: str
+    end: str
+    days: list[int] = Field(default_factory=list, max_length=7)
+
+    @field_validator("start", "end")
+    @classmethod
+    def _time(cls, value: str) -> str:
+        value = value.strip()
+        if not _TIME.match(value):
+            raise ValueError(f"{value!r} is not a time of day (HH:MM)")
+        return value
+
+    @field_validator("days")
+    @classmethod
+    def _days(cls, values: list[int]) -> list[int]:
+        if any(day < 0 or day > 6 for day in values):
+            raise ValueError("a day is 0 (Monday) to 6 (Sunday)")
+        return sorted(set(values))
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> Hours:
+        if self.start == self.end:
+            raise ValueError("a window needs a start and a different end")
+        return self
+
+
+class Options(BaseModel):
+    """A restricted profile's options. Unset fields keep the profile's own."""
+
+    #: What may be switched, by kind (KINDS). None: the profile's default.
+    kinds: list[str] | None = Field(default=None, max_length=len(KINDS))
+    #: Which rooms (Home Assistant areas). None: every room (Kid, Simple) or
+    #: none but the screen's own (Guest).
+    rooms: list[str] | None = Field(default=None, max_length=64)
+    #: Also the room the screen is in. None: the profile's default (Guest yes).
+    here: bool | None = None
+    #: When TV and music may be used. Empty: any time.
+    media_hours: list[Hours] = Field(default_factory=list, max_length=8)
+
+    @field_validator("kinds")
+    @classmethod
+    def _kinds(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        unknown = [value for value in values if value not in KINDS]
+        if unknown:
+            raise ValueError(f"not a kind of thing: {', '.join(unknown)}")
+        return [kind for kind in KINDS if kind in values]
+
+    @field_validator("rooms")
+    @classmethod
+    def _rooms(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        out: list[str] = []
+        for value in values:
+            if not _ROOM.match(value):
+                raise ValueError(f"{value!r} is not a room id")
+            if value not in out:
+                out.append(value)
+        return out
+
+
+class Assignment(BaseModel):
+    profile: ProfileId = "adult"
+    #: The last day a Guest profile holds (the house's own calendar day). After
+    #: it, the screen or person may do nothing until given a profile again.
+    expires: date | None = None
+
+    @model_validator(mode="after")
+    def _only_guests_end(self) -> Assignment:
+        if self.expires is not None and self.profile != "guest":
+            raise ValueError("only a Guest profile ends on a date")
+        return self
+
+
+class PermissionsConfig(BaseModel):
+    id: str = PERMISSIONS_RECORD_ID
+    #: `panel:<id>`, `tv:<id>`, or `visitors` (the guest board on the Wi-Fi).
+    screens: dict[str, Assignment] = Field(default_factory=dict)
+    #: A person's record id (`person_alex`, or a kid's own id).
+    people: dict[str, Assignment] = Field(default_factory=dict)
+    #: Options per restricted profile (`kid`, `guest`, `simple`).
+    options: dict[str, Options] = Field(default_factory=dict)
+    #: Simple may use locks, the alarm and the garage (never Kid or Guest: there
+    #: is no such switch for them).
+    simple_locks: bool = False
+    revision: int = Field(default=0, ge=0)
+    schema_version: int = PERMISSIONS_SCHEMA_VERSION
+
+    @field_validator("screens")
+    @classmethod
+    def _screens(cls, values: dict[str, Assignment]) -> dict[str, Assignment]:
+        for key in values:
+            if not _SCREEN_KEY.match(key):
+                raise ValueError(f"{key!r} is not a screen")
+        # Adult is the default: not stored, so the record stays the list of choices.
+        return {key: value for key, value in values.items() if value.profile != "adult"}
+
+    @field_validator("people")
+    @classmethod
+    def _people(cls, values: dict[str, Assignment]) -> dict[str, Assignment]:
+        for key in values:
+            if not _PERSON_KEY.match(key):
+                raise ValueError(f"{key!r} is not a person")
+        return {key: value for key, value in values.items() if value.profile != "adult"}
+
+    @field_validator("options")
+    @classmethod
+    def _options(cls, values: dict[str, Options]) -> dict[str, Options]:
+        for profile, options in values.items():
+            if profile not in RESTRICTED:
+                raise ValueError(f"{profile!r} has no options (only Kid, Guest and Simple do)")
+            if profile in NEVER_SENSITIVE:
+                # The hard rule (docs/PERMISSIONS.md): refused, not dropped, so
+                # nobody believes a kid's screen was given the front door.
+                forbidden = FORBIDDEN_KINDS & set(options.kinds or ())
+                if forbidden:
+                    raise ValueError(
+                        f"{profile.title()} can never have {' or '.join(sorted(forbidden))}"
+                    )
+            if options.media_hours and profile != "kid":
+                raise ValueError("TV and music hours are a Kid option")
+        return values
+
+    @property
+    def restricts_anything(self) -> bool:
+        """Whether any screen or person has a profile other than Adult/Admin."""
+        return any(
+            a.profile in RESTRICTED
+            for a in (*self.screens.values(), *self.people.values())
+        )
+
+
+def profiles_catalog() -> list[dict[str, object]]:
+    """The profiles in the admin's order, with what each restricts by default."""
+    return [
+        {
+            "id": profile,
+            "restricted": profile in RESTRICTED,
+            "never_locks": profile in NEVER_SENSITIVE,
+            "kinds": list(DEFAULT_KINDS[profile]) if DEFAULT_KINDS.get(profile) else None,
+        }
+        for profile in PROFILES
+    ]
+
+
+def kinds_catalog() -> list[dict[str, object]]:
+    return [
+        {"id": kind, "domains": list(domains), "forbidden_for": sorted(NEVER_SENSITIVE)
+         if kind in FORBIDDEN_KINDS else []}
+        for kind, domains in KINDS.items()
+    ]

@@ -77,5 +77,9 @@
   "calendar.config.peopleDays": "أيام جنبًا إلى جنب",
   "frame.label": "إطار صور",
   "frame.empty": "لا توجد صور بعد. اختر ألبومًا لهذا الإطار في لوحة إدارة Homeframe.",
-  "frame.caption": "صورة: {text}"
+  "frame.caption": "صورة: {text}",
+  "access.ask_adult": "اطلب من شخص بالغ",
+  "access.not_here": "غير متاح على هذه الشاشة",
+  "access.media_time": "ليس وقت التلفزيون الآن",
+  "access.ended": "انتهى وصول الضيف"
 }

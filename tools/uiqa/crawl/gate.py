@@ -197,9 +197,20 @@ RTL = {"name": "rtl", "query": "photo=1&locale=ar", "dir": "rtl"}
 # same checks as `rtl`: what the live switch leaves behind (a surface still
 # left to right, English the catalog holds, a row the remount cut) fails here.
 SCREEN_LANGUAGE = {"name": "screen-language", "query": "photo=1&relocale=ar", "dir": "rtl"}
+# A browser screen's Rotation fallback (runtime/rotation.js): the page turned a
+# quarter and mirrored in CSS, so the glass is laid out portrait inside the
+# landscape window and every tap is hit-tested through the transform. The
+# Frame in the fast set (the photo frame on a wall it was made for), the
+# kitchen's board in the full one.
+ROTATED = {"name": "rotated", "query": "photo=1&rotate=flipped-90"}
 # Reduced motion asked for (the browser's own setting, as a person sets it):
 # nothing may still move (a11y.py MOTION_WATCH), and the crawl's checks hold.
 REDUCED = {"name": "reduced-motion", "query": "photo=1", "reduced": True}
+# A kid's screen (docs/PERMISSIONS.md): the board as the server serves it to the
+# Kid profile (the doors status only, with "Ask an adult" under them; no tile
+# for a lock, the alarm, a script or the thermostat), and every press it may
+# not make answered by that calm line, so PRESS/OPEN still find feedback.
+KID = {"name": "kid", "query": "photo=1&access=kid"}
 # The accessibility audit (a11y.py: axe's WCAG A/AA rules, the keyboard walk) on
 # every surface of these: the house as it is, the edge house, the media stage.
 # The family calendar (#57) side by side (`?calendar=side`, window-house.js
@@ -219,18 +230,19 @@ MATRIX = [
 ]
 SETS = {
     "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "pocket"], "depth": 2, "steps": 45, "trace": False,
-             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE], "phone": [BASE, LARGE_TEXT, RTL],
-                          "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR]},
+             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID], "phone": [BASE, LARGE_TEXT, RTL],
+                          "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR],
+                          "frame": [BASE, ROTATED]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
     "full": {"boards": list(PROFILES), "depth": 5, "steps": 400, "trace": True,
              # A phone has no media stage (window-playing.js): its board, day and edge.
              "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL],
                           "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL,
-                                      SCREEN_LANGUAGE],
+                                      SCREEN_LANGUAGE, ROTATED, KID],
                           "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
                           "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL],
-                          "frame": [BASE, LARGE_TEXT, REDUCED, RTL],
+                          "frame": [BASE, LARGE_TEXT, REDUCED, RTL, ROTATED],
                           "pocket": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
                           "pocket-land": [BASE, EDGE, LARGE_TEXT, RTL],
                           "pocket-bedside": [BASE, LARGE_TEXT, RTL],

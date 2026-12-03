@@ -43,6 +43,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeframe.core.logging import get_logger
+from homeframe.ha.service import NotPermitted
 
 log = get_logger(__name__)
 
@@ -347,6 +348,10 @@ class HouseContracts:
                 caller=caller,
             )
             error = None if result.ok else (result.error or "Home Assistant said no")
+        except NotPermitted as exc:
+            # The screen's profile said no (docs/PERMISSIONS.md): its own calm words.
+            self._actioned.pop(key, None)
+            raise HouseActionError(403, exc.message) from None
         except Exception as exc:  # noqa: BLE001 - refused before HA (limiter, validation)
             error = str(exc) or "Refused"
         if error is not None:

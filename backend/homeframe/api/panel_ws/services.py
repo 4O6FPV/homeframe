@@ -93,6 +93,17 @@ class ServiceCallMixin:
             )
             return
 
+        # The screen's or person's profile (docs/PERMISSIONS.md), before the
+        # PIN: a kid's screen is told to ask an adult, not asked for a PIN.
+        try:
+            self._ctx.services.check(self._caller, domain, service, service_data, target)
+        except ServiceCallError as exc:
+            await self._send(
+                {"type": "result", "id": message_id, "success": False,
+                 "error": exc.message, "code": exc.code, "reason": getattr(exc, "reason", None)}
+            )
+            return
+
         # FR-SEC-5: a PIN-protected action is verified *server-side*, against
         # the stored hash. Whether a PIN is needed is decided here, from the
         # published board (`control_scope`): a client that omits `require_pin`
@@ -135,10 +146,12 @@ class ServiceCallMixin:
             )
             return
         except ServiceCallError as exc:
-            await self._send(
-                {"type": "result", "id": message_id, "success": False,
-                 "error": exc.message, "code": exc.code}
-            )
+            frame = {"type": "result", "id": message_id, "success": False,
+                     "error": exc.message, "code": exc.code}
+            # A profile's refusal (docs/PERMISSIONS.md): what the glass says.
+            if getattr(exc, "reason", None):
+                frame["reason"] = exc.reason
+            await self._send(frame)
             return
 
         await self._send(

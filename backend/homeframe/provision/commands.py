@@ -20,7 +20,7 @@ def install_command(
     desktop_user: str,
     tier: str | None = None,
     memory_mb: int = 0,
-    rotate: int | None = None,
+    rotate: int | str | None = None,
     timezone: str | None = None,
     replace_desktop: str = "",
 ) -> str:

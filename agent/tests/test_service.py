@@ -1805,3 +1805,68 @@ def test_a_screen_with_its_key_in_the_config_file_is_left_alone(tmp_path, sysfs)
     server.rejected_streak = 50
     agent.report()
     assert paired.exists() and not agent._stop.is_set()
+
+
+# --- rotation (display.py) ----------------------------------------------------
+
+
+class FakeRotation:
+    def __init__(self):
+        self.sets: list[str | None] = []
+        self.checks: list[bool] = []
+
+    def set(self, transform):
+        self.sets.append(transform)
+        return "turned"
+
+    def check(self, *, force=False):
+        self.checks.append(force)
+        return "as-asked"
+
+    def report(self):
+        return {"display_transform": "90", "rotate_ok": True, "rotate_why_not": None,
+                "touch_follows": None}
+
+
+def test_the_screens_rotation_comes_with_the_config_and_is_reported(tmp_path, sysfs) -> None:
+    agent, server, _clock = build(
+        tmp_path, sysfs, server_config={**KITCHEN_CONFIG, "rotation": "flipped-90"}
+    )
+    agent.rotation = rotation = FakeRotation()
+    agent.sync()
+    assert rotation.sets == ["flipped-90"]
+    agent.report()
+    assert server.reports[-1]["display_transform"] == "90"
+    assert server.reports[-1]["rotate_ok"] is True
+
+
+def test_a_server_that_says_nothing_of_rotation_changes_nothing(tmp_path, sysfs) -> None:
+    """An older server, and every reply without the key: absent is unchanged,
+    never "back to normal"."""
+    agent, _server, _clock = build(tmp_path, sysfs)
+    agent.rotation = rotation = FakeRotation()
+    agent.sync()
+    assert rotation.sets == []
+
+
+def test_the_rotation_directive_turns_it_now(tmp_path, sysfs) -> None:
+    agent, _server, _clock = build(tmp_path, sysfs)
+    agent.rotation = rotation = FakeRotation()
+    agent.on_directive({"type": "rotation", "transform": "180"})
+    assert rotation.sets == ["180"]
+
+
+def test_waking_from_off_reads_the_rotation_back_at_once(tmp_path, sysfs) -> None:
+    agent, _server, _clock = build(
+        tmp_path, sysfs, server_config={"panel": {"id": "bedroom"}, "screen": BEDROOM_SCREEN},
+        at="2026-07-26 23:30:00",
+    )
+    agent.rotation = rotation = FakeRotation()
+    agent.sync()
+    agent.tick()  # night: off
+    assert rotation.checks == [False]
+    agent.on_directive({"type": "screen_power", "on": True})
+    agent.tick()
+    assert rotation.checks[-1] is True
+    agent.tick()
+    assert rotation.checks[-1] is False

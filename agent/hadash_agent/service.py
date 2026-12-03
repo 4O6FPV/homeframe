@@ -36,6 +36,7 @@ from hadash_agent.discovery import (
     load_adopted,
     save_adopted,
 )
+from hadash_agent.display import Rotation
 from hadash_agent.flags import apply_flags
 from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
@@ -120,6 +121,7 @@ class ScreenAgent:
         backlight: BacklightController | None = None,
         kiosk: KioskController | None = None,
         keys: KeyInjector | None = None,
+        rotation: Rotation | None = None,
         clock: Callable[[], datetime] = datetime.now,
         monotonic: Callable[[], float] = time.monotonic,
         notify: Callable[[str], None] | None = None,
@@ -198,6 +200,12 @@ class ScreenAgent:
         # the browser is the only thing that can deliver a key across a frame
         # boundary, and DevTools is the only way to ask it to.
         self.keys = keys or KeyInjector(cdp_port=config.cdp_port)
+        # Which way up the picture is (display.py): the admin's Rotation,
+        # kept on the glass, in kanshi's config and in touch's calibration.
+        self.rotation = rotation or Rotation(config.cache_dir, monotonic=monotonic)
+        # Set when the backlight comes back on: the picture's way up is read
+        # back at once rather than at the next half-minute check.
+        self._woke = False
 
         # Cached policy first, so a panel that boots while the server is down
         # still knows when night is.
@@ -317,6 +325,11 @@ class ScreenAgent:
             )
             if outcome not in ("unchanged", "nothing-served", "no-env-file"):
                 log.warning("kiosk_flags", outcome=outcome, panel=self.panel_id)
+        # The screen's Rotation (display.py). Absent: an older server, or a
+        # reply that does not carry it — unchanged. null: not set, so what
+        # the install (or a person) set stays.
+        if "rotation" in payload:
+            self.rotation.set(payload.get("rotation"))
         policy = ScreenPolicy.from_dict(payload.get("screen"))
         if policy != self.policy:
             log.info("policy_updated", panel=self.panel_id, policy=policy.to_dict())
@@ -438,6 +451,9 @@ class ScreenAgent:
             # says "disk full" for it (resilience drill 2026-11-30).
             disk_free_mb=disk_free_mb(),
             hardware=self._hardware,
+            # Which way up the picture is, and whether it can be turned and
+            # touch with it (display.py), for the admin's Rotation row.
+            **self._display_fields(),
             **self.software.report_fields(),
         )
         if reply:
@@ -459,6 +475,13 @@ class ScreenAgent:
             # very next tick rather than waiting out the poll interval.
             self._pending_touch = True
         self._check_revoked()
+
+    def _display_fields(self) -> dict:
+        try:
+            return self.rotation.report()
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("display_report_failed", error=str(exc))
+            return {}
 
     #: Refusals in a row before a pair-mode screen gives up its pairing: a
     #: server restoring a backup or restarting refuses for a moment, a revoked
@@ -581,6 +604,11 @@ class ScreenAgent:
                 log.warning("remote_tap_rejected", directive=str(directive)[:120])
             else:
                 log.info("directive_remote_tap", x=round(x), y=round(y), ok=self.kiosk.tap(x, y))
+        elif kind == "rotation":
+            # The admin changed which way up the picture is: now, not at the
+            # next report.
+            log.info("directive_rotation", transform=directive.get("transform"),
+                     outcome=self.rotation.set(directive.get("transform")))
         elif kind == "leave_safe_mode":
             # An admin says the fault is fixed: back to the served flags.
             self.leave_safe_mode()
@@ -849,6 +877,15 @@ class ScreenAgent:
             target = self.desired_state()
             self._apply(target)
 
+        # Which way up the picture is: read back every half minute, and at
+        # once after a wake — a monitor that powered its input down can come
+        # back as a new output, unturned.
+        woke, self._woke = self._woke, False
+        try:
+            self.rotation.check(force=woke)
+        except Exception as exc:  # noqa: BLE001 - the schedule must outlive it
+            log.warning("display_check_failed", error=str(exc))
+
         # Then check what the display is *actually* doing, rather than what we
         # believe we told it. Three incidents on the kitchen panel all had the
         # same shape: the agent's bookkeeping said "on", the kernel said "Off",
@@ -995,6 +1032,8 @@ class ScreenAgent:
         with self._lock:
             if target == self._applied:
                 return
+            if target != "off" and self._applied == "off":
+                self._woke = True
             self._applied = target
             if target == AWAKE:
                 self.backlight.set_power(True)

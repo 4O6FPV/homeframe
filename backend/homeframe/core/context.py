@@ -234,6 +234,9 @@ class AppContext:
     ha_hooks: HaHookStore = None  # type: ignore[assignment]
     # Sign-in through a forward-auth proxy (auth/proxy_signin.py). Built in `build`.
     proxy_signin: ProxySignInStore = None  # type: ignore[assignment]
+    # Who may do what: kid, guest and simple profiles (permissions/,
+    # docs/PERMISSIONS.md). Built in `build`; its check is `services.gate`.
+    permissions: Any = None
     # What each optional dependency is doing, for the admin (core/dependency_status.py).
     status: StatusBoard = field(default_factory=StatusBoard)
     # What the forwarded-headers middleware saw of a proxy in front (core/forwarded.py).
@@ -457,6 +460,12 @@ class AppContext:
         context.proxy_signin = ProxySignInStore(
             store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
         )
+        from homeframe.permissions.service import Permissions
+
+        context.permissions = Permissions(
+            context, store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
+        )
+        services.gate = context.permissions.gate
         # After the context for the same reason as the Fully bridge below:
         # the MQTT screen commands route through the scheduler's applied-target
         # cache, and the scheduler was only just created.

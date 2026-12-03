@@ -30,6 +30,7 @@ from typing import Any
 from homeframe.core.calendar_filter import shown
 from homeframe.core.logging import get_logger
 from homeframe.ha.entity_ids import valid_entity_id
+from homeframe.ha.service import ServiceCallError
 
 log = get_logger(__name__)
 
@@ -147,6 +148,15 @@ class TvHaSession:
         if why:
             log.warning("tv_ha_call_refused", tv=self.tv_id, call=f"{domain}.{service}", why=why)
             return {"ok": False, "error": why}
+        # The TV's profile (docs/PERMISSIONS.md), here too: the calls that wait
+        # for an answer go straight to Home Assistant, past the funnel's own check.
+        try:
+            check = getattr(_ctx.services, "check", None)
+            if check is not None:
+                check(f"tv:{self.tv_id}", domain, service, data, target)
+        except ServiceCallError as exc:
+            return {"ok": False, "error": exc.message, "code": exc.code,
+                    **({"reason": exc.reason} if getattr(exc, "reason", None) else {})}
         if msg.get("return_response"):
             response = await _ctx.ha.send_command(
                 "call_service", domain=domain, service=service, service_data=data,

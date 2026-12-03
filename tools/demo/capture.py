@@ -71,6 +71,7 @@ ADMIN_ROUTES = [
     "/screens/panel/kitchen", "/screens/panel/kitchen/device", "/screens/panel/hall",
     "/screens/panel/living-room", "/screens/panel/office", "/screens/panel/bedroom",
     "/rooms", "/rooms/kitchen", "/rooms/bedroom", "/people", "/people/where", "/people/accounts",
+    "/people/permissions",
     "/design", "/design/themes", "/design/templates", "/design/look", "/design/pictures",
     "/design/screensavers",
     "/household", "/household/brief", "/household/brief/alex-s-mornings", "/household/music",

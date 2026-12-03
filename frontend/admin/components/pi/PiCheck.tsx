@@ -121,13 +121,20 @@ export function CheckStep({ number, saved, update, go }: StepProps) {
           )}
           {probe.kiosk_mode !== 'desktop' && (
             // A fieldset, not a Field: a <label> around buttons names every one of them.
-            <FieldGroup legend="Which way up is the screen?" hint="For a screen hung on its side, try a quarter turn. If the picture comes up the wrong way, pick three quarters and install again.">
+            <FieldGroup legend="Which way up is the screen?" hint="For a screen hung on its side, try a quarter turn. If the picture comes up the wrong way, change it afterward on the screen's page (Rotation): no reinstall needed.">
               <Segmented<Turn>
                 label="Screen rotation"
                 value={turn}
                 options={turns}
                 onChange={(value) => update({ rotate: value === 'keep' ? undefined : (Number(value) as Rotation) })}
               />
+              {turn !== 'keep' && (
+                <Check
+                  label="Flip (mirror left to right)"
+                  checked={Boolean(saved.flip)}
+                  onChange={(event) => update({ flip: event.target.checked })}
+                />
+              )}
             </FieldGroup>
           )}
           {probe.timezone && here && probe.timezone !== here && (

@@ -8,6 +8,7 @@
 
 import { previewPins } from './preview-pins.js';
 import { withBase } from '../core/base.js';
+import { refusalWords } from '../core/access.js';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 
@@ -35,7 +36,7 @@ async function httpError(response) {
   // recipe search was a status line on a kitchen wall (uicrawl, 2026-10-29).
   const said = typeof body?.detail === 'string' ? body.detail : null;
   const plain = response.status >= 500 ? 'Not answering right now' : 'That did not work';
-  const message = detail?.error ?? body?.error ?? said ?? plain;
+  const message = refusalWords(detail ?? body) ?? detail?.error ?? body?.error ?? said ?? plain;
   return Object.assign(new Error(message), {
     code: detail?.code ?? body?.code,
     status: response.status,

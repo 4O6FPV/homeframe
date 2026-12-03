@@ -14,10 +14,16 @@ export function ViewAsPanel({
   dashboard,
   profile,
   onClose,
+  as,
+  asLabel,
 }: {
-  dashboard: DashboardSummary;
+  dashboard: Pick<DashboardSummary, 'id' | 'name'>;
   profile: DeviceProfile | undefined;
   onClose: () => void;
+  /** Preview as (docs/PERMISSIONS.md): a profile (`kid`) or a screen (`panel:kitchen`). */
+  as?: string;
+  /** What `as` is, in words, for the bar ("as a kid would see it"). */
+  asLabel?: string;
 }) {
   const [phase, setPhase] = useState<'day' | 'evening' | 'night'>('day');
   const width = profile?.width ?? 1920;
@@ -48,6 +54,7 @@ export function ViewAsPanel({
       <div className="flex min-h-15 flex-wrap items-center gap-x-md gap-y-xs border-b border-rule bg-paper-2 px-xl py-xs text-ink focus-visible:outline-none max-[720px]:px-md [&_.hda-segmented]:ms-auto" ref={barRef} tabIndex={-1}>
         <strong className="text-md font-[650] tracking-(--tracking-display) font-(family-name:--font-display)" dir="auto">{dashboard.name}</strong>
         <Id>{width}×{height}</Id>
+        {asLabel ? <span className="text-sm text-ink-2" dir="auto">{asLabel}</span> : null}
         <Segmented
           label="Phase"
           value={phase}
@@ -69,7 +76,7 @@ export function ViewAsPanel({
             key={phase}
             className="origin-top-left rtl:origin-top-right"
             title={`${isolate(dashboard.name)} at ${phase}`}
-            src={withBase(`/dashboards/${encodeURIComponent(dashboard.id)}?phase=${phase}`)}
+            src={withBase(`/dashboards/${encodeURIComponent(dashboard.id)}?phase=${phase}${as ? `&as=${encodeURIComponent(as)}` : ''}`)}
             style={{ width, height, transform: `scale(${scale})`, border: 0 }}
           />
         </div>

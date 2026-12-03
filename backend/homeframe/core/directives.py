@@ -43,7 +43,7 @@ Subscriber = Callable[[Directive], None]
 OBSERVED = frozenset({
     "reload", "screensaver", "screen_power", "brightness", "switch_dashboard",
     "switch_page", "reassign", "navigate", "presence_reroute", "popup_widget",
-    "leave_safe_mode", "greet", "photo",
+    "leave_safe_mode", "greet", "photo", "rotation", "page_rotation",
 })
 
 SINGLE_EXECUTOR: dict[str, tuple[str, ...]] = {
@@ -53,6 +53,10 @@ SINGLE_EXECUTOR: dict[str, tuple[str, ...]] = {
     "agent_config": ("agent",),
     # "Which screen is this?" (api/panels.py identify): the page draws the card.
     "identify": ("browser",),
+    # Which way up (models/rotation.py): the Pi's agent turns the display, and
+    # the page turns itself only where nothing else can.
+    "rotation": ("agent",),
+    "page_rotation": ("browser",),
 }
 
 

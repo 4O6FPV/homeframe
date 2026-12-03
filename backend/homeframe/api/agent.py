@@ -31,6 +31,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.discovery import discovery_secret, proof
 from homeframe.core.logging import get_logger
 from homeframe.models.panel import DISK_LOW_MB, AndroidHealth, Panel, status_text, utcnow_iso
+from homeframe.models.rotation import TRANSFORMS, Transform, page_rotation
 from homeframe.models.tiers import capabilities_for
 from homeframe.provision.updates import (
     Hardware,
@@ -166,6 +167,9 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # key it recognizes, and the old one still points somewhere correct.
         "dashboard_path": f"/dashboards/{dashboard_id}" if dashboard_id else None,
         "screen": served_screen(panel),
+        # Which way up (models/rotation.py), for a Pi's agent to keep: null is
+        # "not set", and the agent leaves the screen as it is.
+        **_rotation(panel),
         # Policy from the tier, not from a file on the device.
         #
         # How often a panel reports and how loudly it logs are facts about the
@@ -195,7 +199,7 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         **({"display": _display(panel)} if panel.platform == "android" else {}),
         # The voice satellite (models/panel.py `TabletVoice`): wake words and
         # the ESPHome name, which the app runs itself; to a tablet only.
-        **({"voice": _voice(panel)} if panel.platform == "android" else {}),
+        **({"voice": _voice(ctx, panel)} if panel.platform == "android" else {}),
         # Each kind of sound's level (models/panel.py `TabletVolume`), so the
         # app has them again after a restart; to a tablet only.
         **({"volume": _volume(panel)} if panel.platform == "android" else {}),
@@ -207,6 +211,14 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # What it plays through the night, if anything (alarms/sleep_sounds.py).
         "sleep_sound": _sleep_sound(ctx, panel),
     }
+
+
+def _rotation(panel: Panel) -> dict:
+    """`{"rotation": ...}` for a Pi's agent; nothing for the tablet app, whose
+    way up is its orientation (`display`)."""
+    if panel.platform != "pi":
+        return {}
+    return {"rotation": panel.rotation}
 
 
 def _sleep_sound(ctx: AppContext, panel: Panel) -> dict:
@@ -253,10 +265,10 @@ def _display(panel: Panel) -> dict:
     return android.display_settings(panel)
 
 
-def _voice(panel: Panel) -> dict:
+def _voice(ctx: AppContext, panel: Panel) -> dict:
     from homeframe.panels import android
 
-    return android.voice_settings(panel)
+    return android.voice_settings(panel, ctx)
 
 
 def _volume(panel: Panel) -> dict:
@@ -372,6 +384,13 @@ class AgentReport(BaseModel):
     safe_mode: bool | None = None
     # Free space on the root filesystem, MB (newer agents; models/panel.py).
     disk_free_mb: float | None = Field(default=None, ge=0)
+    # Which way up (agent >= 0.5.0, display.py): the compositor's transform
+    # as read back, whether the agent can turn it, why not, and whether touch
+    # turns with it. All absent from an older agent.
+    display_transform: Transform | None = None
+    rotate_ok: bool | None = None
+    rotate_why_not: str | None = Field(default=None, max_length=64)
+    touch_follows: bool | None = None
     # The Homeframe tablet app (docs/TABLET-APP.md) speaks this protocol and
     # says so: `platform` "android", and the rungs only a tablet has. A Pi
     # agent sends none of these, and `None` is read as a Pi.
@@ -433,6 +452,12 @@ class AgentReport(BaseModel):
         from homeframe.system.redact import cut
 
         return cut(value, 4000) if isinstance(value, str) else None
+
+    @field_validator("display_transform", mode="before")
+    @classmethod
+    def _known_transform(cls, value: Any) -> Any:
+        # A name this server does not know is "not said", never a refused heartbeat.
+        return value if value in TRANSFORMS else None
 
     @field_validator("presence_paused", mode="before")
     @classmethod
@@ -571,12 +596,28 @@ async def agent_report(
             safe_mode=body.safe_mode,
             disk_free_mb=body.disk_free_mb,
             backlight=body.mechanism,
+            display=(
+                {
+                    "display_transform": body.display_transform,
+                    "rotate_ok": body.rotate_ok,
+                    "rotate_why_not": body.rotate_why_not,
+                    "touch_follows": body.touch_follows,
+                }
+                if body.rotate_ok is not None
+                else None
+            ),
             android=body.android(),
         )
     ) or panel
 
     if body.platform == "android":
         updated = await _android_report(ctx, panel, updated)
+    # A browser screen that just got its agent: the agent turns the display
+    # now, so the page stops turning itself (models/rotation.py).
+    if page_rotation(panel) != page_rotation(updated):
+        ctx.directives.send(
+            panel.id, {"type": "page_rotation", "transform": page_rotation(updated)}
+        )
     _sleep_report(ctx, updated, body)
 
     if body.safe_mode is not None and bool(body.safe_mode) != bool(panel.health.safe_mode):
@@ -735,6 +776,9 @@ async def agent_report(
         "kiosk_path": "/panel",
         "dashboard_path": f"/dashboards/{dashboard_id}" if dashboard_id else None,
         "screen": served_screen(updated),
+        # Which way up, every time, like `screen`: a change made while the
+        # socket was down lands within one report.
+        **_rotation(updated),
         # The current *target*, not just the policy: a screen change pushed
         # while the socket was down still lands within one heartbeat, the same
         # way `dashboard_id` rides this reply. `None` before the scheduler has

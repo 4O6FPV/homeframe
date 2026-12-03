@@ -77,7 +77,10 @@ Usage: install.sh --panel <panel-id> [--url <homeframe-server-url>] [--kiosk-url
                 put back the desktop --replace-desktop turned off, and stop
                 Homeframe's kiosk starting at boot.
   --rotate      0, 90, 180 or 270: turn the picture (and touch) clockwise for a
-                screen mounted on its side. Omitted, whatever is set stays.
+                screen mounted on its side; flipped, flipped-90, flipped-180
+                or flipped-270 mirror it left to right first. Omitted,
+                whatever is set stays. Changed later from the admin (the
+                screen's Rotation row), with no reinstall.
   --timezone    e.g. Europe/London: the clock the wall shows. Omitted, the
                 Pi's own setting stays.
   --pair        no panel yet: after installing, the screen shows a pairing
@@ -160,10 +163,12 @@ if [[ -n "${REPLACE_DESKTOP:-}" ]] && ! id -u "$REPLACE_DESKTOP" >/dev/null 2>&1
   exit 2
 fi
 
-if [[ -n "${ROTATE:-}" && ! "$ROTATE" =~ ^(0|90|180|270)$ ]]; then
-  echo "--rotate takes 0, 90, 180 or 270" >&2
+if [[ -n "${ROTATE:-}" && ! "$ROTATE" =~ ^(0|normal|90|180|270|flipped|flipped-90|flipped-180|flipped-270)$ ]]; then
+  echo "--rotate takes 0, 90, 180 or 270, or flipped, flipped-90, flipped-180 or flipped-270" >&2
   exit 2
 fi
+# kanshi's and wlr-randr's name for no turn.
+[[ "${ROTATE:-}" == "0" ]] && ROTATE=normal
 if [[ -n "${TIMEZONE:-}" && ! -f "/usr/share/zoneinfo/$TIMEZONE" ]]; then
   echo "--timezone $TIMEZONE is not a time zone this Pi knows" >&2
   exit 2
@@ -839,29 +844,57 @@ report_competing_kiosks() {
 
 echo "==> display"
 # Which way up. Nothing on the Pi can know how the screen was hung, so the
-# guide asks and passes --rotate; without it whatever is set stays, and 0
-# removes it. kanshi applies the turn to every output and keeps applying it,
-# so a monitor power-cycled by "Restart screen" (a new output to the
-# compositor) comes back the same way up; touch follows the output it is on.
+# guide asks and passes --rotate (and sets the same on the server). After
+# that it is the screen's Rotation row in the admin: the agent writes it
+# where the kiosk reads it, turns the picture at once with wlr-randr, and
+# keeps it turned (agent/hadash_agent/display.py). Its files live in the
+# agent's own state directory, the one place its sandbox can write:
+#
+#   display/kanshi        kanshi's config: every output turned, at each kiosk
+#                         start and when an output comes back (a monitor
+#                         power-cycled by "Restart screen" is a new output)
+#   display/labwc/rc.xml  labwc's config: the shipped one plus the touch
+#                         calibration, so a tap lands where the finger is
+#
+# Without --rotate whatever is set stays. A Pi installed before kept kanshi's
+# config in /etc, where the agent cannot write: its turn moves across once.
+DISPLAY_DIR=/var/lib/hadash-agent/display
+LEGACY_KANSHI=/etc/hadash-kiosk/kanshi/config
 ROTATE_DROPIN=/etc/systemd/system/hadash-kiosk.service.d/32-rotate-screen.conf
-KANSHI=/etc/hadash-kiosk/kanshi/config
-if [[ -n "${ROTATE:-}" && "$KIOSK_MODE" == "desktop" ]]; then
-  echo "    rotation is the desktop's own setting on this Pi: left alone"
-elif [[ "${ROTATE:-}" == "0" ]]; then
-  rm -f "$ROTATE_DROPIN" "$KANSHI"
-  live systemctl daemon-reload
-  echo "    screen not rotated"
-elif [[ -n "${ROTATE:-}" ]]; then
-  command -v kanshi >/dev/null 2>&1 || "${APT[@]}" install -y -qq --no-install-recommends kanshi >/dev/null
-  install -d -m 0755 /etc/hadash-kiosk/kanshi /etc/systemd/system/hadash-kiosk.service.d
-  ROTATED="$(mktemp)"
-  printf '# Installed by hadash (--rotate %s). Undo: install.sh --rotate 0.\nprofile {\n  output * transform %s\n}\n' \
-    "$ROTATE" "$ROTATE" > "$ROTATED"
-  render_unit "$ROTATED" "$KANSHI"
-  rm -f "$ROTATED"
+if [[ "$KIOSK_MODE" == "desktop" ]]; then
+  [[ -n "${ROTATE:-}" ]] && echo "    rotation is the desktop's own setting on this Pi: left alone"
+else
+  for tool in kanshi wlr-randr; do
+    command -v "$tool" >/dev/null 2>&1 \
+      || "${APT[@]}" install -y -qq --no-install-recommends "$tool" >/dev/null \
+      || echo "    $tool not available here: the screen cannot be turned from the admin"
+  done
+  # Owned by the kiosk's user (the agent's): written as that user, never as
+  # root, so a symlink planted there cannot point a root write elsewhere.
+  install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0700 /var/lib/hadash-agent
+  runuser -u "$AGENT_USER" -- mkdir -p "$DISPLAY_DIR/labwc"
+  if [[ -z "${ROTATE:-}" && -f "$LEGACY_KANSHI" && ! -s "$DISPLAY_DIR/kanshi" ]]; then
+    ROTATE="$(sed -n 's/.*transform[[:space:]]\{1,\}\([a-z0-9-]\{1,\}\).*/\1/p' "$LEGACY_KANSHI" | head -n 1)"
+    [[ "$ROTATE" =~ ^(normal|90|180|270|flipped|flipped-90|flipped-180|flipped-270)$ ]] || ROTATE=""
+    [[ -n "$ROTATE" ]] && echo "    moved the installed turn ($ROTATE) to the agent's own config"
+  fi
+  if [[ -n "${ROTATE:-}" ]]; then
+    printf '# Written by install.sh (--rotate %s); the admin'"'"'s Rotation row changes it.\nprofile {\n  output * transform %s\n}\n' \
+      "$ROTATE" "$ROTATE" | runuser -u "$AGENT_USER" -- sh -c 'cat > "$1.tmp" && mv -f "$1.tmp" "$1"' sh "$DISPLAY_DIR/kanshi"
+  fi
+  rm -f "$LEGACY_KANSHI"
+  rmdir /etc/hadash-kiosk/kanshi 2>/dev/null || true
+  # labwc's copy starts as the shipped one; the agent adds touch calibration.
+  if [[ -f /etc/hadash-kiosk/labwc/rc.xml ]]; then
+    runuser -u "$AGENT_USER" -- sh -c 'cat > "$1.tmp" && mv -f "$1.tmp" "$1"' sh "$DISPLAY_DIR/labwc/rc.xml" \
+      < /etc/hadash-kiosk/labwc/rc.xml
+  fi
+  install -d -m 0755 /etc/systemd/system/hadash-kiosk.service.d
   render_unit "$SOURCE_DIR/systemd/32-rotate-screen.conf" "$ROTATE_DROPIN"
   live systemctl daemon-reload
-  echo "    screen turned ${ROTATE} degrees (from the next kiosk start)"
+  if [[ -n "${ROTATE:-}" ]]; then
+    echo "    screen turned: ${ROTATE} (from the next kiosk start, or at once by the agent)"
+  fi
 fi
 
 # An existing kiosk setup is left running unless we are explicitly given a URL

@@ -54,6 +54,7 @@ import { FrameSection } from './FrameSettings';
 
 /** The built-in board every Frame shows (backend models/frame.py FRAME_BOARD_ID). */
 const FRAME_BOARD = 'frame';
+import { RotationRow } from './RotationRow';
 import { StayOpenRow } from './StayOpen';
 
 type Tab = '' | 'device' | 'diagnostics';
@@ -219,6 +220,7 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
               roomBoard={roomBoard}
               themeRow={themeRow}
               onSave={save}
+              onReload={() => { void load(); sent(); }}
               onPolicySaved={() => { void load(); sent(); }}
               onFrameChanged={(next, said) => {
                 setPanel(next);
@@ -392,7 +394,7 @@ function homeChoiceWord(seconds: number): string {
   return seconds ? t('admin.screen.home.after', { minutes: Math.round((seconds / 60) * 10) / 10 }) : t('admin.screen.home.never');
 }
 
-function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, onSave, onPolicySaved, onFrameChanged }: {
+function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, onSave, onReload, onPolicySaved, onFrameChanged }: {
   panel: PanelInfo;
   /** The screen's theme picker, under what it shows. */
   themeRow?: ReactNode;
@@ -401,6 +403,8 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
   boardName: (id: string | null | undefined) => string | null;
   roomBoard: string | null;
   onSave: (patch: Partial<PanelInfo>, said: (next: PanelInfo) => string, before: Partial<PanelInfo>, expectBoard?: string | null) => Promise<void>;
+  /** A setting saved through its own endpoint (a tablet's orientation): load the screen again. */
+  onReload: () => void;
   onPolicySaved: () => void;
   onFrameChanged: (next: PanelInfo, said?: string) => void;
 }) {
@@ -535,6 +539,7 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
             <p className="hda-frow__from" id="screen-language-hint">{t('admin.screen.language.hint')}</p>
           </div>
         </div>
+        <RotationRow panel={panel} onSave={onSave} onChanged={onReload} />
         <div className="hda-frow">
           <label className="hda-frow__label" htmlFor="screen-home">{t('admin.screen.home.label')}</label>
           <div className="hda-frow__control">

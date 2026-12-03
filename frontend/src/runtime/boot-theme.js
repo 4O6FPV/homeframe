@@ -20,6 +20,7 @@ import { createPresenceReroute, isViewerSession, takeArrival } from './reroute.j
 import { applyScale, applyTouchMin } from './sizing.js';
 import { applyTextSize } from './text-size.js';
 import { createScreenLanguage, languageOf } from './screen-language.js';
+import { applyRotation } from './rotation.js';
 
 /** Session storage, or null where the browser refuses it. */
 function sessionStore() {
@@ -138,6 +139,7 @@ export function wireTheme(rt) {
     applyScale(connection.profile?.scale);
     applyTouchMin(connection.profile?.touch_min_px);
     applyTextSize(connection.textSize, { phone: connection.profile?.device_class === 'phone' });
+    applyRotation(connection.rotation);
     if (connection.appearance) {
       // The house's language, clock and units (core/locale.js): before the
       // first paint, so a date is never drawn in the wrong order first.

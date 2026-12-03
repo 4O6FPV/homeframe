@@ -45,6 +45,9 @@ class InstallRequest(ProbeRequest):
     panel_id: str = Field(min_length=1, max_length=64)
     # The guide's questions. Absent, install.sh leaves what the Pi has.
     rotate: Literal[0, 90, 180, 270] | None = None
+    # Mirrored left to right as well (with `rotate`): a screen seen in a
+    # mirror, or through glass from behind (models/rotation.py).
+    flip: bool = False
     timezone: str | None = Field(
         default=None, max_length=64, pattern=r"^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$"
     )

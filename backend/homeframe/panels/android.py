@@ -204,12 +204,28 @@ def _voice(panel: Panel) -> TabletVoice:
     return current if isinstance(current, TabletVoice) else TabletVoice.model_validate(current)
 
 
-def voice_settings(panel: Panel) -> dict[str, Any]:
+def voice_settings(panel: Panel, ctx: Any = None) -> dict[str, Any]:
     """`voice` in the tablet's agent config: whether it is a voice satellite,
     its wake words, and the ESPHome name it advertises (models/panel.py
-    `TabletVoice`), that name resolved as `device_name`."""
+    `TabletVoice`), that name resolved as `device_name`.
+
+    Off on a Kid or a Guest screen whatever is stored (docs/PERMISSIONS.md,
+    "Voice"): Assist would act past the profile. `held_by` says which; the
+    stored setting is kept and comes back when the profile changes."""
     settings = _voice(panel)
-    return {**settings.model_dump(mode="json"), "device_name": settings.device_name(panel.id)}
+    out = {**settings.model_dump(mode="json"), "device_name": settings.device_name(panel.id)}
+    held = _voice_held(ctx, panel.id)
+    if held:
+        out.update({"enabled": False, "held_by": held})
+    return out
+
+
+def _voice_held(ctx: Any, panel_id: str) -> str | None:
+    if ctx is None:
+        return None
+    from homeframe.permissions.service import voice_held_by
+
+    return voice_held_by(ctx, panel_id)
 
 
 def set_voice(
@@ -226,6 +242,13 @@ def set_voice(
     panel = _panel(ctx, panel_id)
     if panel.platform != "android":
         raise Invalid("Only a tablet running the Homeframe app can be a voice satellite")
+    held = _voice_held(ctx, panel_id)
+    if held and sent.get("enabled"):
+        # The hard rule (docs/PERMISSIONS.md): Assist acts as Home Assistant's
+        # own user, so a wake word on a kid's or a guest's screen could unlock a door.
+        raise Invalid(
+            f"The voice assistant stays off while this screen has the {held.title()} profile: "
+            "it could reach the locks, the alarm and the garage. Change the profile first.")
     merged = _voice(panel).model_dump(mode="json")
     for key in VOICE_SETTINGS:
         if key not in sent:
@@ -245,7 +268,8 @@ def set_voice(
     ctx.audit.record(actor=actor, action="panel.android.voice", target=panel_id,
                      detail=settings.model_dump(mode="json"), request=request)
     ctx.directives.send(panel_id, {"type": "agent_config"})
-    return {**settings.model_dump(mode="json"), "device_name": settings.device_name(panel_id)}
+    out = {**settings.model_dump(mode="json"), "device_name": settings.device_name(panel_id)}
+    return {**out, "enabled": False, "held_by": held} if held else out
 
 
 # --- sound levels ---------------------------------------------------------------

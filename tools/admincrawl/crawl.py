@@ -70,14 +70,14 @@ SHOTS = (
     "/settings/system", "/screens/panel/kitchen/device",
     "/design/themes", "/design/themes/edit/linen-custom",
     "/design/templates", "/design/templates/import", "/design/templates/share/board/kitchen",
-    "/design/gallery", "/design/gallery/harbor",
+    "/design/gallery", "/design/gallery/harbor", "/people/permissions",
 )
 
 ROUTES = [
     "/home", "/screens", "/screens/add", "/screens/add/pi", "/screens/add/tablet", "/screens/add/tv",
     "/screens/add/browser", "/screens/add/adopt", "/screens/eink", "/screens/health", "/screens/panel/hall",
     "/screens/panel/kitchen/device", "/rooms",
-    "/people", "/people/where", "/people/accounts",
+    "/people", "/people/where", "/people/accounts", "/people/permissions",
     "/design", "/design/themes", "/design/themes/edit/linen", "/design/themes/edit/linen-custom",
     "/design/templates", "/design/templates/import", "/design/templates/share/board/kitchen",
     "/design/templates/share/template/calm-evenings", "/design/templates/share/theme/linen-custom",

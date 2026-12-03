@@ -141,6 +141,8 @@ function createWindowFace(ctx) {
       const code = error?.code;
       const what = named(options);
       const slow = code === 'timeout' || code === 'ha_error' || /timed out/i.test(String(error?.message ?? ''));
+      // A profile's refusal is calm, not a warning: "Ask an adult" (core/access.js).
+      if (code === 'not_permitted') return w.showNote(error.message, 'info');
       w.showNote(code === 'rate_limited' ? t('window.note.rateLimited')
         : code === 'not_allowed' ? t('window.note.notAllowed')
           : what ? t(slow ? 'window.note.thingSlow' : 'window.note.thingFailed', { what })

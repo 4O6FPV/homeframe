@@ -427,7 +427,8 @@ export async function optimistic(root, ctx, { apply, revert }, call) {
     revert();
     root.classList.add('is-error');
     setTimeout(() => root.classList.remove('is-error'), 1500);
-    ctx.notify?.(error?.message ?? 'Action failed', 'error');
+    // A profile's refusal is calm, not an error (core/access.js).
+    ctx.notify?.(error?.message ?? 'Action failed', error?.code === 'not_permitted' ? 'info' : 'error');
     // Re-render from authoritative state, discarding the optimistic guess.
     ctx.requestUpdate?.();
     return false;

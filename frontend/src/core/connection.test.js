@@ -102,6 +102,13 @@ describe('connecting', () => {
     expect(FakeSocket.latest().url).toContain('dashboard_id=kitchen');
   });
 
+  it('asks to be previewed as a profile only when told to', () => {
+    new PanelConnection({ dashboardId: 'kitchen', storage, as: 'kid' }).connect();
+    expect(FakeSocket.latest().url).toContain('as=kid');
+    new PanelConnection({ dashboardId: 'kitchen', storage }).connect();
+    expect(FakeSocket.latest().url).not.toContain('as=');
+  });
+
   it('asks for the draft, and caches nothing, in the board editor\'s preview', () => {
     const connection = new PanelConnection({ dashboardId: 'kitchen', storage, draft: true });
     connection.connect();
@@ -420,6 +427,16 @@ describe('callService', () => {
       domain: 'lock', service: 'unlock', target: { entity_id: 'lock.a' },
       pin: '2468', require_pin: true,
     });
+  });
+
+  it('says a profile\'s refusal in the screen\'s own words (docs/PERMISSIONS.md)', async () => {
+    const { connection, socket } = connected();
+    const promise = connection.callService('lock', 'unlock');
+    socket.deliver({
+      type: 'result', id: socket.sent.at(-1).id, success: false,
+      error: 'server words', code: 'not_permitted', reason: 'ask_adult',
+    });
+    await expect(promise).rejects.toMatchObject({ message: 'Ask an adult', code: 'not_permitted' });
   });
 
   it('rejects with the server code, so a PIN refusal can be told from any other', async () => {

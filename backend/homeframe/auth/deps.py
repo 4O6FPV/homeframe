@@ -276,3 +276,13 @@ def entity_scope(
         if dashboard is not None:
             scope |= collect_entity_ids(dashboard)
     return scope
+
+
+def caller_of(principal: object) -> str:
+    """A route's caller in the service funnel's words: `user:<id>` for a person's
+    account, `panel:<id>` for a screen's token. The audit, the rate limit and the
+    screen's profile (docs/PERMISSIONS.md) all key on it, so a wall must never
+    be named as an account."""
+    if isinstance(principal, User):
+        return f"user:{principal.id}"
+    return f"panel:{getattr(principal, 'id', 'unknown')}"

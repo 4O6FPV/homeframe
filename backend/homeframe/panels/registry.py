@@ -19,6 +19,7 @@ from homeframe.core.screensavers import apply_to_walls
 from homeframe.fully.client import FullyError
 from homeframe.models.panel import Panel, ScreenPolicy, looking_of
 from homeframe.models.profile import PerformanceTier
+from homeframe.models.rotation import page_rotation, turned_by
 from homeframe.panels import charge_limit
 from homeframe.panels.auth import kiosk_url
 from homeframe.storage.json_store import Edit, RecordNotFound
@@ -29,8 +30,22 @@ if TYPE_CHECKING:  # pragma: no cover
 # The fields a PATCH may set back to nothing.
 _CLEARABLE = {
     "room_id", "dashboard_id", "mqtt_prefix", "screensaver_id", "screen_usb_port",
-    "charger_switch", "locale", "home_stay_open",
+    "charger_switch", "locale", "home_stay_open", "rotation",
 }
+
+
+def send_rotation(ctx: AppContext, *, before: Panel | None, after: Panel) -> None:
+    """A screen's Rotation changed: tell whoever turns it, now.
+
+    The agent gets `rotation` (it also rides every report reply, for a socket
+    that was down); a page turning itself gets `page_rotation` when the turn
+    it draws changed.
+    """
+    if turned_by(after) == "agent":
+        ctx.directives.send(after.id, {"type": "rotation", "transform": after.rotation})
+    turned = page_rotation(after)
+    if before is None or page_rotation(before) != turned:
+        ctx.directives.send(after.id, {"type": "page_rotation", "transform": turned})
 
 
 def stay_open_for(ctx: AppContext, panel: Panel) -> list[str]:
@@ -66,6 +81,7 @@ def listing(ctx: AppContext) -> list[dict]:
             "has_exit_pin": _has_exit_pin(ctx, panel.id),
             "camera_stream": _camera(ctx, panel),
             "charge_limit_percent": charge_limit.limit_for(panel),
+            **_voice_held(ctx, panel),
         }
         for panel in ctx.panels.list()
     ]
@@ -94,7 +110,17 @@ def public(ctx: AppContext, panel: Panel) -> dict:
         "has_exit_pin": _has_exit_pin(ctx, panel.id),
         "camera_stream": _camera(ctx, panel),
         "charge_limit_percent": charge_limit.limit_for(panel),
+        **_voice_held(ctx, panel),
     }
+
+
+def _voice_held(ctx: AppContext, panel: Panel) -> dict:
+    """`voice_held_by`: the Kid or Guest profile keeping a tablet's voice
+    assistant off (docs/PERMISSIONS.md, "Voice"); absent when nothing does."""
+    from homeframe.permissions.service import voice_held_by
+
+    held = voice_held_by(ctx, panel.id) if panel.platform == "android" else None
+    return {"voice_held_by": held} if held else {}
 
 
 def _board_of(ctx: AppContext, panel: Panel) -> dict:
@@ -276,6 +302,11 @@ def update(
         patch.get("screen_usb_port") or patch.get("screen_restart_on_wake")
     ):
         raise Invalid("A screen run by another screen app is not restarted from a USB port")
+    if patch.get("rotation") and panel.platform == "android":
+        raise Invalid(
+            "The tablet app turns with its own orientation (Display care), and "
+            "Android cannot mirror the picture"
+        )
     if "screensaver_id" in patch:
         wanted = patch["screensaver_id"] or None
         if wanted in (None, "default"):
@@ -345,6 +376,9 @@ def update(
         ctx.directives.language(
             panel_id, screen_choice(ctx.appearance.get().locale, updated.locale)
         )
+    # Which way up: whoever turns this screen hears it now (models/rotation.py).
+    if "rotation" in patch and patch["rotation"] != panel.rotation:
+        send_rotation(ctx, before=panel, after=updated)
     # Going home after a quiet spell is the runtime's own clock: the new
     # length reaches a screen that is up now, without a reload.
     if ("home_after_s" in patch and patch["home_after_s"] != panel.home_after_s) or (

@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
 from homeframe.api.music_mode import viewer_or_tv
-from homeframe.auth.deps import get_context, require_admin, require_viewer
+from homeframe.auth.deps import caller_of, get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
@@ -309,7 +309,7 @@ async def watch(
             media_type=body.media_type,
             title=body.title,
             year=body.year,
-            caller=f"user:{user.id}",
+            caller=caller_of(user),
         )
     except WatchInProgress as exc:
         raise HTTPException(

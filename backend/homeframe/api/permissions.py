@@ -1,0 +1,153 @@
+"""Who may do what, for the admin (docs/PERMISSIONS.md). Admin only.
+
+  GET /api/permissions    the record, the catalogs, the screens, people and
+                          rooms to assign, and the last refusals
+  PUT /api/permissions    save the record (refused when another admin saved
+                          since this copy was read: 409)
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import ValidationError
+
+from homeframe.api.people import list_people
+from homeframe.auth.deps import get_context, require_admin
+from homeframe.auth.users import User
+from homeframe.core.context import AppContext
+from homeframe.core.logging import get_logger
+from homeframe.models.person import person_id_for
+from homeframe.permissions.model import PermissionsConfig, kinds_catalog, profiles_catalog
+from homeframe.permissions.service import VISITORS, Conflict
+
+log = get_logger(__name__)
+
+router = APIRouter(prefix="/api/permissions", tags=["permissions"])
+
+
+def _screens(ctx: AppContext) -> list[dict[str, Any]]:
+    """Every screen a profile can be given: the walls and tablets, the TVs, and
+    the visitors on the Wi-Fi (the guest board)."""
+    out: list[dict[str, Any]] = []
+    for panel in sorted(ctx.panels.list(), key=lambda p: p.name.casefold()):
+        board = None
+        try:
+            board = ctx.presence.choose_for_panel(panel).entry_id
+        except Exception:  # noqa: BLE001 - a screen with no board is still a screen
+            board = panel.dashboard_id
+        out.append({"key": f"panel:{panel.id}", "name": panel.name, "kind": "panel",
+                    "room": panel.room_id, "board_id": board})
+    try:
+        from homeframe.tv import tvs
+
+        for tv in tvs.listing():
+            out.append({"key": f"tv:{tv['id']}", "name": tv.get("name") or tv["id"],
+                        "kind": "tv", "room": tv.get("room"), "board_id": None})
+    except Exception:  # noqa: BLE001 - no TVs is no TVs
+        log.debug("permissions_no_tvs")
+    guest_board = ctx.access.get().guest_dashboard_id
+    out.append({"key": VISITORS, "name": "Visitors on your Wi-Fi", "kind": "visitors",
+                "room": None, "board_id": guest_board})
+    return out
+
+
+def _rooms(ctx: AppContext) -> list[dict[str, str]]:
+    return [{"id": room.id, "name": room.name}
+            for room in sorted(ctx.panels.list_rooms(), key=lambda r: r.name.casefold())]
+
+
+def _people(ctx: AppContext) -> list[dict[str, Any]]:
+    try:
+        people = list_people(ctx)["people"]
+    except Exception:  # noqa: BLE001 - without Home Assistant, the stored people
+        people = [{"id": p.id, "name": p.display_name or p.entity_id or p.id, "kid": p.kid}
+                  for p in ctx.people.list()]
+    # Which accounts each person signs in with, so the page can say "Sam's phone".
+    accounts: dict[str, list[str]] = {}
+    for user_id in ctx.users.list_ids():
+        user = ctx.users.get(user_id)
+        if user is not None and user.person_entity_id:
+            accounts.setdefault(person_id_for(user.person_entity_id), []).append(user.name)
+    return [{"id": p["id"], "name": p.get("name") or p["id"], "kid": bool(p.get("kid")),
+             "accounts": accounts.get(p["id"], [])} for p in people]
+
+
+def _voice_held(ctx: AppContext) -> dict[str, str]:
+    """Each tablet whose voice assistant a Kid or Guest profile holds off."""
+    out: dict[str, str] = {}
+    for panel in ctx.panels.list():
+        if panel.platform == "android":
+            held = ctx.permissions.voice_held_by(panel.id)
+            if held:
+                out[panel.id] = held
+    return out
+
+
+def _body(ctx: AppContext) -> dict[str, Any]:
+    permissions = ctx.permissions
+    return {
+        "config": permissions.get().model_dump(mode="json"),
+        "profiles": profiles_catalog(),
+        "kinds": kinds_catalog(),
+        "screens": _screens(ctx),
+        "people": _people(ctx),
+        "rooms": _rooms(ctx),
+        "refusals": [
+            {"at": entry.get("at"), "sentence": entry.get("sentence"),
+             "profile": (entry.get("detail") or {}).get("profile")}
+            for entry in permissions.refusals(20)
+        ],
+        "today": date.today().isoformat(),
+    }
+
+
+@router.get("")
+def get_permissions(
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    return _body(ctx)
+
+
+@router.put("")
+def put_permissions(
+    body: dict[str, Any],
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    revision = body.get("revision")
+    held_before = _voice_held(ctx)
+    try:
+        config = PermissionsConfig.model_validate({**body, "revision": 0})
+    except ValidationError as exc:
+        # The first problem, in words (the hard rule's refusal is one of them).
+        first = exc.errors()[0]
+        message = str(first.get("msg") or "That is not a valid setting").removeprefix(
+            "Value error, ")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=message) from None
+    try:
+        saved = ctx.permissions.save(
+            config, revision=revision if isinstance(revision, int) else None)
+    except Conflict:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail="Somebody else changed these since you opened them. Reload to see theirs.",
+        ) from None
+    # A tablet whose voice assistant a profile now holds off (or lets go of)
+    # reads its config again at once, not at its next restart.
+    held_after = _voice_held(ctx)
+    for panel_id in sorted(set(held_before) | set(held_after)):
+        if held_before.get(panel_id) != held_after.get(panel_id):
+            ctx.directives.send(panel_id, {"type": "agent_config"})
+    ctx.audit.record(
+        actor=admin.id,
+        action="permissions.update",
+        detail={"screens": saved.model_dump(mode="json")["screens"],
+                "people": saved.model_dump(mode="json")["people"]},
+        request=request,
+    )
+    return _body(ctx)

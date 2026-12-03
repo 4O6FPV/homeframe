@@ -32,6 +32,7 @@ import { ProxySignInSection } from './ProxySignIn';
 import { Templates } from './templates/Templates';
 import { CommunityGallery } from './gallery/CommunityGallery';
 import { People } from './People';
+import { Permissions } from './Permissions';
 import { Pictures } from './Pictures';
 import { Profiles } from './Profiles';
 import { Seasons } from './Seasons';
@@ -103,6 +104,7 @@ export function SettingsSection({
     case 'people':
       return tab === 'where' ? <><DependencyBadge feature="room_presence" /><Where /></>
         : tab === 'accounts' ? <Users dashboards={dashboards} />
+        : tab === 'permissions' ? <Permissions dashboards={dashboards} />
         : <><People /><Groups /></>;
     case 'design':
       // The Boards list itself is App's (it opens the editor); these are the rest.

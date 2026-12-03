@@ -1,0 +1,344 @@
+/**
+ * Permissions (People → Permissions): who may do what on the screens
+ * (docs/PERMISSIONS.md). A profile for each screen and each person, the Kid,
+ * Guest and Simple profiles' options, Preview as, and the last refusals.
+ *
+ * Nothing changes until something here does: every screen and person is Adult
+ * until given another profile. The hard rule is not an option here because it
+ * is not an option anywhere: Kid and Guest are never offered locks, the alarm,
+ * the garage, scripts or scenes, and the server refuses a record that asks.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import {
+  api, ApiError,
+  type DashboardSummary, type Hours, type PermissionScreen, type PermissionsConfig, type PermissionsView,
+  type ProfileId, type ProfileOptions,
+} from '../api';
+import { isolate } from '../../src/core/format.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
+import { StatusLine, useAction } from './action';
+import { Section } from './Shell';
+import { Button, Check, Empty, EmptyState, Field, FieldGroup, Input, Note, Select, Status, Table } from './ui/ad';
+import { ViewAsPanel } from './ViewAs';
+
+const RESTRICTED: ProfileId[] = ['kid', 'guest', 'simple'];
+
+export const profileName = (id: string) => t(`admin.permissions.profile.${id}`);
+
+/** A config the server and this page can compare: no stored Adult. */
+function clean(config: PermissionsConfig): PermissionsConfig {
+  const keep = (rows: PermissionsConfig['screens']) => Object.fromEntries(
+    Object.entries(rows).filter(([, a]) => a.profile !== 'adult')
+      .map(([key, a]) => [key, a.profile === 'guest' && a.expires ? a : { profile: a.profile }]),
+  );
+  return { ...config, screens: keep(config.screens), people: keep(config.people) };
+}
+
+function ProfileSelect({ value, onChange, label, id }: {
+  value: ProfileId; onChange: (next: ProfileId) => void; label: string; id: string;
+}) {
+  return (
+    <Select id={id} aria-label={label} value={value} onChange={(event) => onChange(event.target.value as ProfileId)}>
+      {(['adult', 'kid', 'guest', 'simple', 'admin'] as ProfileId[]).map((p) => (
+        <option key={p} value={p}>{profileName(p)}</option>
+      ))}
+    </Select>
+  );
+}
+
+function Screens({ view, draft, setDraft, onPreview }: {
+  view: PermissionsView; draft: PermissionsConfig;
+  setDraft: (next: PermissionsConfig) => void; onPreview: (screen: PermissionScreen) => void;
+}) {
+  const roomName = (id: string | null) => view.rooms.find((r) => r.id === id)?.name ?? '';
+  const set = (key: string, profile: ProfileId, expires?: string | null) =>
+    setDraft({ ...draft, screens: { ...draft.screens, [key]: { profile, ...(profile === 'guest' && expires ? { expires } : {}) } } });
+  return (
+    <Section id="permissions-screens" title={t('admin.permissions.screens.title')} hint={t('admin.permissions.screens.hint')}>
+      <Table>
+        <thead>
+          <tr>
+            <th scope="col">{t('admin.permissions.col.screen')}</th>
+            <th scope="col">{t('admin.permissions.col.profile')}</th>
+            <th scope="col">{t('admin.permissions.col.ends')}</th>
+            <th scope="col" className="hda-table__hug"><span className="sr-only">{t('admin.permissions.col.preview')}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {view.screens.map((screen) => {
+            const now = draft.screens[screen.key] ?? { profile: 'adult' as ProfileId };
+            const ended = now.profile === 'guest' && now.expires && now.expires < view.today;
+            return (
+              <tr key={screen.key}>
+                <td dir="auto">
+                  {screen.kind === 'visitors' ? t('admin.permissions.visitors') : screen.name}
+                  <span className="block text-sm text-ink-2">
+                    {screen.kind === 'visitors' ? t('admin.permissions.visitorsHint')
+                      : screen.room ? roomName(screen.room) || screen.room : t('admin.permissions.noRoom')}
+                  </span>
+                </td>
+                <td>
+                  <ProfileSelect id={`permissions-screen-${screen.key}`} value={now.profile}
+                    label={t('admin.permissions.profileFor', { name: screen.kind === 'visitors' ? t('admin.permissions.visitors') : screen.name })}
+                    onChange={(profile) => set(screen.key, profile, now.expires)} />
+                </td>
+                <td>
+                  {now.profile === 'guest' ? (
+                    <div className="grid gap-xs">
+                      <Input type="date" size="sm" value={now.expires ?? ''} min={view.today}
+                        aria-label={t('admin.permissions.lastDayFor', { name: screen.name })}
+                        onChange={(event) => set(screen.key, 'guest', event.target.value || null)} />
+                      {ended ? <span className="text-sm text-alert">{t('admin.permissions.ended')}</span> : null}
+                    </div>
+                  ) : <span className="text-ink-2">{t('admin.permissions.never')}</span>}
+                </td>
+                <td className="hda-table__hug">
+                  <Button size="sm" disabled={!screen.board_id || now.profile === 'adult' || now.profile === 'admin'}
+                    aria-label={t('admin.permissions.previewNamed', { name: screen.name })}
+                    onClick={() => onPreview(screen)}>
+                    {t('admin.permissions.preview')}
+                  </Button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </Table>
+    </Section>
+  );
+}
+
+function People({ view, draft, setDraft }: {
+  view: PermissionsView; draft: PermissionsConfig; setDraft: (next: PermissionsConfig) => void;
+}) {
+  return (
+    <Section id="permissions-people" title={t('admin.permissions.people.title')} hint={t('admin.permissions.people.hint')}>
+      {view.people.length === 0 ? (
+        <EmptyState title={t('admin.permissions.people.noneTitle')}
+          action={<a className="hda-btn" href="#/people">{t('admin.permissions.people.goPeople')}</a>}>
+          {t('admin.permissions.people.none')}
+        </EmptyState>
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <th scope="col">{t('admin.permissions.col.person')}</th>
+              <th scope="col">{t('admin.permissions.col.profile')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {view.people.map((person) => {
+              const now = draft.people[person.id] ?? { profile: 'adult' as ProfileId };
+              return (
+                <tr key={person.id}>
+                  <td dir="auto">
+                    {person.name}
+                    <span className="block text-sm text-ink-2">
+                      {person.accounts.length
+                        ? t('admin.permissions.signsInAs', { accounts: person.accounts.map(isolate).join(', ') })
+                        : person.kid ? t('admin.permissions.kidNoSignIn') : t('admin.permissions.noAccount')}
+                    </span>
+                  </td>
+                  <td>
+                    <ProfileSelect id={`permissions-person-${person.id}`} value={now.profile}
+                      label={t('admin.permissions.profileFor', { name: person.name })}
+                      onChange={(profile) => setDraft({ ...draft, people: { ...draft.people, [person.id]: { profile } } })} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      )}
+    </Section>
+  );
+}
+
+function HoursEditor({ hours, onChange, id }: { hours: Hours[]; onChange: (next: Hours[]) => void; id: string }) {
+  return (
+    <FieldGroup legend={t('admin.permissions.hours.legend')} hint={t('admin.permissions.hours.hint')}>
+      {hours.length === 0 ? <p className="text-sm text-ink-2">{t('admin.permissions.hours.any')}</p> : null}
+      {hours.map((window, index) => (
+        <div key={index} className="hda-row">
+          <Field label={t('admin.permissions.hours.from')}>
+            <Input id={`${id}-start-${index}`} type="time" size="sm" value={window.start}
+              onChange={(event) => onChange(hours.map((h, i) => (i === index ? { ...h, start: event.target.value } : h)))} />
+          </Field>
+          <Field label={t('admin.permissions.hours.until')}>
+            <Input id={`${id}-end-${index}`} type="time" size="sm" value={window.end}
+              onChange={(event) => onChange(hours.map((h, i) => (i === index ? { ...h, end: event.target.value } : h)))} />
+          </Field>
+          <Button size="sm" variant="quiet" aria-label={t('admin.permissions.hours.removeNamed', { start: window.start, end: window.end })}
+            onClick={() => onChange(hours.filter((_, i) => i !== index))}>
+            {t('admin.permissions.hours.remove')}
+          </Button>
+        </div>
+      ))}
+      <div className="hda-row">
+        <Button size="sm" onClick={() => onChange([...hours, { start: '16:00', end: '19:30' }])}>
+          {t('admin.permissions.hours.add')}
+        </Button>
+      </div>
+    </FieldGroup>
+  );
+}
+
+function Options({ view, draft, setDraft, profile }: {
+  view: PermissionsView; draft: PermissionsConfig; setDraft: (next: PermissionsConfig) => void; profile: ProfileId;
+}) {
+  const info = view.profiles.find((p) => p.id === profile);
+  const options: ProfileOptions = draft.options[profile] ?? {};
+  const kinds = options.kinds ?? info?.kinds ?? view.kinds.map((k) => k.id);
+  const offered = view.kinds.filter((k) => !k.forbidden_for.includes(profile));
+  const set = (next: ProfileOptions) => setDraft({ ...draft, options: { ...draft.options, [profile]: { ...options, ...next } } });
+  const everyRoom = options.rooms == null && profile !== 'guest';
+  const rooms = options.rooms ?? [];
+  const here = options.here ?? profile === 'guest';
+  const id = `permissions-${profile}`;
+  return (
+    <div className="grid gap-md" role="group" aria-labelledby={`${id}-title`}>
+      <h3 className="hda-h3" id={`${id}-title`}>{profileName(profile)}</h3>
+      <p className="text-sm text-ink-2">{t(`admin.permissions.about.${profile}`)}</p>
+      {info?.never_locks ? (
+        <Note tone="accent">{t('admin.permissions.neverLocks')} {t('admin.permissions.voiceOff')}</Note>
+      ) : null}
+      <FieldGroup legend={t('admin.permissions.kinds.legend')}>
+        {offered.map((kind) => (
+          <Check key={kind.id} id={`${id}-kind-${kind.id}`} label={t(`admin.permissions.kind.${kind.id}`)}
+            checked={kinds.includes(kind.id)}
+            onChange={(event) => set({ kinds: event.target.checked ? [...kinds, kind.id] : kinds.filter((k) => k !== kind.id) })} />
+        ))}
+      </FieldGroup>
+      <FieldGroup legend={t('admin.permissions.rooms.legend')} hint={t('admin.permissions.rooms.hint')}>
+        <Check id={`${id}-every-room`} label={t('admin.permissions.rooms.every')} checked={everyRoom}
+          onChange={(event) => set({ rooms: event.target.checked ? null : [] })} />
+        {!everyRoom ? view.rooms.map((room) => (
+          <Check key={room.id} id={`${id}-room-${room.id}`} label={room.name} checked={rooms.includes(room.id)}
+            onChange={(event) => set({ rooms: event.target.checked ? [...rooms, room.id] : rooms.filter((r) => r !== room.id) })} />
+        )) : null}
+        {!everyRoom ? (
+          <Check id={`${id}-here`} label={t('admin.permissions.rooms.here')} checked={here}
+            onChange={(event) => set({ here: event.target.checked })} />
+        ) : null}
+      </FieldGroup>
+      {profile === 'kid' ? (
+        <HoursEditor id={`${id}-hours`} hours={options.media_hours ?? []} onChange={(media_hours) => set({ media_hours })} />
+      ) : null}
+      {profile === 'simple' ? (
+        <>
+          <Check id="permissions-simple-locks" label={t('admin.permissions.simpleLocks')} checked={draft.simple_locks}
+            onChange={(event) => setDraft({ ...draft, simple_locks: event.target.checked })} />
+          {draft.simple_locks ? <Note tone="alert">{t('admin.permissions.simpleLocksWarning')}</Note> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function Refusals({ view }: { view: PermissionsView }) {
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  return (
+    <Section id="permissions-refusals" title={t('admin.permissions.refusals.title')} hint={t('admin.permissions.refusals.hint')}>
+      {view.refusals.length === 0 ? <Empty nothingToDo>{t('admin.permissions.refusals.none')}</Empty> : (
+        <ul className="m-0 grid list-none gap-xs p-0">
+          {view.refusals.map((r, i) => (
+            <li key={`${r.at}-${i}`} className="grid">
+              <span dir="auto">{r.sentence}</span>
+              <span className="text-sm text-ink-2">{when(r.at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+export function Permissions({ dashboards = [] }: { dashboards?: DashboardSummary[] }) {
+  const [view, setView] = useState<PermissionsView | null>(null);
+  const [draft, setDraft] = useState<PermissionsConfig | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ board: string; name: string; as: string; label: string } | null>(null);
+  const [previewBoard, setPreviewBoard] = useState('');
+  const { status, run, busy } = useAction();
+
+  const load = useCallback(() => {
+    setError(null);
+    api.getPermissions()
+      .then((next) => { setView(next); setDraft(next.config); })
+      .catch((problem) => setError((problem as ApiError).message));
+  }, []);
+  useEffect(load, [load]);
+
+  const dirty = useMemo(
+    () => Boolean(view && draft && JSON.stringify(clean(draft)) !== JSON.stringify(clean(view.config))),
+    [view, draft],
+  );
+  const boards = dashboards.filter((d) => d.published);
+
+  if (error) {
+    return (
+      <div className="hda-row">
+        <Status status={{ tone: 'error', message: t('admin.permissions.loadFailed', { error }) }} className="hda-grow" />
+        <Button onClick={load}>{t('admin.permissions.tryAgain')}</Button>
+      </div>
+    );
+  }
+  if (!view || !draft) return null;
+
+  const save = () =>
+    run(t('admin.permissions.saving'), async () => {
+      const next = await api.savePermissions(clean(draft));
+      setView(next);
+      setDraft(next.config);
+      return t('admin.permissions.saved');
+    });
+  const restricted = [...Object.values(draft.screens), ...Object.values(draft.people)]
+    .some((a) => RESTRICTED.includes(a.profile));
+  const chosenBoard = previewBoard || boards[0]?.id || '';
+
+  return (
+    <>
+      <Section id="permissions" title={t('admin.permissions.title')} hint={t('admin.permissions.hint')}
+        actions={<Button variant="primary" disabled={!dirty || busy} state={busy ? 'loading' : 'idle'} onClick={save}>{t('admin.permissions.save')}</Button>}>
+        {!restricted ? <Note>{t('admin.permissions.allAdult')}</Note> : null}
+        <StatusLine status={status} />
+      </Section>
+      <Screens view={view} draft={draft} setDraft={setDraft}
+        onPreview={(screen) => screen.board_id && setPreview({
+          board: screen.board_id, name: screen.name, as: screen.key,
+          label: t('admin.permissions.previewAs', { profile: profileName((draft.screens[screen.key] ?? { profile: 'adult' }).profile) }),
+        })} />
+      <People view={view} draft={draft} setDraft={setDraft} />
+      <Section id="permissions-options" title={t('admin.permissions.options.title')} hint={t('admin.permissions.options.hint')}>
+        {RESTRICTED.map((profile) => <Options key={profile} view={view} draft={draft} setDraft={setDraft} profile={profile} />)}
+        {boards.length ? (
+          <FieldGroup legend={t('admin.permissions.previewBoard.legend')} hint={t('admin.permissions.previewBoard.hint')}>
+            <Field label={t('admin.permissions.previewBoard.board')}>
+              <Select id="permissions-preview-board" value={chosenBoard} onChange={(event) => setPreviewBoard(event.target.value)}>
+                {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </Select>
+            </Field>
+            <div className="hda-row">
+              {RESTRICTED.map((profile) => (
+                <Button key={profile} size="sm" onClick={() => setPreview({
+                  board: chosenBoard, name: boards.find((b) => b.id === chosenBoard)?.name ?? chosenBoard, as: profile,
+                  label: t('admin.permissions.previewAs', { profile: profileName(profile) }),
+                })}>
+                  {t('admin.permissions.previewAs', { profile: profileName(profile) })}
+                </Button>
+              ))}
+            </div>
+            {dirty ? <p className="text-sm text-ink-2">{t('admin.permissions.previewSaved')}</p> : null}
+          </FieldGroup>
+        ) : null}
+      </Section>
+      <Refusals view={view} />
+      {preview ? (
+        <ViewAsPanel dashboard={{ id: preview.board, name: preview.name }} profile={undefined}
+          as={preview.as} asLabel={preview.label} onClose={() => setPreview(null)} />
+      ) : null}
+    </>
+  );
+}

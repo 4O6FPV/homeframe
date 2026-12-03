@@ -8,6 +8,7 @@ from homeframe.core.languages import screen_choice
 from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import board_for_wall
 from homeframe.models.person import person_id_for
+from homeframe.models.rotation import page_rotation
 from homeframe.models.tiers import capabilities_for
 
 log = get_logger(__name__)
@@ -57,7 +58,48 @@ class HelloMixin:
         if account is not None and account.person_entity_id:
             record = self._ctx.people.get(person_id_for(account.person_entity_id))
             person = record.text_size if record is not None else None
+        if self._simple():
+            # A Simple screen (docs/PERMISSIONS.md): the largest step, whoever looks.
+            return {"screen": "larger", "person": "larger"}
         return {"screen": getattr(panel, "text_size", None) or "standard", "person": person}
+
+    def _page_rotation(self) -> str | None:
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        return page_rotation(panel) if panel is not None else None
+
+    def _policies(self) -> list:
+        """Who may do what on this socket (docs/PERMISSIONS.md); [] for none."""
+        permissions = getattr(self._ctx, "permissions", None)
+        if permissions is None:
+            return []
+        try:
+            return permissions.policies_for(self._caller)
+        except Exception:  # noqa: BLE001 - logged; the gate still refuses on the call
+            log.exception("hello_permissions_failed", caller=self._caller)
+            return []
+
+    def _simple(self) -> bool:
+        return any(policy.profile == "simple" for policy in self._policies())
+
+    def _board(self) -> dict:
+        """The board as served: a window board's photos are this wall's
+        screensaver photos, a Frame's board is filled from its settings, and
+        what this screen's profile may not switch is left off (doors as status
+        only)."""
+        record = frames.fill_board(
+            board_for_wall(self._dashboard.to_record(), self._screensaver()),
+            self._ctx,
+            self._ctx.panels.get(self._panel_id) if self._panel_id else None,
+        )
+        policies = self._policies()
+        permissions = getattr(self._ctx, "permissions", None)
+        if not policies or permissions is None:
+            return record
+        return permissions.board_for(policies, record)
+
+    def _access(self) -> dict | None:
+        permissions = getattr(self._ctx, "permissions", None)
+        return permissions.hello(self._policies()) if permissions is not None else None
 
     def _home_after_s(self) -> int | None:
         """Seconds without a touch before this screen goes back to its home
@@ -112,12 +154,12 @@ class HelloMixin:
             {
                 "type": "hello",
                 # A window board's photos are this wall's screensaver photos.
-                # A Frame's board is filled from the Frame's own settings.
-                "dashboard": frames.fill_board(
-                    board_for_wall(self._dashboard.to_record(), self._screensaver()),
-                    self._ctx,
-                    self._ctx.panels.get(self._panel_id) if self._panel_id else None,
-                ),
+                # A Frame's board is filled from the Frame's own settings, then
+                # what this screen's profile may not switch is left off.
+                "dashboard": self._board(),
+                # This screen's profile (docs/PERMISSIONS.md), when it has one
+                # that restricts anything; absent for Admin and Adult.
+                **({"access": access} if (access := self._access()) else {}),
                 # `resolved_tier` alongside the raw field: the panel needs the
                 # answer, not the `auto` that produced it.
                 #
@@ -179,6 +221,9 @@ class HelloMixin:
                 "night_window": self._night_window(),
                 # Larger text: the screen's step and its person's (text-size.js).
                 "text_size": self._text_size(),
+                # The turn the page draws itself in, where nothing else can
+                # turn the screen (models/rotation.py, runtime/rotation.js).
+                "rotation": self._page_rotation(),
                 # Go back home after a quiet spell (runtime/home-return.js).
                 "home_after_s": self._home_after_s(),
                 "home_stay_open": self._home_stay_open(),
@@ -214,6 +259,9 @@ class HelloMixin:
         """The compiled theme this screen wears; None (the stylesheet's own
         look) rather than no hello at all when it cannot be made."""
         try:
+            if self._simple():
+                # High contrast, whatever the room wears (docs/PERMISSIONS.md).
+                return self._ctx.themes.compiled("clear")
             return self._ctx.themes.for_panel(
                 panel_id=self._panel_id, room_id=self._room_id()
             )

@@ -46,5 +46,10 @@ exec docker run --rm --cpus="$CPUS" --cpu-shares=512 --platform linux/amd64 \
     check "no Pi-only steps"              "! grep -qE \"Mesa .* -> |raspi-config|vcgencmd\" /tmp/install.log"
     check "every apt call over IPv4"      "! grep -nE \"(^|[^-])apt-get (install|update)\" /tmp/agent/install.sh /tmp/agent/lib/pc.sh | grep -v ForceIPv4 | grep -v APT= | grep -q ."
     check "kiosk uid rendered"            "grep -q \"RuntimeDirectory=user/\$(id -u hadash)\" /etc/systemd/system/hadash-kiosk.service"
+    check "rotation tools"                "dpkg -s kanshi wlr-randr >/dev/null 2>&1"
+    check "display dir hadash"            "[[ \"\$(st /var/lib/hadash-agent/display)\" == hadash:hadash* ]]"
+    check "labwc copy for touch"          "cmp -s /etc/hadash-kiosk/labwc/rc.xml /var/lib/hadash-agent/display/labwc/rc.xml"
+    check "kanshi drop-in"                "test -f /etc/systemd/system/hadash-kiosk.service.d/32-rotate-screen.conf"
+    check "no turn unless asked"          "test ! -e /var/lib/hadash-agent/display/kanshi"
     exit $fail
   '

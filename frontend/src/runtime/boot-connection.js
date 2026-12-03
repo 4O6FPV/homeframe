@@ -11,6 +11,7 @@ import { wearWorld } from '../core/world.js';
 import { updateOpenDetails } from '../detail/screen.js';
 import { applyScale, applyTouchMin } from './sizing.js';
 import { applyTextSize } from './text-size.js';
+import { applyRotation } from './rotation.js';
 
 /** Subscribes to `hello` and state batches, from the boot's shared `rt` (runtime/index.js). */
 export function wireServer(rt) {
@@ -109,6 +110,8 @@ export function wireServer(rt) {
     applyTouchMin(connection.profile?.touch_min_px);
     // Larger text, before the mount below fits every card at it.
     applyTextSize(connection.textSize, { phone: connection.profile?.device_class === 'phone' });
+    // Turned in the browser, where nothing else can turn it (runtime/rotation.js).
+    applyRotation(connection.rotation);
     // How many live streams this board may open, and whether it may at all.
     // Served rather than assumed: four is generous on a Pi 5 and more than a Pi 3
     // can decode while still answering touches.

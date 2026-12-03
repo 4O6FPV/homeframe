@@ -651,6 +651,10 @@ export interface PanelInfo {
   intercom_auto_answer?: boolean;
   /** Larger text: how big this screen draws its words (a person's own step wins on their phone). */
   text_size?: TextSize;
+  /** Which way up the picture is (backend models/rotation.py); null: not set, as installed. */
+  rotation?: ScreenTransform | null;
+  /** Who turns it: the Pi's agent, the tablet app (its orientation), or the page itself. */
+  rotation_by?: 'agent' | 'android' | 'browser';
   /** Seconds without a touch before the screen goes back to its home board; 0 is never (runtime/home-return.js). */
   home_after_s?: number;
   /** What stays open through that spell (backend models/stay_open.py); null follows the house's choice. */
@@ -688,6 +692,8 @@ export interface PanelInfo {
   tablet_display?: TabletDisplay;
   /** The voice satellite: on, wake words, ESPHome name; absent from an older server. */
   tablet_voice?: TabletVoice;
+  /** The Kid or Guest profile keeping this tablet's voice assistant off (docs/PERMISSIONS.md). */
+  voice_held_by?: 'kid' | 'guest';
   /** Each kind of sound's saved level; absent from an older server. */
   tablet_volume?: TabletVolume;
   /** The screen's own board; null shows its room's board. */
@@ -771,6 +777,13 @@ export interface PanelInfo {
     safe_mode?: boolean | null;
     /** MB free on the screen's root disk; `null` from an agent too old to say. */
     disk_free_mb?: number | null;
+    /** Which way up the agent read the picture back (agent >= 0.5); `null` from an older one. */
+    display_transform?: ScreenTransform | null;
+    /** Whether the agent can turn the display, and why not when it cannot. */
+    rotate_ok?: boolean | null;
+    rotate_why_not?: string | null;
+    /** Whether a tap turns with the picture; `null`: no touchscreen. */
+    touch_follows?: boolean | null;
   };
   /**
    * The screen's browser clock minus the server's, in seconds (positive: the
@@ -878,6 +891,11 @@ export const screenSoftwareApi = {
   sendTestBuild: (id: string) =>
     request<TestBuildSent>('POST', `/api/screen-software/${encodeURIComponent(id)}/test-build`),
 };
+
+/** wlroots' output transforms, by kanshi's and wlr-randr's names (backend models/rotation.py). */
+export type ScreenTransform =
+  | 'normal' | '90' | '180' | '270'
+  | 'flipped' | 'flipped-90' | 'flipped-180' | 'flipped-270';
 
 /** Larger text's steps (backend models/text_size.py). */
 export type TextSize = 'standard' | 'large' | 'larger';

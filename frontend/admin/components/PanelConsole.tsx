@@ -24,7 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api';
 import type {
-  BatteryCareMode, CameraMode, CameraStream, CameraStreamUpdate, PanelEvent, PanelInfo, TabletDisplay, TabletOrientation,
+  BatteryCareMode, CameraMode, CameraStream, CameraStreamUpdate, PanelEvent, PanelInfo, TabletDisplay,
   TabletVoice, TabletVolume,
 } from '../api';
 import { confirmDialog } from './ui/confirm';
@@ -35,7 +35,7 @@ import { useAction } from './action';
 import { RungStrip, rungsFor } from './PanelHealth';
 import { EntityPicker } from './EntityPicker';
 import { isolate } from '../../src/core/format.js';
-import { formatLocale } from '../../src/core/i18n.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
 import { formatTemperature } from '../../src/core/locale.js';
 
 const POLL_MS = 600;
@@ -126,14 +126,6 @@ const DISPLAY_DEFAULTS: TabletDisplay = {
   face_wake: true, auto_brightness: true, burn_in_shift: true, burn_in_minutes: 3, burn_in_px: 4, orientation: 'auto',
 };
 
-const ORIENTATIONS: Array<{ value: TabletOrientation; label: string }> = [
-  { value: 'auto', label: 'Turns with the tablet' },
-  { value: 'landscape', label: 'Landscape' },
-  { value: 'landscape_reverse', label: 'Landscape, upside down' },
-  { value: 'portrait', label: 'Portrait' },
-  { value: 'portrait_reverse', label: 'Portrait, upside down' },
-];
-
 /**
  * What the tablet does for its own glass (backend models/panel.py
  * `TabletDisplay`): wake on a face while it rests, brightness from its light
@@ -146,7 +138,6 @@ export function DisplayCareEditor({ panel }: { panel: PanelInfo }) {
   const [shift, setShift] = useState(saved.burn_in_shift);
   const [minutes, setMinutes] = useState(String(saved.burn_in_minutes));
   const [px, setPx] = useState(String(saved.burn_in_px));
-  const [orientation, setOrientation] = useState<TabletOrientation>(saved.orientation ?? 'auto');
   const { status, run } = useAction();
   const minutesOk = Number.isInteger(Number(minutes)) && Number(minutes) >= 1 && Number(minutes) <= 60;
   const pxOk = Number.isInteger(Number(px)) && Number(px) >= 1 && Number(px) <= 12;
@@ -156,16 +147,10 @@ export function DisplayCareEditor({ panel }: { panel: PanelInfo }) {
       <p className="m-0 text-xs">
         Runs on the tablet. Face wake looks through the front camera while the screen rests and wakes it for a face
         (not at night); nothing is recorded or sent. Auto brightness dims in a dark room, never above this screen&rsquo;s
-        day or night level. The pixel shift moves the page a pixel every few minutes against burn-in. Hold the screen one
-        way up for a stand or a case.
+        day or night level. The pixel shift moves the page a pixel every few minutes against burn-in. Which way up it is
+        held is the Rotation row on the Overview tab.
       </p>
       <div className="hda-row flex-wrap items-end gap-sm">
-        <label className="hda-field">
-          <span className="hda-field__label">Way up</span>
-          <Select value={orientation} onChange={(event) => setOrientation(event.target.value as TabletOrientation)}>
-            {ORIENTATIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </Select>
-        </label>
         <Check label="Wake on a face" checked={face} onChange={(event) => setFace(event.target.checked)} />
         <Check label="Auto brightness" checked={auto} onChange={(event) => setAuto(event.target.checked)} />
         <Check label="Pixel shift" checked={shift} onChange={(event) => setShift(event.target.checked)} />
@@ -191,7 +176,6 @@ export function DisplayCareEditor({ panel }: { panel: PanelInfo }) {
                 burn_in_shift: shift,
                 burn_in_minutes: Number(minutes),
                 burn_in_px: Number(px),
-                orientation,
               });
               return 'Saved. The tablet picks it up at once.';
             })}
@@ -238,6 +222,9 @@ function wakeWordOptions(...current: Array<string | null>) {
  */
 export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
   const saved = { ...VOICE_DEFAULTS, ...panel.tablet_voice };
+  // A Kid or Guest screen keeps its voice assistant off (docs/PERMISSIONS.md):
+  // Assist acts past every profile, so a wake word there could unlock a door.
+  const held = panel.voice_held_by ?? null;
   const [enabled, setEnabled] = useState(saved.enabled);
   const [wake, setWake] = useState(saved.wake_word);
   const [second, setSecond] = useState(saved.second_wake_word ?? '');
@@ -255,8 +242,10 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
         Assistant&rsquo;s Assist. Add it in Home Assistant under the ESPHome integration as{' '}
         <code>{name || fallback}</code>. Nothing is sent until it hears the wake word.
       </p>
+      {held ? <Note tone="accent">{t('admin.voice.held', { profile: t(`admin.permissions.profile.${held}`) })}</Note> : null}
       <div className="hda-row flex-wrap items-end gap-sm">
-        <Check label="On" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+        <Check label="On" checked={held ? false : enabled} disabled={Boolean(held)}
+          onChange={(event) => setEnabled(event.target.checked)} />
         <label className="hda-field">
           <span className="hda-field__label">Wake word</span>
           <Select value={wake} onChange={(event) => setWake(event.target.value)}>
@@ -293,7 +282,8 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
           onClick={() =>
             run('Saving…', async () => {
               await api.tabletVoice(panel.id, {
-                enabled,
+                // Held off: the other settings still save, and nothing asks to turn it on.
+                ...(held ? {} : { enabled }),
                 wake_word: wake,
                 second_wake_word: second === '' ? null : second,
                 name,
@@ -1038,7 +1028,7 @@ export function PanelConsole({ panel, onClose }: { panel: PanelInfo; onClose: ()
           </figcaption>
         </figure>
 
-        <section className="max-h-105 overflow-auto [&_ol]:m-0 [&_ol]:grid [&_ol]:list-none [&_ol]:gap-1 [&_ol]:p-0 [&_ol]:text-xs [&_time]:me-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums" aria-label="History">
+        <section tabIndex={0} className="max-h-105 overflow-auto [&_ol]:m-0 [&_ol]:grid [&_ol]:list-none [&_ol]:gap-1 [&_ol]:p-0 [&_ol]:text-xs [&_time]:me-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums" aria-label="History">
           <h4 className="mt-0 mb-xs">History</h4>
           {eventsError ? (
             <p className="hda-empty text-alert" data-nothing-to-do="">Could not read the history: {eventsError}</p>

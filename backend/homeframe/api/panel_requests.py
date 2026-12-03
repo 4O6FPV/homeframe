@@ -17,6 +17,7 @@ from homeframe.models.panel import (
     ScreenPolicy,
 )
 from homeframe.models.profile import PerformanceTier
+from homeframe.models.rotation import Transform
 from homeframe.models.stay_open import StayOpen
 from homeframe.models.text_size import TextSize
 
@@ -83,6 +84,9 @@ class UpdatePanelRequest(BaseModel):
     # The screen's own language (core/languages.py): a tag with a catalog;
     # null or "" goes back to the house's.
     locale: str | None = Field(default=None, max_length=35)
+    # Which way up (models/rotation.py): a wlroots transform; null is "not
+    # set", which leaves the screen as it was installed.
+    rotation: Transform | None = None
     # Seconds without a touch before the screen goes back home; 0 is never.
     home_after_s: int | None = Field(default=None, ge=0, le=3600)
     # What stays open through it (models/stay_open.py); null follows the house.

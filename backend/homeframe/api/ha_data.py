@@ -292,6 +292,10 @@ def _answered(result: ServiceCallResult, fallback: str) -> dict:
 def _refused(exc: ServiceCallError) -> HTTPException:
     code = (status.HTTP_429_TOO_MANY_REQUESTS if exc.code == "rate_limited"
             else status.HTTP_403_FORBIDDEN)
+    if getattr(exc, "reason", None):
+        # A profile's refusal (docs/PERMISSIONS.md): the glass says it in its own words.
+        return HTTPException(status_code=code, detail={
+            "error": exc.message, "code": exc.code, "reason": exc.reason})
     return HTTPException(status_code=code, detail=exc.message)
 
 
@@ -388,7 +392,7 @@ async def todo_add(
         "add_item",
         target={"entity_id": body.entity_id},
         service_data={"item": body.item},
-        caller=f"user:{user.id}",
+        caller=_caller(user),
     )
     if not result.ok:
         raise HTTPException(
@@ -416,7 +420,7 @@ async def todo_update(
         "update_item",
         target={"entity_id": body.entity_id},
         service_data=data,
-        caller=f"user:{user.id}",
+        caller=_caller(user),
     )
     if not result.ok:
         raise HTTPException(

@@ -33,7 +33,7 @@ reports it:
   graphics driver, and whether it already runs a Homeframe screen — in plain
   words, with anything that would stop the install said up front. Two
   questions only a person can answer: which way up the screen hangs (0, 90,
-  180 or 270 degrees), and whether the Pi's clock should follow your browser's
+  180 or 270 degrees, and Flip to mirror it), and whether the Pi's clock should follow your browser's
   time zone when they differ.
 - **Room and board.** The screen shows its room's board unless you pick one.
 - **Install**: packages, the recovery watchdog, Wi-Fi kept awake, the screen
@@ -62,7 +62,56 @@ under Screens, starting from "Plug it in".
 | Did not accept that username and password | Use exactly the ones typed in Imager (capitals count). |
 | Not the Pi this server remembers | Expected after re-flashing a card: choose *Trust the new key*. Otherwise something else is answering at that address. |
 | The install stopped at a step | *Try again* — it carries on safely. The details under the error are what a helper needs. |
-| Sideways or upside-down picture | Back to *Check the Pi*, pick another turn, install again. |
+| Sideways or upside-down picture | The screen's **Rotation** row in the admin (below). No reinstall. |
+
+## Turning the screen later: Rotation
+
+Which way up a screen is can change at any time from the admin, with no SSH
+and no reinstall: **Screens**, the screen, **Overview**, **Rotation**: 0°, 90°,
+180° or 270° clockwise, and **Flip** (mirror left to right first). These are
+wlroots' eight output transforms, by the names kanshi and wlr-randr use
+(`normal`, `90`, `180`, `270`, `flipped`, `flipped-90`, `flipped-180`,
+`flipped-270`). The guide's answer is saved as the same setting. Not set (a
+screen installed before, or with no answer) means the screen keeps the turn
+it has; the row shows the turn the agent reads back.
+
+On a Pi the agent does it (`agent/hadash_agent/display.py`):
+
+- **Now:** `wlr-randr --output <each> --transform <t>` as the kiosk's user.
+- **Every kiosk start, and when an output comes back** (a monitor
+  power-cycled by *Restart screen*): kanshi, from the agent's own copy of its
+  config, `/var/lib/hadash-agent/display/kanshi`, read by the kiosk unit's
+  `32-rotate-screen.conf`. The agent tells kanshi to read it again (SIGHUP)
+  when the setting changes.
+- **Touch:** labwc reads the agent's copy of its config,
+  `/var/lib/hadash-agent/display/labwc/rc.xml` (the shipped one plus a libinput
+  `calibrationMatrix` for the turn), and is told to read it again. Under cage
+  touch is not turned (cage has no such setting).
+- **Kept:** the agent reads the transform back every 30 seconds and at once
+  after the screen wakes from off, and turns any output that is not as asked.
+  Sleep (wlopm) does not change the transform, and the setting is cached on the
+  Pi (`display/rotation.json`), so it holds with the server down.
+
+A Pi installed before 0.5.0 of the agent kept kanshi's config in
+`/etc/hadash-kiosk/kanshi/config`, which the sandboxed agent cannot write, and
+labwc's in `/etc/hadash-kiosk/labwc`. The agent turns it anyway (and turns it
+back within 30 seconds when that old kanshi applies the install-time turn to a
+returning output); reinstalling the agent moves the turn into the agent's copy
+and makes touch follow.
+
+Not turned by the agent: a Pi that runs its own desktop (`--desktop-user`)
+keeps its desktop's setting, and says so in the row. The Homeframe tablet app
+holds Android's orientation (no mirror); a plain browser screen, Fully Kiosk or
+another kiosk app turns its page in CSS (`runtime/rotation.js`), a fallback
+whose limits the row states: only the page turns, not the browser's own bars or
+the system keyboard, and viewport-sized CSS still measures the unturned screen.
+
+To check one by hand (as the kiosk user; the uid is the `hadash` user's):
+
+```bash
+sudo -u hadash XDG_RUNTIME_DIR=/run/user/$(id -u hadash) wlr-randr | grep -E '^[^ ]|Transform'
+sudo cat /var/lib/hadash-agent/display/kanshi
+```
 
 ## What the installer now does that used to be manual
 
@@ -77,7 +126,7 @@ a diff and a backup of any file it replaces (`/var/backups/hadash`).
 | Starting the agent, and rebooting once to check it starts at boot | The guide starts it, checks `is-active`, and restarts a new Pi once. |
 | apt failing on a first boot with no network time yet | `==> clock` waits (up to 90 s) for time sync, and sets `--timezone` when asked. |
 | Wi-Fi power saving | Off: `/etc/NetworkManager/conf.d/90-hadash-wifi-powersave.conf`, and `iw … power_save off` now without dropping the link. |
-| Screen rotation | `--rotate` (0, 90, 180 or 270): kanshi turns every output and keeps it turned after a monitor power-cycle (`32-rotate-screen.conf`). Absent, whatever is set stays; `0` removes it. |
+| Screen rotation | `--rotate` (0, 90, 180 or 270, or `flipped`, `flipped-90`, `flipped-180`, `flipped-270`) seeds the first boot; after that it is the admin's Rotation row (above). Absent, whatever is set stays. |
 | A compositor that can really switch the screen off | A **new** Pi gets labwc installed (cage cannot power an HDMI output down). A Pi already on a wall keeps the compositor it was proven on. |
 | Mouse pointer, boot-time kiosk, recovery watchdog, Wi-Fi keeper, journal limits | Already automated; unchanged. |
 
@@ -121,7 +170,8 @@ cannot reach.
 
 A Pi that already runs a desktop and its own kiosk browser is supported: the
 check sees the session and installs the agent beside it (`--desktop-user`)
-instead of its own kiosk. Rotation is then the desktop's own setting.
+instead of its own kiosk. Rotation is then the desktop's own setting (the
+admin's Rotation row says so).
 
 A desktop started by `startx` from the console's autologin (common in kiosk
 and photo frame projects) counts as one too: the check names the user who owns
@@ -142,5 +192,7 @@ puts the desktop back and stops Homeframe's kiosk starting at boot.
   backlight follows the signal is the monitor's decision. A power-monitoring
   smart plug on the screen settles it; otherwise, look in a dark room.
 - **Tap-to-wake under 500 ms** needs a real finger on the glass.
+- **A turned touchscreen's taps land under the finger**: tap each corner once
+  after changing Rotation (the calibration is computed, not measured).
 - **Power-loss recovery**: cut the power, restore it, and the guide's own
   check-in view (or the Screens list) shows it come back.

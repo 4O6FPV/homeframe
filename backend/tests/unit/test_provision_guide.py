@@ -247,6 +247,10 @@ def test_rotation_and_time_zone_are_passed_only_when_asked() -> None:
     assert "--rotate 0" in install_command(
         panel_id="k", server_url="http://s", kiosk_url=None, desktop_user="", rotate=0
     )
+    # Mirrored: the transform's own name, which install.sh takes as it is.
+    assert "--rotate flipped-90" in install_command(
+        panel_id="k", server_url="http://s", kiosk_url=None, desktop_user="", rotate="flipped-90"
+    )
 
 
 class Installing(Pi):

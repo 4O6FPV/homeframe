@@ -39,6 +39,8 @@ export interface PiSaved {
   board?: string;
   /** Undefined is "leave it as it is" (a Pi already on a wall). */
   rotate?: Rotation;
+  /** Mirrored left to right as well (a screen seen in a mirror or through glass from behind). */
+  flip?: boolean;
   timezone?: string;
   reboot?: boolean;
   /**

@@ -90,6 +90,7 @@ export const SECTIONS: [Section, ...Section[]] = [
       { value: '', get label() { return t('admin.nav.people.tab.main.label'); } },
       { value: 'where', get label() { return t('admin.nav.people.tab.where.label'); }, feature: 'room_presence' },
       { value: 'accounts', get label() { return t('admin.nav.people.tab.accounts.label'); } },
+      { value: 'permissions', get label() { return t('admin.nav.people.tab.permissions.label'); } },
     ] },
   { id: 'design', get label() { return t('admin.nav.design.label'); }, icon: Palette,
     get hint() { return t('admin.nav.design.hint'); },

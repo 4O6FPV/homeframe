@@ -1,6 +1,10 @@
 {
   "window.note.rateLimited": "One moment: that was a lot of presses at once",
   "window.note.notAllowed": "This screen cannot control that",
+  "access.ask_adult": "Ask an adult",
+  "access.not_here": "Not available on this screen",
+  "access.media_time": "Not TV time right now",
+  "access.ended": "Guest access has ended",
   "window.note.thingSlow": "{what} did not respond: try again",
   "window.note.thingFailed": "{what} did not change: try again",
   "window.note.houseSlow": "The house did not answer: try again",

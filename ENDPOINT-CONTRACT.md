@@ -164,6 +164,16 @@ each optional on the wire, so an older endpoint keeps working unchanged:
   consecutive misses — once per divergence episode, mirroring the server's
   resend rule — so a runtime that dropped the transition is healed from the
   panel's side even with every websocket down.
+- **A screen's Rotation (models/rotation.py).** `/api/agent/config` and every
+  `/api/agent/report` reply carry `rotation` for a Pi: one of wlroots' output
+  transforms (`normal`, `90`, `180`, `270`, `flipped`, `flipped-90`,
+  `flipped-180`, `flipped-270`), or `null` for "not set", which leaves the
+  screen as it was installed. An absent key changes nothing. A change also
+  goes out as a `{"type": "rotation", "transform": …}` directive to the agent.
+  The 0.5.0 agent reports `display_transform` (as read back from the
+  compositor), `rotate_ok`, `rotate_why_not` and `touch_follows`. A screen
+  with no agent turns its page instead: hello's `rotation`, and a
+  `{"type": "page_rotation", "transform": …}` directive to the browser.
 - **The agent's `POST /api/agent/report` may carry two more optional
   fields**: `page_painting` (bool | null — the kiosk probe's verdict on
   whether the page's main thread answers a `Runtime.evaluate`; a wedged

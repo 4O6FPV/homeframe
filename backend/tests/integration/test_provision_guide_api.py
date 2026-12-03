@@ -135,6 +135,54 @@ def test_the_install_reports_its_steps_and_takes_the_guides_answers(
     assert [s["state"] for s in status["stages"]] == ["done"] * len(status["stages"])
     assert status["stages"][-1]["id"] == "restart"
     assert seen["rotate"] == 90 and seen["timezone"] == "Europe/London" and seen["reboot"] is True
+    # The guide's answer is the screen's Rotation from here on (models/rotation.py).
+    assert admin_client.get("/api/panels/kitchen-screen").json()["rotation"] == "90"
+
+
+def test_the_guides_flip_mirrors_the_turn_on_the_pi_and_in_the_record(
+    admin_client: AdminClient, monkeypatch
+) -> None:
+    admin_client.post("/api/panels", json={"id": "mirror", "name": "Mirror"})
+    seen: dict = {}
+
+    async def fake(host, user, *, panel_id, on_progress=None, on_stage=None, **kwargs):
+        seen.update(kwargs)
+        return InstallResult(host=host, panel_id=panel_id, kiosk_mode="own", tier="standard",
+                             agent_active=True, rebooted=False)
+
+    monkeypatch.setattr("homeframe.api.provision.install_agent", fake)
+    admin_client.post(
+        "/api/provision/install",
+        json={"host": "pi.lan", "user": "alex", "use_server_key": True,
+              "panel_id": "mirror", "rotate": 270, "flip": True},
+    )
+    for _ in range(100):
+        if admin_client.get("/api/provision/install/mirror").json()["state"] != "running":
+            break
+    assert seen["rotate"] == "flipped-270"
+    assert admin_client.get("/api/panels/mirror").json()["rotation"] == "flipped-270"
+
+
+def test_no_turn_asked_leaves_the_screens_rotation_alone(
+    admin_client: AdminClient, monkeypatch
+) -> None:
+    admin_client.post("/api/panels", json={"id": "kept", "name": "Kept"})
+    admin_client.patch("/api/panels/kept", json={"rotation": "180"})
+
+    async def fake(host, user, *, panel_id, on_progress=None, on_stage=None, **kwargs):
+        assert kwargs["rotate"] is None
+        return InstallResult(host=host, panel_id=panel_id, kiosk_mode="own", tier="standard",
+                             agent_active=True, rebooted=False)
+
+    monkeypatch.setattr("homeframe.api.provision.install_agent", fake)
+    admin_client.post(
+        "/api/provision/install",
+        json={"host": "pi.lan", "user": "alex", "use_server_key": True, "panel_id": "kept"},
+    )
+    for _ in range(100):
+        if admin_client.get("/api/provision/install/kept").json()["state"] != "running":
+            break
+    assert admin_client.get("/api/panels/kept").json()["rotation"] == "180"
 
 
 def test_a_rotation_that_is_not_a_quarter_turn_is_refused(admin_client: AdminClient) -> None:

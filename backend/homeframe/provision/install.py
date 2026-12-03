@@ -103,7 +103,7 @@ async def install_agent(
     on_stage: Callable[[str], None] | None = None,
     poll_seconds: float = POLL_SECONDS,
     pins=None,
-    rotate: int | None = None,
+    rotate: int | str | None = None,
     timezone: str | None = None,
     reboot: bool = False,
     replace_desktop: bool = False,

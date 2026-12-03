@@ -49,6 +49,7 @@ from homeframe.core.discovery import discovery_secret
 from homeframe.core.logging import get_logger
 from homeframe.core.screen_url import screen_base
 from homeframe.models.panel import issue_token
+from homeframe.models.rotation import transform_for
 from homeframe.provision.hostkeys import HostKeyPins
 from homeframe.provision.install import InstallError, install_agent
 from homeframe.provision.probe import ProbeError, probe_host
@@ -208,6 +209,16 @@ async def install(
     job = Job(panel_id=body.panel_id, host=body.host, reboot=body.reboot)
     _jobs[body.panel_id] = job
 
+    # The guide's "which way up" is the screen's Rotation from here on: the
+    # admin's row shows it, and the agent keeps it (models/rotation.py). The
+    # installer gets the same, so the first boot is already the right way up.
+    rotate: int | str | None = body.rotate
+    if body.rotate is not None:
+        transform = transform_for(body.rotate, body.flip)
+        if body.flip:
+            rotate = transform
+        ctx.panels.update(body.panel_id, {"rotation": transform})
+
     ctx.audit.record(
         actor=admin.id, action="panel.install", target=body.panel_id, request=request
     )
@@ -227,7 +238,7 @@ async def install(
                 on_progress=job.steps.append,
                 on_stage=job.reached,
                 pins=_pins(ctx),
-                rotate=body.rotate,
+                rotate=rotate,
                 timezone=body.timezone,
                 reboot=body.reboot,
                 replace_desktop=body.replace_desktop,

@@ -251,6 +251,12 @@ class Invariants(unittest.TestCase):
             self.assertIn(code, WATCH)
         self.assertNotIn("__GLITCHES__", WATCH)
 
+    def test_a_kids_screen_is_crawled(self):
+        # docs/PERMISSIONS.md: the kitchen as the Kid profile is served it, in the fast set.
+        self.assertIn(gate.KID, gate.SETS["fast"]["variants"]["kitchen"])
+        self.assertIn(gate.KID, gate.SETS["full"]["variants"]["kitchen"])
+        self.assertIn("access=kid", gate.KID["query"])
+
     def test_right_to_left_is_crawled_and_judged(self):
         # Arabic, laid out right to left: the wall, the tablet and the phone in the
         # fast set, every board in the full one, and each theme mirrored.

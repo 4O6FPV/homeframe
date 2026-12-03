@@ -31,6 +31,7 @@ from homeframe.core.languages import validate_screen_locale
 from homeframe.ha.entity_ids import validate_entity_ids
 from homeframe.models.frame import FrameSettings
 from homeframe.models.profile import PerformanceTier
+from homeframe.models.rotation import Transform, turned_by
 from homeframe.models.stay_open import StayOpen, unique
 from homeframe.models.text_size import TextSize
 
@@ -102,6 +103,15 @@ class PanelHealth(BaseModel):
     # the output down (an HDMI monitor), so a dim level is the page's to draw
     # (a Frame's dim, core/frames.py). `None`: not said (no agent, an old one).
     backlight: str | None = Field(default=None, max_length=32)
+    # Which way up the picture is, as the agent read it back from the
+    # compositor (agent display.py), whether the agent can turn it, why not
+    # when it cannot ("no-kiosk-compositor": a desktop's own session, or the
+    # kiosk is down; "no-wlr-randr"), and whether touch turns with it (None:
+    # no touchscreen). `None` throughout from an agent too old to say.
+    display_transform: Transform | None = None
+    rotate_ok: bool | None = None
+    rotate_why_not: str | None = Field(default=None, max_length=64)
+    touch_follows: bool | None = None
 
 
 class FullyDeviceHealth(BaseModel):
@@ -747,6 +757,10 @@ class Panel(BaseModel):
     # `screen_choice`): None uses the house's. A person's own wins on a
     # screen that is theirs.
     locale: str | None = Field(default=None, max_length=35)
+    # Which way up the picture is (models/rotation.py): a wlroots transform,
+    # turned by the agent, the page, or (a tablet) not this setting at all.
+    # None: not set, so what the screen was installed with stays.
+    rotation: Transform | None = None
     # Go back to the home board after a quiet spell (runtime/home-return.js):
     # this many seconds with no touch closes what is open and returns the
     # screen to its own board's first page. 0 is never. On by default at two
@@ -923,6 +937,9 @@ class Panel(BaseModel):
             "intercom_auto_answer": self.intercom_auto_answer,
             "text_size": self.text_size,
             "locale": self.locale,
+            "rotation": self.rotation,
+            # Who turns it (models/rotation.py): the admin's row says how.
+            "rotation_by": turned_by(self),
             "home_after_s": self.home_after_s,
             "home_stay_open": self.home_stay_open,
             "room_id": self.room_id,

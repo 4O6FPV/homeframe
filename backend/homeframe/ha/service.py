@@ -25,6 +25,7 @@ per-board scope (which entities a panel may aim at) is the socket's business,
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -112,6 +113,37 @@ class ServiceCallError(Exception):
         self.message = message
 
 
+class NotPermitted(ServiceCallError):
+    """The caller's profile does not allow this (docs/PERMISSIONS.md). `reason`
+    is what the glass says: ask_adult, not_here, media_time, ended."""
+
+    def __init__(self, message: str, reason: str) -> None:
+        super().__init__(message, code="not_permitted")
+        self.reason = reason
+
+
+#: Targets that name no entity: Homeframe cannot tell what they would reach.
+_OTHER_TARGETS = ("area_id", "device_id", "floor_id", "label_id")
+
+
+def other_targets(service_data: Any, target: Any) -> bool:
+    """Whether a call aims at an area, a device, a floor, a label or `all`."""
+    for holder in (target, service_data):
+        if not isinstance(holder, dict):
+            continue
+        if any(holder.get(key) for key in _OTHER_TARGETS):
+            return True
+        ids = holder.get("entity_id")
+        if ids == "all" or (isinstance(ids, list) and "all" in ids):
+            return True
+    return False
+
+
+#: `gate(caller, domain, service, refs, other_targets)`: None to go ahead, else
+#: a refusal with `.words` and `.reason` (permissions/service.py).
+Gate = Callable[[str, str, str, set[str], bool], Any]
+
+
 class PinRequired(ServiceCallError):
     def __init__(self) -> None:
         super().__init__("This action requires a PIN", code="pin_required")
@@ -134,6 +166,27 @@ class ServiceCaller:
     ) -> None:
         self._client = client
         self._limiter = RateLimiter(max_events=max_calls, window_seconds=window_seconds)
+        # Who may do what (docs/PERMISSIONS.md), set by the context once the
+        # permissions exist. Here, at the one funnel every control passes, so a
+        # refusal does not depend on which screen, sheet or route asked.
+        self.gate: Gate | None = None
+
+    def check(
+        self, caller: str, domain: str, service: str, service_data: Any, target: Any
+    ) -> None:
+        """Raise `NotPermitted` when the caller's profile refuses this call.
+
+        For the few paths that reach Home Assistant without `call` (the TV's
+        calls that wait for an answer): the same check, said once.
+        """
+        if self.gate is None:
+            return
+        refusal = self.gate(
+            caller, domain, service, entity_refs(service_data, target),
+            other_targets(service_data, target),
+        )
+        if refusal is not None:
+            raise NotPermitted(refusal.words, refusal.reason)
 
     def _validate(self, domain: str, service: str, service_data: dict, target: dict) -> None:
         if not _NAME_RE.match(domain or ""):
@@ -167,6 +220,7 @@ class ServiceCaller:
         service_data = service_data or {}
         target = target or {}
         self._validate(domain, service, service_data, target)
+        self.check(caller, domain, service, service_data, target)
 
         # The limiter first, so a wrong PIN is a spent attempt: with the order
         # the other way round, a PIN-guarded action could be guessed at without
@@ -235,6 +289,9 @@ class ServiceCaller:
             raise ServiceCallError(
                 f"{command_type!r} is not sent from a screen", code="not_allowed"
             )
+        # A calendar command is a calendar service by another road.
+        verb = "delete_event" if command_type.endswith("/delete") else "update_event"
+        self.check(caller, "calendar", verb, {}, {"entity_id": payload.get("entity_id")})
         if not self._limiter.check(caller):
             log.warning("command_rate_limited", caller=caller, command=command_type)
             raise ServiceCallError("Too many service calls; slow down", code="rate_limited")

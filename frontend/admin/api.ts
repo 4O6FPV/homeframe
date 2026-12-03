@@ -22,6 +22,7 @@ import {
 } from './api/household';
 import { alertsApi, rulesApi } from './api/automation';
 import { automationKeysApi } from './api/automationKeys';
+import { permissionsApi } from './api/permissions';
 import { einkApi } from './api/eink';
 import { alarmsApi } from './api/alarms';
 import { musicModeApi } from './api/music';
@@ -86,6 +87,7 @@ export const api = {
   ...standaloneApi,
   ...starterApi,
   ...automationKeysApi,
+  ...permissionsApi,
 };
 
 export type {
@@ -119,6 +121,9 @@ export type {
 } from './api/music';
 export type { ActivityItem } from './api/activity';
 export type { AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope } from './api/automationKeys';
+export type {
+  Assignment, Hours, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId, ProfileOptions,
+} from './api/permissions';
 export type { MessagePrivacy, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {
@@ -199,6 +204,7 @@ export type {
   FoundScreen,
   FoundScreens,
   TextSize,
+  ScreenTransform,
   StayOpen,
 } from './api/panels';
 export type {

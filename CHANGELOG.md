@@ -18,6 +18,16 @@ would notice adds a line here; the release moves them under a new version.
   phone or tablet shade ("Homeframe is connected to your home"). The demo
   house has made-up meals and recipes, reads the weather in °F and mph on a
   US screen, and the TV's Lights button says what it just did.
+- **Turn a screen from the admin:** every screen's page has a Rotation row:
+  0°, 90°, 180° or 270°, and Flip to mirror it, with a small preview of which
+  way up the picture ends. A Pi turns its own display at once, keeps it through
+  restarts, sleep and wake and a monitor switched off and on, and turns touch
+  with it, so taps land under the finger; no SSH or reinstall. The tablet app
+  offers Android's orientations (Android has no mirror). A plain browser
+  screen or another kiosk app turns its page in the browser instead, labeled as
+  a fallback with its limits. The Pi guide asks for Flip too. A Pi installed
+  before keeps its turn until one is picked; reinstalling its agent makes touch
+  follow (docs/help/screen-rotation.md, docs/PI-SETUP.md).
 - **Tablet alarms with no server (#86, #87):** with the server or the network
   down, the tablet now rings right at the alarm time instead of about 20
   seconds late. Snooze and Dismiss work on the tablet and on the board while
@@ -97,6 +107,18 @@ screen that never fails silently.
   screen until it next rests. A board can start with some calendars hidden
   (Boards → This room → Calendars hidden at first). Uses the calendars and
   colors set under People (docs/help/calendars.md).
+- **Kid, guest and simple screens:** give a screen or a person a profile under
+  Rooms & people → Permissions. Kid: lights, switches, fans, blinds, TV and music
+  (in the hours you set), no settings, nothing deleted. Guest: the room the
+  screen is in, its lights, heating and fans, no cameras, ending on a date.
+  Simple: the Clear theme, the largest text, the essentials. Locks, the alarm,
+  garage doors and doors are never controllable from Kid or Guest, and no option
+  changes that; a Kid or Guest tablet's voice assistant is off too, since
+  Assist would act past the profile. The server enforces every profile, whatever a screen sends; a
+  screen says "Ask an adult" or "Not available on this screen" rather than an
+  error; Preview as shows a board as a kid or a guest would see it; refusals are
+  in Activity. Every screen and person stays Adult, as before, until you choose
+  (docs/PERMISSIONS.md).
 - **Automation API, webhooks and AI assistants:** scripts, Node-RED, other hubs
   and webhooks can show messages, message a person, switch screens to a board,
   raise alerts, keep the lists, leave notes and start timers without Home

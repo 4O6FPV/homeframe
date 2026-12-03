@@ -48,6 +48,7 @@ _SAID: dict[str, str] = {
     "eink.add": "added an e-ink display",
     "rule.save": "saved the rule “{target}”",
     "feature.switched": "switched {target} {state}",
+    "permissions.update": "changed who may do what on the screens",
     "user.create": "added an account",
     "user.delete": "removed an account",
     "user.invite": "invited somebody to sign in",
@@ -198,6 +199,9 @@ def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
     action = str(entry.get("action") or "")
     if action.startswith("automation."):
         return _automation_sentence(ctx, entry)
+    if action == "permissions.refused" and getattr(ctx, "permissions", None) is not None:
+        # A kid's or a guest's screen refused something (docs/PERMISSIONS.md).
+        return ctx.permissions.sentence(entry)
     if action.startswith("themes.") and entry.get("outcome", "ok") == "ok":
         try:
             text = _theme_sentence(ctx, action, entry.get("detail") or {})

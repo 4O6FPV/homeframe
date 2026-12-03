@@ -25,7 +25,8 @@ import { dimTarget, gestureTargets } from '../core/levels.js';
 import { rangeOf, rangeServiceData, rangeText, stepRange } from '../core/setpoints.js';
 import { createSlider } from '../core/slider.js';
 import { createRemote } from './window-media.js';
-import { HVAC_WORDS, chip, chips, hasNumber, label, optimistic, roomReadingOf, row, rowLevel, rowName, rows, section, stateWords, switchButton } from './window-parts.js';
+import { HVAC_WORDS, chip, chips, hasNumber, label, optimistic, roomReadingOf, row, rowLevel, rowName, rows, section, sheetNote, stateWords, switchButton } from './window-parts.js';
+import { refusalWords } from '../core/access.js';
 import { formatLocale } from '../core/i18n.js';
 
 const call = (live, domain, service, entityId, serviceData = {}) =>
@@ -406,8 +407,9 @@ function contactLine(id) {
 }
 
 /** `readOnly` (a starter board's `locks.read_only`): each door's status and
- *  nothing to press; the server refuses the commands too (models/dashboard.py). */
-export function locksSheet(live, ids, lockouts = [], { readOnly = false } = {}) {
+ *  nothing to press; the server refuses the commands too (models/dashboard.py).
+ *  `ask`: a kid's or a guest's screen (docs/PERMISSIONS.md) says why, calmly. */
+export function locksSheet(live, ids, lockouts = [], { readOnly = false, ask = null } = {}) {
   const st = live.states ?? {};
   const lockName = (id) => friendlyName(st[id], {}, id).replace(/ lock$/i, '').toLowerCase();
   // A contact whose door has a lock of the same name rides on that lock's row.
@@ -424,7 +426,7 @@ export function locksSheet(live, ids, lockouts = [], { readOnly = false } = {}) 
     // Locks and the garage door: the doors a wall can act on.
     title: 'Doors',
     icon: 'lock',
-    sections: [rows(lines.map((r) => r.line))],
+    sections: [rows(lines.map((r) => r.line)), ...(ask ? [sheetNote(refusalWords({ code: 'not_permitted', reason: ask }))] : [])],
     paint: (states) => lines.forEach((r) => r.paint(states)),
   };
 }

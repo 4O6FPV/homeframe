@@ -205,7 +205,7 @@ export function installPhone(w, doc = globalThis.document) {
     if (!ids.length) return null;
     // The same rows as the Doors sheet: Lock is one tap, Unlock and the garage
     // ask a second tap, a lockout is its own switch. Nothing here is new.
-    const built = locksSheet(w.live, ids, idsOf(config.locks?.lockouts) ?? [], { readOnly: config.locks?.read_only === true });
+    const built = locksSheet(w.live, ids, idsOf(config.locks?.lockouts) ?? [], { readOnly: config.locks?.read_only === true, ask: config.locks?.ask });
     const children = [...built.sections];
     const alarm = config.phone?.alarm;
     if (alarm) {

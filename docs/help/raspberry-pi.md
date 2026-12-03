@@ -41,4 +41,5 @@ On your network by its name, then by address. After installing, the Pi reports t
 
 - **"No graphics driver"**: the card was flashed with a non-standard image. Write the card again with the Homeframe image.
 - **The screen goes black but stays lit**: some HDMI monitors keep their backlight on. A USB-C portable touch monitor, or the official touch display, turns fully off.
+- **The picture is sideways or upside down**: Screens → the screen → Rotation. No reinstall needed. [Turning a screen](screen-rotation.md)
 - **Touch stops working**: Screens → the screen → Restart screen power-cycles a USB-powered monitor (needs a Pi 4 or 5 and the monitor on a USB port).

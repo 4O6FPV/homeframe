@@ -89,7 +89,8 @@ export function bootRuntime({
   // One manager per panel: the concurrent-stream cap is a panel-wide budget
   // (NFR-3), which no individual widget can enforce.
   const streams = new StreamManager();
-  const connection = new PanelConnection({ dashboardId, pageId, draft: previewPins().draft });
+  const { draft, as } = previewPins();
+  const connection = new PanelConnection({ dashboardId, pageId, draft, as });
   // The one `callService` every surface gets — the dock, the detail screens,
   // every widget, the night face. The server derives which entities need a
   // PIN from the published board and refuses with `pin_required`; wrapping
