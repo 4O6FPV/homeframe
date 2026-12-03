@@ -244,6 +244,8 @@ fun NowPlaying(cfg: TvConfig, look: Look, states: Map<String, EntityState>, onEx
             }
         }
         }
+        // a guest's TV (#106): the song, without the controls it may not use
+        if (!Repo.bundle.collectAsState().value.access.full) return@Column
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             MiniButton("⏮", look) { svc("media_player.media_previous_track") }

@@ -384,7 +384,9 @@ fun CameraStream(url: String, modifier: Modifier, audio: Boolean = false, fit: B
     val sound = remember(url, audio) { if (audio) build(C.TRACK_TYPE_AUDIO) else null }
     DisposableEffect(sound) {
         sound?.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        onDispose { sound?.release() }
+        // a camera with its sound on is media somebody chose: the session says playing (#107)
+        if (sound != null) OwnSession.cameraSounds.value++
+        onDispose { sound?.release(); if (sound != null) OwnSession.cameraSounds.value-- }
     }
     // go2rtc drops a consumer now and then: back off and reconnect
     LaunchedEffect(errors) { if (errors > 0) { delay(1500L * errors.coerceAtMost(5)); player.prepare(); sound?.prepare() } }

@@ -42,7 +42,11 @@ object MusicMode {
     fun tvId() = Repo.bundle.value.tv.id
     fun active() = session.value?.active == true
     fun inSession() = MusicModeLogic.inSession(session.value, tvId())
-    fun routesVolume() = MusicModeLogic.routesVolume(session.value, tvId())
+    fun routesVolume() = MusicModeLogic.routesVolume(session.value, tvId(), access())
+    /** The music this TV may use (#106): a Guest TV's keys and screens leave the music alone. */
+    fun access(): MusicAccess = Repo.bundle.value.access
+    /** The media keys are the session's (this room in it, and this TV may run it). */
+    fun controlsSession() = MusicModeLogic.controlsSession(session.value, tvId(), access())
 
     /** A test build's pretend session is up: calls change it here and the server's pushes wait (MusicModeFake). */
     @Volatile var fake = false
@@ -219,6 +223,8 @@ object MusicMode {
     }
 
     private fun post(path: String, body: JsonObject) = scope.launch {
+        // a guest's TV only adds songs (#106): nothing else is sent (the server would refuse it)
+        if (path != "/play" && !access().full) { Log.i(TAG, "$path: not this TV's to change"); return@launch }
         if (fake) {
             session.value?.let { apply(MusicModeFake.apply(it, path, body, System.currentTimeMillis())) }
             if (session.value?.active != true) { fake = false; main { Repo.command(Command("", "music_mode_leave", emptyMap())) } }
@@ -226,6 +232,9 @@ object MusicMode {
         }
         val reply = call("POST", path, body.toString()) ?: return@launch
         MusicModeLogic.replySession(reply)?.let { apply(it) }
+        // a guest's add: where the song is in line ("Added · 3rd in line", as the walls say it)
+        if (path == "/play" && access().canAdd) Repo.command(Command("", "show_alert", mapOf("key" to "music-mode-added",
+            "kind" to "music", "seconds" to 4, "title" to MusicModeLogic.addedWords(reply))))
     }
 
     /** The reply's body, or null (said on screen when the server refused). */

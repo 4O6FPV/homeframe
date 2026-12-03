@@ -131,10 +131,10 @@ class HomeActivity : ComponentActivity() {
         }
         // the media keys are music mode's while this room is in it (the music mode screen takes them itself)
         if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-            if (MusicMode.inSession()) MusicMode.transport("toggle")
+            if (MusicMode.controlsSession()) MusicMode.transport("toggle")
             return true
         }
-        if (MusicMode.inSession()) when (keyCode) {
+        if (MusicMode.controlsSession()) when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
             KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND,
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> {

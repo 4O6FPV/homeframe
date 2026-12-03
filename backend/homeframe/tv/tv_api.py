@@ -152,6 +152,9 @@ seasonal: Any = None
 # Seerr search and requests for the TVs' Search (overseerr/requesting.MediaRequests), bound at
 # startup; none in a bare TV app, whose Search then has no request section.
 seerr: Any = None
+# The house's profiles (permissions/service.py), bound at startup: what music a
+# Guest TV may use (#106). None in a bare TV app: every TV has full music.
+permissions: Any = None
 # The house publisher's Plex rows and their artwork (seasons/feeds.PlexFeeds), bound at startup.
 plex_feeds: Any = None
 # Who fills those rows, and this server building them (seasons/rows_source.PlexRowsSource).
@@ -237,6 +240,17 @@ def mix_memories(memories: list[str], albums: list[str]) -> list[str]:
         if i % 2 == 1:
             mixed.append(memories[(i // 2) % len(memories)])
     return mixed
+
+
+def access_for(tv: dict[str, Any]) -> dict[str, Any]:
+    """The music this TV may use (#106), as a wall's hello says it (#67):
+    `music` full, queue or none, and `play_next` (queue only's one option).
+    The server refuses the rest whatever the TV draws; this is so it doesn't
+    draw transport, volume and speakers a Guest TV can't use."""
+    if permissions is None:
+        return {"music": "full", "play_next": True}
+    said = permissions.music_access(f"tv:{tv['id']}")
+    return {"music": said["level"], "play_next": bool(said["play_next"])}
 
 
 def world_for(tv: dict[str, Any]) -> dict[str, Any] | None:
@@ -350,6 +364,8 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         # whether this TV may request (a Kid or Guest TV may look, not ask: why, in words).
         "seerr": seerr.for_tv(tv["id"]) if seerr is not None
         else {"search": False, "request": False, "why": ""},
+        # The music it may use (#106): a Guest TV sees what plays and the queue, and adds songs.
+        "access": access_for(tv),
         # Its sleep timer (tv/actions.py), and what the other TVs are doing (tv/activity.py).
         "sleep_timer_ends": tv_actions.sleep_ends(tv["id"]) if tv_actions is not None else 0,
         "tv_activity": activity.others(tv["id"]),

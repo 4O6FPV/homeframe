@@ -145,6 +145,10 @@ fun ClipBackdrop(condition: String) {
                 setMediaItem(androidx.media3.common.MediaItem.fromUri("${Prefs.hubUrl}/clip/$name?t=${Prefs.tvToken}"))
                 repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
                 volume = 0f
+                // a backdrop, not sound: no audio track at all, so it opens no audio output that
+                // Android (and Home Assistant reading it) would count as playing (#107)
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true).build()
                 addListener(object : androidx.media3.common.Player.Listener {
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) { failed = true }
                 })

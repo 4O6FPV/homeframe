@@ -122,6 +122,18 @@ fun MusicItemMenu(item: MusicItem, look: Look, sessionOnly: Boolean = false, onD
     val cfg = Repo.bundle.collectAsState().value.config
     val here = defaultSpeaker(cfg, states)
     val mode = MusicMode.session.collectAsState().value?.takeIf { it.active }
+    val access = Repo.bundle.collectAsState().value.access
+    if (!access.full) {
+        // a guest's TV (#106, as the walls, #67): a song into music mode's queue, nothing else
+        val adds = MusicModeLogic.guestAdds(item.type, access)
+        TileMenu(item.name, look, when {
+            mode == null -> listOf(MenuItem("Music is not playing right now. Your host can start it.") {})
+            adds.isEmpty() -> listOf(MenuItem(if (access.canAdd) "Guests can add songs one at a time" else "Music is not available on this screen") {})
+            else -> adds.map { a -> if (a == "next") MenuItem("Play next") { MusicMode.play(item.uri, "next") }
+                                    else MenuItem("Add to queue") { MusicMode.play(item.uri, "add") } }
+        }, onDismiss = onDismiss)
+        return
+    }
     if (sessionOnly && mode != null) {
         // from music mode's own search: only into its one queue
         TileMenu(item.name, look, listOf(
@@ -283,6 +295,7 @@ fun SearchPane(look: Look, musicMode: Boolean = false, start: FocusRequester? = 
         when {
             busy -> PosterSkeletons(6, 150)
             r == null -> T(when {
+                               musicMode && !MusicMode.access().full -> "OK on the box to type. OK on a song to add it to the queue."
                                musicMode && voiceOn -> "OK on the box to type, or the 🎤 to ask the speaker. OK on a result: play now, next, or add to the queue."
                                musicMode -> "OK on the box to type (or the keyboard's mic). OK on a result: play now, next, or add to the queue."
                                voiceOn -> "OK on the box to type, or the 🎤 to ask the speaker in this room."

@@ -70,6 +70,8 @@ import kotlinx.coroutines.delay
 fun MusicModeScreen(look: Look, activity: HomeActivity) {
     val s by MusicMode.session.collectAsState()
     val tvId = Repo.bundle.collectAsState().value.tv.id
+    // what this TV may do with the music (#106): a guest's stage is what plays, the queue and Add songs
+    val access = Repo.bundle.collectAsState().value.access
     val slow = rememberTick(15_000)                      // the ambient view's coarse clock
     var lastKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var panel by remember { mutableStateOf<String?>(null) }
@@ -110,7 +112,7 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
         // `focused` is only "where you were" once a key has moved it: before that it is wherever the
         // screen's container dropped the highlight first (the bottom row's "Leave", 2026-11-27), and
         // a first OK there took this room out of the music
-        if (panel == null && s?.active == true) { delay(80); runCatching { req((if (keyed) focused else null) ?: MusicModeLogic.STAGE_START).requestFocus() } }
+        if (panel == null && s?.active == true) { delay(80); runCatching { req((if (keyed) focused else null) ?: MusicModeLogic.stageStart(access)).requestFocus() } }
     }
     LaunchedEffect(returnTo) { returnTo?.let { delay(60); runCatching { req(it).requestFocus() }; returnTo = null } }
 
@@ -120,7 +122,7 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
     LaunchedEffect(ambient) { if (ambient) while (true) { delay(MusicModeLogic.AMBIENT_SWAP_MS); pose++ } }
     LaunchedEffect(np?.uri) { if (ambient) pose++ }                     // a new track: a new place too
     val cover = MusicModeLogic.coverUrl(Prefs.hubUrl, np?.image)
-    val rows = MusicModeLogic.stageRows(s, tvId)
+    val rows = MusicModeLogic.stageRows(s, tvId, access)
     val rtl = isRtl()
 
     // the key that woke the ambient view: its key-up is swallowed too (an OK must not press anything)
@@ -136,6 +138,8 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
         val mediaOrVolume = k.keyCode in MEDIA_AND_VOLUME_KEYS
         if (ambient && !mediaOrVolume) return@onPreviewKeyEvent true
         if (!down && k.keyCode == wokeKey) { wokeKey = -1; return@onPreviewKeyEvent true }
+        // a guest's TV (#106): the media and volume keys stay the TV's own, and Menu opens no Rooms
+        if (!access.full && (mediaOrVolume || k.keyCode in MENU_KEYS)) return@onPreviewKeyEvent false
         when (k.keyCode) {
             // the media keys, anywhere on this screen
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (first) MusicMode.transport("toggle"); true }
@@ -157,7 +161,7 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
                 else if (!MusicMode.routesVolume()) false
                 else { if (down) MusicMode.wholeHomeKey(MusicModeLogic.channelKey(k.keyCode, ffRew) == true, k.repeatCount); true }
             }
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_SETTINGS -> {
+            in MENU_KEYS -> {
                 if (first && s?.active == true && !confirmEnd) { panel = "rooms" }; true
             }
             // the stage's D-pad goes by the focus map (a panel's lists use plain focus search)
@@ -201,7 +205,7 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
                     if (f && focused != id) android.util.Log.i("HFStage", "focus $id")
                     if (f) focused = id else if (focused == id && id == "volume") adjusting = false
                 }
-                MusicModeStage(cur, look, cover, tvId, ctl, adjusting, focused, panelOpen = panel != null, hidden = ambient,
+                MusicModeStage(cur, look, cover, tvId, access, ctl, adjusting, focused, panelOpen = panel != null, hidden = ambient,
                     onAdjust = { adjusting = it }, onPanel = { panel = it }, onEnd = { confirmEnd = true })
             }
         }
@@ -210,9 +214,9 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(860.dp).background(Color(0xFF0E1116))
                 .padding(start = 40.dp, end = SAFE_X, top = SAFE_Y, bottom = SAFE_Y)) {
                 when (panel) {
-                    "rooms" -> RoomsPanel(cur, tvId, look)
-                    "queue" -> QueuePanel(cur, look)
-                    "search" -> SearchPanel(look)
+                    "rooms" -> if (access.full) RoomsPanel(cur, tvId, look)
+                    "queue" -> QueuePanel(cur, look, access)
+                    "search" -> SearchPanel(look, access)
                 }
             }
         }
@@ -253,7 +257,7 @@ private fun MusicModeBackdrop(cover: String?) {
 }
 
 @Composable
-private fun MusicModeStage(s: MusicSession, look: Look, cover: String?, tvId: String, ctl: Ctl, adjusting: Boolean, focused: String?, hidden: Boolean,
+private fun MusicModeStage(s: MusicSession, look: Look, cover: String?, tvId: String, access: MusicAccess, ctl: Ctl, adjusting: Boolean, focused: String?, hidden: Boolean,
                            panelOpen: Boolean, onAdjust: (Boolean) -> Unit, onPanel: (String) -> Unit, onEnd: () -> Unit) {
     val np = s.now_playing ?: MusicNowPlaying()
     Column(Modifier.fillMaxSize()) {
@@ -274,8 +278,8 @@ private fun MusicModeStage(s: MusicSession, look: Look, cover: String?, tvId: St
                 MusicProgress(np, look, still = hidden)
                 Spacer(Modifier.height(28.dp))
                 // row 0: transport and the house volume (previous / play / next stay left to right
-                // on a mirrored screen, like the progress line above them)
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                // on a mirrored screen, like the progress line above them); none on a guest's TV (#106)
+                if (access.full) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     LeftToRight {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             StageButton("⏮", look, ctl.mod("prev"), round = true) { MusicMode.transport("previous") }
@@ -303,8 +307,11 @@ private fun MusicModeStage(s: MusicSession, look: Look, cover: String?, tvId: St
             }
         }
         Spacer(Modifier.height(20.dp))
-        // row 1: this room, the panels, end
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // row 1: this room, the panels, end; a guest's TV: the queue and Add songs (#106)
+        if (!access.full) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            StageButton("Queue", look, ctl.mod("queue")) { onPanel("queue") }
+            if (access.canAdd) StageButton("Add songs", look, ctl.mod("search")) { onPanel("search") }
+        } else Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             val mine = MusicModeLogic.myRoom(s, tvId)
             MusicModeLogic.thisRoomLabel(s, tvId)?.let { label ->
                 StageButton(label, look, ctl.mod("this_room"), on = mine?.inSession == true) { mine?.takeIf { it.available }?.let { MusicMode.toggleRoom(it) } }
@@ -320,6 +327,8 @@ private fun MusicModeStage(s: MusicSession, look: Look, cover: String?, tvId: St
             panelOpen -> ""
             focused == "volume" && adjusting -> "◀ ▶  change the volume   ·   OK or Back  done"
             focused == "volume" -> "OK  change the volume   ·   the volume keys work too"
+            access.canAdd -> "Guest · you can add songs   ·   OK  select   ·   Back  home"
+            !access.full -> "OK  see the queue   ·   Back  home"
             else -> "OK  select   ·   Back  home (the music keeps playing)   ·   media keys work anywhere"
         }, 16, look.sub)
     }
@@ -557,7 +566,7 @@ private fun RoomChip(r: MusicRoom, mine: Boolean, look: Look, modifier: Modifier
 
 /** The queue: OK (or hold OK) on a song for play now / next / move / remove. */
 @Composable
-private fun QueuePanel(s: MusicSession, look: Look) {
+private fun QueuePanel(s: MusicSession, look: Look, access: MusicAccess = MusicAccess()) {
     val items = s.queue.items
     val cur = s.queue.index ?: -1
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (cur - 1).coerceAtLeast(0))
@@ -567,12 +576,13 @@ private fun QueuePanel(s: MusicSession, look: Look) {
     var refocus by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val clearReq = remember { FocusRequester() }
-    PanelFrame("Queue", look, "OK  options  ·  Back  close") {
+    PanelFrame("Queue", look, if (access.full) "OK  options  ·  Back  close" else "Back  close") {
         if (s.queue.total > items.size) T("Showing ${items.size} of ${s.queue.total}", 15, look.sub, modifier = Modifier.padding(bottom = 8.dp))
         LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(8.dp), modifier = Modifier.weight(1f)) {
             itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                 val now = i == cur
-                Surface(onClick = { menu = i }, onLongClick = { menu = i },
+                // a guest's TV only looks (#106): the queue's options are the hosts'
+                Surface(onClick = { if (access.full) menu = i }, onLongClick = { if (access.full) menu = i },
                     modifier = Modifier.fillMaxWidth().focusRequester(req(item.id)),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
                     colors = ClickableSurfaceDefaults.colors(
@@ -585,9 +595,12 @@ private fun QueuePanel(s: MusicSession, look: Look) {
                     }
                 }
             }
-            item(key = "_clear") {
+            if (access.full) item(key = "_clear") {
                 Spacer(Modifier.height(10.dp))
                 StageButton("Clear the queue", look, Modifier.focusRequester(clearReq)) { confirmClear = true }
+            }
+            else if (items.isEmpty()) item(key = "_empty") {
+                T(if (access.canAdd) "Nothing queued yet. Add songs to start one." else "Nothing queued yet.", 20, look.sub)
             }
         }
     }
@@ -599,7 +612,7 @@ private fun QueuePanel(s: MusicSession, look: Look) {
     LaunchedEffect(refocus, items) { refocus?.let { id -> delay(120); runCatching { req(id).requestFocus() }; refocus = null } }
     menu?.let { i ->
         val item = items.getOrNull(i)
-        val acts = MusicModeLogic.queueActions(s, i)
+        val acts = MusicModeLogic.queueActions(s, i, access)
         if (item == null) { menu = null; return@let }
         val list = if (acts.isEmpty()) listOf(MenuItem("Keep playing") {})
         else acts.map { a ->
@@ -624,9 +637,9 @@ private fun QueuePanel(s: MusicSession, look: Look) {
 
 /** Search into the session: OK on a result for play now / next / add to the queue. */
 @Composable
-private fun SearchPanel(look: Look) {
+private fun SearchPanel(look: Look, access: MusicAccess = MusicAccess()) {
     val start = remember { FocusRequester() }
-    PanelFrame("Search", look, "OK  type / options  ·  Back  close") {
+    PanelFrame(if (access.full) "Search" else "Add songs", look, if (access.full) "OK  type / options  ·  Back  close" else "OK  type / add  ·  Back  close") {
         SearchPane(look, musicMode = true, start = start)
     }
     LaunchedEffect(Unit) { delay(120); runCatching { start.requestFocus() } }
@@ -653,6 +666,8 @@ fun MusicModeChip(look: Look, onOpen: () -> Unit) {
 
 /** A volume control while OK has it changing: its own color, nothing else uses it. */
 private val ADJUSTING = Color(0xFF1C2B4A)
+
+private val MENU_KEYS = setOf(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_GUIDE, KeyEvent.KEYCODE_SETTINGS)
 
 private val MEDIA_AND_VOLUME_KEYS = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
     KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND,

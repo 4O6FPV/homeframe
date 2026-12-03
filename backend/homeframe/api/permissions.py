@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import ValidationError
 
 from homeframe.api.people import list_people
@@ -104,6 +104,33 @@ def _body(ctx: AppContext) -> dict[str, Any]:
     }
 
 
+def _tv_music(ctx: AppContext) -> dict[str, tuple[str, bool]]:
+    """Each TV's music level and play_next (#106): what its config says."""
+    from homeframe.tv import store as tv_store
+
+    out: dict[str, tuple[str, bool]] = {}
+    try:
+        rows = tv_store.q("select id from tvs")
+    except Exception as exc:  # noqa: BLE001 - no TV store: no TV to tell
+        log.warning("permissions: the TVs could not be read: %s", exc)
+        return out
+    for row in rows:
+        said = ctx.permissions.music_access(f"tv:{row['id']}")
+        out[row["id"]] = (said["level"], bool(said["play_next"]))
+    return out
+
+
+async def _push_tvs(tv_ids: list[str]) -> None:
+    """Send these TVs their config again; one that can't be reached gets it as it connects."""
+    from homeframe.tv import tvs
+
+    for tv_id in tv_ids:
+        try:
+            await tvs.push_config(tv_id)
+        except Exception as exc:  # noqa: BLE001 - a TV's push must not fail the save
+            log.warning("permissions: TV %s config push failed: %s", tv_id, exc)
+
+
 @router.get("")
 def get_permissions(
     ctx: AppContext = Depends(get_context),
@@ -116,11 +143,13 @@ def get_permissions(
 def put_permissions(
     body: dict[str, Any],
     request: Request,
+    background: BackgroundTasks,
     ctx: AppContext = Depends(get_context),
     admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
     revision = body.get("revision")
     held_before = _voice_held(ctx)
+    music_before = _tv_music(ctx)
     try:
         config = PermissionsConfig.model_validate({**body, "revision": 0})
     except ValidationError as exc:
@@ -143,6 +172,12 @@ def put_permissions(
     for panel_id in sorted(set(held_before) | set(held_after)):
         if held_before.get(panel_id) != held_after.get(panel_id):
             ctx.directives.send(panel_id, {"type": "agent_config"})
+    # A TV whose music changed (a Guest TV, #106) is sent its config at once,
+    # so it stops drawing the controls it may no longer use.
+    music_after = _tv_music(ctx)
+    changed = sorted(i for i in music_after if music_before.get(i) != music_after[i])
+    if changed:
+        background.add_task(_push_tvs, changed)
     ctx.audit.record(
         actor=admin.id,
         action="permissions.update",

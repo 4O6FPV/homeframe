@@ -13,6 +13,8 @@ class HomeframeApp : Application(), ImageLoaderFactory {
         Watchdog.install(this)
         Prefs.init(this)
         Repo.init(this)
+        // the one media session, saying what Homeframe really plays (#107): idle unless it does
+        OwnSession.start(this)
         // Which of our screens is in front: a command that must show one says so to the server
         // only once it is (HubService.verifyShown)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

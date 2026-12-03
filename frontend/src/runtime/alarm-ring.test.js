@@ -11,6 +11,14 @@ const GYM = { id: 'gym', label: 'Gym', time: '06:45', days: [], panels: ['bedsid
 const ring = (alarm_id, occurrence_at, panels = ['bedside']) => ({ alarm_id, occurrence_at, since: occurrence_at, snoozed_until: null, panels });
 const body = (revision, ringing, alarms = [ALARM, GYM]) => ({ type: 'alarms', revision, now: Date.now(), alarms, upcoming: [], ringing });
 
+/** The press time a call carried, checked to within a few ms: `body` stamps the server's
+ * time with the real clock, so the page's skew can be a millisecond off the test clock. */
+const pressedNear = (fn, action, at) => {
+  const call = fn.mock.calls.filter(([, a]) => a === action).at(-1);
+  expect(call).toBeTruthy();
+  expect(Math.abs(call[2].at - at)).toBeLessThanOrEqual(5);
+};
+
 /** The page's offline store, in memory: what a reload would find. */
 function memoryStorage() {
   const items = new Map();
@@ -202,7 +210,8 @@ describe('an alarm ringing on this screen', () => {
     await flush();
     await flush();
     expect(api.alarmAction).toHaveBeenCalledTimes(3);
-    expect(api.alarmAction).toHaveBeenLastCalledWith('work', 'dismiss', { at: now });
+    expect(api.alarmAction.mock.calls.at(-1).slice(0, 2)).toEqual(['work', 'dismiss']);
+    pressedNear(api.alarmAction, 'dismiss', now);
     expect(getAlarms().revision).toBe(2);
     tick();
     await flush();
@@ -233,7 +242,7 @@ describe('an alarm ringing on this screen', () => {
     expect(view()).not.toBeNull();
     expect(sound.start).toHaveBeenCalledTimes(2);
     expect(target[SNOOZE_GLOBAL]).toEqual([]);
-    expect(api.alarmAction).toHaveBeenCalledWith('work', 'snooze', { at: 1_800_000_000_000 });
+    pressedNear(api.alarmAction, 'snooze', 1_800_000_000_000);
   });
 
   it('a push from the server lets a kept tap through at once', async () => {

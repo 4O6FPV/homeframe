@@ -37,6 +37,23 @@ import kotlinx.serialization.json.putJsonArray
     val image: String? = null, val duration: Double = 0.0,
 )
 
+/**
+ * The music this TV may use (#106; the walls' `access`, #67), from its config: [music] is
+ * "full", "queue" (a guest: see what plays and the queue, add songs, nothing else) or "none";
+ * [play_next] is "queue"'s one option. The server refuses the rest whatever is drawn: this is
+ * so the TV doesn't draw what it may not do.
+ */
+@Serializable data class MusicAccess(val music: String = "full", val play_next: Boolean = true) {
+    /** An unknown level (a newer hub) is full, as the walls read it. */
+    val level: String get() = if (music in LEVELS) music else "full"
+    /** Transport, volume, rooms, the queue's own options, End: the hosts'. */
+    val full: Boolean get() = level == "full"
+    /** Adds songs to the queue (a guest). */
+    val canAdd: Boolean get() = level == "queue"
+    val playNext: Boolean get() = full || play_next
+    companion object { val LEVELS = setOf("full", "queue", "none") }
+}
+
 /** A window of the queue: [index] is the playing item's place in [items] (null/-1 outside it). */
 @Serializable data class MusicQueue(val index: Int? = -1, val offset: Int = 0, val total: Int = 0, val items: List<MusicQueueItem> = emptyList())
 
@@ -171,7 +188,11 @@ object MusicModeLogic {
      * The remote's volume keys set the session's global level only while this TV's room is in
      * it; otherwise they are the TV's (or its speaker's) as always, music screen up or not.
      */
-    fun routesVolume(s: MusicSession?, tvId: String): Boolean = inSession(s, tvId)
+    fun routesVolume(s: MusicSession?, tvId: String, access: MusicAccess = MusicAccess()): Boolean =
+        access.full && inSession(s, tvId)
+
+    /** The media keys run the session (this room in it, and this TV may: a guest's keys stay the TV's, #106). */
+    fun controlsSession(s: MusicSession?, tvId: String, access: MusicAccess): Boolean = access.full && inSession(s, tvId)
 
     /** The session is muted when every room in it is. */
     fun allMuted(s: MusicSession?): Boolean =
@@ -299,13 +320,48 @@ object MusicModeLogic {
      * between these (it never skips, seeks or changes volume). Row 0: transport and the
      * global volume; row 1: this TV's room, the panels, end.
      */
-    fun stageRows(s: MusicSession?, tvId: String): List<List<String>> = listOf(
-        listOf("prev", "toggle", "next", "shuffle", "repeat", "volume"),
-        listOfNotNull(if (myRoom(s, tvId) != null) "this_room" else null, "rooms", "queue", "search", "end"),
-    )
+    fun stageRows(s: MusicSession?, tvId: String, access: MusicAccess = MusicAccess()): List<List<String>> = when {
+        access.full -> listOf(
+            listOf("prev", "toggle", "next", "shuffle", "repeat", "volume"),
+            listOfNotNull(if (myRoom(s, tvId) != null) "this_room" else null, "rooms", "queue", "search", "end"),
+        )
+        // a guest (#106): what plays, the queue and "Add songs", like the walls; nothing that changes the music
+        access.canAdd -> listOf(listOf("queue", "search"))
+        else -> listOf(listOf("queue"))
+    }
 
     /** Where focus starts on the stage. */
     const val STAGE_START = "toggle"
+
+    /** Where focus starts on [access]'s stage: play/pause, or a guest's Queue. */
+    fun stageStart(access: MusicAccess): String = if (access.full) STAGE_START else "queue"
+
+    /**
+     * What a guest may do with a search result (#106, as the walls, #67): a song is added to the
+     * end ("add") or, where the TV may, next ("next"); an album, playlist or artist is not (the
+     * server takes songs one at a time). Empty: nothing.
+     */
+    fun guestAdds(type: String, access: MusicAccess): List<String> = when {
+        !access.canAdd || type != "track" -> emptyList()
+        access.playNext -> listOf("add", "next")
+        else -> listOf("add")
+    }
+
+    /** A guest's add answered: "Added · 3rd in line" (the reply's `added.position`), else "Added". */
+    fun addedWords(reply: String?): String {
+        val pos = runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(reply ?: "").jsonObject["added"]?.jsonObject
+                ?.get("position")?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+        }.getOrNull()
+        return if (pos != null && pos > 0) "Added · ${ordinal(pos)} in line" else "Added"
+    }
+
+    /** 1st, 2nd, 3rd, 11th, 22nd. */
+    fun ordinal(n: Int): String {
+        val tens = n % 100
+        if (tens in 10..20) return "${n}th"
+        return n.toString() + when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+    }
 
     enum class Dir { UP, DOWN, LEFT, RIGHT }
 
@@ -383,9 +439,9 @@ object MusicModeLogic {
     // --- the queue -----------------------------------------------------------------------------
 
     /** What can be done to the item at [i] of the queue's window (the menu OK opens on it). */
-    fun queueActions(s: MusicSession, i: Int): List<String> {
+    fun queueActions(s: MusicSession, i: Int, access: MusicAccess = MusicAccess()): List<String> {
         val items = s.queue.items
-        if (i !in items.indices) return emptyList()
+        if (!access.full || i !in items.indices) return emptyList()
         val cur = s.queue.index ?: -1
         if (i == cur) return emptyList()
         return buildList {

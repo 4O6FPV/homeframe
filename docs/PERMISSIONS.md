@@ -156,6 +156,14 @@ message (429, `code: "guest_limit"`). A song stops counting once it has
 played or a host removed it. The reply says where it landed (`added.position`,
 "3rd in line").
 
+**On a TV** (#106): the TV's config carries its level as `access`
+(`{"music": "queue", "play_next": false}`), as a wall's hello does, and the
+TV is sent its config again when a profile change alters it. A queue-only TV
+shows what is playing, the queue and **Add songs** (songs only); it draws no
+transport, shuffle, repeat, volume, rooms, speakers or End, and its remote's
+media and volume keys stay the TV's own. A TV with no music shows what is
+playing and the queue.
+
 **Guest added** badges: with `guest_badges` on, music mode's queue says which
 songs guests added and who (the screen's or person's name) for screens with
 full control. Off unless you turn it on.

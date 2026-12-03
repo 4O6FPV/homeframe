@@ -78,8 +78,11 @@ fun MusicScreen(look: Look, activity: HomeActivity) {
             // Search last (as on the wall screens): Up/Down always walk the whole list, and its
             // box never takes the highlight by itself (SearchPane)
             val modeOn = MusicMode.session.collectAsState().value?.active == true
-            for ((id, label) in listOfNotNull("now" to "Now playing", "lists" to "Playlists",
-                    if (modeOn) "mode" to "♪  Music mode" else "mode" to "♪  Start music mode", "search" to "Search")) {
+            // a guest's TV (#106): what plays, music mode's own screen while it is on, and Add songs
+            val access = Repo.bundle.collectAsState().value.access
+            for ((id, label) in listOfNotNull("now" to "Now playing", if (access.full) "lists" to "Playlists" else null,
+                    if (modeOn) "mode" to "♪  Music mode" else if (access.full) "mode" to "♪  Start music mode" else null,
+                    if (access.full) "search" to "Search" else if (access.canAdd) "search" to "Add songs" else null)) {
                 Surface(onClick = { if (id == "mode") { if (modeOn) activity.screen.value = "music_mode" else startMenu = true } else tab = id },
                     modifier = Modifier.fillMaxWidth().then(if (id == "now") Modifier.focusRequester(firstTab) else Modifier)
                         .focusRequester(tabReqs.getOrPut(id) { FocusRequester() })
@@ -112,6 +115,7 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
     val p = musicLeader(cfg, states)
     val first = remember { FocusRequester() }
     val mode = MusicMode.session.collectAsState().value?.takeIf { it.active }
+    val access = Repo.bundle.collectAsState().value.access
     Box(Modifier.fillMaxSize()) {
         // music mode holds the speakers: its own screen is where they are run (grouping them here would fight it)
         if (mode != null) {
@@ -124,7 +128,8 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
                 Spacer(Modifier.height(28.dp))
                 HeroButton("Open music mode", look, primary = true) { activity.screen.value = "music_mode" }
                 Spacer(Modifier.height(14.dp))
-                T("Rooms, volume, queue, search and End are there.  Back  close", 16, look.sub)
+                T(if (access.full) "Rooms, volume, queue, search and End are there.  Back  close"
+                  else "What plays and the queue are there.  Back  close", 16, look.sub)
             }
             return@Box
         }
@@ -132,7 +137,7 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 T("Nothing's playing on the speakers", 32, look.text, FontWeight.Light)
                 Spacer(Modifier.height(20.dp))
-                T("Pick something from Playlists or Search", 20, look.sub)
+                T(if (access.full) "Pick something from Playlists or Search" else "Your host can start the music.", 20, look.sub)
             }
             return@Box
         }
@@ -148,6 +153,12 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
                 T(p.attrs["media_title"] as? String ?: "", 52, look.text, FontWeight.Light, maxLines = 2)
                 T(listOfNotNull(p.attrs["media_artist"] as? String, p.attrs["media_album_name"] as? String).joinToString("  ·  "), 24, look.sub, maxLines = 1)
                 SpeakerProgress(p, look)
+                // a guest's TV (#106): what plays, without the controls it may not use
+                if (!access.full) {
+                    Spacer(Modifier.height(24.dp))
+                    T(if (access.canAdd) "Guest · you can add songs while music mode is on" else "Music is not available on this screen", 20, look.sub)
+                    return@Column
+                }
                 Spacer(Modifier.height(24.dp))
                 fun svc(s: String, extra: Map<String, Any?> = emptyMap()) = ha()?.callService(s, mapOf("entity_id" to p.id) + extra)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {

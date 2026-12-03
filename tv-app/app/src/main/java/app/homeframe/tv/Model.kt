@@ -246,6 +246,8 @@ data class Bundle(
     val world: World? = null,
     /** Search's "Not in your library · Request it" (SeerrSearch.kt); absent (an older hub): hidden. */
     val seerr: SeerrInfo = SeerrInfo(),
+    /** The music this TV may use (#106, the walls' hello `access`, #67); absent (an older hub): full. */
+    val access: MusicAccess = MusicAccess(),
 )
 
 /** Whether Search shows Seerr's results ([search]: Seerr is set up on the hub) and whether this TV

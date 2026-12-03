@@ -24,6 +24,18 @@ would notice adds a line here; the release moves them under a new version.
   and km/h. A unit chosen for the house or the weather's place still wins. The
   e-ink preview for a display not added yet has a Language choice
   (`/api/eink/preview.png?locale=`).
+- **TVs no longer look "playing" on their home screen (#107):** Home
+  Assistant's Android TV integration could show a TV as playing or paused,
+  flipping every few minutes, while Homeframe's home screen or photos were on
+  it in an empty room, which fooled automations that ask "is the TV playing?".
+  The TV app now tells Android it is playing only while it plays something you
+  chose (music mode, a camera with its sound on) and idle otherwise. The
+  morning screen's muted background clip no longer opens any sound output.
+- **A Guest TV shows only the music it can use (#106):** a TV with the Guest
+  profile (or set to Queue only) now shows what is playing, the queue and "Add
+  songs", like the wall screens. It no longer shows play/pause, skip, shuffle,
+  repeat, volume, rooms, speakers or End, and its remote's media and volume
+  keys stay the TV's own. Changing a TV's profile reaches the TV at once.
 - **Guest music (#67):** a new **Queue only** music setting lets guests see
   what is playing and the queue and add songs, and nothing else: no skipping,
   pausing, seeking, volume, choosing rooms, or removing and reordering. The

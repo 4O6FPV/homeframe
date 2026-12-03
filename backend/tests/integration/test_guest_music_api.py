@@ -313,3 +313,49 @@ def test_refusals_are_written_down(party) -> None:
         anon.post("/api/music/mode/transport", headers=panel(token), json={"action": "next"})
     sentences = [r["sentence"] for r in admin.get("/api/permissions").json()["refusals"]]
     assert any("was not allowed to change the music" in s for s in sentences), sentences
+
+
+def test_a_guest_tv_is_told_its_music_in_its_config(party, monkeypatch) -> None:
+    """#106: the TV's config says what music it may use, as a wall's hello
+    does, and a change of profile sends the TV its config again."""
+    import asyncio
+
+    from homeframe.tv import tv_api, tvs
+
+    admin, _token, _music = party
+    tv_store.x(
+        "insert into tvs (id, room, name, token_hash, config, created) values (?,?,?,?,?,?)",
+        "tv-den", "kitchen", "Den TV", token_hash("tv-secret"), json.dumps({"notes": False}),
+        time.time(),
+    )
+    ctx = admin.raw.app.state.ctx
+    monkeypatch.setattr(tv_api, "permissions", ctx.permissions)
+    monkeypatch.setattr(tv_api, "appearance", ctx.appearance)
+    monkeypatch.setattr(tv_api, "screensavers", ctx.screensavers)
+    pushed: list[str] = []
+
+    async def push(tv_id: str) -> bool:
+        pushed.append(tv_id)
+        return True
+
+    monkeypatch.setattr(tvs, "push_config", push)
+    tv = tv_store.q("select * from tvs where id = ?", "tv-den")[0]
+    assert asyncio.run(tv_api.bundle_for(tv))["access"] == {"music": "full", "play_next": True}
+
+    assign(admin, screens={"tv:tv-den": {"profile": "guest", "play_next": True}})
+    assert pushed == ["tv-den"]
+    assert asyncio.run(tv_api.bundle_for(tv))["access"] == {"music": "queue", "play_next": True}
+
+    assign(admin, screens={"tv:tv-den": {"profile": "guest", "music": "none"}})
+    assert asyncio.run(tv_api.bundle_for(tv))["access"]["music"] == "none"
+    # Saving again with nothing changed for the TV sends it nothing.
+    before = len(pushed)
+    assign(admin, screens={"tv:tv-den": {"profile": "guest", "music": "none"}})
+    assert len(pushed) == before
+
+
+def test_a_bare_tv_app_has_full_music(monkeypatch) -> None:
+    from homeframe.tv import tv_api
+
+    monkeypatch.setattr(tv_api, "permissions", None)
+    assert tv_api.access_for({"id": "any"}) == {"music": "full", "play_next": True}

@@ -70,6 +70,8 @@ class KeyService : AccessibilityService() {
             }
             return true
         }
+        // a guest's TV (#106): the keys are the TV's own volume, never the room's speaker
+        if (!MusicMode.access().full) return tvVolume(event, up)
         val speaker = Repo.bundle.value.config.music_player.ifEmpty { return tvVolume(event, up) }
         val s = Repo.states.value[speaker] ?: return false
         if (s.state != "playing" || isTvAudio(s)) return tvVolume(event, up)   // TV sound or nothing playing: the TV's volume

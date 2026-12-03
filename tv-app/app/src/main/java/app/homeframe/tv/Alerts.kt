@@ -146,11 +146,11 @@ object Alerts {
     }
 }
 
-/** Other apps' media sessions (needs the MediaWatch listener enabled at install). */
+/** Other apps' media sessions (needs the MediaWatch listener enabled at install); never our own (OwnSession). */
 object MediaControl {
     fun sessions(ctx: Context): List<MediaController> = runCatching {
         (ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager)
-            .getActiveSessions(ComponentName(ctx, MediaWatch::class.java))
+            .getActiveSessions(ComponentName(ctx, MediaWatch::class.java)).filter { it.packageName != ctx.packageName }
     }.getOrDefault(emptyList())
 
     fun playing(ctx: Context) = sessions(ctx).firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }

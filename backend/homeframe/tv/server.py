@@ -132,6 +132,7 @@ def bind(ctx: Any) -> None:
     from homeframe.overseerr.requesting import requests_of
 
     tv_api.seerr = requests_of(ctx)
+    tv_api.permissions = getattr(ctx, "permissions", None)
     tv_api.plex_feeds = ctx.plex_feeds
     tv_api.plex_rows = getattr(ctx, "plex_rows", None)
     tv_api.panel_display = ctx.house.display
