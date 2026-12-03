@@ -15,9 +15,6 @@ import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import coil.imageLoader
 import coil.request.ImageRequest
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * The slideshow used by the screensaver (SlideshowDreamService) and by
@@ -84,12 +81,13 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
 
     private val tick = object : Runnable {
         override fun run() {
-            val now = Date()
-            time.text = SimpleDateFormat("h:mm", Locale.US).format(now)
+            // the TV's language and clock (Dates.kt), not US English's (#95)
+            val now = java.time.LocalDateTime.now()
+            time.text = Fmt.clock(now)
             val w = Repo.weather.value
             val cfg = Repo.bundle.value.config.screensaver
             sub.text = buildString {
-                append(SimpleDateFormat("EEEE, MMMM d", Locale.US).format(now))
+                append(Fmt.dayDate(now))
                 if (cfg.show_weather && w?.temp != null) append("  ·  ${w.temp.toInt()}° ${Weathers.label(w.condition)}")
             }
             handler.postDelayed(this, 15_000)

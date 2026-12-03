@@ -12,9 +12,9 @@ These answer only where Homeframe chooses the unit.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from homeframe.core.languages import CATALOGS, is_supported, screen_choice
+from homeframe.core.languages import CATALOGS, direction, is_supported, screen_choice
 from homeframe.models.appearance import Appearance
 
 #: A language tag with a catalog (homeframe.core.languages).
@@ -114,6 +114,34 @@ def hour12(appearance: Appearance, locale: str | None = None) -> bool:
     if region == "XX":
         return tag.replace("_", "-").split("-")[0].lower() in _TWELVE_HOUR_LANGUAGES
     return region is None or region in _TWELVE_HOUR_REGIONS
+
+
+def screen_language(appearance: Appearance, screen: str | None = None) -> dict[str, Any]:
+    """What a screen that sets its own language (a TV, #95) is told: the
+    language it says its words in (core/languages.py `screen_choice`), which
+    way it is written, and the units and clock that language gives where the
+    house leaves them to it.
+
+    `locale` may be "auto": the device's own language, which only the device
+    knows. The units here are then US English's, and each `*_follows_language`
+    says which of them the device works out again from its own language.
+    """
+    choice = screen_choice(appearance.locale, screen)
+    resolved = house_locale(appearance, screen=screen)
+    return {
+        "locale": choice,
+        # The screen's own choice; None: it uses the house's.
+        "own": screen if is_supported(screen) else None,
+        # None for "auto": the device's own language says.
+        "direction": None if choice == "auto" else direction(resolved),
+        "temperature_unit": temperature_unit(appearance, resolved),
+        "distance_unit": distance_unit(appearance, resolved),
+        "hour12": hour12(appearance, resolved),
+        "weather_units": weather_units(appearance, locale=resolved),
+        "units_follow_language": weather_units_follow_language(appearance),
+        "distance_follows_language": appearance.distance_unit not in ("mi", "km"),
+        "hour12_follows_language": appearance.hour12 is None,
+    }
 
 
 def celsius_to(unit: str, celsius: float) -> float:

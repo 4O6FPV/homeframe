@@ -35,7 +35,8 @@
     </queries>
 
     <!-- supportsRtl: an Arabic or Hebrew TV gets the screens mirrored (Compose follows the
-         locale); the key handlers that read Left / Right themselves go through Rtl.kt -->
+         locale); the key handlers that read Left / Right themselves go through Rtl.kt.
+         localeConfig: the languages the server can set as the app's own (Language.kt, #95) -->
     <application
         android:name=".HomeframeApp"
         android:label="Homeframe"
@@ -44,7 +45,8 @@
         android:banner="@drawable/banner"
         android:theme="@style/Theme.Homeframe"
         android:usesCleartextTraffic="true"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:localeConfig="@xml/locales_config">
 
         <!-- screenOrientation: TV screens only, laid out for landscape (DiscouragedApi is about phones/tablets letterboxing) -->
         <activity

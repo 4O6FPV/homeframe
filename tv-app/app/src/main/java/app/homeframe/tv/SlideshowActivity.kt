@@ -6,6 +6,9 @@ import android.view.KeyEvent
 
 /** "Start the slideshow" from HA/voice/hub: the screensaver's view as an activity; any key closes it. */
 class SlideshowActivity : Activity() {
+    // The TV's language before Android 13, which has no per-app language (Language.kt)
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     private lateinit var view: SlideshowView
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

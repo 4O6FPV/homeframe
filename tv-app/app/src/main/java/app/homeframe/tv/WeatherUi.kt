@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** Meteocons (animated, MIT; @meteocons/lottie 0.1.0) for HA's weather conditions, with the
  *  night versions after dark. [night] null = from the sun right now. */
@@ -122,7 +121,7 @@ fun WeatherScreen(look: Look) {
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().glass(look).padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (h in ww.hoursAhead().take(12)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    T(parseTime(h.time)?.format(DateTimeFormatter.ofPattern("h a"))?.lowercase() ?: "", 18, look.sub)
+                    T(parseTime(h.time)?.let(Fmt::hour)?.lowercase() ?: "", 18, look.sub)
                     val hr = parseTime(h.time)?.hour ?: 12
                     WeatherIcon(h.condition, 44.dp, look.text, animate = false, modifier = Modifier.padding(vertical = 6.dp), night = hr < 7 || hr >= 19)
                     T("${h.high?.toInt() ?: "–"}°", 22, look.text)
@@ -139,7 +138,7 @@ fun WeatherScreen(look: Look) {
             Column(Modifier.fillMaxWidth().glass(look).padding(28.dp, 14.dp)) {
                 ww.days.forEachIndexed { i, d ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        T(if (i == 0) "Today" else parseTime(d.time)?.format(DateTimeFormatter.ofPattern("EEEE")) ?: "", 22, look.text,
+                        T(if (i == 0) "Today" else parseTime(d.time)?.let(Fmt::weekday) ?: "", 22, look.text,
                             modifier = Modifier.width(200.dp))
                         WeatherIcon(d.condition, 36.dp, look.text, animate = false, night = false)
                         T(if ((d.precip ?: 0) >= 10) "${d.precip}%" else "", 18, look.rain, modifier = Modifier.width(90.dp).padding(start = 16.dp))

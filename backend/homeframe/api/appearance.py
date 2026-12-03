@@ -6,7 +6,7 @@ itself, so it has to be able to ask. Write is `require_admin`.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 
 from homeframe.api.revision import admin_edit
 from homeframe.auth.deps import get_context, require_admin, require_viewer
@@ -20,6 +20,19 @@ log = get_logger(__name__)
 
 router = APIRouter(prefix="/api/appearance", tags=["appearance"])
 
+#: What a TV is told with its config (core/locale.py `screen_language`, #95):
+#: a change to any of these is sent to the TVs at once.
+_TV_LANGUAGE = ("locale", "temperature_unit", "distance_unit", "hour12")
+
+
+async def _tvs_follow() -> None:
+    try:
+        from homeframe.tv import tvs
+
+        await tvs.push_all()
+    except Exception:  # noqa: BLE001 - a TV gets it on its next connect
+        log.exception("appearance_tv_push_failed")
+
 
 @router.get("")
 def get_appearance(
@@ -32,11 +45,16 @@ def get_appearance(
 @router.put("")
 def put_appearance(
     body: Appearance,
+    background: BackgroundTasks,
     edit: Edit = Depends(admin_edit),
     ctx: AppContext = Depends(get_context),
     _admin: User = Depends(require_admin),
 ) -> dict:
+    before = ctx.appearance.get()
     saved = ctx.appearance.save(body, edit=edit)
+    # A TV applies its language and units itself (tv_api.bundle_for): it is sent them again.
+    if any(getattr(before, key) != getattr(saved, key) for key in _TV_LANGUAGE):
+        background.add_task(_tvs_follow)
 
     # Every panel, because this is house-wide by definition. The runtime reads it
     # once per boot — the same shape as the ignore list — so a change reaches

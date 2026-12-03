@@ -24,6 +24,9 @@ import kotlinx.coroutines.launch
  * home, cameras, screensaver, message banners).
  */
 class HubService : LifecycleService() {
+    // The TV's language before Android 13, which has no per-app language (Language.kt)
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     lateinit var ha: HaClient
         private set
     var hub: HubClient? = null

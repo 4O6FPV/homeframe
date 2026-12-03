@@ -8,6 +8,7 @@ from homeframe.core.locale import (
     distance_unit,
     hour12,
     house_locale,
+    screen_language,
     temperature_unit,
     weather_units,
     weather_units_follow_language,
@@ -107,3 +108,38 @@ def test_the_weather_units_follow_a_screens_language_when_left_to_it() -> None:
     assert weather_units_follow_language(Appearance()) is True
     assert weather_units_follow_language(Appearance(temperature_unit="C")) is False
     assert weather_units_follow_language(Appearance(), "metric") is False
+
+
+def test_a_tv_is_told_its_language_and_the_units_it_gives() -> None:
+    """#95: a TV sets its language itself; it is told the choice and the units
+    that choice gives where the house leaves them to the language."""
+    house = Appearance()
+    assert screen_language(house) == {
+        "locale": "en-US", "own": None, "direction": "ltr",
+        "temperature_unit": "F", "distance_unit": "mi", "hour12": True,
+        "weather_units": "imperial", "units_follow_language": True,
+        "distance_follows_language": True, "hour12_follows_language": True,
+    }
+    arabic = screen_language(house, "ar")
+    assert arabic["locale"] == "ar" and arabic["own"] == "ar" and arabic["direction"] == "rtl"
+    assert arabic["weather_units"] == "metric" and arabic["temperature_unit"] == "C"
+    assert arabic["hour12"] is True  # Arabic's clock is 12-hour, as Intl writes it
+    british = screen_language(house, "en-GB")
+    assert british["weather_units"] == "metric" and british["distance_unit"] == "km"
+    assert british["hour12"] is False
+
+
+def test_a_tvs_units_the_house_chose_stay_and_auto_is_the_devices() -> None:
+    chosen = Appearance(temperature_unit="F", hour12=False, distance_unit="mi")
+    british = screen_language(chosen, "en-GB")
+    assert british["weather_units"] == "imperial" and british["hour12"] is False
+    assert british["distance_unit"] == "mi"
+    assert british["units_follow_language"] is False
+    assert british["hour12_follows_language"] is False
+    assert british["distance_follows_language"] is False
+    # "auto": the device's own language, so no direction here; US units until it says.
+    auto = screen_language(Appearance(locale="auto"))
+    assert auto["locale"] == "auto" and auto["direction"] is None and auto["own"] is None
+    assert auto["weather_units"] == "imperial" and auto["units_follow_language"] is True
+    # A choice with no catalog any more is passed over.
+    assert screen_language(Appearance(locale="en-GB"), "xx")["locale"] == "en-GB"

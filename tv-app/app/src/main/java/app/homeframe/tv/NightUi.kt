@@ -24,7 +24,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 /**
  * The night board: the morning brief's evening twin. Goodnight (from any TV, or voice) turns the
@@ -112,10 +111,10 @@ fun NightScreen(activity: HomeActivity, look: Look = LocalLook.current) {
                 Column(Modifier.weight(1f)) {
                     T("Goodnight" + if (home.isNotEmpty()) "," else "", 60, ink.hi, FontWeight.Light)
                     if (home.isNotEmpty()) T(BriefText.joinNames(home), 60, ink.hi, FontWeight.Light)
-                    T("Tomorrow is " + tomorrow.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), 24, dim, modifier = Modifier.padding(top = 6.dp))
+                    T("Tomorrow is " + Fmt.dayDate(tomorrow), 24, dim, modifier = Modifier.padding(top = 6.dp))
                 }
-                if (ink.themed) F(now.format(DateTimeFormatter.ofPattern("h:mm")), ink.clockSize, ink.soft)
-                else T(now.format(DateTimeFormatter.ofPattern("h:mm")), 100, Color.White.copy(alpha = .7f), FontWeight.Light)
+                if (ink.themed) F(Fmt.clock(now), ink.clockSize, ink.soft)
+                else T(Fmt.clock(now), 100, Color.White.copy(alpha = .7f), FontWeight.Light)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -138,7 +137,7 @@ fun NightScreen(activity: HomeActivity, look: Look = LocalLook.current) {
                     if (plans.isEmpty()) T("Nothing on the calendar", 20, ink.soft)
                     for (e in plans.take(4)) {
                         val tm = if (e.allDay) "All day" else ZonedDateTime.ofInstant(Instant.ofEpochMilli(e.start), ZoneId.systemDefault())
-                            .format(DateTimeFormatter.ofPattern("h:mm a"))
+                            .let(Fmt::time)
                         val (color, icon) = calStyle(cfg, e.calendar, ink.body)
                         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(color))

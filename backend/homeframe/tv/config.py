@@ -10,6 +10,7 @@ import copy
 from typing import Any
 
 from homeframe.core.errors import Invalid
+from homeframe.core.languages import validate_screen_locale
 
 LAYOUTS = ["frame", "panel", "minimal"]
 THEMES = ["night", "frost", "warm", "mono"]
@@ -100,6 +101,9 @@ BASE: dict[str, Any] = {
     "morning_notes": [],
     "night_notes": [],
     "text_scale": 1.0,
+    # The language this TV says its words in ("Language on this screen", #95);
+    # None: the house's (core/languages.py `screen_choice`).
+    "locale": None,
     "sounds": False,
     "resume_prompt": True,
     # Goodnight from this TV runs at once, so it asks first (the house's bedtime
@@ -216,6 +220,11 @@ def merge(cfg: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     for key in NOTE_LISTS:
         if key in patch:
             out[key] = clean_notes(key, patch[key])
+    if "locale" in patch:
+        try:
+            out["locale"] = validate_screen_locale(patch["locale"])
+        except (TypeError, ValueError) as exc:
+            raise Invalid(str(exc)) from exc
     return out
 
 

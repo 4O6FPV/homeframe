@@ -340,7 +340,9 @@ class OverlayOwner : SavedStateRegistryOwner {
     fun destroy() { registry.currentState = Lifecycle.State.DESTROYED }
 }
 
-internal fun overlayView(ctx: Context, owner: OverlayOwner, content: @Composable () -> Unit) = ComposeView(ctx).apply {
+// in the app's language as it is now (AppLanguage.wrap): before Android 13 the service that makes it
+// keeps the language it started with
+internal fun overlayView(ctx: Context, owner: OverlayOwner, content: @Composable () -> Unit) = ComposeView(AppLanguage.wrap(ctx)).apply {
     setViewTreeLifecycleOwner(owner as LifecycleOwner)
     setViewTreeSavedStateRegistryOwner(owner)
     // over another app: the media look (white on dark), the theme's accent, face and card

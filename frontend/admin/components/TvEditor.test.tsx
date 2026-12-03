@@ -128,6 +128,23 @@ describe('the TV editor', () => {
     expect(bar.getByRole('button', { name: 'Save and resend' })).toBeTruthy();
   });
 
+  it('sets the language on this TV, or gives it back to the house (#95)', async () => {
+    mocks.saveConfig.mockImplementation(async (_id: string, patch: Partial<TvConfig>) => ({
+      ok: true, pushed: true, config: { ...CONFIG, ...patch },
+    }));
+    render(<TvEditor id="office" onBack={() => {}} />);
+    const language = await screen.findByLabelText('Language on this screen') as HTMLSelectElement;
+    expect(language.value).toBe('');
+    expect([...language.options].map((option) => option.value)).toContain('ar');
+    fireEvent.change(language, { target: { value: 'ar' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledWith('office', { locale: 'ar' }));
+    await screen.findByText('Saved and sent to the TV.');
+    fireEvent.change(language, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveConfig).toHaveBeenLastCalledWith('office', { locale: null }));
+  });
+
   it('sets how often the background changes, in plain words and within a day', async () => {
     mocks.saveConfig.mockImplementation(async (_id: string, patch: Partial<TvConfig>) => ({
       ok: true, pushed: true, config: { ...CONFIG, ...patch },

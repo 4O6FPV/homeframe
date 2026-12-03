@@ -33,6 +33,7 @@ import { TvSetup } from './TvSetup';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 import { TvTheme } from './themes/TvTheme';
+import { ScreenLanguage, useHouseLanguage } from './ScreenLanguage';
 
 // --- the vocabulary ------------------------------------------------------------
 
@@ -432,6 +433,8 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
   const [adbBusy, setAdbBusy] = useState(false);
   /** The setup guide, open on this page: how a TV added but never installed is finished. */
   const [guide, setGuide] = useState(false);
+  /** The house's language, named by "Use the house’s". */
+  const house = useHouseLanguage();
 
   useEffect(() => {
     let live = true;
@@ -640,6 +643,16 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
                   <option value="1.24">Larger</option>
                 </Select>
               </Field>
+            </div>
+            <div className="hda-field">
+              <label className="hda-field__label" htmlFor="tv-language">{t('admin.screen.language.label')}</label>
+              <ScreenLanguage
+                id="tv-language"
+                value={cfg.locale}
+                house={house}
+                onChange={(locale) => set('locale', locale)}
+              />
+              <span className="hda-field__hint" id="tv-language-hint">{t('admin.screen.language.hint')}</span>
             </div>
           </Section>
 

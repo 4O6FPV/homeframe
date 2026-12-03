@@ -57,7 +57,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 // Look, lookFor and Inter: Looks.kt (the screens' themes)
 
@@ -397,7 +396,7 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
                     else -> FocusRequester.Default
                 } } }
                     .focusGroup(), horizontalAlignment = Alignment.End) {
-                    if (showHero) Enter(0) { F(rememberNow().format(DateTimeFormatter.ofPattern("h:mm")), 44, look.text,
+                    if (showHero) Enter(0) { F(Fmt.clock(rememberNow()), 44, look.text,
                         Modifier.padding(end = 16.dp)) }
                     Enter(1) {
                         Row(verticalAlignment = Alignment.Top) {
@@ -480,9 +479,9 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
 fun Clock(look: Look, big: Boolean, centred: Boolean = big) {
     val now = rememberNow()
     Column(horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
-        F(now.format(DateTimeFormatter.ofPattern("h:mm")), if (big) 168 else 120, look.text,
+        F(Fmt.clock(now), if (big) 168 else 120, look.text,
             modifier = Modifier.offset(x = if (centred) 0.dp else (-6).dp))
-        T(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), if (big) 32 else 28, look.sub, modifier = Modifier.offset(y = (-6).dp))
+        T(Fmt.dayDate(now), if (big) 32 else 28, look.sub, modifier = Modifier.offset(y = (-6).dp))
     }
 }
 
@@ -522,7 +521,7 @@ fun WeatherCard(look: Look, compact: Boolean, modifier: Modifier = Modifier, onC
                 val haGone = haLost
                 if (hubGone) T("TV hub offline · settings may be out of date", 15, look.attention)
                 if (haGone) T("Home Assistant offline" + (if (cachedAt > 0) "  ·  as of " + java.time.Instant.ofEpochMilli(cachedAt)
-                    .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a")) else ""), 15, look.attention)
+                    .atZone(ZoneId.systemDefault()).let(Fmt::time) else ""), 15, look.attention)
             }
         }
     }
@@ -578,7 +577,7 @@ fun UpNext(look: Look) {
         }
         for (e in events.take(if (trip != null) 2 else 3)) {
             val t = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.start), ZoneId.systemDefault())
-            val day = when (t.toLocalDate()) { today -> "Today"; today.plusDays(1) -> "Tomorrow"; else -> t.format(DateTimeFormatter.ofPattern("EEEE")) }
+            val day = when (t.toLocalDate()) { today -> "Today"; today.plusDays(1) -> "Tomorrow"; else -> Fmt.weekday(t) }
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val (color, icon) = calStyle(cfg, e.calendar, look.accent)
                 Box(Modifier.width(4.dp).height(40.dp).clip(RoundedCornerShape(2.dp)).background(color.copy(alpha = .9f)))
@@ -588,7 +587,7 @@ fun UpNext(look: Look) {
                     T((if (icon.isNotEmpty()) "$icon  " else "") +
                         (e.title.lowercase().replaceFirstChar { it.uppercase() }.takeIf { e.title == e.title.uppercase() } ?: e.title) +
                         (whose?.takeIf { it.isNotBlank() }?.let { "  ·  $it" } ?: ""), 21, look.text)
-                    T(if (!e.allDay && e.start <= nowMs) "Now" else day + "  ·  " + if (e.allDay) "All day" else t.format(DateTimeFormatter.ofPattern("h:mm a")),
+                    T(if (!e.allDay && e.start <= nowMs) "Now" else day + "  ·  " + if (e.allDay) "All day" else Fmt.time(t),
                         16, if (!e.allDay && e.start <= nowMs) look.accentText else look.sub)
                 }
             }
@@ -610,7 +609,7 @@ fun AtHome(cfg: TvConfig, look: Look, states: Map<String, EntityState>, guest: B
     val rainSoon = w?.takeIf { "alerts" in cfg.info_panel && it.condition !in listOf("rainy", "pouring", "lightning-rainy", "snowy-rainy") }
         ?.hoursAhead()?.take(3)?.firstOrNull { (it.precip ?: 0) >= 60 }?.let { h ->
             val at = runCatching { java.time.OffsetDateTime.parse(h.time).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
-            InfoPanel.Line("Rain likely around ${at?.format(DateTimeFormatter.ofPattern("h a"))?.lowercase() ?: "soon"}", icon = "☂")
+            InfoPanel.Line("Rain likely around ${at?.let(Fmt::hour)?.lowercase() ?: "soon"}", icon = "☂")
         }
     val lines = (listOfNotNull(rainSoon) + InfoPanel.lines(cfg.info_panel, states, guest, cfg, Prefs.room) + listOfNotNull(tomorrow)).take(max)
     if (lines.isEmpty()) return

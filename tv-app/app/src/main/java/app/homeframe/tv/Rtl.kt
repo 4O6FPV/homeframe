@@ -59,7 +59,8 @@ fun LeftToRight(content: @Composable () -> Unit) =
 /**
  * An overlay window's gravity with START / END resolved for the screen's language: the window
  * manager takes them as plain LEFT / RIGHT, so a top-end banner stayed on the right of an
- * Arabic screen while its content (padded on its end side) mirrored.
+ * Arabic screen while its content (padded on its end side) mirrored. In the app's language as it
+ * is now (AppLanguage.wrap), not the one the service placing it started with.
  */
 fun windowGravity(ctx: Context, gravity: Int): Int =
-    Gravity.getAbsoluteGravity(gravity, ctx.resources.configuration.layoutDirection)
+    Gravity.getAbsoluteGravity(gravity, AppLanguage.wrap(ctx).resources.configuration.layoutDirection)

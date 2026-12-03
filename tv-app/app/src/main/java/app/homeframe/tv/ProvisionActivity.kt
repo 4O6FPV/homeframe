@@ -16,6 +16,9 @@ import android.os.Bundle
  * its code instead (Pairing.kt).
  */
 class ProvisionActivity : Activity() {
+    // The TV's language before Android 13, which has no per-app language (Language.kt)
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The demo house over ADB (`--ez demo true`, `--ez demo_clean true` for the store's

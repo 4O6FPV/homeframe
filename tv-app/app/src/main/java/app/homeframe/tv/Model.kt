@@ -3,7 +3,6 @@ package app.homeframe.tv
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true; explicitNulls = false }
 
@@ -113,6 +112,8 @@ data class TvConfig(
     val alerts: Boolean = true,
     /** Text size multiplier (1.0 normal, 1.12 large, 1.24 larger) for TVs watched from further away. */
     val text_scale: Float = 1f,
+    /** This TV's own language ("Language on this screen"); null: the house's. What it applies is [Bundle.language]. */
+    val locale: String? = null,
     /** Very quiet focus / confirm clicks on the home screen. */
     val sounds: Boolean = false,
     /** Turning the TV on offers "Continue X?" for something stopped (anywhere) in the last few hours. */
@@ -248,6 +249,8 @@ data class Bundle(
     val seerr: SeerrInfo = SeerrInfo(),
     /** The music this TV may use (#106, the walls' hello `access`, #67); absent (an older hub): full. */
     val access: MusicAccess = MusicAccess(),
+    /** The language this TV says its words in and the units it gives (Language.kt); absent (an older hub): the device's. */
+    val language: ScreenLanguage = ScreenLanguage(),
 )
 
 /** Whether Search shows Seerr's results ([search]: Seerr is set up on the hub) and whether this TV
@@ -294,7 +297,6 @@ data class Bundle(
 
 /** The brief's lines in words (pure, so the unit tests can read them). */
 object BriefText {
-    private val clock = DateTimeFormatter.ofPattern("h:mm a")
 
     /** Their first name for the greeting, or null for the house's brief. */
     fun firstName(b: Brief?): String? = b?.person?.name?.trim()?.split(" ")?.firstOrNull()?.takeIf { it.isNotEmpty() }
@@ -341,7 +343,7 @@ object BriefText {
     /** The leave-bys still useful at [now] (until 15 minutes past), in the home screen's words. */
     fun leaves(b: Brief?, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): List<String> =
         b?.leave_by.orEmpty().filter { it.at_ms > 0 && now - it.at_ms <= 15 * 60_000L }.map { l ->
-            val time = java.time.Instant.ofEpochMilli(l.at_ms).atZone(zone).format(clock)
+            val time = java.time.Instant.ofEpochMilli(l.at_ms).atZone(zone).let(Fmt::time)
             val base = InfoPanel.leaveText(InfoPanel.Leave(l.name, time, (l.at_ms - now) / 60_000L))
             base + if (l.event.isNotBlank()) " · ${l.event}" else ""
         }

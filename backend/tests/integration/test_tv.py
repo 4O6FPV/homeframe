@@ -111,6 +111,61 @@ def test_create_tv_config_and_socket(admin_client, tv) -> None:
     assert t["state"]["awake"] is False, "the box's own screen state is kept"
 
 
+def test_a_tv_follows_its_screens_language(admin_client, tv) -> None:
+    """#95: a TV's own language ("Language on this screen"), else the house's,
+    with the units that language gives, is sent with its config."""
+    token = _new_tv(admin_client, "office")
+    headers = {"x-device-token": token}
+    house = tv.get("/api/tv/config", headers=headers).json()["language"]
+    assert house["locale"] == "en-US" and house["own"] is None and house["direction"] == "ltr"
+    assert house["weather_units"] == "imperial" and house["hour12"] is True
+
+    r = admin_client.put("/api/tv-hub/tvs/office/config", json={"locale": "ar"})
+    assert r.status_code == 200, r.text
+    assert r.json()["config"]["locale"] == "ar"
+    arabic = tv.get("/api/tv/config", headers=headers).json()["language"]
+    assert arabic["locale"] == "ar" and arabic["own"] == "ar" and arabic["direction"] == "rtl"
+    assert arabic["weather_units"] == "metric" and arabic["temperature_unit"] == "C"
+
+    admin_client.put("/api/tv-hub/tvs/office/config", json={"locale": "en-gb"})
+    british = tv.get("/api/tv/config", headers=headers).json()
+    assert british["config"]["locale"] == "en-GB", "kept canonical"
+    assert british["language"]["weather_units"] == "metric"
+    assert british["language"]["hour12"] is False
+
+    # No catalog: refused, and the TV keeps what it had.
+    refused = admin_client.put("/api/tv-hub/tvs/office/config", json={"locale": "xx"})
+    assert refused.status_code == 422
+    assert tv.get("/api/tv/config", headers=headers).json()["config"]["locale"] == "en-GB"
+
+    # Empty: the house's again.
+    admin_client.put("/api/tv-hub/tvs/office/config", json={"locale": ""})
+    again = tv.get("/api/tv/config", headers=headers).json()
+    assert again["config"]["locale"] is None and again["language"]["locale"] == "en-US"
+
+
+def test_a_tv_is_sent_the_houses_new_language_and_units(app, admin_client, tv, monkeypatch) -> None:
+    """A TV with no language of its own follows the house's at once, and a unit
+    the house chose wins over the one its language gives."""
+    # the house the admin saves is the one the TVs read (two apps in this test)
+    monkeypatch.setattr(tv_api, "appearance", app.state.ctx.appearance)
+    token = _new_tv(admin_client, "office")
+    admin_client.put("/api/tv-hub/tvs/office/config", json={"locale": "en-GB"})
+    with tv.websocket_connect(f"/api/tv/ws?token={token}") as ws:
+        assert ws.receive_json()["type"] == "config"
+        look = admin_client.get("/api/appearance").json()
+        look.pop("revision", None)
+        look["temperature_unit"] = "F"
+        r = admin_client.put("/api/appearance", json=look)
+        assert r.status_code == 200, r.text
+        pushed = ws.receive_json()
+        assert pushed["type"] == "config"
+        language = pushed["language"]
+        assert language["locale"] == "en-GB"
+        assert language["weather_units"] == "imperial"
+        assert language["units_follow_language"] is False
+
+
 def test_upload_resizes_and_serves(admin_client, tv) -> None:
     token = _new_tv(admin_client, "garage")
     aid = admin_client.post("/api/tv-hub/albums", json={"name": "Trips"}).json()["id"]

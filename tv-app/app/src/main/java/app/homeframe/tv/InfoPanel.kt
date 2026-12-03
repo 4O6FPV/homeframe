@@ -16,7 +16,6 @@ object InfoPanel {
     /** A leave-by that is still worth showing: whose (may be empty), the time, minutes until it. */
     data class Leave(val name: String, val time: String, val mins: Long)
 
-    private val clock = DateTimeFormatter.ofPattern("h:mm a")
     private fun ts(e: EntityState?): Long? = (e?.attrs?.get("timestamp") as? Number)?.toLong()?.takeIf { it > 0 }
     private fun ago(epoch: Long): String {
         val m = Duration.between(Instant.ofEpochSecond(epoch), Instant.now()).toMinutes()
@@ -38,7 +37,7 @@ object InfoPanel {
         val mins = Duration.between(java.time.LocalTime.now(), at).toMinutes()
         if (mins < -30) return@mapNotNull null
         val name = l.name.ifBlank { e.names[l.sensor].orEmpty() }.ifBlank { if (l.person.isBlank()) "" else e.label(l.person, s) }
-        Leave(name, at.format(clock), mins)
+        Leave(name, Fmt.time(at), mins)
     }
 
     /** "Sam leaves by 8:10 AM", or without a name "Leave by 8:10 AM". */
@@ -124,7 +123,7 @@ object InfoPanel {
             "alarms" -> e.alarms.mapNotNull { id -> ts(s[id])?.let { it to alarmWho(e, id, s) } }
                 .filter { (t, _) -> t > Instant.now().epochSecond && t - Instant.now().epochSecond < 24 * 3600 }
                 .sortedBy { it.first }.forEach { (t, who) ->
-                    out += Line("Alarm ${OffsetDateTime.ofInstant(Instant.ofEpochSecond(t), ZoneId.systemDefault()).format(clock)}" +
+                    out += Line("Alarm ${OffsetDateTime.ofInstant(Instant.ofEpochSecond(t), ZoneId.systemDefault()).let(Fmt::time)}" +
                         (if (who.isNotEmpty()) "  ·  $who" else ""), icon = "⏰")
                 }
             // Sunrise from sunset until it happens (tomorrow's, in the evening); hidden through the day
@@ -135,9 +134,9 @@ object InfoPanel {
                 val local = { t: OffsetDateTime -> t.atZoneSameInstant(ZoneId.systemDefault()) }
                 if (sun.state == "below_horizon" && rise != null) {
                     val tomorrow = local(rise).toLocalDate() != java.time.LocalDate.now()
-                    out += Line("Sunrise ${if (tomorrow) "tomorrow " else ""}${local(rise).format(clock)}", icon = "◑")
+                    out += Line("Sunrise ${if (tomorrow) "tomorrow " else ""}${Fmt.time(local(rise))}", icon = "◑")
                 } else if (set != null && Duration.between(OffsetDateTime.now(), set).toMinutes() in 0..90) {
-                    out += Line("Sunset ${local(set).format(clock)}", icon = "◐")
+                    out += Line("Sunset ${Fmt.time(local(set))}", icon = "◐")
                 }
             }
         }

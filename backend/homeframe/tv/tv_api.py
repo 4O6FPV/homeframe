@@ -39,9 +39,11 @@ from pydantic import BaseModel, Field
 
 from homeframe.core.discovery import discovery_secret, proof
 from homeframe.core.errors import Invalid
+from homeframe.core.locale import screen_language
 from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import tv_block
 from homeframe.frigate.config import camera_label
+from homeframe.models.appearance import Appearance
 from homeframe.models.screensaver import Screensaver
 from homeframe.overseerr.client import OverseerrError
 from homeframe.pictures import library
@@ -288,6 +290,9 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         cfg["sleep_entity"] = look.sleep_entity or ""
         cfg["asleep_states"] = list(look.asleep_states)
         cfg["drowsy_states"] = list(look.drowsy_states)
+    # Its language and units (#95): its own, else the house's; the app sets it as its own.
+    language = screen_language(appearance.get() if appearance is not None else Appearance(),
+                               cfg.get("locale"))
     # Its cameras: Frigate's, or the ones it chose of them (config.CAMERA_MODES), each by
     # the household's name (Connections → Camera names) else Frigate's made readable,
     # so the grid, the alert pop-ups and a camera the voice opens all say the same.
@@ -337,6 +342,7 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         "hub_url": connection.hub_url() if connection is not None else "",
         "discovery_secret": discovery_secret(secret_store) if secret_store is not None else "",
         "config": cfg,
+        "language": language,
         "wallpapers": await library.album_items(
             cfg.get("wallpaper", {}).get("albums", ["bundled"])
         ),

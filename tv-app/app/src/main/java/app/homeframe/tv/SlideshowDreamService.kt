@@ -4,6 +4,9 @@ import android.service.dreams.DreamService
 
 /** The TV's screensaver. Any key wakes it without acting on that key (DreamService default). */
 class SlideshowDreamService : DreamService() {
+    // The TV's language before Android 13, which has no per-app language (Language.kt)
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     private var view: SlideshowView? = null
 
     override fun onAttachedToWindow() {

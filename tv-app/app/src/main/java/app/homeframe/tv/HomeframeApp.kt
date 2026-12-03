@@ -8,8 +8,12 @@ import coil.disk.DiskCache
 import okhttp3.OkHttpClient
 
 class HomeframeApp : Application(), ImageLoaderFactory {
+    // The TV's language before Android 13, which has no per-app language (Language.kt)
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     override fun onCreate() {
         super.onCreate()
+        AppLanguage.track(this)
         Watchdog.install(this)
         Prefs.init(this)
         Repo.init(this)

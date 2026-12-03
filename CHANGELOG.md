@@ -18,6 +18,14 @@ would notice adds a line here; the release moves them under a new version.
   intent now says which satellite heard it, and `homeframe.request_media` and
   the automation API take an optional `satellite`. A request from an unknown
   voice elsewhere is unchanged.
+- **A TV follows its screen's language (#95):** a TV's page has the same
+  **Language on this screen** row as the walls, and the TV app takes its own
+  language, else the house's, as the app's language (Android's per-app
+  language on Android 13+, and on the Shields too): Arabic mirrors the screens
+  and the remote's Left and Right with them. Dates and times on the TV use the
+  language's own formats instead of US ones everywhere ("Thursday 3 December",
+  a 24-hour clock in British English), and Homeframe's own weather reads in
+  the TV's units when the house leaves units to the language.
 - **Weather units follow a screen's language (#95):** when the house leaves
   units to the language, Homeframe's own weather now reads in each screen's
   units: a screen or e-ink display in British English in a US house shows °C

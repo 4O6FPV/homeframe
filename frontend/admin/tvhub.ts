@@ -163,6 +163,8 @@ export interface TvConfig {
   theme: string;
   accent: string;
   text_scale?: number;
+  /** Its own language ("Language on this screen"); null or missing: the house's. */
+  locale?: string | null;
   favorites?: TvFavorite[];
   weather_entity?: string;
   calendars?: string[];

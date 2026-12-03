@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages a TV can be set to (Android 13+ per-app language, Language.kt): Homeframe's
+     catalogs, as backend core/languages.py CATALOGS lists them. Add one there and here together. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en-US" />
+    <locale android:name="en-GB" />
+    <locale android:name="ar" />
+</locale-config>

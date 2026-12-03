@@ -14,6 +14,9 @@ import kotlinx.coroutines.launch
 
 /** The home screen (registered as HOME). Back does nothing here; Menu opens settings. */
 class HomeActivity : ComponentActivity() {
+    // The TV's language before Android 13, which has no per-app language (Language.kt)
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     val screen = mutableStateOf("home")     // home | apps | settings
 
     override fun onCreate(savedInstanceState: Bundle?) {

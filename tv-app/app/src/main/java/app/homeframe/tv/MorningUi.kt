@@ -26,7 +26,6 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -205,9 +204,9 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
                 Column(Modifier.weight(1f)) {
                     T(greet + if (home.isNotEmpty()) "," else "", 64, Color.White.copy(alpha = .92f), FontWeight.Light)
                     if (home.isNotEmpty()) T(BriefText.joinNames(home), 64, Color.White.copy(alpha = .92f), FontWeight.Light)
-                    T(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")), 26, Color.White.copy(alpha = .6f), modifier = Modifier.padding(top = 6.dp))
+                    T(Fmt.dayDate(now), 26, Color.White.copy(alpha = .6f), modifier = Modifier.padding(top = 6.dp))
                 }
-                T(now.format(DateTimeFormatter.ofPattern("h:mm")), 110, Color.White.copy(alpha = .85f), FontWeight.Light)
+                T(Fmt.clock(now), 110, Color.White.copy(alpha = .85f), FontWeight.Light)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -228,7 +227,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
                         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                             for (hh in ww.hoursAhead().take(6)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 T(runCatching { java.time.OffsetDateTime.parse(hh.time).atZoneSameInstant(ZoneId.systemDefault())
-                                    .format(DateTimeFormatter.ofPattern("h a")).lowercase() }.getOrDefault(""), 14, Color.White.copy(alpha = .55f))
+                                    .let(Fmt::hour).lowercase() }.getOrDefault(""), 14, Color.White.copy(alpha = .55f))
                                 val hr = runCatching { java.time.OffsetDateTime.parse(hh.time).atZoneSameInstant(ZoneId.systemDefault()).hour }.getOrDefault(12)
                                 WeatherIcon(hh.condition, 28.dp, Color.White, animate = false, night = hr < 7 || hr >= 19)
                                 T("${hh.high?.toInt() ?: "–"}°", 16, Color.White)
@@ -265,7 +264,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
                     if (todays.isEmpty() && leaves.isEmpty() && briefLeaves.isEmpty()) T("Nothing on the calendar", 20, Color.White.copy(alpha = .7f))
                     for (e in todays.take(4)) {
                         val tm = if (e.allDay) "All day" else ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.start), ZoneId.systemDefault())
-                            .format(DateTimeFormatter.ofPattern("h:mm a"))
+                            .let(Fmt::time)
                         val (color, icon) = calStyle(cfg, e.calendar, Color.White)
                         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(color))

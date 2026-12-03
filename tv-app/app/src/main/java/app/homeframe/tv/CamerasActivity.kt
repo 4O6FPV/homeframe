@@ -48,7 +48,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 /**
  * Where a camera's pictures come from: the addresses the hub works out from its Frigate
@@ -94,6 +93,9 @@ fun camName(c: String) = Repo.bundle.value.config.camera_names[c]?.takeIf { it.i
  * returns to the grid (or home, when opened straight onto one camera).
  */
 class CamerasActivity : ComponentActivity() {
+    // The TV's language before Android 13, which has no per-app language (Language.kt)
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     // Opened from a camera chip while something was playing: carry on with it afterwards.
     override fun onDestroy() {
         MediaControl.resume(this, intent.getStringExtra("resume"))
@@ -186,7 +188,7 @@ private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String
                 Spacer(Modifier.width(28.dp))
             }
             if (pages.size > 1) { PageDots(page, pages.size, look); Spacer(Modifier.width(28.dp)) }
-            T(now.format(DateTimeFormatter.ofPattern("h:mm")), 30, look.sub, FontWeight.Light)
+            T(Fmt.clock(now), 30, look.sub, FontWeight.Light)
         }
         Spacer(Modifier.height(22.dp))
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.Center) {
@@ -334,7 +336,7 @@ private fun FullCamera(cam: String, cams: List<String>, base: String, snaps: Str
                     T(camName(cam), 36, Color.White, FontWeight.Light)
                     Spacer(Modifier.width(18.dp)); LiveDot(); Spacer(Modifier.width(8.dp)); T("LIVE", 16, Color.White.copy(alpha = .8f), FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
-                    T(now.format(DateTimeFormatter.ofPattern("h:mm a")), 26, Color.White.copy(alpha = .8f))
+                    T(Fmt.time(now), 26, Color.White.copy(alpha = .8f))
                 }
                 Row(Modifier.align(Alignment.BottomStart).padding(horizontal = SAFE_X, vertical = SAFE_Y), verticalAlignment = Alignment.CenterVertically) {
                     T(if (muted) "Sound off" else "Sound on", 18, Color.White, FontWeight.Medium,

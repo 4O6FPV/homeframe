@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.*
 import okhttp3.*
@@ -70,6 +71,12 @@ class HaClient(private val scope: CoroutineScope) {
         // 30-minute delay showed last night's hours at the 06:00 morning brief (2026-10-28).
         // A failed fetch is retried next minute instead of ending the loop.
         scope.launch { every(30 * 60_000L) { refreshForecast() } }
+        scope.launch {
+            // a new language may read the weather in other units (#95): read it again in them
+            Repo.bundle.map { it.language }.distinctUntilChanged().drop(1).collect {
+                try { refreshForecast() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "refresh: ${e.message}") }
+            }
+        }
         scope.launch { every(10 * 60_000L) { refreshCalendar() } }
     }
 
@@ -384,11 +391,13 @@ class HaClient(private val scope: CoroutineScope) {
         val hours = runCatching { forecast(entity, "hourly") }.getOrDefault(emptyList())
         val now = Repo.state(entity)
         fun num(k: String) = (now?.attrs?.get(k) as? Number)?.toDouble()
-        Repo.weather.value = Weather(
+        val read = Weather(
             condition = now?.state ?: days.firstOrNull()?.condition ?: "",
             temp = num("temperature"), today = days.firstOrNull(), days = days.take(7), hours = hours.take(24),
             feelsLike = num("apparent_temperature"), humidity = num("humidity"), wind = num("wind_speed"),
             windUnit = now?.attrs?.get("wind_speed_unit") as? String ?: "")
+        // Homeframe's own weather in this TV's language's units, where the house left them to it (#95)
+        Repo.weather.value = WeatherUnits.forScreen(read, now?.attrs, Fmt.units().weather)
     }
 
     private suspend fun refreshCalendar() = withContext(Dispatchers.IO) {
