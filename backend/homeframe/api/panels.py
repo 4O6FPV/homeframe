@@ -24,6 +24,7 @@ from homeframe.api.panel_requests import (
     KeyboardRequest,
     RemoteTap,
     RoomRequest,
+    ScreenRequest,
     UpdatePanelRequest,
 )
 from homeframe.api.revision import admin_edit
@@ -271,6 +272,42 @@ def restart_screen(
 ) -> dict:
     """Power-cycle the panel's screen from its USB port (panels/remote.py)."""
     return remote.restart_screen(ctx, panel_id, actor=admin.id, request=request)
+
+
+@router.get("/panels/{panel_id}/screen")
+def screen_now(
+    panel_id: str,
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict:
+    """What the screen scheduler has the screen doing, whether it is night for
+    it, and a person's "on" holding it through the night (#104)."""
+    return remote.screen_now(ctx, panel_id)
+
+
+@router.post("/panels/{panel_id}/screen")
+def set_screen(
+    panel_id: str,
+    body: ScreenRequest,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Turn the screen on or off, as the Home Assistant screen switch does: an
+    "on" during the night window holds for an hour or until the window closes,
+    and an "off" holds until the next night boundary (#104)."""
+    return remote.set_screen(ctx, panel_id, body.on, actor=admin.id, request=request)
+
+
+@router.delete("/panels/{panel_id}/screen/hold")
+def end_screen_hold(
+    panel_id: str,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """End now: the night schedule takes the screen back at once (#104)."""
+    return remote.end_screen_hold(ctx, panel_id, actor=admin.id, request=request)
 
 
 @router.post("/panels/{panel_id}/identify")

@@ -709,7 +709,14 @@ heartbeat reply), so it rings with no server, no network, or no page.
   that cannot reach the server clears the ring there too and is sent again until
   it lands. A board snooze the server has not heard of is read by the app every
   heartbeat (`window.__homeframeAlarmSnoozed`) and set as its own alarm, so it
-  rings with the screen asleep.
+  rings with the screen asleep. The board keeps such a press in the page's
+  offline store (localStorage), so a reload with the server still away keeps
+  the snooze and still sends it, and the bedside face says "Snoozed until 6:39"
+  while it runs. Presses on the app's ring screen still on their way are told
+  to the page (`window.__homeframeAlarmAnswered` and a `homeframe-alarm-answered`
+  event, on every press, after every send and on every page load), and the
+  board does not ring those, so a dismiss taken offline does not ring the board
+  for a second on reconnect before it lands (#97).
 - **The ring screen** (the app's and the board's) shows the time now, not the
   minute the alarm first rang.
 

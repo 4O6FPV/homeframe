@@ -27,6 +27,7 @@ import { Section } from './Shell';
 import { EntityListPicker, EntityPicker } from './EntityPicker';
 import { ScreenStatusCell } from './ScreenStatus';
 import { KIND_WORDS, screenOf, useHouseStatus, useRefreshHouseStatus } from '../lib/houseStatus';
+import { t } from '../../src/core/i18n.js';
 import { rowHints } from '../lib/screenHealth';
 import { useAction } from './action';
 import { useUnsaved } from '../hooks/useUnsavedGuard';
@@ -108,6 +109,7 @@ export function ScreenPolicyEditor({
     night_follows: panel.screen?.night_follows ?? '',
     night_states: (panel.screen?.night_states ?? ['asleep']).join(', '),
     wake_states: (panel.screen?.wake_states ?? ['awake']).join(', '),
+    wake_hold_minutes: panel.screen?.wake_hold_minutes ?? 5,
   }));
   const { status, run } = useAction();
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -212,6 +214,20 @@ export function ScreenPolicyEditor({
               mono
               value={draft.wake_states}
               onChange={(e) => set({ wake_states: e.target.value })}
+            />
+          </Field>
+        )}
+        {draft.night_follows.trim() && (
+          <Field
+            label={t('admin.screen.policy.wakeHold.label')}
+            hint={t('admin.screen.policy.wakeHold.hint')}
+          >
+            <Input
+              type="number"
+              min={0}
+              max={120}
+              value={draft.wake_hold_minutes}
+              onChange={(e) => set({ wake_hold_minutes: Math.min(120, Math.max(0, Math.round(Number(e.target.value) || 0))) })}
             />
           </Field>
         )}

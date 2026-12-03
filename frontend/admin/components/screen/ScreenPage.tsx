@@ -56,6 +56,7 @@ import { FrameSection } from './FrameSettings';
 const FRAME_BOARD = 'frame';
 import { RotationRow } from './RotationRow';
 import { StayOpenRow } from './StayOpen';
+import { ScreenNowRow } from './ScreenNow';
 
 type Tab = '' | 'device' | 'diagnostics';
 const TABS: Array<{ value: Tab; label: string }> = [
@@ -474,6 +475,8 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
   return (
     <>
       <div className="hda-form" role="group" aria-label={`${isolate(panel.name)} settings`}>
+        {/* First: whether it is on, and a person's "on" holding the night (#104). */}
+        <ScreenNowRow panel={panel} />
         {panel.platform === 'android' && !panel.frame ? <UseRow panel={panel} onSave={onSave} /> : null}
         {personal ? null : <div className="hda-frow">
           <label className="hda-frow__label" htmlFor="screen-room">Room</label>

@@ -300,6 +300,19 @@ object AlarmPolicy {
     const val SNOOZES_SCRIPT =
         "(function(){var s=window.__homeframeAlarmSnoozed;return Array.isArray(s)?s:null})()"
 
+    /**
+     * The script that tells the page which alarms the tablet answered with a press still
+     * on its way (`window.__homeframeAlarmAnswered`, and a `homeframe-alarm-answered`
+     * event): the page does not ring them while the server has not heard yet, so a
+     * dismiss taken here offline does not ring on the board for a second on reconnect
+     * until the queued press lands (#97).
+     */
+    fun answeredScript(ids: Collection<String>): String {
+        val list = buildJsonArray { ids.sorted().forEach { add(JsonPrimitive(it)) } }
+        return "window.__homeframeAlarmAnswered=$list;" +
+            "window.dispatchEvent(new CustomEvent('homeframe-alarm-answered'))"
+    }
+
     /** The script that reads the page's ringing set; an array of strings, or null. */
     const val ASK_SCRIPT =
         "(function(){var r=window.__homeframeAlarmRinging;return Array.isArray(r)?r.map(String):null})()"

@@ -45,6 +45,8 @@ class Topics:
         self.availability = f"{self.base}/availability"
         self.screen_state = f"{self.base}/screen/state"
         self.screen_command = f"{self.base}/screen/set"
+        # A person's "on" held through the night window (#104): held, until.
+        self.screen_attributes = f"{self.base}/screen/attributes"
         self.brightness_state = f"{self.base}/brightness/state"
         self.brightness_command = f"{self.base}/brightness/set"
         self.screensaver_state = f"{self.base}/screensaver/state"
@@ -280,6 +282,9 @@ def discovery_messages(
                 "object_id": f"{topics.panel}_screen",
                 "state_topic": topics.screen_state,
                 "command_topic": topics.screen_command,
+                # `held` and `held_until`: an "on" at night holds for an hour
+                # or until the night window closes (rules/screen.py, #104).
+                "json_attributes_topic": topics.screen_attributes,
                 "payload_on": "ON",
                 "payload_off": "OFF",
                 "icon": "mdi:monitor",

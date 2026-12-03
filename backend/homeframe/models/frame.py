@@ -107,6 +107,10 @@ class FrameSettings(BaseModel):
     night_start: str | None = Field(default="23:00", pattern=HHMM)
     night_end: str | None = Field(default="07:00", pattern=HHMM)
     follow_house_night: bool = True
+    # The Frame's own sleep signal, instead of the house's (#105): a bedroom
+    # Frame can follow the bedroom's sleep state. None follows the house's
+    # when `follow_house_night`.
+    night_entity: str | None = Field(default=None, max_length=255)
     night_level: int = Field(default=15, ge=1, le=100)
     # Off when nobody is in the room for this many minutes, back when somebody
     # comes in (the room's presence sensors, or `wake_on`). 0: always on.
@@ -128,7 +132,7 @@ class FrameSettings(BaseModel):
     def _entities(cls, ids: list[str]) -> list[str]:
         return validate_entity_ids(ids)
 
-    @field_validator("weather")
+    @field_validator("weather", "night_entity")
     @classmethod
     def _weather(cls, entity_id: str | None) -> str | None:
         if not entity_id:

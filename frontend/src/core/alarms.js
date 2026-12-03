@@ -130,9 +130,48 @@ export function rawNextOccurrence(alarm, now = new Date()) {
   return null;
 }
 
+/*
+ * Snoozes taken on this screen that the server has not heard of yet (it was
+ * away), `[{ id, until }]` with `until` on this screen's clock: the ringing
+ * view keeps them (runtime/alarm-ring.js), the bedside face says "Snoozed
+ * until 6:39" from them (#97). Kept apart from the server's state, which they
+ * are not.
+ */
+let localSnoozes = [];
+const localListeners = new Set();
+
+/** Set this screen's own snoozes; listeners hear only a change. */
+export function setLocalSnoozes(list) {
+  const next = (Array.isArray(list) ? list : [])
+    .filter((entry) => entry && entry.id && Number(entry.until) > 0)
+    .map((entry) => ({ id: String(entry.id), until: Number(entry.until) }))
+    .sort((a, b) => a.until - b.until);
+  if (JSON.stringify(next) === JSON.stringify(localSnoozes)) return;
+  localSnoozes = next;
+  for (const listener of [...localListeners]) {
+    try {
+      listener(localSnoozes);
+    } catch (error) {
+      console.error('homeframe: snooze listener threw', error);
+    }
+  }
+}
+
+export function getLocalSnoozes() {
+  return localSnoozes;
+}
+
+/** Called on every change to this screen's own snoozes. Returns an unsubscribe. */
+export function onLocalSnoozes(listener) {
+  localListeners.add(listener);
+  return () => localListeners.delete(listener);
+}
+
 /** For the tests: forget everything. */
 export function resetAlarms() {
   state = EMPTY;
   skew = 0;
   listeners.clear();
+  localSnoozes = [];
+  localListeners.clear();
 }

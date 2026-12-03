@@ -166,6 +166,12 @@ class RemoteTap(BaseModel):
     y: float = Field(ge=0, le=10_000)
 
 
+class ScreenRequest(BaseModel):
+    """The admin's Turn on / Turn off (#104)."""
+
+    on: bool
+
+
 class KeyboardRequest(BaseModel):
     """One keystroke, or one short run of printable text.
 

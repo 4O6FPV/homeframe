@@ -34,6 +34,15 @@ export const panelsApi = {
   /** Power-cycle a Pi panel's screen from its USB port (a hung monitor). */
   restartScreen: (id: string) =>
     request<{ delivered: number }>('POST', `/api/panels/${encodeURIComponent(id)}/restart-screen`),
+  /** What the scheduler has the screen doing, and a person's "on" held through the night (#104). */
+  screenNow: (id: string) =>
+    request<ScreenNow>('GET', `/api/panels/${encodeURIComponent(id)}/screen`),
+  /** Turn on / Turn off, as Home Assistant's screen switch does. */
+  setScreen: (id: string, on: boolean) =>
+    request<ScreenNow>('POST', `/api/panels/${encodeURIComponent(id)}/screen`, { on }),
+  /** End now: the night takes the screen back at once. */
+  endScreenHold: (id: string) =>
+    request<ScreenNow>('DELETE', `/api/panels/${encodeURIComponent(id)}/screen/hold`),
   leaveSafeMode: (id: string) =>
     request<{ delivered: number; agent_connected: boolean }>(
       'POST', `/api/panels/${encodeURIComponent(id)}/leave-safe-mode`,
@@ -136,6 +145,17 @@ export const kioskApi = {
  * Kiosk Satellite's remote admin: its password, used once to log in and never
  * kept, and its address when Home Assistant does not say it.
  */
+/** The screen as the scheduler has it (backend panels/remote.py `screen_now`). */
+export interface ScreenNow {
+  /** awake, a resting face, off or dim; null before anything was decided. */
+  target: string | null;
+  night: boolean;
+  /** While a person's "on" holds it through the night: until when (ISO). */
+  held_until: string | null;
+  /** Its night entity ended a night early (#105): when (ISO), which entity, what it said. */
+  night_wake?: { at: string; entity: string; state: string } | null;
+}
+
 export interface KioskRemoteAdmin {
   password?: string;
   address?: string;
@@ -439,6 +459,8 @@ export interface ScreenPolicy {
   night_states?: string[];
   /** States that, set after the window opened, mean somebody got up. */
   wake_states?: string[];
+  /** Minutes an up state must hold, after a night state this night, to end the night (#105). */
+  wake_hold_minutes?: number;
 }
 
 export interface FullyTestResult {

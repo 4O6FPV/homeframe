@@ -32,7 +32,7 @@
  * native side rings instead of both staying quiet.
  */
 
-import { getAlarms, alarmById, localTime, nextUpcoming, ringingOn, serverNow, setAlarms } from '../core/alarms.js';
+import { getAlarms, alarmById, localTime, nextUpcoming, ringingOn, serverNow, setAlarms, setLocalSnoozes } from '../core/alarms.js';
 import { alarmSound } from '../core/alarm-sound.js';
 import { NAME, el } from '../core/dom.js';
 import { formatTime, isolate } from '../core/format.js';
@@ -48,6 +48,22 @@ export const RING_GLOBAL = '__homeframeAlarmRinging';
  * the server away (tv-app/tablet AlarmScheduler.pageSnoozes).
  */
 export const SNOOZE_GLOBAL = '__homeframeAlarmSnoozed';
+/**
+ * Alarms the tablet's own ring screen answered with the press still on its way
+ * to the server (`string[]`, set by the app, with ANSWERED_EVENT on every
+ * change): not rung here, so a native dismiss taken offline does not ring the
+ * board for a second on reconnect before the queued press lands (#97).
+ */
+export const ANSWERED_GLOBAL = '__homeframeAlarmAnswered';
+export const ANSWERED_EVENT = 'homeframe-alarm-answered';
+/**
+ * Where a tap that could not reach the server is kept (the page's offline
+ * store, localStorage, as core/connection.js keeps the board), so a reload
+ * with the server still away keeps a board snooze and still sends it (#97).
+ */
+export const UNSENT_KEY = 'hadash.alarms.unsent.';
+/** A kept tap older than this is dropped on load rather than sent. */
+const UNSENT_KEEP_MS = 12 * 3600 * 1000;
 /** How often a ringing screen re-wakes the glass and re-checks a snooze running out. */
 const TICK_MS = 5000;
 const WAKE_EVERY_MS = 20_000;
@@ -70,6 +86,19 @@ export function soundSettings(alarm) {
   };
 }
 
+/** localStorage when it can be written (private mode and some WebViews refuse). */
+function pageStorage() {
+  try {
+    const storage = globalThis.localStorage;
+    const probe = '__hadash_alarm_probe__';
+    storage.setItem(probe, '1');
+    storage.removeItem(probe);
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The ringing part of a page. `wake` brings the glass up (the saver off, the
  * server told somebody is here); `notify` says a failed tap in a line.
@@ -86,14 +115,17 @@ export function createAlarmRing({
   cancel = clearInterval,
   clock = () => Date.now(),
   manager = getSurfaceManager(),
+  storage = pageStorage(),
 }) {
   /* Alarms answered on this glass, by id: `{ revision, until }`, hidden until
    * the server's state moves past `revision` (its reply, or a push), or, for a
    * snooze the server has not heard of, until `until` on this clock. */
   const answered = new Map();
-  /* Taps that did not reach the server, by id: `{ action, at }` (`at` on the
-   * server's clock), sent again on every tick and every push until they land. */
+  /* Taps that did not reach the server, by id: `{ action, at, pressed }` (`at`
+   * on the server's clock, `pressed` on this one), sent again on every tick and
+   * every push until they land, and kept in `storage` meanwhile. */
   const unsent = new Map();
+  const storeKey = panelId ? `${UNSENT_KEY}${panelId}` : null;
   let sending = false;
   let view = null;
   let shownKey = '';
@@ -115,9 +147,56 @@ export function createAlarmRing({
   target[SNOOZE_GLOBAL] = [];
 
   function tellSnoozes() {
-    target[SNOOZE_GLOBAL] = [...answered]
+    const snoozes = [...answered]
       .filter(([id, entry]) => entry.until && unsent.get(id)?.action === 'snooze')
       .map(([id, entry]) => ({ id, at: entry.until }));
+    target[SNOOZE_GLOBAL] = snoozes;
+    // The bedside face says "Snoozed until 6:39" from these (#97).
+    setLocalSnoozes(snoozes.map(({ id, at }) => ({ id, until: at })));
+  }
+
+  /** The unsent taps, written to the page's offline store; removed when none is left. */
+  function keep() {
+    if (!storage || !storeKey) return;
+    try {
+      if (!unsent.size) {
+        storage.removeItem(storeKey);
+        return;
+      }
+      storage.setItem(storeKey, JSON.stringify([...unsent].map(([id, tap]) => ({
+        id, action: tap.action, at: tap.at, pressed: tap.pressed, until: answered.get(id)?.until || 0,
+      }))));
+    } catch {
+      // Quota or a refusing store: the tap is still held for as long as the page lives.
+    }
+  }
+
+  /** The taps a page before this one kept, held and sent again as if pressed here. */
+  function restore() {
+    if (!storage || !storeKey) return;
+    let kept = [];
+    try {
+      kept = JSON.parse(storage.getItem(storeKey) ?? '[]');
+    } catch {
+      kept = [];
+    }
+    for (const tap of Array.isArray(kept) ? kept : []) {
+      const action = tap?.action;
+      const pressed = Number(tap?.pressed) || 0;
+      if (typeof tap?.id !== 'string' || !tap.id || (action !== 'snooze' && action !== 'dismiss')) continue;
+      if (!Number.isFinite(Number(tap.at)) || clock() - pressed > UNSENT_KEEP_MS) continue;
+      unsent.set(tap.id, { action, at: Number(tap.at), pressed });
+      // Any state the server sends after the tap lands is past it: revision -1.
+      answered.set(tap.id, { revision: -1, until: Number(tap.until) || 0 });
+    }
+    keep();
+    tellSnoozes();
+  }
+
+  /** The alarms the tablet's app answered and has not told the server of yet. */
+  function nativeAnswered() {
+    const list = target[ANSWERED_GLOBAL];
+    return new Set(Array.isArray(list) ? list.map(String) : []);
   }
 
   function claim(ids) {
@@ -140,7 +219,9 @@ export function createAlarmRing({
       else if (!unsent.has(id) && state.revision > entry.revision) answered.delete(id);
     }
     tellSnoozes();
-    return ringingOn(panelId, state, clock()).filter((ring) => !answered.has(ring.alarm_id));
+    const native = nativeAnswered();
+    return ringingOn(panelId, state, clock())
+      .filter((ring) => !answered.has(ring.alarm_id) && !native.has(ring.alarm_id));
   }
 
   /**
@@ -212,7 +293,7 @@ export function createAlarmRing({
     const state = getAlarms();
     const id = ring.alarm_id;
     answered.set(id, { revision: state.revision, until: 0 });
-    unsent.delete(id);
+    if (unsent.delete(id)) keep();
     // Silent and gone at once: the round trip is not something to lie awake through.
     update(state);
     const at = serverNow(clock());
@@ -227,7 +308,8 @@ export function createAlarmRing({
         const minutes = Number(alarmById(id, state)?.snooze_minutes) || 9;
         const entry = answered.get(id);
         if (entry && action === 'snooze') entry.until = clock() + minutes * 60_000;
-        unsent.set(id, { action, at });
+        unsent.set(id, { action, at, pressed: clock() });
+        keep();
         tellSnoozes();
         return;
       }
@@ -246,11 +328,13 @@ export function createAlarmRing({
         try {
           const reply = await api?.alarmAction?.(id, tap.action, { at: tap.at });
           if (unsent.get(id) === tap) unsent.delete(id);
+          keep();
           if (reply) setAlarms(reply);
         } catch (error) {
           if (unreachable(error)) break;
           // Answered: 409 (not ringing any more) or refused. Either way nothing left to send.
           if (unsent.get(id) === tap) unsent.delete(id);
+          keep();
         }
       }
     } finally {
@@ -343,6 +427,11 @@ export function createAlarmRing({
     if (!surface || surface.front) place();
   }
 
+  restore();
+  // The app answering (or its press landing) moves what may ring here now.
+  const onNative = () => update(getAlarms());
+  target.addEventListener?.(ANSWERED_EVENT, onNative);
+
   // A snooze running out is a ring coming back: checked on the clock, not only
   // on a push. The next ring's file is fetched on the clock too, as it nears.
   const timer = every(() => {
@@ -361,6 +450,7 @@ export function createAlarmRing({
     ringing: () => [...claimed],
     destroy() {
       cancel(timer);
+      target.removeEventListener?.(ANSWERED_EVENT, onNative);
       stopRinging();
     },
   };

@@ -972,6 +972,46 @@ def test_an_admin_restarts_a_panels_screen_through_its_agent(provisioned, app) -
     assert client.post("/api/panels/nope/restart-screen").status_code == 404
 
 
+def test_an_admin_turns_a_screen_on_at_night_and_ends_the_hold(provisioned, app) -> None:
+    """#104: the admin's Turn on at night holds; End now gives it back."""
+    from datetime import datetime
+
+    client, _token = provisioned
+    saved = client.patch("/api/panels/kitchen", json={"screen": {
+        "night_start": "22:00", "night_end": "07:00", "night_mode": "off",
+        "night_idle_seconds": 0,
+    }})
+    assert saved.status_code == 200, saved.text
+    screens = app.state.ctx.screens
+    screens._clock = lambda: datetime.fromisoformat("2026-07-26 23:30:00")
+    sent: list[dict] = []
+    app.state.ctx.directives.subscribe("kitchen", sent.append, kind="browser")
+
+    body = client.post("/api/panels/kitchen/screen", json={"on": True}).json()
+    assert body == {"target": "awake", "night": True, "held_until": "2026-07-27T00:30:00",
+                    "night_wake": None}
+    assert client.get("/api/panels/kitchen/screen").json()["held_until"] == "2026-07-27T00:30:00"
+
+    ended = client.delete("/api/panels/kitchen/screen/hold").json()
+    assert ended == {"target": "off", "night": True, "held_until": None, "night_wake": None}
+    savers = [d for d in sent if d["type"] == "screensaver"]
+    assert savers[-1]["state"] in ("on", True) and savers[-1].get("mode") == "black"
+
+    # Why it woke at night (#105), as the scheduler recorded it.
+    screens._night_wake["kitchen"] = {
+        "at": datetime.fromisoformat("2026-07-26 23:00:00"), "entity": "input_select.sleep_state",
+        "state": "awake", "opened": datetime.fromisoformat("2026-07-26 22:00:00"),
+    }
+    assert client.get("/api/panels/kitchen/screen").json()["night_wake"] == {
+        "at": "2026-07-26T23:00:00", "entity": "input_select.sleep_state", "state": "awake",
+    }
+
+    off = client.post("/api/panels/kitchen/screen", json={"on": False}).json()
+    assert off["target"] == "off" and off["held_until"] is None
+    assert client.post("/api/panels/nope/screen", json={"on": True}).status_code == 404
+    assert client.get("/api/panels/nope/screen").status_code == 404
+
+
 def test_a_frame_without_a_touchscreen_can_still_go_dark(provisioned, app) -> None:
     """A Frame has no touch by design: its agent's `touch_ok=false` must not
     keep it lit all night (the photo frame CM4, 2026-12-02)."""

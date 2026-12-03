@@ -1,26 +1,38 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getAlarms, resetAlarms, setAlarms } from '../core/alarms.js';
-import { createAlarmRing, RING_EVENT, RING_GLOBAL, SNOOZE_GLOBAL, soundSettings, unreachable } from './alarm-ring.js';
+import { getAlarms, getLocalSnoozes, resetAlarms, setAlarms } from '../core/alarms.js';
+import {
+  ANSWERED_EVENT, ANSWERED_GLOBAL, createAlarmRing, RING_EVENT, RING_GLOBAL, SNOOZE_GLOBAL, soundSettings, unreachable, UNSENT_KEY,
+} from './alarm-ring.js';
 
 const ALARM = { id: 'work', label: 'Work', time: '06:30', days: [0, 1, 2, 3, 4], panels: ['bedside'], snooze_minutes: 7, sound: 'classic' };
 const GYM = { id: 'gym', label: 'Gym', time: '06:45', days: [], panels: ['bedside'], snooze_minutes: 9, sound: 'gentle' };
 const ring = (alarm_id, occurrence_at, panels = ['bedside']) => ({ alarm_id, occurrence_at, since: occurrence_at, snoozed_until: null, panels });
 const body = (revision, ringing, alarms = [ALARM, GYM]) => ({ type: 'alarms', revision, now: Date.now(), alarms, upcoming: [], ringing });
 
-function setup({ panelId = 'bedside', audible = true, api = {}, clock = () => Date.now() } = {}) {
+/** The page's offline store, in memory: what a reload would find. */
+function memoryStorage() {
+  const items = new Map();
+  return {
+    getItem: (key) => (items.has(key) ? items.get(key) : null),
+    setItem: (key, value) => { items.set(key, String(value)); },
+    removeItem: (key) => { items.delete(key); },
+    items,
+  };
+}
+
+function setup({ panelId = 'bedside', audible = true, api = {}, clock = () => Date.now(), storage = memoryStorage(), target = new EventTarget() } = {}) {
   const sound = { start: vi.fn(async () => audible), stop: vi.fn(), prefetch: vi.fn(), playing: () => null };
   const wake = vi.fn();
   const notify = vi.fn();
-  const target = new EventTarget();
   const events = [];
   target.addEventListener(RING_EVENT, (event) => events.push(event.detail.ringing));
   const ticks = [];
   const ringer = createAlarmRing({
-    panelId, api, wake, notify, sound, target, host: document.body, every: (fn) => { ticks.push(fn); return 0; }, cancel: () => {}, clock,
+    panelId, api, wake, notify, sound, target, host: document.body, every: (fn) => { ticks.push(fn); return 0; }, cancel: () => {}, clock, storage,
   });
-  return { ringer, sound, wake, notify, target, events, tick: () => ticks.forEach((fn) => fn()) };
+  return { ringer, sound, wake, notify, target, events, storage, tick: () => ticks.forEach((fn) => fn()) };
 }
 
 const view = () => document.querySelector('.hd-alarm-ring');
@@ -287,5 +299,112 @@ describe('an alarm ringing on this screen', () => {
     setAlarms({ ...body(1, []), upcoming: [{ alarm_id: 'work', at: now + 60_000, panels: ['bedside'], sound: 'robin' }] });
     ringer.update(getAlarms());
     expect(sound.prefetch).not.toHaveBeenCalled();
+  });
+
+  // --- #97: the offline snooze survives a reload; a native answer is not rung --
+
+  it('an offline board snooze survives a reload, still held, told and sent', async () => {
+    let now = 1_800_000_000_000;
+    let up = false;
+    const api = {
+      alarmAction: vi.fn(async () => {
+        if (!up) throw Object.assign(new Error('timeout'), { code: 'timeout', status: 0 });
+        return { ...body(4, [{ ...ring('work', now - 30_000), snoozed_until: now + 7 * 60_000 }]) };
+      }),
+    };
+    const storage = memoryStorage();
+    const first = setup({ api, clock: () => now, storage });
+    setAlarms(body(1, [ring('work', now - 30_000)]));
+    first.ringer.update(getAlarms());
+    await flush();
+    view().querySelector('[data-action="snooze"]').click();
+    await flush();
+    await flush();
+    const pressed = now;
+    expect(JSON.parse(storage.getItem(`${UNSENT_KEY}bedside`))).toEqual([
+      { id: 'work', action: 'snooze', at: pressed, pressed, until: pressed + 7 * 60_000 },
+    ]);
+    expect(getLocalSnoozes()).toEqual([{ id: 'work', until: pressed + 7 * 60_000 }]);
+
+    // The reload: a new page, no alarms state yet (the server is away), the same store.
+    first.ringer.destroy();
+    resetAlarms();
+    document.body.replaceChildren();
+    now += 60_000;
+    const second = setup({ api, clock: () => now, storage });
+    expect(second.target[SNOOZE_GLOBAL]).toEqual([{ id: 'work', at: pressed + 7 * 60_000 }]);
+    expect(getLocalSnoozes()).toEqual([{ id: 'work', until: pressed + 7 * 60_000 }]);
+    // The stale state the server comes back with does not ring through the snooze.
+    setAlarms(body(1, [ring('work', pressed - 30_000)]));
+    second.ringer.update(getAlarms());
+    await flush();
+    expect(view()).toBeNull();
+
+    // Back: the kept tap goes with the moment it was pressed, and the store empties.
+    up = true;
+    second.tick();
+    await flush();
+    await flush();
+    expect(api.alarmAction).toHaveBeenLastCalledWith('work', 'snooze', { at: pressed });
+    expect(storage.getItem(`${UNSENT_KEY}bedside`)).toBeNull();
+    expect(second.target[SNOOZE_GLOBAL]).toEqual([]);
+    expect(getLocalSnoozes()).toEqual([]);
+    expect(view()).toBeNull();
+  });
+
+  it('drops a kept tap that is too old or malformed', () => {
+    const now = 1_800_000_000_000;
+    const storage = memoryStorage();
+    storage.setItem(`${UNSENT_KEY}bedside`, JSON.stringify([
+      { id: 'work', action: 'snooze', at: 1, pressed: now - 13 * 3600_000, until: now + 60_000 },
+      { id: 'gym', action: 'explode', at: 1, pressed: now },
+      'nonsense',
+    ]));
+    const { target } = setup({ clock: () => now, storage });
+    expect(target[SNOOZE_GLOBAL]).toEqual([]);
+    expect(storage.getItem(`${UNSENT_KEY}bedside`)).toBeNull();
+
+    storage.setItem(`${UNSENT_KEY}bedside`, '{not json');
+    expect(() => setup({ clock: () => now, storage })).not.toThrow();
+  });
+
+  it('does not ring an alarm the tablet answered while its press is on the way', async () => {
+    const now = 1_800_000_000_000;
+    const target = new EventTarget();
+    // The app said so on the page's load, before the server came back.
+    target[ANSWERED_GLOBAL] = ['work'];
+    const { ringer, sound } = setup({ clock: () => now, target });
+    // Reconnect: the server has not heard the queued dismiss yet and says it rings.
+    setAlarms(body(1, [ring('work', now - 60_000)]));
+    ringer.update(getAlarms());
+    await flush();
+    expect(view()).toBeNull();
+    expect(sound.start).not.toHaveBeenCalled();
+
+    // The press landed and the app cleared its list; the server's state is the truth again.
+    setAlarms(body(2, []));
+    target[ANSWERED_GLOBAL] = [];
+    target.dispatchEvent(new CustomEvent(ANSWERED_EVENT));
+    await flush();
+    expect(view()).toBeNull();
+
+    // A later ring of the same alarm, not answered: rings.
+    setAlarms(body(3, [ring('work', now + 86_400_000 - 60_000)]));
+    ringer.update(getAlarms());
+    await flush();
+    expect(view()).not.toBeNull();
+  });
+
+  it('stops ringing at once when the tablet answers natively', async () => {
+    const now = 1_800_000_000_000;
+    const target = new EventTarget();
+    const { ringer } = setup({ clock: () => now, target });
+    setAlarms(body(1, [ring('work', now - 60_000)]));
+    ringer.update(getAlarms());
+    await flush();
+    expect(view()).not.toBeNull();
+    target[ANSWERED_GLOBAL] = ['work'];
+    target.dispatchEvent(new CustomEvent(ANSWERED_EVENT));
+    expect(view()).toBeNull();
   });
 });

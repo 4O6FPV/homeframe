@@ -107,7 +107,10 @@ def screen_policy(settings: FrameSettings, panel: Panel, ctx: Any) -> dict[str, 
     """
     current = panel.screen.model_dump(mode="json")
     sleep_entity = None
-    if settings.follow_house_night:
+    if settings.night_entity:
+        # Its own sleep signal wins over the house's (#105).
+        sleep_entity = settings.night_entity
+    elif settings.follow_house_night:
         sleep_entity = getattr(ctx.appearance.get(), "sleep_entity", None)
     wake = list(settings.wake_on)
     if not wake and settings.presence_minutes and panel.room_id:

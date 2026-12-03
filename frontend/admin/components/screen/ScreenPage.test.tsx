@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   reloadPanel: vi.fn(),
   screenSoftware: vi.fn(async () => ({ shipped: null, screens: [] })),
   panelLive: vi.fn(),
+  screenNow: vi.fn(async () => ({ target: 'awake', night: false, held_until: null })),
   confirmDialog: vi.fn(),
   listRooms: vi.fn(async () => ({ rooms: [
     { id: 'kitchen', name: 'The kitchen', occupancy_sources: [], board_id: 'kitchen' },

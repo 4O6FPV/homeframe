@@ -54,6 +54,8 @@ export interface FrameSettings {
   night_start: string | null;
   night_end: string | null;
   follow_house_night: boolean;
+  /** The Frame's own sleep signal instead of the house's (#105). */
+  night_entity?: string | null;
   /** 1..100 */
   night_level: number;
   /** Off after this many minutes with nobody in the room; 0: always on. */

@@ -27,6 +27,28 @@ would notice adds a line here; the release moves them under a new version.
   every theme with a soft shadow, and checked at 4.5:1 or better over both
   bright and dark photos. The shade under recipe and meal titles is now dark
   enough behind every line of the title, not just the bottom one.
+- **Turning a screen on at night holds (#104):** a Frame or any screen that
+  sleeps at night no longer goes dark again a few seconds after someone turns
+  it on from Home Assistant's screen switch or the admin. The "on" holds for an
+  hour or until the night ends, whichever comes first. The screen's page in the
+  admin has a new **Screen now** row with Turn on and Turn off, and shows the
+  hold as "On until 1:30 AM · End now". The Home Assistant screen switch has
+  `held` and `held_until` attributes. A manual "off" during the day already
+  held until the next scheduled change, and still does.
+- **A flapping sleep signal no longer wakes screens at night (#105):** inside
+  the night window, a screen that follows a sleep entity now counts "somebody
+  got up" only after the entity read asleep that night and then held an up
+  state for 5 minutes (set per screen under "Up for at least"). A sleep state
+  flipping between awake and watching all night no longer lights the room. A
+  Frame can follow its own sleep signal instead of the house's, and the
+  screen's page in the admin says why a screen woke at night ("Woke at
+  3:00 AM: sleep state went awake").
+- **Alarm follow-ups (#97):** a snooze pressed on the board while the server
+  is away now survives a page reload (kept in the page's offline store, and
+  still sent when the server is back). While it runs, the bedside face says
+  "Snoozed until 6:39" instead of "No alarm". A dismiss pressed on the tablet's
+  own ring screen while offline no longer rings the board for a second on
+  reconnect before the queued dismiss lands.
 - **The app as your personal app (#90):** the Android app now asks on its
   first screen how the device will be used: **as a screen for a room** (the
   wall screen it always was) or **as my personal app**. A phone offers the

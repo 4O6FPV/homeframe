@@ -573,6 +573,12 @@ class ScreenPolicy(BaseModel):
     wake_states: list[str] = Field(
         default_factory=lambda: ["awake"], max_length=8
     )
+    # How long a wake state must hold inside the night window before it ends
+    # the night, and only after the entity read a night state this night
+    # (#105): the house's sleep_state flapped awake <-> watching twenty times
+    # one night and woke the Frame each time. 0 counts a wake at once (still
+    # only after asleep).
+    wake_hold_minutes: int = Field(default=5, ge=0, le=120)
 
     # Presence entities that wake the panel — an mmWave sensor sees someone
     # walk in before they reach the glass, which is the difference between a
@@ -649,6 +655,17 @@ class ScreenPolicy(BaseModel):
         opened = now.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
         # Past midnight in a wrapping window: it opened yesterday evening.
         return opened if opened <= now else opened - timedelta(days=1)
+
+    def window_closes(self, now: datetime) -> datetime | None:
+        """When the night window `now` sits in closes, or None outside it —
+        the next scheduled change, which a manual "on" at night holds until
+        at the latest (rules/screen.py, #104)."""
+        if not self.is_night(now.timetz().replace(tzinfo=None)):
+            return None
+        end = _parse_hhmm(self.night_end)
+        closes = now.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
+        # Before midnight in a wrapping window: it closes tomorrow morning.
+        return closes if closes > now else closes + timedelta(days=1)
 
 
 def _parse_hhmm(value: str | None) -> time | None:

@@ -287,6 +287,14 @@ function FrameForm({ panel, settings, onChanged }: {
                 onChange={(event) => set({ follow_house_night: event.target.checked })}
               />
             </Field>
+            <Field label={t('admin.frame.house.own')} as="div" hint={t('admin.frame.house.ownHint')}>
+              <EntityPicker
+                label={t('admin.frame.house.ownPicker')}
+                domains={['input_select', 'sensor', 'binary_sensor', 'input_boolean']}
+                value={draft.night_entity ?? null}
+                onChange={(id) => set({ night_entity: id ?? null })}
+              />
+            </Field>
           </>
         ) : null}
       </FieldGroup>

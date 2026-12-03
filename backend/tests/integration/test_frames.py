@@ -88,6 +88,15 @@ def test_night_on_means_no_night_and_no_presence_means_always_on(admin_client, a
     assert screen.idle_seconds == 0 and screen.wake_on == []
 
 
+def test_a_frame_can_follow_its_own_sleep_signal(admin_client, app):
+    """#105: a bedroom Frame follows the bedroom's sleep state, not the house's."""
+    _frame(admin_client, app, night_entity="input_select.bedroom_sleep")
+    screen = app.state.ctx.panels.get("hall").screen
+    assert screen.night_follows == "input_select.bedroom_sleep"
+    refused = admin_client.put("/api/panels/hall/frame", json={"night_entity": "not an entity"})
+    assert refused.status_code == 422
+
+
 def test_the_screensaver_does_not_rewrite_a_frames_idle(admin_client, app):
     from homeframe.core.screensavers import apply_to_walls
 

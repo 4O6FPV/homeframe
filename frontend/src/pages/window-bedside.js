@@ -24,7 +24,9 @@
  * the window's, unchanged; this only adds to the glance.
  */
 
-import { alarmById, getAlarms, localTime, nextUpcoming, onAlarms, rawNextOccurrence, ringsOn, serverNow } from '../core/alarms.js';
+import {
+  alarmById, getAlarms, getLocalSnoozes, localTime, nextUpcoming, onAlarms, onLocalSnoozes, rawNextOccurrence, ringsOn, serverNow,
+} from '../core/alarms.js';
 import { el, setText } from '../core/dom.js';
 import { formatTime, isolate } from '../core/format.js';
 import { getSleepSound, onSleepSound, setSleepSound } from '../core/sleep-sound.js';
@@ -57,11 +59,14 @@ function whenText(date, now) {
  * The next-alarm line for this panel: `{ text, kind }`, kind one of
  * `next`, `snoozed`, `skipped`, `none`. Pure, for the tests.
  */
-export function nextAlarmLine(state, panelId, now = new Date()) {
+export function nextAlarmLine(state, panelId, now = new Date(), local = getLocalSnoozes()) {
   const here = (entry) => !panelId || ringsOn(entry, panelId);
-  const snoozed = state.ringing.find((ring) => here(ring) && Number(ring.snoozed_until) > serverNow(now.getTime()));
-  if (snoozed) {
-    const until = new Date(localTime(snoozed.snoozed_until));
+  // A snooze taken here while the server was away (#97): the server does not
+  // know it yet, and this screen's own clock says when it rings again.
+  const mine = local.find((entry) => Number(entry.until) > now.getTime());
+  const snoozed = mine ? null : state.ringing.find((ring) => here(ring) && Number(ring.snoozed_until) > serverNow(now.getTime()));
+  if (mine || snoozed) {
+    const until = new Date(mine ? mine.until : localTime(snoozed.snoozed_until));
     return { text: `Snoozed until ${formatTime(until)}`, kind: 'snoozed' };
   }
   const next = nextUpcoming(panelId, state);
@@ -146,9 +151,11 @@ export function installBedside(w) {
   }
 
   const stop = onAlarms(paintAlarm);
+  const stopLocal = onLocalSnoozes(() => paintAlarm());
   paintAlarm();
   const release = () => {
     stop();
+    stopLocal();
     stopSleep();
     bedsides.delete(root);
     markRoot(doc);

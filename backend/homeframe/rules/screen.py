@@ -58,6 +58,17 @@ SCREEN_RESTART_MIN_REST_SECONDS = 60.0
 # The faces a screen rests on. Leaving one for anything else is a wake.
 RESTING = frozenset({"off", "black", "ambient", "clock", "night", "photos"})
 
+# A person turning a screen on during its night window (the HA screen switch,
+# the admin's Turn on) holds it on this long, or until the window closes,
+# whichever comes first (#104). Without it the next tick read "night" and the
+# Frame went dark again three seconds after somebody asked for it.
+MANUAL_HOLD_SECONDS = 3600.0
+
+# The `force` sources that are a person asking, not an automation: only these
+# start a hold. A rule, a photo or an alarm waking the screen keeps the
+# night's ordinary grace (`night_idle_seconds`).
+MANUAL_SOURCES = frozenset({"mqtt", "admin"})
+
 
 def local_now() -> datetime:
     """Aware local time — the wall clock the night window is written against.
@@ -112,6 +123,18 @@ class ScreenScheduler:
         # otherwise, because without it the 5s tick undoes the automation's
         # screen-off before anyone sees it.
         self._override: dict[str, tuple[str, bool]] = {}
+        # panel_id -> until when a person's "on" holds it awake through its
+        # night window (#104). Ended by the deadline, the window closing, a
+        # person's "off", or End now; a tap does not end it.
+        self._hold: dict[str, datetime] = {}
+        # panel_id -> (its night entity, when it last read a night state):
+        # a wake state ends the night only after the entity was asleep in
+        # this night's window (#105).
+        self._asleep_seen: dict[str, tuple[str, datetime]] = {}
+        # panel_id -> the last time its night entity ended a night early:
+        # {at, entity, state, opened}, for the admin's "Woke at 3:00: sleep
+        # state went awake" (#105).
+        self._night_wake: dict[str, dict[str, Any]] = {}
         # panel_id -> can a tap still wake it. Absent means "no agent has said",
         # which is treated as healthy: a panel with no agent at all is driven
         # from HA and is not our business to keep awake.
@@ -162,6 +185,9 @@ class ScreenScheduler:
         #: Home Assistant reads the mode this scheduler decided instead of
         #: deciding night again itself (the MQTT bridge's screen-mode sensor).
         self.on_target: Callable[[str, str, bool, str], None] | None = None
+        #: Told when a hold starts or ends — (panel_id, until or None) — so the
+        #: HA screen switch's attributes say "on until 1:30 AM" (#104).
+        self.on_hold: Callable[[str, datetime | None], None] | None = None
 
     # --- running ----------------------------------------------------------
 
@@ -458,6 +484,7 @@ class ScreenScheduler:
         snapshot re-delivered on a resubscribe) is not somebody arriving.
         Entities in their baseline window are recorded and nothing more.
         """
+        self._note_asleep(changed)
         rising: set[str] = set()
         for entity_id, state in changed.items():
             new = (state or {}).get("state")
@@ -478,6 +505,21 @@ class ScreenScheduler:
             except Exception:  # noqa: BLE001 - one bad panel must not stop the rest
                 log.exception("screen_panel_failed", panel=panel.id)
         return acted
+
+    def _note_asleep(self, changed: dict[str, dict]) -> None:
+        """A night entity reading a night state, between ticks too: a short
+        `asleep` that the 5 s tick could miss still counts as asleep first."""
+        now = None
+        for panel in self._panels.list():
+            try:
+                entity = panel.screen.night_follows
+                if entity and entity in changed and (
+                    (changed[entity] or {}).get("state") in panel.screen.night_states
+                ):
+                    now = now or self._clock()
+                    self._asleep_seen[panel.id] = (entity, now)
+            except Exception:  # noqa: BLE001 - one bad panel must not stop the rest
+                log.debug("screen_asleep_unread", panel=getattr(panel, "id", None))
 
     def _wake_on_edge(self, panel: Panel, rising: set[str]) -> int:
         policy = panel.screen
@@ -519,6 +561,7 @@ class ScreenScheduler:
         if value in (None, "unknown", "unavailable"):
             return window
         if value in policy.night_states:
+            self._asleep_seen[panel.id] = (policy.night_follows, now)
             return True
         if not window:
             return False
@@ -529,7 +572,41 @@ class ScreenScheduler:
         if changed is None or opened is None:
             return True
         # A naive clock is local wall time (the tests' clocks are naive).
-        return changed < (opened if opened.tzinfo else opened.astimezone())
+        opened = _aware(opened)
+        if changed < opened:
+            return True
+        # Somebody got up — or the entity is flapping (#105): `awake` <->
+        # `watching` twenty times between 11 PM and 3 AM woke the Frame each
+        # time. A wake counts only after a night state this night, and only
+        # once it has held for `wake_hold_minutes`.
+        asleep = self._asleep_seen.get(panel.id)
+        if asleep is None or asleep[0] != policy.night_follows or _aware(asleep[1]) < opened:
+            return True
+        if (_aware(now) - changed).total_seconds() < policy.wake_hold_minutes * 60:
+            return True
+        self._note_night_wake(panel, str(value), now, opened)
+        return False
+
+    def _note_night_wake(self, panel: Panel, value: str, now: datetime, opened: datetime) -> None:
+        """Remember (once a night) that the night entity ended this night."""
+        last = self._night_wake.get(panel.id)
+        if last is not None and last["opened"] == opened:
+            return
+        self._night_wake[panel.id] = {
+            "at": now, "entity": panel.screen.night_follows, "state": value, "opened": opened,
+        }
+        log.info("panel_night_wake", panel=panel.id, entity=panel.screen.night_follows,
+                 state=value)
+
+    def night_wake(self, panel_id: str) -> dict[str, Any] | None:
+        """Why this screen woke inside its night window, the last time it did:
+        `{at, entity, state}` — for the admin, while it is the latest night's."""
+        last = self._night_wake.get(panel_id)
+        if last is None:
+            return None
+        if (_aware(self._clock()) - _aware(last["at"])).total_seconds() > 18 * 3600:
+            return None
+        return {"at": last["at"], "entity": last["entity"], "state": last["state"]}
 
 
     def desired_state(self, panel: Panel, now: datetime | None = None) -> str:
@@ -555,6 +632,15 @@ class ScreenScheduler:
         # a panel driven only from Home Assistant has no agent to ask.
         if self._wake_ok.get(panel.id) is False:
             return self._decide(panel, AWAKE, "cannot_wake")
+
+        # A person turned it on at night (#104): it stays on until the hold's
+        # deadline or the morning, whichever comes first. Only night needs it —
+        # by day the "on" restarted the idle clock like a tap does.
+        held = self._hold.get(panel.id)
+        if held is not None:
+            if now < held and self.is_night(panel, now):
+                return self._decide(panel, AWAKE, "hold")
+            self._end_hold(panel.id, why="expired" if now >= held else "morning")
 
         # An external override (`force`) wins until a person or the night
         # boundary ends it. Below the wake guard on purpose: an automation
@@ -691,6 +777,8 @@ class ScreenScheduler:
             return
         if target == AWAKE:
             self.note_activity(panel_id, source=source)
+            if source in MANUAL_SOURCES:
+                self._start_hold(panel)
         elif self._wake_ok.get(panel_id) is False:
             # A panel that cannot be woken must not be put to sleep, whoever
             # is asking. Refused outright rather than applied-then-reverted,
@@ -699,6 +787,10 @@ class ScreenScheduler:
                         reason="panel cannot be woken")
             return
         else:
+            # A person's "off" ends their own "on" hold; it then holds as an
+            # override until the next night boundary (by day: the night, and
+            # with it the next scheduled "on" in the morning).
+            self._end_hold(panel_id, why=f"force:{source}")
             self._override[panel_id] = (
                 target, self.is_night(panel)
             )
@@ -706,6 +798,62 @@ class ScreenScheduler:
         # external command deserves a fresh directive, not a short-circuit.
         self._applied.pop(panel_id, None)
         self._apply(panel, target, reason=f"force:{source}")
+
+    # --- a person's "on" at night (#104) ----------------------------------
+
+    def _start_hold(self, panel: Panel) -> None:
+        """Hold a manual "on" through the night window, for MANUAL_HOLD_SECONDS
+        or until the window closes, whichever comes first. Nothing by day."""
+        now = self._clock()
+        if not self.is_night(panel, now):
+            self._end_hold(panel.id, why="day")
+            return
+        until = now + timedelta(seconds=MANUAL_HOLD_SECONDS)
+        closes = panel.screen.window_closes(now)
+        if closes is not None:
+            until = min(until, closes)
+        self._hold[panel.id] = until
+        log.info("panel_screen_hold", panel=panel.id, until=until.isoformat())
+        self._report_hold(panel.id, until)
+
+    def _end_hold(self, panel_id: str, *, why: str) -> bool:
+        if self._hold.pop(panel_id, None) is None:
+            return False
+        log.info("panel_screen_hold_ended", panel=panel_id, reason=why)
+        self._report_hold(panel_id, None)
+        return True
+
+    def _report_hold(self, panel_id: str, until: datetime | None) -> None:
+        if self.on_hold is None:
+            return
+        try:
+            self.on_hold(panel_id, until)
+        except Exception:  # noqa: BLE001 - reporting must not undo the hold
+            log.exception("screen_hold_report_failed", panel=panel_id)
+
+    def hold(self, panel_id: str) -> datetime | None:
+        """Until when a person's "on" holds this panel awake, or None."""
+        until = self._hold.get(panel_id)
+        if until is None or self._clock() >= until:
+            return None
+        return until
+
+    def end_hold(self, panel_id: str, *, source: str = "admin") -> bool:
+        """End now: the schedule takes the panel back at once. False when
+        there was no hold to end."""
+        if not self._end_hold(panel_id, why=f"ended:{source}"):
+            return False
+        panel = self._panels.get(panel_id)
+        if panel is not None:
+            now = self._clock()
+            if self.is_night(panel, now):
+                # Now, not after the night's grace: the "on" restarted the
+                # activity clock, and End now means the night face at once.
+                self._last_activity[panel_id] = now - timedelta(
+                    seconds=panel.screen.night_idle_seconds
+                )
+            self._apply(panel, self.desired_state(panel, now))
+        return True
 
     def resend(self, panel_id: str) -> None:
         """Re-send the current screen state to a panel that has just connected.
@@ -957,6 +1105,11 @@ def _shows(target: str, shown: str) -> bool:
     if target == "off":
         return shown == "black"
     return shown == target
+
+
+def _aware(value: datetime) -> datetime:
+    """A naive datetime is local wall time (the tests' clocks are naive)."""
+    return value if value.tzinfo else value.astimezone()
 
 
 def _instant(value: Any) -> datetime | None:

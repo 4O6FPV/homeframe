@@ -29,6 +29,7 @@ import json
 import threading
 import time
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from homeframe.core.logging import get_logger
@@ -112,6 +113,7 @@ class MqttBridge:
     def attach_screens(self, screens) -> None:
         self._screens = screens
         screens.on_target = self.publish_screen_mode
+        screens.on_hold = self.publish_screen_hold
 
     def topics_for(self, panel_id: str) -> Topics:
         return Topics(panel_id, self._prefix)
@@ -218,6 +220,9 @@ class MqttBridge:
             else:
                 self._motion_announced.discard(panel.id)
         self.publish_state(panel)
+        if self._screens is not None:
+            # Retained, so a restart (which forgets every hold) must say so.
+            self.publish_screen_hold(panel.id, self._screens.hold(panel.id))
 
     # --- outbound: TVs -> HA ------------------------------------------------
 
@@ -434,6 +439,20 @@ class MqttBridge:
             retain=True,
         )
         self._transport.publish(topics.screen_mode_state, mode, retain=True)
+
+    def publish_screen_hold(self, panel_id: str, until: datetime | None) -> None:
+        """The screen switch's attributes, retained: whether a person's "on"
+        is holding the panel through its night window, and until when (#104)."""
+        if self._transport is None:
+            return
+        self._transport.publish(
+            self.topics_for(panel_id).screen_attributes,
+            dumps({
+                "held": until is not None,
+                "held_until": until.isoformat() if until is not None else None,
+            }),
+            retain=True,
+        )
 
     def publish_viewer(
         self,

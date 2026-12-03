@@ -526,3 +526,36 @@ def test_a_tablet_whose_camera_looks_gets_a_motion_sensor(bridge, panels) -> Non
     transport.published.clear()
     br.on_connect()
     assert transport.last("hadash/hall/motion/state") == "ON"
+
+
+def test_the_screen_switch_says_when_a_night_on_is_held(bridge, panels) -> None:
+    """#104: an "on" from the switch at night holds, and the switch's
+    attributes say until when; a restart (no hold) says not held."""
+    from datetime import datetime
+
+    from homeframe.models.panel import ScreenPolicy
+    from homeframe.rules.screen import ScreenScheduler
+
+    panels.save(Panel(id="frame", name="Frame", screen=ScreenPolicy(
+        night_start="22:00", night_end="07:00", night_idle_seconds=0,
+    )))
+    br, transport, bus = bridge
+    screens = ScreenScheduler(
+        panels, None, bus, clock=lambda: datetime.fromisoformat("2026-07-26 23:30:00")
+    )
+    br.attach_screens(screens)
+    br.on_connect()
+    assert json.loads(transport.last("hadash/frame/screen/attributes")) == {
+        "held": False, "held_until": None,
+    }
+    configs = {t: json.loads(p) for t, p, _r in transport.published
+               if t.startswith("homeassistant/") and p}
+    switch = configs["homeassistant/switch/frame/screen/config"]
+    assert switch["json_attributes_topic"] == "hadash/frame/screen/attributes"
+
+    br.on_message("hadash/frame/screen/set", "ON")
+    assert json.loads(transport.last("hadash/frame/screen/attributes")) == {
+        "held": True, "held_until": "2026-07-27T00:30:00",
+    }
+    assert transport.retained("hadash/frame/screen/attributes")
+    assert screens.desired_state(panels.get("frame")) == "awake"

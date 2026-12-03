@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolveWindowTokens, runtimeCssFiles } from '../../tools/runtime-css.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { resetAlarms, setAlarms } from '../core/alarms.js';
+import { resetAlarms, setAlarms, setLocalSnoozes } from '../core/alarms.js';
 import { nextAlarmLine } from './window-bedside.js';
 
 // Monday 2 November 2026, 22:00.
@@ -48,6 +48,14 @@ describe('the next-alarm line', () => {
     setAlarms(snoozed, NOW.getTime());
     expect(nextAlarmLine(snoozed, 'bedside', NOW)).toEqual({ text: 'Snoozed until 10:05 PM', kind: 'snoozed' });
   });
+
+  it('says a snooze taken here with the server away, which the server does not know yet (#97)', () => {
+    // The server's state (or none at all, after a reload) says nothing rings.
+    const local = [{ id: 'work', until: at(2, 22, 9) }];
+    expect(nextAlarmLine(state({ upcoming: [] }), 'bedside', NOW, local)).toEqual({ text: 'Snoozed until 10:09 PM', kind: 'snoozed' });
+    // Run out: back to what the server says.
+    expect(nextAlarmLine(state({ upcoming: [] }), 'bedside', NOW, [{ id: 'work', until: at(2, 21, 59) }]).text).toBe('No alarm');
+  });
 });
 
 async function mount(config = {}, states = {}, ctx = {}) {
@@ -78,6 +86,12 @@ describe('the bedside face', () => {
     setAlarms(state(), NOW.getTime());
     expect(line.textContent).toBe('Alarm 6:30 AM · Work');
     expect(line.dataset.kind).toBe('next');
+    // An offline snooze taken on this board (runtime/alarm-ring.js) repaints the line (#97).
+    setLocalSnoozes([{ id: 'work', until: at(2, 22, 9) }]);
+    expect(line.textContent).toBe('Snoozed until 10:09 PM');
+    expect(line.dataset.kind).toBe('snoozed');
+    setLocalSnoozes([]);
+    expect(line.textContent).toBe('Alarm 6:30 AM · Work');
     root._destroy();
   });
 

@@ -128,3 +128,46 @@ def restart_screen(ctx: AppContext, panel_id: str, *, actor: str, request: Any) 
     )
     ctx.audit.record(actor=actor, action="panel.screen_cycle", target=panel_id, request=request)
     return {"delivered": delivered}
+
+
+# --- a person's on and off (#104) ---------------------------------------------
+
+
+def screen_now(ctx: AppContext, panel_id: str) -> dict:
+    """The screen as the scheduler has it: `target` (awake, a resting face,
+    off or dim; None before anything was decided), `night`, `held_until`
+    while a person's "on" holds it through the night, and `night_wake` when
+    its night entity last ended a night early."""
+    panel = get(ctx, panel_id)
+    screens = ctx.screens
+    held = screens.hold(panel_id)
+    woke = screens.night_wake(panel_id)
+    return {
+        "target": screens.applied(panel_id),
+        "night": bool(screens.is_night(panel)),
+        "held_until": held.isoformat() if held is not None else None,
+        # Its night entity ended the night early (#105): when, and what it said.
+        "night_wake": {**woke, "at": woke["at"].isoformat()} if woke else None,
+    }
+
+
+def set_screen(ctx: AppContext, panel_id: str, on: bool, *, actor: str, request: Any) -> dict:
+    """Turn the screen on or off through the scheduler, exactly as Home
+    Assistant's screen switch does."""
+    get(ctx, panel_id)
+    ctx.screens.force(panel_id, "awake" if on else "off", source="admin")
+    ctx.audit.record(
+        actor=actor, action="panel.screen_on" if on else "panel.screen_off",
+        target=panel_id, request=request,
+    )
+    return screen_now(ctx, panel_id)
+
+
+def end_screen_hold(ctx: AppContext, panel_id: str, *, actor: str, request: Any) -> dict:
+    """End a person's "on" hold now; the schedule takes the screen back."""
+    get(ctx, panel_id)
+    if ctx.screens.end_hold(panel_id, source="admin"):
+        ctx.audit.record(
+            actor=actor, action="panel.screen_hold_ended", target=panel_id, request=request
+        )
+    return screen_now(ctx, panel_id)

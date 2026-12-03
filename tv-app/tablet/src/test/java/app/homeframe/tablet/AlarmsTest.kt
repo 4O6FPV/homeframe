@@ -197,6 +197,19 @@ class AlarmsTest {
         assertNull(AlarmPolicy.pageSnoozes("null", served))
     }
 
+    @Test fun the_page_is_told_the_presses_still_on_their_way() {
+        assertEquals(
+            "window.__homeframeAlarmAnswered=[\"a\",\"b\\\"x\"];" +
+                "window.dispatchEvent(new CustomEvent('homeframe-alarm-answered'))",
+            AlarmPolicy.answeredScript(setOf("b\"x", "a")),
+        )
+        // Nothing on its way clears what the page held.
+        assertEquals(
+            "window.__homeframeAlarmAnswered=[];window.dispatchEvent(new CustomEvent('homeframe-alarm-answered'))",
+            AlarmPolicy.answeredScript(emptySet()),
+        )
+    }
+
     @Test fun the_ringing_set_is_parsed_and_absent_means_unknown() {
         assertEquals(listOf("a", "b"), AlarmsConfig.from(obj("""{"revision":1,"upcoming":[],"ringing":["a","b","a",3]}""")).ringing)
         assertNull(AlarmsConfig.from(obj("""{"revision":1,"upcoming":[]}""")).ringing)

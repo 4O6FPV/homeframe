@@ -1587,11 +1587,98 @@ def test_an_early_bedtime_is_night_before_the_window(panels) -> None:
 
 
 def test_getting_up_early_ends_the_night(panels) -> None:
-    """Awake at 06:00 — changed inside the window — is day, an hour before
-    the clock window would have let the panel up."""
-    sched, panel, sleep = _following(panels, "2026-07-27 06:10:00")
+    """Awake at 06:00 — changed inside the window, after a night asleep, and
+    held five minutes — is day, an hour before the clock window would have
+    let the panel up."""
+    sched, panel, sleep = _following(panels, "2026-07-27 05:30:00")
+    sleep.set("asleep", "2026-07-26 23:40:00")
+    assert sched.is_night(panel)
+    sched._clock.now = datetime.fromisoformat("2026-07-27 06:10:00")
     sleep.set("awake", "2026-07-27 06:00:00")
     assert not sched.is_night(panel)
+
+
+# --- a flapping sleep entity does not wake a screen at night (#105) ----------
+
+
+def test_a_flapping_sleep_state_never_asleep_does_not_wake(panels) -> None:
+    """awake <-> watching twenty times between 11 PM and 3 AM, never asleep:
+    not somebody getting up, however long one `awake` lasts."""
+    sched, panel, sleep = _following(panels, "2026-07-26 23:00:00")
+    clock = sched._clock
+    for minute in range(0, 240, 12):
+        clock.now = datetime.fromisoformat("2026-07-26 23:00:00") + timedelta(minutes=minute)
+        sleep.set("awake" if minute % 24 == 0 else "watching", clock.now.isoformat())
+        clock.advance(11 * 60)
+        assert sched.is_night(panel), clock.now
+    assert sched.night_wake("bedroom") is None
+
+
+def test_a_wake_counts_only_once_it_has_held(panels) -> None:
+    sched, panel, sleep = _following(panels, "2026-07-27 01:00:00")
+    clock = sched._clock
+    sleep.set("asleep", "2026-07-27 00:30:00")
+    assert sched.is_night(panel)
+    # Up at 3:00 for a glass of water, back to bed at 3:03: still night.
+    clock.now = datetime.fromisoformat("2026-07-27 03:00:00")
+    sleep.set("awake", "2026-07-27 03:00:00")
+    clock.advance(180)
+    assert sched.is_night(panel)
+    clock.now = datetime.fromisoformat("2026-07-27 03:03:00")
+    sleep.set("asleep", "2026-07-27 03:03:00")
+    assert sched.is_night(panel)
+    # Up for real at 3:30: day once it has held five minutes, and said why.
+    clock.now = datetime.fromisoformat("2026-07-27 03:30:00")
+    sleep.set("awake", "2026-07-27 03:30:00")
+    clock.advance(4 * 60 + 59)
+    assert sched.is_night(panel)
+    clock.advance(1)
+    assert not sched.is_night(panel)
+    woke = sched.night_wake("bedroom")
+    assert woke == {
+        "at": datetime.fromisoformat("2026-07-27 03:35:00"),
+        "entity": "input_select.sleep_state",
+        "state": "awake",
+    }
+
+
+def test_the_wake_hold_is_configurable(panels) -> None:
+    sched, panel, sleep = _following(panels, "2026-07-27 01:00:00")
+    panel.screen.wake_hold_minutes = 0
+    panels.save(panel)
+    panel = panels.get("bedroom")
+    sleep.set("asleep", "2026-07-27 00:30:00")
+    assert sched.is_night(panel)
+    sched._clock.now = datetime.fromisoformat("2026-07-27 03:00:00")
+    sleep.set("awake", "2026-07-27 03:00:00")
+    assert not sched.is_night(panel)
+
+
+def test_asleep_last_night_does_not_count_tonight(panels) -> None:
+    """Asleep seen during last night's window is not "asleep first" tonight."""
+    sched, panel, sleep = _following(panels, "2026-07-26 05:00:00")
+    sleep.set("asleep", "2026-07-26 01:00:00")
+    assert sched.is_night(panel)
+    sched._clock.now = datetime.fromisoformat("2026-07-26 23:30:00")
+    sleep.set("awake", "2026-07-26 23:00:00")
+    assert sched.is_night(panel)
+
+
+def test_a_short_asleep_between_ticks_still_counts(panels) -> None:
+    """The change stream records asleep, though no tick read it."""
+    sched, panel, sleep = _following(panels, "2026-07-27 02:00:00")
+    sched.on_state_change({"input_select.sleep_state": {"state": "asleep"}})
+    sched._clock.now = datetime.fromisoformat("2026-07-27 06:10:00")
+    sleep.set("awake", "2026-07-27 06:00:00")
+    assert not sched.is_night(panel)
+
+
+def test_the_wake_hold_is_bounded() -> None:
+    assert ScreenPolicy().wake_hold_minutes == 5
+    with pytest.raises(ValueError):
+        ScreenPolicy(wake_hold_minutes=-1)
+    with pytest.raises(ValueError):
+        ScreenPolicy(wake_hold_minutes=121)
 
 
 def test_watching_tv_in_bed_keeps_the_window(panels) -> None:
@@ -1768,3 +1855,162 @@ def test_without_the_setting_nothing_restarts(panels) -> None:
     sched.note_activity("desk")
     sched.tick()
     assert _cycles(bus) == []
+
+
+# --- a person's "on" at night holds (#104) ------------------------------------
+#
+# The CM4 Frame went dark three seconds after somebody turned it on from Home
+# Assistant at night: the "on" restarted the activity clock, and the next tick
+# read "night" (a Frame's night grace is zero) and took it back.
+
+
+def _frame_like(panels) -> Panel:
+    """The photo frame's shape: night 22:00–07:00 and no night grace at all."""
+    panel = Panel(
+        id="photo-frame",
+        name="Photo frame",
+        screen=ScreenPolicy(
+            idle_seconds=0, night_start="22:00", night_end="07:00",
+            night_mode="off", night_idle_seconds=0,
+        ),
+    )
+    panels.save(panel)
+    return panel
+
+
+def test_a_manual_on_at_night_holds_for_an_hour(panels) -> None:
+    from homeframe.rules.screen import MANUAL_HOLD_SECONDS
+
+    _frame_like(panels)
+    sched, bus, _services, clock = scheduler(panels, at="2026-07-26 23:30:00")
+    sched.tick()
+    assert sched.applied("photo-frame") == "off"
+
+    sched.force("photo-frame", AWAKE, source="mqtt")
+    assert sched.applied("photo-frame") == AWAKE
+    assert sched.hold("photo-frame") == clock.now + timedelta(seconds=MANUAL_HOLD_SECONDS)
+
+    # The tick that used to undo it, and every one for the next hour.
+    for _ in range(3):
+        clock.advance(5)
+        sched.tick()
+    assert sched.applied("photo-frame") == AWAKE
+    clock.advance(MANUAL_HOLD_SECONDS - 60)
+    sched.tick()
+    assert sched.applied("photo-frame") == AWAKE
+
+    # The hour is up: night takes it back.
+    clock.advance(60)
+    sched.tick()
+    assert sched.applied("photo-frame") == "off"
+    assert sched.hold("photo-frame") is None
+
+
+def test_the_hold_ends_when_the_night_window_closes_first(panels) -> None:
+    _frame_like(panels)
+    sched, _bus, _services, clock = scheduler(panels, at="2026-07-27 06:30:00")
+    sched.tick()
+    sched.force("photo-frame", AWAKE, source="admin")
+    assert sched.hold("photo-frame") == datetime.fromisoformat("2026-07-27 07:00:00")
+
+    clock.advance(31 * 60)  # 07:01: morning, the schedule's own "on"
+    sched.tick()
+    assert sched.hold("photo-frame") is None
+    assert sched.applied("photo-frame") == AWAKE
+    assert "photo-frame" not in sched._hold
+
+
+def test_a_hold_before_midnight_runs_its_full_hour(panels) -> None:
+    """A wrapping window closes tomorrow morning, not this morning."""
+    _frame_like(panels)
+    sched, _bus, _services, clock = scheduler(panels, at="2026-07-26 22:15:00")
+    sched.force("photo-frame", AWAKE, source="mqtt")
+    assert sched.hold("photo-frame") == datetime.fromisoformat("2026-07-26 23:15:00")
+
+
+def test_only_a_person_holds_an_automation_wake_does_not(panels) -> None:
+    """A rule, a photo or an alarm waking the screen keeps night's ordinary
+    grace; only the switch and the admin are a person asking."""
+    _frame_like(panels)
+    sched, _bus, _services, clock = scheduler(panels, at="2026-07-26 23:30:00")
+    sched.tick()
+    sched.force("photo-frame", AWAKE, source="rule")
+    assert sched.hold("photo-frame") is None
+    clock.advance(5)
+    sched.tick()
+    assert sched.applied("photo-frame") == "off"
+
+
+def test_no_hold_by_day(panels) -> None:
+    _frame_like(panels)
+    sched, _bus, _services, _clock = scheduler(panels, at="2026-07-26 12:00:00")
+    sched.force("photo-frame", AWAKE, source="mqtt")
+    assert sched.hold("photo-frame") is None
+
+
+def test_a_tap_does_not_end_the_hold_and_an_off_does(panels) -> None:
+    _frame_like(panels)
+    sched, _bus, _services, clock = scheduler(panels, at="2026-07-26 23:30:00")
+    sched.force("photo-frame", AWAKE, source="mqtt")
+    sched.note_activity("photo-frame", source="agent_touched")
+    assert sched.hold("photo-frame") is not None
+
+    sched.force("photo-frame", "off", source="mqtt")
+    assert sched.hold("photo-frame") is None
+    clock.advance(5)
+    sched.tick()
+    assert sched.applied("photo-frame") == "off"
+
+
+def test_end_now_gives_the_screen_back_to_the_night_at_once(panels) -> None:
+    """End now skips the night grace the "on" bought: the bedroom's 60 s."""
+    sched, _bus, _services, clock = scheduler(panels, at="2026-07-26 23:30:00")
+    sched._last_activity["bedroom"] = datetime(2020, 1, 1)
+    sched.tick()
+    assert sched.applied("bedroom") == "off"
+    sched.force("bedroom", AWAKE, source="admin")
+    assert sched.applied("bedroom") == AWAKE
+
+    assert sched.end_hold("bedroom") is True
+    assert sched.applied("bedroom") == "off"
+    assert sched.hold("bedroom") is None
+    assert sched.end_hold("bedroom") is False, "nothing left to end"
+
+
+def test_the_hold_is_reported_as_it_starts_and_ends(panels) -> None:
+    _frame_like(panels)
+    sched, _bus, _services, clock = scheduler(panels, at="2026-07-26 23:30:00")
+    told: list[tuple[str, datetime | None]] = []
+    sched.on_hold = lambda panel_id, until: told.append((panel_id, until))
+    sched.force("photo-frame", AWAKE, source="mqtt")
+    clock.advance(3600)
+    sched.tick()
+    assert told == [
+        ("photo-frame", datetime.fromisoformat("2026-07-27 00:30:00")),
+        ("photo-frame", None),
+    ]
+
+
+def test_a_manual_off_by_day_holds_until_the_next_scheduled_on(panels) -> None:
+    """An "off" at 3 PM: not undone by the tick, through the night it stays
+    dark, and the morning is the schedule's next "on"."""
+    sched, _bus, _services, clock = scheduler(panels, at="2026-07-26 15:00:00")
+    sched.note_activity("bedroom")
+    sched.tick()
+    sched.force("bedroom", "off", source="mqtt")
+    for _ in range(3):
+        clock.advance(5)
+        sched.tick()
+        assert sched.applied("bedroom") == "off"
+
+    clock.now = datetime.fromisoformat("2026-07-26 23:00:00")
+    sched.tick()
+    assert sched.applied("bedroom") == "off"
+    # The night's own "off" has it now; the override ended at the boundary.
+    assert "bedroom" not in sched._override
+
+    # Morning: a person at it (or the schedule's own wake) brings it back.
+    clock.now = datetime.fromisoformat("2026-07-27 07:05:00")
+    sched.note_activity("bedroom", source="agent_touched")
+    sched.tick()
+    assert sched.applied("bedroom") == AWAKE

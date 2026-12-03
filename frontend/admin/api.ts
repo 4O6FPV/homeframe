@@ -207,6 +207,7 @@ export type {
   TextSize,
   ScreenTransform,
   StayOpen,
+  ScreenNow,
 } from './api/panels';
 export type {
   FitSuggestion, FitSuggestions, FitTarget, FitToScreen,

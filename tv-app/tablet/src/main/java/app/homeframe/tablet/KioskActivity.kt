@@ -451,6 +451,8 @@ class KioskActivity : Activity(), KioskHost {
                 }
                 // A fresh page knows nothing yet: tell it where the tablet stands.
                 tellPower()
+                // And which alarms were answered here with the press still on its way (#97).
+                AlarmActions.tellPage()
                 app.homeframe.tablet.voice.VoiceSatellite.pageScript()?.let { runScript(it) }
             }
 
