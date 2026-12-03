@@ -216,6 +216,11 @@ REDUCED = {"name": "reduced-motion", "query": "photo=1", "reduced": True}
 # for a lock, the alarm, a script or the thermostat), and every press it may
 # not make answered by that calm line, so PRESS/OPEN still find feedback.
 KID = {"name": "kid", "query": "photo=1&access=kid"}
+# A guest's screen with music playing (#67, "queue only"): music mode and the
+# music sheet as a guest sees them (what plays, the queue to read, search to add
+# a song; no transport, volume, rooms, reordering or removing), each press
+# answered ("Added · 3rd in line"), and the board as Guest is served it.
+GUEST_MUSIC = {"name": "guest-music", "query": "photo=1&access=guest&mm=two"}
 # The accessibility audit (a11y.py: axe's WCAG A/AA rules, the keyboard walk) on
 # every surface of these: the house as it is, the edge house, the media stage.
 # The family calendar (#57) side by side (`?calendar=side`, window-house.js
@@ -235,7 +240,7 @@ MATRIX = [
 ]
 SETS = {
     "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket"], "depth": 2, "steps": 45, "trace": False,
-             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID], "phone": [BASE, LARGE_TEXT, RTL],
+             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID, GUEST_MUSIC], "phone": [BASE, LARGE_TEXT, RTL],
                           "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR],
                           "frame": [BASE, ROTATED]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
@@ -244,8 +249,8 @@ SETS = {
              # A phone has no media stage (window-playing.js): its board, day and edge.
              "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL],
                           "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL,
-                                      SCREEN_LANGUAGE, ROTATED, KID],
-                          "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
+                                      SCREEN_LANGUAGE, ROTATED, KID, GUEST_MUSIC],
+                          "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL, GUEST_MUSIC],
                           "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL],
                           "frame": [BASE, LARGE_TEXT, REDUCED, RTL, ROTATED],
                           "pocket": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],

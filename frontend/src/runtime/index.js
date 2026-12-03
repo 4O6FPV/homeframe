@@ -53,6 +53,7 @@ import { createVoiceIndicator } from './voice-indicator.js';
 import { createIntercom } from './intercom.js';
 import { createPresence } from './presence.js';
 import { setIntercomCall } from '../core/intercom.js';
+import { setMusicAccess } from '../core/music-access.js';
 
 // The boot's parts are boot-*.js, sizing.js and mountgate.js; what main.js and
 // the tests import from the runtime is still imported from here.
@@ -174,6 +175,9 @@ export function bootRuntime({
   // nothing a first paint needs, and the start-up budget is NFR-2's). After
   // the activity clock and the saver, which it asks.
   connection.on('hello', (message) => {
+    // How much of the music this screen may use (#67): music mode and the
+    // music sheet draw only what it may do.
+    setMusicAccess(message?.access);
     rt.homeAfterS = message?.home_after_s ?? null;
     rt.homeStayOpen = message?.home_stay_open ?? null;
   });

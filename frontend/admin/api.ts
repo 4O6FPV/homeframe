@@ -122,7 +122,8 @@ export type {
 export type { ActivityItem } from './api/activity';
 export type { AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope } from './api/automationKeys';
 export type {
-  Assignment, Hours, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId, ProfileOptions,
+  Assignment, Hours, MusicLevel, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId,
+  ProfileOptions,
 } from './api/permissions';
 export type { MessagePrivacy, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';

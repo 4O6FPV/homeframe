@@ -6,6 +6,8 @@
 
 import { isolate } from '../../core/format.js';
 import { entityIndex, matchMusicPlayer } from '../../core/playing.js';
+import { queueOnly } from '../../core/music-access.js';
+import { t } from '../../core/i18n.js';
 
 /** How long after the last keystroke before searching. */
 export const SEARCH_DEBOUNCE_MS = 450;
@@ -154,6 +156,8 @@ export function initialSelection({ scoped, rest, explicit = false }, preferName 
  * group, none asks for a pick, and everything says so as the whole house.
  */
 export function groupingNote(names, total = 0) {
+  // A guest's screen ("queue only", #67) adds songs where music already plays.
+  if (queueOnly()) return t('music.guest.note');
   if (!names || names.length === 0) return 'Pick at least one room';
   if (total > 1 && names.length === total) {
     return `The whole house — ${total} rooms playing as one group`;

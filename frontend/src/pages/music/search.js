@@ -11,6 +11,8 @@ import {
   FILTER_KINDS, KIND_LABELS, SEARCH_DEBOUNCE_MS, SHELF_LABELS, groupingNote, subtitleFor,
 } from './model.js';
 import { artwork, section } from './parts.js';
+import { queueOnly } from '../../core/music-access.js';
+import { t } from '../../core/i18n.js';
 
 export function installSearch(f) {
   const { ctx, state, say, allPlayers, selectedNames, field, filters, results, empty } = f;
@@ -116,7 +118,8 @@ export function installSearch(f) {
                   el('button', {
                     class: 'hd-result__hit',
                     // Stretched over the row, under its ⋯ by design (the crawl's overlap check knows it).
-                    attrs: { type: 'button', 'aria-label': `Play ${isolate(item.name)}`, 'data-stretched': '' },
+                    // A guest's screen adds rather than plays (#67): the row offers the add.
+                    attrs: { type: 'button', 'aria-label': queueOnly() ? t('music.guest.addNamed', { name: isolate(item.name) }) : `Play ${isolate(item.name)}`, 'data-stretched': '' },
                   }),
                   artwork(item),
                   el('div', {
@@ -128,7 +131,7 @@ export function installSearch(f) {
                   }),
                   /* Affordance, not a second control: the whole row plays.
                    * It is also where the row answers — see `play`. */
-                  el('span', { class: 'hd-result__go', text: 'Play' }),
+                  el('span', { class: 'hd-result__go', text: queueOnly() ? 'Add' : 'Play' }),
                   el('button', {
                     class: 'hd-result__more',
                     attrs: { type: 'button', 'aria-label': `Options for ${isolate(item.name)}` },

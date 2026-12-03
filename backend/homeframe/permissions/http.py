@@ -25,7 +25,10 @@ _ANY = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})
 
 #: (methods, path, category). Every row that matches applies.
 ROUTES: tuple[tuple[frozenset[str], re.Pattern[str], str], ...] = (
-    (_WRITE, re.compile(r"^/api/music/"), "media"),
+    # Adding to a queue is "queue only"'s (#67); every other music command
+    # needs the music in full. The routes look closer at what is added.
+    (_WRITE, re.compile(r"^/api/music/(mode/)?play$"), "music_add"),
+    (_WRITE, re.compile(r"^/api/music/(?!(mode/)?play$)"), "music"),
     (_WRITE, re.compile(r"^/api/media/(watch|request)$"), "media"),
     (_WRITE, re.compile(r"^/api/rooms/[^/]+/tv(/|$)"), "media"),
     (_WRITE, re.compile(r"^/api/alarms/sleep/"), "media"),

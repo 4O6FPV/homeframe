@@ -404,9 +404,19 @@ def music_mode_of(ctx: Any) -> MusicMode:
         settings = SettingsStore(ctx.store.collection(COLLECTION, current_version=SCHEMA_VERSION))
         service = MusicMode(ctx.music, settings, Link(ctx))
         ctx._music_mode = service  # noqa: SLF001
+        service.guest_badges = lambda: _guest_badges(ctx)
         service.resume()
         _start_tv_volume_mirror(ctx, service)
     return service
+
+
+def _guest_badges(ctx: Any) -> bool:
+    """Whether the queue says which songs guests added (Permissions, #67)."""
+    permissions = getattr(ctx, "permissions", None)
+    try:
+        return bool(permissions is not None and permissions.get().guest_badges)
+    except Exception:  # noqa: BLE001 - no record is no badges
+        return False
 
 
 def _start_tv_volume_mirror(ctx: Any, service: MusicMode) -> None:

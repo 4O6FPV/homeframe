@@ -16,6 +16,7 @@ import { createVoiceSearch } from '../../core/voice-search.js';
 import { clock } from '../../core/music-mode.js';
 import { KIND_LABELS, SEARCH_DEBOUNCE_MS, subtitleFor } from '../music/model.js';
 import { iconButton, row as listRow, textButton } from './parts.js';
+import { t } from '../../core/i18n.js';
 
 export const SEARCH_KINDS = ['', 'tracks', 'albums', 'artists', 'playlists'];
 
@@ -46,7 +47,8 @@ const nameButton = (button) => { button.dir = 'auto'; return button; };
  * A result row: the whole row plays it now; ⋯ opens the bar of verbs under it.
  * `extra` adds verbs (a playlist's own "Remove from playlist").
  */
-function resultRow(item, { controller, chooser, extra = [] }) {
+function resultRow(item, { controller, chooser, extra = [], guest = null }) {
+  if (guest) return guestRow(item, { controller, guest });
   const title = nameOf(item);
   const sub = item.kind ? subtitleFor(item) : [isolate(item.artist), item.duration ? clock(item.duration) : ''].filter(Boolean).join(' · ');
   const bar = el('div', { class: 'hd-mm__verbs', attrs: { role: 'group', 'aria-label': `Options for ${isolate(title)}` } });
@@ -78,6 +80,57 @@ function resultRow(item, { controller, chooser, extra = [] }) {
     round: item.kind === 'artist',
     label: `Play ${isolate(title)} now`,
     onOpen: () => controller.play(item, 'play'),
+    acts: [more],
+    after: bar,
+  });
+  return row;
+}
+
+/**
+ * A guest's result ("queue only", #67): the row opens its verbs, never plays
+ * it now. "Add to queue" (and "Play next" where the screen allows it), then
+ * the answer in the row's own bar: "Added · 3rd in line", or why not.
+ */
+function guestRow(item, { controller, guest }) {
+  const title = nameOf(item);
+  const sub = item.kind ? subtitleFor(item) : [isolate(item.artist), item.duration ? clock(item.duration) : ''].filter(Boolean).join(' · ');
+  const bar = el('div', { class: 'hd-mm__verbs', attrs: { role: 'group', 'aria-label': t('music.guest.options', { name: isolate(title) }) } });
+  bar.hidden = true;
+  const status = el('span', { class: 'hd-mm__status', attrs: { role: 'status' } });
+  let busy = false;
+  const add = async (enqueue) => {
+    if (busy) return;
+    busy = true;
+    status.textContent = t('music.guest.adding');
+    delete status.dataset.tone;
+    bar.replaceChildren(status);
+    const answer = await controller.add(item, enqueue);
+    busy = false;
+    status.textContent = answer.words;
+    status.dataset.tone = answer.ok ? 'ok' : 'error';
+  };
+  const fillBar = () => {
+    bar.replaceChildren(...[
+      textButton(t('music.guest.addToQueue'), () => add('add'), 'is-primary'),
+      guest.playNext ? textButton(t('music.guest.playNext'), () => add('next')) : null,
+    ].filter(Boolean));
+  };
+  const toggle = () => {
+    const opening = bar.hidden;
+    for (const other of row.parentElement?.querySelectorAll?.('.hd-mm__verbs') ?? []) other.hidden = true;
+    for (const other of row.parentElement?.querySelectorAll?.('[aria-expanded="true"]') ?? []) other.setAttribute('aria-expanded', 'false');
+    if (opening && !busy) fillBar();
+    bar.hidden = !opening;
+    more.setAttribute('aria-expanded', String(opening));
+  };
+  const more = iconButton('dotsVertical', t('music.guest.more', { name: isolate(title) }), toggle);
+  more.setAttribute('aria-expanded', 'false');
+  const row = listRow({
+    title,
+    sub,
+    image: item.image,
+    label: t('music.guest.addNamed', { name: isolate(title) }),
+    onOpen: toggle,
     acts: [more],
     after: bar,
   });
@@ -131,14 +184,15 @@ function createChooser({ api, playlists, notify }) {
   };
 }
 
-export function createSearch({ api, controller, chooser }) {
+export function createSearch({ api, controller, chooser, guest = null }) {
   const { row: searchRow, field, note } = searchBox({
-    placeholder: 'Search songs, albums, artists, playlists',
+    placeholder: guest ? t('music.guest.search') : 'Search songs, albums, artists, playlists',
     label: 'Search music',
   });
   const kinds = el('div', { class: 'hd-mm__kinds', attrs: { role: 'group', 'aria-label': 'Narrow the results' } });
   const results = el('div', { class: 'hd-mm__results' });
-  let kind = '';
+  // A guest adds songs one at a time (#67): songs are all it is shown.
+  let kind = guest ? 'tracks' : '';
   let groups = {};
   let timer = 0;
   let run = 0;
@@ -155,7 +209,9 @@ export function createSearch({ api, controller, chooser }) {
   searchRow.append(voice.button);
   const root = el('div', { class: 'hd-mm__search', children: [searchRow, voice.rooms, kinds, note, results] });
 
+  kinds.hidden = Boolean(guest);
   const paintKinds = () => {
+    if (guest) return;
     kinds.replaceChildren(...SEARCH_KINDS.map((k) => el('button', {
       class: 'hd-mm__kind',
       attrs: { type: 'button', 'aria-pressed': String(k === kind) },
@@ -172,7 +228,7 @@ export function createSearch({ api, controller, chooser }) {
         el('h4', { class: 'hd-mm__label', text: KIND_LABELS[k] }),
         el('ul', {
           class: 'hd-mm__list',
-          children: groups[k].slice(0, kind ? 30 : 6).map((item) => resultRow(item, { controller, chooser })),
+          children: groups[k].slice(0, kind ? 30 : 6).map((item) => resultRow(item, { controller, chooser, guest })),
         }),
       ],
     })));
@@ -192,7 +248,7 @@ export function createSearch({ api, controller, chooser }) {
       const found = await api.musicSearch(query, { limit: 12 });
       if (mine !== run) return;
       groups = found?.results ?? {};
-      const any = SEARCH_KINDS.some((k) => k && groups[k]?.length);
+      const any = SEARCH_KINDS.some((k) => k && (!guest || k === kind) && groups[k]?.length);
       note.textContent = any ? '' : `Nothing found for “${isolate(query)}”`;
       paintResults();
     } catch (error) {
@@ -361,11 +417,12 @@ export function createPlaylists({ api, controller, notify, playlists, chooser })
   };
 }
 
-export function createFinders({ api, controller, notify }) {
+/** `guest`: a "queue only" screen (#67), `{ playNext }`: search adds songs, and no playlists. */
+export function createFinders({ api, controller, notify, guest = null }) {
   const playlists = createPlaylistStore(api);
   const chooser = createChooser({ api, playlists, notify });
   return {
-    search: createSearch({ api, controller, chooser }),
-    playlists: createPlaylists({ api, controller, notify, playlists, chooser }),
+    search: createSearch({ api, controller, chooser, guest }),
+    playlists: guest ? null : createPlaylists({ api, controller, notify, playlists, chooser }),
   };
 }

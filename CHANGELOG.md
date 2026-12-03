@@ -10,6 +10,16 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Guest music (#67):** a new **Queue only** music setting lets guests see
+  what is playing and the queue and add songs, and nothing else: no skipping,
+  pausing, seeking, volume, choosing rooms, or removing and reordering. The
+  server refuses those, and guests' screens don't show them. The Guest profile
+  has it by default, and any screen or person can be set to it (an Adult
+  screen at a party, for example). Guests add to the end of the queue, or next
+  if you allow it on that screen, and are told where their song landed
+  ("Added · 3rd in line"). Each room holds at most 3 guest songs at once (you
+  can change the number). Optionally, your own screens show who added each
+  guest song.
 - **Titles over photos on light themes (#100):** recipe card titles, the
   recipe and meal headers, camera names in the Cameras sheet and on the phone,
   and the play glyph on music covers were dark text on a dark photo shade under

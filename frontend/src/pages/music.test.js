@@ -40,6 +40,7 @@ import musicWidget, {
   subtitleFor,
 } from './music.js';
 import { createRoomChip } from './music/room-chip.js';
+import { setMusicAccess } from '../core/music-access.js';
 
 const PLAYERS = [
   { id: 'ma-kitchen', name: 'Kitchen', available: true, playing: false },
@@ -1370,6 +1371,58 @@ describe('the filter chips', () => {
     await type(face, '');
     expect(document.querySelector('.hd-musicface__filters').hidden).toBe(true);
     expect(face._state.kind).toBe('');
+  });
+});
+
+describe('a guest\'s music sheet ("queue only", #67)', () => {
+  const KITCHEN_BOARD = { media_players: ['media_player.kitchen', 'media_player.living_room'] };
+  const acts = () => [...document.querySelectorAll('.hd-musicopts__act')];
+  const act = (label) => acts().find((node) => node.querySelector('b').textContent === label);
+
+  beforeEach(() => setMusicAccess({ music: 'queue', play_next: false }));
+  afterEach(() => setMusicAccess(null));
+
+  it('a press offers Add to queue, never plays now, and says where it landed', async () => {
+    const ctx = ctxWith({
+      dashboard: KITCHEN_BOARD,
+      api: { musicPlay: vi.fn(() => Promise.resolve({ ok: true, added: { position: 3 } })) },
+    });
+    const face = await mount(ctx);
+    expect(note()).toBe('Guest · you can add songs');
+    await type(face, 'birdland');
+    results()[0].click();
+    await vi.runAllTimersAsync();
+    expect(ctx.api.musicPlay).not.toHaveBeenCalled();
+    expect(acts().map((node) => node.querySelector('b').textContent)).toEqual(['Add to queue']);
+    act('Add to queue').click();
+    await vi.runAllTimersAsync();
+    expect(ctx.api.musicPlay).toHaveBeenCalledWith('sp://t/1', ['ma-kitchen'], { enqueue: 'add' });
+    expect(note()).toBe('Added · 3rd in line');
+  });
+
+  it('play next where the screen allows it; the server\'s no is said as it is', async () => {
+    setMusicAccess({ music: 'queue', play_next: true });
+    const ctx = ctxWith({
+      dashboard: KITCHEN_BOARD,
+      api: { musicPlay: vi.fn(() => Promise.reject(new Error('The queue already has 3 songs from guests. Add another once one has played.'))) },
+    });
+    const face = await mount(ctx);
+    await type(face, 'birdland');
+    document.querySelector('.hd-result__more').click();
+    expect(acts().map((node) => node.querySelector('b').textContent)).toEqual(['Add to queue', 'Play next']);
+    act('Play next').click();
+    await vi.runAllTimersAsync();
+    expect(ctx.api.musicPlay).toHaveBeenCalledWith('sp://t/1', ['ma-kitchen'], { enqueue: 'next' });
+    expect(note()).toBe('The queue already has 3 songs from guests. Add another once one has played.');
+  });
+
+  it('draws no group volume', async () => {
+    const states = {
+      ...STATES,
+      'media_player.kitchen': { state: 'idle', attributes: { friendly_name: 'Kitchen speaker', volume_level: 0.4 } },
+    };
+    await mount(ctxWith({ dashboard: KITCHEN_BOARD, states }));
+    expect(document.querySelector('.hd-musicface__vol').hidden).toBe(true);
   });
 });
 

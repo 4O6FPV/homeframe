@@ -208,6 +208,11 @@ export function createMockMusicServer({
       else if (enqueue === 'add') q.items.push(entry);
       else { q.items.splice(q.index + 1, 0, entry); q.index += 1; setNow(entry); }
       commit();
+      // Where an added song landed, as the server says it (api/music_mode.py `guest_add`).
+      if (enqueue === 'next' || enqueue === 'add') {
+        const position = q.items.indexOf(entry) - q.index;
+        return { ...ok(), added: { position, in_line: null } };
+      }
       return ok();
     }),
     musicModeQueue: (action, { itemId, to } = {}) => answer(() => {

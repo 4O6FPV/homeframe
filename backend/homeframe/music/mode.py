@@ -49,11 +49,13 @@ import asyncio
 import collections
 import contextlib
 import time
+from collections.abc import Callable
 from typing import Any, Protocol
 from urllib.parse import quote
 
 from homeframe.core.logging import get_logger
 from homeframe.music.client import MusicError
+from homeframe.music.guest import GuestQueue
 from homeframe.music.mode_settings import ModeSettings, RoomSetting, SettingsStore
 
 log = get_logger(__name__)
@@ -255,6 +257,10 @@ class MusicMode:
         self._last_signature: Any = None
         self._last_position: tuple[float, float, bool] | None = None
         self._last_push = 0.0
+        # The songs guests added ("queue only", #67, music/guest.py), and
+        # whether the queue says who added each (the admin's choice).
+        self.guests = GuestQueue()
+        self.guest_badges: Callable[[], bool] = lambda: False
         if hasattr(music, "listen"):
             music.listen(self._on_event)
         if hasattr(music, "on_connect"):
@@ -297,6 +303,23 @@ class MusicMode:
         # Bumped by every command that moves the queue on purpose (next, play_index, ...):
         # a skip after a resume that Homeframe asked for is not Music Assistant's.
         self._moves = 0
+
+    @property
+    def music(self) -> Any:
+        """The Music Assistant client the session talks through."""
+        return self._music
+
+    @property
+    def queue_id(self) -> str | None:
+        """The session's queue (its leader's), while it runs."""
+        return self._leader if self._active else None
+
+    def need_active(self) -> None:
+        self._need_active()
+
+    async def refresh_queue(self) -> None:
+        """Read the queue again now (a guest's song, to say who added it)."""
+        await self._refresh_queue()
 
     # --- registry ---------------------------------------------------------------
 
@@ -623,9 +646,16 @@ class MusicMode:
             index = current - self._items_offset
             if not 0 <= index < len(self._items):
                 index = None
+        items = [queue_item(i, 128) for i in self._items]
+        if self.guest_badges():
+            # "Added by" for the hosts (#67): the songs guests added.
+            for item in items:
+                who = self.guests.who_added(item["id"])
+                if who:
+                    item["added_by"] = who
         return {
             "index": index,
-            "items": [queue_item(i, 128) for i in self._items],
+            "items": items,
             "offset": self._items_offset,
             "total": int(queue.get("items") or len(self._items)),
         }

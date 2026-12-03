@@ -15,6 +15,7 @@ import { isolate } from '../../core/format.js';
 import { ICONS } from '../../core/icons.js';
 import { clock } from '../../core/music-mode.js';
 import { emptyNote, iconButton, row as listRow, textButton } from './parts.js';
+import { t } from '../../core/i18n.js';
 
 /** How far a finger must travel before a press on the grip is a drag. */
 const DRAG_START_PX = 6;
@@ -54,9 +55,15 @@ export function rowsInView({ height = 0, scale = 1, zoom = 1 } = {}) {
   return Math.max(1, Math.min(FIRST_ROWS, Math.ceil(height / row) + 1));
 }
 
-export function createQueue({ controller, menu = null, firstRows = () => FIRST_ROWS }) {
+/**
+ * `readOnly`: a guest's screen ("queue only", #67): the rows are read, never
+ * played, moved or removed, and there is no Clear. `badges`: a host's screen
+ * shows who added a guest's song (the server sends `added_by` only when the
+ * admin chose it).
+ */
+export function createQueue({ controller, menu = null, firstRows = () => FIRST_ROWS, readOnly = false, badges = true }) {
   const list = el('ol', { class: 'hd-mm__queue', attrs: { 'aria-label': 'Up next' } });
-  const empty = emptyNote('Nothing queued. Search to add something.');
+  const empty = emptyNote(readOnly ? t('music.guest.emptyQueue') : 'Nothing queued. Search to add something.');
   const clear = textButton('Clear up next', () => controller.clearQueue());
   const more = emptyNote('', 'hd-mm__more');
   const root = el('div', { class: 'hd-mm__queuebox', children: [list, more, empty, clear] });
@@ -74,6 +81,15 @@ export function createQueue({ controller, menu = null, firstRows = () => FIRST_R
 
   function rowFor(item, position, upcoming) {
     const title = item.title ?? item.name ?? '';
+    const sub = [isolate(item.artist), item.duration ? clock(item.duration) : ''].filter(Boolean).join(' · ');
+    const badge = badges && item.added_by ? t('music.guest.addedBy', { name: item.added_by }) : '';
+    if (readOnly) {
+      return listRow({
+        title, sub, image: item.image, badge,
+        className: item.pending ? 'is-pending' : null,
+        dataset: { id: item.id, position },
+      });
+    }
     const grip = el('span', {
       class: 'hd-mm__grip',
       attrs: { 'aria-hidden': 'true' },
@@ -103,8 +119,9 @@ export function createQueue({ controller, menu = null, firstRows = () => FIRST_R
     }
     const row = listRow({
       title,
-      sub: [isolate(item.artist), item.duration ? clock(item.duration) : ''].filter(Boolean).join(' · '),
+      sub,
       image: item.image,
+      badge,
       label: `Play ${isolate(title)} now`,
       onOpen: () => controller.playIndex(item.id),
       lead: grip,
@@ -198,7 +215,7 @@ export function createQueue({ controller, menu = null, firstRows = () => FIRST_R
     const beyond = Math.max(0, total - offset - items.length);
     more.textContent = beyond ? `and ${beyond} more` : '';
     more.hidden = !beyond;
-    const next = `${index}|${items.map((item) => `${item.id}:${item.pending ? 1 : 0}`).join(',')}`;
+    const next = `${index}|${items.map((item) => `${item.id}:${item.pending ? 1 : 0}:${item.added_by ?? ''}`).join(',')}`;
     if (next === signature || drag) return;
     signature = next;
     stopRest();
@@ -217,7 +234,7 @@ export function createQueue({ controller, menu = null, firstRows = () => FIRST_R
     list.replaceChildren(...build(start, now));
     const count = Math.max(0, items.length - start);
     empty.hidden = count > 0;
-    clear.hidden = count === 0;
+    clear.hidden = count === 0 || readOnly;
     if (now >= items.length) return;
     // The rest, after the entrance and a slice at a time; a newer paint
     // (stopRest) drops it, and a drag in progress waits it out.

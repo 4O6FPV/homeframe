@@ -143,6 +143,7 @@ def bind(ctx: Any) -> None:
 
     tv_api.music_mode = music_mode_of(ctx)
     music_mode_api.tv_service = tv_api.music_mode
+    music_mode_api.tv_permissions = getattr(ctx, "permissions", None)
     music_mode_api.tv_data_dir = ctx.settings.data_dir
     from homeframe.api import voice as voice_api
     from homeframe.voice.listen import voice_of

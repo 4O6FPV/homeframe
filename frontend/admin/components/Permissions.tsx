@@ -13,8 +13,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   api, ApiError,
-  type DashboardSummary, type Hours, type PermissionScreen, type PermissionsConfig, type PermissionsView,
-  type ProfileId, type ProfileOptions,
+  type Assignment, type DashboardSummary, type Hours, type MusicLevel, type PermissionScreen, type PermissionsConfig,
+  type PermissionsView, type ProfileId, type ProfileOptions,
 } from '../api';
 import { isolate } from '../../src/core/format.js';
 import { formatLocale, t } from '../../src/core/i18n.js';
@@ -27,13 +27,46 @@ const RESTRICTED: ProfileId[] = ['kid', 'guest', 'simple'];
 
 export const profileName = (id: string) => t(`admin.permissions.profile.${id}`);
 
+/** An assignment as stored: its last day only for a Guest, music only when chosen (#67). */
+function tidy(a: Assignment): Assignment {
+  return {
+    profile: a.profile,
+    ...(a.profile === 'guest' && a.expires ? { expires: a.expires } : {}),
+    ...(a.music ? { music: a.music } : {}),
+    ...(a.play_next ? { play_next: true } : {}),
+  };
+}
+
+/** An Adult with nothing else chosen: the default, not stored. */
+const isDefault = (a: Assignment) => a.profile === 'adult' && (!a.music || a.music === 'full') && !a.play_next;
+
 /** A config the server and this page can compare: no stored Adult. */
 function clean(config: PermissionsConfig): PermissionsConfig {
   const keep = (rows: PermissionsConfig['screens']) => Object.fromEntries(
-    Object.entries(rows).filter(([, a]) => a.profile !== 'adult')
-      .map(([key, a]) => [key, a.profile === 'guest' && a.expires ? a : { profile: a.profile }]),
+    Object.entries(rows).filter(([, a]) => !isDefault(a)).map(([key, a]) => [key, tidy(a)]),
   );
   return { ...config, screens: keep(config.screens), people: keep(config.people) };
+}
+
+const MUSIC: MusicLevel[] = ['full', 'queue', 'none'];
+
+/** A profile's music as it comes, or as its options set it. */
+function profileMusic(view: PermissionsView, draft: PermissionsConfig, profile: ProfileId): MusicLevel {
+  return draft.options[profile]?.music ?? view.profiles.find((p) => p.id === profile)?.music ?? 'full';
+}
+
+/** Music for a screen or a person (#67): the profile's, or full, queue only or none. */
+function MusicSelect({ value, fallback, onChange, label, id }: {
+  value: MusicLevel | null | undefined; fallback: MusicLevel; onChange: (next: MusicLevel | null) => void;
+  label: string; id: string;
+}) {
+  return (
+    <Select id={id} aria-label={label} value={value ?? ''}
+      onChange={(event) => onChange((event.target.value || null) as MusicLevel | null)}>
+      <option value="">{t('admin.permissions.music.default', { level: t(`admin.permissions.music.${fallback}`) })}</option>
+      {MUSIC.map((level) => <option key={level} value={level}>{t(`admin.permissions.music.${level}`)}</option>)}
+    </Select>
+  );
 }
 
 function ProfileSelect({ value, onChange, label, id }: {
@@ -53,8 +86,11 @@ function Screens({ view, draft, setDraft, onPreview }: {
   setDraft: (next: PermissionsConfig) => void; onPreview: (screen: PermissionScreen) => void;
 }) {
   const roomName = (id: string | null) => view.rooms.find((r) => r.id === id)?.name ?? '';
-  const set = (key: string, profile: ProfileId, expires?: string | null) =>
-    setDraft({ ...draft, screens: { ...draft.screens, [key]: { profile, ...(profile === 'guest' && expires ? { expires } : {}) } } });
+  const change = (key: string, next: Partial<Assignment>) => {
+    const now = draft.screens[key] ?? { profile: 'adult' as ProfileId };
+    setDraft({ ...draft, screens: { ...draft.screens, [key]: tidy({ ...now, ...next }) } });
+  };
+  const set = (key: string, profile: ProfileId, expires?: string | null) => change(key, { profile, expires });
   return (
     <Section id="permissions-screens" title={t('admin.permissions.screens.title')} hint={t('admin.permissions.screens.hint')}>
       <Table>
@@ -63,6 +99,7 @@ function Screens({ view, draft, setDraft, onPreview }: {
             <th scope="col">{t('admin.permissions.col.screen')}</th>
             <th scope="col">{t('admin.permissions.col.profile')}</th>
             <th scope="col">{t('admin.permissions.col.ends')}</th>
+            <th scope="col">{t('admin.permissions.col.music')}</th>
             <th scope="col" className="hda-table__hug"><span className="sr-only">{t('admin.permissions.col.preview')}</span></th>
           </tr>
         </thead>
@@ -70,6 +107,8 @@ function Screens({ view, draft, setDraft, onPreview }: {
           {view.screens.map((screen) => {
             const now = draft.screens[screen.key] ?? { profile: 'adult' as ProfileId };
             const ended = now.profile === 'guest' && now.expires && now.expires < view.today;
+            const name = screen.kind === 'visitors' ? t('admin.permissions.visitors') : screen.name;
+            const music = now.music ?? profileMusic(view, draft, now.profile);
             return (
               <tr key={screen.key}>
                 <td dir="auto">
@@ -93,6 +132,20 @@ function Screens({ view, draft, setDraft, onPreview }: {
                       {ended ? <span className="text-sm text-alert">{t('admin.permissions.ended')}</span> : null}
                     </div>
                   ) : <span className="text-ink-2">{t('admin.permissions.never')}</span>}
+                </td>
+                <td>
+                  <div className="grid gap-xs">
+                    <MusicSelect id={`permissions-screen-music-${screen.key}`} value={now.music}
+                      fallback={profileMusic(view, draft, now.profile)}
+                      label={t('admin.permissions.musicFor', { name })}
+                      onChange={(level) => change(screen.key, { music: level, play_next: level === 'full' || level === 'none' ? false : now.play_next })} />
+                    {music === 'queue' ? (
+                      <Check id={`permissions-screen-next-${screen.key}`} label={t('admin.permissions.playNext')}
+                        aria-label={t('admin.permissions.playNextFor', { name })}
+                        checked={Boolean(now.play_next)}
+                        onChange={(event) => change(screen.key, { play_next: event.target.checked })} />
+                    ) : null}
+                  </div>
                 </td>
                 <td className="hda-table__hug">
                   <Button size="sm" disabled={!screen.board_id || now.profile === 'adult' || now.profile === 'admin'}
@@ -126,6 +179,7 @@ function People({ view, draft, setDraft }: {
             <tr>
               <th scope="col">{t('admin.permissions.col.person')}</th>
               <th scope="col">{t('admin.permissions.col.profile')}</th>
+              <th scope="col">{t('admin.permissions.col.music')}</th>
             </tr>
           </thead>
           <tbody>
@@ -144,7 +198,13 @@ function People({ view, draft, setDraft }: {
                   <td>
                     <ProfileSelect id={`permissions-person-${person.id}`} value={now.profile}
                       label={t('admin.permissions.profileFor', { name: person.name })}
-                      onChange={(profile) => setDraft({ ...draft, people: { ...draft.people, [person.id]: { profile } } })} />
+                      onChange={(profile) => setDraft({ ...draft, people: { ...draft.people, [person.id]: tidy({ ...now, profile }) } })} />
+                  </td>
+                  <td>
+                    <MusicSelect id={`permissions-person-music-${person.id}`} value={now.music}
+                      fallback={profileMusic(view, draft, now.profile)}
+                      label={t('admin.permissions.musicFor', { name: person.name })}
+                      onChange={(music) => setDraft({ ...draft, people: { ...draft.people, [person.id]: tidy({ ...now, music }) } })} />
                   </td>
                 </tr>
               );
@@ -223,6 +283,12 @@ function Options({ view, draft, setDraft, profile }: {
             onChange={(event) => set({ here: event.target.checked })} />
         ) : null}
       </FieldGroup>
+      <Field label={t('admin.permissions.music.legend')} hint={t('admin.permissions.music.hint')}>
+        <MusicSelect id={`${id}-music`} value={options.music}
+          fallback={view.profiles.find((p) => p.id === profile)?.music ?? 'full'}
+          label={t('admin.permissions.musicFor', { name: profileName(profile) })}
+          onChange={(music) => set({ music })} />
+      </Field>
       {profile === 'kid' ? (
         <HoursEditor id={`${id}-hours`} hours={options.media_hours ?? []} onChange={(media_hours) => set({ media_hours })} />
       ) : null}
@@ -234,6 +300,26 @@ function Options({ view, draft, setDraft, profile }: {
         </>
       ) : null}
     </div>
+  );
+}
+
+/** "Queue only" music's house-wide rules (#67): how many guest songs may wait, and the hosts' badges. */
+function GuestMusic({ draft, setDraft }: { draft: PermissionsConfig; setDraft: (next: PermissionsConfig) => void }) {
+  return (
+    <Section id="permissions-guest-music" title={t('admin.permissions.guestMusic.title')} hint={t('admin.permissions.guestMusic.hint')}>
+      <Field label={t('admin.permissions.guestMusic.limit')} hint={t('admin.permissions.guestMusic.limitHint')}>
+        <Input id="permissions-guest-limit" type="number" size="sm" min={1} max={50}
+          value={String(draft.guest_queue_limit ?? 3)}
+          onChange={(event) => {
+            const next = Math.round(Number(event.target.value));
+            if (Number.isFinite(next) && next >= 1 && next <= 50) setDraft({ ...draft, guest_queue_limit: next });
+          }} />
+      </Field>
+      <Check id="permissions-guest-badges" label={t('admin.permissions.guestMusic.badges')}
+        checked={Boolean(draft.guest_badges)}
+        onChange={(event) => setDraft({ ...draft, guest_badges: event.target.checked })} />
+      <p className="text-sm text-ink-2">{t('admin.permissions.guestMusic.badgesHint')}</p>
+    </Section>
   );
 }
 
@@ -334,6 +420,7 @@ export function Permissions({ dashboards = [] }: { dashboards?: DashboardSummary
           </FieldGroup>
         ) : null}
       </Section>
+      <GuestMusic draft={draft} setDraft={setDraft} />
       <Refusals view={view} />
       {preview ? (
         <ViewAsPanel dashboard={{ id: preview.board, name: preview.name }} profile={undefined}

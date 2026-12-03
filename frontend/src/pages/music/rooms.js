@@ -7,6 +7,7 @@
 import { el } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
 import { groupAverage, relativeTargets } from '../../core/levels.js';
+import { queueOnly } from '../../core/music-access.js';
 import { groupingNote, initialSelection } from './model.js';
 import { createRoomChip } from './room-chip.js';
 
@@ -28,7 +29,8 @@ export function installRooms(f) {
 
   function paintVolume() {
     const pairs = volumePairs();
-    const can = typeof ctx.callService === 'function' && pairs.length > 0;
+    // A guest's screen does not change the volume (#67).
+    const can = typeof ctx.callService === 'function' && pairs.length > 0 && !queueOnly();
     volRow.hidden = !can;
     if (!can) return;
     const average = groupAverage(pairs) ?? 0;

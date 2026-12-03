@@ -18,6 +18,7 @@ behaved before profiles existed.
 | **Locks, alarm, garage, doors** | yes | yes | **never** | **never** | no, unless you allow it |
 | **Rooms** | all | all | all (you can narrow it) | only the room the screen is in (you can add rooms) | all (you can narrow it) |
 | **TV and music** | any time | any time | any time, or only in the hours you set | no (you can allow it) | any time |
+| **Music** ([Guest music](#guest-music-queue-only)) | full control | full control | full control | **queue only**: see the queue and add songs | full control |
 | **Delete things** (calendar events, a meal plan, playlist tracks, alarms) | yes | yes | no | no | no |
 | **Screen settings** (the tablet's volume levels) | yes | yes | no | no | no |
 | **Cameras** | yes | yes | yes | no | yes |
@@ -86,7 +87,10 @@ a hand-written request is refused the same way a tap is. The checks sit at:
   screen, sheet or route asked; and its calendar commands;
 - the TV's own Home Assistant proxy, including the calls that wait for an answer;
 - the screens' other HTTP routes: TV and music (music mode, Play on the TV, the
-  TV's remote), deleting things, screen settings and cameras.
+  TV's remote), deleting things, screen settings and cameras;
+- music mode's routes on the TVs' own listener, by the TV's device token, and
+  each music route's own check of what a "queue only" caller adds
+  (`backend/homeframe/api/music_mode.py`, `api/music.py`, `music/guest.py`).
 
 A refused action never reaches Home Assistant.
 
@@ -110,6 +114,54 @@ the music, TV and camera routes are checked on the real screen.
 
 **Homeframe for TV** is checked the same way on the server; the TV app does not
 hide anything yet, and shows the refusal's words when a control is refused.
+
+## Guest music (queue only)
+
+How much of the music a screen or a person may use is its **music** level
+(#67), one of:
+
+| Level | What it allows |
+| --- | --- |
+| **Full control** | Everything: play, pause, skip, seek, volume, rooms, the queue, playlists |
+| **Queue only** | See what is playing and the queue; search the library and add a song to the end of the queue (or next, where allowed). Nothing else |
+| **No music** | Nothing |
+
+- **Guest** is queue only by default (unless you give it TV and music, which
+  is full control). Kid and Simple are full control when they have TV and
+  music, and no music when they do not. Admin and Adult are full control.
+- A profile's level can be changed under **Profile options**, and any screen
+  or person can have its own, whatever its profile: an Adult screen can be
+  queue only for a party. When a screen and a person both apply, the stricter
+  level holds.
+- **Play next** is a per-screen (and per-person) choice for queue only, off by
+  default: without it, guests add to the end only.
+
+Refused on the server for a queue-only caller (a 403 with
+`reason: "guest_music"`, written to the audit trail): skip, previous, seek,
+play, pause, shuffle and repeat, volume and mute, adding or dropping rooms,
+starting or ending music mode, removing, moving, clearing or playing from the
+queue, playing something now or replacing the queue, and the playlists. A
+queue-only screen also has no speaker controls through Home Assistant
+(`media_player` and `music_assistant` calls), so the board's speaker tiles
+cannot do what music mode refuses.
+
+Allowed, with checks: adding **one song** (a track, not an album or a
+playlist) to the end of the queue, or next where the screen allows it, in
+music mode's session or, from the music sheet, on one speaker that is already
+playing. Each room's queue holds at most **`guest_queue_limit`** songs from
+guests at once (3 unless you change it); one more is refused with a friendly
+message (429, `code: "guest_limit"`). A song stops counting once it has
+played or a host removed it. The reply says where it landed (`added.position`,
+"3rd in line").
+
+**Guest added** badges: with `guest_badges` on, music mode's queue says which
+songs guests added and who (the screen's or person's name) for screens with
+full control. Off unless you turn it on.
+
+What the screen shows: a queue-only screen draws what is playing, the queue to
+read and a search to add songs, with "Guest · you can add songs"; transport,
+seek, volume, rooms, the queue's own controls, End and the playlists are not
+drawn. Homeframe for TV is checked on the server the same way.
 
 ## Voice
 
@@ -160,9 +212,12 @@ One record, `permissions`, in the configuration store (and in backups):
 ```json
 {
   "screens": {"panel:playroom": {"profile": "kid"},
-              "tv:guest_room": {"profile": "guest", "expires": "2026-12-27"}},
+              "tv:guest_room": {"profile": "guest", "expires": "2026-12-27"},
+              "panel:living": {"profile": "adult", "music": "queue", "play_next": true}},
   "people":  {"person_sam": {"profile": "kid"}},
-  "tweaks":  {"kid": {"kinds": ["lights", "media", "lists"], "media_hours": [{"start": "16:00", "end": "19:30"}]}}
+  "tweaks":  {"kid": {"kinds": ["lights", "media", "lists"], "media_hours": [{"start": "16:00", "end": "19:30"}]}},
+  "guest_queue_limit": 3,
+  "guest_badges": false
 }
 ```
 

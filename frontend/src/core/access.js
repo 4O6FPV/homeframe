@@ -11,6 +11,7 @@ const WORDS = {
   not_here: () => t('access.not_here'),
   media_time: () => t('access.media_time'),
   ended: () => t('access.ended'),
+  guest_music: () => t('access.guest_music'),
 };
 
 /** The words for a refusal (`{code: 'not_permitted', reason}`), else null. */

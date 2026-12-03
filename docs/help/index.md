@@ -26,7 +26,7 @@
 - [Frigate](frigate.md) · [go2rtc](go2rtc.md) · [Face recognition](face-recognition.md) · [Frigate+](frigate-plus.md) · [LLM Vision](llm-vision.md)
 
 ## Music, films and photos
-- [Music Assistant](music-assistant.md) · [Sonos](sonos.md) · [Speakers](speakers.md) · [Universal remotes](universal-remotes.md)
+- [Music Assistant](music-assistant.md) · [Guest music](guest-music.md) · [Sonos](sonos.md) · [Speakers](speakers.md) · [Universal remotes](universal-remotes.md)
 - [Plex and Seasons](plex.md) · [Plex rows publisher](plex-rows-publisher.md) · [Overseerr](overseerr.md) · [Immich](immich.md) · [Mealie](mealie.md)
 
 ## Voice

@@ -24,6 +24,11 @@ PERMISSIONS_RECORD_ID = "permissions"
 PERMISSIONS_SCHEMA_VERSION = 1
 
 ProfileId = Literal["admin", "adult", "kid", "guest", "simple"]
+#: How much of the music a screen or a person may use (#67): `full` (play,
+#: skip, volume, rooms, the queue), `queue` (see what plays and add songs to
+#: the queue, nothing else) or `none`.
+MusicLevel = Literal["full", "queue", "none"]
+MUSIC_LEVELS: tuple[str, ...] = ("full", "queue", "none")
 PROFILES: tuple[str, ...] = ("admin", "adult", "kid", "guest", "simple")
 #: The profiles that restrict anything, and so have options.
 RESTRICTED: tuple[str, ...] = ("kid", "guest", "simple")
@@ -109,6 +114,9 @@ class Options(BaseModel):
     here: bool | None = None
     #: When TV and music may be used. Empty: any time.
     media_hours: list[Hours] = Field(default_factory=list, max_length=8)
+    #: How much of the music (MusicLevel). None: the profile's default (Guest
+    #: "queue only"; Kid and Simple "full" when they have TV and music, else none).
+    music: MusicLevel | None = None
 
     @field_validator("kinds")
     @classmethod
@@ -139,12 +147,23 @@ class Assignment(BaseModel):
     #: The last day a Guest profile holds (the house's own calendar day). After
     #: it, the screen or person may do nothing until given a profile again.
     expires: date | None = None
+    #: This screen's (or person's) music, whatever its profile says (#67).
+    #: None: the profile's own. An Adult screen at a party can be "queue".
+    music: MusicLevel | None = None
+    #: With "queue only": guests here may also put a song next, not only at
+    #: the end of the queue. Off unless chosen.
+    play_next: bool = False
 
     @model_validator(mode="after")
     def _only_guests_end(self) -> Assignment:
         if self.expires is not None and self.profile != "guest":
             raise ValueError("only a Guest profile ends on a date")
         return self
+
+    @property
+    def is_default(self) -> bool:
+        """Adult with nothing else chosen: not stored."""
+        return self.profile == "adult" and self.music in (None, "full") and not self.play_next
 
 
 class PermissionsConfig(BaseModel):
@@ -158,6 +177,11 @@ class PermissionsConfig(BaseModel):
     #: Simple may use locks, the alarm and the garage (never Kid or Guest: there
     #: is no such switch for them).
     simple_locks: bool = False
+    #: At most this many songs added by guests ("queue only") waiting in one
+    #: room's queue at once (#67), so a party cannot flood it.
+    guest_queue_limit: int = Field(default=3, ge=1, le=50)
+    #: "Added by" on the queue's songs that guests added, for the hosts (#67).
+    guest_badges: bool = False
     revision: int = Field(default=0, ge=0)
     schema_version: int = PERMISSIONS_SCHEMA_VERSION
 
@@ -168,7 +192,7 @@ class PermissionsConfig(BaseModel):
             if not _SCREEN_KEY.match(key):
                 raise ValueError(f"{key!r} is not a screen")
         # Adult is the default: not stored, so the record stays the list of choices.
-        return {key: value for key, value in values.items() if value.profile != "adult"}
+        return {key: value for key, value in values.items() if not value.is_default}
 
     @field_validator("people")
     @classmethod
@@ -176,7 +200,7 @@ class PermissionsConfig(BaseModel):
         for key in values:
             if not _PERSON_KEY.match(key):
                 raise ValueError(f"{key!r} is not a person")
-        return {key: value for key, value in values.items() if value.profile != "adult"}
+        return {key: value for key, value in values.items() if not value.is_default}
 
     @field_validator("options")
     @classmethod
@@ -200,9 +224,22 @@ class PermissionsConfig(BaseModel):
     def restricts_anything(self) -> bool:
         """Whether any screen or person has a profile other than Adult/Admin."""
         return any(
-            a.profile in RESTRICTED
+            a.profile in RESTRICTED or a.music in ("queue", "none")
             for a in (*self.screens.values(), *self.people.values())
         )
+
+
+def default_music(profile: str, kinds: list[str] | tuple[str, ...] | None = None) -> str:
+    """A profile's music when nothing more is chosen (#67): Admin and Adult
+    full; Guest "queue only" unless TV and music were given it; Kid and Simple
+    full with TV and music among their kinds, else none."""
+    if profile not in RESTRICTED:
+        return "full"
+    if kinds is None:
+        kinds = DEFAULT_KINDS[profile]
+    if kinds is None or "media" in kinds:
+        return "full"
+    return "queue" if profile == "guest" else "none"
 
 
 def profiles_catalog() -> list[dict[str, object]]:
@@ -213,6 +250,7 @@ def profiles_catalog() -> list[dict[str, object]]:
             "restricted": profile in RESTRICTED,
             "never_locks": profile in NEVER_SENSITIVE,
             "kinds": list(DEFAULT_KINDS[profile]) if DEFAULT_KINDS.get(profile) else None,
+            "music": default_music(profile),
         }
         for profile in PROFILES
     ]

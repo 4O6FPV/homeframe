@@ -26,13 +26,16 @@ const KINDS = ['lights', 'switches', 'fans', 'covers', 'climate', 'media', 'list
 
 function view(config: Partial<PermissionsView['config']> = {}, refusals: PermissionsView['refusals'] = []): PermissionsView {
   return {
-    config: { screens: {}, people: {}, options: {}, simple_locks: false, revision: 1, ...config },
+    config: {
+      screens: {}, people: {}, options: {}, simple_locks: false, guest_queue_limit: 3, guest_badges: false, revision: 1,
+      ...config,
+    },
     profiles: [
-      { id: 'admin', restricted: false, never_locks: false, kinds: null },
-      { id: 'adult', restricted: false, never_locks: false, kinds: null },
-      { id: 'kid', restricted: true, never_locks: true, kinds: ['lights', 'switches', 'fans', 'covers', 'media', 'lists'] },
-      { id: 'guest', restricted: true, never_locks: true, kinds: ['lights', 'climate', 'fans'] },
-      { id: 'simple', restricted: true, never_locks: false, kinds: null },
+      { id: 'admin', restricted: false, never_locks: false, kinds: null, music: 'full' },
+      { id: 'adult', restricted: false, never_locks: false, kinds: null, music: 'full' },
+      { id: 'kid', restricted: true, never_locks: true, kinds: ['lights', 'switches', 'fans', 'covers', 'media', 'lists'], music: 'full' },
+      { id: 'guest', restricted: true, never_locks: true, kinds: ['lights', 'climate', 'fans'], music: 'queue' },
+      { id: 'simple', restricted: true, never_locks: false, kinds: null, music: 'full' },
     ],
     kinds: KINDS.map((id) => ({ id, domains: [], forbidden_for: id === 'scenes' ? ['guest', 'kid'] : [] })),
     screens: [
@@ -147,5 +150,37 @@ describe('Permissions', () => {
     render(<Permissions />);
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('combobox', { name: 'Profile for Kitchen' })).toBeTruthy();
+  });
+  it('gives a screen queue-only music, play next, and the guest rules (#67)', async () => {
+    render(<Permissions />);
+    const music = await screen.findByRole('combobox', { name: 'Music for Kitchen' });
+    expect(within(music).getByRole('option', { name: 'As the profile (Full control)' })).toBeTruthy();
+    fireEvent.change(music, { target: { value: 'queue' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Guests on Kitchen may put a song next' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: /Guest songs waiting/ }), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Show who added each guest song/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
+    expect(mocked.savePermissions.mock.lastCall?.[0]).toMatchObject({
+      screens: { 'panel:kitchen': { profile: 'adult', music: 'queue', play_next: true } },
+      guest_queue_limit: 5,
+      guest_badges: true,
+    });
+  });
+
+  it('offers play next only where the music is queue only, a guest\'s by default', async () => {
+    render(<Permissions />);
+    await screen.findByRole('combobox', { name: 'Music for Kitchen' });
+    expect(screen.queryByRole('checkbox', { name: 'Guests on Kitchen may put a song next' })).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Profile for Kitchen' }), { target: { value: 'guest' } });
+    expect(screen.getByRole('checkbox', { name: 'Guests on Kitchen may put a song next' })).toBeTruthy();
+    expect(within(screen.getByRole('combobox', { name: 'Music for Kitchen' }))
+      .getByRole('option', { name: 'As the profile (Queue only)' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Music for Alex' }), { target: { value: 'none' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
+    const saved = mocked.savePermissions.mock.lastCall?.[0];
+    expect(saved.screens['panel:kitchen']).toEqual({ profile: 'guest' });
+    expect(saved.people.person_alex).toEqual({ profile: 'adult', music: 'none' });
   });
 });

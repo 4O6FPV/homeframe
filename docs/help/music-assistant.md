@@ -7,6 +7,7 @@
 - **Music on screens**: search, browse and play on a room's speaker.
 - **Whole-home music**: one queue in any set of rooms, each at its own volume, with TVs playing along in rooms without a speaker.
 - **The TV's music card**: what is playing, add or remove this room, and move the music here.
+- **Guest music**: guests see the queue and add songs, nothing else. See [Guest music](guest-music.md).
 
 ## Do you need it?
 

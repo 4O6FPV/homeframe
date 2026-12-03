@@ -12,8 +12,14 @@ import { preloadPicture } from '../../core/picture-bg.js';
 import { createProgressDriver } from '../../core/progress.js';
 import { createSlider } from '../../core/slider.js';
 import { coverImage, iconButton, percentReadout, setGlyph } from './parts.js';
+import { t } from '../../core/i18n.js';
 
-export function createPlayer({ controller, layout, motion = true, aside = null }) {
+/**
+ * `limited`: a screen that may not change the music (a guest's, "queue only",
+ * #67): what plays and how far in, and none of the controls (no transport, no
+ * seek, no volume). The server refuses them anyway; these are not drawn.
+ */
+export function createPlayer({ controller, layout, motion = true, aside = null, limited = false }) {
   const artBox = el('div', { class: 'hd-mm__art' });
   const title = el('h3', { class: 'hd-mm__title', attrs: { ...NAME } });
   const byline = el('p', { class: 'hd-mm__byline' });
@@ -28,8 +34,10 @@ export function createPlayer({ controller, layout, motion = true, aside = null }
   const fill = el('i', { class: 'hd-mm__fill' });
   const knob = el('b', { class: 'hd-mm__knob' });
   const track = el('div', {
-    class: 'hd-mm__track',
-    attrs: { role: 'slider', tabindex: '0', 'aria-label': 'Position in the track', 'aria-valuemin': '0' },
+    class: ['hd-mm__track', limited ? 'is-static' : null],
+    attrs: limited
+      ? { role: 'progressbar', 'aria-label': t('music.guest.position'), 'aria-valuemin': '0' }
+      : { role: 'slider', tabindex: '0', 'aria-label': 'Position in the track', 'aria-valuemin': '0' },
     children: [el('span', { class: 'hd-mm__rail', children: [fill, knob] })],
   });
   const elapsed = el('span', { class: 'hd-mm__time' });
@@ -74,7 +82,7 @@ export function createPlayer({ controller, layout, motion = true, aside = null }
   const root = el('section', {
     class: 'hd-mm__player',
     attrs: { 'aria-label': 'Now playing' },
-    children: [artBox, metaRow, progress, transport, volRow, unmuteAll],
+    children: limited ? [artBox, metaRow, progress] : [artBox, metaRow, progress, transport, volRow, unmuteAll],
   });
 
   let last = null;
@@ -113,7 +121,7 @@ export function createPlayer({ controller, layout, motion = true, aside = null }
     return Math.max(0, Math.min(1, ratio)) * durationOf();
   };
   track.addEventListener('pointerdown', (event) => {
-    if (!durationOf()) return;
+    if (limited || !durationOf()) return;
     event.stopPropagation();
     scrubbing = { id: event.pointerId, position: positionAt(event.clientX) };
     track.setPointerCapture?.(event.pointerId);
@@ -138,7 +146,7 @@ export function createPlayer({ controller, layout, motion = true, aside = null }
   track.addEventListener('pointercancel', (event) => release(event, false));
   track.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: -10, ArrowRight: 10, ArrowDown: -10, ArrowUp: 10 }[event.key];
-    if (!step || !durationOf()) return;
+    if (limited || !step || !durationOf()) return;
     event.preventDefault();
     const target = Math.max(0, Math.min(durationOf(), driver.position() + step));
     controller.seek(Math.round(target));

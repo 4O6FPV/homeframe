@@ -16,7 +16,7 @@
 
 import { el, icon as iconEl } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
-import { inlineStep } from '../../core/i18n.js';
+import { inlineStep, t } from '../../core/i18n.js';
 import { ICONS } from '../../core/icons.js';
 import {
   coverAt,
@@ -26,6 +26,7 @@ import {
   roomsIn,
   sessionPhase,
 } from '../../core/music-mode.js';
+import { musicAccess, onMusicAccess } from '../../core/music-access.js';
 import { createMusicModeController } from './controller.js';
 import { matchRooms } from './match.js';
 import { createFinders } from './find.js';
@@ -139,6 +140,13 @@ export function createMusicModeView({
   function build() {
     parts?.destroy();
     tier = readTier();
+    /* What this screen may do with the music (#67): a guest's ("queue only")
+     * sees what plays and the queue and adds songs; none of the controls that
+     * change the music are drawn (the server refuses them anyway). */
+    const access = musicAccess();
+    const limited = access.level !== 'full';
+    const canAdd = access.level === 'queue';
+    root.dataset.music = access.level;
     Object.assign(root.dataset, {
       layout: tier.layout,
       columns: String(tier.columns),
@@ -177,6 +185,9 @@ export function createMusicModeView({
     // --- the head: where it is playing, and the way to end it. On a phone:
     // close, the rooms as one chip (it opens the rooms), and ⋯ with End.
     const where = el('p', { class: 'hd-mm__where' });
+    const guestNote = limited
+      ? el('p', { class: 'hd-mm__guest', text: canAdd ? t('music.guest.note') : t('music.guest.noMusic') })
+      : null;
     const endButton = textButton('End music mode', () => askEnd(), 'hd-mm__end');
     const closeButton = phone ? iconButton('chevronDown', 'Close music mode', () => onClose?.(), { className: 'hd-mm__close' }) : null;
     const roomsText = el('span', { class: 'hd-mm__roomstext' });
@@ -188,10 +199,12 @@ export function createMusicModeView({
     }) : null;
     // Its own class first: the crawl (tools/uiqa/crawl/engine.py) knows a way back by it.
     if (closeButton) closeButton.className = 'hd-mm__close hd-mm__btn';
-    const menuButton = phone ? iconButton('dotsVertical', 'More: end music mode', () => openMenu(), { className: 'hd-mm__menubtn' }) : null;
+    const menuButton = phone && !limited ? iconButton('dotsVertical', 'More: end music mode', () => openMenu(), { className: 'hd-mm__menubtn' }) : null;
     const head = el('div', {
       class: 'hd-mm__head',
-      children: phone ? [closeButton, roomsButton, menuButton] : [where, endButton],
+      children: phone
+        ? (limited ? [closeButton, guestNote] : [closeButton, roomsButton, menuButton])
+        : (limited ? [where, guestNote] : [where, endButton]),
     });
 
     // --- the start view, for a session that is not running.
@@ -218,7 +231,10 @@ export function createMusicModeView({
     });
     const startView = el('div', {
       class: 'hd-mm__start',
-      children: [startTitle, startNote, startChips.root, el('div', { class: 'hd-mm__startacts', children: [everyRoom, startButton] })],
+      // A guest cannot start the music: the start view only says so.
+      children: limited
+        ? [startTitle, startNote]
+        : [startTitle, startNote, startChips.root, el('div', { class: 'hd-mm__startacts', children: [everyRoom, startButton] })],
     });
 
     // --- the live view.
@@ -226,29 +242,32 @@ export function createMusicModeView({
     const lyricsButton = phone
       ? iconButton('textBox', 'Lyrics', () => showPane(paneKey === 'lyrics' ? '' : 'lyrics'), { className: 'hd-mm__lyricsbtn' })
       : null;
-    const player = createPlayer({ controller, layout: tier.layout, motion: tier.motion, aside: lyricsButton });
-    const chips = tier.layout === 'minimal' || phone ? null : createRoomChips({
+    const player = createPlayer({ controller, layout: tier.layout, motion: tier.motion, aside: lyricsButton, limited });
+    const chips = tier.layout === 'minimal' || phone || limited ? null : createRoomChips({
       label: 'Rooms playing',
       onToggle: (room) => controller.setRoom(room.id, !room.in),
     });
-    const levels = tier.layout === 'minimal' ? null : phone ? createRoomList({ controller }) : createRoomLevels({ controller });
+    const levels = tier.layout === 'minimal' || limited ? null : phone ? createRoomList({ controller }) : createRoomLevels({ controller });
     // Up next builds what can be in view with the screen (the rest comes after, ./queue.js).
     const queue = tier.layout === 'minimal' ? null : createQueue({
       controller,
       menu: sheet,
       firstRows: () => rowsInView({ height: seen?.height, scale: seen?.scale, zoom: tier?.zoom }),
+      readOnly: limited,
+      badges: !limited,
     });
-    const finders = tier.layout === 'minimal' ? null : createFinders({ api, controller, notify });
+    const finders = tier.layout === 'minimal' || access.level === 'none' ? null
+      : createFinders({ api, controller, notify, guest: canAdd ? { playNext: access.playNext } : null });
     const lyrics = tier.layout === 'minimal' ? null : createLyrics();
 
-    const panes = finders
+    const panes = queue
       ? {
           ...(phone ? { now: { label: 'Playing', icon: 'music', node: null } } : {}),
           queue: { label: 'Up next', icon: 'queue', node: queue.root },
-          rooms: { label: 'Rooms', icon: 'speaker', node: el('div', { class: 'hd-mm__roomspane', children: [levels.root] }) },
+          ...(levels ? { rooms: { label: 'Rooms', icon: 'speaker', node: el('div', { class: 'hd-mm__roomspane', children: [levels.root] }) } } : {}),
           // A phone's keyboard is not raised by a tab: the field is one more tap.
-          search: { label: 'Search', icon: 'search', node: finders.search.root, onShow: () => { if (!phone) finders.search.focus(); } },
-          playlists: { label: 'Playlists', icon: 'playlists', node: finders.playlists.root, onShow: () => finders.playlists.show() },
+          ...(finders ? { search: { label: canAdd ? t('music.guest.addSongs') : 'Search', icon: 'search', node: finders.search.root, onShow: () => { if (!phone) finders.search.focus(); } } } : {}),
+          ...(finders?.playlists ? { playlists: { label: 'Playlists', icon: 'playlists', node: finders.playlists.root, onShow: () => finders.playlists.show() } } : {}),
           lyrics: { label: 'Lyrics', node: lyrics.root },
         }
       : {};
@@ -280,7 +299,7 @@ export function createMusicModeView({
     }
     if (phone && tabButtons.lyrics) tabButtons.lyrics.hidden = true;
     const backToPlayer = textButton('← Now playing', () => showPane(''), 'hd-mm__backtoplayer');
-    const panel = finders
+    const panel = queue
       ? el('section', {
           class: 'hd-mm__panel',
           // Full: the tabs head the panel. Compact: they stand under the
@@ -327,7 +346,7 @@ export function createMusicModeView({
     const playerCol = el('div', {
       class: 'hd-mm__col',
       attrs: phone ? { id: 'hd-mm-now' } : {},
-      children: [player.root, chips?.root, finders && tier.layout !== 'full' && !phone ? tabs : null],
+      children: [player.root, chips?.root, queue && tier.layout !== 'full' && !phone ? tabs : null],
     });
     // A phone: the middle (now playing, or the pane, which alone scrolls) over the tab bar.
     const live = el('div', { class: 'hd-mm__live', children: phone ? [playerCol, panel, tabs] : [playerCol, panel] });
@@ -391,7 +410,7 @@ export function createMusicModeView({
     }
 
     inner = el('div', { class: 'hd-mm__inner', children: [head, startView, live] });
-    root.replaceChildren(...[backdrop, inner, confirm, sheet?.root].filter(Boolean));
+    root.replaceChildren(...[backdrop, inner, limited ? null : confirm, sheet?.root].filter(Boolean));
     showPane(paneKey);
 
     let backdropKey;
@@ -408,7 +427,7 @@ export function createMusicModeView({
         root.dataset.ended = String(ended);
         startView.hidden = active;
         live.hidden = !active;
-        endButton.hidden = !active;
+        endButton.hidden = !active || limited;
         const names = roomsIn(session).map((room) => isolate(room.name)); // drawn only
         const whereText = active
           ? (names.length ? `Playing in ${names.join(', ')}` : 'No rooms playing')
@@ -416,7 +435,7 @@ export function createMusicModeView({
         if (where.textContent !== whereText) where.textContent = whereText;
         // A phone's head is its way out too: it stands on the start view, close alone.
         head.hidden = !active && !phone;
-        if (phone) {
+        if (phone && !limited) {
           roomsButton.hidden = !active;
           menuButton.hidden = !active;
           const summary = roomsSummary(names);
@@ -435,6 +454,12 @@ export function createMusicModeView({
           startChips.paint(rooms, (room) => picked?.has(room.id) ?? false);
           everyRoom.hidden = !rooms.length;
           const known = musicModeKnown();
+          if (limited) {
+            startNote.textContent = !known
+              ? (readFailed ? t('music.guest.notAnswering') : 'Loading…')
+              : t('music.guest.notPlaying');
+            return;
+          }
           startNote.textContent = !known
             ? (readFailed ? 'Music mode is not answering right now.' : 'Loading…')
             : ended
@@ -479,6 +504,7 @@ export function createMusicModeView({
         levels?.destroy();
         finders?.search.destroy();
       },
+      limited,
       _controller: controller,
     };
   }
@@ -524,6 +550,11 @@ export function createMusicModeView({
   build();
   paint(getMusicMode());
   unsubscribe = onMusicMode(paint);
+  // The screen's profile changed while it was open (an admin's save): drawn again.
+  const offAccess = onMusicAccess(() => {
+    build();
+    paint(getMusicMode());
+  });
   globalThis.window?.addEventListener('resize', onResize);
   // The push is the authority, and the server sends the state on connect;
   // this read is for a screen opened before that (or against a mock). With
@@ -551,6 +582,7 @@ export function createMusicModeView({
     destroy() {
       if (refreshLater) (globalThis.cancelIdleCallback ?? clearTimeout)(refreshLater);
       unsubscribe?.();
+      offAccess();
       clearInterval(ticker);
       ticker = 0;
       globalThis.window?.removeEventListener('resize', onResize);

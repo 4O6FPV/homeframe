@@ -114,68 +114,152 @@ async def _command(mode: MusicMode, principal: Any, action: str, args: dict[str,
     return result
 
 
+def caller_of(principal: Any) -> str | None:
+    """A session command's sender as the permissions name callers
+    (permissions/service.py): `tv:<id>`, `panel:<id>`, `user:<id>`; None for
+    Home Assistant's integration token (the house's own configuration)."""
+    if isinstance(principal, dict):
+        ident = str(principal.get("id") or "")
+        return f"tv:{ident}" if ident else None
+    kind = {"User": "user", "Panel": "panel"}.get(type(principal).__name__)
+    ident = str(getattr(principal, "id", "") or "")
+    return f"{kind}:{ident}" if kind and ident else None
+
+
+FULL_ACCESS: dict[str, Any] = {"level": "full", "play_next": True, "limit": 0, "who": ""}
+
+
+def music_access(permissions: Any, principal: Any, category: str, what: str) -> dict[str, Any]:
+    """Whether this sender may send a `category` music command (#67: `music`
+    for every command but adding, `music_add` for adding), refused with the
+    profile's words if not; else what it may do (`level`, `play_next`, ...).
+
+    The main app's middleware asks the same of panels and people; asked here
+    too so a TV (by its device token, on either listener) is held to it."""
+    caller = caller_of(principal)
+    if permissions is None or caller is None or not permissions.get().restricts_anything:
+        return FULL_ACCESS
+    refusal = permissions.check_route(caller, [category], f"/api/music/{what}")
+    if refusal is not None:
+        raise HTTPException(403, {"error": refusal.words, "code": "not_permitted",
+                                  "reason": refusal.reason})
+    return permissions.music_access(caller)
+
+
+def guest_refused(exc: Any) -> HTTPException:
+    return HTTPException(exc.status, {"error": str(exc), "code": exc.code,
+                                      **({"reason": "guest_music"} if exc.code == "not_permitted"
+                                         else {})})
+
+
+async def guest_add(mode: MusicMode, access: dict[str, Any], uri: str, enqueue: str,
+                    play) -> dict[str, Any]:
+    """A "queue only" sender's add to the session's queue (#67): the end of
+    it (or next, where allowed), a song at a time, within the room's limit."""
+    from homeframe.music.guest import GuestRefused, check_enqueue
+
+    try:
+        check_enqueue(enqueue, play_next=bool(access.get("play_next")))
+        mode.need_active()
+        queue_id = mode.queue_id
+        if not queue_id:
+            raise GuestRefused("Music is not playing right now", code="not_active")
+        added = await mode.guests.add(mode.music, queue_id, uri, enqueue,
+                                      str(access.get("who") or "A guest"),
+                                      int(access.get("limit") or 3), play)
+    except GuestRefused as exc:
+        raise guest_refused(exc) from exc
+    added.pop("result", None)
+    await mode.refresh_queue()
+    return {**mode.state(),
+            "added": {k: added[k] for k in ("position", "in_line", "waiting", "limit")}}
+
+
 def _session_routes(router: APIRouter, service: Callable[..., MusicMode],
-                    principal: Callable[..., Any]) -> None:
+                    principal: Callable[..., Any],
+                    permissions: Callable[[Request], Any]) -> None:
     """The session endpoints, on whichever router (and so whichever auth).
     `principal` is that router's auth dependency again (FastAPI runs it once
-    per request): who sent the command, for the command log."""
+    per request): who sent the command, for the command log. `permissions`
+    finds the house's profiles from the request (#67)."""
+
+    async def checked(request: Request, mode: MusicMode, by: Any, action: str,
+                      args: dict[str, Any], call: Callable[[], Any]) -> dict[str, Any]:
+        """A command only "full" music may send (everything but adding)."""
+        try:
+            music_access(permissions(request), by, "music", f"mode/{action}")
+        except HTTPException as exc:
+            mode.record(action, args, who(by), error="not_permitted")
+            raise exc from None
+        return await _command(mode, by, action, args, call())
 
     @router.get("")
     async def get_state(mode: MusicMode = Depends(service)) -> dict:
         return await _run(mode.snapshot())
 
     @router.post("/start")
-    async def start(body: StartBody, mode: MusicMode = Depends(service),
+    async def start(body: StartBody, request: Request, mode: MusicMode = Depends(service),
                     by: Any = Depends(principal)) -> dict:
-        return await _command(mode, by, "start", body.model_dump(),
-                              mode.start(body.rooms, body.uri, body.enqueue))
+        return await checked(request, mode, by, "start", body.model_dump(),
+                             lambda: mode.start(body.rooms, body.uri, body.enqueue))
 
     @router.post("/rooms")
-    async def rooms(body: RoomsBody, mode: MusicMode = Depends(service),
+    async def rooms(body: RoomsBody, request: Request, mode: MusicMode = Depends(service),
                     by: Any = Depends(principal)) -> dict:
-        return await _command(mode, by, "rooms", body.model_dump(),
-                              mode.change_rooms(add=body.add, remove=body.remove))
+        return await checked(request, mode, by, "rooms", body.model_dump(),
+                             lambda: mode.change_rooms(add=body.add, remove=body.remove))
 
     @router.post("/transport")
-    async def transport(body: TransportBody, mode: MusicMode = Depends(service),
-                        by: Any = Depends(principal)) -> dict:
-        return await _command(mode, by, "transport", body.model_dump(),
-                              mode.transport(body.action, body.position))
+    async def transport(body: TransportBody, request: Request,
+                        mode: MusicMode = Depends(service), by: Any = Depends(principal)) -> dict:
+        return await checked(request, mode, by, "transport", body.model_dump(),
+                             lambda: mode.transport(body.action, body.position))
 
     @router.post("/mode")
-    async def shuffle_repeat(body: ModeBody, mode: MusicMode = Depends(service),
+    async def shuffle_repeat(body: ModeBody, request: Request,
+                             mode: MusicMode = Depends(service),
                              by: Any = Depends(principal)) -> dict:
-        return await _command(mode, by, "mode", body.model_dump(),
-                              mode.mode(body.shuffle, body.repeat))
+        return await checked(request, mode, by, "mode", body.model_dump(),
+                             lambda: mode.mode(body.shuffle, body.repeat))
 
     @router.post("/volume")
-    async def volume(body: VolumeBody, mode: MusicMode = Depends(service),
+    async def volume(body: VolumeBody, request: Request, mode: MusicMode = Depends(service),
                      by: Any = Depends(principal)) -> dict:
-        return await _command(mode, by, "volume", body.model_dump(),
-                              mode.volume(body.level, body.room))
+        return await checked(request, mode, by, "volume", body.model_dump(),
+                             lambda: mode.volume(body.level, body.room))
 
     @router.post("/mute")
-    async def mute(body: MuteBody, mode: MusicMode = Depends(service),
+    async def mute(body: MuteBody, request: Request, mode: MusicMode = Depends(service),
                    by: Any = Depends(principal)) -> dict:
         # No room is every room: only an explicit "Mute all" sends that.
-        return await _command(mode, by, "mute" if body.room else "mute_all", body.model_dump(),
-                              mode.mute(body.muted, body.room))
+        return await checked(request, mode, by, "mute" if body.room else "mute_all",
+                             body.model_dump(), lambda: mode.mute(body.muted, body.room))
 
     @router.post("/play")
-    async def play(body: PlayBody, mode: MusicMode = Depends(service),
+    async def play(body: PlayBody, request: Request, mode: MusicMode = Depends(service),
                    by: Any = Depends(principal)) -> dict:
-        return await _command(mode, by, "play", body.model_dump(),
-                              mode.play(body.uri, body.enqueue))
+        args = body.model_dump()
+        try:
+            access = music_access(permissions(request), by, "music_add", "mode/play")
+        except HTTPException:
+            mode.record("play", args, who(by), error="not_permitted")
+            raise
+        if access["level"] == "full":
+            return await _command(mode, by, "play", args, mode.play(body.uri, body.enqueue))
+        # "Queue only" (#67): checked and counted, then the same play.
+        return await _command(mode, by, "guest_add", args, guest_add(
+            mode, access, body.uri, body.enqueue, lambda: mode.play(body.uri, body.enqueue)))
 
     @router.post("/queue")
-    async def queue(body: QueueBody, mode: MusicMode = Depends(service),
+    async def queue(body: QueueBody, request: Request, mode: MusicMode = Depends(service),
                     by: Any = Depends(principal)) -> dict:
-        return await _command(mode, by, "queue", body.model_dump(),
-                              mode.queue(body.action, body.item_id, body.to))
+        return await checked(request, mode, by, "queue", body.model_dump(),
+                             lambda: mode.queue(body.action, body.item_id, body.to))
 
     @router.post("/end")
-    async def end(mode: MusicMode = Depends(service), by: Any = Depends(principal)) -> dict:
-        return await _command(mode, by, "end", {}, mode.end())
+    async def end(request: Request, mode: MusicMode = Depends(service),
+                  by: Any = Depends(principal)) -> dict:
+        return await checked(request, mode, by, "end", {}, lambda: mode.end())
 
 
 # --- the main app: panels, people, admin ---------------------------------------
@@ -274,7 +358,11 @@ async def discovered(request: Request, _admin=Depends(require_admin)) -> dict:
 
 # After the admin routes on purpose: both routers share the prefix and
 # api/music.py mounts `router` first.
-_session_routes(screens_router, _service, viewer_or_tv)
+def _permissions(request: Request) -> Any:
+    return getattr(get_context(request), "permissions", None)
+
+
+_session_routes(screens_router, _service, viewer_or_tv, _permissions)
 
 
 # --- the TVs' listener ---------------------------------------------------------
@@ -282,6 +370,8 @@ _session_routes(screens_router, _service, viewer_or_tv)
 # Bound by tv/server.py: the TV listener is its own app, without the main
 # app's context on its request state.
 tv_service: MusicMode | None = None
+# The house's profiles (permissions/service.py), bound by tv/server.py too.
+tv_permissions: Any = None
 
 
 def _tv_mode() -> MusicMode:
@@ -292,7 +382,7 @@ def _tv_mode() -> MusicMode:
 
 tv_router = APIRouter(prefix="/api/music/mode", tags=["music"],
                       dependencies=[Depends(_tv_auth)])
-_session_routes(tv_router, _tv_mode, _tv_auth)
+_session_routes(tv_router, _tv_mode, _tv_auth, lambda _request: tv_permissions)
 
 # The covers in the session state (`/api/media/cover?...`), on the TVs'
 # listener too, so a TV draws them from the address it already talks to.

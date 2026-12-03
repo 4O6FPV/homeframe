@@ -6,11 +6,13 @@
 
 import { NAME, el } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
+import { addedWords, musicAccess, queueOnly } from '../../core/music-access.js';
 import { getMusicMode, musicModeLabel } from '../../core/music-mode.js';
 import { createMusicModeController } from '../music-mode/controller.js';
 import { matchRooms } from '../music-mode/match.js';
 import { subtitleFor } from './model.js';
 import { artwork } from './parts.js';
+import { t } from '../../core/i18n.js';
 
 /**
  * The session's rooms these players are, when music mode is on and every one
@@ -83,6 +85,11 @@ export function installPlayback(f) {
   const inflight = (uri) => state.inflight.has(uri);
 
   const play = async (item, row = null) => {
+    // A guest's screen never plays now (#67): a press offers what it may do.
+    if (queueOnly()) {
+      f.openOptions?.(item);
+      return;
+    }
     const chosen = allPlayers().filter((player) => state.selected.has(player.id));
     if (!chosen.length) {
       const message = state.players.length ? 'Pick a room first' : 'No speakers available';
@@ -156,6 +163,34 @@ export function installPlayback(f) {
     }
   };
 
+  /* A guest's add ("queue only", #67): into music mode's queue when the
+   * rooms are the session's, else to the one room picked, which must already
+   * be playing (the server says so if it is not). The answer is said where it
+   * was asked: "Added · 3rd in line", or why not. */
+  const guestAdd = async (item, players, enqueue) => {
+    if (!players.length) {
+      say(state.players.length ? t('music.guest.pickRoom') : t('music.guest.noSpeakers'), 'error');
+      return;
+    }
+    if (inflight(item.uri)) return;
+    state.inflight.add(item.uri);
+    say(t('music.guest.adding'));
+    try {
+      const rooms = session ? sessionRoomsFor(players) : null;
+      if (rooms) {
+        const answer = await session.add(item, enqueue);
+        say(answer.words, answer.ok ? 'ok' : 'error');
+        return;
+      }
+      const reply = await ctx.api.musicPlay(item.uri, players.map((player) => player.id), { enqueue });
+      say(addedWords(reply), 'ok');
+    } catch (error) {
+      say(error?.message ?? t('music.guest.couldNotAdd'), 'error');
+    } finally {
+      state.inflight.delete(item.uri);
+    }
+  };
+
   /* The ⋯ options bar. One item at a time; each verb says where it will land,
    * because the answer changes with the chips above it and a wall panel that
    * queues music into somebody else's room is the unforgivable mistake. */
@@ -176,6 +211,16 @@ export function installPlayback(f) {
         children: [el('b', { text: label }), el('small', { text: sub })],
         on: { click: run },
       });
+    if (queueOnly()) {
+      // A guest adds a song to the end (or next, where allowed), nothing else.
+      const song = !item.kind || item.kind === 'track';
+      optsActs.replaceChildren(...[
+        song ? act(t('music.guest.addToQueue'), here, () => guestAdd(item, chosen, 'add'), true)
+          : el('p', { class: 'hd-musicopts__none', text: t('music.guest.oneAtATime') }),
+        song && musicAccess().playNext ? act(t('music.guest.playNext'), here, () => guestAdd(item, chosen, 'next')) : null,
+      ].filter(Boolean));
+      return;
+    }
     optsActs.replaceChildren(
       act('Play here', here, () => playTo(item, chosen), true),
       act('Play everywhere', 'every speaker', () => playTo(item, allPlayers(), {}, 'Play everywhere')),

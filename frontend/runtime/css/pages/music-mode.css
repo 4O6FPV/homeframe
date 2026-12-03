@@ -214,6 +214,8 @@
   border-radius: 999px;
 }
 .hd-mm__track:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+/* A guest's bar (#67) only says how far in: nothing to grab. */
+.hd-mm__track.is-static { cursor: default; touch-action: auto; }
 .hd-mm__rail {
   position: relative;
   flex: 1;
@@ -425,6 +427,21 @@
   cursor: pointer;
 }
 .hd-mm__rowmain:active { background: var(--hd-surface-2); }
+/* A guest's queue (#67): rows to read, not to press. */
+.hd-mm__rowmain.is-static { cursor: default; }
+.hd-mm__rowmain.is-static:active { background: transparent; }
+/* "Guest added · Kitchen": who put a song in the queue, for the hosts. */
+.hd-mm__rowtext .hd-mm__badge { color: var(--hd-text); font-weight: 600; }
+/* "Guest · you can add songs": a guest's screen says what it may do. */
+.hd-mm__guest {
+  margin: 0;
+  min-width: 0;
+  color: var(--hd-text-dim);
+  font-size: max(calc(14px * var(--hd-scale) * var(--hd-text-scale, 1)), var(--hd-text-floor));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .hd-mm__rowmain:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: -2px; }
 .hd-mm__thumb {
   flex: none;

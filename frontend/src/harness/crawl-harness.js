@@ -29,6 +29,7 @@ import { setCalendarMode } from '../pages/window-house.js';
 import { prefetchParts } from '../core/lazy.js';
 import THEMES from './themes.json';
 import { refusalWords } from '../core/access.js';
+import { setMusicAccess } from '../core/music-access.js';
 
 const params = new URLSearchParams(globalThis.location.search);
 // `?locale=en-XA`: the pseudo-locale (core/i18n.js), for the crawl's pseudo run;
@@ -62,6 +63,10 @@ const board = access ? { ...staged, config: {
   tiles: (staged.config.tiles ?? []).filter((tile) => !refusedHere(tile.entity)),
   locks: { ...(Array.isArray(staged.config.locks) ? { entities: staged.config.locks } : staged.config.locks), read_only: true, ask: access === 'kid' ? 'ask_adult' : 'not_here' },
 } } : staged;
+
+// A guest's music ("queue only", #67): music mode and the music sheet as a
+// guest's screen draws them (see what plays, add songs; no other controls).
+if (access === 'guest') setMusicAccess({ music: 'queue', play_next: params.get('next') === '1' });
 
 document.documentElement.dataset.tier = board.tier;
 // `?theme=<id>`: the board wearing a shipped theme (core/world.js; the catalog

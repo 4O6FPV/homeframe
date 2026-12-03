@@ -26,6 +26,7 @@ from homeframe.permissions.model import (
     RESTRICTED,
     Hours,
     Options,
+    default_music,
 )
 
 #: Locks and alarms, by domain. Covers and relays are judged per entity below.
@@ -53,17 +54,24 @@ ROOMLESS_DOMAINS: frozenset[str] = frozenset({"todo", "shopping_list", "calendar
 #: `homeassistant.toggle` and friends act on the domain of what they target.
 GENERIC_VERBS: frozenset[str] = frozenset({"toggle", "turn_on", "turn_off"})
 DESTRUCTIVE_PREFIXES: tuple[str, ...] = ("delete", "remove", "clear", "purge")
+#: The speakers' own controls through Home Assistant: only for "full" music
+#: (#67). A "queue only" screen adds songs through Homeframe's music routes.
+MUSIC_DOMAINS: frozenset[str] = frozenset({"media_player", "music_assistant"})
+#: The music levels, least first (model.py MusicLevel).
+_MUSIC_RANK: dict[str, int] = {"none": 0, "queue": 1, "full": 2}
 
 _TOKENS = re.compile(r"[^a-z0-9]+")
 
 #: What a refusal says on the glass (the runtime's catalog: `access.<reason>`).
-REASONS: tuple[str, ...] = ("ask_adult", "not_here", "media_time", "ended")
+REASONS: tuple[str, ...] = ("ask_adult", "not_here", "media_time", "ended", "guest_music")
 #: The English the server sends beside the reason, for clients without a catalog.
 WORDS: dict[str, str] = {
     "ask_adult": "Ask an adult",
     "not_here": "Not available on this screen",
     "media_time": "Not TV time right now",
     "ended": "Guest access has ended",
+    # "Queue only" music (#67): the one thing such a screen may do with it.
+    "guest_music": "Guests can add songs to the queue",
 }
 
 
@@ -96,6 +104,10 @@ class Policy:
     cameras: bool = True
     #: A Guest profile past its last day: nothing at all.
     ended: bool = False
+    #: How much of the music (model.py MusicLevel): full, queue or none.
+    music: str = "full"
+    #: With "queue": may put a song next, not only at the end.
+    play_next: bool = False
 
 
 @dataclass(frozen=True)
@@ -119,15 +131,24 @@ def policy_for(
     here: str | None = None,
     ended: bool = False,
     simple_locks: bool = False,
+    music: str | None = None,
+    play_next: bool = False,
 ) -> Policy | None:
     """The policy for `profile` on a screen in room `here` (None for a phone).
 
-    None for Admin and Adult: they are not checked.
+    None for Admin and Adult: they are not checked, unless this screen or
+    person was given less of the music (`music`, #67): then a policy that
+    restricts the music alone.
     """
     if profile not in RESTRICTED:
-        return None
+        if music not in ("queue", "none"):
+            return None
+        return Policy(profile=profile, domains=None, sensitive=True, rooms=None,
+                      destructive=True, settings=True, cameras=True, ended=ended,
+                      music=music, play_next=play_next)
     options = options or Options()
     kinds = options.kinds if options.kinds is not None else DEFAULT_KINDS[profile]
+    level = music or options.music or default_music(profile, kinds)
     domains: frozenset[str] | None
     if kinds is None:
         domains = None
@@ -156,6 +177,8 @@ def policy_for(
         settings=False,
         cameras=profile != "guest",
         ended=ended,
+        music=level,
+        play_next=play_next,
     )
 
 
@@ -207,6 +230,8 @@ def _reason(policy: Policy, why: str) -> Refusal:
         reason = "ended"
     elif why == "hours":
         reason = "media_time"
+    elif why == "guest_music":
+        reason = "guest_music"
     else:
         reason = "ask_adult" if policy.profile == "kid" else "not_here"
     return Refusal(profile=policy.profile, reason=reason, why=why)
@@ -272,6 +297,8 @@ def _check_one(
         return _reason(policy, "target")
     if policy.domains is not None and not domains <= policy.domains:
         return _reason(policy, "kind")
+    if policy.music != "full" and domains & MUSIC_DOMAINS:
+        return _reason(policy, "guest_music" if policy.music == "queue" else "music")
     if policy.rooms is not None:
         placed = [ref for ref in refs if _domain_of(ref, facts) not in ROOMLESS_DOMAINS]
         if not refs and domain not in ROOMLESS_DOMAINS:
@@ -289,7 +316,10 @@ def _check_one(
 
 
 #: The screens' HTTP routes that are not a service call, by what they do.
-CATEGORIES: tuple[str, ...] = ("media", "destructive", "settings", "cameras")
+#: `music` is every music command but adding to a queue (`music_add`, #67).
+CATEGORIES: tuple[str, ...] = (
+    "media", "music", "music_add", "destructive", "settings", "cameras",
+)
 
 
 def check_category(
@@ -304,6 +334,12 @@ def check_category(
                 return _reason(policy, "kind")
             if now is not None and policy.media_hours and not in_hours(now, policy.media_hours):
                 return _reason(policy, "hours")
+        elif category in ("music", "music_add"):
+            wanted = "full" if category == "music" else "queue"
+            if _MUSIC_RANK.get(policy.music, 0) < _MUSIC_RANK[wanted]:
+                return _reason(policy, "guest_music" if policy.music == "queue" else "music")
+            if now is not None and policy.media_hours and not in_hours(now, policy.media_hours):
+                return _reason(policy, "hours")
         elif category == "destructive" and not policy.destructive:
             return _reason(policy, "destructive")
         elif category == "settings" and not policy.settings:
@@ -311,6 +347,23 @@ def check_category(
         elif category == "cameras" and not policy.cameras:
             return _reason(policy, "cameras")
     return None
+
+
+def music_level(policies: Iterable[Policy]) -> str:
+    """The least music any policy allows (#67): full, queue or none. No
+    policy at all (Admin, Adult) is full; an ended guest none."""
+    level = "full"
+    for policy in policies:
+        mine = "none" if policy.ended else policy.music
+        if _MUSIC_RANK.get(mine, 0) < _MUSIC_RANK[level]:
+            level = mine
+    return level
+
+
+def may_play_next(policies: Iterable[Policy]) -> bool:
+    """Whether a "queue only" caller may put a song next (every policy that
+    holds it to the queue says so)."""
+    return all(policy.play_next for policy in policies if policy.music != "full")
 
 
 def blocked(policies: Iterable[Policy], entity_id: str, facts: Facts) -> bool:

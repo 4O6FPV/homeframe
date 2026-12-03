@@ -16,6 +16,8 @@ import {
   sessionPhase,
   setMusicMode,
 } from '../../core/music-mode.js';
+import { addedWords } from '../../core/music-access.js';
+import { t } from '../../core/i18n.js';
 
 /** A reply that is itself a session (or carries one) is taken as the newest state. */
 function takeReply(reply) {
@@ -39,12 +41,39 @@ function nowFrom(item, state = 'playing') {
   };
 }
 
+/** Something from search or a playlist drawn into the queue at once. */
+function queuePatch(draft, item, enqueue) {
+  const entry = {
+    id: `pending:${item.uri}`,
+    uri: item.uri,
+    title: item.name ?? item.title ?? '',
+    artist: item.artist ?? '',
+    image: item.image ?? null,
+    duration: Number(item.duration) || 0,
+    pending: true,
+  };
+  // Only a track has a known shape in the queue; an album or a playlist
+  // is many tracks, and the server's answer brings them.
+  const single = !item.kind || item.kind === 'track';
+  if (enqueue === 'play' || enqueue === 'replace') {
+    draft.now_playing = nowFrom(entry);
+    if (enqueue === 'replace') draft.queue = { index: 0, items: single ? [entry] : [] };
+  } else if (single && enqueue === 'next') {
+    draft.queue.items.splice(draft.queue.index + 1, 0, entry);
+    draft.queue.total += 1;
+  } else if (single) {
+    draft.queue.items.push(entry);
+    draft.queue.total += 1;
+  }
+  return draft;
+}
+
 export function createMusicModeController({ api, notify = () => {} } = {}) {
   /* One request per verb key on the wire at a time where repeating would be
    * wrong (a second Next while the first is unanswered skips two). */
   const busy = new Set();
 
-  async function run(label, patch, call, { key = '' } = {}) {
+  async function run(label, patch, call, { key = '', onError = null } = {}) {
     if (key && busy.has(key)) return null;
     if (key) busy.add(key);
     const handle = patch ? patchMusicMode(patch) : null;
@@ -55,7 +84,8 @@ export function createMusicModeController({ api, notify = () => {} } = {}) {
       return reply ?? {};
     } catch (error) {
       handle?.fail();
-      notify(error?.message || `${label} did not work`, 'error');
+      if (onError) onError(error);
+      else notify(error?.message || `${label} did not work`, 'error');
       return null;
     } finally {
       if (key) busy.delete(key);
@@ -194,31 +224,21 @@ export function createMusicModeController({ api, notify = () => {} } = {}) {
      * `play` plays it now; `next` puts it after this track; `add` at the end.
      */
     play(item, enqueue = 'play') {
-      return run('Playing that', (draft) => {
-        const entry = {
-          id: `pending:${item.uri}`,
-          uri: item.uri,
-          title: item.name ?? item.title ?? '',
-          artist: item.artist ?? '',
-          image: item.image ?? null,
-          duration: Number(item.duration) || 0,
-          pending: true,
-        };
-        // Only a track has a known shape in the queue; an album or a playlist
-        // is many tracks, and the server's answer brings them.
-        const single = !item.kind || item.kind === 'track';
-        if (enqueue === 'play' || enqueue === 'replace') {
-          draft.now_playing = nowFrom(entry);
-          if (enqueue === 'replace') draft.queue = { index: 0, items: single ? [entry] : [] };
-        } else if (single && enqueue === 'next') {
-          draft.queue.items.splice(draft.queue.index + 1, 0, entry);
-          draft.queue.total += 1;
-        } else if (single) {
-          draft.queue.items.push(entry);
-          draft.queue.total += 1;
-        }
-        return draft;
-      }, () => api.musicModePlay(item.uri, enqueue));
+      return run('Playing that', (draft) => queuePatch(draft, item, enqueue), () => api.musicModePlay(item.uri, enqueue));
+    },
+
+    /**
+     * A guest's add ("queue only", #67): the end of the queue, or next where
+     * the screen allows it. Answers in words for the row it was pressed on
+     * rather than a toast: `{ ok, words }`, "Added · 3rd in line", or why not
+     * ("The queue already has 3 songs from guests…").
+     */
+    async add(item, enqueue = 'add') {
+      let failed = null;
+      const reply = await run(t('music.guest.addingThat'), (draft) => queuePatch(draft, item, enqueue),
+        () => api.musicModePlay(item.uri, enqueue), { onError: (error) => { failed = error; } });
+      if (reply) return { ok: true, words: addedWords(reply) };
+      return { ok: false, words: failed?.message || t('music.guest.couldNotAdd') };
     },
 
     playIndex(itemId) {

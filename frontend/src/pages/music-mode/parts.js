@@ -85,21 +85,31 @@ export function coverImage(image, title, width, className) {
  * and `dataset` land on the `li`.
  */
 export function row({
-  title, sub = '', image, label, onOpen, round = false,
-  acts = [], lead = null, after = null, className = null, dataset,
+  title, sub = '', image, label, onOpen = null, round = false,
+  acts = [], lead = null, after = null, className = null, dataset, badge = '',
 }) {
-  const main = el('button', {
-    class: 'hd-mm__rowmain',
-    attrs: { type: 'button', 'aria-label': label },
-    children: [
-      coverImage(image, title, 96, ['hd-mm__thumb', round ? 'is-round' : null]),
-      el('span', {
-        class: 'hd-mm__rowtext',
-        children: [el('b', { text: title, attrs: { ...NAME } }), sub ? el('small', { text: sub }) : null],
-      }),
-    ],
-    on: { click: () => onOpen() },
-  });
+  const children = [
+    coverImage(image, title, 96, ['hd-mm__thumb', round ? 'is-round' : null]),
+    el('span', {
+      class: 'hd-mm__rowtext',
+      children: [
+        el('b', { text: title, attrs: { ...NAME } }),
+        sub ? el('small', { text: sub }) : null,
+        // Who added it, for the hosts (a guest's song, #67).
+        badge ? el('small', { class: 'hd-mm__badge', text: badge, attrs: { dir: 'auto' } }) : null,
+      ],
+    }),
+  ];
+  /* A row nothing happens on (a guest's view of the queue) is not a button:
+   * a press that does nothing is no answer at all. */
+  const main = onOpen
+    ? el('button', {
+        class: 'hd-mm__rowmain',
+        attrs: { type: 'button', 'aria-label': label },
+        children,
+        on: { click: () => onOpen() },
+      })
+    : el('div', { class: 'hd-mm__rowmain is-static', children });
   return el('li', {
     class: ['hd-mm__row', className],
     dataset,

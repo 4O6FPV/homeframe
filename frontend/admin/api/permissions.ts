@@ -3,11 +3,17 @@
 import { request } from './http';
 
 export type ProfileId = 'admin' | 'adult' | 'kid' | 'guest' | 'simple';
+/** How much of the music (#67): full control, queue only (see and add), none. */
+export type MusicLevel = 'full' | 'queue' | 'none';
 
 export interface Assignment {
   profile: ProfileId;
   /** A Guest profile's last day (YYYY-MM-DD). */
   expires?: string | null;
+  /** This screen's or person's music; unset: the profile's. */
+  music?: MusicLevel | null;
+  /** With queue only: guests here may put a song next. */
+  play_next?: boolean;
 }
 
 export interface Hours {
@@ -21,6 +27,7 @@ export interface ProfileOptions {
   rooms?: string[] | null;
   here?: boolean | null;
   media_hours?: Hours[];
+  music?: MusicLevel | null;
 }
 
 export interface PermissionsConfig {
@@ -28,6 +35,10 @@ export interface PermissionsConfig {
   people: Record<string, Assignment>;
   options: Record<string, ProfileOptions>;
   simple_locks: boolean;
+  /** At most this many guest songs waiting in a room's queue (#67). */
+  guest_queue_limit: number;
+  /** "Guest added · Kitchen" on the queue, for the hosts (#67). */
+  guest_badges: boolean;
   revision: number;
 }
 
@@ -37,6 +48,8 @@ export interface ProfileInfo {
   restricted: boolean;
   never_locks: boolean;
   kinds: string[] | null;
+  /** The profile's music as it comes. */
+  music: MusicLevel;
 }
 
 export interface KindInfo {

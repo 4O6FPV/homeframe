@@ -149,6 +149,8 @@
   min-width: 0;
 }
 .hd-musicopts__act b { font-weight: 700; font-size: var(--hd-font-sm); }
+/* A guest's screen on an album or a playlist (#67): what it may do instead. */
+.hd-musicopts__none { margin: 0; color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
 .hd-musicopts__act small {
   font-size: var(--hd-font-xs, 12px);
   color: var(--hd-text-dim);

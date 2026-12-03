@@ -35,6 +35,8 @@ from homeframe.permissions.policy import (
     blocked,
     check_call,
     check_category,
+    may_play_next,
+    music_level,
     policy_for,
 )
 from homeframe.storage.json_store import JsonCollection, RecordNotFound, StorageError
@@ -152,6 +154,8 @@ class Permissions:
             here=here,
             ended=ended,
             simple_locks=config.simple_locks,
+            music=assignment.music,
+            play_next=assignment.play_next,
         )
 
     def screen_assignment(self, key: str) -> Assignment:
@@ -240,6 +244,48 @@ class Permissions:
                 self._write_down(caller, refusal, category, [path])
                 return refusal
         return None
+
+    def music_access(self, caller: str | None) -> dict[str, Any]:
+        """What this caller may do with the music (#67): `level` full, queue
+        or none; `play_next` (queue only); the house's guest `limit`; and
+        `who`, the short name a "Guest added" badge shows."""
+        policies = self.policies_for(caller) if caller else []
+        return {
+            "level": music_level(policies),
+            "play_next": may_play_next(policies),
+            "limit": self.get().guest_queue_limit,
+            "who": self.short_name(caller or ""),
+        }
+
+    def refuse_music(self, caller: str, why: str, what: str) -> Refusal:
+        """A music command a "queue only" caller may not send (#67), written
+        down like every other refusal."""
+        policies = self.policies_for(caller)
+        profile = policies[0].profile if policies else "adult"
+        refusal = Refusal(profile=profile, reason="guest_music", why=why)
+        self._write_down(caller, refusal, "music", [what])
+        return refusal
+
+    def short_name(self, caller: str) -> str:
+        """A caller in a few words, for a queue badge: the screen's name, the
+        TV's, the person's, or "A guest"."""
+        kind, _, ident = (caller or "").partition(":")
+        try:
+            if kind == "panel":
+                panel = self._ctx.panels.get(ident)
+                if panel is not None:
+                    return panel.name
+            elif kind == "tv":
+                from homeframe.tv import tvs
+
+                return str(tvs.get(ident).get("name") or ident)
+            elif kind == "user":
+                account = self._ctx.users.get(ident)
+                if account is not None:
+                    return account.name
+        except Exception:  # noqa: BLE001 - a badge without a name is still a badge
+            log.debug("permissions_short_name_failed", caller=caller)
+        return "A guest"
 
     def _write_down(self, caller: str, refusal: Refusal, what: str, targets: list[str]) -> None:
         log.info("permission_refused", caller=caller, profile=refusal.profile,
@@ -361,6 +407,10 @@ class Permissions:
             "profiles": [policy.profile for policy in policies],
             "settings": all(policy.settings for policy in policies),
             "ended": any(policy.ended for policy in policies),
+            # The music this screen may use (#67): what music mode and the
+            # music sheet draw. `play_next` is "queue only"'s one option.
+            "music": music_level(policies),
+            "play_next": may_play_next(policies),
         }
 
     def voice_held_by(self, panel_id: str) -> str | None:
@@ -386,6 +436,8 @@ class Permissions:
 #: The screens' other routes, as a refusal names them.
 _ROUTE_WORDS: dict[str, str] = {
     "media": "to use the TV and music",
+    "music": "to change the music",
+    "music_add": "to add to the music queue",
     "destructive": "to delete something",
     "settings": "to change the screen's settings",
     "cameras": "to see the cameras",

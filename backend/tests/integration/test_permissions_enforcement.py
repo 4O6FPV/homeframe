@@ -297,7 +297,7 @@ def test_a_kid_screen_is_served_its_doors_as_status_only(house) -> None:
     for entity in SENSITIVE_ENTITIES:
         assert entity not in tiles, f"{entity} offered on a kid's screen"
     assert hello["access"] == {"profile": "kid", "profiles": ["kid"], "settings": False,
-                               "ended": False}
+                               "ended": False, "music": "full", "play_next": True}
 
 
 def test_a_simple_screen_wears_clear_with_the_largest_text(house) -> None:
