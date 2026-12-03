@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { api } from '../api';
-import type { DashboardSummary, PairWaiting, PanelInfo, RoomInfo, StarterChoice } from '../api';
+import type { AccountInfo, DashboardSummary, PairWaiting, PanelInfo, RoomInfo, StarterChoice } from '../api';
 import { tvHub, type TvInfo } from '../tvhub';
 import { isWindowBoard } from '../lib/boards';
 import { slugify } from '../lib/ids';
@@ -35,6 +35,8 @@ import { t } from '../../src/core/i18n.js';
 type Mode = 'new' | 'existing';
 /** What a new screen shows: a board somebody touches, or a Frame's photos. */
 type Shows = 'board' | 'frame';
+/** What the Homeframe app is for (#90): a room's screen, or someone's own app. */
+type Use = 'room' | 'personal';
 
 /** `acd3fg` → `ACD-3FG`, as the screen shows it; anything else is dropped. */
 export function formatCode(typed: string): string {
@@ -88,6 +90,9 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
   const [house, setHouse] = useState<string | null>(null);
   const [existing, setExisting] = useState('');
   const [paired, setPaired] = useState<string | null>(null);
+  const [use, setUse] = useState<Use>('room');
+  const [owner, setOwner] = useState('');
+  const [accounts, setAccounts] = useState<AccountInfo[]>([]);
 
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [panels, setPanels] = useState<PanelInfo[]>([]);
@@ -102,16 +107,20 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
     api.listPanels().then(({ panels: list }) => setPanels(list)).catch(() => undefined);
     api.listDashboards().then(({ dashboards }) => setBoards(dashboards.filter(isWindowBoard))).catch(() => undefined);
     tvHub.listTvs().then(setTvs).catch(() => undefined);
+    api.listUsers().then(({ users }) => setAccounts(users)).catch(() => undefined);
   }, []);
 
   const tv = waiting?.kind === 'tv';
+  // The Homeframe app can be someone's own (#90): their board, no room.
+  const app = waiting?.kind === 'tablet';
+  const personal = app && use === 'personal';
   const chosenRoom = rooms.find((entry) => entry.id === room);
   // A room with no board: its starter board, shown before it is made. A
   // screen in no room and with no board of its own: the house board.
   // A Frame shows photos, never a board: it needs neither.
-  const frame = !tv && mode === 'new' && shows === 'frame';
-  const needsBoard = !tv && !frame && mode === 'new' && Boolean(room) && !board && !chosenRoom?.board_id;
-  const needsHouse = !tv && !frame && mode === 'new' && !room && !board;
+  const frame = !tv && !personal && mode === 'new' && shows === 'frame';
+  const needsBoard = !tv && !frame && !personal && mode === 'new' && Boolean(room) && !board && !chosenRoom?.board_id;
+  const needsHouse = !tv && !frame && !personal && mode === 'new' && !room && !board;
 
   const taken = useMemo(() => (tv ? tvs.map((entry) => entry.id) : panels.map((entry) => entry.id)), [tv, tvs, panels]);
   const id = newId(name, taken, tv ? 'tv' : 'screen');
@@ -130,6 +139,8 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
     setShows('board');
     setExisting('');
     setMode('new');
+    setUse('room');
+    setOwner('');
   };
 
   const lookup = () =>
@@ -138,6 +149,7 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
       setAddressOk(false);
       const found = await api.pairLookup(code);
       setWaiting(found);
+      setUse(found.use === 'personal' ? 'personal' : 'room');
       return `Found ${found.kind_label.toLowerCase()} at ${found.address}.`;
     });
 
@@ -145,21 +157,25 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
   const needsSetupKey = Boolean(waiting?.setup_key);
   const elsewhere = Boolean(waiting?.relayed);
   const ready = waiting !== null && (!needsSetupKey || setupPlain.length === 8)
-    && (!elsewhere || addressOk) && (mode === 'existing'
+    && (!elsewhere || addressOk) && (!personal || Boolean(owner)) && (mode === 'existing'
     ? Boolean(existing)
     : Boolean(name.trim()) && (!tv || Boolean(room)));
 
   const pair = () =>
     claim.run('Pairing…', async () => {
-      const key = { ...(needsSetupKey ? { setup_key: setupPlain } : {}), ...(elsewhere ? { confirm_address: true } : {}) };
+      const key = {
+        ...(needsSetupKey ? { setup_key: setupPlain } : {}),
+        ...(elsewhere ? { confirm_address: true } : {}),
+        ...(app ? { use, ...(personal ? { user_id: owner } : {}) } : {}),
+      };
       const result = await api.pairClaim(mode === 'existing'
         ? { code, existing, ...key }
         : {
           code,
           id,
           name: name.trim(),
-          ...(room ? { room_id: room } : {}),
-          ...(board && !tv && !frame ? { dashboard_id: board } : {}),
+          ...(room && !personal ? { room_id: room } : {}),
+          ...(board && !tv && !frame && !personal ? { dashboard_id: board } : {}),
           ...(frame ? { frame: true } : {}),
           ...key,
         });
@@ -175,6 +191,8 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
       onPaired?.();
       return result.kind === 'tv'
         ? `${result.name} is paired. The TV app picks up its settings now.`
+        : personal
+          ? t('admin.personal.paired', { name: result.name, owner: accounts.find((a) => a.id === owner)?.name ?? owner })
         : result.frame
           ? t('admin.pair.paired.frame', { name: result.name })
           : `${result.name} is paired. The screen is opening its board now.`;
@@ -268,6 +286,37 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
                 />
               </Field>
             ) : null}
+            {app ? (
+              <Field
+                label={t('admin.personal.use.label')}
+                as="div"
+                hint={personal
+                  ? t('admin.personal.use.personalHint')
+                  : t('admin.personal.use.roomHint')}
+              >
+                <Segmented<Use>
+                  label={t('admin.personal.use.label')}
+                  value={use}
+                  onChange={setUse}
+                  options={[
+                    { value: 'room', label: t('admin.personal.use.room') },
+                    { value: 'personal', label: t('admin.personal.use.personal') },
+                  ]}
+                />
+              </Field>
+            ) : null}
+            {personal ? (
+              <Field label={t('admin.personal.whose.label')} hint={accounts.length ? undefined : t('admin.personal.whose.none')}>
+                <Select value={owner} onChange={(event) => {
+                  setOwner(event.target.value);
+                  const who = accounts.find((a) => a.id === event.target.value);
+                  if (who && !name.trim()) setName(t('admin.personal.phoneName', { name: who.name }));
+                }}>
+                  <option value="">{t('admin.personal.whose.choose')}</option>
+                  {accounts.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                </Select>
+              </Field>
+            ) : null}
             <Segmented<Mode>
               label="New or existing"
               value={mode}
@@ -277,7 +326,7 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
                 { value: 'existing', label: tv ? 'Replace a TV' : 'Replace a screen', disabled: replaceable.length === 0 },
               ]}
             />
-            {mode === 'new' && !tv ? (
+            {mode === 'new' && !tv && !personal ? (
               <Field
                 label={t('admin.pair.shows.label')}
                 as="div"
@@ -299,13 +348,13 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
                 <Field label="Name" hint={name.trim() ? `Its id will be ${id}.` : undefined}>
                   <Input value={name} placeholder={tv ? 'Den TV' : 'Hall screen'} onChange={(event) => setName(event.target.value)} />
                 </Field>
-                <Field label="Room">
+                {!personal && <Field label="Room">
                   <Select value={room} onChange={(event) => setRoom(event.target.value)}>
                     <option value="">{tv ? 'Choose a room' : '—'}</option>
                     {rooms.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                   </Select>
-                </Field>
-                {!tv && !frame && (
+                </Field>}
+                {!tv && !frame && !personal && (
                   <Field label="Board" hint="Empty: the room's board.">
                     <Select value={board} onChange={(event) => setBoard(event.target.value)}>
                       <option value="">The room’s board</option>

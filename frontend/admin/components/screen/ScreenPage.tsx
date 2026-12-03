@@ -24,7 +24,7 @@ import { showUndo } from '../ui/UndoToast';
 import { ArrowLeft, Locate, Pencil } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { api, ApiError, type DashboardSummary, type PanelInfo, type RoomInfo, type TextSize } from '../../api';
+import { api, ApiError, type AccountInfo, type DashboardSummary, type PanelInfo, type RoomInfo, type TextSize } from '../../api';
 import { isWindowBoard } from '../../lib/boards';
 import { KIND_WORDS, screenOf, statusLine, useHouseStatus, useRefreshHouseStatus } from '../../lib/houseStatus';
 import { capitalise } from '../../lib/utils';
@@ -394,6 +394,61 @@ function homeChoiceWord(seconds: number): string {
   return seconds ? t('admin.screen.home.after', { minutes: Math.round((seconds / 60) * 10) / 10 }) : t('admin.screen.home.never');
 }
 
+/**
+ * What the Homeframe app is for (#90): a screen for a room, or one person's
+ * own app (their board, opened on demand, no kiosk, camera or microphone).
+ * The app hears the change at once and opens the other way; nothing pairs again.
+ */
+function UseRow({ panel, onSave }: {
+  panel: PanelInfo;
+  onSave: (patch: Partial<PanelInfo>, said: (next: PanelInfo) => string, before: Partial<PanelInfo>) => Promise<void>;
+}) {
+  const [accounts, setAccounts] = useState<AccountInfo[]>([]);
+  useEffect(() => {
+    void Promise.resolve(api.listUsers()).then(({ users }) => setAccounts(users)).catch(() => undefined);
+  }, []);
+  const value = panel.use === 'personal' && panel.user_id ? `personal:${panel.user_id}` : 'room';
+  const nameOf = (id: string | null | undefined) => accounts.find((account) => account.id === id)?.name ?? id ?? '';
+  return (
+    <div className="hda-frow">
+      <label className="hda-frow__label" htmlFor="screen-use">{t('admin.personal.screen.label')}</label>
+      <div className="hda-frow__control">
+        <Select
+          id="screen-use"
+          value={value}
+          onChange={(event) => {
+            const picked = event.target.value;
+            const patch: Partial<PanelInfo> = picked === 'room'
+              ? { use: 'room' }
+              : { use: 'personal', user_id: picked.slice('personal:'.length) };
+            void onSave(
+              patch,
+              (next) => (next.use === 'personal'
+                ? t('admin.personal.screen.nowPersonal', { name: next.name, owner: nameOf(next.user_id) })
+                : t('admin.personal.screen.nowRoom', { name: next.name })),
+              { use: panel.use ?? 'room', user_id: panel.user_id ?? null },
+            );
+          }}
+        >
+          <option value="room">{t('admin.personal.use.room')}</option>
+          {/* Someone kept from before, even before the accounts load. */}
+          {panel.user_id && !accounts.some((account) => account.id === panel.user_id)
+            ? <option value={`personal:${panel.user_id}`}>{t('admin.personal.screen.own', { name: panel.user_id })}</option>
+            : null}
+          {accounts.map((account) => (
+            <option key={account.id} value={`personal:${account.id}`}>{t('admin.personal.screen.own', { name: account.name })}</option>
+          ))}
+        </Select>
+        <p className="hda-frow__from">
+          {panel.use === 'personal'
+            ? t('admin.personal.screen.personalHint')
+            : t('admin.personal.use.roomHint')}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, onSave, onReload, onPolicySaved, onFrameChanged }: {
   panel: PanelInfo;
   /** The screen's theme picker, under what it shows. */
@@ -414,10 +469,13 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
   const roomName = (id: string | null | undefined) => rooms.find((room) => room.id === id)?.name ?? null;
   const boardOfRoom = (id: string | null | undefined) => rooms.find((room) => room.id === id)?.board_id ?? null;
 
+  const personal = panel.use === 'personal';
+
   return (
     <>
       <div className="hda-form" role="group" aria-label={`${isolate(panel.name)} settings`}>
-        <div className="hda-frow">
+        {panel.platform === 'android' && !panel.frame ? <UseRow panel={panel} onSave={onSave} /> : null}
+        {personal ? null : <div className="hda-frow">
           <label className="hda-frow__label" htmlFor="screen-room">Room</label>
           <div className="hda-frow__control">
             <Select
@@ -443,9 +501,9 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
               {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
             </Select>
           </div>
-        </div>
+        </div>}
 
-        {panel.frame ? (
+        {personal ? null : panel.frame ? (
           <div className="hda-frow">
             <span className="hda-frow__label">Shows</span>
             <div className="hda-frow__control">

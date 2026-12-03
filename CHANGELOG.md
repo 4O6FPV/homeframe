@@ -10,6 +10,21 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The app as your personal app (#90):** the Android app now asks on its
+  first screen how the device will be used: **as a screen for a room** (the
+  wall screen it always was) or **as my personal app**. A phone offers the
+  personal app first. The personal app pairs to a person instead of a room and
+  is listed under them in Accounts. It shows their own board (home or away)
+  with their events today and their chores, opens when they want it, and has
+  no kiosk lock, always-on screen, wake word, camera or microphone. Messages to
+  them show as Android notifications (checked about every 15 minutes while
+  closed, no Google services), a home-screen widget shows their next event,
+  and a quick-settings tile runs a scene or script they choose (never a lock,
+  the garage or the alarm). Switch between the two from the app's settings or
+  the screen's **Used as** in the admin, without pairing again. Also: a phone
+  showing a room's board scrolls back to the clock when it rests, and on its
+  side the now-playing popup no longer covers the status row
+  (docs/help/phone-app.md, docs/TABLET-APP.md "Phone mode").
 - **Store builds, before the Play test (#88):** the TV explains "Display over
   other apps" (what alerts over other apps need, and what works without it)
   once after pairing and under Settings → Alerts over other apps, with a
@@ -45,6 +60,17 @@ would notice adds a line here; the release moves them under a new version.
   the board scrolls with a fade and an arrow at the bottom when there is more,
   the gesture bar and notch are kept clear, and on its side the clock sits on
   the left with the tiles on the right. Walls and tablets are unchanged (#89).
+- **Photos that fit the screen (#83):** Frames and screensavers have a new
+  **Fit to this screen** setting: show every photo, prefer the photos whose
+  shape and size suit the screen (the default for new Frames), or only those.
+  A portrait Frame then shows portrait photos edge to edge instead of
+  landscapes over a blurred fill. Each photo's shape comes from Immich (turned
+  upright for photos taken sideways) or from the file, and the screens get it
+  with their photo list, so they no longer load a photo to learn its shape. On
+  a Frame's page, **Best for this screen** shows the photos that fit best, says
+  how many fit ("312 of 1,840 photos fit this screen"), can look through the
+  whole Immich library, and adds a photo to an album in one tap
+  (docs/help/frames.md, "Photos that fit the screen").
 ## [0.2.0]
 
 Frames, messages for people, the automation API and AI assistants, a family

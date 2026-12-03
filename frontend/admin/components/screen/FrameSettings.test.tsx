@@ -29,6 +29,8 @@ vi.mock('../../tvhub', async (importOriginal) => {
   return { ...real, tvHub: { ...real.tvHub, listAlbums: mocks.listAlbums } };
 });
 vi.mock('../ui/confirm', () => ({ confirmDialog: mocks.confirmDialog }));
+// "Best for this screen" has its own test (BestForScreen.test.tsx).
+vi.mock('./BestForScreen', () => ({ BestForScreen: () => null }));
 // The pickers have their own tests; here they only need to be there.
 vi.mock('../EntityPicker', () => ({
   EntityPicker: ({ label }: { label: string }) => <p>{label} picker</p>,
@@ -43,6 +45,7 @@ registerCatalog('en', adminWords);
 
 const DEFAULTS: FrameSettings = {
   albums: [], interval_seconds: null, transition: 'crossfade', order: 'shuffle', pair_portraits: true, fit: 'auto',
+  fit_to_screen: 'prefer',
   extras: { time: true, date: false, weather: false, next_event: false, caption: false, caption_place: false },
   corner: 'bottom_left', weather: null, calendars: [], brightness: 100,
   dim_start: null, dim_end: null, dim_level: 40,

@@ -8,6 +8,8 @@
  * pictures are drawn here (no network): the gate must not depend on a house.
  */
 
+import FRAME_FIT from './frame-fit.json';
+
 const CAMERAS = [
   { camera: 'front', label: 'Front door' },
   { camera: 'yard', label: 'Back yard' },
@@ -97,6 +99,23 @@ export const BOARDS = {
       calendars: ['calendar.family'], page_dims: true, brightness: 100,
     },
     tier: 'standard',
+  },
+  // A portrait Frame on "Only photos that fit" (#83): the photos the server
+  // keeps for it (frame-fit.json, checked against pictures/shape.py), each
+  // with its shape; the crawl checks none is shown over the blurred fill.
+  'frame-fit': {
+    widget: 'frame',
+    config: {
+      interval_seconds: 30, transition: 'crossfade', fit: 'auto', fit_to_screen: 'only', pair_portraits: true,
+      corner: 'bottom_left', extras: { time: true }, page_dims: true, brightness: 100,
+    },
+    tier: 'standard',
+    photos: async () => ({
+      interval_seconds: 30,
+      photos: FRAME_FIT.photos.filter((p) => FRAME_FIT.only.includes(p.ref)).map((p) => ({
+        id: p.ref.replace('/', '_'), url: `/__still/${p.still}.svg`, aspect: Math.round((p.w / p.h) * 1000) / 1000,
+      })),
+    }),
   },
   // A house without Home Assistant (docs/STANDALONE.md): Homeframe's own
   // calendars, weather and list (backend standalone/), and nothing to control.

@@ -313,6 +313,8 @@ def update(
             patch["screensaver_id"] = None
         elif ctx.screensavers.get(wanted) is None:
             raise Invalid(f"Unknown screensaver: {wanted!r}")
+    if "use" in patch or "user_id" in patch:
+        _check_use(ctx, panel, patch)
     if patch.get("dashboard_id") and not ctx.dashboards.exists(patch["dashboard_id"]):
         raise Invalid(f"Unknown dashboard: {patch['dashboard_id']!r}")
     # Published, not merely existing. The reassign directive navigates the
@@ -405,12 +407,38 @@ def update(
     # goes over the panel's existing socket, with the board the one rule
     # gives now (its own pick, or its room's once the pick is cleared or the
     # room changes), resolved through that board's presence rules (#75).
-    if "dashboard_id" in patch or "room_id" in patch:
+    if "use" in patch or "user_id" in patch:
+        # The app hears its new use at its next config read (#90); the page
+        # reloads now, onto the board that use gives.
+        ctx.directives.send(panel_id, {"type": "use", "use": updated.use})
+        resolved = ctx.presence.resolve_for_panel(updated)
+        if resolved:
+            ctx.presence.note_shown(panel_id, resolved)
+            ctx.directives.reassign(panel_id, resolved)
+        else:
+            ctx.directives.reload(panel_id)
+    elif "dashboard_id" in patch or "room_id" in patch:
         resolved = ctx.presence.resolve_for_panel(updated)
         if resolved:
             ctx.presence.note_shown(panel_id, resolved)
             ctx.directives.reassign(panel_id, resolved)
     return updated
+
+
+def _check_use(ctx: AppContext, panel: Panel, patch: dict[str, Any]) -> None:
+    """A screen for a room or someone's own app (#90): only the Homeframe app
+    can be someone's own, and only with an account to be theirs."""
+    use = patch.get("use", panel.use)
+    user_id = patch.get("user_id", panel.user_id)
+    if patch.get("user_id") and ctx.users.get(patch["user_id"]) is None:
+        raise Invalid(f"Unknown account: {patch['user_id']!r}")
+    if use == "personal":
+        if panel.kind != "agent" or panel.platform != "android":
+            raise Invalid("Only the Homeframe app on a phone or tablet can be someone's own.")
+        if panel.frame is not None:
+            raise Invalid("A Frame cannot be someone's own app.")
+        if not user_id:
+            raise Invalid("Choose whose app this is.")
 
 
 def _first_error(exc: ValueError) -> str:

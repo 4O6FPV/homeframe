@@ -89,7 +89,61 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The icon's long press: the personal app's settings (#90). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Someone's personal app (#90, Personal.kt): an ordinary app, opened on demand.
+             No lock task, no keep-awake, shown only when the person opens it. -->
+        <activity
+            android:name=".PersonalActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.HomeframePersonal"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+
+        <!-- Its settings: the launcher shortcut and the tile's long press (System UI opens
+             it, so it is exported; every change in it asks first, and on a room's screen
+             it closes at once). -->
+        <activity
+            android:name=".PersonalSettingsActivity"
+            android:exported="true"
+            android:label="@string/personal_settings"
+            android:theme="@style/Theme.HomeframePersonal">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+
+        <!-- The personal app's poll for messages and the next event, while it is closed:
+             Android's job scheduler, no push service. -->
+        <service
+            android:name=".PersonalJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- The quick-settings tile: one scene or script the person chose ("Goodnight"). -->
+        <service
+            android:name=".GoodnightTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_night"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- The home-screen widget: the person's next event today. -->
+        <receiver
+            android:name=".NextEventWidget"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_event_widget" />
+        </receiver>
 
         <!-- The server's deploy step over ADB: am start -n app.homeframe.tablet/.ProvisionActivity -\-es ...
              DUMP is held by the ADB shell and by no ordinary app, so only ADB can provision. -->

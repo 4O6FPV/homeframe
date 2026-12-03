@@ -17,6 +17,8 @@ import { Button, Check, Empty, Field, Input, Segmented, Select, Status } from '.
 import { Section } from './Shell';
 import { useAction } from './action';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
+import { fitsToScreen } from './screen/frameChoices';
 
 const START_AFTER = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 120];
 const INTERVALS: Array<[number, string]> = [
@@ -33,13 +35,14 @@ const EFFECTS: Array<[ScreensaverBody['effect'], string]> = [
 
 const BLANK: ScreensaverBody = {
   name: '', enabled: true, albums: [], memories: false, start_after_minutes: 10, interval_seconds: 30,
-  effect: 'crossfade_pan', style: 'window', show_clock: true, show_weather: true, show_next_event: true,
+  effect: 'crossfade_pan', fit_to_screen: 'all', style: 'window', show_clock: true, show_weather: true, show_next_event: true,
 };
 
 function bodyOf(p: Screensaver): ScreensaverBody {
   return {
     name: p.name, enabled: p.enabled, albums: p.albums, memories: p.memories,
     start_after_minutes: p.start_after_minutes, interval_seconds: p.interval_seconds, effect: p.effect,
+    fit_to_screen: p.fit_to_screen ?? 'all',
     style: p.style, show_clock: p.show_clock, show_weather: p.show_weather, show_next_event: p.show_next_event,
   };
 }
@@ -108,6 +111,11 @@ function ProfileForm({ initial, albums, albumsError, onSave, saveLabel, onCancel
       </div>
       <Field label="On the walls and tablets">
         <Segmented label="Style" value={draft.style} options={STYLES} onChange={(style) => set({ style })} />
+      </Field>
+      <Field label={t('admin.screensaver.fit.label')} hint={t('admin.screensaver.fit.hint')}>
+        <Select value={draft.fit_to_screen} onChange={(e) => set({ fit_to_screen: e.target.value as ScreensaverBody['fit_to_screen'] })}>
+          {fitsToScreen().map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </Select>
       </Field>
       <div className="hda-fields hda-fields--pair">
         <Field label="Transition (TVs)">

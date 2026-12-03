@@ -356,6 +356,8 @@ export interface PairWaiting {
   screen_url?: string;
   /** Its request came from another address than the screen's own (a relay?). */
   relayed?: boolean;
+  /** The Homeframe app: what it was chosen for on its first screen (#90). */
+  use?: 'room' | 'personal';
 }
 
 export interface PairClaim {
@@ -372,6 +374,9 @@ export interface PairClaim {
   confirm_address?: boolean;
   /** Make the new screen a Frame: photos full screen, nothing to touch. Never a TV. */
   frame?: boolean;
+  /** The Homeframe app: a room's screen, or someone's own app (`user_id`: whose). */
+  use?: 'room' | 'personal';
+  user_id?: string;
 }
 
 export interface PairClaimed {
@@ -598,6 +603,8 @@ export interface ScreensaverBody {
   start_after_minutes: number;
   interval_seconds: number;
   effect: 'crossfade' | 'crossfade_pan' | 'slide';
+  /** "Fit to this screen" for the walls resting on it (backend pictures/shape.py). */
+  fit_to_screen: 'all' | 'prefer' | 'only';
   style: 'window' | 'frame';
   show_clock: boolean;
   show_weather: boolean;
@@ -636,6 +643,14 @@ export interface PanelInfo {
    * from a server too old to say — treat as `agent`.
    */
   kind?: 'agent' | 'fully' | 'kiosk';
+  /**
+   * The Homeframe app (#90): a screen for a room, or someone's own app on
+   * their phone, which shows their board and is listed under them. Absent
+   * from an older server: a room screen.
+   */
+  use?: 'room' | 'personal';
+  /** Whose personal app it is (an account id); kept while it is a room screen. */
+  user_id?: string | null;
   /** For `kind === 'kiosk'`: the app the screen runs, and how that app names it. */
   kiosk_app?: AdoptedKioskApp | null;
   kiosk_ref?: string | null;

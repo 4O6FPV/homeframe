@@ -6,6 +6,8 @@
   POST   /api/panels/{id}/frame/command  {action: next|previous|pause|resume}
   PUT    /api/panels/{id}/frame/album    {album: <id> | null}
   GET    /api/frame/photo/{kind}/{ref}   when and where a photo was taken (a caption)
+  GET    /api/panels/{id}/frame/suggestions      the photos that fit this screen best (#83)
+  POST   /api/panels/{id}/frame/suggestions/add  {ref, album}: one of them into an album
 
 The Home Assistant integration reaches the same commands through
 `/api/integration/v1/frame` (api/integration.py), and an automation API can
@@ -17,14 +19,14 @@ from __future__ import annotations
 import re
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, ValidationError
 
 from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core import frames
 from homeframe.core.context import AppContext
-from homeframe.models.frame import ALBUM_ID, FrameSettings
+from homeframe.models.frame import ALBUM_ID, FrameSettings, new_frame
 from homeframe.models.panel import Panel
 
 router = APIRouter(prefix="/api", tags=["frames"])
@@ -48,7 +50,8 @@ def get_frame(
     panel = _panel(ctx, panel_id)
     return {
         "frame": panel.frame.model_dump(mode="json") if panel.frame else None,
-        "defaults": FrameSettings().model_dump(mode="json"),
+        # What "Make this screen a Frame" saves: photos that fit it first.
+        "defaults": new_frame().model_dump(mode="json"),
         "paused": frames.paused(panel.id),
         # What the page will do about dimming: the backlight, or itself.
         "page_dims": frames.page_dims(panel),
@@ -125,6 +128,48 @@ def frame_album(
         raise HTTPException(status.HTTP_409_CONFLICT, "That screen is not a Frame") from exc
     except ValidationError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "No such album") from exc
+
+
+@router.get("/panels/{panel_id}/frame/suggestions")
+async def frame_suggestions(
+    panel_id: str,
+    scope: Literal["albums", "library"] = "albums",
+    limit: int = Query(default=24, ge=1, le=frames.SUGGEST_MOST),
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """"Best for this screen": the photos that fit it, best first, and how many
+    fit, from the albums it shows or (`scope=library`) all of Immich."""
+    return await frames.suggestions(ctx, _panel(ctx, panel_id), scope=scope, limit=limit)
+
+
+class SuggestionAdd(BaseModel):
+    ref: str = Field(pattern=r"^[iu]/[A-Za-z0-9._-]{1,128}$")
+    album: str = Field(pattern=ALBUM_ID)
+
+
+@router.post("/panels/{panel_id}/frame/suggestions/add")
+async def frame_suggestion_add(
+    panel_id: str,
+    body: SuggestionAdd,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """One suggested photo into an album: an Immich album (added there, nothing
+    else in Immich touched) or a Homeframe upload album (a copy kept here)."""
+    panel = _panel(ctx, panel_id)
+    try:
+        added = await frames.add_to_album(ctx, panel, body.ref, body.album)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    ctx.audit.record(actor=admin.id, action="frame.suggestion.add", target=panel.id,
+                     detail={"ref": body.ref, "album": body.album}, request=request)
+    return added
 
 
 @router.get("/frame/photo/{kind}/{ref}")

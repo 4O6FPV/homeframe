@@ -119,7 +119,9 @@ class PanelLivenessWatcher:
     def _scan(self, panel) -> tuple[str, str] | None:
         """One panel's tier, acted on if it moved. Returns the transition."""
         age = panel.liveness_age_seconds
-        if age is None:
+        # Someone's own app (#90) is opened when they want it: a phone in a
+        # pocket is not a screen gone dark.
+        if age is None or getattr(panel, "use", "room") == "personal":
             # Never reported: a panel awaiting its install is not an
             # outage, and alerting on it would teach people to dismiss
             # the alert that matters.
@@ -186,7 +188,7 @@ class PanelLivenessWatcher:
         """
         states: dict[str, dict] = {}
         for panel in self._ctx.panels.list():
-            if panel.liveness_seen is None:
+            if panel.liveness_seen is None or getattr(panel, "use", "room") == "personal":
                 continue
             states[f"panel.{panel.id}"] = {
                 "state": ONLINE if panel.is_online else OFFLINE,

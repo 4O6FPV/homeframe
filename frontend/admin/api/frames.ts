@@ -8,6 +8,8 @@ export type FrameFit = 'auto' | 'blur' | 'crop';
 export type FrameCorner = 'bottom_left' | 'bottom_right' | 'top_left' | 'top_right';
 export type FrameNight = 'off' | 'dim' | 'on';
 export type FrameAction = 'next' | 'previous' | 'pause' | 'resume';
+/** "Fit to this screen" (backend pictures/shape.py, #83). */
+export type FitToScreen = 'all' | 'prefer' | 'only';
 
 /** The quiet corner (models/frame.py FrameExtras). */
 export interface FrameExtras {
@@ -33,6 +35,8 @@ export interface FrameSettings {
   /** Two portraits side by side on a landscape screen. */
   pair_portraits: boolean;
   fit: FrameFit;
+  /** all: every photo; prefer: the ones that fit this screen first; only: those alone. */
+  fit_to_screen: FitToScreen;
   extras: FrameExtras;
   corner: FrameCorner;
   /** The weather entity the corner reads; null finds the first one. */
@@ -68,6 +72,49 @@ export interface FrameState {
   house_night: boolean;
 }
 
+/** One photo in a Frame's "Best for this screen" strip, best first. */
+export interface FitSuggestion {
+  /** "i/<asset>" (Immich) or "u/<id>" (an upload) … */
+  ref: string;
+  url: string;
+  w: number | null;
+  h: number | null;
+  mp: number | null;
+  fits: boolean;
+  /** Whether its shape is known at all. */
+  known: boolean;
+  /** A portrait that shares a wide screen with another. */
+  paired: boolean;
+  fav: boolean;
+  taken: string | null;
+  /** Already in the albums this screen shows. */
+  in_rotation: boolean;
+}
+
+/** An album a suggested photo can be added to. */
+export interface FitTarget {
+  id: string;
+  name: string;
+  /** immich: added in Immich; upload: a copy kept by Homeframe. */
+  kind: 'immich' | 'upload';
+  /** One of the albums this screen shows. */
+  shown: boolean;
+}
+
+export interface FitSuggestions {
+  screen: { w: number; h: number; source: 'screen' | 'reported' | 'assumed' };
+  mode: FitToScreen;
+  pair: boolean;
+  scope: 'albums' | 'library';
+  total: number;
+  fitting: number;
+  unknown: number;
+  photos: FitSuggestion[];
+  targets: FitTarget[];
+  /** Immich is set up, so the whole library can be looked in. */
+  immich: boolean;
+}
+
 const framePath = (id: string) => `/api/panels/${encodeURIComponent(id)}/frame`;
 
 export const framesApi = {
@@ -79,4 +126,10 @@ export const framesApi = {
   /** `delivered` 0: the Frame is not connected right now. */
   frameCommand: (id: string, action: FrameAction) =>
     request<{ ok: boolean; delivered: number; paused: boolean }>('POST', `${framePath(id)}/command`, { action }),
+  /** The photos that fit this screen best, from its albums or the whole Immich library. */
+  frameSuggestions: (id: string, scope: 'albums' | 'library' = 'albums') =>
+    request<FitSuggestions>('GET', `${framePath(id)}/suggestions?scope=${scope}`),
+  /** One of them into an album: Immich's (added there) or Homeframe's own (a copy). */
+  addSuggestion: (id: string, ref: string, album: string) =>
+    request<{ ok: boolean; album: string; name: string; kind: string }>('POST', `${framePath(id)}/suggestions/add`, { ref, album }),
 };

@@ -16,6 +16,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from homeframe.pictures.shape import FitToScreen
+
 SCREENSAVER_COLLECTION = "screensavers"
 SCREENSAVER_SCHEMA_VERSION = 1
 DEFAULT_SCREENSAVER = "default"
@@ -38,6 +40,10 @@ class Screensaver(BaseModel):
     start_after_minutes: int = Field(default=10, ge=1, le=240)
     interval_seconds: int = Field(default=30, ge=5, le=3600)
     effect: Effect = "crossfade_pan"
+    # "Fit to this screen" (pictures/shape.py): the walls resting on these
+    # photos show every one (`all`), the ones whose shape fits each wall first
+    # (`prefer`), or only those (`only`). TVs draw their own slideshow.
+    fit_to_screen: FitToScreen = "all"
     style: Style = "window"
     show_clock: bool = True
     show_weather: bool = True

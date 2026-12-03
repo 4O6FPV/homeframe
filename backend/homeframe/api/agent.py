@@ -33,6 +33,7 @@ from homeframe.core.logging import get_logger
 from homeframe.models.panel import DISK_LOW_MB, AndroidHealth, Panel, status_text, utcnow_iso
 from homeframe.models.rotation import TRANSFORMS, Transform, page_rotation
 from homeframe.models.tiers import capabilities_for
+from homeframe.panels import personal
 from homeframe.provision.updates import (
     Hardware,
     UpdateResult,
@@ -188,6 +189,9 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # mean "back to defaults" (the same rule the tuning block follows).
         "kiosk": panel.kiosk.model_dump(mode="json"),
         "heartbeat_seconds": 30,
+        # A screen for a room or someone's own app (#90, panels/personal.py):
+        # the app opens the other way when the admin switched it.
+        **personal.summary(ctx, panel),
         # The tablet app's exit PIN (panels/android.py), to this tablet only:
         # a Pi has no exit, and the PIN is nobody else's business.
         **({"exit_pin": _exit_pin(ctx, panel)} if panel.android is not None else {}),
@@ -1121,3 +1125,87 @@ def served_screen(panel: Any) -> dict[str, Any]:
     night (agent service.py `_wake_guarded`; the photo frame CM4, 2026-12-02)."""
     return {**panel.screen.model_dump(mode="json"),
             "touch_wakes": getattr(panel, "frame", None) is None}
+
+
+# --- the Homeframe app as someone's own (#90, panels/personal.py) ----------------
+
+
+@router.get("/personal")
+async def agent_personal(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """What the app polls while it is closed, as someone's personal app: its
+    use (the admin may have made it a room's screen), its person, the messages
+    routed to it now (for notifications), and their next event (the widget).
+
+    Asked every 15 minutes at most by Android's job scheduler, and on open.
+    """
+    panel = await _require_panel_async(request, ctx)
+    out = personal.summary(ctx, panel)
+    if panel.use == "personal":
+        out["messages"] = personal.inbox(ctx, panel)
+        out["next_event"] = await personal.next_event(ctx, panel)
+    return out
+
+
+class UseBody(BaseModel):
+    use: Literal["room", "personal"]
+
+
+@router.post("/use")
+def agent_use(body: UseBody, request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """The app's own settings switched it (#90): a screen for a room, or its
+    person's own app again. Someone's own needs an account it belongs to,
+    which only the admin can give: without one the answer says so and
+    nothing changes."""
+    panel = _require_panel(request, ctx)
+    if body.use == "personal" and (not panel.user_id or ctx.users.get(panel.user_id) is None):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Nobody is chosen for this app yet. In the Homeframe admin, open Screens, "
+            "this screen, and choose whose app it is.",
+        )
+    if body.use != panel.use:
+        updated = ctx.panels.update(panel.id, {"use": body.use})
+        resolved = ctx.presence.resolve_for_panel(updated)
+        if resolved:
+            ctx.presence.note_shown(panel.id, resolved)
+        ctx.audit.record(
+            actor=f"panel:{panel.id}", action="panel.use", target=panel.id,
+            detail={"use": body.use}, request=request,
+        )
+        panel = updated
+    return personal.summary(ctx, panel)
+
+
+@router.get("/tile")
+async def agent_tile_choices(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """The scenes and scripts the quick-settings tile may run (never a lock,
+    the garage or the alarm: panels/personal.py `tile_refusal`)."""
+    await _require_panel_async(request, ctx)
+    return {"choices": await personal.tile_choices(ctx)}
+
+
+class TileBody(BaseModel):
+    entity_id: str = Field(min_length=3, max_length=255, pattern=r"^(scene|script)\.[a-z0-9_]+$")
+
+
+@router.post("/tile")
+async def agent_tile(
+    body: TileBody, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """The quick-settings tile was tapped: run its scene or script."""
+    panel = await _require_panel_async(request, ctx)
+    if panel.use != "personal":
+        raise HTTPException(status.HTTP_409_CONFLICT, "The tile is for someone's own app.")
+    try:
+        refused = await personal.run_tile(ctx, body.entity_id, f"panel:{panel.id}")
+    except Exception as exc:  # noqa: BLE001 - said to the person, as the tile's subtitle
+        log.info("personal_tile_failed", panel=panel.id, error=str(exc))
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Home Assistant did not answer."
+        ) from exc
+    if refused is not None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused)
+    ctx.audit.record(
+        actor=f"panel:{panel.id}", action="panel.tile", target=body.entity_id, request=request
+    )
+    return {"ok": True}

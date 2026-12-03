@@ -138,12 +138,14 @@ function withTv(api) {
   return new Proxy(api, { get: (target, key) => (key === 'roomTv' ? async () => tv : target[key]) });
 }
 const listeners = new Set();
+const ownPhotos = board.photos ? { getPhotoManifest: board.photos } : {};
 const ctx = {
   mode: 'runtime',
   config: board.config,
   states,
   // A house without Home Assistant answers from its own sources (crawl-fixtures.js standaloneApi).
-  api: withTv(edge ? edgeApi(apiFor(musicServer?.api)) : apiFor({ ...musicServer?.api, ...(board.standalone ? standaloneApi() : {}) })),
+  // A board's own photos (a Frame's: crawl-fixtures.js frame-fit), edge or not.
+  api: withTv(edge ? edgeApi(apiFor({ ...musicServer?.api, ...ownPhotos })) : apiFor({ ...musicServer?.api, ...(board.standalone ? standaloneApi() : {}), ...ownPhotos })),
   frigate: frigateFor(),
   panelId: null,
   dashboard: scopedBoard(board.config.speakers?.entities ?? []),

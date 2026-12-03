@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   starterPreview: vi.fn(),
   makeStarter: vi.fn(),
   listTvs: vi.fn(),
+  listUsers: vi.fn(),
 }));
 
 vi.mock('../api', async (importOriginal) => {
@@ -59,6 +60,7 @@ describe('pairing a screen by its code', () => {
     ));
     mocks.makeStarter.mockImplementation((scope: string) => Promise.resolve({ ...PREVIEW, ok: true, board_id: scope === 'house' ? 'house-window' : 'hall-window' }));
     mocks.listTvs.mockResolvedValue([{ id: 'den', name: 'Den TV' }]);
+    mocks.listUsers.mockResolvedValue({ users: [{ id: 'sam', name: 'Sam', role: 'viewer', must_change_password: false }] });
     mocks.pairLookup.mockResolvedValue(WAITING);
     mocks.pairClaim.mockResolvedValue({ ok: true, kind: 'browser', id: 'hall-screen', name: 'Hall screen', new: true });
   });
@@ -106,6 +108,24 @@ describe('pairing a screen by its code', () => {
     fireEvent.change(screen.getByRole('combobox', { name: /Screen/ }), { target: { value: 'wall' } });
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }));
     await waitFor(() => expect(mocks.pairClaim).toHaveBeenCalledWith({ code: 'ACD-3FG', existing: 'wall' }));
+  });
+
+  it('the Homeframe app as someone’s own: whose, no room, no board, no starter (#90)', async () => {
+    mocks.pairLookup.mockResolvedValue({ ...WAITING, kind: 'tablet', kind_label: 'The Homeframe app (Android phone or tablet)', label: 'Pixel 8', use: 'personal' });
+    mocks.pairClaim.mockResolvedValue({ ok: true, kind: 'tablet', id: 'sam-s-phone', name: 'Sam’s phone', new: true });
+    render(<PairByCode />);
+    fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'ACD-3FG' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find the screen' }));
+    await screen.findByText(/Pixel 8/);
+    expect(screen.queryByRole('combobox', { name: /Room/ })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Pair' }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toContain('Sam'));
+    fireEvent.change(screen.getByRole('combobox', { name: /Whose app/ }), { target: { value: 'sam' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }));
+    await waitFor(() => expect(mocks.pairClaim).toHaveBeenCalledWith({
+      code: 'ACD-3FG', id: newId('Sam’s phone', ['wall', 'tab'], 'screen'), name: 'Sam’s phone', use: 'personal', user_id: 'sam',
+    }));
+    expect(mocks.makeStarter).not.toHaveBeenCalled();
   });
 
   it('a TV needs a room, and is never given a board', async () => {

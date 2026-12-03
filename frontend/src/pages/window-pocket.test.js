@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { runtimeCssFiles } from '../../tools/runtime-css.mjs';
 
+import { setResting } from '../core/rest.js';
 import { installPocket, POCKET_QUERY } from './window-pocket.js';
 
 /** A window's matchMedia for one query, whose answer the test turns. */
@@ -31,6 +32,22 @@ function face({ phone = false } = {}) {
 }
 
 describe('the wall face on a phone-sized glass (#89)', () => {
+  it('goes back to the clock when it rests scrolled down (#90)', () => {
+    const win = glass(true);
+    const w = face();
+    installPocket(w, win);
+    // jsdom lays nothing out: the scroll offset is the test's own.
+    Object.defineProperty(w.root, 'scrollTop', { value: 300, writable: true });
+    setResting(true);
+    expect(w.root.scrollTop).toBe(0);
+    setResting(false);
+    w.releasePocket();
+    w.root.scrollTop = 120;
+    setResting(true);
+    expect(w.root.scrollTop).toBe(120);
+    setResting(false);
+  });
+
   it('is a pocket face, with its cue, while the glass is phone-sized', () => {
     const win = glass(true);
     const w = face();

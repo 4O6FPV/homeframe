@@ -1,0 +1,14 @@
+{
+  "about": "A portrait Frame on 'Only photos that fit' (crawl board frame-fit). backend tests/unit/test_photo_shape.py checks that the server's choice (pictures/shape.py choose) from `photos` at `screen` is `only`; the crawl serves `only` and checks that none is shown over the blurred fill.",
+  "screen": [1080, 1920],
+  "photos": [
+    { "ref": "u/tall-a", "still": "tall-a", "w": 1512, "h": 2688 },
+    { "ref": "u/wide-a", "still": "garden", "w": 4032, "h": 2268 },
+    { "ref": "u/tall-b", "still": "tall-b", "w": 3024, "h": 4032 },
+    { "ref": "u/square", "still": "hall", "w": 2000, "h": 2000 },
+    { "ref": "u/tall-small", "still": "tall-a", "w": 450, "h": 800 },
+    { "ref": "u/tall-c", "still": "tall-c", "w": 2160, "h": 3840 },
+    { "ref": "u/wide-b", "still": "front", "w": 1920, "h": 1080 }
+  ],
+  "only": ["u/tall-a", "u/tall-b", "u/tall-c"]
+}

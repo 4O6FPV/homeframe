@@ -66,6 +66,20 @@ object AlarmScheduler {
     }
 
     /**
+     * Someone's personal app now (#90): a wall's alarms are not a phone's. Every ring set
+     * here is canceled and the served list forgotten; as a room's screen again, the
+     * server serves them back.
+     */
+    @Synchronized
+    fun clear(ctx: Context) {
+        Prefs.init(ctx)
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        AlarmRing.parseList(Prefs.alarmsScheduled).forEach { cancel(ctx, am, it.key) }
+        Prefs.alarms = ""
+        Prefs.alarmsScheduled = ""
+    }
+
+    /**
      * A ring went off: it must not be set again from a list that still names it. False
      * when it had already gone off: without exact alarms a ring has two alarms (the
      * window before it and the backup at it), and only the first may ring it.

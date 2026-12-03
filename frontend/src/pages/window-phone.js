@@ -38,19 +38,41 @@
 
 import { lockPageScroll } from '../core/scroll-lock.js';
 import { el, NAME, setText } from '../core/dom.js';
-import { friendlyName, isolate } from '../core/format.js';
+import { formatTime, friendlyName, isolate } from '../core/format.js';
 import { formatList, t } from '../core/i18n.js';
 import { glyph, idsOf, snapshotFor } from './window-common.js';
 import { leaveByLine } from './window-day.js';
 import { chip, chips, optimistic, row, rowLevel, rowName, rowOpen, rows, lineWords, stateWords, switchButton } from './window-parts.js';
+import { choreLine, choresIo } from './window-chores.js';
 import { createMiniPlayer } from './window-phone-player.js';
 import { locksSheet, setPointText } from './window-sheets.js';
 import { tileButton, tileValue } from './window-tiles.js';
 
 export const PHONE_SECTIONS = {
-  home: ['status', 'rooms', 'climate', 'quick', 'cameras', 'car'],
-  away: ['status', 'security', 'cameras', 'climate', 'lights', 'car'],
+  home: ['status', 'today', 'chores', 'rooms', 'climate', 'quick', 'cameras', 'car'],
+  away: ['status', 'today', 'security', 'cameras', 'climate', 'lights', 'car'],
 };
+
+/** Events and chores a person's own phone lists at most; the rest are a tap away. */
+const TODAY_MAX = 4;
+const CHORES_MAX = 4;
+/** Their day and their chores are read again this often while the page is in view. */
+const DAY_REFRESH_MS = 5 * 60_000;
+
+/** "9:30 AM · Dentist's" or "All day": an event's line under its title. */
+export function eventLine(event, now = new Date()) {
+  if (event?.all_day) return t('phone.today.allDay');
+  const at = new Date(event?.start_ms ?? event?.start ?? NaN);
+  if (Number.isNaN(at.getTime())) return '';
+  const when = at <= now ? t('phone.today.now') : formatTime(at);
+  return [when, event.location ? isolate(event.location) : ''].filter(Boolean).join(' · ');
+}
+
+/** This person's chores still to do today, from the chart (`/api/chores/today`). */
+export function choresFor(view, personId) {
+  const mine = (view?.people ?? []).find((p) => p.id === personId);
+  return (mine?.chores ?? []).filter((c) => c.state !== 'done');
+}
 
 /** A camera picture's refresh while the page is in view (the live picture is a tap away). */
 const CAMERA_REFRESH_MS = 10_000;
@@ -196,6 +218,82 @@ export function installPhone(w, doc = globalThis.document) {
         })));
       }
     });
+    return node;
+  }
+
+  /* --- today and chores: a person's own phone (#90) -----------------------
+   * Whose phone it is, the server says: the brief it answers is that
+   * person's (a signed-in phone, or the Homeframe app as their own). On any
+   * other phone the brief names nobody and both cards stay away. Each card
+   * shows only while it has something to say. */
+  let whose = null;
+  const dayCards = [];
+  async function refreshDay() {
+    if (doc?.hidden || typeof w.live.api?.brief !== 'function') return;
+    let brief = null;
+    try {
+      brief = await w.live.api.brief();
+    } catch {
+      return;
+    }
+    whose = brief?.person ?? null;
+    for (const paint of dayCards) await paint(brief);
+  }
+
+  function todayCard() {
+    const list = el('div', { class: 'hd-ph__list' });
+    const node = card(t('phone.today.title'), 'calendar', [list], 'hd-ph__today');
+    node.hidden = true;
+    dayCards.push(async (brief) => {
+      const events = whose ? (brief?.events ?? []).slice(0, TODAY_MAX) : [];
+      node.hidden = !events.length;
+      if (!w.changed('phone-today', JSON.stringify(events.map((e) => [e.title, e.start, e.location])))) return;
+      list.replaceChildren(...events.map((e) => {
+        const level = rowLevel();
+        setText(level, eventLine(e));
+        const open = rowOpen([el('span', { class: 'hd-ph__climate-text', children: [rowName(e.title ?? ''), level] })],
+          () => w.openPath?.('calendar'));
+        open.classList.add('hd-ph__climate', 'hd-ph__event');
+        return open;
+      }));
+    });
+    return node;
+  }
+
+  function choresCard() {
+    const list = el('div', { class: 'hd-ph__list' });
+    const node = card(t('phone.chores.title'), 'checkboxMarked', [list], 'hd-ph__chores');
+    node.hidden = true;
+    const paint = async () => {
+      let view = null;
+      try {
+        view = whose?.id ? await choresIo.today() : null;
+      } catch {
+        view = null;
+      }
+      const due = choresFor(view, whose?.id).slice(0, CHORES_MAX);
+      node.hidden = !due.length;
+      if (!w.changed('phone-chores', JSON.stringify(due.map((c) => [c.id, c.state])))) return;
+      list.replaceChildren(...due.map((c) => {
+        const level = rowLevel();
+        setText(level, choreLine(c));
+        const open = rowOpen([el('span', { class: 'hd-ph__climate-text', children: [rowName(c.name ?? ''), level] })],
+          () => w.openPath?.('chores'));
+        open.classList.add('hd-ph__climate');
+        const done = chip(t('phone.chores.done'), async () => {
+          done.disabled = true;
+          try {
+            await choresIo.done(c.id, true);
+          } catch {
+            done.disabled = false;
+            return;
+          }
+          await paint();
+        });
+        return row([open, done], ['hd-ph__lightsrow']);
+      }));
+    };
+    dayCards.push(paint);
     return node;
   }
 
@@ -393,8 +491,8 @@ export function installPhone(w, doc = globalThis.document) {
   }
 
   const builders = {
-    status: statusCard, security: securityCard, rooms: roomsCard, climate: climateCard,
-    quick: quickCard, cameras: camerasCard, lights: lightsCard, car: carCard,
+    status: statusCard, today: todayCard, chores: choresCard, security: securityCard, rooms: roomsCard,
+    climate: climateCard, quick: quickCard, cameras: camerasCard, lights: lightsCard, car: carCard,
   };
   const page = el('div', {
     class: 'hd-ph',
@@ -404,6 +502,14 @@ export function installPhone(w, doc = globalThis.document) {
   // Music, whenever anything plays: a bar at the foot of the glass (window-phone-player.js).
   const player = createMiniPlayer(w);
   root.replaceChildren(page, player.root);
+
+  // Their day: now, every few minutes, and when the phone comes back to it.
+  const onVisible = () => { if (!doc?.hidden) refreshDay(); };
+  if (dayCards.length) {
+    refreshDay();
+    timers.push(setInterval(refreshDay, DAY_REFRESH_MS));
+    doc?.addEventListener?.('visibilitychange', onVisible);
+  }
 
   function paintPhone(states) {
     for (const paint of painters) paint(states);
@@ -417,6 +523,7 @@ export function installPhone(w, doc = globalThis.document) {
     releaseSheetHold?.();
     releaseSheetHold = null;
     for (const t of timers) clearInterval(t);
+    doc?.removeEventListener?.('visibilitychange', onVisible);
     player.destroy();
     // A republish mounts the next window before this one goes: only the last one out clears it.
     const others = [...(doc?.querySelectorAll?.('.hd-win--phone') ?? [])].filter((n) => n !== root);

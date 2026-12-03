@@ -105,6 +105,37 @@ object Prefs {
         get() = p.getBoolean("demo", false)
         set(v) { p.edit().putBoolean("demo", v).commit() }
 
+    // --- one app, two uses (#90, PersonalLogic.kt UsePolicy) ---
+    /** "room" or "personal" as chosen on the first screen, the app's settings or the admin; "" before. */
+    var use: String
+        get() = p.getString("use", "") ?: ""
+        set(v) { p.edit().putString("use", v).commit() }
+    /** Whose app it is, by name, as the server last said (the settings screen's line). */
+    var personName: String
+        get() = p.getString("person_name", "") ?: ""
+        set(v) = p.edit().putString("person_name", v).apply()
+    /** The quick-settings tile's scene or script (GoodnightTile), and its name. */
+    var tileEntity: String
+        get() = p.getString("tile_entity", "") ?: ""
+        set(v) = p.edit().putString("tile_entity", v).apply()
+    var tileName: String
+        get() = p.getString("tile_name", "") ?: ""
+        set(v) = p.edit().putString("tile_name", v).apply()
+    /** Message ids already shown as a notification ([InboxPolicy]). */
+    var notified: Set<String>
+        get() = p.getStringSet("notified", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("notified", v).apply()
+    /** The widget's next event, as last polled (JSON), "" for none. */
+    var nextEvent: String
+        get() = p.getString("next_event", "") ?: ""
+        set(v) = p.edit().putString("next_event", v).apply()
+
+    /** Forget the server and the key (Unpair in the personal app's settings). */
+    fun forgetPairing() {
+        p.edit().remove("server_url").remove("home_url").remove("panel_token").remove("panel_id")
+            .remove("person_name").remove("notified").remove("next_event").commit()
+    }
+
     val provisioned get() = serverUrl.isNotEmpty() && panelToken.isNotEmpty()
     val inMaintenance get() = System.currentTimeMillis() < maintenanceUntil
 }

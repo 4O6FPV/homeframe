@@ -69,9 +69,13 @@ KINDS: tuple[str, ...] = ("browser", "agent", "tablet", "tv")
 KIND_LABELS = {
     "browser": "A browser",
     "agent": "A wall screen (Raspberry Pi or mini PC)",
-    "tablet": "The Homeframe tablet app",
+    "tablet": "The Homeframe app (Android phone or tablet)",
     "tv": "The Homeframe TV app",
 }
+
+#: What the Homeframe app can be for (#90, panels/personal.py).
+USES: tuple[str, ...] = ("room", "personal")
+
 
 class PairingError(Exception):
     """Said to the person, as is."""
@@ -136,6 +140,9 @@ class Pending:
     setup_url: str | None = None
     #: The screen's own address on that route, as it said (committed).
     setup_src: str | None = None
+    #: The Homeframe app: what it was chosen for on its first screen, "room"
+    #: or "personal" (#90); the admin's claim decides. None for anything else.
+    use: str | None = None
     event: asyncio.Event = field(default_factory=asyncio.Event)
 
     def public(self, now: float) -> dict[str, Any]:
@@ -147,6 +154,7 @@ class Pending:
             "address": self.ip,
             "expires_in": max(0, round(self.expires - now)),
             "setup_key": self.setup_commit is not None,
+            **({"use": self.use} if self.use else {}),
             **(
                 {
                     "screen_url": self.setup_url,
@@ -178,9 +186,11 @@ class PairingBook:
         ip: str,
         *,
         setup: tuple[str, str, str, str] | None = None,
+        use: str | None = None,
     ) -> tuple[Pending, str]:
         """A new code for a device, and the secret only it will hold.
-        `setup` is a screen's setup-key offer (nonce, commitment, address)."""
+        `setup` is a screen's setup-key offer (nonce, commitment, address);
+        `use` what the Homeframe app was chosen for on its first screen (#90)."""
         if kind not in KINDS:
             raise PairingError(f"Unknown kind of screen {kind!r}", status=422)
         if setup is not None and (kind != "agent" or not setupkey.valid_offer(*setup)):
@@ -222,6 +232,7 @@ class PairingBook:
             setup_commit=setup[1] if setup else None,
             setup_url=setup[2] if setup else None,
             setup_src=setup[3] if setup else None,
+            use=use if kind == "tablet" and use in USES else None,
         )
         self._by_id[pending.id] = pending
         self._by_code[code] = pending.id

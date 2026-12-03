@@ -165,7 +165,7 @@ CMD ["python", "-m", "homeframe"]
 # Not the last stage: the add-on's local build takes the last one.
 FROM runtime AS demo
 COPY --chown=root:root backend/tests/doubles/__init__.py backend/tests/doubles/mock_ha.py backend/tests/doubles/mock_house.py /app/demo-house/tests/doubles/
-COPY --chown=root:root demo/__init__.py demo/house.py demo/seed.py demo/run.py /app/demo-house/demo/
+COPY --chown=root:root demo/__init__.py demo/clock.py demo/house.py demo/seed.py demo/run.py /app/demo-house/demo/
 ENV PYTHONPATH=/app/demo-house \
     HOMEFRAME_INSTALL=demo \
     HOMEFRAME_DATA_DIR=/tmp/homeframe-demo \

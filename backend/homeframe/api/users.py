@@ -210,6 +210,13 @@ async def delete_user(
         )
     ctx.users.delete(user_id)
     ctx.presence.forget_viewer(user_id)
+    # Their personal apps (#90) were theirs: each is removed (kept in the
+    # trash for a week, so it can come back), and its key stops working.
+    from homeframe.panels import registry
+    from homeframe.panels.personal import devices_of
+
+    for device in devices_of(ctx, user_id):
+        registry.delete(ctx, device.id, actor=admin.id, request=request)
     # Their person entity may have been the only reason it was watched.
     await ctx.presence_switch.refresh()
     ctx.audit.record(actor=admin.id, action="user.delete", target=user_id, request=request)

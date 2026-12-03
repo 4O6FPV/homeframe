@@ -69,7 +69,13 @@ class BriefService:
     # --- for a screen -----------------------------------------------------------
 
     async def for_panel(self, panel: Any) -> dict[str, Any]:
+        from homeframe.panels.personal import owner
         from homeframe.rules.looking import board_sources
+
+        # Someone's own app (#90): their brief, as their signed-in phone's.
+        account = owner(self._ctx, panel)
+        if account is not None:
+            return await self.for_user(account)
 
         board_id = None
         presence = getattr(self._ctx, "presence", None)

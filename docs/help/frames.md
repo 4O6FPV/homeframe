@@ -32,6 +32,41 @@ in Immich is on the Frame at its next look (every fifteen minutes).
 With no album checked, a Frame shows its screensaver's photos (**Design →
 Screensavers**), the same ones the walls rest on.
 
+## Photos that fit the screen
+
+A landscape photo on a portrait Frame (or a portrait one on a landscape wall)
+can only be shown whole as a thin band over a blurred copy of itself. Homeframe
+knows each photo's shape: from Immich (its width and height, turned upright
+when the camera was held sideways), and from the file for your uploads and
+other pictures. **Fit to this screen** on the Frame's page chooses what to do
+with it:
+
+- **Show every photo**: every photo in the albums, whatever its shape.
+- **Prefer photos that fit** (the default for a new Frame): only the photos
+  that fit this screen, and every photo again if none of them does.
+- **Only photos that fit**: only those, even if that leaves few.
+
+A photo *fits* when its shape is close to the screen's, as the screen is
+mounted (a portrait Frame wants portrait photos), close enough that it fills
+the glass with a little cropped and no blurred fill; and when it is sharp
+enough, with at least about 70% of the screen's pixels. On a landscape screen
+with **Two portraits side by side** on, portrait photos fit too, two at a
+time. The screen's size is the one it reports; until it has, a landscape
+1080p screen is assumed.
+
+A screensaver has the same choice (**Design → Screensavers → Fit to each
+screen**), judged for each wall resting on it.
+
+### Best for this screen
+
+Under the setting, the Frame's page shows the photos that fit this screen
+best: the closest shape first, then the sharpest, then your Immich favorites,
+then the newest. Above them, a count such as "312 of 1,840 photos fit this
+screen". Check **Look in the whole Immich library** to see photos from all of
+Immich that the Frame does not show yet. Choose an album under **Add photos
+to** and press **Add to the album** under a photo: an Immich album gets it
+in Immich (nothing else there is changed), and a Homeframe album keeps a copy.
+
 ## How it looks
 
 - **Change the photo every**: from ten seconds to an hour, or the screensaver's
@@ -45,7 +80,8 @@ Screensavers**), the same ones the walls rest on.
   order.
 - **Two portraits side by side** (on by default): on a landscape screen, two
   portrait photos share the glass, each filling its half, rather than one
-  portrait over a blurred fill.
+  portrait over a blurred fill. The screen knows each photo's shape from the
+  server, so it does not have to load a photo to find out.
 - **Shape**: a photo that does not fit the screen is never shown with black
   bars. *Auto* crops it around what matters when little would be lost, and
   otherwise shows the whole photo over a soft, blurred copy of itself (a

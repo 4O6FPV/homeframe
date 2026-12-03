@@ -466,6 +466,13 @@ PanelKind = Literal["agent", "fully", "kiosk"]
 # The kiosk apps an adopted screen can run (kiosk/apps.py). Fully Kiosk is not
 # here: it keeps its own kind, `fully`, and its own bridge (fully/).
 KioskAppId = Literal["freekiosk", "kiosk_satellite", "panel_assistant", "touchkio", "wallpanel"]
+# What the Homeframe app on this device is for (#90): a screen for a room (the
+# wall face, kiosk lock, night mode, alarms, wake word), or one person's own
+# app on their phone (their board, opened on demand, no kiosk, no camera or
+# microphone). Every record from before is a room screen.
+PanelUse = Literal["room", "personal"]
+#: A user account's id (api/users.py USER_ID_PATTERN): whose personal app it is.
+USER_REF = r"^[a-z0-9][a-z0-9_-]{0,63}$"
 # What names an adopted screen to its app: the root of its MQTT topics
 # (`freekiosk/lobby`, `touchkio/rpi_ABC123`) or a Home Assistant device id.
 # No MQTT wildcard (`+`, `#`), no spaces, no leading or doubled slash.
@@ -727,6 +734,15 @@ class Panel(BaseModel):
     # `agent` unless said otherwise, so every record written before tablets
     # existed keeps meaning what it meant.
     kind: PanelKind = "agent"
+    # A room's screen, or one person's own app (#90, panels/personal.py). A
+    # personal one shows its person's board (their home board, their away
+    # board while they are out: rules/presence.py `choose_for_user`), is
+    # listed under them in the admin, and gets their messages as their phone.
+    use: PanelUse = "room"
+    # Whose it is (a user account, auth/users.py), for `use == "personal"`.
+    # Kept when it goes back to being a room screen, so switching back and
+    # forth never asks again.
+    user_id: str | None = Field(default=None, pattern=USER_REF)
     # Where Fully Kiosk's admin API answers, for `kind == "fully"` only —
     # "host" or "host:port" (2323 when unsaid). The admin *password* is
     # deliberately not here: it lives in the encrypted secret store under
@@ -905,6 +921,11 @@ class Panel(BaseModel):
         return self
 
     @property
+    def personal(self) -> bool:
+        """One person's own app (#90): never a wall, never offline-alerted."""
+        return self.use == "personal"
+
+    @property
     def platform(self) -> str | None:
         """`pi` or `android` for an agent panel, `None` for a Fully tablet.
 
@@ -929,6 +950,8 @@ class Panel(BaseModel):
             "revision": self.revision,
             "name": self.name,
             "kind": self.kind,
+            "use": self.use,
+            "user_id": self.user_id,
             "fully_host": self.fully_host,
             "kiosk_app": self.kiosk_app,
             "kiosk_ref": self.kiosk_ref,

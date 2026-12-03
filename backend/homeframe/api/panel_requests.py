@@ -12,8 +12,10 @@ from homeframe.models.panel import (
     CHARGER_SWITCH,
     ID_PATTERN,
     SCREEN_USB_PORT,
+    USER_REF,
     BatteryCareMode,
     LookingPolicy,
+    PanelUse,
     ScreenPolicy,
 )
 from homeframe.models.profile import PerformanceTier
@@ -59,6 +61,10 @@ TabletAddress = Annotated[
 
 class UpdatePanelRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=128)
+    # The Homeframe app (#90): a screen for a room, or someone's own app; and
+    # whose (an account id), which "personal" needs.
+    use: PanelUse | None = None
+    user_id: str | None = Field(default=None, pattern=USER_REF)
     screen: ScreenPolicy | None = None
     # A screensaver profile id (models/screensaver.py); "default" or "" for the default.
     screensaver_id: str | None = Field(default=None, max_length=64)

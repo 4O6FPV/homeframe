@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's long press: the personal app's settings (#90). On a room's
+     screen the settings send whoever opened them back to the wall. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.homeframe.tablet"
+            android:targetClass="app.homeframe.tablet.PersonalSettingsActivity" />
+    </shortcut>
+</shortcuts>

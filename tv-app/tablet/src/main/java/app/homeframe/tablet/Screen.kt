@@ -46,6 +46,7 @@ class ScreenController(private val serverUrl: () -> String) {
         Directive.Reconfigure -> emptyList() // the service's: it fetches the config again
         is Directive.CameraPresence -> emptyList() // the service's: the camera's
         is Directive.IntercomCall -> emptyList() // the service's: Intercom.kt
+        is Directive.Use -> emptyList() // the service's: the personal app (#90)
         is Directive.Ignored -> emptyList()
     }
 

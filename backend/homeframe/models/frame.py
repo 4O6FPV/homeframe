@@ -22,6 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from homeframe.ha.entity_ids import validate_entity_ids
+from homeframe.pictures.shape import FitToScreen
 
 #: The board every Frame loads (core/frames.py makes and publishes it).
 FRAME_BOARD_ID = "frame"
@@ -79,6 +80,11 @@ class FrameSettings(BaseModel):
     # over its blurred fill (#55).
     pair_portraits: bool = True
     fit: Fit = "auto"
+    # "Fit to this screen" (pictures/shape.py, #83): `all` shows every photo;
+    # `prefer` the photos whose shape fits this screen (others only when none
+    # does); `only` those alone. `all` for a Frame saved before it existed; a
+    # new Frame starts at `prefer` (NEW_FRAME).
+    fit_to_screen: FitToScreen = "all"
     extras: FrameExtras = Field(default_factory=FrameExtras)
     corner: Corner = "bottom_left"
     # The weather entity the corner reads; None finds the first `weather.`.
@@ -136,3 +142,8 @@ class FrameSettings(BaseModel):
         if bool(self.night_start) != bool(self.night_end):
             raise ValueError("The night window needs both a start and an end")
         return self
+
+
+def new_frame() -> FrameSettings:
+    """A Frame's settings when a screen first becomes one: photos that fit it first."""
+    return FrameSettings(fit_to_screen="prefer")

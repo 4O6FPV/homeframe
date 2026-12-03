@@ -41,6 +41,10 @@ def _refuse(error: ChoreError) -> HTTPException:
 
 
 def _actor(ctx: AppContext, who) -> Actor:
+    from homeframe.panels.personal import owner
+
+    # Someone's own app (#90) acts as its person, as their signed-in phone does.
+    who = owner(ctx, who) or who
     if isinstance(who, User):
         return Actor(by=f"user:{who.id}", adult=who.id if is_adult(ctx, who) else None)
     return Actor(by=f"panel:{getattr(who, 'id', 'unknown')}")
@@ -53,7 +57,11 @@ def _actor(ctx: AppContext, who) -> Actor:
 def today(ctx: AppContext = Depends(get_context), who=Depends(require_viewer)) -> dict:
     view = chores_of(ctx).today()
     # Whether this screen can approve a spend without a PIN: the phone of an adult.
-    view["adult_here"] = isinstance(who, User) and is_adult(ctx, who)
+    # Someone's own app (#90, panels/personal.py) is their phone here too.
+    from homeframe.panels.personal import owner
+
+    account = owner(ctx, who) or who
+    view["adult_here"] = isinstance(account, User) and is_adult(ctx, account)
     return view
 
 
@@ -93,8 +101,11 @@ def redeem(
     who=Depends(require_viewer),
 ) -> dict:
     """Spend points on a reward, approved by an adult."""
-    if isinstance(who, User) and is_adult(ctx, who):
-        approver = who
+    from homeframe.panels.personal import owner
+
+    mine = owner(ctx, who) or who
+    if isinstance(mine, User) and is_adult(ctx, mine):
+        approver = mine
     else:
         key = f"chores-pin:{getattr(who, 'id', 'unknown')}"
         if not body.pin:

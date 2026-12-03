@@ -49,11 +49,61 @@ private fun Activity.button(text: String, onClick: () -> Unit) = Button(this).ap
 }
 
 /**
- * The first-run screen of a tablet nobody has set up (Pairing.kt): find the server or
- * take its address, show a code, wait for the admin to adopt it. [onPaired] runs on
- * the main thread once the key is kept.
+ * The very first screen (#90): what this device is for. A screen for a room is the wall
+ * panel this app always was; my personal app is the person's own board on their phone.
+ * The device's own kind is offered first ([UsePolicy.suggested]); either can be changed
+ * later, from the app's settings or the admin, without pairing again. [onChosen] runs
+ * with [UsePolicy.ROOM] or [UsePolicy.PERSONAL].
  */
-class PairPanel(private val activity: Activity, private val onPaired: () -> Unit) : ScrollView(activity) {
+class UsePanel(private val activity: Activity, private val onChosen: (String) -> Unit) : ScrollView(activity) {
+    init {
+        setBackgroundColor(Color.BLACK); isFillViewport = true
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = activity.dp(32); setPadding(pad, pad, pad, pad)
+        }
+        addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val first = UsePolicy.suggested(activity.resources.configuration.smallestScreenWidthDp)
+        box.addView(activity.label("How will you use this device?", 28f, TEXT, bold = true))
+        box.addView(activity.label("You can change this later in the app's settings or the Homeframe admin.", 17f))
+        val choices = listOf(
+            Triple(UsePolicy.PERSONAL, "As my personal app",
+                "Your own board: your calendar, chores, messages and the rooms you use. Opens when you want it; " +
+                    "notifications for messages to you. No camera or microphone."),
+            Triple(UsePolicy.ROOM, "As a screen for a room",
+                "Always on, the room's board, alarms, night mode and the wake word. For a wall tablet, or an old " +
+                    "phone on a wall or a nightstand."),
+        ).sortedBy { if (it.first == first) 0 else 1 }
+        for ((use, title, why) in choices) {
+            val button = activity.button(title) { onChosen(use) }.apply {
+                contentDescription = "$title. $why"
+                if (use == first) {
+                    setTextColor(Color.BLACK)
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0xE8, 0xEA, 0xED))
+                }
+            }
+            box.addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = activity.dp(24) })
+            box.addView(activity.label(why, 16f))
+        }
+        // The other way in, without a server: the demo house (Demo.kt), as on every setup step.
+        if (Demo.available(activity)) {
+            box.addView(activity.label(activity.getString(R.string.demo_none_yet), 18f).apply { setPadding(0, activity.dp(32), 0, activity.dp(6)) })
+            box.addView(activity.button(activity.getString(R.string.demo_try)) { Demo.start(activity) })
+        }
+    }
+}
+
+/**
+ * The first-run screen of a device nobody has set up (Pairing.kt): find the server or
+ * take its address, show a code, wait for the admin to adopt it. [onPaired] runs on
+ * the main thread once the key is kept. [use]: what the first screen chose (#90),
+ * said to the admin beside the code.
+ */
+class PairPanel(
+    private val activity: Activity,
+    private val use: String = UsePolicy.ROOM,
+    private val onPaired: () -> Unit,
+) : ScrollView(activity) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private val box = LinearLayout(activity).apply {
@@ -133,7 +183,9 @@ class PairPanel(private val activity: Activity, private val onPaired: () -> Unit
         val codeView = activity.label("··· ···", 72f, TEXT, bold = true).apply { gravity = Gravity.CENTER; letterSpacing = .08f }
         val note = activity.label("", 18f)
         screen("Set up Homeframe",
-            activity.label("In the Homeframe admin, open Screens → Add a screen → Enter the code on the screen, and type:", 20f),
+            activity.label(
+                if (use == UsePolicy.PERSONAL) "In the Homeframe admin, open Screens → Add a screen → Enter the code on the screen, type this, and choose whose app it is:"
+                else "In the Homeframe admin, open Screens → Add a screen → Enter the code on the screen, and type:", 20f),
             codeView,
             activity.label("Server: ${server.base.removePrefix("http://")}", 16f),
             note,
@@ -142,7 +194,7 @@ class PairPanel(private val activity: Activity, private val onPaired: () -> Unit
             val client = PairClient(server.base)
             var backoff = 2_000L
             while (true) {
-                val started = try { client.start(Build.MODEL ?: "Android tablet") } catch (e: PairException) {
+                val started = try { client.start(Build.MODEL ?: "Android device", use) } catch (e: PairException) {
                     note.text = e.message; delay(if (e.status == 429) 30_000 else 10_000); continue
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     note.text = "Can't reach ${server.base.removePrefix("http://")}. Trying again…"

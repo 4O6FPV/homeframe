@@ -107,7 +107,7 @@ class HelloMixin:
         own (a signed-in phone or browser): their phone stays where they put
         it."""
         panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
-        if panel is None:
+        if panel is None or getattr(panel, "use", "room") == "personal":
             return None
         return int(getattr(panel, "home_after_s", 120) or 0)
 

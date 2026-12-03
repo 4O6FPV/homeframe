@@ -98,11 +98,88 @@ With neither (the app is not the home app), the watchdog never brings it
 back: the tablet belongs to whoever is using it.
 
 A hidden exit (five taps in the top-left corner within 3 seconds, then the
-PIN) leaves lockdown for maintenance: lock task and the watchdog stand down
-for 15 minutes and the system Settings open. The PIN is the served
-`exit_pin`, else one given at provisioning; with neither the exit is
-disabled. Over ADB, `am start -n app.homeframe.tablet/.ProvisionActivity
---ez maintenance true` opens the same window.
+PIN) offers two things. **Android settings** leaves lockdown for maintenance:
+lock task and the watchdog stand down for 15 minutes and the system Settings
+open. **Use as my personal app** makes the device someone's own (below). The
+PIN is the served `exit_pin`, else one given at provisioning; with neither the
+exit is disabled. Over ADB, `am start -n app.homeframe.tablet/.ProvisionActivity
+--ez maintenance true` opens the same maintenance window.
+
+## Phone mode: a room's screen or my personal app (#90)
+
+One app, two uses. The first screen asks **How will you use this device?**
+
+- **As a screen for a room**: everything else on this page. Always on, the
+  room's board, kiosk lock, night mode, alarms, wake word. Right for a wall
+  tablet, or an old phone on a wall or a nightstand.
+- **As my personal app**: the person's own board, opened on demand. No kiosk
+  lock, no keep-awake, no foreground service, no wake word, no camera, no
+  microphone, no alarms. None of them is started, and neither permission is
+  ever asked for.
+
+The answer offered first follows the device: a phone (smallest width under
+600 dp) is someone's own, a tablet a room's. A tablet set up before the choice
+existed stays a room's screen after the update and is never asked.
+
+**Pairing.** The same code as a wall's: the app says it was chosen as someone's
+own (`use: "personal"` on `POST /api/pair/start`), and the admin's **Enter the
+code on the screen** offers **What is it for?** with **Whose app is it?** (an
+account under Rooms & people → Accounts). A personal app is a panel record
+like any other (`use: "personal"`, `user_id`), with its own revocable key, no
+room and no board of its own. The pairing hands the app its `use`; the admin's
+choice wins over the app's.
+
+**Its board** is its person's, by the rule a signed-in phone follows
+(`rules/presence.py`, `choose_for_user`): their home board, their away board
+while their person in Home Assistant is away. It reads as theirs everywhere
+the server asks: their language and text size, their morning brief, their
+chores (an adult's approves a spend without a PIN), and it stays where they
+left it (no **Go back home**). Its person's permissions profile applies to it (docs/PERMISSIONS.md): a
+Kid's personal app is a Kid's, and a profile given to the device itself under
+Permissions applies as well. On a phone-sized board the phone face adds
+**Today** (their next events from their own calendars) and **Your chores**
+(theirs still to do, with **Done**) under the status, each shown only while it
+has something to say (`pages/window-phone.js`).
+
+**Switching** never pairs again; the key is kept:
+
+- in the app: the room's PIN menu (**Use as my personal app**), or the personal
+  app's **Settings** (the launcher icon's long press, or the tile's long
+  press) → **Use as a screen for a room instead**. `POST /api/agent/use`;
+  becoming someone's own needs an account chosen in the admin first (409 says so);
+- in the admin: the screen's **Used as** (a room's screen, or a person's own
+  app), or **Make it a room screen** on the person's row under Accounts. The
+  app hears it at once (a `use` directive, and `use` in its config) and opens
+  the other way. A personal app the admin made a room's screen learns it at its
+  next poll or open.
+
+As someone's own, a device-owner tablet lets go: no package may lock its task,
+the persistent home activity is cleared, the keyguard and status bar come
+back (`Lockdown.release`); its alarms are canceled. As a room's screen again
+the agent's device-owner policy puts it all back.
+
+**Messages as notifications (#69)**, with no Google services: a message to
+the person that the server routes to their phone (`messages/route.py`: not on
+the screens of a room they are in) is listed by `GET /api/agent/personal`,
+which the app asks on every open and, while closed, from Android's job
+scheduler (`PersonalJob`, periodic, about every 15 minutes, any network). Each
+new one is an Android notification once ("Messages for you" channel). While
+the app is open the page's own socket shows messages at once. This is not
+true push: a phone in deep doze may wait longer than 15 minutes. Instant
+delivery with the app closed would need a push distributor such as
+UnifiedPush/ntfy; that would be opt-in, and it is not built.
+
+**The widget** (one, home screen): their next event today, from their own
+calendars, refreshed by the same poll. **The quick-settings tile**: runs one
+scene or script the person chooses in Settings (for example Goodnight),
+through `POST /api/agent/tile` and the same service funnel as any tap, so its
+person's profile applies. The server refuses anything that is not a
+scene or a script, a scene that sets a lock, an alarm panel or a garage
+door, and a script whose name says it locks, opens the garage or arms the
+alarm (`panels/personal.py`, `tile_refusal`).
+
+Not a replacement for the Home Assistant Companion app: no location, no
+sensors, no presence. The person's presence still comes from Home Assistant.
 
 ## Install and update
 

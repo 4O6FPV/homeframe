@@ -171,6 +171,9 @@
   .hd-win.is-pocket.hd-win--bedside .hd-win__time { font-size: min(calc(13.5em / var(--hd-text-scale, 1)), 34vh, var(--hd-win-clock-max)); }
   /* At rest the clock stays where it is: lowered, it left a short glass. */
   :root.hd-rest-window .hd-win.is-pocket .hd-win__glance { transform: none; }
+  /* The now-playing chip at the foot of the glass: at its top it sat over the
+     status row, the line the glass has least room to lose (#90). */
+  .hd-win.is-pocket .hd-win__track { top: auto; bottom: calc(14px + var(--hd-pk-safe-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

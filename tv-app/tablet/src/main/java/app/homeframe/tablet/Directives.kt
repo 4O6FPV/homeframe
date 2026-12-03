@@ -42,6 +42,8 @@ sealed interface Directive {
     data class CameraPresence(val houseEmpty: Boolean?) : Directive
     /** `{"type":"intercom","call":{…}}`: a call to or from this tablet changed (Intercom.kt). */
     data class IntercomCall(val call: JsonObject) : Directive
+    /** `{"type":"use","use":"room"|"personal"}`: the admin made this a room's screen or someone's own app (#90). */
+    data class Use(val use: String) : Directive
     /** The server checking on us; answered with `{"type":"pong"}`. */
     data object Ping : Directive
     /** hello, pong, Pi-only directives (kiosk_type, screen_cycle, leave_safe_mode) and anything new. */
@@ -76,6 +78,7 @@ sealed interface Directive {
                 "agent_config" -> Reconfigure
                 "camera_presence" -> CameraPresence(obj.bool("house_empty"))
                 "intercom" -> obj.obj("call")?.let { IntercomCall(it) } ?: Ignored(type)
+                "use" -> UsePolicy.parse(obj.str("use"))?.let { Use(it) } ?: Ignored(type)
                 else -> Ignored(type)
             }
         }

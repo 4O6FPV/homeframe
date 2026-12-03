@@ -221,6 +221,8 @@ data class AgentConfig(
     val voice: VoiceConfig? = null,
     /** Each kind of sound's level ([SoundLevels], [MediaVolume.follow]); null until the server says. */
     val volume: SoundLevels? = null,
+    /** A room's screen or someone's own app ([UsePolicy], #90); null from a server that does not say. */
+    val use: String? = null,
 ) {
     fun merge(o: JsonObject): AgentConfig = copy(
         kioskPath = o.str("kiosk_path")?.takeIf { it.startsWith("/") } ?: kioskPath,
@@ -233,6 +235,7 @@ data class AgentConfig(
         sleepSound = o.obj("sleep_sound")?.let { SleepSoundConfig.from(it) } ?: sleepSound,
         voice = o.obj("voice")?.let { VoiceConfig.from(it) } ?: voice,
         volume = o.obj("volume")?.let { SoundLevels.from(it) } ?: volume,
+        use = UsePolicy.parse(o.str("use")) ?: use,
     )
 
     /** Never the exit PIN or the camera's URL. */

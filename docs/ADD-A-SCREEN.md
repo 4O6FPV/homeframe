@@ -358,6 +358,12 @@ Phones are people, not screens. Under **Rooms & people → Accounts** (or the
 guided setup's **People** step) give someone a sign-in; they scan the invite on
 their phone and choose their own password.
 
+Or install the Homeframe app on their phone and choose **As my personal app**
+on its first screen: it pairs by a code like any screen, to the person rather
+than a room, and adds notifications for messages to them, a widget and a
+quick-settings tile ([The app on your phone](help/phone-app.md)). Everything
+below applies to it too.
+
 ### A home board and an away board
 
 Each person has two picks on their row: a **Home board** and an **Away

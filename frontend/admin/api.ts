@@ -208,6 +208,7 @@ export type {
   StayOpen,
 } from './api/panels';
 export type {
+  FitSuggestion, FitSuggestions, FitTarget, FitToScreen,
   FrameAction, FrameCorner, FrameExtras, FrameFit, FrameNight, FrameSettings, FrameState, FrameTransition,
 } from './api/frames';
 export type {

@@ -25,6 +25,9 @@ vi.mock('../api', () => {
     ApiError: MockApiError,
     api: {
       listUsers: vi.fn(),
+      listPanels: vi.fn(),
+      updatePanel: vi.fn(),
+      deletePanel: vi.fn(),
       createViewer: vi.fn(),
       updateUser: vi.fn(),
       deleteUser: vi.fn(),
@@ -49,6 +52,10 @@ vi.mock('qrcode', () => ({
 import { api } from '../api';
 import type { AccountInfo, DashboardSummary } from '../api';
 import { Users } from './Users';
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin.json';
+
+registerCatalog('en', adminWords);
 
 const mocked = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
@@ -123,6 +130,23 @@ describe('the account list', () => {
     confirm.mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(mocked.deleteUser).toHaveBeenCalledWith('sam'));
+  });
+});
+
+describe('the Homeframe app as someone’s own (#90)', () => {
+  it('lists it under its person, and makes it a room screen keeping who it was', async () => {
+    seedList();
+    mocked.listPanels?.mockResolvedValue({ panels: [
+      { id: 'sams-pixel', name: 'Sam’s Pixel', use: 'personal', user_id: 'sam', revision: 4 },
+      { id: 'hall', name: 'Hall', use: 'room' },
+    ] });
+    mocked.updatePanel?.mockResolvedValue({});
+    render(<Users dashboards={boards} />);
+    const line = await screen.findByText(/Homeframe app:/);
+    expect(line.textContent).toContain('Sam’s Pixel');
+    expect(screen.queryByText('Hall')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Make it a room screen' }));
+    await waitFor(() => expect(mocked.updatePanel).toHaveBeenCalledWith('sams-pixel', { use: 'room' }, 4));
   });
 });
 

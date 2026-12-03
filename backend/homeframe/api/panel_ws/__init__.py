@@ -41,6 +41,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.fully.follow import follow_address
 from homeframe.packages.staging import staging_of
+from homeframe.panels.personal import owner as personal_owner
 from homeframe.rules.presence import classify_network, guest_reach, viewer_key
 
 log = get_logger(__name__)
@@ -190,7 +191,12 @@ async def panel_websocket(
         caller=identity,
         panel_id=panel.id if panel else None,
         viewer_key=viewer_key(user) if user and not previewing else None,
-        viewer_user=user if panel is None and not previewing else None,
+        # Someone's own app (#90) is theirs as a signed-in phone is: their
+        # language, their text size, and it stays where they left it.
+        viewer_user=(
+            user if panel is None and not previewing
+            else (panel.user_id if personal_owner(ctx, panel) is not None else None)
+        ),
     )
     log.info(
         "panel_connected",

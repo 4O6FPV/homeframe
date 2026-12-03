@@ -63,6 +63,8 @@ class ProvisionActivity : Activity() {
         i.getStringExtra("panel_token")?.takeIf { it.isNotBlank() }?.let { Prefs.panelToken = it; changed = true }
         // a real set-up ends the demo house (Demo.kt)
         if (changed) Prefs.demo = false
+        // Set up over ADB: a screen for a room, as it always was (#90), unless chosen otherwise.
+        if (changed && Prefs.use.isEmpty()) Prefs.use = UsePolicy.ROOM
         i.getStringExtra("discovery_secret")?.let { Prefs.discoverySecret = it }
         i.getStringExtra("panel_id")?.let { Prefs.panelId = it }
         i.getStringExtra("exit_pin")?.let { Prefs.exitPin = it }

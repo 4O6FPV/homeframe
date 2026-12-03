@@ -53,6 +53,8 @@ load is recorded with every board.
         a focused control that looks no different, a control Tab never reaches
   MOTION (reduced-motion) an animation or transition still running over 100 ms,
         or looping, with reduced motion asked for
+  FRAME-FIT (frame-fit) a portrait Frame on "Only photos that fit" showing a
+        photo over the blurred fill (#83)
   CONTRAST (themes) the same contrast check on every shipped theme, by day
         and at night, over a shallow crawl of the set's boards (THEMES)
   MM-*  music mode on a phone (phone_music.py, with the phone board): now
@@ -140,6 +142,9 @@ PROFILES = {
     # A Frame (pages/frame.js) on a portrait HDMI monitor: nothing to press, so
     # the crawl checks what it draws (contrast, overlap, layers) and moves on.
     "frame": {"w": 1080, "h": 1920, "dpr": 1, "touch": 52},
+    # The same Frame on "Only photos that fit" (#83, frontend/src/harness/frame-fit.json):
+    # no photo may be shown over the blurred fill (FRAME-FIT, `fit_check`).
+    "frame-fit": {"w": 1080, "h": 1920, "dpr": 1, "touch": 52, "fit_check": True},
     # A room's board on a phone (#89, pages/window-pocket.js): the tablet app on a
     # 1080 x 1920 phone at 2.625 (412 x 915 CSS px), upright and on its side; the
     # bedside clock and a house without Home Assistant's family calendar upright.
@@ -229,7 +234,7 @@ MATRIX = [
     {"name": "after-cycles", "query": "photo=1", "prelude": "cycles:50"},
 ]
 SETS = {
-    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "pocket"], "depth": 2, "steps": 45, "trace": False,
+    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket"], "depth": 2, "steps": 45, "trace": False,
              "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID], "phone": [BASE, LARGE_TEXT, RTL],
                           "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR],
                           "frame": [BASE, ROTATED]},
@@ -317,6 +322,12 @@ def serve(root: str) -> tuple[socketserver.TCPServer, int]:
     for i, cam in enumerate(("front", "yard", "garden", "hall")):
         with open(os.path.join(root, "__still", f"{cam}.svg"), "w") as f:
             f.write(STILL.replace("{x}", str(120 + i * 120)))
+    # Portrait stills for a portrait Frame's photos (frame-fit.json): 9:16, 3:4, 9:16.
+    for name, (w, h) in {"tall-a": (360, 640), "tall-b": (480, 640), "tall-c": (360, 640)}.items():
+        with open(os.path.join(root, "__still", f"{name}.svg"), "w") as f:
+            f.write(STILL.replace('width="640" height="360"', f'width="{w}" height="{h}"')
+                    .replace('<rect width="640" height="360"', f'<rect width="{w}" height="{h}"')
+                    .replace("{x}", str(w // 2)))
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args):  # the page's own 404s (/api/...) are expected: no server here
             pass
@@ -379,6 +390,15 @@ def edge_p50(e: dict, back: bool = False):
 def judge(board: str, result: dict) -> list[str]:
     """The board's failures, each one line naming the screen and the check."""
     fails = []
+    # A portrait Frame on "Only photos that fit": every photo cropped to the
+    # glass, none over the blurred fill (#83).
+    if PROFILES.get(board, {}).get("fit_check"):
+        seen = result.get("frame_fit") or []
+        filled = [x for x in seen if x.endswith(":fill")]
+        if not seen:
+            fails.append(f"FRAME-FIT {board}: no photo was shown")
+        elif filled:
+            fails.append(f"FRAME-FIT {board}: shown over the blurred fill {json.dumps(filled)[:160]}")
     for key, s in result["surfaces"].items():
         a = s["audit"]
         side = [o for o in a.get("offscreen", []) if o[2] < -1 or o[3] > a["vw"] + 1]
@@ -551,6 +571,21 @@ def retime(crawl, result: dict, log) -> None:
             log(f"  retimed {e['from']} > {e['control']} (back): feedback {tries}")
 
 
+# A Frame's photos, one change after another: how each was laid on the glass
+# (pages/frame.js: data-fit "crop" or "fill", data-pair for two portraits).
+FRAME_FIT_JS = """async () => {
+  const face = document.querySelector('.hd-frame')?._face;
+  const seen = [];
+  for (let i = 0; i < 5; i += 1) {
+    const shown = document.querySelector('.hd-frame__slide.is-shown');
+    if (shown) seen.push(`${shown.querySelector('.hd-frame__photo')?.getAttribute('src')}:${shown.dataset.fit}`);
+    await face?.next();
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+  }
+  return seen;
+}"""
+
+
 def crawl_board(pw, port: int, board: str, cfg: dict, out: str, log, variant: dict | None = None,
                 seqs: list[str] | None = None, cdp: int | None = None) -> dict:
     prof = PROFILES[board]
@@ -590,6 +625,8 @@ def crawl_board(pw, port: int, board: str, cfg: dict, out: str, log, variant: di
         result["axe_missing"] = bool(crawl.a11y and not crawl.axe)
         if variant.get("dir"):
             result["expect_dir"] = variant["dir"]
+        if prof.get("fit_check"):
+            result["frame_fit"] = page.evaluate(FRAME_FIT_JS)
         calls = page.evaluate("window.__crawlCalls")
         result["service_calls"] = calls
         return result

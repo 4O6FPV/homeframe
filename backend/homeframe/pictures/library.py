@@ -257,9 +257,10 @@ async def _album_assets(album_id: str) -> list[str] | None:
         if r.status_code != 200:
             log.info("immich_album_missing", status=r.status_code)
             return None
-        listed = [a["id"] for a in r.json().get("assets") or [] if a.get("type") == "IMAGE"]
-        if listed:
-            return listed
+        assets = [a for a in r.json().get("assets") or [] if a.get("type") == "IMAGE"]
+        if assets:
+            _note_shapes(assets)
+            return [a["id"] for a in assets]
         return await _search_pages(c, headers, {"albumIds": [album_id]})
 
 
@@ -276,14 +277,29 @@ async def _search_pages(
     out: list[str] = []
     page: int | str | None = 1
     while page and len(out) < SEARCH_MOST:
-        body = {**filters, "type": "IMAGE", "size": 1000, "page": int(page)}
+        # With each photo's EXIF and people: its shape for "Fit to this screen"
+        # (pictures/shape.py), in the same answer (a fifth more bytes, no more calls).
+        body = {**filters, "type": "IMAGE", "size": 1000, "page": int(page),
+                "withExif": True, "withPeople": True}
         r = await c.post(f"{immich_url()}/api/search/metadata", headers=headers, json=body)
         if r.status_code != 200:
             break
         assets = r.json().get("assets") or {}
-        out += [a["id"] for a in assets.get("items") or []]
+        items = [a for a in assets.get("items") or [] if isinstance(a, dict) and a.get("id")]
+        _note_shapes(items)
+        out += [a["id"] for a in items]
         page = assets.get("nextPage")
     return out[:SEARCH_MOST]
+
+
+def _note_shapes(assets: list[dict[str, Any]]) -> None:
+    """Keep each Immich photo's shape (pictures/shape.py), read from the answer in hand."""
+    from homeframe.pictures import shape
+
+    try:
+        shape.remember(cache_dir(), ((f"i/{a['id']}", shape.from_immich(a)) for a in assets))
+    except Exception:  # noqa: BLE001 - the photos still show; only their shape is unknown
+        log.info("immich_shapes_not_kept")
 
 
 async def immich_search(filters: dict[str, Any]) -> list[str]:
@@ -392,6 +408,48 @@ async def immich_image(asset_id: str) -> str | None:
         fh.write(r.content)
     os.replace(path + ".tmp", path)
     return path
+
+
+async def immich_add_to_album(album_id: str, asset_id: str) -> bool:
+    """Put one photo in one Immich album (the admin's "Add to an album" in a
+    Frame's suggestions, api/frames.py; never anything else). Adding only:
+    nothing in Immich is changed or removed. True when Immich took it or it
+    was there already."""
+    if not (immich_url() and _immich_key()):
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.put(f"{immich_url()}/api/albums/{album_id}/assets",
+                            headers={"x-api-key": _immich_key()}, json={"ids": [asset_id]})
+    except httpx.HTTPError as exc:
+        _immich_down(_why(exc))
+        return False
+    if r.status_code != 200:
+        log.info("immich_album_add_refused", status=r.status_code)
+        return False
+    try:
+        answers = r.json()
+    except ValueError:
+        return False
+    return any(isinstance(a, dict) and (a.get("success") or a.get("error") == "duplicate")
+               for a in answers if isinstance(answers, list))
+
+
+async def immich_full_picture(asset_id: str) -> bytes | None:
+    """An Immich photo at full size as a JPEG (Immich's own `fullsize`, made
+    for a HEIC too; its preview when it has none), to keep in an upload album."""
+    if not (immich_url() and _immich_key()):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=60) as c:
+            for size in ("fullsize", "preview"):
+                r = await c.get(f"{immich_url()}/api/assets/{asset_id}/thumbnail",
+                                params={"size": size}, headers={"x-api-key": _immich_key()})
+                if r.status_code == 200 and r.content:
+                    return r.content
+    except httpx.HTTPError as exc:
+        _immich_down(_why(exc))
+    return None
 
 
 _memories: tuple[float, list[tuple[str, str]]] = (0.0, [])

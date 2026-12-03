@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import { runtimeCssFiles } from '../../tools/runtime-css.mjs';
 
-import { isPhoneFace, PHONE_SECTIONS, phoneCameras, phoneLayout, quickTiles, roomSummary, whoIsHome } from './window-phone.js';
+import { choresFor, eventLine, isPhoneFace, PHONE_SECTIONS, phoneCameras, phoneLayout, quickTiles, roomSummary, whoIsHome } from './window-phone.js';
 import { miniSource, PAUSED_KEEP_MS } from './window-phone-player.js';
 
 
@@ -33,6 +33,25 @@ describe('the phone face', () => {
     expect(PHONE_SECTIONS.home).toContain('rooms');
     expect(PHONE_SECTIONS.away.indexOf('cameras')).toBeLessThan(PHONE_SECTIONS.away.indexOf('climate'));
     expect(phoneLayout({ phone: { sections: ['cameras', 7, 'status'] } }).sections).toEqual(['cameras', 'status']);
+  });
+
+  it('has a person’s own day and chores near the top (#90)', () => {
+    expect(PHONE_SECTIONS.home.slice(0, 3)).toEqual(['status', 'today', 'chores']);
+    expect(PHONE_SECTIONS.away).toContain('today');
+    expect(PHONE_SECTIONS.away).not.toContain('chores');
+    const at = new Date(2026, 11, 3, 9, 30);
+    const now = new Date(2026, 11, 3, 8, 0);
+    expect(eventLine({ all_day: true })).toBe('All day');
+    expect(eventLine({ start_ms: at.getTime(), location: 'Clinic' }, now)).toMatch(/^9:30\s?AM · .*Clinic/);
+    expect(eventLine({ start_ms: at.getTime() }, new Date(2026, 11, 3, 10, 0))).toBe('Now');
+    expect(eventLine({})).toBe('');
+    const view = { people: [
+      { id: 'person_sam', chores: [{ id: 'a', state: 'due' }, { id: 'b', state: 'done' }, { id: 'c', state: 'late' }] },
+      { id: 'person_alex', chores: [{ id: 'd', state: 'due' }] },
+    ] };
+    expect(choresFor(view, 'person_sam').map((c) => c.id)).toEqual(['a', 'c']);
+    expect(choresFor(view, null)).toEqual([]);
+    expect(choresFor(null, 'person_sam')).toEqual([]);
   });
 
   it('orders the cameras as the phone says, with the board’s labels', () => {

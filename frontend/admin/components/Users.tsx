@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
-import { api, ApiError, type AccessConfig, type AccountInfo, type DashboardSummary } from '../api';
+import { api, ApiError, type AccessConfig, type AccountInfo, type DashboardSummary, type PanelInfo } from '../api';
 import { isWindowBoard } from '../lib/boards';
 import { copyText } from '../lib/utils';
 import { confirmDialog } from './ui/confirm';
@@ -34,6 +34,7 @@ import { Button, Chip, Field, Input, Note, Select, Status, Table } from './ui/ad
 import { Section } from './Shell';
 import { EntityName, EntityPicker } from './EntityPicker';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 
@@ -508,6 +509,8 @@ function GuestAccess({ boards }: { boards: DashboardSummary[] }) {
 
 export function Users({ dashboards }: { dashboards: DashboardSummary[] }) {
   const [accounts, setAccounts] = useState<AccountInfo[] | null>(null);
+  /** The Homeframe app as each person's own (#90): listed under them. */
+  const [apps, setApps] = useState<PanelInfo[]>([]);
   const [status, setStatus] = useState<Feedback>(null);
   const [creating, setCreating] = useState(false);
   /** Which account's person/board editor is open. One at a time. */
@@ -525,6 +528,10 @@ export function Users({ dashboards }: { dashboards: DashboardSummary[] }) {
   const refresh = useCallback(async () => {
     try {
       setAccounts((await api.listUsers()).users);
+      // Beside the accounts, never in their way: a screen list that cannot be read lists no apps.
+      void Promise.resolve(api.listPanels())
+        .then(({ panels }) => setApps(panels.filter((panel) => panel.use === 'personal')))
+        .catch(() => undefined);
     } catch (error) {
       // Out of "Loading…": the error below is the answer, and a retry is a reload.
       setAccounts((current) => current ?? []);
@@ -546,8 +553,7 @@ export function Users({ dashboards }: { dashboards: DashboardSummary[] }) {
       // One question, in words about consequences rather than about records.
       const sure = await confirmDialog({
         title: `Remove ${isolate(account.name)}?`,
-        body: 'Their phone is signed out and cannot sign back in. Nothing else '
-          + '— boards and people photos are untouched.',
+        body: t('admin.personal.account.removeUser'),
         action: 'Remove',
       });
       if (!sure) return;
@@ -561,6 +567,33 @@ export function Users({ dashboards }: { dashboards: DashboardSummary[] }) {
     },
     [refresh],
   );
+
+  /** A personal app made a room's screen again: it keeps its person for next time. */
+  const toRoom = useCallback(async (device: PanelInfo) => {
+    try {
+      await api.updatePanel(device.id, { use: 'room' }, device.revision);
+      setStatus({ tone: 'ok', message: t('admin.personal.account.toRoomDone', { name: isolate(device.name) }) });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }, [refresh]);
+
+  const unpair = useCallback(async (device: PanelInfo) => {
+    const sure = await confirmDialog({
+      title: t('admin.personal.account.removeTitle', { name: isolate(device.name) }),
+      body: t('admin.personal.account.removeBody'),
+      action: t('admin.personal.account.remove'),
+    });
+    if (!sure) return;
+    try {
+      await api.deletePanel(device.id);
+      setStatus({ tone: 'ok', message: t('admin.personal.account.removed', { name: isolate(device.name) }) });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }, [refresh]);
 
   return (
     <>
@@ -596,6 +629,13 @@ export function Users({ dashboards }: { dashboards: DashboardSummary[] }) {
                     {/* Owed, not merely flagged: this password was issued by
                         somebody else, and the invite button on this row is the
                         cure — the chip says which rows still need it. */}
+                    {apps.filter((device) => device.user_id === account.id).map((device) => (
+                      <span key={device.id} className="hda-table__meta hda-personal-app">
+                        {t('admin.personal.account.app')} <bdi>{device.name}</bdi>{' '}
+                        <Button size="tiny" variant="quiet" onClick={() => void toRoom(device)}>{t('admin.personal.account.toRoom')}</Button>{' '}
+                        <Button size="tiny" variant="quiet" onClick={() => void unpair(device)}>{t('admin.personal.account.remove')}</Button>
+                      </span>
+                    ))}
                     {account.must_change_password && (
                       <span className="hda-table__meta">
                         <Chip tone="warn">owes a password change</Chip>

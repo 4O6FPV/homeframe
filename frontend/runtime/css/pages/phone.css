@@ -264,6 +264,8 @@
   animation: hd-ph-mini-in .28s cubic-bezier(.05, .7, .1, 1);
 }
 .hd-ph-mini[hidden] { display: none; }
+/* A person's own day (#90): a card with nothing to say is not drawn at all. */
+.hd-ph__card[hidden] { display: none; }
 @keyframes hd-ph-mini-in { from { opacity: 0; transform: translateY(110%); } }
 .hd-ph-mini__open {
   flex: 1;

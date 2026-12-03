@@ -48,6 +48,7 @@ import android.widget.Toast
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.launch
 
 /**
  * The panel: a full-screen WebView on the server's `/panel` with the panel token, the
@@ -110,10 +111,22 @@ class KioskActivity : Activity(), KioskHost {
         }
     }
 
+    /** Someone's personal app (#90): this activity only hands over to [PersonalActivity]. */
+    private var handedOver = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         Prefs.init(this)
+        // One app, two uses (#90): as someone's personal app none of the wall below runs,
+        // not even for a frame (no keep-awake, no lock, no camera, no agent).
+        val use = UsePolicy.current(Prefs.use, Prefs.provisioned, Demo.active(this))
+        if (use == UsePolicy.PERSONAL) {
+            handedOver = true
+            Personal.open(this)
+            finish()
+            return
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -138,9 +151,17 @@ class KioskActivity : Activity(), KioskHost {
             // the demo house (Demo.kt): its board from the APK, labeled, with Leave demo
             demoWeb = Demo.show(this, root)
         } else {
-            // Nobody has set this tablet up: pair it by a code (Pairing.kt). The ADB guide's
-            // ProvisionActivity still works over this screen and brings the panel in.
-            root.addView(PairPanel(this) { showAccess() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // Nobody has set this device up: first what it is for (#90), then pair it by a
+            // code (Pairing.kt). The ADB guide's ProvisionActivity still works over this
+            // screen and brings the panel in.
+            if (use == null) {
+                root.addView(UsePanel(this) { chosen ->
+                    Prefs.use = chosen
+                    if (chosen == UsePolicy.PERSONAL) { handedOver = true; Personal.open(this); finish() } else recreate()
+                }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            } else {
+                root.addView(PairPanel(this, UsePolicy.ROOM) { showAccess() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }
         }
         root.addView(waiting, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -217,6 +238,7 @@ class KioskActivity : Activity(), KioskHost {
     }
 
     override fun onDestroy() {
+        if (handedOver && !::root.isInitialized) { super.onDestroy(); return }
         if (Panel.host === this) Panel.host = null
         unregisterReceiver(power)
         ui.removeCallbacksAndMessages(null)
@@ -243,6 +265,8 @@ class KioskActivity : Activity(), KioskHost {
      */
     private fun back() {
         if (licences != null) { closeLicences(); return }
+        // Choosing again on the pairing screen: what this device is for (#90).
+        if (!Prefs.provisioned && !Demo.active(this) && Prefs.use.isNotEmpty()) { Prefs.use = ""; recreate(); return }
         // A home screen has nowhere to go back to; the page's own history is all there is.
         (web ?: demoWeb)?.takeIf { it.canGoBack() }?.goBack()
     }
@@ -292,17 +316,48 @@ class KioskActivity : Activity(), KioskHost {
             .setTitle(R.string.exit_title)
             .setView(field)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (field.text.toString() == pin) {
-                    Lockdown.beginMaintenance(this)
-                    Lockdown.syncLockTask(this)
-                    runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                } else {
+                if (field.text.toString() == pin) showAdminChoices() else {
                     Toast.makeText(this, R.string.exit_wrong, Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .setNeutralButton(R.string.licences_title) { _, _ -> showLicences() }
             .show()
+    }
+
+    /** Past the PIN: Android's settings, as always, or this device as someone's own app (#90). */
+    private fun showAdminChoices() {
+        AlertDialog.Builder(this)
+            .setItems(arrayOf(getString(R.string.exit_android_settings), getString(R.string.exit_personal))) { _, which ->
+                if (which == 0) {
+                    Lockdown.beginMaintenance(this)
+                    Lockdown.syncLockTask(this)
+                    runCatching { startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                } else askPersonal()
+            }
+            .show()
+    }
+
+    /** A room's screen to someone's personal app: the server must know whose (the admin chose). */
+    private fun askPersonal() {
+        val client = AgentClient({ Prefs.panelToken }, Prefs.serverUrl)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            val (status, answer) = client.setUse(UsePolicy.PERSONAL)
+            if (status == 200) useChanged(UsePolicy.PERSONAL)
+            else AlertDialog.Builder(this@KioskActivity)
+                .setMessage(answer?.str("detail") ?: getString(R.string.personal_unreachable))
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+    }
+
+    /** The admin (or the PIN menu) made this someone's personal app: the wall lets go (#90). */
+    override fun useChanged(use: String) {
+        if (use != UsePolicy.PERSONAL || isFinishing) return
+        Personal.becomePersonal(this)
+        runCatching { stopLockTask() }
+        handedOver = true
+        Personal.open(this)
+        finish()
     }
 
     // --- open-source licenses ---------------------------------------------------

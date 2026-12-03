@@ -48,7 +48,8 @@ def gather(
     screens = tuple(
         router.Screen(panel.id, panel.name, panel.room_id, _panel_quiet(ctx, panel))
         for panel in ctx.panels.list()
-        if ctx.directives.has_browser(panel.id)
+        # Someone's own app (#90) is their phone below, never a house screen.
+        if ctx.directives.has_browser(panel.id) and getattr(panel, "use", "room") != "personal"
     )
     hub = _hub()
     tvs = tuple(
@@ -69,6 +70,15 @@ def gather(
         entity = getattr(user, "person_entity_id", None) if user is not None else None
         if entity:
             phones.setdefault(entity, []).append(viewer_key(user.id))
+    # The Homeframe app as someone's personal app (#90, panels/personal.py) is
+    # one of their phones, open or not: its inbox is polled for notifications.
+    for panel in ctx.panels.list():
+        if getattr(panel, "use", "room") != "personal" or not getattr(panel, "user_id", None):
+            continue
+        user = ctx.users.get(panel.user_id)
+        entity = getattr(user, "person_entity_id", None) if user is not None else None
+        if entity:
+            phones.setdefault(entity, []).append(panel.id)
     where = getattr(ctx, "where", None)
     placed = {
         entity_id: router.PersonView(

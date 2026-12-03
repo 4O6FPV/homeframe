@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import json
 import secrets
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -43,7 +43,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.discovery import discovery_secret
 from homeframe.core.errors import Conflict
 from homeframe.core.logging import get_logger
-from homeframe.models.panel import ID_PATTERN, ScreenPolicy
+from homeframe.models.panel import ID_PATTERN, USER_REF, ScreenPolicy
 from homeframe.panels import registry, setupkey
 from homeframe.panels.pairing import PairingError, Pending, shown
 from homeframe.provision.updatekey import public_pem
@@ -71,6 +71,9 @@ class StartRequest(BaseModel):
     # the admin beside the code, as the device's own words.
     label: str | None = Field(default=None, max_length=200)
     setup: SetupOffer | None = None
+    #: The Homeframe app: what it was chosen for on its first screen, "room"
+    #: or "personal" (#90). A hint for the admin; the claim decides.
+    use: str | None = Field(default=None, max_length=16)
 
 
 class DeviceRequest(BaseModel):
@@ -102,6 +105,11 @@ class ClaimRequest(BaseModel):
     #: The admin saw that the screen reached this server through another
     #: address (lookup's `relayed`) and says it is theirs.
     confirm_address: bool = False
+    #: The Homeframe app only (#90): a screen for a room, or someone's own
+    #: app. "personal" needs `user_id`, the account it belongs to, and has no
+    #: room or board of its own: it shows its person's (panels/personal.py).
+    use: Literal["room", "personal"] | None = None
+    user_id: str | None = Field(default=None, pattern=USER_REF)
 
 
 def _refuse(exc: PairingError) -> HTTPException:
@@ -138,7 +146,7 @@ def start(
             if body.setup
             else None
         )
-        pending, secret = ctx.pairing.start(body.kind, body.label, ip, setup=offer)
+        pending, secret = ctx.pairing.start(body.kind, body.label, ip, setup=offer, use=body.use)
     except PairingError as exc:
         raise _refuse(exc) from exc
     answer = {
@@ -302,7 +310,7 @@ async def claim(
 
         frames.make(ctx, bound["id"])
         bound["frame"] = True
-    elif pending.kind != "tv" and bound.get("new"):
+    elif pending.kind != "tv" and bound.get("new") and not bound.get("personal"):
         # A screen that would show nothing gets its room's starter board, or the
         # house board when it is in no room (core/starter.py).
         from homeframe.core import starter
@@ -323,9 +331,35 @@ def _audit_failure(ctx: AppContext, admin: User, request: Request, exc: PairingE
     )
 
 
+def _use_for(
+    ctx: AppContext, body: ClaimRequest, pending: Pending
+) -> dict[str, Any] | None:
+    """The app's use as claimed (#90): the fields to set, or None for none said."""
+    if body.use is None:
+        return None
+    if pending.kind != "tablet":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Only the Homeframe app can be someone's own; this is a screen for a room.",
+        )
+    if body.use == "room":
+        return {"use": "room"}
+    if not body.user_id or ctx.users.get(body.user_id) is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose whose app this is."
+        )
+    if body.frame:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Someone's own app cannot be a Frame."
+        )
+    return {"use": "personal", "user_id": body.user_id}
+
+
 def _bind_panel(
     ctx: AppContext, body: ClaimRequest, pending: Pending, admin: User, request: Request
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    use = _use_for(ctx, body, pending)
+    personal = bool(use and use["use"] == "personal")
     if body.existing:
         panel = ctx.panels.get(body.existing)
         if panel is None:
@@ -359,20 +393,33 @@ def _bind_panel(
             ctx,
             panel_id=body.id,
             name=body.name,
-            room_id=body.room_id or None,
-            dashboard_id=body.dashboard_id or None,
+            # Someone's own app shows its person's board, from no room.
+            room_id=None if personal else (body.room_id or None),
+            dashboard_id=None if personal else (body.dashboard_id or None),
             performance_tier="auto",
             screen=ScreenPolicy(),
             actor=admin.id,
             request=request,
         )
         new = True
+    if pending.kind == "tablet" and panel.android is None:
+        # The Homeframe app: known as one from the start, so the admin offers
+        # what an app can be before its first report (#90).
+        use = {**(use or {}), "android": {"platform": "android"}}
+    if use is not None:
+        panel = ctx.panels.update(panel.id, use)
     delivery: dict[str, Any] = {"kind": pending.kind, "panel_id": panel.id, "token": token}
+    if pending.kind == "tablet":
+        # What the app is for now, so it opens the right way at once (#90).
+        delivery["use"] = panel.use
     if pending.kind in ("agent", "tablet"):
         # What the installer and the ADB guide hand an app beside its key: the
         # proof it asks of a server it finds on the network (core/discovery.py).
         delivery["discovery_secret"] = discovery_secret(ctx.secrets)
-    return {"id": panel.id, "name": panel.name, "new": new}, delivery
+    bound = {"id": panel.id, "name": panel.name, "new": new}
+    if personal:
+        bound["personal"] = True
+    return bound, delivery
 
 
 async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any], dict[str, Any]]:

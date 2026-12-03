@@ -7,7 +7,7 @@
  * so the words are looked up when the form draws them.
  */
 
-import type { FrameCorner, FrameFit, FrameNight, FrameSettings, FrameTransition } from '../../api';
+import type { FitToScreen, FrameCorner, FrameFit, FrameNight, FrameSettings, FrameTransition } from '../../api';
 import { t } from '../../../src/core/i18n.js';
 
 export const transitions = (): Array<[FrameTransition, string]> => [
@@ -23,6 +23,13 @@ export const fits = (): Array<[FrameFit, string]> => [
   ['auto', t('admin.frame.fit.auto')],
   ['blur', t('admin.frame.fit.blur')],
   ['crop', t('admin.frame.fit.crop')],
+];
+
+/** "Fit to this screen" (backend pictures/shape.py, #83). */
+export const fitsToScreen = (): Array<[FitToScreen, string]> => [
+  ['all', t('admin.frame.fitScreen.all')],
+  ['prefer', t('admin.frame.fitScreen.prefer')],
+  ['only', t('admin.frame.fitScreen.only')],
 ];
 
 export const corners = (): Array<[FrameCorner, string]> => [

@@ -195,6 +195,15 @@ class Permissions:
         if not config.restricts_anything:
             return []
         kind, _, ident = caller.partition(":")
+        if kind == "panel" and ident:
+            # Someone's own app (#90, panels/personal.py) is theirs: their
+            # profile applies (a Kid's phone is a Kid's), and the screen's
+            # own, if it was given one, as well.
+            from homeframe.panels.personal import owner
+
+            account = owner(self._ctx, self._ctx.panels.get(ident))
+            if account is not None:
+                return self.user_policies(account.id) + self.screen_policies(caller)
         if kind in ("panel", "tv") and ident:
             return self.screen_policies(caller)
         if kind == "user" and ident:

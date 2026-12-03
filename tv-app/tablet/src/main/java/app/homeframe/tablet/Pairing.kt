@@ -53,7 +53,8 @@ object PairLogic {
     sealed interface Wait {
         data object Waiting : Wait
         data object Expired : Wait
-        data class Paired(val panelId: String, val token: String, val discoverySecret: String) : Wait
+        /** [use]: what the admin made it ([UsePolicy]); null from a server before #90. */
+        data class Paired(val panelId: String, val token: String, val discoverySecret: String, val use: String? = null) : Wait
     }
 
     fun parseWait(body: String): Wait {
@@ -62,7 +63,7 @@ object PairLogic {
         return when (s("status")) {
             "paired" -> {
                 if (s("token").isEmpty()) error("paired without a key")
-                Wait.Paired(s("panel_id"), s("token"), s("discovery_secret"))
+                Wait.Paired(s("panel_id"), s("token"), s("discovery_secret"), UsePolicy.parse(o["use"]?.jsonPrimitive?.content))
             }
             "expired" -> Wait.Expired
             else -> Wait.Waiting
@@ -85,6 +86,10 @@ object PairLogic {
         if (p.panelId.isNotEmpty()) Prefs.panelId = p.panelId
         if (p.discoverySecret.isNotEmpty()) Prefs.discoverySecret = p.discoverySecret
         Prefs.panelToken = p.token
+        // What the admin made it: a room's screen or someone's own app (#90). A server
+        // from before says nothing, and then it is what the first screen chose.
+        p.use?.let { Prefs.use = it }
+        if (Prefs.use.isEmpty()) Prefs.use = UsePolicy.ROOM
     }
 }
 
@@ -106,9 +111,11 @@ class PairClient(private val base: String) {
         }
     }
 
-    suspend fun start(label: String): Started {
+    /** [use]: what the first screen chose ([UsePolicy]), a hint the admin sees beside the code. */
+    suspend fun start(label: String, use: String? = null): Started {
         val o = Json.parseToJsonElement(post("/api/pair/start", buildJsonObject {
             put("kind", "tablet"); put("label", label.take(60))
+            use?.let { put("use", it) }
         })).jsonObject
         fun s(k: String) = o[k]?.jsonPrimitive?.content.orEmpty()
         return Started(s("pair_id"), s("secret"), s("code"))

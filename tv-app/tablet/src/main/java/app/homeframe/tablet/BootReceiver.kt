@@ -11,6 +11,14 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED && !exactAlarms) return
         Prefs.init(context)
         if (!Prefs.provisioned) return
+        // Someone's personal app (#90): no alarms, no agent, nothing in front; only the
+        // inbox poll, which Android keeps across a reboot, and the widget.
+        if (Prefs.use == UsePolicy.PERSONAL) {
+            if (exactAlarms) return
+            PersonalJob.schedule(context)
+            NextEventWidget.update(context)
+            return
+        }
         // A reboot empties AlarmManager: the stored rings go back in before any network.
         AlarmScheduler.sync(context, everything = true)
         if (exactAlarms) return

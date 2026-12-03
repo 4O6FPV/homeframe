@@ -12,8 +12,9 @@ the whole app on a made-up house, with no Homeframe server, no account, no
 password and no network. If the form still asks for instructions, paste:
 
 ```text
-No account or server is needed. On the first screen ("Set up Homeframe"), choose
-"Try a demo house" (on a TV it has the highlight; press OK). The app then runs on a
+No account or server is needed. On the first screen ("How will you use this device?"
+on a phone or tablet, "Set up Homeframe" on a TV), choose "Try a demo house" (on a TV
+it has the highlight; press OK). The app then runs on a
 built-in made-up house: a "Demo house" label is shown, every value is invented, and
 nothing is sent over the network. "Leave demo" (TV: on the home screen and at the top
 of Settings; tablet: on the label) goes back to the first screen.
@@ -30,7 +31,17 @@ What the reviewer sees there:
 | Tablet | The kitchen's wall board: clock, weather, calendar, the note, the lights, timers and the rest of the board; taps change the made-up house |
 
 The demo asks for no permission: the tablet's access screen (camera,
-microphone, notifications) comes only after pairing with a real server.
+microphone, notifications) comes only after pairing with a real server as a
+screen for a room.
+
+**As my personal app** (#90, docs/TABLET-APP.md "Phone mode") the app never asks
+for the camera or the microphone, starts no foreground service and holds no
+kiosk: after pairing it asks only for notifications (messages to the person),
+with a screen saying what they are for first. Its background work is a periodic
+`JobScheduler` job (about every 15 minutes, network required), which needs no
+declaration. Its quick-settings tile and home-screen widget need none either.
+The camera, microphone and foreground-service declarations below are for the
+room's-screen use only.
 
 ## Foreground service permissions
 

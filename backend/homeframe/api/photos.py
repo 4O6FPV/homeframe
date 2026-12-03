@@ -18,7 +18,7 @@ import time
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from starlette.datastructures import UploadFile
 
 from homeframe.auth.deps import current_user, get_context, require_csrf, require_viewer
@@ -28,7 +28,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.errors import Invalid
 from homeframe.core.screensavers import manifest_refs
 from homeframe.models.panel import Panel
-from homeframe.pictures import focus, library, send, tone
+from homeframe.pictures import focus, library, send, shape, tone
 
 router = APIRouter(prefix="/api/photos", tags=["photos"])
 
@@ -36,6 +36,8 @@ router = APIRouter(prefix="/api/photos", tags=["photos"])
 @router.get("/manifest")
 async def manifest(
     request: Request,
+    w: int | None = Query(default=None, ge=0, le=20_000),
+    h: int | None = Query(default=None, ge=0, le=20_000),
     ctx: AppContext = Depends(get_context),
     _user: User = Depends(require_viewer),
 ) -> Response:
@@ -51,10 +53,20 @@ async def manifest(
     panel = _user if isinstance(_user, Panel) else None
     # A Frame's own albums and pace where it set them (core/frames.py).
     albums, interval = frames.photo_source(ctx, panel)
-    entries = photo_of_the_day(with_focus(manifest_refs(await library.album_items(albums))),
-                               date.today())
+    refs = await library.album_items(albums)
+    # Each photo's shape (pictures/shape.py, #83): the screen pairs portraits
+    # without decoding them, and "Fit to this screen" keeps to the ones that fit.
+    shapes = await asyncio.to_thread(shape.shapes_for, library.cache_dir(), refs)
+    mode, pair = frames.fit_choice(ctx, panel)
+    # Worked out (and what the screen said kept) whatever the mode: the
+    # admin's suggestions judge by it too.
+    size, _source = frames.screen_size(ctx, panel, (w, h) if w and h else None)
+    if mode != "all":
+        refs = shape.choose(refs, shapes, mode, size, pair=pair)
+    entries = photo_of_the_day(with_focus(with_aspect(manifest_refs(refs), shapes)), date.today())
     fingerprint = hashlib.sha256(
-        ("|".join(f"{e['id']}{e.get('focus', '')}{'t' if 'tone' in e else ''}" for e in entries)
+        ("|".join(f"{e['id']}{e.get('focus', '')}{'t' if 'tone' in e else ''}{e.get('aspect', '')}"
+                  for e in entries)
          + f"@{interval}").encode()
     ).hexdigest()[:32]
     etag = f'"album-{fingerprint}"'
@@ -74,6 +86,15 @@ async def manifest(
         media_type="application/json",
         headers=headers,
     )
+
+
+def with_aspect(entries: list[dict[str, Any]], shapes: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each entry with its photo's width / height where the shape is known."""
+    for entry in entries:
+        ratio = shape.aspect(shapes.get(entry["id"].replace("_", "/", 1)))
+        if ratio:
+            entry["aspect"] = ratio
+    return entries
 
 
 def photo_of_the_day(entries: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:

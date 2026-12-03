@@ -20,11 +20,12 @@ are its callers.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal
 
 from homeframe.core.logging import get_logger
 from homeframe.models.dashboard import Dashboard, Page, WidgetInstance
-from homeframe.models.frame import FRAME_BOARD_ID, TRANSITIONS, FrameSettings
+from homeframe.models.frame import FRAME_BOARD_ID, TRANSITIONS, FrameSettings, new_frame
 from homeframe.models.panel import Panel, ScreenPolicy
 
 log = get_logger(__name__)
@@ -143,7 +144,7 @@ def make(ctx: Any, panel_id: str, settings: FrameSettings | None = None) -> Pane
             "A Fully Kiosk tablet cannot be a Frame. Use a Raspberry Pi, the Homeframe "
             "tablet app, or any browser paired by code."
         )
-    settings = settings or panel.frame or FrameSettings()
+    settings = settings or panel.frame or new_frame()
     ensure_board(ctx)
     was = is_frame(panel)
     updated = ctx.panels.update(
@@ -198,6 +199,60 @@ def photo_source(ctx: Any, panel: Any) -> tuple[list[str], int]:
     albums = list(settings.albums or profile.albums or ["bundled"])
     seconds = getattr(settings, "interval_seconds", None) or profile.interval_seconds
     return albums, int(seconds)
+
+
+#: A size a screen may say it is, in pixels (a phone at 3x is still under this).
+_SIDE = (120, 10_000)
+#: When nothing says how big a screen is: a landscape 1080p wall.
+_ASSUMED = (1920, 1080)
+# The size each screen said with its last manifest request. In memory: the
+# next request (every fifteen minutes) brings it back after a restart.
+_said_sizes: dict[str, tuple[int, int]] = {}
+
+
+def screen_size(ctx: Any, panel: Any, said: tuple[int, int] | None = None
+                ) -> tuple[tuple[int, int], str]:
+    """(width, height) in pixels as the screen is seen, and where that came from.
+
+    The screen's own word with its manifest request (`said`, its glass after
+    any rotation, remembered for the admin's suggestions) first; else what
+    its page last reported on its heartbeat;
+    else a landscape 1080p wall, turned a quarter where the screen is
+    (a `rotation` of 90 or 270, #98)."""
+    def ok(w: Any, h: Any) -> tuple[int, int] | None:
+        try:
+            w, h = round(float(w)), round(float(h))
+        except (TypeError, ValueError):
+            return None
+        return (w, h) if _SIDE[0] <= w <= _SIDE[1] and _SIDE[0] <= h <= _SIDE[1] else None
+
+    panel_id = getattr(panel, "id", None)
+    if said and (size := ok(*said)):
+        if panel_id:
+            _said_sizes[panel_id] = size
+        return size, "screen"
+    if panel_id in _said_sizes:
+        # What it said with its last photo list: the admin judges as it does.
+        return _said_sizes[panel_id], "screen"
+    report = (getattr(ctx, "browser_reports", None) or {}).get(panel_id) or {}
+    view = report.get("viewport") or {}
+    dpr = view.get("dpr") or 1
+    if view.get("w") and view.get("h") and (size := ok(view["w"] * dpr, view["h"] * dpr)):
+        return size, "reported"
+    w, h = _ASSUMED
+    if getattr(panel, "rotation", 0) in (90, 270):
+        w, h = h, w
+    return (w, h), "assumed"
+
+
+def fit_choice(ctx: Any, panel: Any) -> tuple[str, bool]:
+    """("all" | "prefer" | "only", whether portraits pair) for a screen's photos:
+    a Frame's own setting, else its screensaver's (a resting wall never pairs)."""
+    settings = getattr(panel, "frame", None)
+    if settings is not None:
+        return settings.fit_to_screen, bool(settings.pair_portraits)
+    profile = ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
+    return getattr(profile, "fit_to_screen", "all"), False
 
 
 def page_dims(panel: Any) -> bool:
@@ -298,3 +353,98 @@ def status(ctx: Any, panel: Any) -> dict[str, Any] | None:
         "albums": albums,
         "transition": panel.frame.transition,
     }
+
+
+# --- photos that fit (pictures/shape.py) -------------------------------------------
+
+#: The most photos a suggestion strip shows.
+SUGGEST_MOST = 60
+#: Album kinds a suggested photo can be added to: an Immich album (through
+#: Immich's own API) or a Homeframe upload album (a copy kept here).
+ADDABLE_KINDS = ("immich", "upload")
+
+
+def _album_rows() -> list[dict[str, Any]]:
+    from homeframe.tv import store as db
+
+    return [dict(row) for row in db.q("select * from albums order by created")]
+
+
+def add_targets(ctx: Any, panel: Any) -> list[dict[str, Any]]:
+    """The albums a suggested photo can go in, the ones this screen shows first."""
+    showing, _seconds = photo_source(ctx, panel)
+    rows = [row for row in _album_rows() if row["kind"] in ADDABLE_KINDS]
+    rows.sort(key=lambda row: row["id"] not in showing)
+    return [{"id": row["id"], "name": row["name"], "kind": row["kind"],
+             "shown": row["id"] in showing} for row in rows]
+
+
+async def suggestions(ctx: Any, panel: Any, *, scope: str = "albums",
+                      limit: int = 24) -> dict[str, Any]:
+    """The photos that fit this screen best, and how many fit.
+
+    `scope` "albums": the photos this screen shows (its Frame's albums, else
+    its screensaver's); "library": every photo in Immich, the ones it shows
+    already left out of the strip (they are counted)."""
+    from homeframe.pictures import library, shape
+
+    albums, _seconds = photo_source(ctx, panel)
+    showing = await library.album_items(albums)
+    if scope == "library":
+        pool = [f"i/{asset}" for asset in await library.immich_search({})]
+    else:
+        pool = showing
+    pool = list(dict.fromkeys(pool))
+    shapes = await asyncio.to_thread(shape.shapes_for, library.cache_dir(), pool)
+    mode, pair = fit_choice(ctx, panel)
+    size, source = screen_size(ctx, panel)
+    ranked = shape.rank(pool, shapes, size, pair=pair)
+    shown = set(showing)
+    strip = [row for row in ranked if scope != "library" or row["ref"] not in shown]
+    photos = [
+        {**row, "in_rotation": row["ref"] in shown,
+         "url": f"/api/wallpapers/img/{row['ref']}?size=sd"}
+        for row in strip[: max(1, min(limit, SUGGEST_MOST))]
+    ]
+    return {
+        "screen": {"w": size[0], "h": size[1], "source": source},
+        "mode": mode,
+        "pair": pair,
+        "scope": scope,
+        "total": len(pool),
+        "fitting": sum(1 for row in ranked if row["fits"]),
+        "unknown": sum(1 for row in ranked if not row["known"]),
+        "photos": photos,
+        "targets": add_targets(ctx, panel),
+        "immich": bool(library.immich_url()),
+    }
+
+
+async def add_to_album(ctx: Any, panel: Any, ref: str, album_id: str) -> dict[str, Any]:
+    """One suggested photo into one album: an Immich album through Immich's
+    API (adding only), or a Homeframe upload album as a copy kept here. The
+    screen fetches its photos again so it shows at the next change."""
+    from homeframe.pictures import library
+
+    row = next((r for r in _album_rows() if r["id"] == album_id), None)
+    if row is None or row["kind"] not in ADDABLE_KINDS:
+        raise LookupError("That album cannot take photos from here")
+    kind, _, name = ref.partition("/")
+    if row["kind"] == "immich":
+        if kind != "i":
+            raise ValueError("Only a photo from Immich can go in an Immich album")
+        if not await library.immich_add_to_album(row["immich_album_id"], name):
+            raise RuntimeError("Immich did not take the photo")
+    elif kind == "i":
+        data = await library.immich_full_picture(name)
+        if not data:
+            raise RuntimeError("Immich did not send the photo")
+        await asyncio.to_thread(library.save_upload, album_id, data)
+    elif kind == "u":
+        await asyncio.to_thread(library.copy_image, name, album_id)
+    else:
+        raise ValueError("That photo cannot be added to an album")
+    if is_frame(panel):
+        ctx.directives.send(panel.id, {"type": "frame", "action": "photos"})
+    log.info("frame_suggestion_added", panel=getattr(panel, "id", None), kind=row["kind"])
+    return {"ok": True, "album": album_id, "name": row["name"], "kind": row["kind"]}

@@ -24,6 +24,7 @@
 
 let resting = false;
 const wakeListeners = new Set();
+const restListeners = new Set();
 /* Who rests the glass. null: the screensaver draws its own face (clock,
  * ambient, photos, night). 'window': the window page is on the glass and IS
  * the resting face — photo and time with the controls faded — so idle and
@@ -65,10 +66,9 @@ export function setResting(value) {
   const next = Boolean(value);
   if (next === resting) return;
   resting = next;
-  if (next) return;
   // Copied first: a listener that unsubscribes itself mid-notify must not
   // silently skip its neighbor.
-  for (const listener of [...wakeListeners]) {
+  for (const listener of [...(next ? restListeners : wakeListeners)]) {
     try {
       listener();
     } catch (error) {
@@ -81,6 +81,12 @@ export function setResting(value) {
 /** Whether the panel is resting right now. */
 export function isResting() {
   return resting;
+}
+
+/** Called when the panel starts resting. Returns an unsubscribe. */
+export function onRest(listener) {
+  restListeners.add(listener);
+  return () => restListeners.delete(listener);
 }
 
 /** Called when the panel wakes. Returns an unsubscribe. */

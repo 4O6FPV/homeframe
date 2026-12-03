@@ -60,6 +60,26 @@ object Lockdown {
     }
 
     /**
+     * Someone's personal app now (#90): as device owner, let go of the glass for good.
+     * No package may lock its task (so the kiosk's `if_whitelisted` no longer locks
+     * it), Homeframe is no longer the home app by policy, and the keyguard and the
+     * status bar are the phone's again. [applyDeviceOwnerPolicy] puts it all back when
+     * it becomes a room's screen. A tablet that is only the home app keeps that role:
+     * a person changes it in Android's settings.
+     */
+    fun release(ctx: Context) {
+        if (!isDeviceOwner(ctx)) return
+        val dpm = dpm(ctx) ?: return
+        val admin = admin(ctx)
+        runCatching {
+            dpm.setLockTaskPackages(admin, emptyArray())
+            dpm.clearPackagePersistentPreferredActivities(admin, ctx.packageName)
+            dpm.setKeyguardDisabled(admin, false)
+            dpm.setStatusBarDisabled(admin, false)
+        }.onFailure { Log.w(TAG, "release: ${it.message}") }
+    }
+
+    /**
      * Lock task follows maintenance: on as device owner, off while the hidden exit's
      * window is open. Called by the kiosk on every resume.
      */

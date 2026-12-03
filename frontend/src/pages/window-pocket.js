@@ -22,6 +22,7 @@
  */
 
 import { el } from '../core/dom.js';
+import { onRest } from '../core/rest.js';
 import { glyph } from './window-common.js';
 
 /** A phone upright (under 600 CSS px wide) or on its side (under 460 tall). */
@@ -73,8 +74,16 @@ export function installPocket(w, win = globalThis) {
   const apply = () => (query.matches ? on() : off());
   query.addEventListener?.('change', apply);
   apply();
+  // Resting scrolled down, the glass showed the tiles' foot instead of the
+  // clock it rests on: it goes back to the top (#90).
+  const stopRest = onRest(() => {
+    if (!root.classList.contains('is-pocket') || root.scrollTop <= 0) return;
+    root.scrollTop = 0;
+    check();
+  });
   w.releasePocket = () => {
     query.removeEventListener?.('change', apply);
+    stopRest();
     off();
   };
 }

@@ -329,7 +329,10 @@ export function createApi() {
 
     async getPhotoManifest() {
       try {
-        const body = await getJson('/api/photos/manifest');
+        // The glass in pixels, for "Fit to this screen" (api/photos.py, #83).
+        const g = globalThis;
+        const r = g.devicePixelRatio || 1;
+        const body = await getJson(g.innerWidth ? `/api/photos/manifest?w=${Math.round(g.innerWidth * r)}&h=${Math.round(g.innerHeight * r)}` : '/api/photos/manifest');
         return { photos: body?.photos ?? [], interval_seconds: body?.interval_seconds ?? 0 };
       } catch {
         return null;

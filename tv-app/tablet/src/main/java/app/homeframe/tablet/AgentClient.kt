@@ -94,6 +94,31 @@ class AgentClient(private val token: () -> String, var baseUrl: String) {
         }.getOrNull().also { code -> if (code != null && code < 500) ServerReach.ok() else ServerReach.failed() }
     }
 
+    // --- the personal app (#90, Personal.kt) ------------------------------------
+
+    /** `GET /api/agent/personal`: its use, its person, the messages for it, their next event. */
+    suspend fun personal(): JsonObject? = call(request("/api/agent/personal").get().build())
+
+    /** `POST /api/agent/use`: the status (409: nobody chosen for it yet) and the answer. */
+    suspend fun setUse(use: String): Pair<Int?, JsonObject?> = raw(request("/api/agent/use")
+        .post(buildJsonObject { put("use", use) }.toString().toRequestBody(JSON)).build())
+
+    /** `GET /api/agent/tile`: the scenes and scripts the quick-settings tile may run. */
+    suspend fun tileChoices(): JsonObject? = call(request("/api/agent/tile").get().build())
+
+    /** `POST /api/agent/tile`: run its scene or script; the status and the answer. */
+    suspend fun runTile(entityId: String): Pair<Int?, JsonObject?> = raw(request("/api/agent/tile")
+        .post(buildJsonObject { put("entity_id", entityId) }.toString().toRequestBody(JSON)).build())
+
+    /** A call whose refusal is worth saying (its status and `detail`), not only null. */
+    private suspend fun raw(req: Request): Pair<Int?, JsonObject?> = withContext(Dispatchers.IO) {
+        runCatching {
+            http.newCall(req).execute().use { r ->
+                r.code to runCatching { json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject }.getOrNull()
+            }
+        }.getOrElse { null to null }
+    }
+
     /** The glass for the admin's remote view; the server takes JPEG only (api/agent.py). */
     suspend fun uploadScreenshot(jpeg: ByteArray): Boolean = withContext(Dispatchers.IO) {
         runCatching {

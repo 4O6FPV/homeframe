@@ -16,4 +16,20 @@
     <string name="alarm_snooze">Snooze %1$d min</string>
     <string name="alarm_snooze_short">Snooze</string>
     <string name="alarm_dismiss">Dismiss</string>
+    <!-- One app, two uses (#90): the room's PIN menu, the personal app, its widget and tile -->
+    <string name="exit_android_settings">Android settings</string>
+    <string name="exit_personal">Use as my personal app</string>
+    <string name="personal_settings">Settings</string>
+    <string name="personal_unreachable">Can\'t reach your Homeframe server. Trying again…</string>
+    <string name="personal_notify_title">Messages for you</string>
+    <string name="personal_notify_why">When someone sends you a message in Homeframe and it comes to this phone, it shows as a notification, even while the app is closed. The app asks your own Homeframe server about every 15 minutes; nothing goes anywhere else.</string>
+    <string name="personal_notify_allow">Allow notifications</string>
+    <string name="personal_notify_later">Not now</string>
+    <string name="widget_name">Next event</string>
+    <string name="widget_description">Your next event today, from your own calendars in Homeframe.</string>
+    <string name="widget_setup">Open Homeframe to set up</string>
+    <string name="widget_nothing">Nothing else today</string>
+    <string name="widget_next">Next</string>
+    <string name="tile_label">Goodnight</string>
+    <string name="shortcut_settings">Settings</string>
 </resources>

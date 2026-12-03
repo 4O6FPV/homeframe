@@ -276,6 +276,17 @@ class PresenceResolver:
             from homeframe.models.frame import FRAME_BOARD_ID
 
             return BoardChoice(FRAME_BOARD_ID, FRAME_BOARD_ID, "frame")
+        if getattr(panel, "use", "room") == "personal":
+            # Someone's own app (#90, panels/personal.py): their board, as their
+            # signed-in phone gets it. With nobody to be theirs (an account
+            # since removed) it is a screen like any other.
+            account = (
+                self._users.get(panel.user_id)
+                if self._users is not None and getattr(panel, "user_id", None)
+                else None
+            )
+            if account is not None:
+                return self.choose_for_user(account, network)
         viewer = self.panel_viewer(panel.id)
         if panel.dashboard_id:
             return self._choice(panel.dashboard_id, "screen", viewer=viewer, network=network)

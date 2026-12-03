@@ -252,7 +252,23 @@ class AgentService : LifecycleService() {
         cameraWake.trySend(Unit)
         Prefs.kioskPath = Panel.config.kioskPath
         if (Panel.config.kioskPath != before) withContext(Dispatchers.Main) { Panel.host?.goHome() }
+        Panel.config.use?.let { heardUse(it) }
         return true
+    }
+
+    /**
+     * The admin made this someone's personal app (#90): the kiosk hands over and this
+     * service stops. With no kiosk up to do it, the choice is kept and the next start
+     * (an open from the launcher, a boot) is the personal app's.
+     */
+    private suspend fun heardUse(use: String) {
+        if (use != UsePolicy.PERSONAL || Prefs.use == UsePolicy.PERSONAL) return
+        Log.i(TAG, "made someone's personal app by the admin")
+        withContext(Dispatchers.Main) {
+            val host = Panel.host
+            if (host != null) host.useChanged(use) else Personal.becomePersonal(this@AgentService)
+            stopSelf()
+        }
     }
 
     private suspend fun socketLoop() {
@@ -265,6 +281,7 @@ class AgentService : LifecycleService() {
                             Directive.Reconfigure -> lifecycleScope.launch { sync() }
                             is Directive.CameraPresence -> heardPresence(d.houseEmpty)
                             is Directive.IntercomCall -> Intercom.follow(this, d.call, client.baseUrl, Prefs.panelToken)
+                            is Directive.Use -> lifecycleScope.launch { heardUse(d.use) }
                             // The house's alarms changed (set, ringing, answered): the next report now, so
                             // this tablet's own rings and its screen follow at once, not at the heartbeat.
                             is Directive.Ignored -> if (d.type == "alarms") reportWake.trySend(Unit)
