@@ -67,10 +67,13 @@ ESPHOME = "_esphomelib._tcp.local"
 HOMEFRAME_SCREEN = "_homeframe-screen._tcp.local"
 SERVICES = (TV_REMOTE, CAST, ADB_CONNECT, ADB_PAIRING, SSH, ESPHOME, HOMEFRAME_SCREEN)
 #: Only ever found by knocking (provision/sweep.py), never announced: ADB on
-#: its classic port 5555 (a tablet or TV with network debugging left on) and
-#: Fully Kiosk's remote admin.
+#: its classic port 5555 (a tablet or TV with network debugging left on),
+#: Fully Kiosk's remote admin and Kiosk Satellite's.
 ADB_CLASSIC = "_adb._tcp.local"
 FULLY = "fully-kiosk"
+#: Kiosk Satellite's remote admin (port 2324), confirmed by its unauthenticated
+#: `GET /api/health` (#84): a tablet to adopt as it is (kiosk/kiosk_satellite.py).
+KIOSK_SATELLITE = "kiosk-satellite"
 
 #: A computer that takes SSH is listed only when its name looks like a screen:
 #: the Pi guide suggests `<room>-screen`, and Imager's default is `raspberrypi`.
@@ -96,7 +99,7 @@ class Device:
     address: str
     name: str = ""
     kind: str = "unknown"  # tv | tablet | computer | eink | screen
-    #: The admin's guide that sets it up: tv | tablet | pi | code | None.
+    #: The admin's guide that sets it up: tv | tablet | pi | code | kiosk | None.
     flow: str | None = None
     model: str = ""
     services: list[str] = field(default_factory=list)
@@ -295,6 +298,9 @@ def _classify(device: Device) -> None:
         device.kind, device.flow = "screen", "code"
     elif TV_REMOTE in services or CAST in services:
         device.kind, device.flow = "tv", "tv"
+    elif KIOSK_SATELLITE in services:
+        # Adopted as it is, through Home Assistant and its remote admin.
+        device.kind, device.flow = "tablet", "kiosk"
     elif services & {ADB_CONNECT, ADB_PAIRING, ADB_CLASSIC, FULLY}:
         device.kind, device.flow = "tablet", "tablet"
     elif ESPHOME in services:

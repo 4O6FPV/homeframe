@@ -20,6 +20,12 @@ Sources, read when this was written (December 2026):
 - Panel Assistant: its Home Assistant integration's entities (the `Screen`
   light, the `Reload dashboard` button, the `Panel Assistant version` and
   `Status` sensors) in panel-assistant/ha-integration.
+- Kiosk Satellite (#84): its ESPHome entities as kiosksatellite.com/docs/esphome
+  lists them (the `Screen` light, the `Reload page` button, the `Current page`,
+  `App version`, `Battery`, `Charging` and `Remote admin` sensors), and its
+  Remote API (kiosksatellite.com/docs/remote-api): `POST /api/login` with
+  `ttl_days`, `POST /api/commands/loadUrl`, the unauthenticated
+  `GET /api/health`, port 2324.
 """
 
 from __future__ import annotations
@@ -27,7 +33,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
-AppId = Literal["fully", "freekiosk", "panel_assistant", "touchkio", "wallpanel"]
+AppId = Literal[
+    "fully", "freekiosk", "kiosk_satellite", "panel_assistant", "touchkio", "wallpanel"
+]
 Transport = Literal["rest", "mqtt", "home_assistant"]
 Capability = Literal["set_url", "screen_on", "screen_off", "brightness", "reload", "battery"]
 
@@ -61,6 +69,9 @@ class KioskApp:
     #: Whether the page set through it survives the app restarting. When not,
     #: the driver sends it again when the app comes back.
     durable_url: bool = True
+    #: What the app keeps doing itself on the screen ("voice", "speaker"): the
+    #: screen's page says so, and Homeframe does not set them up there.
+    handles: tuple[str, ...] = ()
 
     def public(self) -> dict:
         return {
@@ -82,6 +93,7 @@ class KioskApp:
             "topic_prefix": self.topic_prefix,
             "android": self.android,
             "durable_url": self.durable_url,
+            "handles": list(self.handles),
         }
 
 
@@ -110,6 +122,26 @@ APPS: dict[str, KioskApp] = {
             help="freekiosk",
             topic_prefix="freekiosk",
             android=True,
+        ),
+        KioskApp(
+            id="kiosk_satellite",
+            name="Kiosk Satellite",
+            transport="home_assistant",
+            can=frozenset(CAPABILITIES),
+            caveats={
+                "set_url": (
+                    "Through Kiosk Satellite's remote admin, with its admin password. "
+                    "Without it, add the screen's address in Kiosk Satellite as a custom "
+                    "page and pick it as the default dashboard; the help says how."
+                ),
+                "battery": "Only on a device with a battery.",
+            },
+            help="kiosk-satellite",
+            android=True,
+            # loadUrl lasts until the app restarts; its Current page sensor
+            # says when it is back on its own dashboard, and the page is sent again.
+            durable_url=False,
+            handles=("voice", "speaker"),
         ),
         KioskApp(
             id="panel_assistant",
@@ -170,7 +202,9 @@ APPS: dict[str, KioskApp] = {
 
 #: The apps an adopted screen (`kind == "kiosk"`) can run: all but Fully, which
 #: keeps its own kind and bridge.
-ADOPTED: tuple[str, ...] = ("freekiosk", "panel_assistant", "touchkio", "wallpanel")
+ADOPTED: tuple[str, ...] = (
+    "freekiosk", "kiosk_satellite", "panel_assistant", "touchkio", "wallpanel"
+)
 
 
 def get(app_id: str | None) -> KioskApp | None:

@@ -402,7 +402,7 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
     """Everything the face needs, from wherever it can be had right now."""
     now = now or datetime.now()
     appearance = ctx.appearance.get()
-    locale = house_locale(appearance)
+    locale = house_locale(appearance, screen=display.locale)
     hour12 = clock_hour12(appearance, locale)
     title = room_name(ctx, display.room_id)
     battery = display.battery_percent

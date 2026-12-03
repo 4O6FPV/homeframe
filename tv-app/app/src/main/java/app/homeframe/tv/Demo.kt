@@ -45,7 +45,8 @@ object Demo {
 
     /** The demo house, read from the app's assets once per demo. */
     fun house(ctx: Context): DemoHouse = loaded ?: synchronized(this) {
-        loaded ?: DemoHouse(ctx.assets.open(ASSET).bufferedReader().use { it.readText() }).also { loaded = it }
+        loaded ?: DemoHouse(ctx.assets.open(ASSET).bufferedReader().use { it.readText() },
+            imperial = DemoHouse.imperial(java.util.Locale.getDefault())).also { loaded = it }
     }
 
     /** Whether this build has the demo house in it (a release always has; a quick debug build may not). */

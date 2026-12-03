@@ -351,6 +351,15 @@ Play's reviewers do (docs/store/DECLARATIONS.md, "App access").
 - **The viewer's day:** the calendar's events are moved to the viewer's own days
   at the same hours, the forecast starts today, and the sun is up from 07:00 to
   18:30, as in the web demo.
+- **The viewer's units:** the capture is metric, as the demo's Home Assistant is
+  set; on a screen whose language reads Fahrenheit (US English, the TV's or the
+  board's), the weather, its forecast, the thermostat and the temperature
+  sensors are reported in °F and the wind in mph, as a US Home Assistant would
+  (`DemoHouse.kt` `usUnits`, `frontend/demo/shim/units.js`).
+- **Meals and recipes:** the demo house has no Mealie, so the board's Meals,
+  Recipes and cook mode are answered by `frontend/demo/shim/meals.js`: eight
+  made-up recipes in US measures, a week planned from today, with painted
+  pictures, kept for the browser tab.
 - **Labeled:** a "Demo house" badge over the app's screens (Home, Settings,
   weather, music, music mode, the morning brief); **Leave demo** is on the
   TV's Home (a button in the row under the clock) and at the top of its

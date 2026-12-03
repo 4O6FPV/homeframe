@@ -184,6 +184,33 @@ describe('a screen’s page', () => {
     expect(screen.getByText(/From the room/)).toBeTruthy();
   });
 
+  it('chooses the screen’s own language, says so, and goes back to the house’s', async () => {
+    let revision = 5;
+    mocks.updatePanel.mockImplementation(async (_id: string, patch: Partial<PanelInfo>) => ({ ...KITCHEN, ...patch, revision: ++revision }));
+    mocks.panelLive.mockResolvedValue({ connected: true, showing: [] });
+    page();
+    const pick = (await screen.findByLabelText('Language on this screen')) as HTMLSelectElement;
+    // The default names what the house says now.
+    expect(await screen.findByRole('option', { name: 'Use the house’s · English (US) · Monday, December 1, 3:30 PM' })).toBeTruthy();
+    expect(pick.value).toBe('');
+    // Every catalog language, and Arabic's own digits as a second entry.
+    const values = within(pick).getAllByRole('option').map((option) => (option as HTMLOptionElement).value);
+    expect(values).toEqual(expect.arrayContaining(['', 'en-US', 'en-GB', 'ar', 'ar-u-nu-arab']));
+    expect(pick.getAttribute('aria-describedby')).toContain('screen-language-hint');
+
+    fireEvent.change(pick, { target: { value: 'ar' } });
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith('kitchen', { locale: 'ar' }, 5));
+    // The language's name holds Arabic letters, so it is isolated in the sentence.
+    expect(await screen.findByText(/^Kitchen says its words in .*Arabic.* now\.$/)).toBeTruthy();
+    // Right to left, said beside the choice and read with it.
+    expect(screen.getByText(/Written right to left/)).toBeTruthy();
+    expect((screen.getByLabelText('Language on this screen') as HTMLSelectElement).getAttribute('aria-describedby')).toContain('screen-language-rtl');
+
+    fireEvent.change(screen.getByLabelText('Language on this screen'), { target: { value: '' } });
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenLastCalledWith('kitchen', { locale: null }, 6));
+    expect(await screen.findByText('Kitchen uses the house’s language now.')).toBeTruthy();
+  });
+
   it('renames in place, with Undo', async () => {
     mocks.updatePanel.mockImplementation(async (_id: string, patch: Partial<PanelInfo>) => ({ ...KITCHEN, ...patch }));
     page();

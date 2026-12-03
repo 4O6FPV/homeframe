@@ -231,3 +231,13 @@ def test_home_assistant_sees_frames_and_drives_them(admin_client, app):
     wall = admin_client.raw.post("/api/integration/v1/frame", headers=bearer,
                                  json={"screen": "kitchen", "action": "next"})
     assert wall.status_code == 404
+
+
+def test_a_frames_agent_is_told_a_tap_does_not_wake_it(admin_client, app):
+    from homeframe.api.agent import served_screen
+
+    _frame(admin_client, app)
+    ctx = app.state.ctx
+    assert served_screen(ctx.panels.get("hall"))["touch_wakes"] is False
+    ctx.panels.create("kitchen", "Kitchen")
+    assert served_screen(ctx.panels.get("kitchen"))["touch_wakes"] is True

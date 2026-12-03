@@ -96,17 +96,45 @@ object Demo {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(w.settings, false)
         }
         w.setBackgroundColor(Color.BLACK)
+        // The first start of the WebView on a new install takes seconds (its own process, the
+        // board's code, the house's capture) and was a black screen meanwhile (#88): a calm
+        // "Opening the demo house" until the board has drawn, the WebView hidden under it.
+        val loading = loadingView(activity)
+        w.visibility = android.view.View.INVISIBLE
+        val reveal = Runnable {
+            if (w.visibility == android.view.View.VISIBLE) return@Runnable
+            w.visibility = android.view.View.VISIBLE
+            loading.animate().alpha(0f).setDuration(250).withEndAction { root.removeView(loading) }.start()
+        }
         w.webChromeClient = WebChromeClient()
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !ours(request.url)
+            // the page's scripts have run (the board starts in them): shown once that frame is drawn
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
+                    androidx.webkit.WebViewCompat.postVisualStateCallback(view, 1) { view.postDelayed(reveal, 400) }
+                } else view.postDelayed(reveal, 600)
+            }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
                 (if (ours(request.url)) loader.shouldInterceptRequest(request.url) else null) ?: refused()
         }
         root.addView(w, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(loading, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // never held behind the label for good, whatever the page does
+        w.postDelayed(reveal, 20_000)
         root.addView(badge(activity), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
             .apply { topMargin = (10 * activity.resources.displayMetrics.density).toInt() })
         w.loadUrl(url(board(activity)))
         return w
+    }
+
+    /** The dark start-up tone (as the board's) with "Opening the demo house…" in the middle. */
+    private fun loadingView(activity: Activity): FrameLayout = FrameLayout(activity).apply {
+        setBackgroundColor(Color.rgb(0x0B, 0x0E, 0x14))
+        addView(TextView(activity).apply {
+            text = activity.getString(R.string.demo_opening); textSize = 20f
+            setTextColor(Color.argb(200, 255, 255, 255))
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 
     /** Anything that is not the demo's own: never fetched. */

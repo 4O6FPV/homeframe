@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -111,9 +112,7 @@ class AgentService : LifecycleService() {
     }
 
     private fun goForeground() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("agent", "Homeframe connection", NotificationManager.IMPORTANCE_MIN))
-        notification = Notification.Builder(this, "agent").setContentTitle("Homeframe").setSmallIcon(R.drawable.ic_notification).build()
+        notification = connectionNotification(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -435,4 +434,35 @@ class AgentService : LifecycleService() {
         const val UNREACHABLE_BEFORE_DISCOVERY = 5
         const val CONFIG_REFRESH_MS = 5 * 60_000L
     }
+}
+
+/** The connection's own notification channel: in the shade, silent. */
+private const val CHANNEL = "connection"
+
+/**
+ * The foreground service's notification (#88): Android shows it while Homeframe holds the
+ * connection, so it says what that is. The first channel ("agent") was IMPORTANCE_MIN, which
+ * Android 16's shade folds into "1 app is active"; a channel's importance cannot be raised
+ * once made, so this is a new one and the old one goes.
+ */
+fun connectionNotification(ctx: Context): Notification {
+    val nm = ctx.getSystemService(NotificationManager::class.java)
+    // (refused while a foreground service still shows it: then it goes on a later start)
+    runCatching { nm.deleteNotificationChannel("agent") }
+    nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connection to your home", NotificationManager.IMPORTANCE_LOW).apply {
+        description = "Shown while Homeframe is connected to your Homeframe server."
+        setShowBadge(false)
+    })
+    val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+        ?: Intent(ctx, KioskActivity::class.java)
+    val tap = PendingIntent.getActivity(ctx, 0, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+    return Notification.Builder(ctx, CHANNEL)
+        .setContentTitle("Homeframe")
+        .setContentText("Homeframe is connected to your home")
+        .setSmallIcon(R.drawable.ic_notification)
+        .setCategory(Notification.CATEGORY_SERVICE)
+        .setContentIntent(tap)
+        .setOngoing(true)
+        .setShowWhen(false)
+        .build()
 }

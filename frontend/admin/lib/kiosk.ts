@@ -7,11 +7,12 @@
 import type { AdoptedKioskApp, PanelInfo } from '../api';
 import { t } from '../../src/core/i18n.js';
 
-const APPS: AdoptedKioskApp[] = ['freekiosk', 'panel_assistant', 'touchkio', 'wallpanel'];
+const APPS: AdoptedKioskApp[] = ['freekiosk', 'kiosk_satellite', 'panel_assistant', 'touchkio', 'wallpanel'];
 
 /** The help article for each app (docs/help). */
 export const KIOSK_APP_HELP: Record<AdoptedKioskApp, string> = {
   freekiosk: 'freekiosk',
+  kiosk_satellite: 'kiosk-satellite',
   panel_assistant: 'panel-assistant',
   touchkio: 'touchkio',
   wallpanel: 'wallpanel',
@@ -32,3 +33,16 @@ export function kioskKindLine(panel: Pick<PanelInfo, 'kiosk_app'>): string {
     ? t('admin.kiosk.kindLine.wall', { app: kioskAppName(panel) })
     : t('admin.kiosk.kindLine.tablet', { app: kioskAppName(panel) });
 }
+
+/**
+ * What an app keeps doing itself on the screen (kiosk/apps.py `handles`):
+ * Kiosk Satellite is its own voice satellite and speaker in Home Assistant, so
+ * the screen's page shows them as the app's and Homeframe leaves them be.
+ */
+export const KIOSK_APP_HANDLES: Record<AdoptedKioskApp, Array<'voice' | 'speaker'>> = {
+  freekiosk: [],
+  kiosk_satellite: ['voice', 'speaker'],
+  panel_assistant: [],
+  touchkio: [],
+  wallpanel: [],
+};

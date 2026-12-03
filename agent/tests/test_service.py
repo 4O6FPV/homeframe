@@ -679,6 +679,38 @@ def test_the_local_schedule_refuses_to_sleep_a_panel_nothing_can_wake(
     assert agent.desired_state() == "off"
 
 
+def test_a_display_only_screen_sleeps_without_a_touchscreen(
+    tmp_path, sysfs, monkeypatch, caplog
+) -> None:
+    """A Frame has no touch by design (server `touch_wakes: false`): the guard
+    above must not keep it lit all night (the photo frame CM4, 2026-12-02)."""
+    import hadash_agent.service as service_module
+
+    class StillbornThread:
+        def __init__(self, **_kwargs):
+            pass
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(service_module.threading, "Thread", StillbornThread)
+    agent, _server, clock = build(
+        tmp_path, sysfs,
+        server_config={"panel": {"id": "frame"},
+                       "screen": {**BEDROOM_SCREEN, "touch_wakes": False}},
+        at="2026-07-26 02:00:00",
+    )
+    agent.sync()
+    agent.start_touch_watchers()
+    assert agent.touch_ok is False
+    clock.advance(31)
+    with caplog.at_level("WARNING"):
+        for _ in range(3):
+            agent.tick()
+    assert agent.desired_state() == "off"
+    assert "local_sleep_refused_unwakeable" not in caplog.text
+
+
 def test_watchdog_outcomes_are_logged_on_change_not_per_tick(
     tmp_path, sysfs, caplog
 ) -> None:

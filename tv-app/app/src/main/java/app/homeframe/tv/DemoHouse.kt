@@ -33,7 +33,8 @@ import java.time.temporal.ChronoUnit
  * up from 07:00 to 18:30. A service call changes the house the way Home Assistant would (the
  * rules of demo/house.py `next_state`, as frontend/demo/shim/house.js has them).
  */
-class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), private val clock: () -> Long = { System.currentTimeMillis() }) {
+class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), private val imperial: Boolean = false,
+                private val clock: () -> Long = { System.currentTimeMillis() }) {
     private val root = json.parseToJsonElement(raw).jsonObject
     private val captured: LocalDate = runCatching {
         OffsetDateTime.parse(root.str("captured_at")).withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
@@ -61,6 +62,7 @@ class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), 
         if (id == SUN) return sun()
         val (s, a) = states[id] ?: return null
         if (a["items"] is JsonArray) return plexSensor(id)
+        if (imperial) return inUs(id, s, withPictures(a))
         return s to withPictures(a)
     }
 
@@ -117,7 +119,12 @@ class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), 
      * Assistant would, and the calls that return data (the forecast, Music Assistant's
      * library and search) answer from the house.
      */
-    @Synchronized fun call(domain: String, service: String, data: JsonObject, target: JsonObject?): Called {
+    @Synchronized fun call(domain: String, service: String, given: JsonObject, target: JsonObject?): Called {
+        // the house is kept in °C underneath: a set point the TV asked for in °F goes back
+        val data = if (imperial && domain == "climate") JsonObject(given.mapValues { (k, v) ->
+            val n = (v as? JsonPrimitive)?.doubleOrNull
+            if (k in CLIMATE_TEMPS && n != null) JsonPrimitive((n - 32) * 5 / 9) else v
+        }) else given
         val ids = targets(data, target)
         when ("$domain.$service") {
             "weather.get_forecasts" -> {
@@ -239,7 +246,8 @@ class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), 
         return JsonArray(list.mapIndexed { i, f ->
             val at = if (type == "hourly") now.truncatedTo(ChronoUnit.HOURS).plusHours(i.toLong())
                 else now.toLocalDate().plusDays(i.toLong()).atTime(12, 0).atZone(zone)
-            JsonObject(f + ("datetime" to JsonPrimitive(at.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))))
+            val day = JsonObject(f + ("datetime" to JsonPrimitive(at.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))))
+            if (imperial) usUnits(day, FORECAST_TEMPS) else day
         })
     }
 
@@ -293,8 +301,56 @@ class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), 
     /** Music mode's rooms when it is off (demo/house.py's speakers). */
     fun musicRooms(): JsonArray = music["rooms"]?.jsonArray ?: JsonArray(emptyList())
 
+    /**
+     * The house as a US Home Assistant reports it (#88): the capture is metric (demo/house.py),
+     * and a TV in the US showed "12°" and "Wind 14 km/h". The weather, the thermostat and the
+     * temperature sensors in °F, the wind in mph, the pressure in inHg.
+     */
+    private fun inUs(id: String, s: String, a: JsonObject): Pair<String, JsonObject> = when {
+        id.startsWith("weather.") -> s to usUnits(a, WEATHER_TEMPS, weather = true)
+        id.startsWith("climate.") -> s to usUnits(a, CLIMATE_TEMPS, climate = true)
+        id.startsWith("sensor.") && (a["unit_of_measurement"] as? JsonPrimitive)?.contentOrNull == "°C" ->
+            (s.toDoubleOrNull()?.let { fmt(f(it)) } ?: s) to JsonObject(a + ("unit_of_measurement" to JsonPrimitive("°F")))
+        else -> s to a
+    }
+
     companion object {
         const val SUN = "sun.sun"
+
+        private val WEATHER_TEMPS = setOf("temperature", "apparent_temperature", "dew_point", "templow")
+        private val FORECAST_TEMPS = setOf("temperature", "templow", "apparent_temperature", "dew_point")
+        private val CLIMATE_TEMPS = setOf("temperature", "current_temperature", "target_temp_low", "target_temp_high", "min_temp", "max_temp")
+
+        /** Fahrenheit and miles where people read them (frontend core/locale.js's lists); a bare "en" is the US. */
+        private val FAHRENHEIT = setOf("US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH", "PR", "GU", "VI", "AS")
+        fun imperial(locale: java.util.Locale): Boolean =
+            if (locale.country.isEmpty()) locale.language == "en" else locale.country.uppercase() in FAHRENHEIT
+
+        private fun f(c: Double) = c * 9 / 5 + 32
+        private fun fmt(v: Double) = if (v == Math.rint(v)) v.toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", v)
+        private fun round1(v: Double) = Math.round(v * 10) / 10.0
+
+        /** [a] with its [temps] in °F (whole degrees for a thermostat), and a weather's wind and pressure. */
+        fun usUnits(a: JsonObject, temps: Set<String>, weather: Boolean = false, climate: Boolean = false): JsonObject {
+            val out = a.toMutableMap()
+            for (k in temps) {
+                val c = (a[k] as? JsonPrimitive)?.doubleOrNull ?: continue
+                out[k] = JsonPrimitive(if (climate) Math.round(f(c)).toDouble() else round1(f(c)))
+            }
+            (a["wind_speed"] as? JsonPrimitive)?.doubleOrNull?.let { out["wind_speed"] = JsonPrimitive(round1(it / 1.609344)) }
+            if (weather) {
+                out["temperature_unit"] = JsonPrimitive("°F")
+                out["wind_speed_unit"] = JsonPrimitive("mph")
+                (a["pressure"] as? JsonPrimitive)?.doubleOrNull?.let {
+                    out["pressure"] = JsonPrimitive(Math.round(it * 0.02953 * 100) / 100.0); out["pressure_unit"] = JsonPrimitive("inHg")
+                }
+            }
+            if (climate) {
+                if (a["target_temp_step"] != null) out["target_temp_step"] = JsonPrimitive(1)
+                out["temperature_unit"] = JsonPrimitive("°F")
+            }
+            return JsonObject(out)
+        }
 
         /**
          * What an entity reports after a call, or null for no change: demo/house.py

@@ -1,6 +1,6 @@
 # Adopting screens that already run a kiosk app
 
-Issue #51. Most Home Assistant households with a wall tablet already run a
+Issue #51; Kiosk Satellite, #84. Most Home Assistant households with a wall tablet already run a
 kiosk app on it. Asking them to reinstall before they can try Homeframe turns
 a five-minute job into an evening. So Homeframe adopts the screen as it is:
 it drives the app through the app's own documented interface, and the screen
@@ -15,17 +15,23 @@ is treated like any other on the Screens page.
 | TouchKio (Pi) | MQTT, `touchkio/rpi_<id>/…` | its retained `kiosk/state` | yes, sent again after a restart | yes | where the backlight allows | yes | where the hardware has one |
 | WallPanel | MQTT, `wallpanel/<base>/…` | its retained `connection` and `state` | yes, sent again after it reconnects | **no** | yes | yes | yes |
 | Panel Assistant | Home Assistant entities (`light.<panel>_screen`, `button.<panel>_reload_dashboard`) | the entities its integration makes | **no**, Home Assistant dashboards only | yes | yes | yes | **no** |
+| Kiosk Satellite | its ESPHome entities in Home Assistant (`light.<node>_screen`, `button.<node>_reload_page`, `sensor.<node>_current_page`); the page through its Remote API (port 2324) | its ESPHome device in Home Assistant; the network sweep (port 2324, `GET /api/health`) | with its remote admin password: yes, sent again after a restart. Without it: set by hand, as a custom page picked as the default dashboard | yes | yes | yes | where the device has one |
 
 The sources for every topic and entity name are listed at the top of
 `backend/homeframe/kiosk/apps.py`. What an app cannot do is said there in one
 sentence, and the admin shows that sentence beside the app before the screen
 is added, never after something fails to happen.
 
-None of these apps advertises itself over mDNS or DNS-SD in its documentation,
-so discovery reads what they already publish: retained MQTT messages on the
+Discovery reads what the apps already publish: retained MQTT messages on the
 broker Homeframe uses for Home Assistant, and Home Assistant's entity
 registry. A screen under a non-default topic is added by hand with its topic
-and is followed from then on.
+and is followed from then on. Kiosk Satellite is found in Home Assistant (an
+ESPHome device whose Screen light sits beside a Current page sensor, or whose
+maker Home Assistant names `kiosk_satellite`), and the network sweep also
+knocks on its remote admin's port 2324 and keeps an address whose
+unauthenticated `GET /api/health` answers with a JSON object. It also
+announces `_kiosk-satellite._tcp` over mDNS; Homeframe does not listen for that
+yet, since the sweep already finds it on routed networks too.
 
 ## The interface
 
@@ -39,6 +45,10 @@ Every app sits behind one adapter (`kiosk/adapter.py`):
 
 A verb an app cannot do raises `KioskUnsupported` with the catalog's
 sentence. The driver checks the catalog first and never sends a guess.
+Kiosk Satellite's adapter also says, per screen, whether it can set the page
+(`can("set_url")`): only with its remote admin token. The bridge asks the
+adapter, so a screen without the token is driven in every other way and is
+never sent a page it cannot take.
 
 Fully Kiosk keeps its own kind (`fully`) and its own driver (`fully/bridge.py`),
 which grew around real tablets and is not touched by this work. It also speaks
@@ -54,9 +64,24 @@ token, and sends the app the screen's own page, `/panel?token=…`. Opening that
 page is the pairing: there is no code to type on the screen. The page carries
 the token, so it lives in the encrypted secret store (`kiosk.<id>.url`), never
 in the record, a log line or an API response after the one that creates it.
-It is shredded when the screen is deleted. Nothing else about an app is
-secret: MQTT apps use Homeframe's own broker connection, and Panel Assistant
-uses Homeframe's Home Assistant connection.
+It is shredded when the screen is deleted. MQTT apps use Homeframe's own
+broker connection, and Panel Assistant and Kiosk Satellite use Homeframe's
+Home Assistant connection.
+
+Kiosk Satellite's page goes through its remote admin instead (its Remote API:
+`POST /api/login` with `ttl_days`, then `POST /api/commands/loadUrl`). The
+admin password is typed in the adopt form or later on the screen's page,
+used once to log in, and never kept; the long-lived token it returns is
+kept with the remote admin's address in the encrypted store
+(`kiosk.<id>.remote`) and shredded with the screen or when the Homeframe app
+takes it over. The address Home Assistant reports (its Remote admin sensor,
+else its IPv4 address and port 2324) wins over the stored one, so a new DHCP
+lease does not break it. Without the password, the screen is adopted and
+driven, and the admin is shown how to set its page by hand: the screen's
+address as a custom page, picked as the default dashboard.
+`loadUrl` does not change the app's start page, and the setting that does is
+not documented, so the page is not durable: the bridge sends it again when
+the Current page sensor shows another server.
 
 An app that is off when it is adopted is sent its page when it answers.
 
@@ -87,6 +112,12 @@ TouchKio's refresh also lights its display, which a publish at night must not
 do. Screenshots, remote taps and USB screen restarts are refused with a
 sentence that points to the Homeframe app.
 
+Kiosk Satellite is its own voice satellite and speaker in Home Assistant
+(its device's `assist_satellite` and `media_player`). The catalog says so
+(`handles`), the health record carries those two entity ids, and the
+screen's page lists them as handled by Kiosk Satellite. Homeframe does not
+set up voice or a speaker on such a screen.
+
 ## Switching to the Homeframe app
 
 On Android, the Homeframe tablet app does more on the same screen (camera,
@@ -100,7 +131,8 @@ stored page. For TouchKio, the admin points to the Homeframe Pi image instead.
 
 Each app's messages are recorded in `backend/tests/fixtures/kiosk` from its
 documentation and source, and the adapters are tested against them
-(`tests/unit/test_kiosk_adapters.py`). Adoption, the driver, the switch and
+(`tests/unit/test_kiosk_adapters.py`, `tests/unit/test_kiosk_satellite.py`,
+whose remote admin is an httpx MockTransport). Adoption, the driver, the switch and
 Fully's adapter are tested end to end with a fake broker and the fake Fully
 tablet (`tests/integration/test_kiosk_adopt.py`). No test talks to a device.
 
@@ -109,6 +141,12 @@ tablet (`tests/integration/test_kiosk_adopt.py`). No test talks to a device.
 - FreeKiosk's REST API (an alternative to MQTT, with an API key) is not used:
   MQTT gives discovery with nothing to type, and one transport is one thing
   to keep right.
-- Kiosk Satellite is not adopted; #51 names the five apps above.
+- Kiosk Satellite's start page setting is not changed: its key is not
+  documented, so the page is sent again after a restart instead.
+- Kiosk Satellite without Home Assistant (its remote admin alone) is not
+  adopted: its documented Home Assistant link is ESPHome, and that is what
+  drives the screen.
+- Kiosk Satellite's mDNS announcement (`_kiosk-satellite._tcp`) is not
+  listened for; the network sweep finds it.
 - Fully Kiosk tablets are not discovered over MQTT, although Fully can
   publish there; the network sweep already finds them.

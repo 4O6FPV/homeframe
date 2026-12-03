@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from homeframe.core.languages import CATALOGS, is_supported
+from homeframe.core.languages import CATALOGS, is_supported, screen_choice
 from homeframe.models.appearance import Appearance
 
 #: A language tag with a catalog (homeframe.core.languages).
@@ -35,12 +35,14 @@ _MILES_REGIONS = frozenset({"US", "GB", "LR", "MM", "PR", "GU", "VI", "AS"})
 _TWELVE_HOUR_LANGUAGES = frozenset({"ar"})
 
 
-def house_locale(appearance: Appearance, person: str | None = None) -> Locale:
-    """The language words are said in: a person's own choice, then the house's."""
-    for choice in (person, appearance.locale):
-        if choice != "auto" and is_supported(choice):
-            return choice  # type: ignore[return-value]
-    return "en-US"
+def house_locale(
+    appearance: Appearance, person: str | None = None, screen: str | None = None
+) -> Locale:
+    """The language words are said in: a person's own choice, then the
+    screen's, then the house's (core/languages.py `screen_choice`); US
+    English where that is "auto", since the server has no device to ask."""
+    choice = screen_choice(appearance.locale, screen, person)
+    return choice if choice != "auto" and is_supported(choice) else "en-US"
 
 
 def _region(tag: str) -> str | None:

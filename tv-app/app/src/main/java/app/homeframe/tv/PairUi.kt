@@ -41,6 +41,9 @@ object PairState {
         if (d.haUrl.isNotEmpty()) Prefs.haUrl = d.haUrl
         if (d.haToken.isNotEmpty()) Prefs.haToken = d.haToken
         if (d.discoverySecret.isNotEmpty()) Prefs.discoverySecret = d.discoverySecret
+        // Alerts over other apps need a permission only the TV's settings give a store app (#88):
+        // Home explains it once, right after pairing
+        Prefs.overlayPrompt = !OverlayAccess.granted(ctx)
         Prefs.tvToken = d.token     // last: `provisioned` turns true with it
         ctx.startForegroundService(Intent(ctx, HubService::class.java).setAction(HubService.RECONNECT))
         changed.intValue++

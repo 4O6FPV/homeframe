@@ -73,7 +73,9 @@ def commands(transport: FakeTransport, topic: str) -> list[str]:
 def test_the_apps_are_listed_with_what_they_can_do(admin_client) -> None:
     listed = admin_client.get("/api/panels/kiosk/apps").json()["apps"]
     ids = [entry["id"] for entry in listed]
-    assert ids == ["fully", "freekiosk", "panel_assistant", "touchkio", "wallpanel"]
+    assert ids == [
+        "fully", "freekiosk", "kiosk_satellite", "panel_assistant", "touchkio", "wallpanel"
+    ]
 
 
 def test_apps_on_the_broker_are_found_until_adopted(admin_client, app) -> None:
@@ -395,3 +397,118 @@ async def test_fully_speaks_the_common_interface(tablet) -> None:
     wrong = await FullyAdapter(FullyClient(tablet.host, "wrong")).status()
     assert wrong.online is False
     assert wrong.reason
+
+
+# --- Kiosk Satellite (#84): Home Assistant's ESPHome device, and its remote admin ---
+
+
+@pytest.fixture
+def satellite(app, monkeypatch):
+    """A Kiosk Satellite kiosk in Home Assistant, and its remote admin on the LAN."""
+    import httpx
+
+    from homeframe.kiosk import kiosk_satellite as ks
+    from tests.unit.test_kiosk_satellite import FakeRemoteAdmin
+    from tests.unit.test_kiosk_satellite import satellite as recorded_satellite
+
+    kiosks, states, services, device_id = recorded_satellite()
+    app.state.ctx.kiosk_ha = kiosks
+    admin = FakeRemoteAdmin()
+    monkeypatch.setattr(ks, "transport", httpx.MockTransport(admin))
+    return device_id, admin, services, states
+
+
+def loaded(admin) -> list[str]:
+    return [body["url"] for _h, path, body, _a in admin.requests
+            if path == "/api/commands/loadUrl"]
+
+
+def test_kiosk_satellite_is_found_in_home_assistant(admin_client, satellite) -> None:
+    device_id, *_ = satellite
+    found = admin_client.get("/api/panels/kiosk/found").json()["found"]
+    assert {
+        "app": "kiosk_satellite", "ref": device_id, "name": "ks-kitchen-tablet",
+        "detail": "light.ks_kitchen_tablet_screen", "address": "http://192.0.2.40:2324",
+    } in found
+
+
+def test_kiosk_satellite_test_tries_its_password_and_keeps_nothing(
+    admin_client, app, satellite
+) -> None:
+    device_id, admin, *_ = satellite
+    wrong = admin_client.post(
+        "/api/panels/kiosk/test",
+        json={"app": "kiosk_satellite", "ref": device_id, "password": "wrong"},
+    ).json()
+    assert wrong["ok"] is False
+    assert "refused that password" in wrong["error"]
+    right = admin_client.post(
+        "/api/panels/kiosk/test",
+        json={"app": "kiosk_satellite", "ref": device_id, "password": "correct horse"},
+    ).json()
+    assert right["ok"] is True
+    assert right["sets_page"] is True
+    assert right["status"]["battery_level"] == 64
+    assert loaded(admin) == []
+    assert app.state.ctx.panels.list() == []
+
+
+def test_kiosk_satellite_is_sent_its_page_through_its_remote_admin(
+    admin_client, app, satellite
+) -> None:
+    from homeframe.kiosk.bridge import remote_key
+
+    device_id, admin, *_ = satellite
+    body = adopt(admin_client, "kiosk_satellite", device_id, password="correct horse")
+    assert body["device_configured"] is True
+    assert loaded(admin) == [body["kiosk_url"]]
+    secrets = app.state.ctx.secrets
+    stored = json.loads(secrets.get(remote_key("hall")))
+    assert stored == {"url": "http://192.0.2.40:2324", "token": "ks-token-1", "typed": False}
+    assert "correct horse" not in json.dumps(app.state.ctx.panels.get("hall").public())
+
+    assert admin_client.delete("/api/panels/hall").status_code == 200
+    assert not secrets.has(remote_key("hall"))
+
+
+async def test_kiosk_satellite_without_its_password_is_driven_and_told_later(
+    admin_client, app, satellite
+) -> None:
+    device_id, admin, services, _states = satellite
+    body = adopt(admin_client, "kiosk_satellite", device_id)
+    assert body["device_configured"] is False
+    assert body["device_error"] is None
+    assert "custom page" in body["note"]
+    assert loaded(admin) == []
+
+    admin_client.patch("/api/panels/hall", json={"screen": {**ALWAYS_NIGHT, "night_mode": "off"}})
+    await app.state.ctx.kiosks.poll_once()
+    hall = app.state.ctx.panels.get("hall")
+    assert hall.is_online is True
+    assert hall.health.agent_version == "Kiosk Satellite 1.42.0"
+    health = hall.kiosk_health
+    assert (health.battery_level, health.charging, health.page_ok) == (64, True, False)
+    assert health.voice_entity == "assist_satellite.ks_kitchen_tablet_assist_satellite"
+    assert health.speaker_entity == "media_player.ks_kitchen_tablet"
+    assert health.sets_page is False
+    assert ("light", "turn_off", {}, "light.ks_kitchen_tablet_screen") in services.calls
+    assert loaded(admin) == []  # Its page is not ours, but there is no way to send it.
+
+    given = admin_client.post(
+        "/api/panels/hall/kiosk/remote", json={"password": "correct horse"}
+    ).json()
+    assert given["device_configured"] is True
+    assert loaded(admin) == [body["kiosk_url"]]
+    refused = admin_client.post("/api/panels/hall/kiosk/remote", json={"password": "wrong"})
+    assert refused.status_code == 422
+    assert "refused that password" in refused.json()["detail"]
+
+
+def test_only_a_kiosk_satellite_screen_takes_a_remote_admin(admin_client, app) -> None:
+    broker(app)
+    adopt(admin_client)
+    response = admin_client.post("/api/panels/hall/kiosk/remote", json={"password": "x"})
+    assert response.status_code == 422
+    assert admin_client.post(
+        "/api/panels/nobody/kiosk/remote", json={"password": "x"}
+    ).status_code == 404

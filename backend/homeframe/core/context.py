@@ -845,14 +845,19 @@ def _tv_configs() -> list[dict[str, Any]]:
 
 
 def _kiosk_bridge(context: AppContext, secret_store) -> KioskBridge:
+    from homeframe.kiosk import apps as kiosk_apps
     from homeframe.kiosk.adopt import adapter_for_panel
 
+    def on_broker(panel) -> bool:
+        app = kiosk_apps.get(panel.kiosk_app)
+        return bool(app and app.transport == "mqtt" and panel.kiosk_ref)
+
     def follow(panel) -> None:
-        if panel.kiosk_app and panel.kiosk_ref and panel.kiosk_app != "panel_assistant":
+        if on_broker(panel):
             context.kiosk_mqtt.follow(panel.kiosk_app, panel.kiosk_ref)
 
     def unfollow(panel) -> None:
-        if panel.kiosk_ref:
+        if on_broker(panel):
             context.kiosk_mqtt.unfollow(panel.kiosk_ref)
 
     return KioskBridge(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from homeframe.api.runtime import build_id
 from homeframe.core import frames
+from homeframe.core.languages import screen_choice
 from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import board_for_wall
 from homeframe.models.person import person_id_for
@@ -80,13 +81,19 @@ class HelloMixin:
         return list(self._ctx.appearance.get().home_stay_open)
 
     def _appearance(self) -> dict:
-        """The house's appearance, with the viewer's own language where this
-        screen is theirs (a signed-in phone or browser)."""
+        """The house's appearance, in the language this screen says its words
+        in (core/languages.py `screen_choice`): the viewer's own where this
+        screen is theirs (a signed-in phone or browser), else the screen's
+        own, else the house's."""
         out = self._ctx.appearance.get().model_dump(mode="json")
         user_id = getattr(self, "_viewer_user", None)
         account = self._ctx.users.get(user_id) if user_id else None
-        if account is not None and account.locale:
-            out["locale"] = account.locale
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        out["locale"] = screen_choice(
+            out.get("locale"),
+            getattr(panel, "locale", None),
+            account.locale if account is not None else None,
+        )
         return out
 
     def _resolved_tier(self, profile) -> str:

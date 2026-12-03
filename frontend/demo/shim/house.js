@@ -214,7 +214,7 @@ export function createHouse({ states: initial, sunUp }) {
     todoItems: () => todo.map((item) => ({ ...item })),
     todo(service, data = {}) {
       if (service === 'add_item' && data.item) {
-        todo.push({ uid: `t${Date.now()}`, summary: String(data.item), status: 'needs_action' });
+        todo.push({ uid: `t${Date.now()}-${todo.length}`, summary: String(data.item), status: 'needs_action' });
       } else if (service === 'update_item') {
         for (const item of todo) {
           if (data.item === item.uid || data.item === item.summary) {

@@ -59,6 +59,10 @@ class ScreenPolicy:
     night_idle_seconds: int = 60
     wake_on: list[str] = field(default_factory=list)
     wake_on_during_night: bool = False
+    # A tap is how this screen is woken. False on a display-only screen (a
+    # Frame): its schedule and presence wake it, so having no touchscreen is
+    # not a reason to refuse "off" (service.py `_wake_guarded`).
+    touch_wakes: bool = True
 
     @classmethod
     def from_dict(cls, raw: dict | None) -> ScreenPolicy:
@@ -77,6 +81,7 @@ class ScreenPolicy:
             "night_brightness": self.night_brightness,
             "wake_on": list(self.wake_on),
             "wake_on_during_night": self.wake_on_during_night,
+            "touch_wakes": self.touch_wakes,
         }
 
     @property

@@ -1,16 +1,20 @@
 /**
- * "Add a kiosk app": a screen that already runs FreeKiosk, Panel Assistant,
- * TouchKio, WallPanel or Fully Kiosk joins the Screens page as it is (#51,
- * docs/ADOPT-KIOSKS.md).
+ * "Add a kiosk app": a screen that already runs FreeKiosk, Kiosk Satellite,
+ * Panel Assistant, TouchKio, WallPanel or Fully Kiosk joins the Screens page as
+ * it is (#51, #84, docs/ADOPT-KIOSKS.md).
  *
  * What was found on the house's MQTT broker and in Home Assistant comes first,
  * one Adopt button each; below it, the app chosen by hand with its topic. The
  * app is tested before it is added, and every capability it lacks is said in
  * the server's words (kiosk/apps.py), so nobody discovers it at 11 p.m. when
  * the screen will not go dark. Fully Kiosk keeps its own form (FullyDevice).
+ *
+ * Panel Assistant and Kiosk Satellite are picked from Home Assistant's devices.
+ * Kiosk Satellite also takes its remote admin password, used once to log in so
+ * Homeframe can send it the screen's page; without it, the page is set by hand.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '../../api';
 import type {
@@ -26,14 +30,34 @@ import { TokenReveal, type Issued } from '../TokenReveal';
 import { Button, Field, Input, Note, Select, Status } from '../ui/ad';
 import { t } from '../../../src/core/i18n.js';
 
-const ORDER: KioskAppId[] = ['freekiosk', 'panel_assistant', 'touchkio', 'wallpanel', 'fully'];
+const ORDER: KioskAppId[] = ['freekiosk', 'kiosk_satellite', 'panel_assistant', 'touchkio', 'wallpanel', 'fully'];
+/** Apps picked from Home Assistant's devices rather than named by an MQTT topic. */
+const FROM_HA: KioskAppId[] = ['panel_assistant', 'kiosk_satellite'];
 const CAPABILITIES: KioskCapability[] = ['set_url', 'screen_on', 'screen_off', 'brightness', 'reload', 'battery'];
 
 function capabilityLabel(capability: KioskCapability): string {
   return t(`admin.kiosk.capability.${capability}`);
 }
 
-export function AdoptKiosk() {
+/** A Kiosk Satellite tablet found by the network sweep (Found on your network). */
+export interface KioskPrefill {
+  address: string;
+  name: string;
+  round?: number;
+}
+
+/** "192.0.2.40" from "http://192.0.2.40:2324" or "192.0.2.40". */
+function hostOf(address: string | null | undefined): string {
+  const text = (address ?? '').trim();
+  if (!text) return '';
+  try {
+    return new URL(text.includes('://') ? text : `http://${text}`).hostname;
+  } catch {
+    return text;
+  }
+}
+
+export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
   const [apps, setApps] = useState([] as KioskAppInfo[]);
   const [found, setFound] = useState(null as KioskFound | null);
   const [rooms, setRooms] = useState([] as RoomInfo[]);
@@ -44,12 +68,16 @@ export function AdoptKiosk() {
   const [room, setRoom] = useState('');
   const [board, setBoard] = useState('');
   const [tested, setTested] = useState(null as KioskTestResult | null);
+  const [password, setPassword] = useState('');
+  const [address, setAddress] = useState('');
   const [issued, setIssued] = useState(null as Issued | null);
   const test = useAction();
   const add = useAction();
 
+  const [loaded, setLoaded] = useState(false);
+  const applied = useRef(null as number | null);
   const refresh = () => {
-    api.kioskFound().then(setFound).catch(() => setFound(null));
+    api.kioskFound().then(setFound).catch(() => setFound(null)).finally(() => setLoaded(true));
   };
   useEffect(() => {
     api.kioskApps().then(({ apps: list }) => setApps(list)).catch(() => undefined);
@@ -59,26 +87,46 @@ export function AdoptKiosk() {
   }, []);
 
   const app = useMemo(() => apps.find((entry) => entry.id === appId), [apps, appId]);
-  const panelAssistants = (found?.found ?? []).filter((entry) => entry.app === 'panel_assistant');
+  const haDevices = (found?.found ?? []).filter((entry) => entry.app === appId);
   const busy = test.status?.tone === 'busy' || add.status?.tone === 'busy';
+  const satellite = appId === 'kiosk_satellite';
+  const satelliteAt = haDevices.find((entry) => entry.ref === ref)?.address ?? null;
 
   const choose = (next: KioskAppId, nextRef = '', nextName = '') => {
     setAppId(next);
     setRef(nextRef);
     setName(nextName);
     setTested(null);
+    setPassword('');
+    setAddress('');
   };
+
+  // A Kiosk Satellite found on the network: its Home Assistant device, when
+  // one reports the same address, is picked; the address fills in either way.
+  useEffect(() => {
+    if (!prefill || !loaded || applied.current === (prefill.round ?? 0)) return;
+    applied.current = prefill.round ?? 0;
+    const match = (found?.found ?? []).find(
+      (entry) => entry.app === 'kiosk_satellite' && hostOf(entry.address) === hostOf(prefill.address),
+    );
+    choose('kiosk_satellite', match?.ref ?? '', match?.name ?? prefill.name);
+    setAddress(match ? '' : prefill.address);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill, loaded]);
+
+  const remote = () => (satellite && password ? { password, ...(address.trim() ? { address: address.trim() } : {}) } : {});
 
   const runTest = () => test.run(t('admin.kiosk.testing'), async () => {
     setTested(null);
-    const result = await api.testKiosk({ app: appId as AdoptedKioskApp, ref: ref.trim() });
+    const result = await api.testKiosk({ app: appId as AdoptedKioskApp, ref: ref.trim(), ...remote() });
     if (!result.ok) throw new Error(result.error ?? t('admin.kiosk.noAnswer'));
     setTested(result);
     if (result.ref) setRef(result.ref);
     const status = result.status;
-    return status && typeof status.battery_level === 'number'
+    const said = status && typeof status.battery_level === 'number'
       ? t('admin.kiosk.foundBattery', { app: app?.name ?? '', battery: status.battery_level })
       : t('admin.kiosk.found', { app: app?.name ?? '' });
+    return satellite && !result.sets_page ? `${said} ${t('admin.kiosk.satellite.byHand')}` : said;
   });
 
   const runAdd = () => add.run(t('admin.kiosk.adding'), async () => {
@@ -91,6 +139,7 @@ export function AdoptKiosk() {
       ref: (tested?.ref ?? ref).trim(),
       ...(room ? { room_id: room } : {}),
       ...(board ? { dashboard_id: board } : {}),
+      ...remote(),
     });
     setIssued({ id: result.panel.id, token: result.token, url: result.kiosk_url, note: result.note });
     choose(appId);
@@ -116,17 +165,24 @@ export function AdoptKiosk() {
             ))}
           </Select>
         </Field>
-        {appId === 'panel_assistant' ? (
-          <Field label={t('admin.kiosk.panel.label')} hint={found?.ha_connected === false ? t('admin.kiosk.noHa') : undefined}>
+        {FROM_HA.includes(appId) ? (
+          <Field
+            label={t('admin.kiosk.panel.label')}
+            hint={found?.ha_connected === false
+              ? t(satellite ? 'admin.kiosk.noHaSatellite' : 'admin.kiosk.noHa')
+              : satellite && !haDevices.length ? t('admin.kiosk.satellite.none') : undefined}
+          >
             <Select
               value={ref}
               onChange={(event) => {
-                const picked = panelAssistants.find((entry) => entry.ref === event.target.value);
-                choose('panel_assistant', event.target.value, picked?.name ?? name);
+                const picked = haDevices.find((entry) => entry.ref === event.target.value);
+                const keep = address;
+                choose(appId, event.target.value, picked?.name ?? name);
+                setAddress(keep);
               }}
             >
               <option value="">{t('admin.kiosk.panel.choose')}</option>
-              {panelAssistants.map((entry) => <option key={entry.ref} value={entry.ref}>{entry.name}</option>)}
+              {haDevices.map((entry) => <option key={entry.ref} value={entry.ref}>{entry.name}</option>)}
             </Select>
           </Field>
         ) : appId !== 'fully' ? (
@@ -144,6 +200,28 @@ export function AdoptKiosk() {
           </Field>
         ) : null}
       </div>
+
+      {satellite ? (
+        <div className="hda-fields hda-fields--pair max-w-[48rem] [&>.hda-field]:content-start">
+          <Field label={t('admin.kiosk.satellite.password.label')} hint={t('admin.kiosk.satellite.password.hint')}>
+            <Input
+              type="password"
+              value={password}
+              autoComplete="off"
+              onChange={(event) => { setPassword(event.target.value); setTested(null); }}
+            />
+          </Field>
+          <Field label={t('admin.kiosk.satellite.address.label')} hint={t('admin.kiosk.satellite.address.hint')}>
+            <Input
+              mono
+              value={address}
+              autoComplete="off"
+              placeholder={satelliteAt ?? 'http://192.168.0.40:2324'}
+              onChange={(event) => { setAddress(event.target.value); setTested(null); }}
+            />
+          </Field>
+        </div>
+      ) : null}
 
       {app ? <WhatItCanDo app={app} /> : null}
 

@@ -114,10 +114,12 @@ fun QuickActions(cfg: TvConfig, look: Look, states: Map<String, EntityState>, mo
     val now = rememberTick(if (counting) 1_000 else 30_000)
     var confirm by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<String?>(null) }
+    // what a press just did, said on the button ("Lights off"): the room's lights are not on screen
+    var doneText by remember { mutableStateOf<String?>(null) }
     var lightsOpen by remember { mutableStateOf(false) }
     var longAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(confirm) { if (confirm != null) { delay(4000); confirm = null } }
-    LaunchedEffect(done) { if (done != null) { delay(1800); done = null } }
+    LaunchedEffect(done) { if (done != null) { delay(2500); done = null; doneText = null } }
     if (lightsOpen) LightsMenu(look, states) { lightsOpen = false }
     // Right off the last button goes on to the right column (the only way across from this side);
     // Left off the first stays put
@@ -146,7 +148,7 @@ fun QuickActions(cfg: TvConfig, look: Look, states: Map<String, EntityState>, mo
                 qa.action == "bedroom_lights_off_30" && lightsLeft != null -> Triple("Lights off in ${mmss(lightsLeft)}  ·  Cancel", "lights_off_cancel", true)
                 qa.action == "timer_10" && tLeft != null -> Triple("Timer ${mmss(tLeft)}", "timer_10", true)
                 confirm == qa.action -> Triple("Press again: ${qa.label.lowercase()}", qa.action, true)
-                done == qa.action -> Triple("✓  ${qa.label}", qa.action, false)
+                done == qa.action -> Triple("✓  ${doneText ?: qa.label}", qa.action, false)
                 qa.action == "dogs_fed" -> Triple("Feed ${cfg.entities.pet_names.ifBlank { "the pets" }}", qa.action, true)
                 else -> Triple(qa.label, qa.action, false)
             }
@@ -163,7 +165,9 @@ fun QuickActions(cfg: TvConfig, look: Look, states: Map<String, EntityState>, mo
                 if (action == "bedtime" && cfg.goodnight_now && confirm != "bedtime") { confirm = "bedtime"; return@Surface }
                 // Lights: a menu of this room's lights, not a blind toggle (2026-10-27: the room
                 // group only switched one strip, so a press looked like it did nothing)
-                if (action == "lights_toggle" && roomLights().isNotEmpty()) { lightsShortPress(states); done = qa.action; return@Surface }
+                if (action == "lights_toggle" && roomLights().isNotEmpty()) {
+                    doneText = if (lightsShortPress(states)) "Lights on" else "Lights off"; done = qa.action; return@Surface
+                }
                 // Music: resume this room's speaker if it has something queued, else open the music screen
                 if (action == "music_resume" && states[cfg.music_player]?.attrs?.get("media_title") == null) { openMusic(); return@Surface }
                 confirm = null
@@ -180,7 +184,9 @@ fun QuickActions(cfg: TvConfig, look: Look, states: Map<String, EntityState>, mo
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = bg,
-                    focusedContainerColor = look.text.copy(alpha = .9f), contentColor = look.text, focusedContentColor = look.onInk),
+                    // highlighted, the Lights button is lamp-colored while the room's lights are on (#88:
+                    // the glow alone sat under the highlight, so a press seemed to do nothing)
+                    focusedContainerColor = if (lit) look.lamp else look.text.copy(alpha = .9f), contentColor = look.text, focusedContentColor = look.onInk),
                 border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, look.text.copy(alpha = .10f)))),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f * PRESSED)) {
                 Row(Modifier.padding(18.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -382,7 +388,8 @@ private fun LightRow(label: String, value: String, look: Look, modifier: Modifie
  * TV remembers what was on; all off -> those lights come back (HA restores each one's last
  * brightness/colour), or the room's main light if nothing is remembered. Long press = menu.
  */
-fun lightsShortPress(states: Map<String, EntityState>) {
+/** Lights off when any are on, else the ones last on; true when it turned them on. */
+fun lightsShortPress(states: Map<String, EntityState>): Boolean {
     val ids = roomLights()
     val on = ids.filter { states[it]?.state == "on" }
     val prefs = Repo.appContext.getSharedPreferences("lights", android.content.Context.MODE_PRIVATE)
@@ -391,9 +398,11 @@ fun lightsShortPress(states: Map<String, EntityState>) {
     if (on.isNotEmpty()) {
         prefs.edit().putString(key, on.joinToString(",")).apply()
         ha()?.callService("light.turn_off", mapOf("entity_id" to ids, "transition" to 3))
+        return false
     } else {
         val last = prefs.getString(key, "").orEmpty().split(',').filter { it in ids }
         ha()?.callService("light.turn_on", mapOf("entity_id" to last.ifEmpty { ids.take(1) }, "transition" to 1))
+        return true
     }
 }
 

@@ -80,6 +80,35 @@ def validate_locale(tag: str) -> str:
     return clean
 
 
+def screen_choice(
+    house: str | None, screen: str | None = None, person: str | None = None
+) -> str:
+    """The language a screen says its words in, as chosen (docs/TRANSLATING.md,
+    "Which language on which screen").
+
+    1. A signed-in person's own language (Account → Your language), on a
+       screen that is theirs: their phone, their browser.
+    2. The screen's own (its page → "Language on this screen"; an e-ink
+       display's settings). None: it uses the house's.
+    3. The house's (Design → Look → Language and units), which may be "auto":
+       each device's own language, resolved by the screen itself.
+
+    A screen's address (`?locale=`) still wins over all three, in the browser.
+    A choice Homeframe no longer has words for is passed over.
+    """
+    for chosen in (person, screen):
+        if chosen and is_supported(chosen):
+            return chosen
+    return house if house == "auto" or is_supported(house) else "en-US"
+
+
+def validate_screen_locale(tag: str | None) -> str | None:
+    """A screen's own language: None or "" (use the house's), else a chosen one."""
+    if tag is None or (isinstance(tag, str) and not tag.strip()):
+        return None
+    return validate_locale(tag)
+
+
 def direction(tag: str | None) -> Literal["ltr", "rtl"]:
     """"rtl" when `tag` is written right to left: its script, else its language."""
     if not tag:

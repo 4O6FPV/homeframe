@@ -16,6 +16,8 @@ to the few ports that say "this is a screen":
   6053         ESPHome's native API, kept only for a display (its web page's
                title or its DNS name says so)
   2323         Fully Kiosk's remote admin: a tablet running it
+  2324         Kiosk Satellite's remote admin, kept only when its unauthenticated
+               `GET /api/health` answers with a JSON object (its name)
 
 Wireless debugging (Android 11+) listens on a random high port, which is not
 scanned: a Google TV shows up by its Cast and remote ports instead, and the
@@ -51,6 +53,7 @@ from homeframe.provision.scan import (
     DISPLAY_WORDS,
     ESPHOME,
     FULLY,
+    KIOSK_SATELLITE,
     SCREEN_HOST_WORDS,
     SSH,
     TV_REMOTE,
@@ -80,6 +83,7 @@ PORTS = {
     "ssh": 22,
     "esphome": 6053,
     "fully": 2323,
+    "kiosk_satellite": 2324,
 }
 #: Asked only of a device whose ESPHome port answered: its web page's title.
 HTTP_PORT = 80
@@ -341,6 +345,16 @@ class Knocker:
             return ""
         return str(title or "").strip()
 
+    async def kiosk_satellite(self, host: str) -> dict | None:
+        """Kiosk Satellite's `/api/health` (documented as the one endpoint
+        that needs no login), or None when what answers is not it."""
+        body = await self.get(host, self.ports["kiosk_satellite"], "/api/health")
+        try:
+            info = json.loads(body) if body else None
+        except ValueError:
+            return None
+        return info if isinstance(info, dict) else None
+
     async def knock(self, host: str) -> Device | None:
         roles = list(self.ports)
         answers = await asyncio.gather(*(self.is_open(host, self.ports[role]) for role in roles))
@@ -369,6 +383,13 @@ class Knocker:
             device.adb = f"{host}:{self.ports['adb']}"
         if "fully" in opened:
             services.append(FULLY)
+        if "kiosk_satellite" in opened:
+            health = await self.kiosk_satellite(host)
+            if health is not None:
+                services.append(KIOSK_SATELLITE)
+                name = health.get("name")
+                if isinstance(name, str) and name.strip():
+                    device.name = device.name or name.strip()[:64]
         known = host in self.keep
         hostname = ""
         if opened & {"ssh", "esphome"} or (services and not device.name):

@@ -165,7 +165,7 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # Kept for an agent too old to know about `/panel`: it will use whichever
         # key it recognizes, and the old one still points somewhere correct.
         "dashboard_path": f"/dashboards/{dashboard_id}" if dashboard_id else None,
-        "screen": panel.screen.model_dump(mode="json"),
+        "screen": served_screen(panel),
         # Policy from the tier, not from a file on the device.
         #
         # How often a panel reports and how loudly it logs are facts about the
@@ -734,7 +734,7 @@ async def agent_report(
         # taken more often.
         "kiosk_path": "/panel",
         "dashboard_path": f"/dashboards/{dashboard_id}" if dashboard_id else None,
-        "screen": updated.screen.model_dump(mode="json"),
+        "screen": served_screen(updated),
         # The current *target*, not just the policy: a screen change pushed
         # while the socket was down still lands within one heartbeat, the same
         # way `dashboard_id` rides this reply. `None` before the scheduler has
@@ -1004,7 +1004,7 @@ async def agent_socket(
     try:
         await websocket.send_json(
             {"type": "hello", "panel_id": panel.id,
-             "screen": panel.screen.model_dump(mode="json")}
+             "screen": served_screen(panel)}
         )
         sender = asyncio.create_task(pump())
         receiver = asyncio.create_task(drain())
@@ -1068,3 +1068,12 @@ def agent_identity(
         )
     host = request.headers.get("host", "")
     return {"proof": proof(discovery_secret(ctx.secrets), nonce, host)}
+
+
+def served_screen(panel: Any) -> dict[str, Any]:
+    """The screen policy an agent works from, and whether a tap is how this
+    screen is woken. A Frame has no touch by design (core/frames.py): its
+    agent must not refuse "off" for want of a touchscreen, or it stays lit all
+    night (agent service.py `_wake_guarded`; the photo frame CM4, 2026-12-02)."""
+    return {**panel.screen.model_dump(mode="json"),
+            "touch_wakes": getattr(panel, "frame", None) is None}

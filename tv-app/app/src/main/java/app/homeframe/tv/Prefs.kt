@@ -71,6 +71,11 @@ object Prefs {
         get() = plain.getBoolean("keep_adb_wifi", false)
         set(v) = plain.edit().putBoolean("keep_adb_wifi", v).apply()
 
+    /** Pairing just finished on a TV that may not draw over other apps: Home shows OverlayAccess once. */
+    var overlayPrompt: Boolean
+        get() = plain.getBoolean("overlay_prompt", false)
+        set(v) = plain.edit().putBoolean("overlay_prompt", v).apply()
+
     /** The TV has a set-up of its own under the demo (Leave demo goes back to it). */
     val realSetUp get() = plain.getString("room", "").orEmpty().isNotEmpty() && plain.getString("hub_url", "").orEmpty().isNotEmpty()
 

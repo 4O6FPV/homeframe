@@ -287,6 +287,18 @@ export class PanelConnection {
     this._flushCache();
   }
 
+  /**
+   * A change to the appearance hello carries, made while the screen runs (its
+   * language: runtime/screen-language.js): kept with the connection and
+   * written into the offline cache now, so a reboot paints with it before hello.
+   */
+  rememberAppearance(patch) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return;
+    this.appearance = { ...(this.appearance ?? {}), ...patch };
+    this._cacheDirty = true;
+    this._flushCache();
+  }
+
   /** Write now if anything is owed; the debounce timer stands down. */
   _flushCache() {
     clearTimeout(this._cacheTimer);

@@ -32,7 +32,7 @@ so is the reviewer path: **Try a demo house** on the first screen of each app
 | **Exact alarms** (`USE_EXACT_ALARM`) | tablet | Only for apps whose core is an alarm clock or calendar. A wall panel with alarms is arguable and not worth the review. | (would be the exact-alarm declaration) | Removed; `SCHEDULE_EXACT_ALARM` on all versions, asked for on the setup screen. `AlarmScheduler` already falls back when it is refused. |
 | **Battery optimization** (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) | tablet | Restricted to listed uses; a kiosk isn't clearly one. | — | Removed; the setup screen opens the battery settings page. |
 | **Usage access** (`PACKAGE_USAGE_STATS`) | both | Yes, user-granted special access; disclose. | none | Kept; tablet explains it on the setup screen. |
-| **Draw over apps** (`SYSTEM_ALERT_WINDOW`) | both | Yes, user-granted special access. | none | Kept; tablet explains it. |
+| **Draw over apps** (`SYSTEM_ALERT_WINDOW`) | both | Yes, user-granted special access. | none | Kept; both explain it: the tablet in its setup, the TV once after pairing and under Settings → Alerts over other apps (`OverlayAccess.kt`, which says so when a TV has no page for it). |
 | **WRITE_SETTINGS** (TV screensaver delay) | TV | Yes, user-granted special access (hidden on most TVs: the setting stays the TV's). | none | Kept. |
 | **Target API** | both | New apps and updates since 2026-08-31: API 36 for phone/tablet apps, 34 for TV apps. | — | Tablet `play` targets 36; TV stays 35. |
 

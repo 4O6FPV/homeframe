@@ -45,7 +45,7 @@ const KINDS: Array<{ kind: Kind; frame: DeviceKind; title: string; line: string;
   { kind: 'pc', frame: 'wall', title: 'Mini PC', line: 'A small PC behind a monitor' },
   { kind: 'tablet', frame: 'tablet', title: 'Tablet', line: 'Android, with the Homeframe app' },
   { kind: 'tv', frame: 'tv', title: 'TV', line: 'Android TV or Google TV' },
-  // A screen that already runs FreeKiosk, Panel Assistant, TouchKio, WallPanel or Fully (#51).
+  // A screen that already runs FreeKiosk, Kiosk Satellite, Panel Assistant, TouchKio, WallPanel or Fully (#51, #84).
   { kind: 'kiosk', frame: 'tablet', title: 'admin.kiosk.kind.title', line: 'admin.kiosk.kind.line', i18n: true },
   // A phone is a person's: it is invited from their account.
   { kind: 'phone', frame: 'phone', title: 'Phone', line: 'Follows its person, home and away', href: '#/people/accounts' },
@@ -116,7 +116,7 @@ export function AddScreen({ arg }: { arg?: string }) {
         </>
       ) : null}
       {kind === 'tv' ? <AddTv onAdded={() => undefined} prefill={handed('tv')} /> : null}
-      {kind === 'kiosk' ? <AdoptKiosk /> : null}
+      {kind === 'kiosk' ? <AdoptKiosk prefill={handed('kiosk')} /> : null}
       {kind === 'browser' ? (
         <>
           <PairByCode focus={arg === 'code'} />

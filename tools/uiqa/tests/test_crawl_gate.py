@@ -261,6 +261,11 @@ class Invariants(unittest.TestCase):
         self.assertIn("rtl", gate.A11Y_VARIANTS)
         self.assertTrue(gate.THEME_CONTRAST["fast"]["rtl"])
         self.assertIn("locale=ar", gate.RTL["query"])
+        # A screen's own language switched while it runs (runtime/screen-language.js):
+        # the kitchen, judged right to left after the switch.
+        self.assertIn(gate.SCREEN_LANGUAGE, fast["kitchen"])
+        self.assertIn("relocale=ar", gate.SCREEN_LANGUAGE["query"])
+        self.assertEqual(gate.SCREEN_LANGUAGE["dir"], "rtl")
         audit = {"vw": 1920, "dir": "ltr"}
         result = {"surfaces": {"board": {"audit": audit}}, "edges": [], "expect_dir": "rtl"}
         self.assertEqual(gate.judge("kitchen", result), ["DIR board: laid out ltr, not rtl"])

@@ -160,8 +160,18 @@ fun HomeRoot(activity: HomeActivity) {
                 PairScreen(look)
                 return@Box
             }
+            // Just paired, and alerts can't show over other apps: say so once (OverlayAccess.kt, #88)
+            val pairedCtx = LocalContext.current
+            LaunchedEffect(PairState.changed.intValue) {
+                activity.askNotifications()
+                if (OverlayAccess.takePrompt(pairedCtx)) activity.screen.value = "overlay"
+            }
             // the demo house says so on every screen (Demo.kt); Leave demo is on Home and in Settings
             if (Demo.labelled) DemoBadge(look, Modifier.align(Alignment.TopCenter).zIndex(2f))
+            // No config yet (a first start, the demo house starting over): a calm "starting"
+            // instead of an empty dark screen while the app's first seconds pass (#88)
+            val noConfig = remember(bundle) { bundle == Bundle() }
+            StartingUp(onHome && noConfig, look)
             // Home is never torn down: every other screen is drawn over it, and Home only fades.
             // Rebuilding it on Back took ~700 ms of composition and measuring before its first
             // frame, then replayed its staggered entrance (2026-11-26: Back to Home 866-1068 ms).
@@ -194,6 +204,7 @@ fun HomeRoot(activity: HomeActivity) {
                         "apps" -> AllApps(look, activity)
                         "settings" -> SettingsScreen(look, activity)
                         "licences" -> LicencesScreen(look, activity)
+                        "overlay" -> OverlayScreen(look, activity)
                         "weather" -> WeatherScreen(look)
                         "music" -> MusicScreen(look, activity)
                         "music_mode" -> MusicModeScreen(look.media, activity)
@@ -489,7 +500,10 @@ fun WeatherCard(look: Look, compact: Boolean, modifier: Modifier = Modifier, onC
             focusedBorder = Border(BorderStroke(look.ring(2.dp), look.accent), shape = RoundedCornerShape(look.r(20)))),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f, pressedScale = 1.04f * PRESSED)) {
         Row(Modifier.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (ww?.temp == null) { T(stringResource(if (ha) R.string.home_weather_loading else R.string.home_ha_offline), 20, look.sub); return@Row }
+            // "offline" only once it has lasted: a TV starting up (the demo house's first seconds,
+            // #88) is connecting, not offline
+            val haLost = lastedOff(ha)
+            if (ww?.temp == null) { T(stringResource(if (!haLost) R.string.home_weather_loading else R.string.home_ha_offline), 20, look.sub); return@Row }
             val cachedAt by HaCache.savedAt.collectAsState()
             // still on Home: nothing there moves by itself (the Weather screen's icon animates)
             WeatherIcon(ww.condition, if (compact) 56.dp else 72.dp, look.text, animate = false)
@@ -505,7 +519,7 @@ fun WeatherCard(look: Look, compact: Boolean, modifier: Modifier = Modifier, onC
                 // Only once it has lasted (Reconnect.OFFLINE_GRACE_MS): a deploy's restart
                 // is back before anybody needs telling.
                 val hubGone = lastedOff(hubUp)
-                val haGone = lastedOff(ha)
+                val haGone = haLost
                 if (hubGone) T("TV hub offline · settings may be out of date", 15, look.attention)
                 if (haGone) T("Home Assistant offline" + (if (cachedAt > 0) "  ·  as of " + java.time.Instant.ofEpochMilli(cachedAt)
                     .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a")) else ""), 15, look.attention)
@@ -1014,5 +1028,18 @@ fun DemoBadge(look: Look, modifier: Modifier = Modifier) {
         Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(look.accent))
         Spacer(Modifier.width(10.dp))
         T("Demo house  ·  made-up data, nothing is real", 17, Color.White.copy(alpha = .92f), FontWeight.Medium)
+    }
+}
+
+/** The mark and one line, center screen, until the TV's config has arrived; fades away after. */
+@Composable
+private fun StartingUp(waiting: Boolean, look: Look) {
+    val a by animateFloatAsState(if (waiting) 1f else 0f, tween(if (waiting) 0 else 400), label = "starting")
+    if (a == 0f) return
+    Column(Modifier.fillMaxSize().graphicsLayer { alpha = a }, verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground), null,
+            Modifier.size(144.dp))
+        T(if (Demo.active) "Opening the demo house…" else "Connecting to your home…", 24, look.sub)
     }
 }

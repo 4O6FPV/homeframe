@@ -21,6 +21,7 @@ from homeframe.provision.scan import (
     CAST,
     ESPHOME,
     FULLY,
+    KIOSK_SATELLITE,
     SSH,
     TV_REMOTE,
     Device,
@@ -238,6 +239,29 @@ def test_each_kind_of_screen_is_told_from_the_ports_that_answer(lan) -> None:
     assert (rows["127.0.0.9"].kind, rows["127.0.0.9"].services) == ("tablet", [FULLY])
     assert "127.0.0.10" not in rows
     assert devices[0].kind == "tv"
+
+
+def test_kiosk_satellite_is_known_by_its_health_answer(lan) -> None:
+    """Port 2324 is Kiosk Satellite's remote admin; its unauthenticated
+    `/api/health` says so, and names the kiosk (#84)."""
+    ports, http_port, on = lan
+    health = json.dumps({"name": "Kitchen Tablet", "model": "SM-X200", "appVersion": "1.42.0"})
+    on.add(
+        "127.0.0.11",
+        ports["kiosk_satellite"],
+        _http(health.encode(), content_type="application/json"),
+    )
+    # Something else on 2324 that is not it.
+    on.add("127.0.0.12", ports["kiosk_satellite"], _http(b"<html>hello</html>"))
+    devices = sweep.sweep(
+        ["127.0.0.11", "127.0.0.12"], ports=ports, http_port=http_port, budget=10,
+        resolve=lambda a: "",
+    )
+    rows = {d.address: d for d in devices}
+    tablet = rows["127.0.0.11"]
+    assert (tablet.kind, tablet.flow, tablet.name) == ("tablet", "kiosk", "Kitchen Tablet")
+    assert tablet.services == [KIOSK_SATELLITE]
+    assert "127.0.0.12" not in rows
 
 
 def test_an_esphome_page_without_a_title_is_named_by_its_first_event(lan) -> None:

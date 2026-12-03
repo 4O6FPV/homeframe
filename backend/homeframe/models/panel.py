@@ -27,6 +27,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from homeframe.core.languages import validate_screen_locale
 from homeframe.ha.entity_ids import validate_entity_ids
 from homeframe.models.frame import FrameSettings
 from homeframe.models.profile import PerformanceTier
@@ -173,6 +174,13 @@ class KioskDeviceHealth(BaseModel):
     # Why the last look found nothing, in words for the admin; cleared once
     # the app answers again.
     unreachable: str | None = Field(default=None, max_length=300)
+    # The voice satellite and speaker the app runs itself (Kiosk Satellite),
+    # as Home Assistant entity ids: the screen's page shows them as the app's.
+    voice_entity: str | None = Field(default=None, max_length=255)
+    speaker_entity: str | None = Field(default=None, max_length=255)
+    # Whether Homeframe can send the app a page (Kiosk Satellite: only with
+    # its remote admin's token); None where the app's catalog says.
+    sets_page: bool | None = None
 
 
 AgentPlatform = Literal["pi", "android"]
@@ -440,14 +448,14 @@ ADB_ADDRESS = r"^[A-Za-z0-9.-]{1,64}:[0-9]{1,5}$"
 # The Homeframe tablet app is an `agent`: it speaks the Pi agent's protocol and
 # says `platform: "android"` in its report (`AndroidHealth`).
 #
-# `kiosk` is a screen that already runs another kiosk app (FreeKiosk, Panel
-# Assistant, TouchKio, WallPanel) and was adopted as it is (kiosk/,
+# `kiosk` is a screen that already runs another kiosk app (FreeKiosk, Kiosk
+# Satellite, Panel Assistant, TouchKio, WallPanel) and was adopted as it is (kiosk/,
 # docs/ADOPT-KIOSKS.md): like `fully`, the server drives it from this side,
 # through the app's own documented interface, and `kiosk_app` says which.
 PanelKind = Literal["agent", "fully", "kiosk"]
 # The kiosk apps an adopted screen can run (kiosk/apps.py). Fully Kiosk is not
 # here: it keeps its own kind, `fully`, and its own bridge (fully/).
-KioskAppId = Literal["freekiosk", "panel_assistant", "touchkio", "wallpanel"]
+KioskAppId = Literal["freekiosk", "kiosk_satellite", "panel_assistant", "touchkio", "wallpanel"]
 # What names an adopted screen to its app: the root of its MQTT topics
 # (`freekiosk/lobby`, `touchkio/rpi_ABC123`) or a Home Assistant device id.
 # No MQTT wildcard (`+`, `#`), no spaces, no leading or doubled slash.
@@ -735,6 +743,10 @@ class Panel(BaseModel):
     # Larger text (models/text_size.py): how big this screen draws its words.
     # A person's own step wins on a screen that is theirs (a signed-in phone).
     text_size: TextSize = "standard"
+    # The language this screen says its words in (core/languages.py
+    # `screen_choice`): None uses the house's. A person's own wins on a
+    # screen that is theirs.
+    locale: str | None = Field(default=None, max_length=35)
     # Go back to the home board after a quiet spell (runtime/home-return.js):
     # this many seconds with no touch closes what is open and returns the
     # screen to its own board's first page. 0 is never. On by default at two
@@ -854,6 +866,10 @@ class Panel(BaseModel):
             return {**data, "battery_care": mode}
         return data
 
+    @field_validator("locale", mode="before")
+    @classmethod
+    def _screen_language(cls, value: object) -> str | None:
+        return validate_screen_locale(value)  # type: ignore[arg-type]
     @field_validator("home_stay_open")
     @classmethod
     def _stay_open_once_each(cls, values: list[str] | None) -> list[str] | None:
@@ -906,6 +922,7 @@ class Panel(BaseModel):
             "screen_restart_on_wake": self.screen_restart_on_wake,
             "intercom_auto_answer": self.intercom_auto_answer,
             "text_size": self.text_size,
+            "locale": self.locale,
             "home_after_s": self.home_after_s,
             "home_stay_open": self.home_stay_open,
             "room_id": self.room_id,

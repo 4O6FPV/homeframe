@@ -397,6 +397,14 @@ fun SettingsScreen(look: Look, activity: HomeActivity) {
                 ChoiceRow("Family notes", if (c.notes) "On" else "Off", look,
                     onPrev = { patch { put("notes", !c.notes) } }, onNext = { patch { put("notes", !c.notes) } })
             }
+            // "Display over other apps" (OverlayAccess.kt): what it is for, and the TV's page for it
+            item {
+                val ctx = LocalContext.current
+                val allowed = remember(Repo.windowFocused.collectAsState().value) { OverlayAccess.granted(ctx) }
+                ActionRow("Alerts over other apps  ·  ${if (allowed) "Allowed" else "Not allowed"}", look) {
+                    OverlayAccess.returnTo = "settings"; activity.screen.value = "overlay"
+                }
+            }
             item { ActionRow("All apps (add, hide, reorder)", look) { activity.screen.value = "apps" } }
             // only while Google's launcher is enabled (it's disabled once Homeframe is the default)
             if (Apps.stockHome(activity) != null) item { ActionRow("Google TV home screen", look) { activity.openStockHome() } }

@@ -192,6 +192,11 @@ PSEUDO = {"name": "pseudo-locale", "query": "photo=1&locale=en-XA"}
 # it has them and English where it does not yet, which is what a house that
 # chooses Arabic sees.
 RTL = {"name": "rtl", "query": "photo=1&locale=ar", "dir": "rtl"}
+# A screen's own language chosen while it runs (runtime/screen-language.js):
+# the board drawn in English, then switched to Arabic in place, no reload. The
+# same checks as `rtl`: what the live switch leaves behind (a surface still
+# left to right, English the catalog holds, a row the remount cut) fails here.
+SCREEN_LANGUAGE = {"name": "screen-language", "query": "photo=1&relocale=ar", "dir": "rtl"}
 # Reduced motion asked for (the browser's own setting, as a person sets it):
 # nothing may still move (a11y.py MOTION_WATCH), and the crawl's checks hold.
 REDUCED = {"name": "reduced-motion", "query": "photo=1", "reduced": True}
@@ -214,14 +219,15 @@ MATRIX = [
 ]
 SETS = {
     "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "pocket"], "depth": 2, "steps": 45, "trace": False,
-             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL], "phone": [BASE, LARGE_TEXT, RTL],
+             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE], "phone": [BASE, LARGE_TEXT, RTL],
                           "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
     "full": {"boards": list(PROFILES), "depth": 5, "steps": 400, "trace": True,
              # A phone has no media stage (window-playing.js): its board, day and edge.
              "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL],
-                          "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
+                          "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL,
+                                      SCREEN_LANGUAGE],
                           "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
                           "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL],
                           "frame": [BASE, LARGE_TEXT, REDUCED, RTL],

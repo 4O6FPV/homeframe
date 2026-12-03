@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home's window while Homeframe starts (themes.xml Theme.Homeframe.Home): boot.xml's dark
+     tone with the Homeframe mark in the middle, so a slow first start reads as starting. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/boot" />
+    <item android:drawable="@drawable/ic_launcher_foreground" android:gravity="center"
+        android:width="144dp" android:height="144dp" />
+</layer-list>

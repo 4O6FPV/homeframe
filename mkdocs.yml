@@ -151,6 +151,7 @@ nav:
           - The tablet app: TABLET-APP.md
           - Fully Kiosk: help/fully-kiosk.md
           - FreeKiosk: help/freekiosk.md
+          - Kiosk Satellite: help/kiosk-satellite.md
           - Panel Assistant: help/panel-assistant.md
           - WallPanel: help/wallpanel.md
           - Screens that already run a kiosk app: ADOPT-KIOSKS.md

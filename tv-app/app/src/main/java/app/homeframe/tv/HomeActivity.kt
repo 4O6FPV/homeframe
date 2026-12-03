@@ -43,6 +43,7 @@ class HomeActivity : ComponentActivity() {
             }
         })
         if (Prefs.provisioned) startForegroundService(Intent(this, HubService::class.java))
+        askNotifications()
         lifecycleScope.launch {
             Repo.commands.collect { c ->
                 if (c.action == "go_home") screen.value = "home"
@@ -189,6 +190,20 @@ class HomeActivity : ComponentActivity() {
         fun open(ctx: android.content.Context, screen: String? = null): Intent =
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(ctx.packageName)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { if (screen != null) putExtra("screen", screen) }
+    }
+
+    /**
+     * Android 13+ shows an app's notifications, the connection's own among them (HubService,
+     * #88), only once the app may post them: asked once, on a TV that is set up (a deploy over
+     * ADB grants it with pm grant, and then this asks nothing).
+     */
+    fun askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || !Prefs.provisioned || Demo.active) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val p = getSharedPreferences("homeframe", MODE_PRIVATE)
+        if (p.getBoolean("asked_notifications", false)) return
+        p.edit().putBoolean("asked_notifications", true).apply()
+        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 88)
     }
 
     fun openAndroidSettings() = startActivity(Intent(Settings.ACTION_SETTINGS))

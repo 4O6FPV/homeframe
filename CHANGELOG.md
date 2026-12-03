@@ -10,6 +10,14 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Store builds, before the Play test (#88):** the TV explains "Display over
+  other apps" (what alerts over other apps need, and what works without it)
+  once after pairing and under Settings → Alerts over other apps, with a
+  button to the TV's own page, or says plainly when the TV has none. Both apps'
+  connection notification now shows in the TV's notification panel and the
+  phone or tablet shade ("Homeframe is connected to your home"). The demo
+  house has made-up meals and recipes, reads the weather in °F and mph on a
+  US screen, and the TV's Lights button says what it just did.
 - **Tablet alarms with no server (#86, #87):** with the server or the network
   down, the tablet now rings right at the alarm time instead of about 20
   seconds late. Snooze and Dismiss work on the tablet and on the board while
@@ -34,6 +42,13 @@ calendar, Arabic and right-to-left layouts, more weather services, calendars by
 signing in, adopting screens that already run a kiosk app, and a TV morning
 screen that never fails silently.
 
+- **A language per screen:** each screen's page has "Language on this screen":
+  the house's by default, or any language Homeframe speaks (with how much of
+  it is translated, and Arabic's own digits), so a guest room or a
+  grandparent's bedside can speak another language than the kitchen. It
+  changes on the screen at once, without a reload, right to left included.
+  E-ink displays have the same choice; a signed-in person's own language
+  still wins on their phone. TVs keep following Android's language.
 - **Frames (beta):** a screen with nothing to touch (an old monitor, a TV, a
   lobby display) can be a Frame: your photos full screen with a fade, a slow
   pan, a slide, a blur, a stack or shuffle, never black bars (a blurred fill or
@@ -58,6 +73,15 @@ screen that never fails silently.
   whether it was shown, held or failed. When a screen doesn't come up, the
   server asks again and then brings it up over ADB, so it never fails silently
   (docs/ADD-A-TV.md, "When something else is on the TV").
+- **Kiosk Satellite screens:** a tablet running Kiosk Satellite joins the
+  Screens page as it is (Screens → Add a screen → Another screen app). It is
+  found in Home Assistant as its ESPHome device, and by the network sweep on
+  its remote admin's port. Homeframe turns its screen off and on, sets
+  brightness and wakes it through its Home Assistant entities, and sends it
+  the screen's board through its remote admin when you give the admin
+  password (or shows how to set the board by hand without it). Its voice
+  assistant and speaker stay Kiosk Satellite's, and the screen's page says so
+  (docs/help/kiosk-satellite.md) (#84).
 - **Screens that already run a kiosk app:** a tablet or Pi running FreeKiosk,
   Panel Assistant, TouchKio, WallPanel or Fully Kiosk joins the Screens page as
   it is (Screens → Add a screen → Another screen app). FreeKiosk, TouchKio and WallPanel

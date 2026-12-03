@@ -2,7 +2,9 @@
 
 - **Found.** FreeKiosk, TouchKio and WallPanel on the house's broker, from
   their own retained topics (kiosk/mqtt.py); Panel Assistant panels, from
-  the entities its integration put in Home Assistant. Screens already
+  the entities its integration put in Home Assistant; Kiosk Satellite
+  kiosks, from their ESPHome devices in Home Assistant (and by the network
+  sweep, provision/sweep.py, which knocks on its remote admin's port 2324). Screens already
   adopted are left out. Fully Kiosk tablets are found by the network sweep
   (provision/sweep.py, its port 2323), as before.
 - **Test.** Ask the app for its status with what the admin typed, saving
@@ -11,7 +13,9 @@
   `kiosk`, its token issued, its kiosk URL (`/panel?token=…`) kept in the
   encrypted store and sent to the app, which opens it and is paired by it:
   nothing to type on the screen. An app that is off right now is sent it when
-  it answers.
+  it answers. Kiosk Satellite takes the page through its remote admin, whose
+  password is used once to get a token (kiosk/kiosk_satellite.py) and never
+  kept; without it the screen is still driven, and its page is set by hand.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from homeframe.core.errors import Conflict, Invalid
 from homeframe.core.screensavers import apply_to_walls
 from homeframe.kiosk import apps
 from homeframe.kiosk.adapter import KioskAdapter, KioskError, KioskStatus
+from homeframe.kiosk.bridge import remote_key
 from homeframe.models.panel import Panel, ScreenPolicy
 from homeframe.panels.auth import kiosk_url
 
@@ -30,21 +35,68 @@ if TYPE_CHECKING:
     from homeframe.core.context import AppContext
 
 
-def build_adapter(ctx: AppContext, app_id: str, ref: str) -> KioskAdapter | None:
-    """The adapter for an app and its reference (topic root or HA device id)."""
+def build_adapter(
+    ctx: AppContext, app_id: str, ref: str, *, remote: dict[str, Any] | None = None
+) -> KioskAdapter | None:
+    """The adapter for an app and its reference (topic root or HA device id).
+
+    `remote` is Kiosk Satellite's remote admin address and token, where
+    Homeframe has them (kiosk/kiosk_satellite.py).
+    """
     if app_id == "panel_assistant":
         from homeframe.kiosk.panel_assistant import PanelAssistantAdapter
 
         return PanelAssistantAdapter(ctx.kiosk_ha, ref)
+    if app_id == "kiosk_satellite":
+        from homeframe.kiosk.kiosk_satellite import KioskSatelliteAdapter
+
+        return KioskSatelliteAdapter(ctx.kiosk_ha, ref, remote)
     from homeframe.kiosk.mqtt import adapter_for
 
     return adapter_for(app_id, ctx.kiosk_mqtt, ref)
 
 
+def stored_remote(ctx: AppContext, panel_id: str) -> dict[str, Any] | None:
+    from homeframe.kiosk.kiosk_satellite import read_remote
+
+    return read_remote(ctx.secrets.get(remote_key(panel_id)))
+
+
 def adapter_for_panel(ctx: AppContext, panel: Panel) -> KioskAdapter | None:
     if panel.kind != "kiosk" or not panel.kiosk_app or not panel.kiosk_ref:
         return None
-    return build_adapter(ctx, panel.kiosk_app, panel.kiosk_ref)
+    remote = stored_remote(ctx, panel.id) if panel.kiosk_app == "kiosk_satellite" else None
+    return build_adapter(ctx, panel.kiosk_app, panel.kiosk_ref, remote=remote)
+
+
+async def remote_login(
+    ctx: AppContext, ref: str, password: str, address: str | None
+) -> dict[str, Any]:
+    """Log in to a Kiosk Satellite's remote admin: its address and a token.
+
+    The address is what the admin typed, or else where Home Assistant says
+    its remote admin is. Raises KioskError in the admin's words.
+    """
+    from homeframe.kiosk import kiosk_satellite as ks
+
+    base = ks.admin_base(address) if address and address.strip() else None
+    if address and address.strip() and base is None:
+        raise KioskError(
+            "That is not an address Homeframe can use. Give the kiosk's address, "
+            "like 192.168.0.40 or http://192.168.0.40:2324."
+        )
+    if base is None and ctx.kiosk_ha.connected:
+        entities = ks.satellites(ctx.kiosk_ha).get(ref)
+        if entities is not None:
+            await ctx.kiosk_ha.watch(entities.ids())
+            base = ks.remote_base(ctx.kiosk_ha, entities)
+    if base is None:
+        raise KioskError(
+            "Home Assistant does not say where Kiosk Satellite's remote admin is. "
+            "Give the kiosk's address."
+        )
+    token = await ks.login(base, password)
+    return {"url": base, "token": token, "typed": bool(address and address.strip())}
 
 
 def check_ref(app_id: str, ref: str) -> str:
@@ -87,6 +139,20 @@ def found(ctx: AppContext) -> dict[str, Any]:
             {"app": app_id, "ref": root, "name": root.split("/")[-1], "detail": root}
         )
     if ctx.kiosk_ha.connected:
+        from homeframe.kiosk import kiosk_satellite as ks
+
+        for device_id, kiosk in sorted(ks.satellites(ctx.kiosk_ha).items()):
+            if ("kiosk_satellite", device_id) in adopted or kiosk.screen is None:
+                continue
+            entries.append(
+                {
+                    "app": "kiosk_satellite",
+                    "ref": device_id,
+                    "name": kiosk.name or "Kiosk Satellite",
+                    "detail": kiosk.screen,
+                    "address": ks.remote_base(ctx.kiosk_ha, kiosk),
+                }
+            )
         for device_id, panel in sorted(ctx.kiosk_ha.panels().items()):
             if ("panel_assistant", device_id) in adopted or panel.screen is None:
                 continue
@@ -105,13 +171,30 @@ def found(ctx: AppContext) -> dict[str, Any]:
     }
 
 
-async def test(ctx: AppContext, app_id: str, ref: str) -> dict[str, Any]:
-    """Never raises: always a message, like Fully's and Frigate's tests."""
+async def test(
+    ctx: AppContext,
+    app_id: str,
+    ref: str,
+    *,
+    password: str | None = None,
+    address: str | None = None,
+) -> dict[str, Any]:
+    """Never raises: always a message, like Fully's and Frigate's tests.
+
+    For Kiosk Satellite with its remote admin password, the login is tried
+    too; the token it gives is not kept.
+    """
     try:
         ref = check_ref(app_id, ref)
     except Invalid as exc:
         return {"ok": False, "error": str(exc)}
-    adapter = build_adapter(ctx, app_id, ref)
+    remote = None
+    if app_id == "kiosk_satellite" and password:
+        try:
+            remote = await remote_login(ctx, ref, password, address)
+        except KioskError as exc:
+            return {"ok": False, "error": str(exc)}
+    adapter = build_adapter(ctx, app_id, ref, remote=remote)
     if adapter is None:
         return {"ok": False, "error": "Homeframe cannot reach that app."}
     if apps.APPS[app_id].transport == "mqtt":
@@ -127,6 +210,7 @@ async def test(ctx: AppContext, app_id: str, ref: str) -> dict[str, Any]:
         "error": None if status.online else status.reason,
         "ref": ref,
         "status": _status_public(status),
+        "sets_page": adapter.can("set_url"),
     }
 
 
@@ -143,12 +227,15 @@ async def adopt(
     base_url: str,
     actor: str,
     request: Any,
+    password: str | None = None,
+    address: str | None = None,
 ) -> tuple[Panel, str, str, str | None]:
     """Make the screen record and point the app at it.
 
     Returns the panel, its token, its kiosk URL, and why the app could not be
     pointed at it yet (None when it was, or when the app cannot be: Panel
-    Assistant shows Home Assistant dashboards only).
+    Assistant shows Home Assistant dashboards only, and Kiosk Satellite
+    without its remote admin password has its page set by hand).
     """
     from homeframe.api.dashboards import require_window_board
 
@@ -175,10 +262,24 @@ async def adopt(
 
     url = kiosk_url(base_url, token)
     ctx.kiosks.store_url(panel.id, url)
-    ctx.kiosks.watch(panel)
 
     device_error: str | None = None
-    if "set_url" in apps.APPS[app_id].can:
+    if app_id == "kiosk_satellite" and password:
+        from homeframe.kiosk.kiosk_satellite import remote_record
+
+        try:
+            remote = await remote_login(ctx, ref, password, address)
+        except KioskError as exc:
+            device_error = str(exc)
+        else:
+            ctx.secrets.set(
+                remote_key(panel.id),
+                remote_record(remote["url"], remote["token"], typed=remote["typed"]),
+            )
+    ctx.kiosks.watch(panel)
+
+    adapter = adapter_for_panel(ctx, panel)
+    if device_error is None and adapter is not None and adapter.can("set_url"):
         try:
             await ctx.kiosks.point(panel)
         except KioskError as exc:
@@ -191,3 +292,37 @@ async def adopt(
         detail={"app": app_id},
     )
     return panel, token, url, device_error
+
+
+async def set_remote(
+    ctx: AppContext,
+    panel: Panel,
+    *,
+    password: str,
+    address: str | None,
+    actor: str,
+    request: Any,
+) -> str | None:
+    """Give an adopted Kiosk Satellite screen its remote admin, then send it
+    its page. Returns why the page could not be sent yet (None when it was).
+    Raises Invalid in the admin's words when the login fails."""
+    from homeframe.kiosk.kiosk_satellite import remote_record
+
+    if panel.kind != "kiosk" or panel.kiosk_app != "kiosk_satellite" or not panel.kiosk_ref:
+        raise Invalid("Only a screen that runs Kiosk Satellite has a remote admin to give.")
+    try:
+        remote = await remote_login(ctx, panel.kiosk_ref, password, address)
+    except KioskError as exc:
+        raise Invalid(str(exc)) from None
+    ctx.secrets.set(
+        remote_key(panel.id), remote_record(remote["url"], remote["token"], typed=remote["typed"])
+    )
+    ctx.audit.record(
+        actor=actor, action="panel.kiosk.remote", target=panel.id, request=request,
+        detail={"app": panel.kiosk_app},
+    )
+    try:
+        await ctx.kiosks.point(panel)
+    except KioskError as exc:
+        return str(exc)
+    return None

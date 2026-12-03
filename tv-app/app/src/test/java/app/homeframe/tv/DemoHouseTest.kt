@@ -36,6 +36,9 @@ class DemoHouseTest {
        "light.living_room_floor_lamp":{"s":"off","a":{"friendly_name":"Floor Lamp"}},
        "cover.living_room_blinds":{"s":"open","a":{"current_position":70}},
        "lock.front_door":{"s":"unlocked","a":{}},
+       "weather.forecast_home":{"s":"partlycloudy","a":{"temperature":12.4,"wind_speed":14.0,"pressure":1016,"temperature_unit":"°C","wind_speed_unit":"km/h","pressure_unit":"hPa"}},
+       "climate.living_room":{"s":"heat","a":{"temperature":21,"current_temperature":20.5,"min_temp":7,"max_temp":30,"target_temp_step":0.5}},
+       "sensor.office_temperature":{"s":"20.1","a":{"unit_of_measurement":"°C"}},
        "media_player.living_room_speaker":{"s":"playing","a":{"media_title":"Morning Light","entity_picture":"/demo/cover/quiet-hours"}},
        "scene.movie_night":{"s":"2026-01-01T19:00:00+00:00","a":{}},
        "sensor.homeframe_plex_new":{"s":"1","a":{"machine_id":"demo-house","items":[{"rating_key":"9101","title":"A","added_hours_ago":6}]}}
@@ -267,5 +270,33 @@ class DemoHouseTest {
         assertTrue(h.events(cfg.calendars, from, from.plusSeconds(10 * 86_400)).isNotEmpty())
         assertTrue(h.forecast("daily").isNotEmpty() && h.forecast("hourly").isNotEmpty())
         for (p in h.playlists()) assertNotNull(h.cover(p.jsonObject["image"]!!.jsonPrimitive.contentOrNull!!.substringAfterLast('/')))
+    }
+
+    @Test fun `a US viewer gets the weather in Fahrenheit and mph, a metric one as captured`() {
+        val us = DemoHouse(raw, zone, imperial = true) { now }
+        val w = us.state("weather.forecast_home")!!.second
+        assertEquals(54.3, w["temperature"]!!.jsonPrimitive.doubleOrNull!!, 0.01)
+        assertEquals("°F", w["temperature_unit"]!!.jsonPrimitive.content)
+        assertEquals(8.7, w["wind_speed"]!!.jsonPrimitive.doubleOrNull!!, 0.01)
+        assertEquals("mph", w["wind_speed_unit"]!!.jsonPrimitive.content)
+        assertEquals(55.4, us.forecast("daily")[0].jsonObject["temperature"]!!.jsonPrimitive.doubleOrNull!!, 0.01)
+        assertEquals("68.2", us.state("sensor.office_temperature")!!.first)
+        val c = us.state("climate.living_room")!!.second
+        assertEquals(70.0, c["temperature"]!!.jsonPrimitive.doubleOrNull!!, 0.01)
+        // a set point asked for in °F comes back as asked
+        us.call("climate", "set_temperature", buildJsonObject { put("entity_id", "climate.living_room"); put("temperature", 72) }, null)
+        assertEquals(72.0, us.state("climate.living_room")!!.second["temperature"]!!.jsonPrimitive.doubleOrNull!!, 0.01)
+
+        val metric = DemoHouse(raw, zone) { now }
+        assertEquals("km/h", metric.state("weather.forecast_home")!!.second["wind_speed_unit"]!!.jsonPrimitive.content)
+        assertEquals(13.0, metric.forecast("daily")[0].jsonObject["temperature"]!!.jsonPrimitive.doubleOrNull!!, 0.01)
+    }
+
+    @Test fun `the units follow the locale's region`() {
+        assertTrue(DemoHouse.imperial(java.util.Locale.US))
+        assertTrue(DemoHouse.imperial(java.util.Locale("en")))
+        assertFalse(DemoHouse.imperial(java.util.Locale.UK))
+        assertFalse(DemoHouse.imperial(java.util.Locale.GERMANY))
+        assertFalse(DemoHouse.imperial(java.util.Locale("de")))
     }
 }

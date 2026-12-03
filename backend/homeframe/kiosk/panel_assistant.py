@@ -71,7 +71,11 @@ def _role(entity: Any) -> str | None:
 
 
 class HomeAssistantKiosks:
-    """Panel Assistant devices as Home Assistant knows them, and their entities."""
+    """Panel Assistant devices as Home Assistant knows them, and their entities.
+
+    Also the Home Assistant side Kiosk Satellite is reached through
+    (kiosk/kiosk_satellite.py): states, services and the registry.
+    """
 
     def __init__(self, ha, registry, states, services) -> None:
         self._ha = ha
@@ -83,6 +87,10 @@ class HomeAssistantKiosks:
     @property
     def connected(self) -> bool:
         return bool(getattr(self._ha, "is_connected", False))
+
+    def snapshot(self):
+        """Home Assistant's registry as last read (entities and devices)."""
+        return self._registry.snapshot()
 
     def panels(self) -> dict[str, PanelEntities]:
         snapshot = self._registry.snapshot()

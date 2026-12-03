@@ -16,7 +16,9 @@ import { createHouse } from './house.js';
 import { eventsBetween, forecast, shifter, sunUp } from './time.js';
 import { DOOR_CAMERA, eventFrames } from './events.js';
 import { hear, read, tell, write } from './shared.js';
-import { t } from '../../src/core/i18n.js';
+import { deviceLocales, t } from '../../src/core/i18n.js';
+import { createMeals } from './meals.js';
+import { forecastInUs, imperial, metricSetPoints, statesInUs } from './units.js';
 
 export const READ_ONLY = 'This demo runs in your browser, so changes like this one are switched off. '
   + 'Run the demo on your own computer to try them (docs/DEMO.md).';
@@ -173,6 +175,10 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     for (const frame of frames) if (frame.type === 'states') Object.assign(initial, frame.states);
   }
   const house = createHouse({ states: initial, sunUp: () => sunUp(clock()) });
+  // The house is kept as captured (metric); a screen in a °F language sees it in US units (units.js).
+  const appearance = Object.values(sockets).flat().find((f) => f.type === 'hello')?.appearance;
+  const us = imperial(appearance, new URLSearchParams(globalThis.location?.search ?? '').get('locale'), deviceLocales());
+  const view = (states) => (us ? statesInUs(states) : states);
   setInterval(() => house.tick(), 60_000);
 
   /* Music: the stand-in session (it keeps time, plays nothing), on the demo
@@ -262,13 +268,13 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
         push: (m) => peer.receive(m),
         changed: (states) => {
           const mine = Object.fromEntries(Object.entries(states).filter(([id]) => ids.includes(id)));
-          if (Object.keys(mine).length) peer.receive({ type: 'state_changed', states: mine });
+          if (Object.keys(mine).length) peer.receive({ type: 'state_changed', states: view(mine) });
         },
         send() {},
         close: () => open.delete(session),
       };
       open.add(session);
-      setTimeout(() => peer.receive({ type: 'states', states: Object.fromEntries(ids.map((id) => [id, house.states[id]]).filter(([, s]) => s)) }), 20);
+      setTimeout(() => peer.receive({ type: 'states', states: view(Object.fromEntries(ids.map((id) => [id, house.states[id]]).filter(([, s]) => s))) }), 20);
       return session;
     }
     return null;
@@ -288,7 +294,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     if (!solo) for (const [id] of SPEAKERS) mine.add(id);
     if (!solo) mine.add('todo.shopping_list');
     const own = solo ? standaloneStates(house.states) : {};
-    const statesNow = () => ({
+    const statesNow = () => view({
       ...Object.fromEntries([...mine].filter((id) => house.states[id]).map((id) => [id, house.states[id]])),
       ...own,
     });
@@ -297,7 +303,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       push: (m) => peer.receive(m),
       changed(states) {
         const ours = Object.fromEntries(Object.entries(states).filter(([id]) => mine.has(id)));
-        if (Object.keys(ours).length) peer.receive({ type: 'state_changed', states: ours });
+        if (Object.keys(ours).length) peer.receive({ type: 'state_changed', states: view(ours) });
       },
       send(text) {
         let message;
@@ -309,7 +315,8 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
         if (message.type === 'ping') {
           peer.receive({ type: 'pong', now: Date.now() / 1000 });
         } else if (message.type === 'call_service') {
-          house.call(message.domain, message.service, message.target ?? {}, message.service_data ?? {});
+          const data = us && message.domain === 'climate' ? metricSetPoints(message.service_data ?? {}) : message.service_data ?? {};
+          house.call(message.domain, message.service, message.target ?? {}, data);
           setTimeout(() => peer.receive({ type: 'result', id: message.id, success: true }), 40);
         } else if (message.type === 'subscribe_template') {
           peer.receive({ type: 'template_result', widget_id: message.widget_id, result: '' });
@@ -609,7 +616,20 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     return json({ ok: true, kind: 'agent', id, name, new: !body.existing });
   }
 
+  // Recipes, the meal plan and cook mode (meals.js): the demo house has made-up ones.
+  const meals = createMeals({
+    clock,
+    push: (message) => pushAll(message),
+    addToList: (lines) => {
+      const have = new Set(house.todoItems().map((item) => String(item.summary ?? '').toLowerCase()));
+      const added = lines.filter((line) => !have.has(line.toLowerCase()));
+      for (const line of added) house.todo('add_item', { item: line });
+      return added;
+    },
+  });
+
   const ROUTES = [
+    ...meals.routes,
     ['GET', /^\/api\/provision\/found$/, () => json(copy(FOUND))],
     ['GET', /^\/api\/ha\/calendar$/, (u) => {
       const asked = (u.searchParams.get('entity_ids') ?? '').split(',').filter(Boolean);
@@ -624,11 +644,21 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     }],
     ['GET', /^\/api\/standalone\/countdowns\/next$/, () => json({ countdowns: countdownsFrom(clock()) })],
     ['GET', /^\/api\/ha\/weather\/forecast$/, (u) => json({ entity_id: u.searchParams.get('entity_id'),
-      type: u.searchParams.get('forecast_type') ?? 'daily', forecast: forecast(u.searchParams.get('forecast_type'), clock()) })],
+      type: u.searchParams.get('forecast_type') ?? 'daily',
+      forecast: forecast(u.searchParams.get('forecast_type'), clock()).map((entry) => (us ? forecastInUs(entry) : entry)) })],
+    // The board's morning brief: its weather in the screen's units, as the server says it.
+    ['GET', /^\/api\/brief\/here$/, (u) => {
+      const hit = http[requestKey(u)] ?? http['/api/brief/here'];
+      if (!hit) return json({ detail: 'Not in the demo house' }, 404);
+      const body = copy(hit.body);
+      const w = body?.brief?.weather;
+      if (us && w) for (const key of ['temperature', 'high', 'low']) if (typeof w[key] === 'number') w[key] = Math.round(w[key] * 9 / 5 + 32);
+      return { status: hit.status, body };
+    }],
     ['GET', /^\/api\/ha\/todo$/, () => json({ items: house.todoItems() })],
     ['GET', /^\/api\/ha\/state$/, (u) => {
       const st = house.states[u.searchParams.get('entity_id')];
-      return st ? json(st) : json({ detail: 'Not found' }, 404);
+      return st ? json(view({ [st.entity_id]: st })[st.entity_id]) : json({ detail: 'Not found' }, 404);
     }],
     ['POST', /^\/api\/ha\/todo\/(add|update|remove)$/, (u, b, m) => {
       const service = { add: 'add_item', update: 'update_item', remove: 'remove_item' }[m[1]];

@@ -9,4 +9,11 @@
         <item name="android:windowSplashScreenBackground">#FF0B0E14</item>
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
+    <!-- Home: the first start of a fresh install (or the demo house starting over) can take
+         seconds before the first frame (#88); the mark shows it is starting, not a black screen -->
+    <style name="Theme.Homeframe.Home">
+        <item name="android:windowBackground">@drawable/boot_mark</item>
+        <!-- Android 12+ start-up splash: the mark on the same dark tone -->
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
 </resources>

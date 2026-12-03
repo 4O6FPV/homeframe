@@ -48,6 +48,8 @@ export interface EinkDisplay {
   /** The band along the bottom: one a day, in turn; the override instead while set. */
   notes: string[];
   note_override: string | null;
+  /** The language its face is drawn in; null uses the house's. */
+  locale?: string | null;
   urgent?: EinkUrgentLog;
   mac: string | null;
   /** The code a waiting TRMNL shows. */
@@ -131,6 +133,8 @@ export const einkApi = {
   patchEink: (id: string, body: Partial<Pick<EinkDisplay, 'name' | 'levels' | 'dither' | 'refresh' | 'notes'>> & {
     /** An empty string clears it. */
     note_override?: string;
+    /** A language with a catalog; an empty string goes back to the house's. */
+    locale?: string;
     room_id?: string; board_id?: string; clear_room?: boolean; clear_board?: boolean;
   }) => request<{ display: EinkDisplay }>('PATCH', `/api/eink/displays/${encodeURIComponent(id)}`, body),
   deleteEink: (id: string) => request<{ deleted: string }>('DELETE', `/api/eink/displays/${encodeURIComponent(id)}`),

@@ -39,6 +39,14 @@ const APPS = [
     capabilities: { set_url: yes, screen_on: yes, screen_off: yes, brightness: yes, reload: yes, battery: yes },
   },
   {
+    id: 'kiosk_satellite', name: 'Kiosk Satellite', transport: 'home_assistant', help: 'kiosk-satellite', topic_prefix: null, android: true, durable_url: false,
+    handles: ['voice', 'speaker'],
+    capabilities: {
+      set_url: { available: true, note: 'Through Kiosk Satellite’s remote admin, with its admin password.' },
+      screen_on: yes, screen_off: yes, brightness: yes, reload: yes, battery: yes,
+    },
+  },
+  {
     id: 'wallpanel', name: 'WallPanel', transport: 'mqtt', help: 'wallpanel', topic_prefix: 'wallpanel', android: true, durable_url: false,
     capabilities: {
       set_url: yes, screen_on: yes, brightness: yes, reload: yes, battery: yes,
@@ -113,6 +121,68 @@ describe('adopting a screen that runs a kiosk app', () => {
     fireEvent.change(screen.getByLabelText('App'), { target: { value: 'fully' } });
     expect(screen.getByText('the Fully form')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add screen' })).toBeNull();
+  });
+
+  it('adopts a Kiosk Satellite from Home Assistant with its remote admin password', async () => {
+    mocks.kioskFound.mockResolvedValue({
+      found: [{
+        app: 'kiosk_satellite', ref: 'dev1', name: 'Kitchen kiosk', detail: 'light.ks_kitchen_screen',
+        address: 'http://192.0.2.40:2324',
+      }],
+      mqtt_connected: true,
+      ha_connected: true,
+    });
+    mocks.testKiosk.mockResolvedValue({ ok: true, ref: 'dev1', status: { online: true, battery_level: null }, sets_page: true });
+    mocks.adoptKiosk.mockResolvedValue({
+      panel: { id: 'kitchen_kiosk', name: 'Kitchen kiosk' }, token: 'tok', kiosk_url: 'http://hf.example.com/panel?token=tok',
+      device_configured: true, device_error: null, note: 'Kiosk Satellite has been sent this screen’s page, which pairs it.',
+    });
+    render(<AdoptKiosk />);
+
+    const found = await screen.findByRole('list', { name: 'Screen apps found' });
+    fireEvent.click(within(found).getByRole('button', { name: 'Adopt Kitchen kiosk' }));
+    expect((screen.getByLabelText('Screen') as HTMLSelectElement).value).toBe('dev1');
+    expect((screen.getByLabelText(/^Remote admin address/) as HTMLInputElement).placeholder).toBe('http://192.0.2.40:2324');
+    fireEvent.change(screen.getByLabelText(/^Remote admin password/), { target: { value: 'secret' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    await screen.findByText('Kiosk Satellite answered.');
+    expect(mocks.testKiosk).toHaveBeenCalledWith({ app: 'kiosk_satellite', ref: 'dev1', password: 'secret' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add screen' }));
+    await waitFor(() => expect(mocks.adoptKiosk).toHaveBeenCalledWith({
+      id: 'kitchen_kiosk', name: 'Kitchen kiosk', app: 'kiosk_satellite', ref: 'dev1', password: 'secret',
+    }));
+  });
+
+  it('says a Kiosk Satellite without its password has its page set by hand', async () => {
+    mocks.kioskFound.mockResolvedValue({
+      found: [{ app: 'kiosk_satellite', ref: 'dev1', name: 'Kitchen kiosk', detail: 'light.ks_kitchen_screen', address: null }],
+      mqtt_connected: true,
+      ha_connected: true,
+    });
+    mocks.testKiosk.mockResolvedValue({ ok: true, ref: 'dev1', status: { online: true }, sets_page: false });
+    render(<AdoptKiosk />);
+    const found = await screen.findByRole('list', { name: 'Screen apps found' });
+    fireEvent.click(within(found).getByRole('button', { name: 'Adopt Kitchen kiosk' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    await screen.findByText(/set its page by hand/);
+    expect(mocks.testKiosk).toHaveBeenCalledWith({ app: 'kiosk_satellite', ref: 'dev1' });
+    expect(screen.getByRole('link', { name: 'Setting up Kiosk Satellite' }).getAttribute('href')).toBe('#help/kiosk-satellite');
+  });
+
+  it('picks the Home Assistant device of a Kiosk Satellite found on the network', async () => {
+    mocks.kioskFound.mockResolvedValue({
+      found: [{
+        app: 'kiosk_satellite', ref: 'dev1', name: 'Kitchen kiosk', detail: 'light.ks_kitchen_screen',
+        address: 'http://192.0.2.40:2324',
+      }],
+      mqtt_connected: true,
+      ha_connected: true,
+    });
+    render(<AdoptKiosk prefill={{ address: '192.0.2.40', name: 'Kitchen', round: 1 }} />);
+    await waitFor(() => expect((screen.getByLabelText('Screen') as HTMLSelectElement).value).toBe('dev1'));
+    expect((screen.getByLabelText('App') as HTMLSelectElement).value).toBe('kiosk_satellite');
   });
 
   it('says when there is no broker', async () => {

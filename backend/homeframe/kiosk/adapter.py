@@ -45,6 +45,13 @@ class KioskStatus:
     reason: str | None = None
     #: A name the app gives the screen, for the found list.
     device_name: str | None = None
+    #: The voice satellite and speaker the app runs itself, as Home Assistant
+    #: names them (Kiosk Satellite): shown as handled by the app.
+    voice_entity: str | None = None
+    speaker_entity: str | None = None
+    #: Whether Homeframe can send the app a page right now (Kiosk Satellite:
+    #: only with its remote admin's token). `None`: the app's catalog says.
+    sets_page: bool | None = None
 
 
 class KioskAdapter:

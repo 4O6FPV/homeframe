@@ -21,7 +21,8 @@ import { apiFor, BOARDS, edgeApi, edgeBoard, edgeStates, frigateFor, houseStates
 import { setMusicMode } from '../core/music-mode.js';
 import { createMockMusicServer } from '../pages/music-mode/mock.js';
 import { wearWorld } from '../core/world.js';
-import { setLocale } from '../core/i18n.js';
+import { getLocale, setLocale } from '../core/i18n.js';
+import { createScreenLanguage } from '../runtime/screen-language.js';
 import { loadPeople } from '../core/people.js';
 import { setCalendarMode } from '../pages/window-house.js';
 import { prefetchParts } from '../core/lazy.js';
@@ -149,7 +150,7 @@ if (params.get('calendar') === 'side') setCalendarMode('people');
 if (board.people) await loadPeople(async () => ({ ok: true, json: async () => ({ people: board.people() }) }));
 // A Frame board draws the frame widget; every other board is a window.
 const widget = board.widget === 'frame' ? frameWidget : windowWidget;
-const root = widget.render(ctx);
+let root = widget.render(ctx);
 canvas.append(root);
 widget.update?.(root, { ...ctx, states });
 // What a panel fetches ahead after its first paint (runtime/main.js): music
@@ -233,4 +234,23 @@ globalThis.__hf = {
   photo: (ms = 300) => offerAttention({ type: 'photo', title: 'A photo', message: 'From a phone', image: slowPicture('garden', ms), seconds: 4 }),
   slowPicture,
 };
+// `?relocale=ar`: the board drawn in the house's English, then the screen's
+// own language chosen while it runs (the `language` directive,
+// runtime/screen-language.js): its catalog fetched, its words and direction
+// switched and the board drawn again, with no reload. The crawl then judges
+// the switched board as it judges one booted in that language.
+if (params.get('relocale')) {
+  const relanguage = createScreenLanguage({
+    connection: { appearance: { locale: getLocale() } },
+    remount: () => {
+      root._destroy?.();
+      const next = widget.render(ctx);
+      root.replaceWith(next);
+      root = next;
+      widget.update?.(root, { ...ctx, states });
+    },
+  });
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  await relanguage(params.get('relocale'));
+}
 globalThis.__crawlReady = true;

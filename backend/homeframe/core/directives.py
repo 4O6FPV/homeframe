@@ -346,6 +346,13 @@ class DirectiveBus:
             directive["text_size"] = dict(text_size)
         return self.send(panel_id, directive)
 
+    def language(self, panel_id: str, locale: str) -> int:
+        """A screen's language changed (its own, or back to the house's):
+        `locale` is what it says its words in now, as hello's
+        `appearance.locale` would carry it ("auto" included). The page
+        switches in place, fetching the catalog and turning its direction."""
+        return self.send(panel_id, {"type": "language", "locale": locale})
+
     def reload_all(self) -> int:
         """For settings that are not scoped to one dashboard.
 

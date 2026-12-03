@@ -6,7 +6,7 @@
 
 import { applyHousePalette } from '../core/format.js';
 import { applyHouseLanguage, pinLocale } from '../core/locale.js';
-import { onWords } from '../core/i18n.js';
+import { getLocale, onWords } from '../core/i18n.js';
 import { wearWorld } from '../core/world.js';
 import { setAlerts } from '../core/alerts.js';
 import { setMessages } from '../core/messages.js';
@@ -19,6 +19,7 @@ import { OPEN_WINDOW_SHEET } from './presence.js';
 import { createPresenceReroute, isViewerSession, takeArrival } from './reroute.js';
 import { applyScale, applyTouchMin } from './sizing.js';
 import { applyTextSize } from './text-size.js';
+import { createScreenLanguage, languageOf } from './screen-language.js';
 
 /** Session storage, or null where the browser refuses it. */
 function sessionStore() {
@@ -223,8 +224,11 @@ export function wireTheme(rt) {
   // A language other than English is fetched the first time the screen says
   // it (core/i18n.js), so the first paint can be English: redraw the page the
   // panel is on once its words arrive. Through the gate, like the phase.
-  onWords(() => {
+  onWords((name) => {
     if (!connection.dashboard) return;
+    // A catalog fetched ahead of a switch (screen-language.js) redraws
+    // nothing yet: the switch redraws once, in the new language.
+    if (languageOf(name) !== languageOf(getLocale())) return;
     mountGate.run('words', () => {
       if (!connection.dashboard) return;
       renderer.mount(
@@ -234,5 +238,21 @@ export function wireTheme(rt) {
     });
   });
 
-  Object.assign(rt, { theme, reroute, backgrounds });
+  // The screen's own language changed on its admin page (the `language`
+  // directive, boot-directives.js): switched in place, then drawn again.
+  const relanguage = createScreenLanguage({
+    connection,
+    remount: (reason) => {
+      if (!connection.dashboard) return;
+      mountGate.run(reason, () => {
+        if (!connection.dashboard) return;
+        renderer.mount(
+          connection.dashboard, connection.profile, connection.states,
+          renderer.pageId ?? pageId,
+        );
+      });
+    },
+  });
+
+  Object.assign(rt, { theme, reroute, backgrounds, relanguage });
 }

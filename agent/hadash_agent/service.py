@@ -755,7 +755,8 @@ class ScreenAgent:
         by the server — and only once the watchers have had their grace to
         open a device. One line per episode; a device opening ends it.
         """
-        if self.touch_ok:
+        if self.touch_ok or not self.policy.touch_wakes:
+            # A display-only screen (a Frame) is never woken by a tap.
             self._sleep_refused = False
             return target
         if target != "off" or not self._watching:

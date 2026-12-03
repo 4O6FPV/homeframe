@@ -25,6 +25,15 @@
     <!-- ACCESS_WIFI_STATE doesn't mean Wi-Fi hardware is needed: Ethernet-only TVs run it too -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
+    <!-- The TV settings page for "Display over other apps" (OverlayAccess.kt): looked up before
+         a button offers it, which the Play build (no QUERY_ALL_PACKAGES) can only do when named -->
+    <queries>
+        <intent>
+            <action android:name="android.settings.action.MANAGE_OVERLAY_PERMISSION" />
+        </intent>
+        <package android:name="com.android.tv.settings" />
+    </queries>
+
     <!-- supportsRtl: an Arabic or Hebrew TV gets the screens mirrored (Compose follows the
          locale); the key handlers that read Left / Right themselves go through Rtl.kt -->
     <application
@@ -40,6 +49,7 @@
         <!-- screenOrientation: TV screens only, laid out for landscape (DiscouragedApi is about phones/tablets letterboxing) -->
         <activity
             android:name=".HomeActivity"
+            android:theme="@style/Theme.Homeframe.Home"
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"

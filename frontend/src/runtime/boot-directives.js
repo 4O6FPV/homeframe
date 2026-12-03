@@ -286,6 +286,12 @@ export function wireDirectives(rt) {
         connection.haConnected = Boolean(directive.connected);
         break;
 
+      case 'language':
+        // Its language changed on its admin page: switched where it stands,
+        // no reload (runtime/screen-language.js).
+        rt.relanguage?.(directive.locale);
+        break;
+
       case 'frame':
       case 'brightness':
       case 'screen_power':

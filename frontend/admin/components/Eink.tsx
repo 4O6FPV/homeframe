@@ -34,6 +34,8 @@ import { Copyable } from './ui/Copyable';
 import { isolate } from '../../src/core/format.js';
 import { withBase } from '../lib/base';
 import { useServerOrigin } from '../lib/serverOrigin';
+import { ScreenLanguage, useHouseLanguage } from './ScreenLanguage';
+import { t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 
@@ -241,6 +243,8 @@ type Urgent = Pick<EinkRefresh, 'urgent_severity' | 'urgent_seconds' | 'urgent_p
 function DisplaySettings({ display, onSaved }: { display: EinkDisplay; onSaved: () => void }) {
   const [notes, setNotes] = useState(display.notes.join('\n'));
   const [override, setOverride] = useState(display.note_override ?? '');
+  const [locale, setLocale] = useState<string | null>(display.locale ?? null);
+  const house = useHouseLanguage();
   const [urgent, setUrgent] = useState<Urgent>({
     urgent_severity: display.refresh.urgent_severity,
     urgent_seconds: display.refresh.urgent_seconds,
@@ -262,6 +266,7 @@ function DisplaySettings({ display, onSaved }: { display: EinkDisplay; onSaved: 
       await api.patchEink(display.id, {
         notes: lines,
         note_override: override.trim(),
+        locale: locale ?? '',
         refresh: {
           ...display.refresh,
           urgent_severity: urgent.urgent_severity,
@@ -286,6 +291,11 @@ function DisplaySettings({ display, onSaved }: { display: EinkDisplay; onSaved: 
       <Field label="Show this note instead (optional)" hint="Shown every day while it is set; clear it to go back to the list.">
         <Input value={override} maxLength={MAX_NOTE_LENGTH} onChange={(event) => setOverride(event.target.value)} />
       </Field>
+      <div className="hda-field">
+        <label className="hda-field__label" htmlFor={`eink-language-${display.id}`}>{t('admin.eink.language.label')}</label>
+        <ScreenLanguage id={`eink-language-${display.id}`} value={locale} house={house} onChange={setLocale} />
+        <span className="hda-field__hint" id={`eink-language-${display.id}-hint`}>{t('admin.eink.language.hint')}</span>
+      </div>
       <Field label="Wake early for alerts"
         hint="The display cannot be woken, so an alert shows at its next wake. While one at this level is up it wakes sooner, within a budget, so it never costs much battery. At night only critical alerts do; on a low battery nothing does.">
         <Select value={urgent.urgent_severity}

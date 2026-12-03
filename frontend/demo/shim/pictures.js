@@ -37,6 +37,34 @@ export function coverArt(seed) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+const DISHES = [
+  ['#f6d7a7', '#c8763a', '#e8b04a'], ['#cfe3c1', '#4f7d3a', '#d9534f'], ['#f3c9a8', '#b5462e', '#f2d16b'],
+  ['#d9e7ee', '#3e6d8a', '#f08a5d'], ['#f1e0c5', '#8c5a2b', '#9cc36b'], ['#efd9e3', '#9b4a6c', '#f4c95d'],
+];
+
+/**
+ * A recipe's picture (meals.js), painted: a plate on a table from above, with a few
+ * shapes of food in the recipe's colors. Made up, like the recipes.
+ */
+export function dishArt(seed) {
+  const h = hash(seed);
+  const [table, food, garnish] = DISHES[h % DISHES.length];
+  const bits = Array.from({ length: 5 }, (_, i) => {
+    const angle = ((h >> (i * 3)) % 360) * (Math.PI / 180) + i * 1.3;
+    const r = 10 + ((h >> (i * 2)) % 9);
+    return `<circle cx="${(80 + Math.cos(angle) * r).toFixed(1)}" cy="${(50 + Math.sin(angle) * r).toFixed(1)}" r="${5 + ((h >> i) % 5)}" fill="${i % 2 ? garnish : food}"/>`;
+  }).join('');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="960" height="600">'
+    + `<rect width="160" height="100" fill="${table}"/>`
+    + '<rect width="160" height="100" fill="#000" fill-opacity=".06"/>'
+    + '<ellipse cx="82" cy="53" rx="38" ry="38" fill="#000" fill-opacity=".12"/>'
+    + '<circle cx="80" cy="50" r="38" fill="#fbfaf7"/><circle cx="80" cy="50" r="29" fill="#f1eee8"/>'
+    + bits
+    + '<rect x="128" y="18" width="4" height="64" rx="2" fill="#b9b4ab"/><rect x="138" y="18" width="5" height="64" rx="2.5" fill="#b9b4ab"/>'
+    + '</svg>';
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 /** A plain picture for anything else a screen asks the server to draw. */
 const BLANK = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9" width="1600" height="900">'
@@ -74,6 +102,8 @@ export function pictureFor(url, root) {
   const sample = path.match(/\/(?:wallpapers|tv-hub)\/img\/b\/([^/?]+)$/);
   if (sample && SAMPLES.includes(sample[1])) return `${root}/pictures/${sample[1]}`;
   if (/\/api\/frigate\/(snapshot|mjpeg)\//.test(path)) return DOOR_PICTURE;
+  const dish = path.match(/\/api\/mealie\/image\/([^/?]+)$/);
+  if (dish) return dishArt(decodeURIComponent(dish[1]));
   if (/\/api\/media\/cover$/.test(path)) {
     const inner = url.searchParams.get('url') ?? path;
     const seed = decodeURIComponent(inner.split('/').pop() ?? inner).replace(/\.\w+$/, '');

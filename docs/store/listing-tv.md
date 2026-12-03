@@ -19,7 +19,7 @@ requires `android.software.leanback`) · Free, no ads, no in-app purchases.
 Homeframe for TV turns an Android TV or Google TV box into a calm home screen for your house, run by your own Homeframe server and Home Assistant.
 
 What it shows
-• A home screen with your favourite apps, the time and the weather, and the people who are home
+• A home screen with your favorite apps, the time and the weather, and the people who are home
 • The lights, blinds, speakers and thermostat of the room the TV is in, with the remote
 • Your security cameras full screen, and a doorbell that pops up over whatever is playing
 • Music mode: what is playing in the house, with volume for every room

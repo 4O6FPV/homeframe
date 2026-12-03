@@ -102,10 +102,11 @@ export const kioskApi = {
   // --- screens that already run a kiosk app (#51) --------------------------
   //
   // FreeKiosk, TouchKio and WallPanel over the house's MQTT broker, Panel
-  // Assistant through Home Assistant. Fully Kiosk keeps `fullyApi` above.
+  // Assistant and Kiosk Satellite through Home Assistant (Kiosk Satellite's
+  // page through its remote admin, #84). Fully Kiosk keeps `fullyApi` above.
   kioskApps: () => request<{ apps: KioskAppInfo[] }>('GET', '/api/panels/kiosk/apps'),
   kioskFound: () => request<KioskFound>('GET', '/api/panels/kiosk/found'),
-  testKiosk: (body: { app: AdoptedKioskApp; ref: string }) =>
+  testKiosk: (body: { app: AdoptedKioskApp; ref: string } & KioskRemoteAdmin) =>
     request<KioskTestResult>('POST', '/api/panels/kiosk/test', body),
   adoptKiosk: (body: {
     id: string;
@@ -114,7 +115,7 @@ export const kioskApi = {
     ref: string;
     room_id?: string;
     dashboard_id?: string;
-  }) =>
+  } & KioskRemoteAdmin) =>
     request<{
       panel: PanelInfo;
       token: string;
@@ -124,9 +125,23 @@ export const kioskApi = {
       device_error: string | null;
       note: string;
     }>('POST', '/api/panels/kiosk', body),
+  /** Kiosk Satellite: log in to its remote admin once, then send it its page. */
+  kioskRemote: (panelId: string, body: { password: string; address?: string }) =>
+    request<{ ok: boolean; device_configured: boolean; device_error: string | null; note: string }>(
+      'POST', `/api/panels/${encodeURIComponent(panelId)}/kiosk/remote`, body,
+    ),
 };
 
-export type KioskAppId = 'fully' | 'freekiosk' | 'panel_assistant' | 'touchkio' | 'wallpanel';
+/**
+ * Kiosk Satellite's remote admin: its password, used once to log in and never
+ * kept, and its address when Home Assistant does not say it.
+ */
+export interface KioskRemoteAdmin {
+  password?: string;
+  address?: string;
+}
+
+export type KioskAppId = 'fully' | 'freekiosk' | 'kiosk_satellite' | 'panel_assistant' | 'touchkio' | 'wallpanel';
 export type AdoptedKioskApp = Exclude<KioskAppId, 'fully'>;
 export type KioskCapability = 'set_url' | 'screen_on' | 'screen_off' | 'brightness' | 'reload' | 'battery';
 
@@ -143,10 +158,13 @@ export interface KioskAppInfo {
   android: boolean;
   /** Whether a page set through it survives the app restarting. */
   durable_url: boolean;
+  /** What the app keeps doing itself on the screen (Kiosk Satellite: voice, speaker). */
+  handles?: Array<'voice' | 'speaker'>;
 }
 
 export interface KioskFound {
-  found: Array<{ app: AdoptedKioskApp; ref: string; name: string; detail: string }>;
+  /** `address`: Kiosk Satellite's remote admin, as Home Assistant reports it. */
+  found: Array<{ app: AdoptedKioskApp; ref: string; name: string; detail: string; address?: string | null }>;
   mqtt_connected: boolean;
   ha_connected: boolean;
 }
@@ -165,6 +183,8 @@ export interface KioskTestResult {
     brightness?: number | null;
     device_name?: string | null;
   };
+  /** Whether Homeframe can send the app a page (Kiosk Satellite: with its remote admin). */
+  sets_page?: boolean;
 }
 
 /** What an adopted kiosk app says about its screen; null is "it did not say". */
@@ -177,6 +197,11 @@ export interface KioskHealth {
   brightness?: number | null;
   page_ok?: boolean | null;
   unreachable?: string | null;
+  /** The voice satellite and speaker the app runs itself (Kiosk Satellite). */
+  voice_entity?: string | null;
+  speaker_entity?: string | null;
+  /** Whether Homeframe can send the app a page (Kiosk Satellite: with its remote admin). */
+  sets_page?: boolean | null;
 }
 
 /** Where a tablet's ADB answers; omitted, the address that answered at setup. */
@@ -365,7 +390,7 @@ export interface FoundScreen {
   name: string;
   kind: 'tv' | 'tablet' | 'computer' | 'eink' | 'screen' | 'unknown';
   /** The guide that sets it up; null when there is none yet (e-ink). */
-  flow: 'tv' | 'tablet' | 'pi' | 'code' | null;
+  flow: 'tv' | 'tablet' | 'pi' | 'code' | 'kiosk' | null;
   model: string;
   services: string[];
   /** "ip:port" where Wireless debugging answers, when it is on. */
@@ -630,6 +655,11 @@ export interface PanelInfo {
   home_after_s?: number;
   /** What stays open through that spell (backend models/stay_open.py); null follows the house's choice. */
   home_stay_open?: StayOpen[] | null;
+  /**
+   * The language this screen says its words in; null uses the house's (backend
+   * core/languages.py `screen_choice`: a person's own still wins on their phone).
+   */
+  locale?: string | null;
   /**
    * What runs an agent panel: `pi`, or `android` for the Homeframe tablet app.
    * `null` for a Fully tablet; `undefined` from a server too old to say (a Pi).

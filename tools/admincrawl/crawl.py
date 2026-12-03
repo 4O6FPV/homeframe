@@ -150,7 +150,12 @@ CHECKS_JS = r"""
   for (const [t, el] of texts) {
     if (exempt(el)) continue;
     const short = t.slice(0, 60);
-    for (const [re, rule] of words) if (re.test(t) && !(rule === 'glossary-kiosk' && /fully kiosk/i.test(t))) out.push([rule, short]);
+    // Product names (Fully Kiosk, Kiosk Satellite) are not the word "kiosk".
+    const named = t.replace(/kiosk satellite/gi, '');
+    for (const [re, rule] of words) {
+      const said = rule === 'glossary-kiosk' ? named : t;
+      if (re.test(said) && !(rule === 'glossary-kiosk' && /fully kiosk/i.test(t))) out.push([rule, short]);
+    }
     for (const [re, rule] of internals) if (re.test(t)) out.push([rule, short]);
     if (el.closest('code, .hda-id') && /^[a-z0-9][a-z0-9_.:-]{2,}$/.test(t)) out.push(['raw-id', short]);
   }

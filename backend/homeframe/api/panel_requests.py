@@ -80,6 +80,9 @@ class UpdatePanelRequest(BaseModel):
     intercom_auto_answer: bool | None = None
     # Larger text (models/text_size.py): standard, large or larger.
     text_size: TextSize | None = None
+    # The screen's own language (core/languages.py): a tag with a catalog;
+    # null or "" goes back to the house's.
+    locale: str | None = Field(default=None, max_length=35)
     # Seconds without a touch before the screen goes back home; 0 is never.
     home_after_s: int | None = Field(default=None, ge=0, le=3600)
     # What stays open through it (models/stay_open.py); null follows the house.

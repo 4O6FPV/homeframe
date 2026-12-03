@@ -28,6 +28,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from homeframe.core.languages import validate_screen_locale
 from homeframe.eink.dither import LEVELS
 from homeframe.eink.render import MAX_SIZE, MIN_SIZE
 
@@ -171,6 +172,9 @@ class EinkDisplay(BaseModel):
     # `note_override` instead while it is set. Nothing drawn when both are empty.
     notes: list[str] = Field(default_factory=list)
     note_override: str | None = Field(default=None, max_length=MAX_NOTE_LENGTH)
+    # The language its face is drawn in (core/languages.py `screen_choice`):
+    # None uses the house's.
+    locale: str | None = Field(default=None, max_length=35)
 
     # TRMNL: the device's MAC (its `ID` header) and the code it shows.
     mac: str | None = Field(default=None, pattern=MAC_PATTERN)
@@ -208,6 +212,11 @@ class EinkDisplay(BaseModel):
     def _override(cls, value: object) -> str | None:
         text = " ".join(str(value).split()) if value is not None else ""
         return text or None
+
+    @field_validator("locale", mode="before")
+    @classmethod
+    def _language(cls, value: object) -> str | None:
+        return validate_screen_locale(value)  # type: ignore[arg-type]
 
     @field_validator("levels")
     @classmethod

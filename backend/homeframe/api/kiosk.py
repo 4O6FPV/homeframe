@@ -1,4 +1,4 @@
-"""Adopting screens that already run a kiosk app (#51, kiosk/adopt.py).
+"""Adopting screens that already run a kiosk app (#51, #84, kiosk/adopt.py).
 
 The admin's "Add a kiosk app": the apps and what each can do, what was found
 on the broker and in Home Assistant, a test that saves nothing, and the
@@ -24,10 +24,22 @@ AdoptedApp = str
 
 
 class KioskTestRequest(BaseModel):
-    app: AdoptedApp = Field(pattern=r"^(freekiosk|panel_assistant|touchkio|wallpanel)$")
+    app: AdoptedApp = Field(
+        pattern=r"^(freekiosk|kiosk_satellite|panel_assistant|touchkio|wallpanel)$"
+    )
     # A topic root (`freekiosk/lobby`) or the id alone, or a Home Assistant
     # device id. Checked by kiosk/adopt.py `check_ref`.
     ref: str = Field(min_length=1, max_length=200)
+    # Kiosk Satellite only: its remote admin password, used once to log in
+    # (the token is what is kept), and its address when Home Assistant does
+    # not say it. Never stored, logged or echoed.
+    password: str | None = Field(default=None, max_length=256)
+    address: str | None = Field(default=None, max_length=256)
+
+
+class KioskRemoteRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+    address: str | None = Field(default=None, max_length=256)
 
 
 class AdoptKioskRequest(KioskTestRequest):
@@ -60,7 +72,9 @@ async def kiosk_test(
     _admin: User = Depends(require_admin),
 ) -> dict:
     """Ask the app how its screen is, saving nothing. Never an error status."""
-    return await adopt.test(ctx, body.app, body.ref)
+    return await adopt.test(
+        ctx, body.app, body.ref, password=body.password or None, address=body.address
+    )
 
 
 @router.post("/panels/kiosk", status_code=status.HTTP_201_CREATED)
@@ -83,6 +97,8 @@ async def kiosk_adopt(
         base_url=screen_base(request, ctx),
         actor=admin.id,
         request=request,
+        password=body.password or None,
+        address=body.address,
     )
     from homeframe.core import starter
 
@@ -92,11 +108,22 @@ async def kiosk_adopt(
         else None
     )
     app = apps.APPS[body.app]
+    adapter = adopt.adapter_for_panel(ctx, panel)
+    sets_page = adapter is not None and adapter.can("set_url")
     if "set_url" not in app.can:
         note = (
             f"{app.name} keeps showing Home Assistant. Homeframe manages its screen; "
             "switch it to the Homeframe app to show a board."
         )
+    elif not sets_page:
+        note = (
+            f"{app.name} runs this screen's schedule from Homeframe now. To show its "
+            f"board, add the address below in {app.name} as a custom page and pick it "
+            "as the default dashboard, or give its remote admin password on the "
+            "screen's page."
+        )
+        if device_error:
+            note = f"{device_error} {note}"
     elif device_error is None:
         note = f"{app.name} has been sent this screen's page, which pairs it."
     else:
@@ -109,7 +136,38 @@ async def kiosk_adopt(
         "panel": panel.public(),
         "token": token,
         "kiosk_url": kiosk_url,
-        "device_configured": device_error is None and "set_url" in app.can,
+        "device_configured": device_error is None and sets_page,
         "device_error": device_error,
         "note": note,
+    }
+
+
+@router.post("/panels/{panel_id}/kiosk/remote")
+async def kiosk_remote(
+    panel_id: str,
+    body: KioskRemoteRequest,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Give a Kiosk Satellite screen its remote admin, and send it its page.
+
+    The password logs in once; the token it gives is kept, encrypted.
+    """
+    from homeframe.panels import registry
+
+    panel = registry.get(ctx, panel_id)
+    device_error = await adopt.set_remote(
+        ctx, panel, password=body.password, address=body.address,
+        actor=admin.id, request=request,
+    )
+    return {
+        "ok": True,
+        "device_configured": device_error is None,
+        "device_error": device_error,
+        "note": (
+            "Kiosk Satellite has been sent this screen's page."
+            if device_error is None
+            else f"{device_error} Homeframe sends the page again when it answers."
+        ),
     }

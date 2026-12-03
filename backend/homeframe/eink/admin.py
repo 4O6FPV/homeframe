@@ -153,6 +153,8 @@ class DisplayPatch(Placement):
     # override clears it.
     notes: list[str] | None = Field(default=None, max_length=MAX_NOTES)
     note_override: str | None = Field(default=None, max_length=MAX_NOTE_LENGTH)
+    # Its own language; "" goes back to the house's.
+    locale: str | None = Field(default=None, max_length=35)
     # Explicit nulls clear these.
     clear_room: bool = False
     clear_board: bool = False

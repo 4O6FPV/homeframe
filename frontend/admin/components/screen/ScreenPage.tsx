@@ -46,8 +46,10 @@ import { ThemePick } from '../themes/ThemePick';
 import { HelpLink } from '../help/HelpSheet';
 import { RungStrip, rungsFor } from '../PanelHealth';
 import { KIOSK_APP_HELP, kioskAppName, kioskKindLine } from '../../lib/kiosk';
+import { HandledByApp, SatelliteRemote } from './AdoptedExtras';
 import { useThemes, wornBy } from '../themes/useThemes';
 import { DeviceHealth } from './DeviceHealth';
+import { languageLabel, ScreenLanguage, useHouseLanguage } from '../ScreenLanguage';
 import { FrameSection } from './FrameSettings';
 
 /** The built-in board every Frame shows (backend models/frame.py FRAME_BOARD_ID). */
@@ -403,6 +405,7 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
   onFrameChanged: (next: PanelInfo, said?: string) => void;
 }) {
   const windowBoards = dashboards.filter(isWindowBoard);
+  const house = useHouseLanguage();
   const retired = panel.dashboard_id && !windowBoards.some((board) => board.id === panel.dashboard_id) ? panel.dashboard_id : null;
   const roomName = (id: string | null | undefined) => rooms.find((room) => room.id === id)?.name ?? null;
   const boardOfRoom = (id: string | null | undefined) => rooms.find((room) => room.id === id)?.board_id ?? null;
@@ -511,6 +514,27 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
             </p>
           </div>
         </div>
+
+        <div className="hda-frow">
+          <label className="hda-frow__label" htmlFor="screen-language">{t('admin.screen.language.label')}</label>
+          <div className="hda-frow__control">
+            <ScreenLanguage
+              id="screen-language"
+              value={panel.locale}
+              house={house}
+              onChange={(locale) => {
+                void onSave(
+                  { locale },
+                  (next) => (next.locale
+                    ? t('admin.screen.language.saved', { name: next.name, language: languageLabel(next.locale) })
+                    : t('admin.screen.language.saved_house', { name: next.name })),
+                  { locale: panel.locale ?? null },
+                );
+              }}
+            />
+            <p className="hda-frow__from" id="screen-language-hint">{t('admin.screen.language.hint')}</p>
+          </div>
+        </div>
         <div className="hda-frow">
           <label className="hda-frow__label" htmlFor="screen-home">{t('admin.screen.home.label')}</label>
           <div className="hda-frow__control">
@@ -601,6 +625,8 @@ function AdoptedDevice({ panel }: { panel: PanelInfo }) {
         ) : null}
       </p>
       <RungStrip rungs={rungsFor(panel)} />
+      <HandledByApp panel={panel} />
+      {panel.kiosk_app === 'kiosk_satellite' ? <SatelliteRemote panel={panel} /> : null}
     </div>
   );
 }

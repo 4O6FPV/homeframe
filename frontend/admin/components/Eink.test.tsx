@@ -89,7 +89,7 @@ describe('Screens → E-ink', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('The code it shows'));
   });
 
-  it('sets the notes along the bottom, the override, and early wakes', async () => {
+  it('sets the notes along the bottom, the override, its language, and early wakes', async () => {
     render(<Eink dashboards={[]} />);
     const hall = await screen.findByRole('listitem', { name: 'Hall' });
     fireEvent.click(Array.from(hall.querySelectorAll('button')).find((b) => b.textContent === 'Settings')!);
@@ -99,11 +99,17 @@ describe('Screens → E-ink', () => {
     fireEvent.change(screen.getByLabelText(/Show this note instead/), { target: { value: 'Just today' } });
     fireEvent.change(screen.getByLabelText(/Wake early for alerts/), { target: { value: 'warning' } });
     fireEvent.change(screen.getByLabelText('Early wakes per day'), { target: { value: '99' } });
+    // Its own language: the house's by default, any catalog language, Arabic's digits too.
+    const language = screen.getByLabelText('Language on this display') as HTMLSelectElement;
+    expect(language.value).toBe('');
+    expect(Array.from(language.options).map((option) => option.value)).toEqual(expect.arrayContaining(['', 'en-GB', 'ar', 'ar-u-nu-arab']));
+    fireEvent.change(language, { target: { value: 'en-GB' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(mocks.patchEink).toHaveBeenCalled());
     expect(mocks.patchEink).toHaveBeenCalledWith('hall', {
       notes: ['First note', 'Second note'],
       note_override: 'Just today',
+      locale: 'en-GB',
       refresh: { ...REFRESH, urgent_severity: 'warning', urgent_per_day: 48 },
     });
     expect(await screen.findByText(/Saved/)).toBeTruthy();

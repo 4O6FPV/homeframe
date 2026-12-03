@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeframe.api.dashboards import require_window_board
 from homeframe.core.errors import Conflict, Invalid, NotFound
+from homeframe.core.languages import screen_choice
 from homeframe.core.screensavers import apply_to_walls
 from homeframe.fully.client import FullyError
 from homeframe.models.panel import Panel, ScreenPolicy, looking_of
@@ -28,7 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover
 # The fields a PATCH may set back to nothing.
 _CLEARABLE = {
     "room_id", "dashboard_id", "mqtt_prefix", "screensaver_id", "screen_usb_port",
-    "charger_switch", "home_stay_open",
+    "charger_switch", "locale", "home_stay_open",
 }
 
 
@@ -338,6 +339,12 @@ def update(
     # reloads and fits again at the new size, rather than shedding live.
     if "text_size" in patch and patch["text_size"] != panel.text_size:
         ctx.directives.reload(panel_id, text_size={"screen": updated.text_size})
+    # Its own language: the screen switches its words (and its direction)
+    # where it stands, with no reload (runtime/screen-language.js).
+    if "locale" in patch and updated.locale != panel.locale:
+        ctx.directives.language(
+            panel_id, screen_choice(ctx.appearance.get().locale, updated.locale)
+        )
     # Going home after a quiet spell is the runtime's own clock: the new
     # length reaches a screen that is up now, without a reload.
     if ("home_after_s" in patch and patch["home_after_s"] != panel.home_after_s) or (
@@ -407,11 +414,21 @@ async def rotate_token(
 
     elif panel.kind == "kiosk":
         # The same for an adopted kiosk app: its page is ours to keep true.
-        from homeframe.kiosk.adapter import KioskError
+        from homeframe.kiosk.adapter import KioskError, KioskUnsupported
 
         ctx.kiosks.store_url(panel.id, url)
         try:
             await ctx.kiosks.point(panel)
+        except KioskUnsupported:
+            # Panel Assistant shows no page of ours; Kiosk Satellite without
+            # its remote admin was given the page by hand, so by hand again.
+            if panel.kiosk_app == "kiosk_satellite":
+                note = (
+                    "The previous token stopped working immediately. Kiosk Satellite "
+                    "was given this screen's page by hand: replace its custom page's "
+                    "address with the new one, or give its remote admin password on "
+                    "the screen's page."
+                )
         except KioskError:
             note = (
                 "The previous token stopped working immediately. The screen app "

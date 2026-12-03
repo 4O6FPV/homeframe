@@ -3,6 +3,8 @@ package app.homeframe.tv
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -32,9 +34,7 @@ class HubService : LifecycleService() {
     // startForegroundService hasn't done so within seconds, and a busy main thread at
     // startup made that happen 3x (2026-10-27).
     private fun goForeground() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("hub", "Homeframe connection", NotificationManager.IMPORTANCE_MIN))
-        val n = Notification.Builder(this, "hub").setContentTitle("Homeframe").setSmallIcon(R.drawable.ic_notification).build()
+        val n = connectionNotification(this)
         // the typed call is for 14+, where the manifest's specialUse type is checked against it
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, n)
@@ -231,4 +231,44 @@ class HubService : LifecycleService() {
         /** New hub/HA address or tokens (provisioning): drop the sockets, connect again. */
         const val RECONNECT = "app.homeframe.tv.RECONNECT"
     }
+}
+
+/** The connection's own notification channel: seen in the TV's notification panel, silent. */
+private const val CHANNEL = "connection"
+
+/**
+ * The foreground service's notification (#88): Android shows it while Homeframe holds the
+ * connection, so it says what that is. The first channel ("hub") was IMPORTANCE_MIN, which
+ * the TV's notification panel and a phone's shade leave out; a channel's importance cannot be
+ * raised once made, so this is a new one and the old one goes.
+ */
+fun connectionNotification(ctx: Context): Notification {
+    val nm = ctx.getSystemService(NotificationManager::class.java)
+    // (refused while a foreground service still shows it: then it goes on a later start)
+    runCatching { nm.deleteNotificationChannel("hub") }
+    nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connection to your home", NotificationManager.IMPORTANCE_LOW).apply {
+        description = "Shown while Homeframe is connected to your Homeframe server."
+        setShowBadge(false)
+    })
+    val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+        ?: Intent(ctx, HomeActivity::class.java)
+    val tap = PendingIntent.getActivity(ctx, 0, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+    val text = if (Demo.active) "Showing the demo house" else "Homeframe is connected to your home"
+    return Notification.Builder(ctx, CHANNEL)
+        .setContentTitle("Homeframe")
+        .setContentText(text)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setCategory(Notification.CATEGORY_SERVICE)
+        .setContentIntent(tap)
+        .setOngoing(true)
+        .setShowWhen(false)
+        // Android TV's notification panel lists only what is marked for TV: Notification.TvExtender
+        // is a system API, but it only reads this extras bundle (flags 1 = FLAG_AVAILABLE_ON_TV);
+        // suppressShowOverApps: listed in the panel, never shown over what is playing
+        .addExtras(android.os.Bundle().apply {
+            putBundle("android.tv.EXTENSIONS", android.os.Bundle().apply {
+                putInt("flags", 1); putString("channel_id", CHANNEL); putBoolean("suppressShowOverApps", true)
+            })
+        })
+        .build()
 }

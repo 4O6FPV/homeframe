@@ -27,7 +27,7 @@ The Android apps get theirs as generated `values-en-rGB/strings.xml` files: run 
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| Language: English (US), English (UK), Arabic (and any language with a catalog), or each device's own | Design → Look → Language and units (the house), Account → Your language (a person: their admin and their phone) | English (US). A person who has not chosen gets British English in their own admin when their browser asks for en-GB. Walls follow only the house: a Raspberry Pi's browser says en-GB out of the box, so "each device's own" is a choice, never the default. |
+| Language: English (US), English (UK), Arabic (and any language with a catalog), or each device's own | Design → Look → Language and units (the house), a screen's page → Language on this screen (one screen; an e-ink display's settings), Account → Your language (a person: their admin and their phone) | English (US). A screen uses the house's until it is given its own. A person who has not chosen gets British English in their own admin when their browser asks for en-GB. Walls never follow their browser unless the house says "each device's own": a Raspberry Pi's browser says en-GB out of the box. |
 | Clock | Design → Look → Clock | As the language writes it for a new house: 12-hour in US English, 24-hour in British English. A house that saved 12-hour or 24-hour keeps it. |
 | Temperature | Language and units | As the language uses: °F in US English (and where the region is unknown), °C in British English. |
 | Distance | Language and units | As the language uses: miles in US English, kilometers in British English. |
@@ -76,7 +76,24 @@ The baseline is exact, in both directions:
 
 ## Choosing the language
 
-The house chooses under Design → Look → Language and units, and a person under Account → Your language (above). A screen's address can still pin one with `?locale=<tag>` (for example `?locale=en-GB`, or `?locale=en-XA` below), over both.
+The house chooses under Design → Look → Language and units, a screen under its own page (Language on this screen), and a person under Account → Your language (above).
+
+### Which language on which screen
+
+A screen says its words in the first of these that is set:
+
+1. **A screen's address**, `?locale=<tag>` (for example `?locale=en-GB`, or `?locale=en-XA` below): for checking a page, over everything else.
+2. **The signed-in person's own language**, on a screen that is theirs: their phone, or a browser they signed in on. A person's language never reaches a wall: walls are not anybody's.
+3. **The screen's own language**: on its page, "Language on this screen". "Use the house's" (the default) leaves it to the house. A guest room or a grandparent's bedside can speak Arabic while the kitchen speaks English.
+4. **The house's language**, which may be "each device's own": then the screen's browser decides, and a language Homeframe has no words for is English with the device's own dates and numbers.
+
+The server makes this choice in one place (`screen_choice` in `backend/homeframe/core/languages.py`) and sends the answer with `hello` (`appearance.locale`), so the screen only resolves "each device's own". The clock and the units follow the language the screen says its words in wherever the house leaves them to the language ("As the language uses"): a screen in British English in a US house reads 24-hour, °C and kilometers.
+
+Changing a screen's language reaches it while it runs, without a reload (`runtime/screen-language.js`): the server sends a `language` directive, the screen fetches the language's catalog if it does not have it yet, then switches its words, its `lang` and its direction (right to left for Arabic) and draws the board again. The new language is written into the screen's offline cache, so a reboot paints in it before the server answers. A screen that is off when it changes gets it with its next `hello`.
+
+**E-ink displays** have the same choice in their settings (Language on this display). The server draws their faces, in that language, from their next wake.
+
+**TVs** do not take it. The TV app draws itself natively (it has no web pages), so its words, dates and layout follow Android's language: the TV's own system language. (A TV's language set for its other apps is often not the household's; a language per TV, sent with its config and applied as the app's own Android 13 per-app language, is still to come.)
 
 ## Checking a translation
 

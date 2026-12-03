@@ -25,8 +25,9 @@ import type { FoundScreen, FoundScreens } from '../api';
 import { Button, Chip, Empty, EmptyState, Note, Status, Table } from './ui/ad';
 import { Section } from './Shell';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
-export type SetUpFlow = 'tv' | 'tablet' | 'pi' | 'code';
+export type SetUpFlow = 'tv' | 'tablet' | 'pi' | 'code' | 'kiosk';
 
 /** What a guide is handed from a found device: where it is. */
 export interface Prefill {
@@ -45,6 +46,11 @@ const KIND_WORDS: Record<FoundScreen['kind'], string> = {
   unknown: 'Device',
 };
 
+/** What it is, in words: a tablet that runs Kiosk Satellite says so (#84). */
+function kindWords(device: FoundScreen): string {
+  return device.flow === 'kiosk' ? t('admin.found.kioskSatellite.kind') : KIND_WORDS[device.kind];
+}
+
 const FOUND_BY_WORDS: Record<FoundScreen['found_by'][number], string> = {
   mdns: 'announced',
   probe: 'answered a knock',
@@ -55,7 +61,7 @@ export function foundByWords(device: FoundScreen): string {
   return (device.found_by ?? []).map((how) => FOUND_BY_WORDS[how] ?? how).join(' · ');
 }
 
-const ACTION_WORDS: Record<SetUpFlow, string> = {
+const ACTION_WORDS: Record<Exclude<SetUpFlow, 'kiosk'>, string> = {
   tv: 'Set up as a TV',
   tablet: 'Set up as a tablet',
   pi: 'Set up as a wall screen',
@@ -138,7 +144,7 @@ export function FoundOnNetwork({ onSetUp }: { onSetUp: (prefill: Prefill) => voi
                       <strong dir="auto">{device.name}</strong>
                       {device.model ? <span className="hda-dim hda-small"> · {device.model}</span> : null}
                     </td>
-                    <td className="hda-small">{KIND_WORDS[device.kind]}</td>
+                    <td className="hda-small">{kindWords(device)}</td>
                     <td className="hda-small"><code className="hda-id">{device.address}</code></td>
                     <td className="hda-small hda-dim">{foundByWords(device)}</td>
                     <td>
@@ -146,7 +152,7 @@ export function FoundOnNetwork({ onSetUp }: { onSetUp: (prefill: Prefill) => voi
                         {device.known ? (
                           <Chip tone="ok">Set up: <bdi>{device.known.name}</bdi></Chip>
                         ) : prefill ? (
-                          <Button size="sm" onClick={() => onSetUp(prefill)}>{ACTION_WORDS[prefill.flow]}</Button>
+                          <Button size="sm" onClick={() => onSetUp(prefill)}>{prefill.flow === 'kiosk' ? t('admin.found.kioskSatellite.action') : ACTION_WORDS[prefill.flow]}</Button>
                         ) : (
                           <span className="hda-dim hda-small">No guide for this yet</span>
                         )}
@@ -177,7 +183,7 @@ export function FoundOnNetwork({ onSetUp }: { onSetUp: (prefill: Prefill) => voi
               {hidden.map((device) => (
                 <tr key={device.key}>
                   <td className="hda-dim" dir="auto">{device.name}</td>
-                  <td className="hda-small hda-dim">{KIND_WORDS[device.kind]}</td>
+                  <td className="hda-small hda-dim">{kindWords(device)}</td>
                   <td className="hda-small"><code className="hda-id">{device.address}</code></td>
                   <td>
                     <div className="hda-table__actions">

@@ -73,3 +73,78 @@ describe('the house without Home Assistant', () => {
     expect(soon.map((c) => [c.title, c.days, c.date])).toEqual([["Mia's birthday", 4, '2026-12-05'], ['Lisbon', 19, '2026-12-20']]);
   });
 });
+
+describe('the house in the screen\'s units (#88)', () => {
+  it('reads °F for a US screen, and the house\'s own unit when it sets one', async () => {
+    const { imperial } = await import('./units.js');
+    expect(imperial({ locale: 'en-US', temperature_unit: 'auto' }, null)).toBe(true);
+    expect(imperial({ locale: 'en-US' }, 'de-DE')).toBe(false);
+    expect(imperial({ locale: 'auto' }, null, ['en-GB'])).toBe(false);
+    expect(imperial({ locale: 'auto' }, null, ['en'])).toBe(true);
+    expect(imperial({ locale: 'en-GB', temperature_unit: 'F' }, null)).toBe(true);
+  });
+
+  it('reports the weather, thermostat and sensors as a US Home Assistant would', async () => {
+    const { statesInUs, forecastInUs, metricSetPoints } = await import('./units.js');
+    const us = statesInUs({
+      'weather.forecast_home': { entity_id: 'weather.forecast_home', state: 'rainy',
+        attributes: { temperature: 12.4, wind_speed: 14, pressure: 1016, temperature_unit: '°C', wind_speed_unit: 'km/h' } },
+      'climate.living_room': { entity_id: 'climate.living_room', state: 'heat', attributes: { temperature: 21, current_temperature: 20.5, target_temp_step: 0.5 } },
+      'sensor.office_temperature': { entity_id: 'sensor.office_temperature', state: '20.1', attributes: { unit_of_measurement: '°C' } },
+      'light.a': { entity_id: 'light.a', state: 'on', attributes: {} },
+    });
+    expect(us['weather.forecast_home'].attributes).toMatchObject({ temperature: 54.3, wind_speed: 8.7, temperature_unit: '°F', wind_speed_unit: 'mph', pressure_unit: 'inHg' });
+    expect(us['climate.living_room'].attributes).toMatchObject({ temperature: 70, current_temperature: 69, target_temp_step: 1 });
+    expect(us['sensor.office_temperature']).toMatchObject({ state: '68.2', attributes: { unit_of_measurement: '°F' } });
+    expect(us['light.a'].state).toBe('on');
+    expect(forecastInUs({ temperature: 13, templow: 5 })).toEqual({ temperature: 55.4, templow: 41 });
+    expect(metricSetPoints({ temperature: 72, entity_id: 'x' }).temperature).toBeCloseTo(22.2, 1);
+  });
+});
+
+describe('the demo house\'s meals (#88)', () => {
+  const at = (meals, method, path, body = {}) => {
+    const url = new URL(`http://x${path}`);
+    for (const [verb, pattern, handler] of meals.routes) {
+      const m = verb === method && url.pathname.match(pattern);
+      if (m) return handler(url, body, m);
+    }
+    return null;
+  };
+
+  it('has recipes, a week planned from today and tonight\'s dinner', async () => {
+    const { createMeals } = await import('./meals.js');
+    const meals = createMeals({ clock: () => new Date(2026, 11, 2, 9, 0) });
+    expect(at(meals, 'GET', '/api/mealie/status').body.available).toBe(true);
+    const list = at(meals, 'GET', '/api/mealie/recipes?q=&limit=20').body.items;
+    expect(list.length).toBeGreaterThan(5);
+    expect(list[0].image).toMatch(/^\/api\/mealie\/image\//);
+    expect(at(meals, 'GET', '/api/mealie/recipes?q=pasta&limit=20').body.items.map((r) => r.slug)).toEqual(['tomato-basil-pasta']);
+    const recipe = at(meals, 'GET', `/api/mealie/recipes/${list[0].slug}`).body;
+    expect(recipe.ingredients.length).toBeGreaterThan(0);
+    expect(recipe.steps[0].text).toBeTruthy();
+    const week = at(meals, 'GET', '/api/mealie/mealplan?start=2026-12-02&days=7').body;
+    expect(week).toMatchObject({ available: true, start: '2026-12-02', end: '2026-12-08' });
+    expect(week.days).toHaveLength(7);
+    expect(week.days[0].meals[0]).toMatchObject({ slot: 'dinner', recipe: { slug: 'sheet-pan-lemon-chicken' } });
+    expect(at(meals, 'GET', '/api/mealie/tonight?date=2026-12-02').body.dinner.title).toBe('Sheet-pan lemon chicken');
+  });
+
+  it('plans, clears and shops for meals, and keeps cook mode\'s steps', async () => {
+    const { createMeals } = await import('./meals.js');
+    const pushed = [];
+    const meals = createMeals({ clock: () => new Date(2026, 11, 2, 9, 0), push: (m) => pushed.push(m), addToList: (lines) => lines.slice(0, 2) });
+    const made = at(meals, 'POST', '/api/mealie/mealplan', { date: '2026-12-05', slot: 'dinner', recipe_id: 'turkey-chili' }).body;
+    expect(made.ok).toBe(true);
+    let week = at(meals, 'GET', '/api/mealie/mealplan?start=2026-12-02&days=7').body;
+    expect(week.days[3].meals.map((m) => m.recipe?.slug)).toContain('turkey-chili');
+    at(meals, 'POST', '/api/mealie/mealplan/clear', { id: made.id });
+    week = at(meals, 'GET', '/api/mealie/mealplan?start=2026-12-02&days=7').body;
+    expect(week.days[3].meals).toHaveLength(0);
+    const shop = at(meals, 'POST', '/api/mealie/mealplan/shopping', { start: '2026-12-02', days: 7 }).body;
+    expect(shop.added).toHaveLength(2);
+    const cook = at(meals, 'POST', '/api/cook/progress/apple-crisp/step', { step: 1, done: true }).body;
+    expect(cook.progress['apple-crisp'].done).toEqual([1]);
+    expect(pushed.at(-1).type).toBe('cook');
+  });
+});

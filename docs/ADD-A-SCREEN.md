@@ -292,13 +292,14 @@ working), and on the tablet you choose Fully as the home app again
 ## A screen that already runs a kiosk app
 
 **Screens → Add a screen → Another screen app** adopts a tablet or Pi that runs
-FreeKiosk, Panel Assistant, TouchKio, WallPanel or Fully Kiosk, without
-reinstalling it. What was found on the MQTT broker and in Home Assistant is
+FreeKiosk, Kiosk Satellite, Panel Assistant, TouchKio, WallPanel or Fully
+Kiosk, without reinstalling it. What was found on the MQTT broker and in Home Assistant is
 listed first, with **Adopt**; any other is chosen by app and topic. **Test**
 asks the app how it is, then **Add screen** sends the app the screen's own
 page, which pairs it. What each app cannot do is listed before it is added.
 [ADOPT-KIOSKS.md](ADOPT-KIOSKS.md) is the design, and each app has a help
-article ([FreeKiosk](help/freekiosk.md), [Panel Assistant](help/panel-assistant.md),
+article ([FreeKiosk](help/freekiosk.md), [Kiosk Satellite](help/kiosk-satellite.md),
+[Panel Assistant](help/panel-assistant.md),
 [TouchKio](help/touchkio.md), [WallPanel](help/wallpanel.md)).
 
 To move such a screen to the Homeframe app, pair the app onto it with

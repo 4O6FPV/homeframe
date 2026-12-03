@@ -8,6 +8,8 @@ its own documented interface and treats the screen like any other:
   Homeframe already uses for Home Assistant (kiosk/mqtt.py);
 - **Panel Assistant** through the Home Assistant entities its integration
   makes (kiosk/panel_assistant.py);
+- **Kiosk Satellite** through its ESPHome entities in Home Assistant, and its
+  page through its remote admin's documented API (kiosk/kiosk_satellite.py, #84);
 - **Fully Kiosk Browser** keeps its own REST bridge (fully/), unchanged, and
   speaks the same adapter interface for the admin's test (kiosk/fully.py).
 

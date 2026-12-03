@@ -1,0 +1,30 @@
+{
+  "device_id": "5b7d9f1a3c5e7a9b1d3f5a7c9e1b3d5f",
+  "device_name": "ks-kitchen-tablet",
+  "manufacturer": "kiosk_satellite",
+  "entities": [
+    {"entity_id": "light.ks_kitchen_tablet_screen", "unique_id": "02:00:00:00:00:01-light-screen"},
+    {"entity_id": "light.ks_kitchen_tablet_led_control_idle", "unique_id": "02:00:00:00:00:01-light-led_idle"},
+    {"entity_id": "button.ks_kitchen_tablet_reload_page", "unique_id": "02:00:00:00:00:01-button-reload"},
+    {"entity_id": "button.ks_kitchen_tablet_go_to_dashboard", "unique_id": "02:00:00:00:00:01-button-load_start_url"},
+    {"entity_id": "sensor.ks_kitchen_tablet_current_page", "unique_id": "02:00:00:00:00:01-textsensor-url"},
+    {"entity_id": "sensor.ks_kitchen_tablet_app_version", "unique_id": "02:00:00:00:00:01-textsensor-app_version"},
+    {"entity_id": "sensor.ks_kitchen_tablet_battery", "unique_id": "02:00:00:00:00:01-sensor-battery"},
+    {"entity_id": "sensor.ks_kitchen_tablet_battery_temperature", "unique_id": "02:00:00:00:00:01-sensor-battery_temp"},
+    {"entity_id": "binary_sensor.ks_kitchen_tablet_charging", "unique_id": "02:00:00:00:00:01-binarysensor-charging"},
+    {"entity_id": "sensor.ks_kitchen_tablet_remote_admin", "unique_id": "02:00:00:00:00:01-textsensor-admin_url"},
+    {"entity_id": "sensor.ks_kitchen_tablet_ipv4_address", "unique_id": "02:00:00:00:00:01-textsensor-ipv4_address"},
+    {"entity_id": "switch.ks_kitchen_tablet_lockdown_mode", "unique_id": "02:00:00:00:00:01-switch-lockdown"},
+    {"entity_id": "assist_satellite.ks_kitchen_tablet_assist_satellite", "unique_id": "02:00:00:00:00:01-assist_satellite"},
+    {"entity_id": "media_player.ks_kitchen_tablet", "unique_id": "02:00:00:00:00:01-media_player"}
+  ],
+  "states": {
+    "light.ks_kitchen_tablet_screen": {"entity_id": "light.ks_kitchen_tablet_screen", "state": "on", "attributes": {"brightness": 128, "color_mode": "brightness", "supported_color_modes": ["brightness"], "friendly_name": "ks-kitchen-tablet Screen"}},
+    "sensor.ks_kitchen_tablet_current_page": {"entity_id": "sensor.ks_kitchen_tablet_current_page", "state": "http://192.0.2.10:8123/lovelace/0", "attributes": {}},
+    "sensor.ks_kitchen_tablet_app_version": {"entity_id": "sensor.ks_kitchen_tablet_app_version", "state": "1.42.0", "attributes": {}},
+    "sensor.ks_kitchen_tablet_battery": {"entity_id": "sensor.ks_kitchen_tablet_battery", "state": "64", "attributes": {"unit_of_measurement": "%", "device_class": "battery"}},
+    "binary_sensor.ks_kitchen_tablet_charging": {"entity_id": "binary_sensor.ks_kitchen_tablet_charging", "state": "on", "attributes": {"device_class": "battery_charging"}},
+    "sensor.ks_kitchen_tablet_remote_admin": {"entity_id": "sensor.ks_kitchen_tablet_remote_admin", "state": "http://192.0.2.40:2324", "attributes": {}},
+    "sensor.ks_kitchen_tablet_ipv4_address": {"entity_id": "sensor.ks_kitchen_tablet_ipv4_address", "state": "192.0.2.40", "attributes": {}}
+  }
+}

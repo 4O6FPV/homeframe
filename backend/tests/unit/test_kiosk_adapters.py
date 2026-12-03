@@ -92,7 +92,9 @@ def test_every_app_has_a_help_article() -> None:
 
 def test_the_catalog_serves_each_capability_with_its_note() -> None:
     listed = {entry["id"]: entry for entry in apps.catalog()}
-    assert set(listed) == {"fully", "freekiosk", "panel_assistant", "touchkio", "wallpanel"}
+    assert set(listed) == {
+        "fully", "freekiosk", "kiosk_satellite", "panel_assistant", "touchkio", "wallpanel"
+    }
     pa = listed["panel_assistant"]["capabilities"]
     assert pa["set_url"]["available"] is False
     assert "Home Assistant dashboards" in pa["set_url"]["note"]

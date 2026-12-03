@@ -17,7 +17,7 @@ through the common adapter (kiosk/adapter.py):
 - **The page.** The screen's kiosk URL (`/panel?token=…`, in the encrypted
   store) is sent when the screen is adopted, again when the app reports a page
   on another server, and again when an app whose page does not survive a
-  restart (TouchKio, WallPanel) comes back online.
+  restart (TouchKio, WallPanel, Kiosk Satellite) comes back online.
 
 Nothing here logs a URL: every one of them carries the screen's token.
 """
@@ -52,6 +52,12 @@ BACKOFF_CAP_TICKS = 10
 
 def url_key(panel_id: str) -> str:
     return f"kiosk.{panel_id}.url"
+
+
+def remote_key(panel_id: str) -> str:
+    """An app's own admin credentials, where it has them (Kiosk Satellite's
+    remote admin address and token, kiosk/kiosk_satellite.py)."""
+    return f"kiosk.{panel_id}.remote"
 
 
 def _is_panel_page(current: str, expected: str) -> bool:
@@ -148,9 +154,11 @@ class KioskBridge:
         self._dimmed.discard(panel.id)
 
     def remove(self, panel: Panel) -> None:
-        """Forget a deleted screen, and shred its stored kiosk URL."""
+        """Forget a deleted screen, and shred its stored kiosk URL and any
+        credentials for its app's own admin."""
         self.release(panel)
         self._secrets.delete(url_key(panel.id))
+        self._secrets.delete(remote_key(panel.id))
 
     def store_url(self, panel_id: str, url: str) -> None:
         self._secrets.set(url_key(panel_id), url)
@@ -304,13 +312,18 @@ class KioskBridge:
                     if not status.current_url or not expected
                     else _is_panel_page(status.current_url, expected)
                 ),
+                voice_entity=status.voice_entity,
+                speaker_entity=status.speaker_entity,
+                sets_page=status.sets_page,
             )
         else:
             reason = (status.reason or "It did not answer.")[:300]
             if previous.unreachable == reason and previous.reported_at:
                 return  # The same silence again is not news.
             health = KioskDeviceHealth(
-                reported_at=utcnow_iso(), app_version=previous.app_version, unreachable=reason
+                reported_at=utcnow_iso(), app_version=previous.app_version, unreachable=reason,
+                voice_entity=previous.voice_entity, speaker_entity=previous.speaker_entity,
+                sets_page=previous.sets_page,
             )
         self._panels.save(current.model_copy(update={"kiosk_health": health}))
 
