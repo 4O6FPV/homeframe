@@ -46,6 +46,13 @@ class TvConnectionStore:
         except RecordNotFound:
             return ""
 
+    def hub_url(self) -> str:
+        """`lan_url` as the TVs are told it: on the port the TV listener
+        opened when the one saved in it was busy (homeframe/listen.py)."""
+        from homeframe.listen import follow_tv_move
+
+        return follow_tv_move(self.lan_url())
+
     def ha_url(self) -> str:
         connection = self._ha.get()
         return connection.base_url if connection else ""

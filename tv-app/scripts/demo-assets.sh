@@ -37,7 +37,7 @@ if [ "$WHAT" != tv ]; then
   else
     LIMITS=(--cpu-shares="${CI_CPU_SHARES:-512}")
     [ "${CI_CPUS:-3}" != 0 ] && LIMITS+=(--cpus="${CI_CPUS:-3}")
-    [ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL")
+    [ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL" --init)   # --init: a stopped run's TERM reaches the step
     docker run --rm "${LIMITS[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp -e DEMO_ONLY=app -e DEMO_OUT=/out \
       -v "$ROOT:/repo" -v "$OUT/tablet:/out" -w /repo/frontend \
       --tmpfs /repo/frontend/node_modules/.vite:uid="$(id -u)",gid="$(id -g)" \

@@ -116,7 +116,7 @@ async def save_rule(
     _admin: User = Depends(require_admin),
 ) -> dict:
     if not _ID_RE.match(rule_id):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid alert id")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid alert id")
 
     rule = AlertRule(id=rule_id, **payload.model_dump())
     # The phone it pushes to must be one Home Assistant has: a notify action
@@ -125,7 +125,7 @@ async def save_rule(
         try:
             await picked.require(ctx, [rule.notify_service])
         except picked.Missing as exc:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     ctx.alerts.save(rule)
     # The rule changed, so every timer it was keeping is about a question
     # nobody asked any more. Keeping them would let a shortened delay fire

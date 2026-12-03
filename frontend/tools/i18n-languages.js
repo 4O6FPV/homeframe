@@ -1,25 +1,32 @@
 /**
- * The languages manifest (docs/TRANSLATING.md): frontend/src/i18n/languages.json
- * lists every language the screens and the admin have words for, with its
- * direction and how many of English's messages each of its catalogs holds.
- * The admin's language pickers read it (a partial language shows its
- * coverage), and the server accepts exactly these languages
- * (backend/homeframe/core/locale.py CATALOGS; a backend test holds the two the
- * same).
+ * The languages manifest (docs/TRANSLATING.md): every language the screens and
+ * the admin have words for, with its direction and how many of English's
+ * messages each of its catalogs holds. The admin's language pickers read it (a
+ * partial language shows its coverage), and the server accepts exactly these
+ * languages (backend/homeframe/core/languages.py CATALOGS; a backend test holds
+ * the two the same from the catalog folders).
  *
- * `node tools/i18n-languages.js` (in frontend/) prints it; `--write` rewrites
- * it. frontend/tools/i18n-languages.test.js fails when it is stale: run
- * `--write` after adding a language or translating more of one, and commit the
- * manifest with the catalog.
+ * It is made from the catalogs (frontend/src/i18n/<tag>/) whenever something
+ * builds or tests the frontend, never committed: `languagesPlugin()` below
+ * serves it as the module `virtual:homeframe/languages`, and every Vite config
+ * (the runtime, the admin, the crawl page, the demo) and vitest's use the
+ * plugin. A committed copy went stale with each new English string and failed
+ * the next merge (issue 78).
+ *
+ * `node tools/i18n-languages.js` (in frontend/) prints each language's
+ * coverage; `--json` prints the manifest itself.
  */
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = import.meta.dirname ?? dirname(fileURLToPath(import.meta.url));
-const I18N = join(HERE, '..', 'src', 'i18n');
-export const MANIFEST = join(I18N, 'languages.json');
+/** The catalogs' folder. */
+export const I18N = resolve(HERE, '..', 'src', 'i18n');
+/** The module the manifest is imported as (src/core/i18n.js). */
+export const VIRTUAL_ID = 'virtual:homeframe/languages';
+const RESOLVED_ID = `\0${VIRTUAL_ID}`;
 const SURFACES = ['screens', 'admin'];
 
 // The same table as core/i18n.js RTL_LANGUAGES (a language's direction).
@@ -28,8 +35,8 @@ const RTL = new Set(['ar', 'he', 'iw', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'ckb'
 // language: a second picker entry, `<tag>-u-nu-<system>` (docs/TRANSLATING.md).
 const NATIVE_DIGITS = { ar: 'arab', fa: 'arabext', ur: 'arabext' };
 
-function read(locale, surface) {
-  const file = join(I18N, locale, `${surface}.json`);
+function read(dir, locale, surface) {
+  const file = join(dir, locale, `${surface}.json`);
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
 }
 
@@ -39,9 +46,9 @@ function covered(english, catalog) {
   return Object.keys(english).filter((id) => typeof catalog[id] === 'string').length;
 }
 
-/** The manifest as it should be now. */
-export function build() {
-  const english = Object.fromEntries(SURFACES.map((surface) => [surface, read('en', surface) ?? {}]));
+/** The manifest of the catalogs in `dir` (the frontend's own by default). */
+export function build(dir = I18N) {
+  const english = Object.fromEntries(SURFACES.map((surface) => [surface, read(dir, 'en', surface) ?? {}]));
   const messages = Object.fromEntries(SURFACES.map((surface) => [surface, Object.keys(english[surface]).length]));
   const languages = {
     // US English is the catalogs' own language; British English is made from
@@ -49,14 +56,14 @@ export function build() {
     'en-US': { dir: 'ltr', ...messages },
     'en-GB': { dir: 'ltr', ...messages, derived: true },
   };
-  const folders = readdirSync(I18N, { withFileTypes: true })
+  const folders = readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && entry.name !== 'en')
     .map((entry) => entry.name)
     .sort();
   for (const tag of folders) {
     const lang = tag.split('-')[0].toLowerCase();
     const entry = { dir: RTL.has(lang) ? 'rtl' : 'ltr' };
-    for (const surface of SURFACES) entry[surface] = covered(english[surface], read(tag, surface));
+    for (const surface of SURFACES) entry[surface] = covered(english[surface], read(dir, tag, surface));
     if (NATIVE_DIGITS[lang]) entry.digits = NATIVE_DIGITS[lang];
     languages[tag] = entry;
   }
@@ -67,11 +74,52 @@ export function serialize(manifest) {
   return `${JSON.stringify(manifest, null, 1)}\n`;
 }
 
+/** A catalog file whose change changes the manifest. */
+function isCatalog(file, dir) {
+  return file.startsWith(dir + sep) && file.endsWith('.json');
+}
+
+/**
+ * The Vite (and vitest) plugin: `import manifest from 'virtual:homeframe/languages'`
+ * is the manifest built from the catalogs at that moment. The dev server and a
+ * watching vitest reload it when a catalog changes.
+ */
+export function languagesPlugin({ dir = I18N } = {}) {
+  return {
+    name: 'homeframe-languages',
+    resolveId(id) {
+      return id === VIRTUAL_ID ? RESOLVED_ID : null;
+    },
+    load(id) {
+      if (id !== RESOLVED_ID) return null;
+      const manifest = build(dir);
+      for (const tag of readdirSync(dir)) {
+        for (const surface of SURFACES) {
+          const file = join(dir, tag, `${surface}.json`);
+          if (existsSync(file)) this.addWatchFile?.(file);
+        }
+      }
+      return `export default ${JSON.stringify(manifest)};\n`;
+    },
+    handleHotUpdate({ file, server }) {
+      if (!isCatalog(resolve(file), dir)) return;
+      const module = server.moduleGraph.getModuleById(RESOLVED_ID);
+      if (module) server.moduleGraph.invalidateModule(module);
+    },
+  };
+}
+
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
   const manifest = build();
-  if (process.argv.includes('--write')) writeFileSync(MANIFEST, serialize(manifest));
-  for (const [tag, info] of Object.entries(manifest.languages)) {
-    const pct = (surface) => `${surface} ${Math.round((100 * info[surface]) / (manifest.messages[surface] || 1))}%`;
-    console.log(`${tag.padEnd(6)} ${info.dir}  ${SURFACES.map(pct).join('  ')}`);
+  if (process.argv.includes('--json')) {
+    process.stdout.write(serialize(manifest));
+  } else {
+    if (process.argv.includes('--write')) {
+      console.log('The manifest is no longer written: every build and test makes it from the catalogs.');
+    }
+    for (const [tag, info] of Object.entries(manifest.languages)) {
+      const pct = (surface) => `${surface} ${Math.round((100 * info[surface]) / (manifest.messages[surface] || 1))}%`;
+      console.log(`${tag.padEnd(6)} ${info.dir}  ${SURFACES.map(pct).join('  ')}`);
+    }
   }
 }

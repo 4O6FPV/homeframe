@@ -170,7 +170,7 @@ async def post_sign_in(
     """Sign in once with what Imager set, and leave this server's key behind."""
     if not body.password and not body.private_key:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Give the password (or paste a key) to sign in with.",
         )
     client_key = pasted_key(body.private_key) if body.private_key else None

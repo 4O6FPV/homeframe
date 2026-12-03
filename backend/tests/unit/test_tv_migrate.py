@@ -145,6 +145,8 @@ def tv_data(tmp_path, monkeypatch):
         def lan_url(self):
             return "http://server:8080"
 
+        hub_url = lan_url
+
         def ha_url(self):
             return "http://ha:8123"
 

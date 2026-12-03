@@ -144,7 +144,7 @@ def _check_people(ctx: AppContext, ids: list[str]) -> None:
     known = {m.id for m in household(ctx)}
     unknown = [i for i in ids if i not in known]
     if unknown:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             f"No such person: {', '.join(unknown)}. Add them under People first.")
 
 
@@ -174,7 +174,7 @@ def _delete(ctx: AppContext, kind: str, item_id: str) -> dict:
 def _same_id(path_id: str, body_id: str) -> None:
     if path_id != body_id:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "The id in the address and the body differ"
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The id in the address and the body differ"
         )
 
 
@@ -228,7 +228,7 @@ def adjust(
 ) -> dict:
     if body.points == 0:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "An adjustment of nothing changes nothing"
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "An adjustment of nothing changes nothing"
         )
     _check_people(ctx, [body.person])
     entry = chores_of(ctx).adjust(body.person, body.points, body.note.strip(), admin.id)
@@ -248,7 +248,7 @@ def add_kid_profile(body: ProfileBody, ctx: AppContext = Depends(get_context),
     """
     name = body.name.strip()
     if not name:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A kid profile needs a name")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A kid profile needs a name")
     base = slug(name, "kid").replace("-", "_")
     # The HA sensors are named from this, so it must not collide with a person's.
     taken = {m.slug for m in household(ctx)} | {m.id for m in household(ctx)}

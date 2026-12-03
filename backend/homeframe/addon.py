@@ -13,6 +13,10 @@ the owner turned it off). Read once at start, before the servers bind:
 - what the server announces on the network, and the port the image's
   healthcheck asks (written to `PORT_FILE`).
 
+Another app may already hold the web or TV port (Music Assistant's web UI is
+8095, the default here): homeframe/listen.py then opens a free one instead,
+and `publish` is called again with it.
+
 Outside the add-on (no SUPERVISOR_TOKEN) nothing here runs.
 """
 
@@ -85,14 +89,25 @@ def apply(settings: Any, *, fetch: Callable[[str], dict[str, Any]] = _fetch,
         settings.port = web
     if tv_named:
         settings.tv_port = tv or 0
+    publish(settings, port_file=port_file)
+    log.info("addon_ports", web=settings.port, tv=settings.tv_port or None,
+             ingress=getattr(settings, "ingress_port", 0) or None)
+
+
+def active() -> bool:
+    """Running as the Home Assistant add-on."""
+    return bool(os.environ.get("SUPERVISOR_TOKEN"))
+
+
+def publish(settings: Any, *, port_file: Path = PORT_FILE) -> None:
+    """Tell the announcer and the healthcheck the ports: again after
+    homeframe/listen.py has opened them, when one had to move."""
     os.environ["HOMEFRAME_ANNOUNCE_PORT"] = str(settings.port)
     os.environ["HOMEFRAME_ANNOUNCE_TV_PORT"] = str(settings.tv_port or 0)
     try:
         port_file.write_text(str(settings.port))
     except OSError as exc:
         log.warning("addon_port_file_unwritten", error=str(exc))
-    log.info("addon_ports", web=settings.port, tv=settings.tv_port or None,
-             ingress=getattr(settings, "ingress_port", 0) or None)
 
 
 # --- offering the integration to Home Assistant ------------------------------

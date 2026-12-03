@@ -22,7 +22,7 @@ SERVER="${UIQA_WEBKIT_SERVER:-1}"
 SHARES="${CI_CPU_SHARES:-512}"
 LIMITS=(--cpu-shares="$SHARES")
 [ "${CI_CPUS:-3}" != 0 ] && LIMITS+=(--cpus="${CI_CPUS:-3}")
-[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL")
+[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL" --init)   # --init: a stopped run's TERM reaches the step
 # WebKit 26. The crawl's v1.49 image has WebKit 18.2, whose renderer crashed on
 # the real runtime under is_mobile (2026-12-01); its Chromium crawl stays on it.
 PW_IMAGE=mcr.microsoft.com/playwright/python:v1.62.0-noble

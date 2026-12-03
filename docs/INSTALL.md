@@ -20,8 +20,10 @@ If your Home Assistant runs add-ons (Home Assistant OS or Supervised): Settings
 Add-on store → ⋮ → Repositories), add this repository's URL,
 install **Homeframe**, start it and press **Open Web UI**: the admin opens
 inside Home Assistant, already signed in and connected to it, and the guided
-setup does the rest. (Screens reach it on port 8095; change it under the
-add-on's Network tab if something else has it.) The steps
+setup does the rest. (Screens reach it on port 8095. Music Assistant also
+uses 8095: when another app has the port, Homeframe picks a free one, such as
+8541, and the admin's home page says which. To choose it yourself, change it
+under the app's Configuration → Network.) The steps
 below are for running it with Docker instead.
 
 ## 1. Get it and start it
@@ -103,7 +105,9 @@ in it. Change any of them later under **Rooms & people → Rooms → Window**.
 
 The server uses the host's network directly (`network_mode: host`), so these
 are ports on the machine itself — there is no port mapping to change. To use
-different ones, set `HOMEFRAME_PORT` / `HOMEFRAME_TV_PORT` in `.env`.
+different ones, set `HOMEFRAME_PORT` / `HOMEFRAME_TV_PORT` in `.env`. If
+another program already has one, the server stops with a line naming the port
+and the setting to change (`port_in_use`) rather than starting half-way.
 
 ## The data volume
 

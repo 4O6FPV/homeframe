@@ -50,7 +50,7 @@ async def save_immich(
     try:
         base_url = normalize_base_url(body.base_url)
     except HAInvalidURL as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     ctx.immich_config.save(base_url, api_key=body.api_key)
     result = await ctx.immich_config.test()
     note_probe(ctx.status, result)

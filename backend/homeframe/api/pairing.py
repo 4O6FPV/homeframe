@@ -353,7 +353,7 @@ def _bind_panel(
     else:
         if not body.id or not body.name:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the new screen an id and a name."
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Give the new screen an id and a name."
             )
         panel, token = registry.create(
             ctx,
@@ -385,7 +385,7 @@ async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any],
     else:
         if not body.id or not body.name or not body.room_id:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the TV an id, a name and its room."
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Give the TV an id, a name and its room."
             )
         token = await tvs.create(body.id, body.room_id, body.name)
         tv_id, name, room, new = body.id, body.name, body.room_id, True
@@ -401,7 +401,7 @@ async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any],
             "tv_id": tv_id,
             "room": room,
             "token": token,
-            "hub_url": connection.lan_url() if connection else "",
+            "hub_url": connection.hub_url() if connection else "",
             "ha_url": connection.ha_url() if connection else "",
             "ha_token": connection.ha_token() if connection else "",
             "discovery_secret": discovery_secret(ctx.secrets),

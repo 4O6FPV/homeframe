@@ -56,7 +56,7 @@ def _scopes(wanted: list[str]) -> list[str]:
     try:
         return scopes.clean(wanted)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
 
 def _webhook(ctx: AppContext, token: ApiToken, signed: bool) -> tuple[ApiToken, dict[str, Any]]:
@@ -98,7 +98,7 @@ def create_key(
 ) -> dict[str, Any]:
     name = body.name.strip()
     if not name:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the key a name.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Give the key a name.")
     if len(ctx.api_tokens.list_of(AUTOMATION_SCOPE)) >= MAX_KEYS:
         raise HTTPException(status.HTTP_409_CONFLICT, f"{MAX_KEYS} keys at most: revoke one first.")
     wanted = _scopes(body.scopes)

@@ -17,7 +17,7 @@ OUT="${1:-$ROOT/.demo-check}"
 SHARES="${CI_CPU_SHARES:-512}"
 LIMITS=(--cpu-shares="$SHARES")
 [ "${CI_CPUS:-3}" != 0 ] && LIMITS+=(--cpus="${CI_CPUS:-3}")
-[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL")
+[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL" --init)   # --init: a stopped run's TERM reaches the step
 NODE_IMAGE=node:22-bookworm
 PW_IMAGE=mcr.microsoft.com/playwright/python:v1.49.1-jammy
 PW_VOLUME="${HOMEFRAME_CI_PW_VOLUME:-homeframe-admincrawl-pw}"

@@ -186,7 +186,7 @@ def enroll(
         updated = ctx.users.set_password(user, body.password, must_change=False)
     except PasswordError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
 
     ctx.invites.mark_used(invite.user_id)
@@ -331,7 +331,7 @@ def set_pin(
         ctx.users.set_pin(user, body.pin)
     except PasswordError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
     ctx.audit.record(actor=user.id, action="pin.set", request=request)
     return {"ok": True, "pin_set": True}
@@ -397,7 +397,7 @@ def change_password(
 
     if body.new_password == body.current_password:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="The new password must be different from the current one",
         )
 

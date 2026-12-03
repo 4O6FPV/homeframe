@@ -54,7 +54,13 @@ demo drift (tools/demo/drift.py, scripts/demo-capture.sh): the demo house captur
   when what shapes the server's answers changes (DEMO_DRIFT: the API routes and the
   models, the panels and alerts the screens are sent, the demo house, the capture
   itself). Minutes, so not for every backend edit; `--full` always runs it.
-check-private: always.
+bundle budget (frontend/scripts/check-bundle-budget.mjs): the screens' start-up
+  bundle against its budget, and no framework in it, as the deploy's Docker build
+  checks it, when what goes into the runtime bundle changes (BUNDLE: frontend/src,
+  frontend/runtime, the vite config and what it loads, the lockfile). It reuses
+  the runtime build of this run's admin crawl or demo drift when one ran.
+check-private, us-spelling (changed files), set-owner's list of the files with a
+  publish-time placeholder (`scripts/set-owner.sh --check-listed`): always.
 
 ESCALATE (below) lists the shared files that send an area to its full suite.
 """
@@ -96,6 +102,7 @@ ESCALATE: list[tuple[str, tuple[str, ...], str]] = [
     ("frontend/vitest.config.js", ("frontend",), "vitest config"),
     ("frontend/vite.config.js", ("frontend",), "vite build config"),
     ("frontend/vite.admin.config.js", ("frontend",), "vite admin build config"),
+    ("frontend/tools/i18n-languages.js", ("frontend",), "the languages manifest plugin every build and test uses"),
     ("frontend/tsconfig.json", ("frontend",), "tsconfig"),
     ("frontend/eslint.config.js", ("frontend",), "eslint config"),
     ("frontend/test-setup.js", ("frontend",), "vitest setup file"),
@@ -164,6 +171,26 @@ DEMO_DRIFT = (
     "demo/*", "tools/demo/capture.py", "tools/demo/drift.py", "scripts/demo-capture.sh",
     "frontend/demo/fixtures/*",
 )
+
+
+# What goes into the screens' runtime bundle (vite.config.js): a change runs the
+# deploy's bundle budget check (frontend/scripts/check-bundle-budget.mjs), which
+# failed a deploy when it ran only in the Docker build (issue 76).
+BUNDLE_FILES = (
+    "frontend/vite.config.js", "frontend/package.json", "frontend/package-lock.json",
+    "frontend/scripts/check-bundle-budget.mjs", "frontend/scripts/legacy-css.mjs",
+    "frontend/tools/i18n-languages.js",
+)
+
+
+def is_bundle_trigger(path: str) -> bool:
+    if path in BUNDLE_FILES:
+        return True
+    if not path.startswith(("frontend/src/", "frontend/runtime/")) or path.endswith(".md"):
+        return False
+    if ".test." in path or "/__snapshots__/" in path:
+        return False
+    return True
 
 
 # GitHub's workflows: a change runs actionlint over all of them, as ci.yml's
@@ -325,6 +352,7 @@ class Plan:
         self.tools: set[str] = set()
         self.uiqa: list[str] = []
         self.demo_drift: list[str] = []
+        self.bundle: list[str] = []
         self.untested: list[str] = []
         self.notes: list[str] = []
 
@@ -388,7 +416,7 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
     plan = Plan()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows"):
+                     "demo_drift", "workflows", "bundle"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
         plan.ruff = []  # full ruff runs over the whole python tree (see ci.sh)
@@ -408,8 +436,10 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             plan.docs.append(path)
         if is_licence_trigger(path):
             plan.tools.add("licences")   # third-party licenses: inventory and policy (docs/LICENSING.md)
-        if path == "scripts/ci.sh":
-            plan.tools.add("ci")         # its lanes and locks (tools/ci/tests)
+        if path in ("scripts/ci.sh", "scripts/ci_select.py", "scripts/set-owner.sh"):
+            plan.tools.add("ci")         # its lanes, locks and plan; set-owner's list check (tools/ci/tests)
+        if is_bundle_trigger(path):
+            plan.bundle.append(path)
         if path.startswith("docs/help/") and path.endswith(".md"):
             # The help articles the feature registry links to: their rules (no
             # addresses or emails, every article a badge names exists) live in
@@ -713,7 +743,16 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    f"file(s) that shape the server's answers: {', '.join(sorted(plan.demo_drift)[:3])})")
     else:
         data["demo_drift"] = ""
-    why.append("check-private: always")
+    if plan.full.get("bundle"):
+        data["bundle_budget"] = "1"
+        why.append("bundle budget: the runtime build checked against its budget (--full)")
+    elif plan.bundle:
+        data["bundle_budget"] = "1"
+        why.append(f"bundle budget: the runtime build checked against its budget ({len(plan.bundle)} "
+                   f"file(s) that go into it: {', '.join(sorted(plan.bundle)[:3])})")
+    else:
+        data["bundle_budget"] = ""
+    why.append("check-private, us-spelling, set-owner's placeholder list: always")
     for u in plan.untested:
         why.append(f"not tested: {u}")
     for n in plan.notes:

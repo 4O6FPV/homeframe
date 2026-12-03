@@ -46,7 +46,7 @@ def put_limits(
     for entity_id in body.per_entity:
         if not ENTITY_ID_RE.match(entity_id) or not entity_id.startswith("cover."):
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{entity_id!r} is not a cover entity id",
             )
     limits = CoverLimits(

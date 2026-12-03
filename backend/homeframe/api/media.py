@@ -56,7 +56,7 @@ _STATUS = {
     "bad_response": status.HTTP_502_BAD_GATEWAY,
     "rejected": status.HTTP_502_BAD_GATEWAY,
     "duplicate": status.HTTP_409_CONFLICT,
-    "bad_request": status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "bad_request": status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
 
 
@@ -135,7 +135,7 @@ async def save_media_config(
         base_url = normalize_base_url(body.base_url)
     except HAInvalidURL as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
 
     ctx.overseerr_config.save(base_url, api_key=body.api_key, verified=False)
@@ -257,7 +257,7 @@ def save_watch_targets(
         targets = ctx.watch_targets.save([t.model_dump() for t in body.targets])
     except WatchConfigError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
     log.info("watch_targets_saved", count=len(targets))
     return {"ok": True, "targets": [target.to_public() for target in targets]}
@@ -394,7 +394,7 @@ async def browse(
     """
     if not entity_id.startswith("media_player."):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Expected a media_player entity, got {entity_id!r}",
         )
 

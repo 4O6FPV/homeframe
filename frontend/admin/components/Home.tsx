@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 
 import { api, type LiveAlert, type SetupProgress, type StatusScreen } from '../api';
 import type { AttentionItem, FeatureInfo } from '../api/features';
+import type { MovedPort } from '../api/system';
 import { useFeatures } from './features/useFeatures';
 import { setupStep, skippedSteps } from '../lib/setupSteps';
 import { statusLine, useHouseStatus, useHouseStatusError } from '../lib/houseStatus';
@@ -27,8 +28,8 @@ export interface Concern {
   tone: Tone;
   title: string;
   detail: string;
-  /** Where it is fixed. */
-  href: string;
+  /** Where it is fixed: none when that is outside the admin (Home Assistant's own settings). */
+  href?: string;
 }
 
 export interface HouseState {
@@ -49,6 +50,8 @@ export interface HouseState {
   features?: AttentionItem[];
   /** Recommended features not turned on yet, for "Finish setting up". */
   recommended?: FeatureInfo[];
+  /** Ports another app held, so the server used others (/api/server/ports). */
+  ports?: MovedPort[];
 }
 
 const RANK: Record<Tone, number> = { alert: 0, warn: 1, idle: 2 };
@@ -100,6 +103,11 @@ export function concerns(state: HouseState, now = Date.now()): Concern[] {
       title: item.text, detail: item.detail || item.fix || 'Open it to see what to do.',
       href: `#/features/${item.feature}`,
     });
+  }
+  // A port another app held at start (Music Assistant has 8095): the server
+  // used another, and says which. Fixed in Home Assistant, so no link.
+  for (const moved of state.ports ?? []) {
+    list.push({ key: `port-${moved.listener}`, tone: 'warn', title: moved.title, detail: moved.detail });
   }
   // The morning check-in, as one row: much of it repeats the live rows above
   // ("offline"), and the rest ("the morning screen didn't show") is the
@@ -169,10 +177,11 @@ export function Home() {
     let live = true;
     const load = async () => {
       // Each read stands alone: one service down must not blank the others.
-      const [alerts, tvHealth, setup] = await Promise.allSettled([
+      const [alerts, tvHealth, setup, ports] = await Promise.allSettled([
         api.liveAlerts(), tvHub.health(),
         // Light, so a failed read is simply no row rather than an "unread".
         Promise.resolve().then(api.getSetupProgress),
+        Promise.resolve().then(api.serverPorts),
       ]);
       if (!live) return;
       setState({
@@ -180,6 +189,7 @@ export function Home() {
         checkin: tvHealth.status === 'fulfilled' ? tvHealth.value.checkin : null,
         today: tvHealth.status === 'fulfilled' ? tvHealth.value.today : undefined,
         setup: setup.status === 'fulfilled' ? setup.value : null,
+        ports: ports.status === 'fulfilled' ? ports.value?.moved ?? [] : [],
         unread: [[alerts, 'the alerts'], [tvHealth, 'the TV check-in']]
           .filter(([result]) => (result as PromiseSettledResult<unknown>).status === 'rejected')
           .map(([, name]) => name as string),
@@ -242,12 +252,9 @@ export function Home() {
           <p className="hda-empty" data-nothing-to-do="">Nothing needs attention.</p>
         ) : (
           <ul className="m-0 flex list-none flex-col p-0">
-            {list.map((item) => (
-              <li key={item.key} className="border-b border-rule last:border-b-0">
-                <a
-                  href={item.href}
-                  className="flex min-h-12 items-start gap-3 py-3 text-ink no-underline hover:text-accent-text"
-                >
+            {list.map((item) => {
+              const body = (
+                <>
                   <Chip tone={item.tone} className="mt-0.5 w-22 shrink-0 justify-center">
                     {item.tone === 'alert' ? 'Problem' : item.tone === 'warn' ? 'Check' : 'To do'}
                   </Chip>
@@ -255,9 +262,23 @@ export function Home() {
                     <span className="block font-semibold">{item.title}</span>
                     <span className="block text-sm text-ink-2">{item.detail}</span>
                   </span>
-                </a>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={item.key} className="border-b border-rule last:border-b-0">
+                  {item.href ? (
+                    <a
+                      href={item.href}
+                      className="flex min-h-12 items-start gap-3 py-3 text-ink no-underline hover:text-accent-text"
+                    >
+                      {body}
+                    </a>
+                  ) : (
+                    <div className="flex min-h-12 items-start gap-3 py-3 text-ink">{body}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>

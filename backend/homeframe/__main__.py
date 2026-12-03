@@ -8,19 +8,34 @@ from __future__ import annotations
 
 import uvicorn
 
-from homeframe import addon
+from homeframe import addon, listen
+from homeframe.core.logging import configure_logging, get_logger
 from homeframe.core.settings import get_settings
 from homeframe.storage.network import apply as apply_network
 from homeframe.storage.network import load_saved
 
+log = get_logger(__name__)
+
 
 def main() -> None:
     settings = get_settings()
+    configure_logging(settings)
     # The add-on listens on the ports set in Home Assistant (homeframe/addon.py).
     addon.apply(settings)
     # Setup's saved proxy (storage/network.py) replaces the environment's; uvicorn
     # is configured before the app exists, so it is read here directly.
     apply_network(settings, load_saved(settings.store_dir))
+    # Every port is opened before the app starts anything (homeframe/listen.py):
+    # as the add-on a busy one moves to a free one; elsewhere it is one clear
+    # line and a stop, never a half-started server.
+    as_addon = addon.active()
+    try:
+        sockets = listen.open_listeners(settings, as_addon=as_addon)
+    except listen.PortInUse as exc:
+        log.error("port_in_use", port=exc.port, setting=exc.setting, hint=exc.hint)
+        raise SystemExit(1) from None
+    if as_addon and listen.moved:
+        addon.publish(settings)
     # Forwarded headers are applied inside the app (core/forwarded.py), which
     # keeps the socket's own peer for proxy sign-in to check; uvicorn's copy
     # is switched off so they are never applied twice, or from anybody else.
@@ -42,8 +57,9 @@ def main() -> None:
         workers=1,
         **proxy_kwargs,
     )
-    if not settings.tv_port and not settings.ingress_port:
-        uvicorn.run("homeframe.app:create_app", factory=True, **main_config)
+    if "tv" not in sockets and "ingress" not in sockets:
+        uvicorn.Server(uvicorn.Config("homeframe.app:create_app", factory=True, **main_config)).run(
+            sockets=[sockets["web"]])
         return
 
     # The TVs' LAN listener beside the main app, in the same process, as the
@@ -60,21 +76,21 @@ def main() -> None:
 
     main_config.pop("workers")
     app = create_app()
-    servers = [uvicorn.Server(uvicorn.Config(app, **main_config))]
-    if settings.ingress_port:
-        servers.append(uvicorn.Server(uvicorn.Config(
+    servers = [(uvicorn.Server(uvicorn.Config(app, **main_config)), sockets["web"])]
+    if "ingress" in sockets:
+        servers.append((uvicorn.Server(uvicorn.Config(
             # The main listener runs the app's startup and shutdown; this one
             # only serves it.
             app, **{**main_config, "port": settings.ingress_port, "lifespan": "off"},
-        )))
-    if settings.tv_port:
-        servers.append(uvicorn.Server(uvicorn.Config(
+        )), sockets["ingress"]))
+    if "tv" in sockets:
+        servers.append((uvicorn.Server(uvicorn.Config(
             create_tv_app(), host=settings.host, port=settings.tv_port,
             log_config=None, access_log=False, ws_ping_interval=20,
-        )))
+        )), sockets["tv"]))
 
     async def serve() -> None:
-        await asyncio.gather(*(server.serve() for server in servers))
+        await asyncio.gather(*(server.serve(sockets=[sock]) for server, sock in servers))
 
     asyncio.run(serve())
 

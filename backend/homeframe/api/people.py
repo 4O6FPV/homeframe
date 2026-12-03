@@ -195,10 +195,10 @@ async def upload_photo(
     _validate_id(person_id)
     data = await file.read(MAX_PHOTO_BYTES + 1)
     if not data:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Empty upload")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Empty upload")
     if len(data) > MAX_PHOTO_BYTES:
         raise HTTPException(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status.HTTP_413_CONTENT_TOO_LARGE,
             f"Photo is larger than {MAX_PHOTO_BYTES // 1024}KB. "
             "The uploader normally shrinks it before sending — try a smaller file.",
         )
@@ -208,7 +208,7 @@ async def upload_photo(
     sniffed = sniff_image_type(data)
     if sniffed is None or sniffed not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "That file is not a JPEG, PNG or WebP image.",
         )
 
@@ -279,7 +279,7 @@ def add_person(
 
     name = body.name.strip()
     if not name:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A person needs a name")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A person needs a name")
     taken = {p.id for p in ctx.people.list()}
     locals_taken = {t[len(LOCAL_PREFIX):] for t in taken if t.startswith(LOCAL_PREFIX)}
     candidate = make_slug(name, locals_taken)
@@ -318,7 +318,7 @@ def update_person(
             ).calendars
         except ValidationError as error:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "Calendars must be calendar.* entities"
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Calendars must be calendar.* entities"
             ) from error
         person.calendar = None
     if payload.brief is not None:
@@ -372,4 +372,4 @@ def _validate_id(person_id: str) -> None:
     import re
 
     if not re.match(PERSON_ID_PATTERN, person_id):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid person id")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid person id")

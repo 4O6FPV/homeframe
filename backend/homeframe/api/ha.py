@@ -181,7 +181,7 @@ def _validated_entity(entity_id: str, scope: set[str] | None = None) -> str:
     """
     if not ENTITY_ID_RE.match(entity_id):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid entity_id: {entity_id!r}",
         )
     if scope is not None and entity_id not in scope:
@@ -348,13 +348,13 @@ async def entity_statistics(
     _validated_entity(entity_id, scope)
     if period not in STATISTIC_PERIODS:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unsupported period: {period!r}",
         )
     wanted = [kind for kind in types.split(",") if kind in STATISTIC_TYPES]
     if not wanted:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unsupported statistic types: {types!r}",
         )
 

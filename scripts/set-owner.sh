@@ -4,6 +4,11 @@
 #   scripts/set-owner.sh <owner> <repo>   rewrite the placeholders below
 #   scripts/set-owner.sh --check          list placeholders still in the tree;
 #                                         exit 1 if there are any
+#   scripts/set-owner.sh --check-listed   list files with a placeholder that are
+#                                         neither in FILES nor in EXCLUDE; exit 1
+#                                         if there are any (scripts/ci.sh runs it
+#                                         on every run: such a file fails the
+#                                         publish, which it did three times)
 #
 # Until the project is published, the files that must name its GitHub home
 # carry three placeholders, and this script is the one place that fills them:
@@ -78,15 +83,50 @@ FILES=(
   tools/media/promo.json
 )
 TOKENS='REPLACE_OWNER|replace_owner|REPLACE_REPO'
+# The files allowed to name the placeholders without being filled: this script
+# and the docs and tools that describe them.
+EXCLUDE=(
+  scripts/set-owner.sh
+  scripts/make-public-history.sh
+  docs/RELEASING.md
+  .github/workflows/release.yml
+)
+
+# Files of the tree (tracked, and untracked but not ignored) with a placeholder.
+with_tokens() {
+  git ls-files -z --cached --others --exclude-standard 2>/dev/null \
+    | xargs -0 grep -lIE "$TOKENS" -- 2>/dev/null || true
+}
 
 remaining() {
   # Every file in the tree, not only FILES: a placeholder added somewhere new
-  # must be found too. This script and the docs that describe the tokens are
-  # the only places allowed to name them.
+  # must be found too. EXCLUDE are the only places allowed to name them.
+  local f
   git ls-files -z --cached --others --exclude-standard 2>/dev/null \
     | xargs -0 grep -nIE "$TOKENS" -- 2>/dev/null \
-    | grep -vE '^(scripts/set-owner\.sh|scripts/make-public-history\.sh|docs/RELEASING\.md|\.github/workflows/release\.yml):' || true
+    | while IFS= read -r f; do
+        case " ${EXCLUDE[*]} " in *" ${f%%:*} "*) continue ;; esac
+        printf '%s\n' "$f"
+      done || true
 }
+
+if [ "${1:-}" = "--check-listed" ]; then
+  unlisted=()
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case " ${FILES[*]} ${EXCLUDE[*]} " in *" $f "*) continue ;; esac
+    unlisted+=("$f")
+  done < <(with_tokens)
+  if [ "${#unlisted[@]}" -gt 0 ]; then
+    for f in "${unlisted[@]}"; do
+      echo "$f: $(grep -nIoE "$TOKENS" "$f" | head -n 3 | tr '\n' ' ')"
+    done
+    echo "set-owner: ${#unlisted[@]} file(s) with a publish-time placeholder are not in scripts/set-owner.sh FILES (or EXCLUDE): publishing would stop on them. Add each to FILES (and say what it carries in the list above)." >&2
+    exit 1
+  fi
+  echo "set-owner: every file with a placeholder is listed ($(with_tokens | grep -c . || true) file(s))."
+  exit 0
+fi
 
 if [ "${1:-}" = "--check" ]; then
   left="$(remaining)"
@@ -100,7 +140,7 @@ if [ "${1:-}" = "--check" ]; then
 fi
 
 if [ $# -ne 2 ]; then
-  echo "usage: scripts/set-owner.sh <owner> <repo> | --check" >&2
+  echo "usage: scripts/set-owner.sh <owner> <repo> | --check | --check-listed" >&2
   exit 2
 fi
 owner="$1"

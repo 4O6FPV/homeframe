@@ -112,10 +112,10 @@ async def _require_picked(ctx: AppContext, rule: ContextRule) -> None:
     try:
         await picked.require(ctx, [watch.announce_script, watch.notify_service, watch.pause_while])
     except picked.Missing as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     if watch.verify == "ai" and await picked.llm_vision_provider_missing(ctx, watch.ai_provider):
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "LLM Vision has no provider with that id. Pick one of LLM Vision's providers "
             "(Settings → Devices & services → LLM Vision in Home Assistant).")
 

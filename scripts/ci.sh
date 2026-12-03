@@ -85,7 +85,11 @@ GRADLE_VOLUME="${HOMEFRAME_CI_GRADLE_VOLUME:-homeframe-gradle-merge}"
 # client sends this function over ssh before it copies the tree, and the run
 # calls it again under its run.lock with its own process group as SELF).
 #   - an older run in the lane whose ssh session is gone (its parent is no
-#     longer sshd: the client died) is stopped, by its own process group only;
+#     longer sshd: the client died) is stopped, by its own process group only,
+#     and its containers are removed by its run id at once: a `docker run`
+#     client outlives a TERM (it passes the signal on to the container and
+#     waits for it), so it kept its container going and the lane's run.lock
+#     held (issue 80, 2026-12-02);
 #   - a run whose client is still connected is waited for (CI_LANE_WAIT s),
 #     then this run gives up: return 1, nothing touched;
 #   - the containers of runs in this lane that are gone are removed: by their
@@ -93,7 +97,7 @@ GRADLE_VOLUME="${HOMEFRAME_CI_GRADLE_VOLUME:-homeframe-gradle-merge}"
 #     ci.sh versions by their lane label, once no run of theirs is left.
 lane_claim() {
   local lane="$1" self="${2:-}" plan="$HOME/ci/lanes/$1/plan.sh" wait="${CI_LANE_WAIT:-120}" t=0
-  local found live p pg pp id run rpid rst
+  local found live p pg pp id run rpid rst rid
   mkdir -p "$HOME/ci/lanes/$lane"
   while :; do
     found=""; live=""
@@ -106,8 +110,11 @@ lane_claim() {
       if [ -n "$pp" ] && ps -o comm= -p "$pp" 2>/dev/null | grep -Eq "${CI_LIVE_PARENT:-^sshd}"; then
         live="$live $p"
       else
-        echo "ci.sh: lane $lane: stopping run $p, whose client is gone (its process group $pg)"
+        rid="$lane.$p.$(awk '{print $22}' "/proc/$p/stat" 2>/dev/null)"
+        echo "ci.sh: lane $lane: stopping run $p, whose client is gone (its process group $pg, its containers homeframe.ci.run=$rid)"
         kill -TERM -- "-$pg" 2>/dev/null || true
+        # Then its containers: their `docker run` clients end with them and let go of run.lock.
+        docker ps -aq --filter "label=homeframe.ci.run=$rid" 2>/dev/null | xargs -r docker rm -f >/dev/null 2>&1 || true
       fi
     done
     [ -z "$found" ] && break
@@ -117,11 +124,9 @@ lane_claim() {
     fi
     sleep 1; t=$((t + 1))
   done
-  # No other run's process is left in the lane: the client side also waits for its run.lock.
-  if [ -z "$self" ] && ! flock -w "$wait" "$HOME/ci/lanes/$lane/run.lock" true; then
-    echo "ci.sh: lane $lane on the runner is still held (run.lock): this run touches nothing there"
-    return 1
-  fi
+  # Containers of runs in this lane that are gone, by run id: before the wait
+  # for run.lock, since a gone run's `docker run` clients hold it as long as
+  # their containers live.
   docker ps --filter label=homeframe.ci.run --format '{{.ID}} {{.Label "homeframe.ci.run"}}' 2>/dev/null \
     | while read -r id run; do
         case "$run" in "$lane".*) ;; *) continue ;; esac
@@ -129,6 +134,11 @@ lane_claim() {
         [ "$(awk '{print $22}' "/proc/$rpid/stat" 2>/dev/null)" = "$rst" ] && continue   # that run is alive
         docker rm -f "$id" >/dev/null 2>&1 || true
       done
+  # No other run's process is left in the lane: the client side also waits for its run.lock.
+  if [ -z "$self" ] && ! flock -w "$wait" "$HOME/ci/lanes/$lane/run.lock" true; then
+    echo "ci.sh: lane $lane on the runner is still held (run.lock): this run touches nothing there"
+    return 1
+  fi
   docker ps -q --filter "label=homeframe.ci.lane=$lane" 2>/dev/null | xargs -r docker rm -f >/dev/null 2>&1 || true
   return 0
 }
@@ -583,7 +593,9 @@ step() {
 # services (voice, Frigate, screens) must always have room. CI_CPUS=0 lifts the cap
 # (a runner always runs with 0: it is a host of its own).
 CI_CPUS="${CI_CPUS:-3}"
-DOCKER_RUN=(docker run --rm --cpu-shares="$CPU_SHARES")
+# --init: a small init as the container's pid 1 passes a TERM on to the step
+# (a shell or nice as pid 1 ignores it), so a stopped run's containers end.
+DOCKER_RUN=(docker run --rm --init --cpu-shares="$CPU_SHARES")
 [ "$CI_CPUS" != 0 ] && DOCKER_RUN+=(--cpus="$CI_CPUS")
 [ -n "${CI_DOCKER_LABEL:-}" ] && DOCKER_RUN+=(--label "$CI_DOCKER_LABEL")
 export CI_CPUS
@@ -891,6 +903,29 @@ demo_drift() {
   python3 tools/demo/drift.py frontend/demo/fixtures/capture.json "$out/fresh/capture.json"
 }
 
+# The screens' start-up bundle against its budget (frontend/scripts/check-bundle-budget.mjs),
+# as the deploy's Docker build checks it: a deploy failed on it when nothing else
+# ran it (issue 76). The runtime build of this run's admin crawl or demo drift
+# (both `npm run build:runtime`, into backend/homeframe/web/runtime) is reused;
+# else the runtime is built here.
+RUNTIME_BUILT=""
+bundle_budget() {
+  if [ -n "$RUNTIME_BUILT" ]; then
+    echo "the runtime as this run's $RUNTIME_BUILT step built it"
+  else
+    fe_deps || return 1
+    node_in npm run --silent build:runtime || return 1
+  fi
+  node_in node scripts/check-bundle-budget.mjs
+}
+# Did the step just run end ok? (Its build output is this tree's, then.)
+last_step_ok() { case "${STEPS_JSON[${#STEPS_JSON[@]}-1]:-}" in *'"status":"ok"'*) return 0 ;; esac; return 1; }
+
+# set-owner's list (scripts/set-owner.sh FILES): every file with a publish-time
+# placeholder must be in it, or the publish stops on that file (it did three
+# times). Needs git, so it runs on this host.
+owner_files() { bash scripts/set-owner.sh --check-listed; }
+
 # Every step but check-private, in order: here, or on the runner.
 run_steps() {
   case "$CI_RUFF_MODE" in
@@ -956,13 +991,18 @@ run_steps() {
   if [ "$CI_ADMIN_CRAWL" -eq 1 ]; then
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && step npm-deps fe_deps
     step admin-crawl admin_crawl
+    last_step_ok && RUNTIME_BUILT=admin-crawl
   fi
   if [ "${CI_DEMO_SITE:-0}" -eq 1 ]; then
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && [ "$CI_ADMIN_CRAWL" -ne 1 ] \
       && [ "${CI_UIQA_MODE:-none}" = none ] && step npm-deps fe_deps
     step demo-site env CI_CPU_SHARES="$CPU_SHARES" scripts/demo-site.sh "$LOGDIR/demo-site"
   fi
-  [ "${CI_DEMO_DRIFT:-}" = 1 ] && step demo-drift demo_drift
+  if [ "${CI_DEMO_DRIFT:-}" = 1 ]; then
+    step demo-drift demo_drift
+    [ -z "$RUNTIME_BUILT" ] && last_step_ok && RUNTIME_BUILT=demo-drift
+  fi
+  [ "${CI_BUNDLE_BUDGET:-}" = 1 ] && step bundle-budget bundle_budget
   [ "$CI_HA_MODE" != none ] && step ha-integration nice -n "$NICE" scripts/test-ha-integration.sh
   [ "${CI_DOCS_MODE:-none}" != none ] && step docs-site docs_build
   # The device images' build files (image/, and the workflows image/tests reads):
@@ -999,6 +1039,7 @@ fi
 # leaves this host.
 step check-private privacy
 step us-spelling spelling
+step owner-files owner_files
 
 RUNNER_JSON='null'
 if [ "$MODE" = local ]; then

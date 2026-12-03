@@ -23,10 +23,17 @@ FAKE_DOCKER = r"""#!/usr/bin/env bash
 # Logs every call. `docker ps` answers from files the test writes ($HOME/ps-run:
 # "<id> <run label>" lines; $HOME/ps-lane: ids under an old lane label). A step's
 # `docker run` can be made slow: a run that lasts.
+# A container the test marks live ($HOME/containers/<id>) ends at `docker rm -f <id>`.
 echo "$*" >> "$HOME/docker.log"
 [ "$1" = run ] && [ -n "${FAKE_DOCKER_SLEEP:-}" ] && sleep "$FAKE_DOCKER_SLEEP"
+if [ "$1" = rm ]; then
+  for id in "$@"; do rm -f "$HOME/containers/$id"; done
+fi
 if [ "$1" = ps ]; then
   case "$*" in
+    *"label=homeframe.ci.run="*)          # one run's containers: their ids
+      want="$*"; want="${want#*label=homeframe.ci.run=}"; want="${want%% *}"
+      awk -v w="$want" '$2 == w {print $1}' "$HOME/ps-run" 2>/dev/null ;;
     *"label=homeframe.ci.run "*|*"label=homeframe.ci.run --format"*) cat "$HOME/ps-run" 2>/dev/null ;;
     *"label=homeframe.ci.lane=1"*) cat "$HOME/ps-lane" 2>/dev/null ;;
   esac
@@ -119,6 +126,55 @@ class RunnerLaneTests(unittest.TestCase):
         self.assertIn(f"stopping run {old.pid}, whose client is gone", out)
         self.assertIsNotNone(old.wait(timeout=5))
         self.assertIn("rm -f oldcrawl", (self.home / "docker.log").read_text())
+
+    def claim(self, **extra: str) -> subprocess.CompletedProcess:
+        """lane_claim as the client sends it over ssh before it copies the tree."""
+        text = (REPO / "scripts" / "ci.sh").read_text()
+        func = text[text.index("lane_claim() {"):]
+        func = func[:func.index("\n}\n") + 3]
+        return subprocess.run(["bash", "-s"], input=f"{func}\nlane_claim 1\n", env=self.env(**extra),
+                              capture_output=True, text=True, timeout=60)
+
+    def test_an_orphaned_run_with_a_live_container_frees_the_lane(self) -> None:
+        # Issue 80: the orphan's `docker run` client outlives the TERM to its
+        # group (it passes the signal to its container and waits for it), and
+        # it holds run.lock, inherited from the run, as long as the container
+        # lives. Its container must go by the run's id for the lane to free.
+        (self.home / "containers").mkdir()
+        old = self.home / "old" / "scripts"
+        old.mkdir(parents=True)
+        (old / "ci.sh").write_text(
+            'exec 7>"$HOME/ci/lanes/1/run.lock"; flock 7\n'
+            'id="1.$$.$(awk \'{print $22}\' /proc/$$/stat)"\n'
+            'echo "c-orphan $id" >> "$HOME/ps-run"; touch "$HOME/containers/c-orphan"\n'
+            '( trap "" TERM; while [ -e "$HOME/containers/c-orphan" ]; do sleep 0.1; done ) &\n'
+            'touch "$HOME/old-started"; wait\n')
+        orphan = subprocess.Popen(["bash", str(old / "ci.sh"), "--exec", str(self.lane / "plan.sh")],
+                                  env=self.env(), start_new_session=True)
+        self.procs.append(orphan)
+        end = time.monotonic() + 10
+        while not (self.home / "old-started").exists() and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertFalse(_flock_free(self.lane / "run.lock"), "the orphan holds the lane")
+        # Another run's container in the same lane, still going, is not touched.
+        alive = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        self.procs.append(alive)
+        start = Path(f"/proc/{alive.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        with (self.home / "ps-run").open("a") as fh:
+            fh.write(f"c-live 1.{alive.pid}.{start}\n")
+
+        claimed = self.claim(CI_LANE_WAIT="10")
+        self.assertEqual(claimed.returncode, 0, claimed.stdout + claimed.stderr)
+        self.assertIn(f"stopping run {orphan.pid}, whose client is gone", claimed.stdout)
+        self.assertIsNotNone(orphan.wait(timeout=5))
+        log = (self.home / "docker.log").read_text()
+        self.assertIn(f"label=homeframe.ci.run=1.{orphan.pid}.", log)
+        self.assertIn("rm -f c-orphan", log)
+        self.assertNotIn("rm -f c-live", log)
+        self.assertFalse((self.home / "containers" / "c-orphan").exists())
+        self.assertTrue(_flock_free(self.lane / "run.lock"), "the orphan's docker client still holds the lane")
+        out, _ = self.start().communicate(timeout=30)
+        self.assertIn("::ci-done:: 0", out)
 
     def test_an_older_run_whose_client_is_connected_is_left_alone(self) -> None:
         old = self.fake_old_run()

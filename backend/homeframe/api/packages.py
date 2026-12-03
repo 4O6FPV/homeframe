@@ -237,7 +237,7 @@ def export_one(
 ) -> dict[str, Any]:
     if sum(x is not None for x in (body.template, body.board, body.theme)) != 1:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Share a board, a template or a theme, one of them.",
         )
     if body.theme is not None:
@@ -262,7 +262,7 @@ def export_one(
         config = window._window_of(board)  # noqa: SLF001 - the one reader of a window board
         if config is None:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 "Only a room's board, made of tiles, can be shared.",
             )
         job_id = config.get("job")
@@ -270,7 +270,7 @@ def export_one(
         raw, left_out = export.from_board(config, job=job, garages=_garages(ctx))
         if not raw["layout"]["tiles"]:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 "This board has no tiles another home could use.",
             )
     if body.name is not None:
@@ -287,7 +287,7 @@ def export_one(
         first = error.errors()[0]
         where = ".".join(str(p) for p in first.get("loc", ()))
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"The {where or 'board'} {_message(first)}.",
         ) from error
     ctx.audit.record(
@@ -330,7 +330,7 @@ def _export_theme(
     try:
         shared = theme_document(raw)
     except PackageRefused as refusal:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(refusal)) from refusal
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(refusal)) from refusal
     ctx.audit.record(
         actor=admin.id,
         action="package.export",
@@ -469,7 +469,7 @@ async def read_checked(data: bytes) -> Package | ThemePackage:
             return await asyncio.to_thread(read_package, data)
     except PackageRefused as refusal:
         log.info("package_refused", reason=str(refusal)[:200])
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(refusal)) from refusal
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(refusal)) from refusal
 
 
 def _file_name(name: str | None) -> str:
@@ -484,7 +484,7 @@ async def _body(request: Request) -> bytes:
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > MAX_PACKAGE:
         raise HTTPException(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status.HTTP_413_CONTENT_TOO_LARGE,
             "This file is bigger than 5 MB, the most a .homeframe file can be.",
         )
     chunks: list[bytes] = []
@@ -493,7 +493,7 @@ async def _body(request: Request) -> bytes:
         size += len(chunk)
         if size > MAX_PACKAGE:
             raise HTTPException(
-                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status.HTTP_413_CONTENT_TOO_LARGE,
                 "This file is bigger than 5 MB, the most a .homeframe file can be.",
             )
         chunks.append(chunk)
@@ -526,7 +526,7 @@ def _board_staged(ctx: AppContext, token: str, admin: User) -> tuple[Staged, Pac
     staged = _staged(ctx, token, admin)
     if not isinstance(staged.package, Package):
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "This file is a theme; it has no tiles to place."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "This file is a theme; it has no tiles to place."
         )
     return staged, staged.package
 
@@ -623,13 +623,13 @@ async def _built(
             continue
         if key not in [o["key"] for o in option["options"]] or key in [p.key for p in picks]:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{option['describe']}: choose one of the room's own, or leave it empty.",
             )
         picks.append(window.TilePick(key=key))
     if not picks:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Choose at least one of the room's own for a tile.",
         )
     template = to_template(package.doc.model_copy(update={"id": template_id}))
@@ -656,7 +656,9 @@ async def preview(
 ) -> dict[str, Any]:
     _staged_file, package = _board_staged(ctx, token, admin)
     if not body.room:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a room to preview it in.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a room to preview it in."
+        )
     doc = package.doc
     dashboard, _config, labels = await _built(
         ctx,
@@ -826,7 +828,7 @@ async def _install_theme(
     theme = package.theme
     if body.room:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "A theme isn't installed for a room."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "A theme isn't installed for a room."
         )
     conflict = _theme_conflict(ctx, theme.id)
     if conflict and body.on_conflict is None:

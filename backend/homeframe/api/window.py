@@ -219,7 +219,7 @@ def _template(ctx: AppContext, template_id: str | None) -> board_templates.Board
     template = board_templates.get(template_id) or installed_of(ctx).template(template_id)
     if template is None:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, f"No board template {template_id!r}"
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"No board template {template_id!r}"
         )
     return template
 
@@ -448,7 +448,7 @@ async def compose_board(
     validation = _validate(ctx, board_id, dashboard, await _live_entity_ids(ctx))
     if not validation.ok:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "message": "This window has errors; fix them before publishing",
                 "issues": [issue.model_dump() for issue in validation.issues],

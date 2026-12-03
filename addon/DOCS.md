@@ -16,9 +16,13 @@ backups. The admin's **Settings → Backups** makes a copy you can keep elsewher
 
 Ports: 8095 for screens (and the admin opened directly, at
 `http://<home-assistant>:8095/admin`), 8520 for the TV app, on the host's
-network. If something else already uses one, change it under the add-on's
-**Network** tab and restart the add-on: Homeframe listens on what you set there.
-Clearing the TV port turns the TV listener off. Whatever the admin tells a
+network. Music Assistant's web UI also uses 8095. If another app already has
+one of these ports, Homeframe still starts: it picks a free port (8541 for
+screens, 8521 for TVs, or the next free one), keeps using it after restarts,
+and says which on the admin's home page and in the log. To choose the port
+yourself, change it under the app's **Configuration → Network** and restart
+the app: Homeframe listens on what you set there. Clearing the TV port turns
+the TV listener off. Whatever the admin tells a
 screen to open uses this address, never Home Assistant's.
 
 To have Home Assistant automations raise alerts, show cameras and announce on

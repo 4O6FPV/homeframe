@@ -1,10 +1,11 @@
 """The languages Homeframe has words for, and which way each is written.
 
 The screens and the admin say their words from catalogs
-(frontend/src/i18n/<tag>/, listed with their coverage in
-frontend/src/i18n/languages.json). A house or a person may choose any language
-with a catalog: CATALOGS below is that list, and
-tests/test_languages.py holds it the same as the frontend's manifest.
+(frontend/src/i18n/<tag>/, listed with their coverage in the languages
+manifest frontend/tools/i18n-languages.js makes from them at build time). A
+house or a person may choose any language with a catalog: CATALOGS below is
+that list, and tests/unit/test_languages.py holds it the same as the
+frontend's catalog folders.
 
 A chosen tag may carry a region ("ar-EG": Egyptian dates and digits) or a
 numbering system ("ar-u-nu-arab": Arabic-Indic digits, "ar-u-nu-latn":
@@ -19,7 +20,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-#: Every language with a catalog (frontend/src/i18n/languages.json).
+#: Every language with a catalog (the folders of frontend/src/i18n; en/ is en-US and en-GB).
 CATALOGS: tuple[str, ...] = ("en-US", "en-GB", "ar")
 
 #: Languages written right to left (frontend core/i18n.js RTL_LANGUAGES).

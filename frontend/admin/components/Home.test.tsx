@@ -135,4 +135,18 @@ describe('what needs attention', () => {
     const finished = { ...empty, current_step: 'done' as const, started_at: 'x', finished_at: 'y' };
     expect(concerns({ ...BASE, setup: finished }, NOW)).toEqual([]);
   });
+
+  it('says which port the server used when another app held its own (#79)', () => {
+    expect(concerns({ ...BASE, ports: [] }, NOW)).toEqual([]);
+    const list = concerns({
+      ...BASE,
+      ports: [{
+        listener: 'web', wanted: 8095, port: 8541,
+        title: 'Port 8095 was in use, so screens use 8541', detail: 'Another app has port 8095.',
+      }],
+    }, NOW);
+    expect(list.map((c) => [c.tone, c.title, c.href])).toEqual([
+      ['warn', 'Port 8095 was in use, so screens use 8541', undefined],
+    ]);
+  });
 });

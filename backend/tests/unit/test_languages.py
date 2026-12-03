@@ -1,10 +1,11 @@
 """The languages a house or a person may choose (homeframe.core.languages),
-the same as the catalogs the frontend has (frontend/src/i18n/languages.json),
+the same as the catalogs the frontend has (the folders of frontend/src/i18n,
+which its languages manifest is made from: frontend/tools/i18n-languages.js),
 and which way each is written."""
 
 from __future__ import annotations
 
-import json
+import re
 from pathlib import Path
 
 import pytest
@@ -20,17 +21,34 @@ from homeframe.core.languages import (
 from homeframe.core.locale import hour12, house_locale
 from homeframe.models.appearance import Appearance
 
-MANIFEST = Path(__file__).resolve().parents[3] / "frontend" / "src" / "i18n" / "languages.json"
+FRONTEND = Path(__file__).resolve().parents[3] / "frontend"
+I18N = FRONTEND / "src" / "i18n"
+GENERATOR = FRONTEND / "tools" / "i18n-languages.js"
 
 
-@pytest.mark.skipif(not MANIFEST.exists(), reason="no frontend tree beside the backend")
+def _frontend_languages() -> set[str]:
+    """What the frontend's manifest lists: US and British English (one catalog,
+    `en/`) and every other catalog folder (tools/i18n-languages.js build)."""
+    folders = {p.name for p in I18N.iterdir() if p.is_dir() and p.name != "en"}
+    return {"en-US", "en-GB"} | folders
+
+
+def _frontend_rtl() -> set[str]:
+    match = re.search(r"const RTL = new Set\(\[([^\]]*)\]\)", GENERATOR.read_text(encoding="utf-8"))
+    assert match, "frontend/tools/i18n-languages.js RTL table not found"
+    return set(re.findall(r"'([a-z]+)'", match.group(1)))
+
+
+@pytest.mark.skipif(not GENERATOR.exists(), reason="no frontend tree beside the backend")
 def test_the_server_accepts_exactly_the_languages_with_a_catalog() -> None:
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    assert set(CATALOGS) == set(manifest["languages"]), (
+    languages = _frontend_languages()
+    assert set(CATALOGS) == languages, (
         "add the language to homeframe.core.languages CATALOGS (docs/TRANSLATING.md)"
     )
-    for tag, info in manifest["languages"].items():
-        assert direction(tag) == info["dir"], tag
+    rtl = _frontend_rtl()
+    assert rtl == set(RTL_LANGUAGES)
+    for tag in languages:
+        assert direction(tag) == ("rtl" if tag.split("-")[0] in rtl else "ltr"), tag
 
 
 def test_a_language_with_a_catalog_is_accepted_with_its_region_or_digits() -> None:

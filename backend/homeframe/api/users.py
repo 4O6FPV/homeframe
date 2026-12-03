@@ -65,7 +65,7 @@ def _require_published(ctx: AppContext, dashboard_id: str | None) -> None:
     has never been published would greet the phone with a closed socket."""
     if dashboard_id and ctx.dashboards.get_published(dashboard_id) is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 f"Dashboard {dashboard_id!r} has never been published. "
                 "Publish it first."

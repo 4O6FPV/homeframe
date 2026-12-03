@@ -90,7 +90,19 @@ export interface ProblemReportSettings {
   crash_summaries_available: boolean;
 }
 
+/** A port this server could not have and the one it used instead (backend listen.py). */
+export interface MovedPort {
+  listener: 'web' | 'tv' | 'ingress';
+  wanted: number;
+  /** 0: not listening at all (the add-on's ingress). */
+  port: number;
+  title: string;
+  detail: string;
+}
+
 export const systemApi = {
+  /** Ports another app held at start, worded for Home (`GET /api/server/ports`). */
+  serverPorts: () => request<{ moved: MovedPort[] }>('GET', '/api/server/ports'),
   updateCentre: () => request<UpdateCentre>('GET', '/api/updates'),
   setUpdatePolicy: (policy: UpdatePolicy) => request<UpdateCentre>('PUT', '/api/updates/settings', { policy }),
   checkForUpdates: () => request<UpdateCentre>('POST', '/api/updates/check'),

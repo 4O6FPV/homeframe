@@ -41,7 +41,8 @@ container uses. If neither is there, it uses `HEAD~1`.
 | the docs site: `mkdocs.yml`, `docs/`, `tools/mkdocs/`, the root `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | `mkdocs build --strict` (step `docs-site`, MkDocs from `docs/requirements.txt` in its own volume): a broken link or a nav entry with no page is red |
 | what a board draws (`frontend/src`, `frontend/runtime`, the crawl page and gate; not tests or docs) | the UI crawl gate's fast set (`scripts/uiqa-crawl.sh fast`). It also runs when that tree differs from the last committed tree the crawl passed on (`$HOMEFRAME_CI_STATE/uiqa-crawled-tree`), whatever the diff against the base: a merge whose own diff touched no board can still ship board code the crawl never passed together |
 | what shapes the server's answers to the demo house: the API routes (`backend/homeframe/api/`), the models, `*/model.py`, `*/models.py`, `*/admin.py`, `panels/`, `alerts/`, the lockfile, the mock Home Assistant, `demo/`, the capture and the drift check, the committed fixtures | the demo drift check (step `demo-drift`, below) |
-| anything | `scripts/check-private.sh`, on every run, and `scripts/us_spelling.py check` on the changed files (step `us-spelling`): a British spelling in their words, comments or docs is red ([TRANSLATING.md](TRANSLATING.md#us-english-and-british-english)) |
+| what goes into the screens' runtime bundle: `frontend/src`, `frontend/runtime` (not tests or docs), `vite.config.js` and what it loads (`scripts/legacy-css.mjs`, `tools/i18n-languages.js`), `package.json`, the lockfile, the budget script | step `bundle-budget`: `frontend/scripts/check-bundle-budget.mjs`, the check the deploy's Docker build runs (start-up bundle within 300 KB gzipped, no framework in it, the on-demand and old-browser caps). It reuses the runtime that this run's `admin-crawl` or `demo-drift` step built, else it builds the runtime first. Before this step a deploy failed on the budget (issue 76) |
+| anything | `scripts/check-private.sh`, on every run, `scripts/us_spelling.py check` on the changed files (step `us-spelling`): a British spelling in their words, comments or docs is red ([TRANSLATING.md](TRANSLATING.md#us-english-and-british-english)), and `scripts/set-owner.sh --check-listed` (step `owner-files`): every file with a publish-time placeholder (the owner and repository words `set-owner.sh` fills) is in its `FILES` or `EXCLUDE`, or the publish would stop on it (it did three times) |
 
 **Escalation to the full suite.** A change to a shared file runs that area's
 full suite. The list is `ESCALATE` in `scripts/ci_select.py`:
@@ -50,7 +51,8 @@ full suite. The list is `ESCALATE` in `scripts/ci_select.py`:
   shared schemas), `conftest.py`, the test doubles, `pyproject.toml` and
   `requirements.lock`
 - frontend: `package.json`, the lockfile, the vite, vitest, tsconfig and eslint
-  configs, `test-setup.js`, `test-clock.js`, and the widget contract (`src/widgets/contract.js`)
+  configs, the languages manifest plugin every build and test uses
+  (`tools/i18n-languages.js`), `test-setup.js`, `test-clock.js`, and the widget contract (`src/widgets/contract.js`)
 - Android: the root Gradle files and the toolchain image
 
 A deleted frontend source file also escalates, because its importers can't be
@@ -286,11 +288,21 @@ label removed the next run's container (2026-12-02). Now:
   so a cleanup takes exactly one run's containers.
 - Before it copies the tree, a new run claims the lane (`lane_claim`, sent
   over ssh): a run still in the lane whose ssh session is gone (its parent is
-  no longer sshd) is stopped, by its own process group only; one whose client
+  no longer sshd) is stopped, by its own process group only, and its
+  containers are removed at once by its run id; one whose client
   is still connected is waited for (up to 2 minutes, `CI_LANE_WAIT`), and if it
   is still there the new run touches nothing and ends red (`runner` step).
-  Then containers of runs that are gone are removed, by run id (and those of
-  older ci.sh versions by their lane label).
+  Then containers of runs that are gone are removed, by run id, before it
+  waits for the lane's `run.lock` (and those of older ci.sh versions by their
+  lane label, after it). A stopped run's `docker run` client does not end on
+  the TERM: it passes the signal to its container and waits for it, and it
+  holds `run.lock` (inherited from the run) as long as the container lives.
+  A step's shell or `nice` as the container's pid 1 ignored the TERM, so the
+  container, its client and the lane stayed held, and the next run refused
+  the lane (issue 80, 2026-12-02). Removing the containers ends the clients.
+- Containers run with `--init` (ci.sh's own, and the crawl, demo and admin
+  scripts' on a runner): a small init is pid 1 and passes a TERM on to the
+  step, so a stopped run's containers end with it.
 
 The tests are in `tools/ci/tests/test_runner_lane.py`.
 

@@ -120,9 +120,12 @@ def test_uvicorn_never_applies_forwarded_headers_itself(
     import homeframe.__main__ as entry
 
     captured: dict = {}
-    monkeypatch.setattr(
-        entry, "uvicorn", SimpleNamespace(run=lambda *a, **kw: captured.update(kw))
-    )
+    monkeypatch.setattr(entry, "uvicorn", SimpleNamespace(
+        Config=lambda *a, **kw: captured.update(kw),
+        Server=lambda _config: SimpleNamespace(run=lambda sockets: None),
+    ))
+    # The ports are opened first (homeframe/listen.py); not for real here.
+    monkeypatch.setattr(entry.listen, "open_listeners", lambda *_a, **_k: {"web": object()})
     for settings in (
         Settings(data_dir=tmp_path, trusted_proxy_ips="192.0.2.10"),
         Settings(data_dir=tmp_path),

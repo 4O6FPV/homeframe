@@ -313,7 +313,7 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         # Where this server is now, so a TV follows a change of address while
         # it can still reach the old one, and the secret a server it finds on
         # the network must prove it holds before the TV moves to it.
-        "hub_url": connection.lan_url() if connection is not None else "",
+        "hub_url": connection.hub_url() if connection is not None else "",
         "discovery_secret": discovery_secret(secret_store) if secret_store is not None else "",
         "config": cfg,
         "wallpapers": await library.album_items(

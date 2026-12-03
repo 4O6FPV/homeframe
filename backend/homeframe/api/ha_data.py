@@ -87,12 +87,12 @@ def _caller(principal: object) -> str:
 def _validated(entity_id: str, *, domain: str | None = None) -> str:
     if not ENTITY_ID_RE.match(entity_id):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid entity_id: {entity_id!r}",
         )
     if domain and not entity_id.startswith(f"{domain}."):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Expected a {domain}.* entity, got {entity_id!r}",
         )
     return entity_id
@@ -102,11 +102,11 @@ def _entity_list(raw: str, *, domain: str | None = None) -> list[str]:
     entities = [item.strip() for item in raw.split(",") if item.strip()]
     if not entities:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No entities given"
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="No entities given"
         )
     if len(entities) > MAX_ENTITIES:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"At most {MAX_ENTITIES} entities per request",
         )
     return [_validated(entity, domain=domain) for entity in entities]
@@ -167,11 +167,11 @@ async def calendar_events(
     end_dt = _parse_time(end) or (start_dt + timedelta(days=7))
     if end_dt <= start_dt:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="end must be after start"
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="end must be after start"
         )
     if (end_dt - start_dt).days > MAX_CALENDAR_DAYS:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Range must be at most {MAX_CALENDAR_DAYS} days",
         )
 
@@ -267,7 +267,7 @@ def _may_change(ctx: AppContext, principal: object, entity_id: str, verb: str) -
         words = {"create": "take new events", "update": "let events be changed",
                  "delete": "let events be deleted"}
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"That calendar does not {words[verb]}",
         )
 
@@ -277,7 +277,7 @@ def _shaped(build: Any, **fields: Any) -> dict[str, Any]:
         return build(**fields)
     except calendar_edit.EventInvalid as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from None
 
 
@@ -568,7 +568,7 @@ def _parse_time(value: str | None) -> datetime | None:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid timestamp: {value!r}",
         ) from exc
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)

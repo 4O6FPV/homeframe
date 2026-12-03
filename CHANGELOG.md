@@ -24,6 +24,9 @@ would notice adds a line here; the release moves them under a new version.
   starts at boot (kept, and can be turned back on with
   `sudo hadash-restore-desktop`) and install Homeframe's own kiosk, as on a
   new Pi.
+- **Fixed:** the Home Assistant app no longer stops when another app (such as
+  Music Assistant) already uses its port; it picks a free one and says which
+  (#79).
 - **The morning screen over a video left on overnight:** if a video is still
   playing at the morning screen's time and nobody has touched the remote for
   half an hour, the TV pauses it and shows the brief. If someone is watching,

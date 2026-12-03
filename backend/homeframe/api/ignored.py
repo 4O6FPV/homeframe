@@ -39,7 +39,7 @@ def put_ignored(
     for entity_id in body.entity_ids:
         if not ENTITY_ID_RE.match(entity_id):
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{entity_id!r} is not an entity id",
             )
     saved = ctx.ignored.save(IgnoredEntities(entity_ids=body.entity_ids))

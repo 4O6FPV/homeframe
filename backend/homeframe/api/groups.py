@@ -57,17 +57,17 @@ def _validate_members(ctx: AppContext, group_id: str, members: list[str]) -> Non
             target = ref_target(member)
             if target == group_id:
                 raise HTTPException(
-                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
                     "A group cannot contain itself.",
                 )
             if ctx.groups.get(target) is None:
                 raise HTTPException(
-                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
                     f"No group called {target!r}.",
                 )
         elif "." not in member:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{member!r} is neither an entity id nor a group reference.",
             )
 
@@ -76,7 +76,7 @@ def _validate_members(ctx: AppContext, group_id: str, members: list[str]) -> Non
         # would not hang anything — but a group whose contents nobody can reason
         # about is a support call six months from now.
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Those members would make a loop: this group would end up inside itself.",
         )
 
@@ -216,4 +216,4 @@ def _validate_id(group_id: str) -> None:
     import re
 
     if not re.match(GROUP_ID_PATTERN, group_id):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid group id")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid group id")

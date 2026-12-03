@@ -56,7 +56,7 @@ async def run(ctx: AppContext, name: str, params: Any, caller: Caller) -> dict[s
 async def json_body(request: Request) -> dict[str, Any]:
     raw = await request.body()
     if len(raw) > MAX_BODY:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "The body is too big.")
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The body is too big.")
     if not raw.strip():
         return {}
     try:
@@ -156,7 +156,7 @@ async def _hook(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such webhook.")
     raw = await request.body()
     if len(raw) > MAX_BODY:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "The body is too big.")
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The body is too big.")
     if token.webhook_signed:
         secret = ctx.secrets.get(webhooks.secret_key(token.id))
         problem = (
@@ -177,13 +177,13 @@ async def _hook(
         action = body.get("action")
         if not isinstance(action, str) or not action:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 'Name the action: {"action": "show_message", "data": {...}}, '
                 "or put it in the URL (/hooks/<id>/show_message).",
             )
         params = body.get("data") or {}
         if not isinstance(params, dict):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "data must be an object.")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "data must be an object.")
     else:
         params = body
     return await run(ctx, action, params, Caller(token, "webhook", request))

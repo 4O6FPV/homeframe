@@ -13,6 +13,8 @@ def test_concurrent_deploys_to_one_tv_end_with_matching_tokens(monkeypatch, tmp_
         def lan_url(self):
             return "http://screens:8520"
 
+        hub_url = lan_url
+
         def ha_url(self):
             return "http://ha:8123"
 

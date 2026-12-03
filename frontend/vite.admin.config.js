@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'node:path';
+import { languagesPlugin } from './tools/i18n-languages.js';
 
 /**
  * Admin/builder build — FR-B-1..6.
@@ -30,7 +31,7 @@ export default defineConfig({
   // the server roots the shell's asset paths for the path it serves
   // (backend api/admin.py, shell_for).
   base: './',
-  plugins: [tailwindcss()],
+  plugins: [languagesPlugin(), tailwindcss()],
   resolve: {
     // Mirror of tsconfig's `@/*` — the import shape shadcn/ui components are
     // generated with. Scoped to this config: the runtime build has no alias,

@@ -67,7 +67,7 @@ async def post(
         )
     raw = await request.body()
     if len(raw) > MAX_BODY:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "The message is too big.")
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The message is too big.")
     try:
         message: Any = json.loads(raw)
     except ValueError:

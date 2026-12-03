@@ -179,7 +179,7 @@ _FORM_OVERHEAD = 64 * 1024
 
 def _too_large() -> HTTPException:
     return HTTPException(
-        status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        status.HTTP_413_CONTENT_TOO_LARGE,
         f"That photo is larger than {send.MAX_SEND_BYTES // (1024 * 1024)} MB",
     )
 

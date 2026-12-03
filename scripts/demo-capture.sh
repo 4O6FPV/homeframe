@@ -105,7 +105,7 @@ SHARES="${CI_CPU_SHARES:-512}"
 CPUS="${CI_CPUS:-3}"
 LIMITS=(--cpu-shares="$SHARES")
 [ "$CPUS" != 0 ] && LIMITS+=(--cpus="$CPUS")
-[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL")
+[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL" --init)   # --init: a stopped run's TERM reaches the step
 NODE_IMAGE=node:22-bookworm
 PY_IMAGE=python:3.12-slim
 PY_VOLUME="${HOMEFRAME_DEMO_PY_VOLUME:-homeframe-demo-py312}"

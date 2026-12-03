@@ -33,7 +33,7 @@ SHARES="${CI_CPU_SHARES:-512}"
 # scripts/ci.sh's lane label, so a runner can clear what a lost run left.
 LIMITS=(--cpu-shares="$SHARES")
 [ "${CI_CPUS:-3}" != 0 ] && LIMITS+=(--cpus="${CI_CPUS:-3}")
-[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL")
+[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL" --init)   # --init: a stopped run's TERM reaches the step
 PW_PIN=1.49.1
 PW_BASE=mcr.microsoft.com/playwright/python:v$PW_PIN-jammy
 # Safari's engine: its own script, its own image (docs/UI-SIGNOFF.md).

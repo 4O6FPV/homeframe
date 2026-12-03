@@ -159,6 +159,20 @@ def server_address(
     return {"origin": str(request.base_url).rstrip("/"), "ingress": False}
 
 
+@router.get("/api/server/ports")
+def server_ports(user: User | None = Depends(current_user)) -> dict:
+    """The ports this server could not have and what it used instead
+    (homeframe/listen.py), for the admin's home page. Empty when every port
+    was free."""
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
+        )
+    from homeframe import listen
+
+    return {"moved": listen.notices()}
+
+
 @router.get("/api/plugins")
 def list_plugins(
     ctx: AppContext = Depends(get_context),

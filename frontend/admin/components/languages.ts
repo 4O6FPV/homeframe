@@ -1,6 +1,6 @@
 /**
  * The languages a house or a person can choose (core/i18n.js LANGUAGES, from
- * frontend/src/i18n/languages.json), as the admin's pickers list them: each in
+ * the manifest tools/i18n-languages.js makes from the catalogs), as the admin's pickers list them: each in
  * its own name and the admin's ("العربية · Arabic"), how much of it is
  * translated where it is partial, and, for a language with digits of its own,
  * a second entry that writes them ("ar-u-nu-arab": ١٢٣).

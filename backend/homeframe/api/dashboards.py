@@ -46,7 +46,7 @@ class ValidationIssue(BaseModel):
 def refuse_grid(dashboard: Dashboard) -> None:
     """Grid boards are retired (models/dashboard.py): a 422 that says so."""
     if not is_window_board(dashboard):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=GRID_RETIRED)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=GRID_RETIRED)
 
 
 def require_window_board(ctx: AppContext, dashboard_id: str | None) -> None:
@@ -288,7 +288,7 @@ def save_dashboard(
         )
     if not ctx.profiles.exists(dashboard.profile_id):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unknown device profile: {dashboard.profile_id!r}",
         )
     refuse_grid(dashboard)
@@ -422,7 +422,7 @@ async def publish_dashboard(
     validation = _validate(ctx, dashboard_id, draft, await _live_entity_ids(ctx))
     if not validation.ok and not force:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "message": "This board has errors; fix them or publish with force",
                 "issues": [issue.model_dump() for issue in validation.issues],
@@ -629,7 +629,7 @@ def import_dashboard(
         dashboard = Dashboard.model_validate(body.dashboard)
     except ValidationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Not a valid dashboard export: {exc.errors()[0].get('msg', exc)}",
         ) from exc
     refuse_grid(dashboard)

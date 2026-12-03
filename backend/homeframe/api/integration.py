@@ -91,7 +91,7 @@ def create_token(
 ) -> dict[str, Any]:
     name = body.name.strip()
     if not name:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Give the token a name.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Give the token a name.")
     token, plaintext = ctx.api_tokens.create(name, created_by=admin.id)
     ctx.audit.record(
         actor=admin.id,
@@ -350,13 +350,13 @@ async def plex_feed(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such feed")
     raw = await request.body()
     if len(raw) > MAX_PLEX_FEED_BYTES:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Feed too large")
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Feed too large")
     try:
         body = json.loads(raw)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send a JSON object.") from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Send a JSON object.") from exc
     if not isinstance(body, dict):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Send a JSON object.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Send a JSON object.")
     # Homeframe set to build the rows itself (Connections → Plex): a publisher's rows
     # and New are noted and not kept (seasons/rows_source.py).
     source = getattr(ctx, "plex_rows", None)
@@ -366,5 +366,5 @@ async def plex_feed(
     try:
         size = feeds.put(name, body)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, str(exc)) from exc
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, str(exc)) from exc
     return {"ok": True, "bytes": size}

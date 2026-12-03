@@ -314,7 +314,7 @@ async def stage(
     package = await read_checked(blob)
     if isinstance(package, ThemePackage) != (entry.kind == "theme"):
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "This file isn't what the gallery says it is, so it wasn't opened.",
         )
     log.info("gallery_staged", entry=entry.id, kind=entry.kind)

@@ -34,7 +34,7 @@ _STATUS = {
     "timeout": status.HTTP_504_GATEWAY_TIMEOUT,
     "invalid_token": status.HTTP_502_BAD_GATEWAY,
     "auth_required": status.HTTP_502_BAD_GATEWAY,
-    "bad_request": status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "bad_request": status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
 
 
@@ -218,7 +218,7 @@ async def play(
     targets = payload.targets()
     if not targets:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             {"error": "No speaker to play it on", "code": "bad_request"},
         )
     try:

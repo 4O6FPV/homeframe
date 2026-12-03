@@ -46,7 +46,8 @@ import { watchPageText } from './dom.js';
 import { isolate } from './format.js';
 import { toBritish } from './spelling.js';
 import screens from '../i18n/en/screens.json';
-import manifest from '../i18n/languages.json';
+// Built from the catalogs by every build and test (tools/i18n-languages.js languagesPlugin).
+import manifest from 'virtual:homeframe/languages';
 
 const catalogs = new Map(); // locale -> { id: message }
 const parsed = new Map(); // `${locale}\u0000${id}` -> parsed message
@@ -74,9 +75,9 @@ const RTL_SCRIPTS = new Set(['Arab', 'Hebr', 'Thaa', 'Syrc', 'Nkoo', 'Adlm', 'Ro
 
 /**
  * The languages a house or a person can choose (the admin lists these), from
- * frontend/src/i18n/languages.json (`node tools/i18n-languages.js --write`
- * after adding or growing a catalog): each with its direction and how much of
- * English its screens and admin catalogs hold.
+ * the languages manifest (tools/i18n-languages.js, made from the catalogs at
+ * build and test time): each with its direction and how much of English its
+ * screens and admin catalogs hold.
  *
  * @type {ReadonlyArray<{ tag: string, dir: 'ltr'|'rtl', screens: number, admin: number, digits?: string }>}
  */
@@ -266,7 +267,7 @@ export function setSurface(name) {
   markDocument();
 }
 
-/** How much of this surface's English `tag`'s catalog holds, 0..1 (languages.json). */
+/** How much of this surface's English `tag`'s catalog holds, 0..1 (the languages manifest). */
 function coverage(tag) {
   const base = baseTag(tag);
   const lang = base.split('-')[0];

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import { languagesPlugin } from './tools/i18n-languages.js';
 
 /**
  * The in-browser demo (docs/DEMO.md, "In-browser demo"): the real screens and
@@ -84,7 +85,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   logLevel: 'warn',
-  plugins: [tailwindcss(), demoFiles()],
+  plugins: [languagesPlugin(), tailwindcss(), demoFiles()],
   resolve: { alias: { '@': resolve(here, 'admin') } },
   esbuild: { jsx: 'automatic' },
   build: {

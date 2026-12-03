@@ -1,4 +1,5 @@
-"""scripts/ci_select.py: which changes run actionlint over GitHub's workflows."""
+"""scripts/ci_select.py: which changes run actionlint over GitHub's workflows, and the
+screens' bundle budget."""
 
 from __future__ import annotations
 
@@ -54,6 +55,38 @@ class ActionlintTests(unittest.TestCase):
         self.assertIn('[ -n "${CI_ACTIONLINT:-}" ] && step actionlint actionlint_run', script)
         workflow = (REPO / ".github/workflows/ci.yml").read_text()
         self.assertRegex(workflow, r"rhysd/actionlint:\d+\.\d+\.\d+")
+
+
+class BundleBudgetTests(unittest.TestCase):
+    def test_what_goes_into_the_runtime_bundle_runs_it(self) -> None:
+        for path in ("frontend/src/core/i18n.js", "frontend/runtime/main.js", "frontend/runtime/css/base.css",
+                     "frontend/src/i18n/en/screens.json", "frontend/vite.config.js",
+                     "frontend/scripts/check-bundle-budget.mjs", "frontend/scripts/legacy-css.mjs",
+                     "frontend/package-lock.json", "frontend/tools/i18n-languages.js"):
+            with self.subTest(path=path):
+                data = plan_for(path)
+                self.assertEqual(data["bundle_budget"], "1")
+                self.assertTrue(any(w.startswith("bundle budget:") for w in data["why"]))
+
+    def test_tests_docs_and_the_admin_do_not(self) -> None:
+        for path in ("frontend/src/core/i18n.test.js", "frontend/src/README.md", "frontend/admin/App.tsx",
+                     "frontend/vite.admin.config.js", "backend/homeframe/app.py", "docs/CI.md"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["bundle_budget"], "")
+
+    def test_full_runs_it(self) -> None:
+        self.assertEqual(plan_for(full=True)["bundle_budget"], "1")
+
+    def test_ci_sh_runs_the_step_and_the_owner_files_check(self) -> None:
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('[ "${CI_BUNDLE_BUDGET:-}" = 1 ] && step bundle-budget bundle_budget', script)
+        self.assertIn("node_in node scripts/check-bundle-budget.mjs", script)
+        self.assertIn("step owner-files owner_files", script)
+
+    def test_set_owner_and_ci_select_changes_run_the_ci_suite(self) -> None:
+        for path in ("scripts/ci.sh", "scripts/ci_select.py", "scripts/set-owner.sh"):
+            with self.subTest(path=path):
+                self.assertIn("ci", plan_for(path)["tools_suites"])
 
 
 if __name__ == "__main__":

@@ -120,7 +120,7 @@ async def _deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
     apks = _apks()
     if not apks:
         raise BadRequest("no APK uploaded")
-    hub_url = tvs._connection.lan_url() if tvs._connection else ""
+    hub_url = tvs._connection.hub_url() if tvs._connection else ""
     if not hub_url:
         raise Conflict("Set this server's address for the TVs first (TVs → Settings)")
     apk = os.path.join(apk_dir(), apks[-1])

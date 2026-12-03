@@ -104,19 +104,19 @@ async def save_frigate_config(
         base_url = normalize_base_url(body.base_url)
     except HAInvalidURL as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
 
     # Checked here rather than in a model validator: a validator's 422 echoes
     # the whole body, passwords and all.
     if bool(body.username) != bool(body.password):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Give both a username and a password, or neither",
         )
     if len(body.rtsp_username or "") > 128 or len(body.rtsp_password or "") > 512:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="The RTSP username or password is too long",
         )
     try:
@@ -128,7 +128,7 @@ async def save_frigate_config(
         )
     except RtspAuthError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
     from homeframe.core.reprobe import probe_frigate
 
@@ -250,7 +250,7 @@ async def event_snapshot(
 ) -> Response:
     if not event_id or len(event_id) > 128 or "/" in event_id or ".." in event_id:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid event id"
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid event id"
         )
     try:
         body, content_type = await ctx.frigate.event_snapshot(event_id, thumbnail=thumbnail)

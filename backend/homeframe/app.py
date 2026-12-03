@@ -284,8 +284,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         tv_runtime = TvRuntime()
         await tv_runtime.start(ctx)
-        # Immich moves from the environment into Connections, once.
+        # A TV port another app held (homeframe/listen.py): the TVs already set
+        # up were given the old one and must find the new one on the network.
+        # Then Immich moves from the environment into Connections, once.
+        from homeframe.listen import moved as moved_ports
         from homeframe.tv import store as tv_store
+
+        if "tv" in moved_ports:
+            paired = tv_store.q("select count(*) as n from tvs")[0]["n"]
+            if paired:
+                log.warning("tv_port_moved_with_paired_tvs", paired=paired,
+                            wanted=moved_ports["tv"].wanted, port=moved_ports["tv"].port)
 
         ctx.immich_config.adopt_environment(tv_store.path("immich-api-key"))
         # So do the TVs' own settings (tv/connection.py).

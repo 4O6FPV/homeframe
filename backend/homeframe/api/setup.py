@@ -113,7 +113,7 @@ def create_admin(
         )
     except PasswordError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
@@ -198,7 +198,7 @@ def start_ha_oauth(
         base_url = normalize_base_url(body.base_url)
     except HAInvalidURL as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
     origin = str(request.base_url).rstrip("/")
     state = oauth.PENDING.start(base_url, origin, _BACK[body.back])
@@ -266,7 +266,7 @@ async def save_ha_connection(
         base_url = normalize_base_url(body.base_url)
     except HAInvalidURL as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc
 
     result = await check_connection(
@@ -433,7 +433,7 @@ async def patch_mqtt(
     try:
         connection = MqttConnection.model_validate({**stored.model_dump(), **changes})
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             "A prefix must not contain + or #") from exc
     ctx.mqtt_config.save(connection, None)
     ctx.audit.record(actor=admin.id, action="mqtt.configure", request=request,
@@ -495,7 +495,7 @@ def _progress_out(ctx: AppContext) -> dict:
 def _known_step(step: str) -> None:
     if step not in STEP_IDS:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"There is no setup step called {step!r}",
         )
 

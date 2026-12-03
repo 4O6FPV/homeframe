@@ -1,11 +1,13 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
+import { languagesPlugin } from './tools/i18n-languages.js';
 
 /** The UI crawl gate's page (crawl/index.html), built on its own: never shipped. */
 export default defineConfig({
   root: resolve(import.meta.dirname),
   publicDir: false,
   logLevel: 'warn',
+  plugins: [languagesPlugin()],
   build: {
     outDir: process.env.CRAWL_OUT ?? resolve(import.meta.dirname, '../.crawl-harness'),
     emptyOutDir: true,

@@ -328,7 +328,7 @@ async def restore(
     """
     if body.format_version > BACKUP_FORMAT_VERSION:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 f"Backup format {body.format_version} is newer than this build "
                 f"supports ({BACKUP_FORMAT_VERSION})"

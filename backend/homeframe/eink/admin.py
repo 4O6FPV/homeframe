@@ -55,9 +55,9 @@ def _display(eink: EinkService, display_id: str) -> EinkDisplay:
 
 def _check_room_board(ctx: AppContext, room_id: str | None, board_id: str | None) -> None:
     if room_id and ctx.panels.get_room(room_id) is None and ctx.registry.get_area(room_id) is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown room")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown room")
     if board_id and ctx.dashboards.get_published(board_id) is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That board is not published")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That board is not published")
 
 
 @router.get("/displays")
@@ -126,7 +126,7 @@ def add_esphome(
     try:
         server = esphome.valid_server(body.server)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     display, key = eink.store.create_esphome(
         name=body.name, model=body.model,
         **body.model_dump(include={"room_id", "board_id"}, exclude_none=True),
@@ -177,7 +177,7 @@ def patch_display(
     try:
         changed = EinkDisplay.model_validate({**display.to_record(), **update})
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     eink.store.save(changed)
     return {"display": changed.public()}
 
@@ -211,7 +211,7 @@ def new_key(
     try:
         server = esphome.valid_server(server)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     display, key = eink.store.rotate_key(display)
     ctx.audit.record(actor=admin.id, action="eink.key", target=display.id, request=request)
     return {
@@ -235,7 +235,7 @@ def config_yaml(
     try:
         text = esphome.config_yaml(display, server)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return Response(text, media_type="text/yaml; charset=utf-8")
 
 
@@ -283,7 +283,7 @@ async def preview(
     """A picture for a display not added yet: the house now, or the made-up one."""
     eink = service(request)
     if levels not in LEVELS:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "levels is 2, 4 or 16")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "levels is 2, 4 or 16")
     spec = Spec(width, height, levels, dither)
     if sample:
         data, media_type = await eink.sample_image(spec)

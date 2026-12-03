@@ -45,7 +45,7 @@ def put_access(
     # an anonymous phone served an unpublished board gets a closed socket.
     if body.guest_dashboard_id and ctx.dashboards.get_published(body.guest_dashboard_id) is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 f"Dashboard {body.guest_dashboard_id!r} has never been published. "
                 "Publish it first."

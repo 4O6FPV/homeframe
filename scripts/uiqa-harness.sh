@@ -23,7 +23,7 @@ KEEP=4
 SHARES="${CI_CPU_SHARES:-512}"
 LIMITS=(--cpu-shares="$SHARES")
 [ "${CI_CPUS:-3}" != 0 ] && LIMITS+=(--cpus="${CI_CPUS:-3}")
-[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL")
+[ -n "${CI_DOCKER_LABEL:-}" ] && LIMITS+=(--label "$CI_DOCKER_LABEL" --init)   # --init: a stopped run's TERM reaches the step
 mkdir -p "$DIR"
 
 build() {

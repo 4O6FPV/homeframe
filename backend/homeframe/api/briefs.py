@@ -128,7 +128,7 @@ async def create_brief(
         brief = default_brief(_new_id(ctx, body.name), body.name, people=body.people)
     except ValidationError as error:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "Those people are not people in Home Assistant."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Those people are not people in Home Assistant."
         ) from error
     saved = briefs_of(ctx).save(brief, edit=Edit())
     await _changed(ctx)
@@ -200,7 +200,7 @@ async def save_brief(
             }
         )
     except ValidationError as error:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _plain(error)) from error
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _plain(error)) from error
     saved = briefs_of(ctx).save(brief, edit=Edit(expected=body.get("revision")))
     await _changed(ctx)
     _audit(ctx, _admin, "brief.save", saved, request)

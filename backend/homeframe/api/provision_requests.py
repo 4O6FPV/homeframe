@@ -76,7 +76,7 @@ def require_credential(body: Any) -> None:
         or getattr(body, "use_server_key", False)
     ):
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Give a password or a key to connect with.",
         )
 
@@ -89,7 +89,7 @@ def pasted_key(text: str) -> Any:
         return asyncssh.import_private_key(text.strip() + "\n")
     except (asyncssh.KeyImportError, ValueError) as exc:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             {
                 "error": "That is not a private key this can use. Paste the whole "
                 "key, from its BEGIN line to its END line, and use one without a "

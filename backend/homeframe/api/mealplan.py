@@ -68,7 +68,7 @@ def _day(value: str | None) -> date:
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail=f"Not a date: {value!r}") from exc
 
 
@@ -156,10 +156,10 @@ async def plan_meal(
     _user: User = Depends(require_viewer),
 ) -> dict:
     if body.slot not in SLOTS:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail=f"Not a meal: {body.slot!r}")
     if not body.recipe_id and not body.title.strip():
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="A meal needs a recipe or a name")
     try:
         created = await ctx.mealie.add_mealplan(
@@ -362,16 +362,16 @@ async def write_meal_settings(
     _user: User = Depends(require_admin),
 ) -> dict:
     if body.target not in SHOPPING_TARGETS:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail=f"Not a shopping list kind: {body.target!r}")
     entity = body.entity.strip()
     if entity and not (ENTITY_ID_RE.match(entity) and entity.startswith("todo.")):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="The list must be a todo.* entity")
     try:
         await picked.require(ctx, [entity])
     except picked.Missing as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail=str(exc)) from exc
     return ctx.mealie_config.save_meal_settings(
         target=body.target, entity=entity, list_id=body.list_id,

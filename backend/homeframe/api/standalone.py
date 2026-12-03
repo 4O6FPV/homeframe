@@ -246,21 +246,21 @@ async def add_calendar(
 ) -> dict[str, Any]:
     if body.kind in ACCOUNT_KINDS:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "Add an account's calendars from the account."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Add an account's calendars from the account."
         )
     if not body.url or not ics.valid_url(body.url):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That is not a web link.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That is not a web link.")
     tried = await _try_calendar(
         CalendarTest(
             url=body.url, kind=body.kind, username=body.username, password=body.password or ""
         )
     )
     if not tried["ok"]:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, tried["error"])
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, tried["error"])
     config = ctx.local.config()
     if len(config.calendars) >= 30:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "That is a lot of calendars: 30 at most."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "That is a lot of calendars: 30 at most."
         )
     name = (body.name or tried.get("name") or "Calendar").strip()[:60]
     # Someone's calendar takes their color from People, when they have one.
@@ -284,7 +284,7 @@ async def add_calendar(
             countdown=body.countdown,
         )
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     chosen: dict[str, str] = {}
 
     def add(config: StandaloneConfig) -> None:
@@ -323,14 +323,14 @@ async def change_calendar(
         # Through an account: where and how it is read never change here.
         if body.kind != existing.kind:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "That calendar is read through an account."
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "That calendar is read through an account."
             )
         return await _change_account_calendar(calendar_id, body, request, ctx, admin)
     old_url = ctx.local.store.calendar_url(calendar_id)
     link_changed = bool(body.url) and ics.normalise_url(body.url or "") != old_url
     if link_changed:
         if not ics.valid_url(body.url or ""):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That is not a web link.")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That is not a web link.")
         if (
             body.kind == "caldav"
             and not body.password
@@ -338,7 +338,7 @@ async def change_calendar(
         ):
             # The stored app password is never sent to a server it was not typed for.
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 "Type the app password again for the new address.",
             )
         tried = await _try_calendar(
@@ -350,7 +350,7 @@ async def change_calendar(
             )
         )
         if not tried["ok"]:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, tried["error"])
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, tried["error"])
         ctx.local.store.set_calendar_url(calendar_id, ics.normalise_url(body.url or ""))
     if body.password:
         ctx.local.store.set_calendar_password(calendar_id, body.password)
@@ -373,7 +373,7 @@ async def change_calendar(
     try:
         ctx.local.store.update(apply)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     # Read again only when where or how it is read changed, not for a new name or color.
     how_changed = body.kind != existing.kind or body.username != existing.username
     if link_changed or body.password or how_changed:
@@ -410,7 +410,7 @@ async def _change_account_calendar(
     try:
         ctx.local.store.update(apply)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     ctx.audit.record(
         actor=admin.id, action="standalone.calendar.change", request=request,
         detail={"id": calendar_id},
@@ -545,13 +545,13 @@ async def set_weather_provider(
     does not cover, is said here rather than saved."""
     place = ctx.local.config().weather
     if place is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Pick your town first.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick your town first.")
     key = (body.api_key or "").strip()
     if body.provider in weather_providers.NEEDS_KEY:
         key = key or ctx.local.store.weather_key(body.provider)
         if not key:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{weather_providers.NAMES[body.provider]} needs your key.",
             )
     provider = weather_providers.make(body.provider)
@@ -563,7 +563,7 @@ async def set_weather_provider(
             )
         except weather.WeatherError as exc:
             if exc.code in ("denied", "not_covered"):
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
             # Down for now: saved, and Open-Meteo stands in until it answers.
     if body.provider in weather_providers.NEEDS_KEY and body.api_key:
         ctx.local.store.set_weather_key(body.provider, key)
@@ -614,7 +614,7 @@ async def add_list(
 ) -> dict[str, Any]:
     config = ctx.local.config()
     if len(config.lists) >= 20:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "20 lists at most.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "20 lists at most.")
     list_id = slug(body.name, {item.id for item in config.lists})
     ctx.local.store.update(
         lambda c: c.lists.append(LocalList(id=list_id, name=body.name.strip(), kind=body.kind))
@@ -673,7 +673,7 @@ def _countdown(countdown_id: str, body: CountdownBody) -> Countdown:
         return Countdown(id=countdown_id, **body.model_dump())
     except ValueError as exc:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "That date is not a real day."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "That date is not a real day."
         ) from exc
 
 
@@ -692,7 +692,7 @@ async def add_countdown(
     _admin: Any = Depends(require_admin),
 ) -> dict[str, Any]:
     if len(ctx.local.config().countdowns) >= 100:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "100 countdowns at most.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "100 countdowns at most.")
     item = _countdown(uuid.uuid4().hex[:10], body)
     ctx.local.store.update(lambda c: c.countdowns.append(item))
     return _public(ctx)
@@ -763,7 +763,7 @@ def _tidy_signins(ctx: AppContext) -> None:
 
 
 def _account_error(exc: accounts.AccountError) -> HTTPException:
-    return HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc))
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc))
 
 
 @router.post("/accounts/start")
@@ -778,14 +778,16 @@ async def start_sign_in(
             status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-ins at once. Wait a few minutes."
         )
     if len(ctx.local.config().accounts) >= MAX_ACCOUNTS:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "10 accounts at most.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "10 accounts at most.")
     client_id = body.client_id.strip()
     tenant = (body.tenant or "common").strip()
     if body.provider == "microsoft" and not accounts.valid_tenant(tenant):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That is not a Microsoft tenant.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "That is not a Microsoft tenant."
+        )
     if body.provider == "google" and not body.client_secret.strip():
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "Google's sign-in needs the client secret too."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Google's sign-in needs the client secret too."
         )
     flow = uuid.uuid4().hex
     item: dict[str, Any] = {
@@ -798,7 +800,7 @@ async def start_sign_in(
     if body.method == "paste":
         if body.provider != "google":
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "Microsoft signs in with a code."
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Microsoft signs in with a code."
             )
         try:
             link, verifier, state = accounts.paste_start(client_id)
@@ -920,7 +922,7 @@ async def finish_sign_in(
     item = ctx.local.signins.get(body.flow)
     if item is None or item.get("method") != "paste" or time.time() > item["expires_at"]:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "That sign-in ran out. Start again."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "That sign-in ran out. Start again."
         )
     try:
         code = accounts.code_from_pasted(body.pasted, item["state"])
@@ -999,7 +1001,7 @@ async def add_account_calendar(
         raise HTTPException(status.HTTP_409_CONFLICT, "That calendar is already added.")
     if len(config.calendars) >= 30:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "That is a lot of calendars: 30 at most."
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "That is a lot of calendars: 30 at most."
         )
     name = (body.name or remote["name"] or "Calendar").strip()[:60]
     whose = ctx.people.get(body.person) if body.person else None
@@ -1015,7 +1017,7 @@ async def add_account_calendar(
             refresh_minutes=body.refresh_minutes, account=account.id, remote_id=body.remote_id,
         )
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
     def add(config: StandaloneConfig) -> None:
         new_id = slug(name, {c.id for c in config.calendars})
