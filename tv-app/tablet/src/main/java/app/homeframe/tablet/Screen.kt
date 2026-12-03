@@ -52,6 +52,12 @@ class ScreenController(private val serverUrl: () -> String) {
     /** A person touched the glass: wake locally first, tell the server in the next report (FR-P-2). */
     @Synchronized fun onTouch(): List<Action> = apply(AWAKE)
 
+    /**
+     * An alarm rings on the page: a screen the server had turned off comes on (#86). A
+     * resting face stays as it is; the page draws its ring over it.
+     */
+    @Synchronized fun onAlarm(): List<Action> = if (powered) emptyList() else apply(AWAKE)
+
     /** The three states Home Assistant can act on, as the Pi reports them. */
     @Synchronized fun reportedState(): String = when {
         !powered -> "off"

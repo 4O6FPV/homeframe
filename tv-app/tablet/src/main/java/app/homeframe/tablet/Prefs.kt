@@ -59,6 +59,10 @@ object Prefs {
     var alarmsFired: Set<String>
         get() = p.getStringSet("alarms_fired", emptySet())?.toSet() ?: emptySet()
         set(v) = p.edit().putStringSet("alarms_fired", v).apply()
+    /** The page's snoozes the server has not heard of (AlarmRing JSON), set as our own (AlarmScheduler.pageSnoozes). */
+    var alarmPageSnoozes: String
+        get() = p.getString("alarm_page_snoozes", "") ?: ""
+        set(v) = p.edit().putString("alarm_page_snoozes", v).apply()
     /** Snooze and Dismiss presses not yet taken by the server (AlarmQueue JSON). */
     var alarmQueue: String
         get() = p.getString("alarm_queue", "") ?: ""

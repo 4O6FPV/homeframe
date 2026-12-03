@@ -40,7 +40,7 @@ from homeframe.core.logging import get_logger
 from homeframe.provision.commands import devtools_command, install_command
 from homeframe.provision.hostkeys import HOST_KEY_CHANGED_MESSAGE, is_host_key_mismatch
 from homeframe.provision.payload import AGENT_DIR, build_tarball
-from homeframe.provision.probe import CONNECT_TIMEOUT, Probe, ProbeError, probe_host
+from homeframe.provision.probe import CONNECT_TIMEOUT, Probe, ProbeError, _add_notes, probe_host
 from homeframe.provision.remote import (
     POLL_SECONDS,
     REMOTE_DIR,
@@ -163,6 +163,9 @@ async def install_agent(
         probe.replace_desktop = True
         # The desktop goes at the next start, so there must be one.
         reboot = True
+        # The check's notes were written for running beside the desktop.
+        probe.notes.clear()
+        _add_notes(probe)
 
     result = InstallResult(
         host=host,

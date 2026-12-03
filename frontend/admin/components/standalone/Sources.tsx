@@ -198,9 +198,18 @@ function WeatherSection({ state, onChange }: { state: StandaloneState; onChange:
 function WeatherService({ weather, onChange }: { weather: LocalWeather; onChange: (next: StandaloneState) => void }) {
   const current = weather.provider ?? 'open_meteo';
   const [choice, setChoice] = useState<WeatherProviderId>(current);
+  // The choice follows the service in use when that changes (a save, a reload),
+  // adjusted while rendering, not in an effect: an effect still pending from the
+  // first render ran after the first pick under a loaded CI host and put the
+  // select back on the service in use (vitest-clock, "a national service needs
+  // no key", issue 94). Only a change of `current` resets the pick.
+  const [seen, setSeen] = useState<WeatherProviderId>(current);
+  if (seen !== current) {
+    setSeen(current);
+    setChoice(current);
+  }
   const [key, setKey] = useState('');
   const { status, run } = useAction();
-  useEffect(() => { setChoice(current); }, [current]);
   const needsKey = choice === 'openweathermap';
   const canUse = needsKey ? Boolean(key.trim() || (weather.has_key && choice !== current)) : choice !== current;
   const use = () => run(t('admin.solo.saving'), async () => {

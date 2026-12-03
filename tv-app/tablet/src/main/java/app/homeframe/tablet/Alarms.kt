@@ -127,12 +127,31 @@ object AlarmPlan {
      * fired (a stale list from before the ring must not ring it twice) and anything too old.
      */
     fun wanted(server: List<AlarmRing>, snoozes: List<AlarmRing>, fired: Set<String>, now: Long): List<AlarmRing> {
-        val own = snoozes.filter { s -> server.none { it.id == s.id && abs(it.at - s.at) <= SAME_RING_MS } }
+        val own = snoozes.filter { s -> server.none { confirms(it, s) } }
         return (server + own)
             .filter { it.key !in fired && it.at >= now - LATE_MS }
             .distinctBy { it.key }
             .sortedBy { it.at }
     }
+
+    /**
+     * Whether a served ring is the server's copy of our snooze [s]: the same alarm, about
+     * the same time, and after the press. The ring that was snoozed is never its own
+     * snooze: with a one-minute snooze it lies within [SAME_RING_MS] of it, and taking it
+     * for the snooze dropped the snooze, so it never rang again (#86).
+     */
+    fun confirms(served: AlarmRing, s: AlarmRing): Boolean =
+        served.id == s.id && abs(served.at - s.at) <= SAME_RING_MS &&
+            served.at > s.at - s.snoozeMinutes * 60_000L
+
+    /**
+     * Rings set here that the server's list dropped because it now rings them itself
+     * (ringing rings leave `upcoming`): still due here. A server a second ahead of the
+     * tablet took them out before they went off, and then nothing on the tablet asked
+     * whether the page was ringing, or woke the screen for it (#86).
+     */
+    fun stillDue(scheduled: List<AlarmRing>, ringing: List<String>?, fired: Set<String>, now: Long): List<AlarmRing> =
+        scheduled.filter { it.id in ringing.orEmpty() && it.key !in fired && it.at in (now - LATE_MS)..(now + SAME_RING_MS) }
 
     data class Diff(val schedule: List<AlarmRing>, val cancel: List<String>)
 
@@ -163,8 +182,22 @@ object AlarmPlan {
 
 /** The page and the native ring: only one of them sounds, and the page wins. */
 object AlarmPolicy {
-    /** The page gets this long past the alarm time to start ringing before the tablet rings itself. */
-    const val PAGE_GRACE_MS = 20_000L
+    /**
+     * With the server answering, the page gets this long past the alarm time to start
+     * ringing before the tablet rings itself: the server rings within a second and the
+     * page's sound starts a moment later. It used to be 20 s for every ring, which kept a
+     * tablet with no server silent for 20 s (#86).
+     */
+    const val PAGE_GRACE_MS = 8_000L
+    /** How often the page is asked during that grace. */
+    const val PAGE_ASK_EVERY_MS = 1_000L
+    /**
+     * At the alarm time the tablet asks the server whether it is there; no answer in this
+     * long is a server that is not going to ring the page either.
+     */
+    const val PROBE_MS = 2_500L
+    /** A heartbeat answered this recently says the server is there; older says nothing. */
+    const val REACH_FRESH_MS = 2 * 60_000L
     /** How long to wait for the page to answer; a hung renderer never does. */
     const val ASK_TIMEOUT_MS = 3_000L
     /** While native rings, how often to look whether the page has started (network back). */
@@ -221,14 +254,77 @@ object AlarmPolicy {
         return live.firstOrNull() to live.drop(1)
     }
 
-    /** How long after delivery to ask the page: until [PAGE_GRACE_MS] past the alarm time, at once if that has passed. */
-    fun askDelay(at: Long, now: Long): Long = (at + PAGE_GRACE_MS - now).coerceIn(0, PAGE_GRACE_MS)
+    enum class Who { PAGE, NATIVE, WAIT }
+
+    /**
+     * Who rings an alarm that is due, asked every [PAGE_ASK_EVERY_MS] from the alarm time:
+     * the page once it says it rings it; the tablet at once when the server is away (no
+     * recent heartbeat, or the probe at the alarm time failed or took longer than
+     * [PROBE_MS]: with no server the page never rings); else the tablet once the page has
+     * had [PAGE_GRACE_MS]. [probe] is null while the probe has not answered.
+     */
+    fun who(pageRings: Boolean, waitedMs: Long, recentlyUp: Boolean, probe: Boolean?): Who = when {
+        pageRings -> Who.PAGE
+        !recentlyUp || probe == false -> Who.NATIVE
+        probe == null && waitedMs >= PROBE_MS -> Who.NATIVE
+        waitedMs >= PAGE_GRACE_MS -> Who.NATIVE
+        else -> Who.WAIT
+    }
+
+    /** Whether the server answered recently, from the client's last answer and last failure. */
+    fun recentlyUp(lastOk: Long, lastFail: Long, now: Long): Boolean =
+        lastOk > 0 && lastOk >= lastFail && now - lastOk <= REACH_FRESH_MS
+
+    /** Alarms the server says ring here that it did not say last time: the glass wakes for them. */
+    fun newlyRinging(before: Set<String>, ringing: List<String>?): Set<String> =
+        ringing.orEmpty().toSet() - before
 
     fun tooLate(at: Long, now: Long): Boolean = now - at > STALE_MS
+
+    /**
+     * The page's offline snoozes (`[{id, at}]`, `at` on the tablet's clock) as rings the
+     * tablet sets itself, so a snooze pressed on the board with the server away still rings
+     * with the screen asleep (#86). Each takes the label and sound of the served ring of the
+     * same alarm. Null when the page did not say (no page, an older page): keep what we had.
+     */
+    fun pageSnoozes(answer: String?, served: List<AlarmRing>): List<AlarmRing>? = runCatching {
+        (json.parseToJsonElement(answer!!) as JsonArray).mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id")?.takeIf { it.isNotBlank() && it.length <= 64 } ?: return@mapNotNull null
+            val at = o.num("at")?.toLong()?.takeIf { it > 0 } ?: return@mapNotNull null
+            (served.firstOrNull { it.id == id } ?: AlarmRing(id, at)).copy(at = at)
+        }.take(AlarmsConfig.MAX_RINGS)
+    }.getOrNull()
+
+    /** The script that reads the page's offline snoozes; an array, or null. */
+    const val SNOOZES_SCRIPT =
+        "(function(){var s=window.__homeframeAlarmSnoozed;return Array.isArray(s)?s:null})()"
 
     /** The script that reads the page's ringing set; an array of strings, or null. */
     const val ASK_SCRIPT =
         "(function(){var r=window.__homeframeAlarmRinging;return Array.isArray(r)?r.map(String):null})()"
+}
+
+/**
+ * When the tablet may not set exact alarms (the Play build on Android 14 and later until
+ * "Alarms and reminders" is allowed), Android delivers an inexact alarm up to minutes
+ * late: a ring 64 s late on the Android 16 emulator (#86). Then each ring is two alarms:
+ * one in a window that ends at the ring, after which the app waits for the minute itself
+ * under a wake lock ([AlarmWait]), and an allow-while-idle one at the ring as the backup
+ * if the app was killed meanwhile. The first to ring it marks it fired; the other is
+ * ignored.
+ */
+object AlarmTiming {
+    /** Android's shortest window for an app without exact alarms (AlarmManager.setWindow). */
+    const val WINDOW_MS = 10 * 60_000L
+    /** An early delivery this close to the ring is rung at once rather than waited for. */
+    const val ON_TIME_MS = 1_000L
+
+    /** The window's start: [WINDOW_MS] before the ring, or now for a ring sooner than that. */
+    fun windowStart(at: Long, now: Long): Long = maxOf(now, at - WINDOW_MS)
+
+    /** How long an early delivery waits for the ring; 0 rings it now. */
+    fun waitMs(at: Long, now: Long): Long = (at - now).takeIf { it > ON_TIME_MS } ?: 0L
 }
 
 /** The native ring's loudness: from a whisper to full over a minute, so nobody is blasted awake. */

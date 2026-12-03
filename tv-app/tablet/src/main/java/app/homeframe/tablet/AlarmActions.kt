@@ -33,7 +33,7 @@ object AlarmActions {
         val now = System.currentTimeMillis()
         val queue = edit { AlarmQueue.prune(it, now) }
         for (a in queue) {
-            val code = client.alarmAction(a.id, a.kind)
+            val code = client.alarmAction(a.id, a.kind, a.atMs)
             if (!AlarmQueue.settled(code)) {
                 Log.i(TAG, "alarm ${a.kind} not taken yet (${code ?: "offline"}); kept for the next heartbeat")
                 break
@@ -43,6 +43,9 @@ object AlarmActions {
     }
 
     fun pending(): Boolean = AlarmQueue.parse(Prefs.alarmQueue).isNotEmpty()
+
+    /** The alarms with a press still on its way: answered here, whatever the server says yet. */
+    fun queuedIds(): Set<String> = AlarmQueue.parse(Prefs.alarmQueue).map { it.id }.toSet()
 
     @Synchronized
     private fun edit(change: (List<AlarmAction>) -> List<AlarmAction>): List<AlarmAction> {

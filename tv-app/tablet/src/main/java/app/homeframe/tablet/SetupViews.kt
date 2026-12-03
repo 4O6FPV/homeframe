@@ -2,7 +2,6 @@ package app.homeframe.tablet
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.role.RoleManager
 import android.content.Intent
@@ -187,10 +186,24 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
         refresh()
     }
 
-    private class Item(val title: String, val why: String, val granted: Boolean, val action: String, val go: () -> Unit)
+    /** [missing] is said, in amber, while it is not allowed: what goes wrong without it. */
+    private class Item(
+        val title: String, val why: String, val granted: Boolean, val action: String,
+        val missing: String? = null, val go: () -> Unit,
+    )
 
     private fun items(): List<Item> = buildList {
         val a = activity
+        // First while it is refused: without it an alarm set on this panel rings late (#86).
+        val alarms = if (Build.VERSION.SDK_INT >= 31) Item("Alarms on time",
+            "Alarms set on this panel ring at the minute, even when your server is away. Android calls this " +
+                "\"Alarms & reminders\".",
+            AlarmScheduler.exactAllowed(a), "Allow alarms on time",
+            missing = "Not allowed: alarms on this panel can ring a minute or more late. Tap below and turn on " +
+                "\"Allow setting alarms and reminders\" for Homeframe.") {
+            open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${a.packageName}")))
+        } else null
+        if (alarms != null && !alarms.granted) add(alarms)
         add(Item("Camera",
             "Only when you turn these on in the Homeframe admin: the front camera wakes the screen when someone walks up, " +
                 "and tells your server whether the room is occupied. Pictures are looked at on this tablet and never kept. " +
@@ -212,12 +225,7 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
             a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, "Allow notifications") {
             a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST)
         })
-        val am = a.getSystemService(AlarmManager::class.java)
-        if (Build.VERSION.SDK_INT >= 31 && am != null) add(Item("Alarms and reminders",
-            "Alarms you set on this panel ring on time, even if the server is away.",
-            am.canScheduleExactAlarms(), "Open settings") {
-            open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${a.packageName}")))
-        })
+        if (alarms != null && alarms.granted) add(alarms)
         add(Item("Home screen",
             "Homeframe as the tablet's home screen, so the panel comes back after a restart and the Home button returns to it.",
             homeIsUs(), "Make Homeframe the home screen") { askHome() })
@@ -239,11 +247,8 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
 
     private fun open(i: Intent) { runCatching { activity.startActivity(i) } }
 
-    private fun homeIsUs(): Boolean {
-        val home = activity.packageManager.resolveActivity(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
-        return home?.activityInfo?.packageName == activity.packageName
-    }
+    /** The home role (#87); a device owner is the home app by its own policy. */
+    private fun homeIsUs(): Boolean = Lockdown.isHome(activity) || Lockdown.isDeviceOwner(activity)
 
     private fun askHome() {
         val rm = activity.getSystemService(RoleManager::class.java)
@@ -269,7 +274,10 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
             box.addView(a.label(it.title, 22f, TEXT, bold = true).apply { setPadding(0, a.dp(20), 0, 0) })
             box.addView(a.label(it.why, 17f))
             if (it.granted) box.addView(a.label("✓ Allowed", 17f, Color.rgb(0x81, 0xC9, 0x95)))
-            else box.addView(a.button(it.action, it.go), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            else {
+                it.missing?.let { m -> box.addView(a.label(m, 17f, Color.rgb(0xF2, 0xB3, 0x4E), bold = true)) }
+                box.addView(a.button(it.action, it.go), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            }
         }
         box.addView(a.button("Continue") { onDone() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(28) })
     }

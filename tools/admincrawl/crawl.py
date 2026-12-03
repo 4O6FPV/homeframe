@@ -40,6 +40,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 for extra in ("/pylib", "/a11y"):  # the runner may mount playwright here (and the a11y audit)
@@ -312,13 +313,70 @@ def login(page: Page) -> None:
     CSRF["X-CSRF-Token"] = r.json()["csrf_token"]
 
 
+#: How long a route may take to read what it shows (open_route), and how long
+#: the network must have been quiet before its words are read.
+LOADED_S = 15
+QUIET_S = 0.3
+_INFLIGHT: dict[int, dict] = {}
+#: A page still reading: a placeholder that says so, or a region marked busy.
+STILL_LOADING_JS = r"""(() => {
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  if ([...document.querySelectorAll('[aria-busy="true"]')].some(shown)) return true;
+  return [...document.querySelectorAll('.hda-empty')].some((el) => shown(el)
+    && /^\W*(Loading|Reading|Checking|Looking|Working out)\b/.test(el.textContent.trim()));
+})()"""
+
+
 def open_route(page: Page, route: str, query: str = "") -> None:
     route, _, step = route.partition("@")
     if step:
         page.request.put(f"{BASE}/api/setup/progress", data={"current_step": step}, headers=CSRF)
+    inflight = _requests(page)
     page.goto(f"{BASE}/admin{query}#{route}")
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(400)
+    wait_loaded(page, inflight)
+
+
+def _requests(page: Page) -> dict:
+    """The page's requests still out (counted once per page, from its first route)."""
+    if id(page) not in _INFLIGHT:
+        inflight = _INFLIGHT[id(page)] = {"n": 0, "quiet": time.monotonic()}
+
+        # A socket stays open by design: not a request still out.
+        def counted(request) -> bool:
+            return request.resource_type not in ("websocket", "eventsource")
+
+        def start(request) -> None:
+            if counted(request):
+                inflight["n"] += 1
+
+        def done(request) -> None:
+            if counted(request):
+                inflight["n"] = max(0, inflight["n"] - 1)
+                inflight["quiet"] = time.monotonic()
+        page.on("request", start)
+        page.on("requestfinished", done)
+        page.on("requestfailed", done)
+    return _INFLIGHT[id(page)]
+
+
+def wait_loaded(page: Page, inflight: dict) -> None:
+    """Until the route has loaded what it shows, LOADED_S at most: no request out
+    for QUIET_S and no placeholder saying it is still reading.
+
+    The admin is one page: a route after the first is a change of the hash, so
+    the network-idle state is the first route's and returns at once, and a page
+    still reading was judged as it loaded: "/design/look: Loading…" (seeded-rtl)
+    and "/people/accounts: Loading…" (standalone) as empty lists with no action,
+    on a busy runner (issue 94). Any route, not a list of them. One still loading
+    after LOADED_S is judged as it is (a page that never loads is a finding)."""
+    deadline = time.monotonic() + LOADED_S
+    while time.monotonic() < deadline:
+        quiet = inflight["n"] == 0 and time.monotonic() - inflight["quiet"] >= QUIET_S
+        if quiet and not page.evaluate(STILL_LOADING_JS):
+            return
+        page.wait_for_timeout(100)
 
 
 def gates(page: Page, state: str) -> list[str]:

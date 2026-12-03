@@ -81,4 +81,26 @@ describe('the day/night switch waits for the layers to land', () => {
     expect(win.classList.contains('is-night')).toBe(true);
     root._destroy?.();
   });
+  it('waits for a sheet still sliding after its op has committed (a starved renderer, issue 94)', async () => {
+    const { root, win, set } = await mount(sleep('awake'));
+    // No layer op in flight: the sheet's slide alone is still drawn.
+    const sheet = document.createElement('div');
+    sheet.className = 'hd-win__sheet is-entity';
+    let running = true;
+    const slide = { playState: 'running', effect: { target: sheet, getComputedTiming: () => ({ endTime: 280 }) } };
+    sheet.getAnimations = () => [{ ...slide, playState: running ? 'running' : 'finished' }];
+    win.append(sheet);
+    // A control's own color easing (an endless one too) holds nothing.
+    const chip = document.createElement('div');
+    chip.className = 'hd-win__chip';
+    chip.getAnimations = () => [{ playState: 'running', effect: { target: chip, getComputedTiming: () => ({ endTime: 150 }) } }];
+    sheet.append(chip);
+    set(sleep('asleep'));
+    vi.advanceTimersByTime(300);
+    expect(win.classList.contains('is-night')).toBe(false);
+    running = false;
+    vi.advanceTimersByTime(60);
+    expect(win.classList.contains('is-night')).toBe(true);
+    root._destroy?.();
+  });
 });

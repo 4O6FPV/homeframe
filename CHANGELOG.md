@@ -10,6 +10,23 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Tablet alarms with no server (#86, #87):** with the server or the network
+  down, the tablet now rings right at the alarm time instead of about 20
+  seconds late. Snooze and Dismiss work on the tablet and on the board while
+  offline, and the server is told later. A late snooze counts from when it was
+  pressed. A one-minute snooze taken offline now rings again. When the board
+  rings, the tablet turns its screen on, and the ring screen shows the time now
+  instead of the minute the alarm first rang. On the Play build, if Android
+  doesn't allow exact alarms, the access screen says so first and offers the
+  setting, and the alarm still rings on the minute. The access screen's "Home
+  screen" check now asks Android's home role. Before, it always showed
+  "Allowed" on Android 11 and later (docs/TABLET-APP.md, "Alarms").
+- **A room's board on a phone:** the tablet app on a phone (or a board opened
+  in a phone's browser) now has a layout of its own instead of a squeezed wall:
+  tile names wrap to two lines and end in "…" rather than being cut mid-word,
+  the board scrolls with a fade and an arrow at the bottom when there is more,
+  the gesture bar and notch are kept clear, and on its side the clock sits on
+  the left with the tiles on the right. Walls and tablets are unchanged (#89).
 ## [0.2.0]
 
 Frames, messages for people, the automation API and AI assistants, a family

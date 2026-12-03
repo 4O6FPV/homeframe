@@ -163,5 +163,8 @@
 /* The grid board's variants: tile, widgets, header strip, chips, tabs (themes/board.css). */
 @import './css/themes/board.css';
 @import './css/themes/window.css';
+/* The wall face on a phone-sized glass (pages/window-pocket.js, #89): after the
+   theme window's layouts, which leave it alone. */
+@import './css/pages/pocket.css';
 /* Right to left: what logical properties cannot say (css/rtl.css). Last. */
 @import './css/rtl.css';

@@ -80,11 +80,22 @@ class LogicTest {
         assertTrue(h.unresponsive(320_000))
     }
 
+    @Test fun the_home_role_decides_who_is_home() {
+        val us = "app.homeframe.tablet"
+        // The role, where Android has it: the HOME lookup's answer (always us on API 30+
+        // without a <queries> entry) no longer counts (#87).
+        assertFalse(Policy.isHome(roleAvailable = true, roleHeld = false, defaultHomePackage = us, ownPackage = us))
+        assertTrue(Policy.isHome(roleAvailable = true, roleHeld = true, defaultHomePackage = "android", ownPackage = us))
+        // No home role on this device: the default HOME activity.
+        assertTrue(Policy.isHome(roleAvailable = false, roleHeld = false, defaultHomePackage = us, ownPackage = us))
+        assertFalse(Policy.isHome(roleAvailable = false, roleHeld = false, defaultHomePackage = "other.launcher", ownPackage = us))
+        assertFalse(Policy.isHome(roleAvailable = false, roleHeld = false, defaultHomePackage = null, ownPackage = us))
+    }
+
     @Test fun lockdown_mode() {
-        assertEquals(LockdownMode.DEVICE_OWNER, Policy.lockdown(true, "other.launcher", "app.homeframe.tablet"))
-        assertEquals(LockdownMode.HOME_APP, Policy.lockdown(false, "app.homeframe.tablet", "app.homeframe.tablet"))
-        assertEquals(LockdownMode.NONE, Policy.lockdown(false, "other.launcher", "app.homeframe.tablet"))
-        assertEquals(LockdownMode.NONE, Policy.lockdown(false, null, "app.homeframe.tablet"))
+        assertEquals(LockdownMode.DEVICE_OWNER, Policy.lockdown(true, false))
+        assertEquals(LockdownMode.HOME_APP, Policy.lockdown(false, true))
+        assertEquals(LockdownMode.NONE, Policy.lockdown(false, false))
         assertTrue(Policy.powerOk(LockdownMode.DEVICE_OWNER, null))
         // Home app: the black window plus the tablet's own timeout is a real off...
         assertTrue(Policy.powerOk(LockdownMode.HOME_APP, 2L * 60 * 1000))

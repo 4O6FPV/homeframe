@@ -65,7 +65,9 @@ def _back_reopen(key, title):
     pre = [(MORE, 1.0), (entry(key), 1.4)]
     seqs = {
         f"back-reopen:{key}": (pre, [(BACK, 100, 0.005), (entry(key), 0, 0.005)], title),
-        f"back-reopen-back:{key}": (pre, [(BACK, 100, 0.005), (entry(key), 330, 0.005), (BACK, 0)], "House"),
+        # The reopen inside the Back's clean-up is the race; the second Back
+        # comes once that reopen has landed (it was a fixed 330 ms).
+        f"back-reopen-back:{key}": (pre, [(BACK, 100, 0.005), (entry(key), still(330), 0.005), (BACK, 0)], "House"),
     }
     # The same race to the millisecond: clicks scheduled in the page (CLICKS),
     # past the tap guard (a script's click is not a finger's), at each point of
@@ -73,6 +75,17 @@ def _back_reopen(key, title):
     for gap in (60, 90, 110):
         seqs[f"back-reopen-timed:{key}@{gap}"] = (pre, {"clicks": [(BACK, 0), (entry(key), gap)]}, title)
     return seqs
+
+
+# The frames the browser drew while a sequence ran (its steps, to the settle):
+# the cadence a failure is weighed against (judge, run).
+FRAMES_START = r"""(() => { const f = window.__seqFrames = { at: [], stop: false }; let last = null;
+  const tick = (ts) => { if (last !== null) f.at.push(ts - last); last = ts; if (!f.stop && f.at.length < 2000) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return true; })()"""
+FRAMES_READ = r"""(() => { const f = window.__seqFrames; if (!f) return null; f.stop = true;
+  const fr = f.at.slice().sort((a, b) => a - b);
+  const q = (x) => (fr.length ? Math.round(fr[Math.min(fr.length - 1, Math.floor(x * fr.length))] * 10) / 10 : null);
+  return { n: fr.length, p50: q(0.5), p90: q(0.9), max: q(1) }; })()"""
 
 
 # Clicks at exact offsets, each on the selector's element as it is at that moment.
@@ -87,6 +100,27 @@ CLICKS = r"""((plan) => {
   }, at);
   return true;
 })(%s)"""
+
+
+class still:  # noqa: N801 - reads as a wait in the tables below
+    """A step's wait that is for something to land, not a race's gap: at least
+    `min_ms`, then until nothing on the glass is on its way (engine STILL), up
+    to `max_ms`. A fixed 330 ms after a reopen was outrun by the push itself on
+    a loaded host, and the Back after it came in mid-push (back-reopen-back,
+    issue 94)."""
+
+    def __init__(self, min_ms: int, max_ms: int = 4000):
+        self.min_ms, self.max_ms = min_ms, max_ms
+
+    def __repr__(self):
+        return f"still({self.min_ms})"
+
+
+def _wait(crawl, wait) -> None:
+    if isinstance(wait, still):
+        crawl.wait_still(wait.min_ms / 1000, wait.max_ms / 1000)
+    else:
+        time.sleep(wait / 1000)
 
 
 # In the page, as a step or a prelude entry: ("js", code, wait) -- wait in ms
@@ -143,8 +177,10 @@ SEQUENCES = {
     "house-reentry": ([], [(MORE, 450), (CLOSE, 80), (MORE, 0)], "House"),
     # The palette switched by a state batch while the menu slides in and while
     # it fades out (window.js applyNight: it waits for the layers to land).
-    "night-midslide": ([], [(MORE, 60), js("__hf.setNight(true)", 700), (CLOSE, 40),
-                           js("__hf.setNight(false)", 700), (MORE, 0)], "House"),
+    # The palette is asked for 60 ms into the slide and 40 ms into the fade
+    # (the race); each step after waits for the glass to land (it was 700 ms).
+    "night-midslide": ([], [(MORE, 60), js("__hf.setNight(true)", still(700)), (CLOSE, 40),
+                           js("__hf.setNight(false)", still(700)), (MORE, 0)], "House"),
     # Pictures that arrive late (gate.py /__slow/): the greeting's face and a
     # photo sent from a phone, never drawn before they are decoded (MOT-9).
     "greet-photo": ([], [js("__hf.greet()", 1500), js("document.querySelector('.hd-win__greet')?.click()", 0)], "board"),
@@ -252,6 +288,7 @@ def run_one(crawl, name: str) -> dict:
         crawl.tap(*at)
         time.sleep(wait)
     last = None
+    crawl.ev(FRAMES_START)
     if expect == "=":
         # Judged against where the prelude left it: the steps must not leave.
         expect = out["expect"] = _title(crawl.sig())
@@ -264,7 +301,7 @@ def run_one(crawl, name: str) -> dict:
     for step in steps:
         if step[0] == "js":
             crawl.ev(step[1])
-            time.sleep(step[2] / 1000)
+            _wait(crawl, step[2])
             continue
         if step[0] == "press":
             _, sel, hold, dy, cancel, wait = step
@@ -283,8 +320,11 @@ def run_one(crawl, name: str) -> dict:
             break
         crawl.tap(*at, hold=hold)
         last = at
-        time.sleep(wait_ms / 1000)
-    time.sleep(0.6)  # every close timer (170 ms) and slide (280 ms) has run
+        _wait(crawl, wait_ms)
+    # Every close timer (170 ms) and slide (280 ms) has run: at least 0.6 s, and
+    # until the glass is still (a loaded host runs them late).
+    crawl.wait_still(0.6, 4.0)
+    out["frames"] = crawl.ev(FRAMES_READ)
     out["inv"] = crawl.check()
     out["where"] = _title(crawl.sig())
     if probe and not out["skipped"]:
@@ -306,20 +346,74 @@ def _press(crawl, at, hold, dy, cancel):
     call("Input.dispatchTouchEvent", {"type": "touchCancel" if cancel else "touchEnd", "touchPoints": []})
 
 
+# A sequence is a race against the page's own timers, run on a shared host. A
+# failure is run once more, but only when the frames of the failing try say the
+# browser was behind: drawn late (p90 over LATE_P90_MS) or stalled (a frame
+# over LATE_MAX_MS). Then a retry that passes is a WARN with both tries'
+# numbers, and a retry that fails is red. A failure on frames drawn on time is
+# the page's, and red at once (issue 94).
+LATE_P90_MS = 25
+LATE_MAX_MS = 100
+
+
+def late(frames: dict | None) -> bool:
+    """The browser fell behind while the sequence ran."""
+    if not frames or not frames.get("n"):
+        return False
+    return (frames.get("p90") or 0) > LATE_P90_MS or (frames.get("max") or 0) > LATE_MAX_MS
+
+
+def _frames_said(frames: dict | None) -> str:
+    if not frames:
+        return "frames not read"
+    return f"frames p50 {frames.get('p50')} / p90 {frames.get('p90')} / max {frames.get('max')} ms over {frames.get('n')}"
+
+
 def run(crawl, names) -> list[dict]:
-    return [run_one(crawl, n) for n in names if n in SEQUENCES]
+    out = []
+    for n in names:
+        if n not in SEQUENCES:
+            continue
+        r = run_one(crawl, n)
+        # A step's target not on the glass in time is a timing too (a skip in the
+        # prelude returns before any frame is read, and is never retried).
+        if _fails(r) and late(r.get("frames")):
+            crawl.log(f"  {n}: {_fails(r)[0]} with the browser behind ({_frames_said(r.get('frames'))}): once more")
+            again = run_one(crawl, n)
+            again["first"] = {k: r.get(k) for k in ("where", "inv", "probe", "frames")}
+            again["first"]["fails"] = _fails(r)
+            r = again
+        out.append(r)
+    return out
+
+
+def _fails(r: dict) -> list[str]:
+    """One run's failures, as judge words them."""
+    fails = []
+    if r.get("skipped"):
+        return [f"SEQ {r['name']}: skipped ({r['skipped']})"]
+    if r["expect"] and r["where"] != r["expect"]:
+        fails.append(f"SEQ {r['name']}: ended on {r['where']}, not {r['expect']}")
+    for v in r.get("probe") or []:
+        fails.append(f"SEQ {r['name']}: {v}")
+    for v in r.get("inv") or []:
+        fails.append(f"INV seq {r['name']}: {v[0]} {v[1]}")
+    return fails
 
 
 def judge(results: list[dict]) -> list[str]:
     fails = []
     for r in results:
-        if r.get("skipped"):
-            fails.append(f"SEQ {r['name']}: skipped ({r['skipped']})")
-            continue
-        if r["expect"] and r["where"] != r["expect"]:
-            fails.append(f"SEQ {r['name']}: ended on {r['where']}, not {r['expect']}")
-        for v in r.get("probe") or []:
-            fails.append(f"SEQ {r['name']}: {v}")
-        for v in r.get("inv") or []:
-            fails.append(f"INV seq {r['name']}: {v[0]} {v[1]}")
+        now = _fails(r)
+        first = r.get("first")
+        if first and now:
+            # Behind twice and wrong twice: red, both tries' numbers with it.
+            fails += [f"{f} (and at the first try, {_frames_said(first.get('frames'))}; again: {_frames_said(r.get('frames'))})"
+                      for f in now]
+        elif first:
+            fails += [f"WARN-SEQ {r['name']}: passed on a second try; the first ({_frames_said(first.get('frames'))}): {f}"
+                      for f in first["fails"]]
+        else:
+            fails += [f if late(r.get("frames")) or not r.get("frames") else f"{f} ({_frames_said(r.get('frames'))}: on time, not retried)"
+                      for f in now]
     return fails

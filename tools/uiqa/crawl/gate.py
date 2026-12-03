@@ -29,15 +29,23 @@ What fails a board (docs/UI-STANDARDS.md, the budgets of docs/UI-QUALITY.md):
         a second layer over the board, or the glass not drawn again after it
         left (core/glass.js: the Pi walls keep a left layer on the glass)
 
-Timings (PRESS, LONG) are taken on a shared host: a press over budget is pressed
-again RETRIES more times from where it was made and judged on the median of
-all its tries, so a busy moment does not fail a build and a regression (slow
-every time) still does. The host's load is recorded with every board.
+Timings (PRESS, LONG, GHOST's leave) are taken on a shared host: a press over
+budget is pressed again RETRIES more times from where it was made and judged on
+the median of all its tries, so a busy moment does not fail a build and a
+regression (slow every time) still does. A press that passed only on its retries
+is a WARN line with every try's number, never a silent pass. A median still over
+budget is weighed against the frames the browser actually drew (every frame's
+interval from the touch): on a busy host, frames drawn at twice 60 Hz's interval
+allow twice the budget, as a WARN with the numbers; a page's own jank (one long
+frame, or late frames on a quiet host) excuses nothing (issue 94). The host's
+load is recorded with every board.
   INV   an invariant broken once the glass settled after a press or a Back
         (invariants.js: a layer left half-drawn, two layers on top, the board
         inert or covered with nothing in front, an animation still running...)
   SEQ   a scripted rapid sequence (sequences.py: open/close/open at 80 ms, a
-        double tap, Back and reopen while it fades) that ends in the wrong place
+        double tap, Back and reopen while it fades) that ends in the wrong place;
+        one that failed while the browser drew late is run once more, and a pass
+        then is a WARN-SEQ with both tries' frames
   A11Y  (the day, edge and stage variants) an axe-core WCAG 2.1 A/AA violation
         on the top layer: a control with no name, a wrong role, a control in a
         control, contrast where axe is sure (a11y.py)
@@ -105,6 +113,17 @@ LONG_HARD_MS = 600
 # 482 ms from Send a photo at 15.8, 2026-12-01). A layer left on the glass for
 # good (left_on) is never a timing and always fails.
 LEAVE_HARD_MS = 800
+# What the browser achieved (engine.py PROBE: every frame's interval from the
+# touch). A timing over its budget is judged against the frames the page was
+# actually given: drawn at a median of p50 ms a frame instead of FRAME_MS, the
+# renderer was starved by p50 / FRAME_MS, and so was every timing taken on it.
+# Over budget but within budget x that factor is a warning, with the numbers;
+# over that, red. Only while the host is busy (FRAME_LOAD_PER_CORE): on a quiet
+# host, frames drawn late are the page's own jank and excuse nothing. A long
+# task stretches one frame, not the median: a page that janks once is judged
+# as before (issue 94).
+FRAME_MS = 1000 / 60
+FRAME_LOAD_PER_CORE = 1.0
 
 # The glass each board is served to: CSS viewport, pixel ratio, touch floor,
 # phone (mobile + scrolls). The real devices' sizes (docs/UI-QUALITY.md).
@@ -121,6 +140,15 @@ PROFILES = {
     # A Frame (pages/frame.js) on a portrait HDMI monitor: nothing to press, so
     # the crawl checks what it draws (contrast, overlap, layers) and moves on.
     "frame": {"w": 1080, "h": 1920, "dpr": 1, "touch": 52},
+    # A room's board on a phone (#89, pages/window-pocket.js): the tablet app on a
+    # 1080 x 1920 phone at 2.625 (412 x 915 CSS px), upright and on its side; the
+    # bedside clock and a house without Home Assistant's family calendar upright.
+    # `cut`: text cut by the box it sits in (audit.js) fails here; elsewhere it is
+    # a warning until the walls are judged by it too.
+    "pocket": {"w": 412, "h": 915, "dpr": 2.625, "touch": 48, "mobile": True, "cut": True},
+    "pocket-land": {"w": 915, "h": 412, "dpr": 2.625, "touch": 48, "mobile": True, "cut": True},
+    "pocket-bedside": {"w": 412, "h": 915, "dpr": 2.625, "touch": 48, "mobile": True, "cut": True},
+    "pocket-family": {"w": 412, "h": 915, "dpr": 2.625, "touch": 48, "mobile": True, "cut": True},
 }
 # The fast set runs in scripts/ci.sh on every UI change; the full set on demand
 # (scripts/ci.sh --full: before a release or after a big UI change). Screens are
@@ -185,7 +213,7 @@ MATRIX = [
     {"name": "after-cycles", "query": "photo=1", "prelude": "cycles:50"},
 ]
 SETS = {
-    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame"], "depth": 2, "steps": 45, "trace": False,
+    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "pocket"], "depth": 2, "steps": 45, "trace": False,
              "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL], "phone": [BASE, LARGE_TEXT, RTL],
                           "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
@@ -197,6 +225,10 @@ SETS = {
                           "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
                           "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL],
                           "frame": [BASE, LARGE_TEXT, REDUCED, RTL],
+                          "pocket": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
+                          "pocket-land": [BASE, EDGE, LARGE_TEXT, RTL],
+                          "pocket-bedside": [BASE, LARGE_TEXT, RTL],
+                          "pocket-family": [BASE, FAMILY_CALENDAR, LARGE_TEXT, RTL],
                           "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR]},
              "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
                                        and k not in SEQ.NATIVE_SEQUENCES],
@@ -286,6 +318,46 @@ def serve(root: str) -> tuple[socketserver.TCPServer, int]:
     return srv, srv.server_address[1]
 
 
+def frame_factor(p50) -> float:
+    """How far behind 60 Hz the browser drew: 1 when on time or unknown."""
+    try:
+        return max(1.0, float(p50) / FRAME_MS)
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def timing(check: str, where: str, value: float, budget: float, hard: float | None, p50, load,
+           tries: list | None, say=lambda v: f"{v} ms") -> list[str]:
+    """One timing judged: [] within budget at the first try; a WARN line with the
+    numbers when it was over and the retries brought it in, or when it is within
+    the budget the browser's frames allowed (frame_factor, on a busy host), or
+    within `hard` on a busy host (LOAD_SOFT_PER_CORE); else the red line."""
+    big = 10 ** 6
+    retried = bool(tries) and len(tries) > 1 and (tries[0] is None or tries[0] > budget)
+    seen = f" (tries {[None if t is None or t >= big else t for t in tries]})" if retried else ""
+    frames = f", frames at {p50} ms" if p50 is not None else ""
+    if value <= budget:
+        if retried:
+            return [f"WARN-{check} {where}: over {budget:g} ms at the first try, {say(value)} on the median{seen}{frames}"]
+        return []
+    busy = load is not None and load >= FRAME_LOAD_PER_CORE
+    factor = frame_factor(p50) if busy else 1.0
+    if factor > 1 and value <= budget * factor:
+        return [f"WARN-{check} {where}: {say(value)}, over {budget:g} ms but within {budget * factor:.0f} for frames drawn "
+                f"at {p50} ms (x{factor:.1f}) at host load {load}/core{seen}"]
+    if hard is not None and (load or 0) > LOAD_SOFT_PER_CORE and value <= hard:
+        return [f"WARN-{check} {where}: {say(value)} at host load {load}/core (not judged){frames}{seen}"]
+    return [f"{check} {where}: {say(value)}{frames}{seen}"]
+
+
+def edge_p50(e: dict, back: bool = False):
+    """The median frame interval of an edge's tries (or its one try): what the browser achieved."""
+    key = "back_frame_p50" if back else "frame_p50"
+    if e.get(key) is not None:
+        return e[key]
+    return ((e.get("back_frames" if back else "frames")) or {}).get("p50")
+
+
 def judge(board: str, result: dict) -> list[str]:
     """The board's failures, each one line naming the screen and the check."""
     fails = []
@@ -297,12 +369,20 @@ def judge(board: str, result: dict) -> list[str]:
                 fails.append(f"FIT {key}: {what} {json.dumps(a[what])[:160]}")
         if side:
             fails.append(f"FIT {key}: off the glass {json.dumps(side)[:160]}")
+        # Below the foot of the glass with nothing that scrolls to it: on a phone the
+        # bottom row of tiles ran off the screen (#89). Walls fit by design (their checks above).
+        below = [o for o in a.get("offscreen", []) if a.get("vh") and o[4] > a["vh"] + 1 and o not in side]
+        if below and PROFILES.get(board, {}).get("cut"):
+            fails.append(f"FIT {key}: below the glass, out of reach {json.dumps(below)[:160]}")
         # Sideways inside a sheet: the page scrolls up and down, never across
         # (the phone's recipe book was 480 px in a 372 px sheet, cards and the
         # search's keyboard button cut, unseen because the sheet scrolls).
         across = [x for x in a.get("scrolls", []) if str(x[0]).startswith("X hd-win__sheet") and x[2] - x[1] > 24]
         if across:
             fails.append(f"FIT {key}: the sheet scrolls sideways {json.dumps(across)[:160]}")
+        if a.get("cut"):
+            cut = f"{key}: cut by its box {json.dumps(a['cut'])[:160]}"
+            fails.append(f"FIT {cut}" if PROFILES.get(board, {}).get("cut") else f"WARN-CUT {board} {cut}")
         if a.get("covered") and "keyboard" not in key:
             fails.append(f"FIT {key}: covered {json.dumps(a['covered'])[:160]}")
         if a.get("small"):
@@ -334,29 +414,26 @@ def judge(board: str, result: dict) -> list[str]:
         fails.append("A11Y: axe-core not found (UIQA_AXE, /axe/axe.min.js or frontend/node_modules): nothing audited")
     for e in result["edges"]:
         where = f"{e['from']} > {e['control'] or e['cls']}"
-        if e["feedback_ms"] is None or e["feedback_ms"] > FEEDBACK_MS:
+        if e["feedback_ms"] is None:
             fails.append(f"PRESS {where}: {e['feedback_ms']} ms")
+        else:
+            fails += timing("PRESS", where, e["feedback_ms"], FEEDBACK_MS, None, edge_p50(e),
+                            e.get("load_per_core"), (e.get("samples") or {}).get("feedback_ms"))
         if e["kind"] == "nav" and not e["changed"]:
             fails.append(f"OPEN {where}: nothing changed")
         # The low tier composites in software: no frames are held back there, no tail asked.
         if e.get("repainted") is False and not PROFILES.get(board, {}).get("low"):
             fails.append(f"TAIL {where}: no frames drawn after the press (core/glass.js watchGlass)")
-        if (e.get("long_ms") or 0) > LONG_MS:
-            busy = (e.get("load_per_core") or 0) > LOAD_SOFT_PER_CORE
-            if busy and e["long_ms"] <= LONG_HARD_MS:
-                fails.append(f"WARN-LONG {where}: {e['long_ms']} ms task at host load {e['load_per_core']}/core (not judged)")
-            else:
-                fails.append(f"LONG {where}: {e['long_ms']} ms task")
+        if e.get("long_ms") is not None:
+            fails += timing("LONG", where, e["long_ms"], LONG_MS, LONG_HARD_MS, edge_p50(e),
+                            e.get("load_per_core"), (e.get("samples") or {}).get("long_ms"), say=lambda v: f"{v} ms task")
         if "back_lands" in e and not e["back_lands"]:
             fails.append(f"BACK {where}: landed on {e.get('back_landed_on')}")
         if e.get("back"):
-            if e.get("back_leave_ms") is not None and e["back_leave_ms"] > LEAVE_MS:
-                busy = (e.get("back_load_per_core") or 0) > LOAD_SOFT_PER_CORE
-                if busy and e["back_leave_ms"] <= LEAVE_HARD_MS:
-                    fails.append(f"WARN-GHOST {where} (back): still drawn {e['back_leave_ms']} ms after the touch "
-                                 f"at host load {e['back_load_per_core']}/core (not judged)")
-                else:
-                    fails.append(f"GHOST {where} (back): still drawn {e['back_leave_ms']} ms after the touch")
+            if e.get("back_leave_ms") is not None:
+                fails += timing("GHOST", f"{where} (back)", e["back_leave_ms"], LEAVE_MS, LEAVE_HARD_MS,
+                                edge_p50(e, back=True), e.get("back_load_per_core"), e.get("back_samples"),
+                                say=lambda v: f"still drawn {v} ms after the touch")
             if e.get("back_left_on"):
                 fails.append(f"GHOST {where} (back): left on {json.dumps(e['back_left_on'])[:120]}")
             if e.get("back_to_board") and (e.get("back_open_layers") or 0) > 0:
@@ -364,8 +441,9 @@ def judge(board: str, result: dict) -> list[str]:
             # The low tier composites in software: no buffers to converge, no repaint asked.
             if e.get("back_lands") and e.get("back_repainted") is False and not PROFILES.get(board, {}).get("low"):
                 fails.append(f"GHOST {where} (back): the glass was not drawn again after it left")
-        if e.get("back_feedback_ms") is not None and e["back_feedback_ms"] > FEEDBACK_MS:
-            fails.append(f"PRESS {where} (back): {e['back_feedback_ms']} ms")
+        if e.get("back_feedback_ms") is not None:
+            fails += timing("PRESS", f"{where} (back)", e["back_feedback_ms"], FEEDBACK_MS, None,
+                            edge_p50(e, back=True), e.get("back_load_per_core"), e.get("back_feedback_samples"))
         for bad in (e.get("layer_bad") or []) + (e.get("back_layer_bad") or []):
             fails.append(f"LAYER {where}: {bad[:160]}")
         for v in (e.get("inv") or []):
@@ -406,6 +484,10 @@ def retime(crawl, result: dict, log) -> None:
             continue
         longs = [e.get("long_ms") or 0] + [s["long_ms"] or 0 for s in samples]
         feeds = [e["feedback_ms"]] + [s["feedback_ms"] for s in samples]
+        p50s = [p for p in [(e.get("frames") or {}).get("p50")] + [(s.get("frames") or {}).get("p50") for s in samples]
+                if p is not None]
+        if p50s:
+            e["frame_p50"] = round(_median(p50s), 1)
         e["first"] = {"long_ms": e.get("long_ms"), "feedback_ms": e["feedback_ms"]}
         e["samples"] = {"long_ms": longs, "feedback_ms": feeds}
         e["long_ms"] = round(_median(longs), 1)
@@ -430,6 +512,10 @@ def retime(crawl, result: dict, log) -> None:
             log(f"  retime lost: {e['from']} > {e['control']} (back, host load {e['back_load_per_core']}/core)")
             continue
         e["back_load_per_core"] = host_load_per_core()
+        p50s = [p for p in [(e.get("back_frames") or {}).get("p50")]
+                + [(f or {}).get("p50") for f in getattr(crawl, "back_frames", None) or []] if p is not None]
+        if p50s:
+            e["back_frame_p50"] = round(_median(p50s), 1)
         if slow_leave:
             # A try that lost its way back measured nothing: counted as over budget.
             leaves = [e["back_leave_ms"]] + [s if s is not None else 10 ** 6 for s in samples]
@@ -588,7 +674,7 @@ def _phone_music(port: int, which: str, devices: list[str] | None = None, part: 
 
 # A board state's rough seconds on the runner (fast set), when no timings file
 # says better: only the order jobs start in depends on it.
-BOARD_SECONDS = {"kitchen": 155, "phone": 225, "livingtab": 160, "standalone": 60}
+BOARD_SECONDS = {"kitchen": 155, "phone": 225, "livingtab": 160, "standalone": 60, "pocket": 170}
 
 
 def estimate(board: str, cfg: dict, variant: dict) -> float:

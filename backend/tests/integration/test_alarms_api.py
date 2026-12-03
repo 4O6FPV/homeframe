@@ -149,6 +149,7 @@ def test_snooze_and_dismiss_only_while_ringing(house) -> None:
     assert entry["snoozed_until"] == int(clock.t * 1000) + 5 * 60_000
     assert admin.post(f"/api/alarms/{alarm_id}/snooze").status_code == 409
     dismissed = admin.post(f"/api/alarms/{alarm_id}/dismiss").json()
+    assert admin.post(f"/api/alarms/{alarm_id}/snooze", json={"at": -5}).status_code == 422
     assert dismissed["ringing"] == []
     # A one-off, answered, is off.
     assert next(a for a in dismissed["alarms"] if a["id"] == alarm_id)["enabled"] is False
@@ -199,9 +200,13 @@ def test_the_device_routes_answer_a_ringing_alarm(house) -> None:
                          headers=headers).status_code == 404
         config = anon.get("/api/agent/config", headers=headers).json()
         assert config["alarms"]["ringing"] == [alarm_id]
-        snoozed = anon.post(f"/api/agent/alarms/{alarm_id}/snooze", headers=headers)
+        # Pressed offline a minute ago, sent now: the snooze runs from the press (#86).
+        pressed = int(clock.t * 1000) - 60_000
+        snoozed = anon.post(f"/api/agent/alarms/{alarm_id}/snooze", json={"at": pressed},
+                            headers=headers)
         assert snoozed.status_code == 200, snoozed.text
-        assert snoozed.json()["ringing"][0]["snoozed_until"]
+        since = next(r for r in service.state()["ringing"] if r["alarm_id"] == alarm_id)["since"]
+        assert snoozed.json()["ringing"][0]["snoozed_until"] == max(pressed, since) + 9 * 60_000
         # The snoozed ring is in the tablet's list, at its new time.
         block = anon.post("/api/agent/report", json={}, headers=headers).json()["alarms"]
         assert block["upcoming"][0]["id"] == alarm_id

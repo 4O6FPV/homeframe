@@ -120,11 +120,20 @@ object Policy {
      */
     fun webViewDebugging(debugBuild: Boolean, enabledOverAdb: Boolean): Boolean = debugBuild || enabledOverAdb
 
-    fun lockdown(isDeviceOwner: Boolean, defaultHomePackage: String?, ownPackage: String): LockdownMode = when {
+    fun lockdown(isDeviceOwner: Boolean, isHome: Boolean): LockdownMode = when {
         isDeviceOwner -> LockdownMode.DEVICE_OWNER
-        defaultHomePackage == ownPackage -> LockdownMode.HOME_APP
+        isHome -> LockdownMode.HOME_APP
         else -> LockdownMode.NONE
     }
+
+    /**
+     * Whether Homeframe is the tablet's home app (#87). The home role says so wherever
+     * Android has it (API 29 and later). Else the default HOME activity, which is only
+     * true with the `<queries>` HOME entry: without it, package visibility (API 30) hides
+     * every other launcher and the lookup always found Homeframe.
+     */
+    fun isHome(roleAvailable: Boolean, roleHeld: Boolean, defaultHomePackage: String?, ownPackage: String): Boolean =
+        if (roleAvailable) roleHeld else defaultHomePackage == ownPackage
 
     /**
      * Whether the watchdog brings the kiosk back to the front. Never without lockdown:

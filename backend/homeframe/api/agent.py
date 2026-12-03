@@ -25,6 +25,7 @@ from anyio import to_thread
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, status
 from pydantic import BaseModel, Field, field_validator
 
+from homeframe.alarms.model import AlarmAnswer
 from homeframe.auth.deps import get_context, get_ws_context, ws_origin_allowed
 from homeframe.core.context import AppContext
 from homeframe.core.discovery import discovery_secret, proof
@@ -659,7 +660,11 @@ async def agent_report(
         ctx.screens.note_activity(panel.id, source="agent_touched")
         ctx.mqtt.publish_touch(panel.id)
 
-    if body.touch_ok is not None:
+    # A Frame has no touch by design (core/frames.py): its schedule, its room's
+    # presence and its remotes wake it, so "no touchscreen" is not "cannot be
+    # woken". Recorded, the guard refused every "off", night included (the
+    # photo frame CM4's HDMI monitor stayed lit, 2026-12-02).
+    if body.touch_ok is not None and getattr(panel, "frame", None) is None:
         ctx.screens.set_wake_health(panel.id, body.touch_ok)
 
     if body.cdp_ok is False and panel.health.cdp_ok is not False:
@@ -867,7 +872,11 @@ def _camera_presence(ctx: AppContext, panel: Panel) -> dict:
 
 @router.post("/alarms/{alarm_id}/{action}")
 async def agent_alarm(
-    alarm_id: str, action: str, request: Request, ctx: AppContext = Depends(get_context)
+    alarm_id: str,
+    action: str,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    body: AlarmAnswer | None = None,
 ) -> dict:
     """Snooze or dismiss from the tablet's native alarm screen (docs/TABLET-APP.md).
 
@@ -875,7 +884,8 @@ async def agent_alarm(
     the app's fallback rings when the page cannot, so it cannot rely on the
     page to answer either. Only an alarm that rings on this panel may be
     answered from it. The app queues and retries these while offline, so a
-    409 (already dismissed elsewhere) is an answer, not a failure.
+    409 (already dismissed elsewhere) is an answer, not a failure; it sends
+    `at`, when it was pressed, so a snooze sent late runs from the press.
     """
     from homeframe.alarms.model import AlarmError
     from homeframe.alarms.service import alarms_of
@@ -888,7 +898,8 @@ async def agent_alarm(
         if panel.id not in alarm.panels:
             raise AlarmError("No such alarm", status=404)
         if action == "snooze":
-            return service.snooze(alarm_id, caller=caller)
+            pressed_at = body.at if body else None
+            return service.snooze(alarm_id, caller=caller, pressed_at=pressed_at)
         if action == "dismiss":
             return service.dismiss(alarm_id, caller=caller)
     except AlarmError as exc:

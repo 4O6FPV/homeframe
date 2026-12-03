@@ -125,6 +125,35 @@ def has(frame, selector: str, timeout: int = 8000) -> bool:
         return False
 
 
+# How long a tap on a light may take to reach the stand-in house and come back.
+# A fixed loop of 4 s failed on GitHub's runner (on -> on, 52bfb16) and passed on
+# the rerun: the wait is for the change itself, the ceiling only for a tap lost.
+LIGHT_WAIT_S = 15
+
+
+def switch_light(page, before: str) -> tuple[str, int]:
+    """Tap the open sheet's first switch and wait for the house's light to change:
+    (its state after, taps made). The switch's own look turns at once (the
+    optimistic press); if it never turned, the tap was not taken (a sheet still
+    arriving swallows taps meant for it) and it is tapped once more."""
+    switch = page.locator(".hd-win__switch:visible").first
+    after = before
+    for tries in (1, 2):
+        was_on = "is-on" in (switch.get_attribute("class") or "")
+        switch.click()
+        deadline = time.monotonic() + LIGHT_WAIT_S
+        while time.monotonic() < deadline:
+            after = page.evaluate("() => window.__demo.house.states['light.living_room_ceiling'].state")
+            if after != before:
+                return after, tries
+            page.wait_for_timeout(100)
+        # The switch took the tap (its look turned) and the house never answered:
+        # a second tap would only switch it back.
+        if ("is-on" in (switch.get_attribute("class") or "")) != was_on:
+            return after, tries
+    return after, 2
+
+
 def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, origin) -> None:
     """The landing page: the tour, the links, every screen, the living house, setup and Build a board."""
     themes_json = json.loads((Path(SITE) / "demo/themes.json").read_text())
@@ -473,15 +502,10 @@ def main(site: Path, out: Path) -> int:
                 # the socket to the stand-in house, and the house answers.
                 before = page.evaluate("() => window.__demo.house.states['light.living_room_ceiling'].state")
                 page.locator(".hd-win__tile--light:visible").first.click()
-                page.locator(".hd-win__switch:visible").first.click()
-                # Up to 4 s for the house to answer: a fixed 0.8 s failed on a CI
-                # runner at load 25-36 with the tap itself working (2026-12-02).
-                for _ in range(20):
-                    page.wait_for_timeout(200)
-                    after = page.evaluate(
-                        "() => window.__demo.house.states['light.living_room_ceiling'].state")
-                    if after != before:
-                        break
+                after, tries = switch_light(page, before)
+                if tries > 1 and after != before:
+                    print(f"  WARN: wall: the light switched on the second tap ({before} -> {after}): "
+                          "the first was not taken within the wait")
                 checks.check(before != after, f"wall: tapping a light switches it ({before} -> {after})")
             ctx.close()
 

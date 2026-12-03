@@ -44,6 +44,7 @@ class AgentClient(private val token: () -> String, var baseUrl: String) {
             http.newCall(req).execute().use { r -> handle(r) }
         } catch (e: Exception) {
             unreachableStreak++
+            ServerReach.failed()
             Log.w(TAG, "server unreachable (${e.javaClass.simpleName}), streak $unreachableStreak")
             null
         }
@@ -52,10 +53,13 @@ class AgentClient(private val token: () -> String, var baseUrl: String) {
     private fun handle(r: Response): JsonObject? {
         if (r.code == 401 || r.code == 403) {
             rejected = true; unreachableStreak++
+            ServerReach.failed()
             Log.e(TAG, "server rejected the panel token (${r.code}); re-provision this tablet from the admin")
             return null
         }
         unreachableStreak = 0; rejected = false
+        // A proxy's 502/503 is a server that is not there, as far as an alarm is concerned.
+        if (r.code >= 500) ServerReach.failed() else ServerReach.ok()
         if (!r.isSuccessful) { Log.w(TAG, "request failed: ${r.code}"); return null }
         return runCatching { json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject }.getOrNull()
     }
@@ -77,15 +81,17 @@ class AgentClient(private val token: () -> String, var baseUrl: String) {
     /**
      * Snooze or Dismiss from the native alarm ring (`POST /api/agent/alarms/{id}/{kind}`).
      * The status code, or null when the server could not be reached; the caller's queue
-     * decides what is worth retrying ([AlarmQueue.settled]).
+     * decides what is worth retrying ([AlarmQueue.settled]). [pressedAt] is when it was
+     * pressed (epoch ms): a snooze pressed offline and sent later rings again counted from
+     * the press, not from when the server heard of it.
      */
-    suspend fun alarmAction(id: String, kind: String): Int? = withContext(Dispatchers.IO) {
+    suspend fun alarmAction(id: String, kind: String, pressedAt: Long? = null): Int? = withContext(Dispatchers.IO) {
         runCatching {
             val url = baseUrl.trimEnd('/').toHttpUrl().newBuilder()
                 .addPathSegments("api/agent/alarms").addPathSegment(id).addPathSegment(kind).build()
-            val req = Request.Builder().url(url).header("X-Panel-Token", token()).post("{}".toRequestBody(JSON)).build()
+            val req = Request.Builder().url(url).header("X-Panel-Token", token()).post((pressedAt?.let { """{"at":$it}""" } ?: "{}").toRequestBody(JSON)).build()
             http.newCall(req).execute().use { it.code }
-        }.getOrNull()
+        }.getOrNull().also { code -> if (code != null && code < 500) ServerReach.ok() else ServerReach.failed() }
     }
 
     /** The glass for the admin's remote view; the server takes JPEG only (api/agent.py). */
@@ -107,7 +113,7 @@ class AgentClient(private val token: () -> String, var baseUrl: String) {
         val ws = http.newWebSocket(
             Request.Builder().url(Urls.websocket(baseUrl)).header("X-Panel-Token", token()).build(),
             object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) { lastApp.set(System.currentTimeMillis()); onOpen() }
+                override fun onOpen(webSocket: WebSocket, response: Response) { lastApp.set(System.currentTimeMillis()); ServerReach.ok(); onOpen() }
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     lastApp.set(System.currentTimeMillis())
                     when (val d = Directive.parse(text)) {
@@ -140,4 +146,18 @@ class AgentClient(private val token: () -> String, var baseUrl: String) {
         private val JSON = "application/json".toMediaType()
         private val JPEG = "image/jpeg".toMediaType()
     }
+}
+
+/**
+ * When the server last answered and last failed to, process-wide (every [AgentClient]
+ * reports here), so an alarm that comes due knows at once whether the page can ring
+ * it ([AlarmPolicy.recentlyUp]).
+ */
+object ServerReach {
+    @Volatile var lastOk = 0L; private set
+    @Volatile var lastFail = 0L; private set
+
+    fun ok() { lastOk = System.currentTimeMillis() }
+    fun failed() { lastFail = System.currentTimeMillis() }
+    fun recentlyUp(now: Long = System.currentTimeMillis()): Boolean = AlarmPolicy.recentlyUp(lastOk, lastFail, now)
 }

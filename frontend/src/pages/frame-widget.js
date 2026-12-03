@@ -39,7 +39,9 @@ const frameWidget = {
     };
     // The host's own look, here rather than in a stylesheet: it shows before
     // the Frame's stylesheet has arrived.
-    Object.assign(host.style, { position: 'absolute', inset: '0', background: 'var(--hd-win-shadow)' });
+    // Fixed, like the window's card (window.css .hd-wincard): the page's own
+    // padding left an 8-pixel dark border round the photos on the CM4.
+    Object.assign(host.style, { position: 'fixed', inset: '0', background: 'var(--hd-win-shadow)' });
     loadFrame().then(async ({ createFrameFace, frameStyles }) => {
       await frameStyles(document);
       if (host._gone) return;

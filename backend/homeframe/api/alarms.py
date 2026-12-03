@@ -27,7 +27,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from homeframe.alarms.model import AlarmError, AlarmFields
+from homeframe.alarms.model import AlarmAnswer, AlarmError, AlarmFields
 from homeframe.alarms.service import alarms_of
 from homeframe.alarms.sounds import MAX_UPLOAD_BYTES
 from homeframe.auth.deps import get_context, require_admin, require_viewer
@@ -276,11 +276,15 @@ async def answer_alarm(
     action: str,
     ctx: AppContext = Depends(get_context),
     who=Depends(require_viewer),
+    body: AlarmAnswer | None = None,
 ) -> dict:
+    """Snooze, dismiss or skip-next. A screen that pressed it offline sends `at`
+    (epoch ms) with it, so a late snooze runs from the press (service.snooze)."""
     service = alarms_of(ctx)
     try:
         if action == "snooze":
-            return service.snooze(alarm_id, caller=_caller(who))
+            pressed_at = body.at if body else None
+            return service.snooze(alarm_id, caller=_caller(who), pressed_at=pressed_at)
         if action == "dismiss":
             return service.dismiss(alarm_id, caller=_caller(who))
         if action == "skip-next":

@@ -478,12 +478,20 @@ class AlarmService:
 
     # --- answering a ringing alarm -----------------------------------------------
 
-    def snooze(self, alarm_id: str, *, caller: str = "") -> dict[str, Any]:
+    def snooze(
+        self, alarm_id: str, *, caller: str = "", pressed_at: int | None = None
+    ) -> dict[str, Any]:
+        """Snooze a ringing alarm. `pressed_at` is when the snooze was pressed, for a
+        screen that pressed it while it could not reach the server and sends it once it
+        can (the tablet's queue, the board's): the snooze runs from the press, as it did
+        on that screen, not from now. Held between the ring's start and now."""
         alarm = self._alarm(alarm_id)
         ring = self._ring_of(alarm_id)
         if ring is None or ring.get("snoozed_until"):
             raise AlarmError("That alarm is not ringing", status=409)
-        ring["snoozed_until"] = self.now_ms() + alarm.snooze_minutes * schedule.MINUTE_MS
+        now = self.now_ms()
+        start = now if pressed_at is None else max(int(ring["since"]), min(now, int(pressed_at)))
+        ring["snoozed_until"] = start + alarm.snooze_minutes * schedule.MINUTE_MS
         log.info("alarm_snoozed", alarm_id=alarm_id, minutes=alarm.snooze_minutes, by=caller)
         self.effects.event(alarm.id, alarm.label, alarm.person, "snoozed")
         if hasattr(self.effects, "stop_speakers"):

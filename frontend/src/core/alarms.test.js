@@ -42,6 +42,14 @@ describe('the alarms state', () => {
     expect(serverNow(35_940_000)).toBe(36_000_000);
     expect(localTime(36_060_000)).toBe(36_000_000);
   });
+
+  it('prints an alarm at its own minute on a screen a few seconds out', () => {
+    // The screen is 1.5 s behind the server: a 10:00 alarm is not printed as 9:59 (#86).
+    setAlarms(body(1, 36_000_000), 35_998_500);
+    expect(localTime(36_000_000)).toBe(36_000_000);
+    setAlarms(body(2, 36_000_000), 36_001_500);
+    expect(localTime(36_000_000)).toBe(36_000_000);
+  });
 });
 
 describe('what rings here', () => {

@@ -694,6 +694,11 @@ export function layersMoving() {
   return false;
 }
 
+/** One frame at 60 Hz, and how many times `maxMs` whenLayersStill waits at most on a starved glass. */
+const FRAME_MS = 1000 / 60;
+const HARD_CAP = 4;
+const perfNow = () => (globalThis.performance?.now ? globalThis.performance.now() : Date.now());
+
 /** An op in flight on the glass: a node out of the document moves nothing anyone sees. */
 const moving = (layer) => Boolean(layer.pending) && Boolean(layer.node.isConnected);
 
@@ -704,6 +709,13 @@ const moving = (layer) => Boolean(layer.pending) && Boolean(layer.node.isConnect
  * the latest after `maxMs` (an op stuck is the invariant's business, not a
  * reason to hold the palette for ever). Returns a cancel.
  *
+ * The cap is judged against the frames the glass actually drew: a starved
+ * renderer (frames at under 20 Hz) draws late and lands its ops late, and
+ * capped on the clock alone the palette switched under a slide still moving
+ * on a loaded host (crawl night-midslide, THEME-MIDMOVE, issue 94). There it
+ * waits on, up to `HARD_CAP` times `maxMs`. On a glass that keeps its frames
+ * the cap is `maxMs`, as before.
+ *
  * What it is for: a change of the whole glass's look (day to night) waits
  * for the slide or fade it would otherwise land in. Switched mid-slide, the
  * sheet changed color while it moved and its tiles' own transitions
@@ -712,14 +724,21 @@ const moving = (layer) => Boolean(layer.pending) && Boolean(layer.node.isConnect
 export function whenLayersStill(fn, { maxMs = 2000, busy = () => false, within = null } = {}) {
   let done = false;
   let poll = null;
+  let cap = null;
+  let frame = null;
+  let frames = 0;
   const finish = () => {
     if (done) return;
     done = true;
-    clearTimeout(cap);
-    clearTimeout(poll);
+    stop();
     fn();
   };
-  const cap = setTimeout(finish, maxMs);
+  const stop = () => {
+    clearTimeout(cap);
+    clearTimeout(poll);
+    if (frame !== null) globalThis.cancelAnimationFrame?.(frame);
+    frame = null;
+  };
   const check = () => {
     if (done) return;
     let busyLayer = null;
@@ -745,10 +764,35 @@ export function whenLayersStill(fn, { maxMs = 2000, busy = () => false, within =
     else poll = setTimeout(check, 50);
   };
   check();
+  if (done) return () => {};
+  // The cap, on the clock and on the glass's frames: when it comes, frames
+  // drawn at under a third of 60 Hz say the renderer is starved (its ops land
+  // late as well), and it is looked at again a quarter of `maxMs` later, up to
+  // HARD_CAP times `maxMs`. No frames at all (a hidden page, a test's fake
+  // clock) is no evidence: the clock decides.
+  if (typeof globalThis.requestAnimationFrame === 'function') {
+    const count = () => {
+      frames += 1;
+      frame = globalThis.requestAnimationFrame(count);
+    };
+    frame = globalThis.requestAnimationFrame(count);
+  }
+  const started = perfNow();
+  const capped = () => {
+    if (done) return;
+    const elapsed = perfNow() - started;
+    const hidden = globalThis.document?.visibilityState === 'hidden';
+    const starved = !hidden && frames > 0 && frames < elapsed / FRAME_MS / 3;
+    if (starved && elapsed < maxMs * HARD_CAP) {
+      cap = setTimeout(capped, maxMs / 4);
+      return;
+    }
+    finish();
+  };
+  cap = setTimeout(capped, maxMs);
   return () => {
     done = true;
-    clearTimeout(cap);
-    clearTimeout(poll);
+    stop();
   };
 }
 

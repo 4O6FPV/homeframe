@@ -256,11 +256,18 @@ class Recorder:
 
     def get(self, page: Page, path: str) -> dict | None:
         """GET `path` as `page`'s session and keep the answer (JSON only)."""
-        try:
-            r = page.request.get(f"{BASE}{path}", timeout=20_000)
-        except Exception as error:  # noqa: BLE001 - one slow answer must not end the capture
-            print(f"capture: GET {path}: {error}")
-            return None
+        # Three tries: under a loaded CI runner a connection is sometimes reset
+        # (ECONNRESET), and a skipped answer makes the capture differ from run
+        # to run (demo-drift flipping on /api/plugins, 2026-12-03).
+        for attempt in range(3):
+            try:
+                r = page.request.get(f"{BASE}{path}", timeout=20_000)
+                break
+            except Exception as error:  # noqa: BLE001 - one slow answer must not end the capture
+                print(f"capture: GET {path}: {error}" + (" (retrying)" if attempt < 2 else ""))
+                if attempt == 2:
+                    return None
+                page.wait_for_timeout(500 * (attempt + 1))
         if not r.headers.get("content-type", "").startswith("application/json"):
             return None
         body = r.json()
@@ -312,7 +319,17 @@ class Recorder:
 
 def sign_in(page: Page, who: tuple[str, str]) -> dict:
     """Signed in as `who`; the CSRF header its changes need."""
-    r = page.request.post(f"{BASE}/api/auth/login", data={"username": who[0], "password": who[1]})
+    try:
+        r = page.request.post(f"{BASE}/api/auth/login", data={"username": who[0], "password": who[1]})
+    except Exception as error:  # noqa: BLE001 - Playwright raises its own Error for a dropped connection
+        # "socket hang up": the server closed a kept-alive connection as the
+        # request went out on it (the demo's idle timeout racing a busy runner's
+        # late request, demo-drift 2026-12-02). Signing in again is harmless:
+        # once, said, and a second drop is red.
+        if "socket hang up" not in str(error) and "ECONNRESET" not in str(error):
+            raise
+        print(f"capture: WARN signing in as {who[0]}: {str(error).splitlines()[0][:120]}; once more", flush=True)
+        r = page.request.post(f"{BASE}/api/auth/login", data={"username": who[0], "password": who[1]})
     if r.status != 200:
         raise SystemExit(f"capture: signing in as {who[0]} failed: {r.status}")
     return {"X-CSRF-Token": r.json().get("csrf_token", "")}

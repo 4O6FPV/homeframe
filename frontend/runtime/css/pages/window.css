@@ -251,6 +251,9 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   .hd-win .hd-win__sheet { padding-inline: 1em; }
   .hd-win__sheet .hd-win__np { margin-inline-end: 2.6em; gap: .8em; }
   .hd-win__sheet .hd-win__np-art { width: 3.4em; height: 3.4em; flex: none; }
+  /* The "more below" fade spans the sheet's own padding, 1em here (it ran .5em
+     past each side and the sheet scrolled sideways: #89). */
+  .hd-win .hd-win__sheet.has-more:not(.at-end)::after { margin-inline: -1em; }
 }
 /* A sheet with more below says so: a fade along its bottom edge while it can scroll
    further (window-parts.js markScroll). The tablet's rooms are taller than its glass. */

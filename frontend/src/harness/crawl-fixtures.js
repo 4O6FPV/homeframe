@@ -114,8 +114,19 @@ export const BOARDS = {
       tiles: [],
     },
     tier: 'standard',
+    standalone: true,
   },
 };
+
+/* A room's board on a phone (#89): the tablet app on a phone, the board it was
+ * made for on a 412 x 915 glass, upright or on its side (pages/window-pocket.js).
+ * The tablet app's own device class (`held: 'tablet'`), the wall face, not the
+ * phone's page. The kitchen's board, the bedside clock and the family calendar
+ * of a house without Home Assistant: the boards a phone can show. */
+BOARDS.pocket = { ...BOARDS.kitchen, tier: 'standard', held: 'tablet' };
+BOARDS['pocket-land'] = BOARDS.pocket;
+BOARDS['pocket-bedside'] = { ...BOARDS.bedside, held: 'tablet' };
+BOARDS['pocket-family'] = { ...BOARDS.standalone, held: 'tablet' };
 
 /* The household as /api/people answers it in a house without Home Assistant:
  * people kept by Homeframe alone (no entity id), each with a color and the

@@ -12,7 +12,9 @@ import android.util.Log
  * Keeps AlarmManager in step with the served rings ([AlarmPlan] decides, this carries
  * it out). Each ring is an alarm clock (setAlarmClock): exact, delivered through doze,
  * and shown as the system's alarm icon, so the tablet itself says an alarm is set.
- * State lives in [Prefs], because the receiver and the service may run in a fresh process.
+ * Without exact alarms (refused "Alarms and reminders") each ring is a window that ends
+ * at the ring plus a backup at it ([AlarmTiming]). State lives in [Prefs], because the
+ * receiver and the service may run in a fresh process.
  */
 object AlarmScheduler {
     private const val TAG = "HfAlarm"
@@ -45,26 +47,57 @@ object AlarmScheduler {
         val now = System.currentTimeMillis()
         val fired = AlarmPlan.pruneFired(Prefs.alarmsFired, now)
         val snoozes = AlarmPlan.pruneSnoozes(AlarmRing.parseList(Prefs.alarmSnoozes), fired, now)
-        val server = AlarmsConfig.parse(Prefs.alarms)?.upcoming.orEmpty()
-        val wanted = AlarmPlan.wanted(server, snoozes, fired, now)
-        val diff = AlarmPlan.diff(AlarmRing.parseList(Prefs.alarmsScheduled), wanted, everything)
+        val pageSnoozes = AlarmPlan.pruneSnoozes(AlarmRing.parseList(Prefs.alarmPageSnoozes), fired, now)
+        val served = AlarmsConfig.parse(Prefs.alarms)
+        val scheduled = AlarmRing.parseList(Prefs.alarmsScheduled)
+        val server = served?.upcoming.orEmpty() + AlarmPlan.stillDue(scheduled, served?.ringing, fired, now)
+        val wanted = AlarmPlan.wanted(server, snoozes + pageSnoozes, fired, now)
+        val diff = AlarmPlan.diff(scheduled, wanted, everything)
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         diff.cancel.forEach { key -> cancel(ctx, am, key) }
         diff.schedule.forEach { set(ctx, am, it) }
         Prefs.alarmsFired = fired
         Prefs.alarmSnoozes = AlarmRing.listToJson(snoozes)
+        Prefs.alarmPageSnoozes = AlarmRing.listToJson(pageSnoozes)
         Prefs.alarmsScheduled = AlarmRing.listToJson(wanted)
         if (diff.schedule.isNotEmpty() || diff.cancel.isNotEmpty()) {
             Log.i(TAG, "alarms: ${wanted.size} set (${diff.schedule.size} new, ${diff.cancel.size} cancelled)")
         }
     }
 
-    /** A ring went off: it must not be set again from a list that still names it. */
+    /**
+     * A ring went off: it must not be set again from a list that still names it. False
+     * when it had already gone off: without exact alarms a ring has two alarms (the
+     * window before it and the backup at it), and only the first may ring it.
+     */
     @Synchronized
-    fun fired(ctx: Context, ring: AlarmRing) {
+    fun fired(ctx: Context, ring: AlarmRing): Boolean {
         Prefs.init(ctx)
+        if (ring.key in Prefs.alarmsFired) return false
         Prefs.alarmsFired = Prefs.alarmsFired + ring.key
         sync(ctx)
+        return true
+    }
+
+    /**
+     * The page's offline snoozes ([AlarmPolicy.pageSnoozes]), read every heartbeat: set as
+     * our own, and taken out again when the page drops one (sent to the server, or
+     * dismissed after all). Only a change touches AlarmManager.
+     */
+    @Synchronized
+    fun pageSnoozes(ctx: Context, rings: List<AlarmRing>) {
+        Prefs.init(ctx)
+        if (AlarmRing.parseList(Prefs.alarmPageSnoozes) == rings) return
+        Prefs.alarmPageSnoozes = AlarmRing.listToJson(rings)
+        Log.i(TAG, "the page holds ${rings.size} snooze(s) the server has not heard of")
+        sync(ctx)
+    }
+
+    /** Whether this ring is still among those set (not deleted, moved or already rung meanwhile). */
+    @Synchronized
+    fun isSet(ctx: Context, ring: AlarmRing): Boolean {
+        Prefs.init(ctx)
+        return AlarmRing.parseList(Prefs.alarmsScheduled).any { it.key == ring.key }
     }
 
     /** Snooze pressed here: ring again in snooze_minutes whatever the server hears. */
@@ -76,16 +109,34 @@ object AlarmScheduler {
         sync(ctx)
     }
 
+    /**
+     * Whether this tablet may set exact alarms. The direct build holds USE_EXACT_ALARM
+     * (Android 13 and later, never revoked); the Play build asks for "Alarms and
+     * reminders", which Android 14 and later leave off until the user allows it.
+     */
+    fun exactAllowed(ctx: Context): Boolean {
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return false
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+    }
+
     private fun set(ctx: Context, am: AlarmManager, ring: AlarmRing) {
-        val op = operation(ctx, ring.key, ring, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+        val op = operation(ctx, ring.key, ring, PendingIntent.FLAG_UPDATE_CURRENT, early = false) ?: return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                // Only on Android 12/12L with SCHEDULE_EXACT_ALARM revoked (USE_EXACT_ALARM
-                // covers 13 and later): late is better than never.
-                Log.w(TAG, "exact alarms not allowed; setting an inexact one")
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ring.at, op)
-            } else {
+            if (exactAllowed(ctx)) {
+                operation(ctx, ring.key, null, PendingIntent.FLAG_NO_CREATE, early = true)?.let { am.cancel(it); it.cancel() }
                 am.setAlarmClock(AlarmManager.AlarmClockInfo(ring.at, showIntent(ctx)), op)
+            } else {
+                // Inexact alarms come minutes late (#86): wake in the ten minutes before the
+                // ring and wait for the minute in the app (AlarmWait), with an
+                // allow-while-idle alarm at the ring in case the app is gone by then.
+                Log.w(TAG, "exact alarms not allowed; ringing from a window before the time")
+                val early = operation(ctx, ring.key, ring, PendingIntent.FLAG_UPDATE_CURRENT, early = true) ?: return
+                val now = System.currentTimeMillis()
+                am.setWindow(AlarmManager.RTC_WAKEUP, AlarmTiming.windowStart(ring.at, now), AlarmTiming.WINDOW_MS, early)
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ring.at, op)
+                // Sooner than the window: Android may deliver it after the ring, so the app
+                // waits for the minute itself as long as it runs.
+                if (ring.at - now <= AlarmTiming.WINDOW_MS) AlarmWait.hold(ctx, ring, AlarmTiming.waitMs(ring.at, now))
             }
         } catch (e: SecurityException) {
             Log.w(TAG, "alarm not set (${e.javaClass.simpleName})")
@@ -93,19 +144,23 @@ object AlarmScheduler {
     }
 
     private fun cancel(ctx: Context, am: AlarmManager, key: String) {
-        val op = operation(ctx, key, null, PendingIntent.FLAG_NO_CREATE) ?: return
-        am.cancel(op)
-        op.cancel()
+        for (early in listOf(false, true)) {
+            val op = operation(ctx, key, null, PendingIntent.FLAG_NO_CREATE, early) ?: continue
+            am.cancel(op)
+            op.cancel()
+        }
     }
 
     /**
      * The broadcast for one ring. Its data URI carries the ring's key, which is what makes
      * two rings two PendingIntents (extras do not count); the ring itself rides as an extra.
+     * [early] is the window before the ring when exact alarms are not allowed: its own
+     * PendingIntent, so it and the backup at the ring are two alarms.
      */
-    private fun operation(ctx: Context, key: String, ring: AlarmRing?, flag: Int): PendingIntent? {
+    private fun operation(ctx: Context, key: String, ring: AlarmRing?, flag: Int, early: Boolean): PendingIntent? {
         val intent = Intent(ctx, AlarmReceiver::class.java)
-            .setAction(AlarmReceiver.ACTION_RING)
-            .setData(Uri.Builder().scheme("homeframe-alarm").authority("ring").appendPath(key).build())
+            .setAction(if (early) AlarmReceiver.ACTION_EARLY else AlarmReceiver.ACTION_RING)
+            .setData(Uri.Builder().scheme("homeframe-alarm").authority(if (early) "early" else "ring").appendPath(key).build())
         ring?.let { intent.putExtra(AlarmReceiver.EXTRA_RING, it.toJson().toString()) }
         return PendingIntent.getBroadcast(ctx, 0, intent, flag or PendingIntent.FLAG_IMMUTABLE)
     }

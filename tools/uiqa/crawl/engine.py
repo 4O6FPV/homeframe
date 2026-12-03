@@ -38,7 +38,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 AUDIT = open(os.path.join(HERE, "audit.js")).read()
 INVARIANTS = open(os.path.join(HERE, "invariants.js")).read()
 # A tail of frames still running is looked at again this many seconds (check()).
-TAIL_RECHECKS = 4
+# The fault is a tail that never ends, so a longer look costs only when it
+# fires: at load 40 on 8 cores frames stalled for 6.5 s (issue 94).
+TAIL_RECHECKS = 10
+# A way back read while what it closes is still on its way: read again once it
+# has gone, waiting this long at most (Crawl.press still=True).
+LEAVE_WAIT_S = 4.0
 # Frame by frame between settles: a sheet that grew, a placeholder drawn, a
 # picture popping in, the palette switched mid-slide, a scroll that jumped.
 GLITCHES = open(os.path.join(HERE, "glitches.js")).read()
@@ -65,6 +70,16 @@ WATCH = r"""(() => {
 })()""".replace("__GLITCHES__", GLITCHES.strip())
 SETTLE = r"""(() => (document.getAnimations ? document.getAnimations() : [])
   .filter((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity).length)()"""
+
+# Nothing on the glass on its way: no finite animation running, no layer opening
+# or closing, and the arbiter's transition window shut (core/surface-manager.js).
+# What a wait for "landed" waits on, instead of a fixed time a busy host outruns.
+STILL = r"""(() => {
+  const running = (document.getAnimations ? document.getAnimations() : [])
+    .some((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity);
+  const moving = document.querySelector('.hd-win__overlay.is-closing, .hd-win__overlay.is-leaving, .hd-win__overlay.is-entering, .hd-detail.is-closing');
+  return !running && !moving && !window.__hf?.surfaces?.transitioning?.();
+})()"""
 
 # Where nothing is open: the board, or the room's media stage over it.
 ROOTS = ("board", "stage")
@@ -181,12 +196,15 @@ PROBE = r"""(() => {
   probe.asked0 = window.__homeframeGlass?.asked() ?? 0;
   probe.lv0 = (window.__hfLayerViolations || []).length;
   document.addEventListener('pointerdown', (event) => {
-    // How long what leaves stays drawn: every frame for 1.5 s from the touch.
+    // How long what leaves stays drawn: every frame for 3 s from the touch. And
+    // the frames themselves, as the browser drew them: the cadence a timing is
+    // judged against (gate.py: a starved renderer draws late, a janky page too).
     const leaving = () => [...document.querySelectorAll('.hd-win__overlay.is-closing, .hd-win__overlay.is-leaving, .hd-detail.is-closing')]
       .some((o) => o.isConnected && parseFloat(getComputedStyle(o).opacity) > 0.01);
-    probe.leave = null; const t1 = performance.now();
-    const watch = () => { const now = performance.now() - t1; if (leaving()) probe.leave = now; else if (probe.leave === null) probe.leave = 0;
-      if (now < 1500) requestAnimationFrame(watch); };
+    probe.leave = null; probe.frames = []; const t1 = performance.now(); let last = null;
+    const watch = (ts) => { const now = performance.now() - t1; if (leaving()) probe.leave = now; else if (probe.leave === null) probe.leave = 0;
+      if (last !== null) probe.frames.push(ts - last); last = ts;
+      if (now < 3000) requestAnimationFrame(watch); };
     requestAnimationFrame(watch);
     const c = event.target instanceof Element ? event.target.closest('button, [role=button], [data-control], input, textarea, .hd-win__chip') : null;
     probe.t0 = performance.now();
@@ -209,7 +227,11 @@ PROBE_READ = r"""(() => { const p = window.__crawlProbe || {}; const t0 = p.t0 ?
   const name = (o) => (o.querySelector('.hd-win__section-title, h2')?.textContent || String(o.className)).trim().slice(0, 30);
   const left_on = [...parkedDrawn.map((o) => 'parked:' + name(o)), ...open.slice(0, -1).map((o) => 'under:' + name(o)),
     ...[...document.querySelectorAll('.hd-win__overlay.is-closing, .hd-win__overlay.is-leaving')].filter(drawn).map((o) => 'closing:' + name(o))];
-  return { press: p.press, long, leave: p.leave ?? null, left_on: [...new Set(left_on)], open: open.length,
+  // The frames drawn since the touch: how many, their median, 90th and longest interval.
+  const fr = (p.frames || []).slice().sort((a, b) => a - b);
+  const q = (x) => (fr.length ? Math.round(fr[Math.min(fr.length - 1, Math.floor(x * fr.length))] * 10) / 10 : null);
+  const frames = { n: fr.length, p50: q(0.5), p90: q(0.9), max: q(1) };
+  return { press: p.press, long, leave: p.leave ?? null, left_on: [...new Set(left_on)], open: open.length, frames,
            layers: (window.__hfLayerViolations || []).slice(p.lv0 ?? 0).slice(0, 5),
            repainted: (window.__crawlGlass?.n ?? 0) > (p.glass0 ?? 0) || (window.__homeframeGlass?.asked() ?? 0) > (p.asked0 ?? 0) }; })()"""
 
@@ -244,12 +266,24 @@ class Crawl:
     def controls(self):
         return self.ev(CONTROLS)
 
-    def settle(self, max_s=2.0):
-        """Until nothing finite animates (or max_s), plus a frame or two for the timers behind it."""
+    def settle(self, max_s=4.0):
+        """Until nothing finite animates (or max_s), plus a frame or two for the timers behind it.
+        A ceiling, not a wait: a quiet glass returns at once (it was 2 s, which a
+        loaded host's slides outran, issue 94)."""
         t0 = time.time()
         while time.time() - t0 < max_s and self.ev(SETTLE):
             time.sleep(0.05)
         time.sleep(0.25)
+        return round(time.time() - t0, 2)
+
+    def wait_still(self, min_s=0.0, max_s=4.0):
+        """At least min_s, then until nothing is on its way (STILL) or max_s: the
+        seconds waited. What a fixed wait for a slide or a fade stands for."""
+        t0 = time.time()
+        if min_s:
+            time.sleep(min_s)
+        while time.time() - t0 < max_s and not self.ev(STILL):
+            time.sleep(0.03)
         return round(time.time() - t0, 2)
 
     def check(self):
@@ -293,7 +327,10 @@ class Crawl:
         return None
 
     # -- one judged press
-    def press(self, k, label, after=1.2):
+    def press(self, k, label, after=1.2, still=False):
+        """One judged press. `still` (a way back): what it closes is read once it
+        has gone, or after LEAVE_WAIT_S more (a layer left on for good is still
+        there then); its timings are those of the first read."""
         self.ev(PROBE)
         before = self.sig()
         info = {}
@@ -323,11 +360,18 @@ class Crawl:
             self.tap(k["x"], k["y"])
             time.sleep(after)
         probe = self.ev(PROBE_READ)
-        info.update(feedback_ms=None if probe["press"] in (None, -1) else round(probe["press"], 1),
-                    long_ms=round(probe["long"], 1), before=before, after=self.sig(),
+        first = probe
+        if still and (probe["left_on"] or not self.ev(STILL)):
+            # Still on its way out when read: on a loaded host a fade ends late
+            # ("left on closing:Kitchen lights" at load 31, 2026-12-02). Read
+            # again once it has gone: the leave's own timing is GHOST's judge.
+            info["still_wait_s"] = self.wait_still(0, LEAVE_WAIT_S)
+            probe = self.ev(PROBE_READ)
+        info.update(feedback_ms=None if first["press"] in (None, -1) else round(first["press"], 1),
+                    long_ms=round(first["long"], 1), before=before, after=self.sig(),
                     leave_ms=None if probe["leave"] is None else round(probe["leave"], 1),
                     left_on=probe["left_on"], open_layers=probe["open"], repainted=probe["repainted"],
-                    layer_bad=probe.get("layers") or [])
+                    layer_bad=probe.get("layers") or [], frames=probe.get("frames"))
         info["changed"] = info["after"] != before
         info["inv"] = self.check()
         return info
@@ -402,7 +446,7 @@ class Crawl:
         if not k or (parent_key in ROOTS and self.find(CLOSES)):
             k = self.find(CLOSES) or k
         if k:
-            info = self.press(k, "back", after=1.0)
+            info = self.press(k, "back", after=1.0, still=True)
             return k["cls"].split(" ")[0], info, self.sig() == parent_key
         if "hd-win__attn" in self.sig():
             self.tap(30, self.ev("innerHeight") - 30)
@@ -445,7 +489,7 @@ class Crawl:
             what = kind(k)
             info = self.press(k, f"{key} > {k['label']}", after=1.4 if what == "nav" else 0.9)
             edge = {"from": key, "path": path, "control": k["label"], "cls": k["cls"].split(" ")[0], "kind": what,
-                    "size": [k["w"], k["h"]], **{x: info.get(x) for x in ("feedback_ms", "long_ms", "changed", "after", "flags", "settle_ms", "inv", "layer_bad", "repainted")}}
+                    "size": [k["w"], k["h"]], **{x: info.get(x) for x in ("feedback_ms", "long_ms", "changed", "after", "flags", "settle_ms", "inv", "layer_bad", "repainted", "frames")}}
             self.edges.append(edge)
             if what == "swap" or (what == "nav" and not info["changed"]):
                 if what == "swap" and info["after"] not in self.surfaces and info["changed"]:
@@ -475,7 +519,8 @@ class Crawl:
                             back_leave_ms=back.get("leave_ms"), back_left_on=back.get("left_on"),
                             back_repainted=back.get("repainted"), back_to_board=key in ROOTS,
                             back_open_layers=back.get("open_layers"), back_inv=back.get("inv"),
-                            back_layer_bad=back.get("layer_bad") or [])
+                            back_layer_bad=back.get("layer_bad") or [], back_frames=back.get("frames"),
+                            back_still_wait_s=back.get("still_wait_s"))
                 if not landed:
                     edge["back_landed_on"] = self.sig()
                     if not self.replay(path):
@@ -493,7 +538,7 @@ class Crawl:
             if not same:
                 return None
             info = self.press(same[0], "retime", after=1.2)
-            samples.append({"long_ms": info["long_ms"], "feedback_ms": info["feedback_ms"]})
+            samples.append({"long_ms": info["long_ms"], "feedback_ms": info["feedback_ms"], "frames": info.get("frames")})
         self.close_all()
         return samples
 
@@ -504,6 +549,7 @@ class Crawl:
         left in self.back_feedbacks (PRESS on the way back, a timing too)."""
         samples = []
         self.back_feedbacks = []
+        self.back_frames = []
         for _ in range(times):
             if not self.replay(edge.get("path") or []):
                 return None
@@ -516,6 +562,7 @@ class Crawl:
             _, back, _ = self.go_back(edge["from"])
             samples.append(back.get("leave_ms"))
             self.back_feedbacks.append(back.get("feedback_ms"))
+            self.back_frames.append(back.get("frames"))
         self.close_all()
         return samples
 
@@ -578,7 +625,7 @@ class Crawl:
                 info = self.press(k, "stage > Back to the room", after=1.2)
                 self.edges.append({"from": "stage", "path": [], "control": k["label"], "cls": k["cls"].split(" ")[0],
                                    "kind": "nav", "size": [k["w"], k["h"]],
-                                   **{x: info.get(x) for x in ("feedback_ms", "long_ms", "changed", "after", "flags", "settle_ms", "inv", "layer_bad", "repainted")}})
+                                   **{x: info.get(x) for x in ("feedback_ms", "long_ms", "changed", "after", "flags", "settle_ms", "inv", "layer_bad", "repainted", "frames")}})
         self.explore([], "board", 0)
         self.close_all()
         return {"surfaces": self.surfaces, "edges": self.edges}

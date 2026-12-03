@@ -21,6 +21,8 @@ interface KioskHost {
     fun probePainting(done: (Boolean) -> Unit)
     /** `window.__homeframeAlarmRinging` as evaluateJavascript returns it (JSON), or null ([AlarmPolicy.pageRinging]). */
     fun alarmRinging(done: (String?) -> Unit)
+    /** `window.__homeframeAlarmSnoozed` as evaluateJavascript returns it, or null ([AlarmPolicy.pageSnoozes]). */
+    fun alarmSnoozes(done: (String?) -> Unit)
     /** Runs a script in the page (the voice satellite's `homeframe-voice` events); nothing without a page. */
     fun runScript(js: String)
 }
@@ -90,6 +92,16 @@ object Panel {
             is Action.Tap -> h?.tap(a.x, a.y)
             Action.Pong -> {}
         }
+    }
+
+    /**
+     * An alarm rings on the page: the glass on and the kiosk in front, whatever the server
+     * last asked, so the ring is seen on a sleeping tablet too (#86).
+     */
+    fun wakeForAlarm(ctx: Context) {
+        val app = ctx.applicationContext
+        perform(app, screen.onAlarm())
+        main.post { wake(app) }
     }
 
     /** Light the screen and put the kiosk in front of it. */

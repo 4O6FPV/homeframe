@@ -68,9 +68,13 @@ export function serverNow(nowMs = Date.now()) {
   return nowMs + skew;
 }
 
-/** A server epoch-ms time on this screen's clock, for a Date to print. */
+/**
+ * A server epoch-ms time on this screen's clock, for a Date to print. Whole
+ * minutes only: a screen a minute out shows the alarm by its own clock, but
+ * one a few seconds behind printed a 6:30 alarm as 6:29 (#86).
+ */
 export function localTime(atMs) {
-  return Number(atMs) - skew;
+  return Number(atMs) - Math.round(skew / 60_000) * 60_000;
 }
 
 export function alarmById(id, alarms = state) {

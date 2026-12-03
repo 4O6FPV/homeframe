@@ -4,7 +4,6 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -14,11 +13,11 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.TextClock
 import android.widget.TextView
-import java.util.Date
 
 /**
- * The native ring's screen: the time, the label, and two buttons big enough to hit
+ * The native ring's screen: the time now, the label, and two buttons big enough to hit
  * half asleep. Over the kiosk and over a locked screen; it lights the screen itself.
  * It only shows [AlarmRinging]'s state: closing it does not stop the ring.
  */
@@ -78,7 +77,11 @@ class AlarmActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             setPadding((32 * dp).toInt(), (32 * dp).toInt(), (32 * dp).toInt(), (32 * dp).toInt())
         }
-        col.addView(text(DateFormat.getTimeFormat(this).format(Date(ring.at)), 96f, Color.WHITE))
+        // The time now, kept current: the ring's own time was stale on a snoozed or late
+        // ring (#86), and an alarm screen is read as a clock.
+        col.addView(TextClock(this).apply {
+            textSize = 96f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+        })
         col.addView(text(ring.label.ifBlank { getString(R.string.alarm_title) }, 36f, Color.LTGRAY))
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

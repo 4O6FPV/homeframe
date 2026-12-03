@@ -11,10 +11,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.homeframe.const import DOMAIN
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from .conftest import API, INFO, SCREENS, SERVER_ID, posted
+from .harness import AiohttpClientMocker, MockConfigEntry
 
 FRAME_ID = "hall-frame"
 

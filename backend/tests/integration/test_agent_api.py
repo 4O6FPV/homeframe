@@ -970,3 +970,27 @@ def test_an_admin_restarts_a_panels_screen_through_its_agent(provisioned, app) -
     assert body == {"delivered": 1}
     assert sent[-1] == {"type": "screen_cycle", "port": "1-1.2"}
     assert client.post("/api/panels/nope/restart-screen").status_code == 404
+
+
+def test_a_frame_without_a_touchscreen_can_still_go_dark(provisioned, app) -> None:
+    """A Frame has no touch by design: its agent's `touch_ok=false` must not
+    keep it lit all night (the photo frame CM4, 2026-12-02)."""
+    from homeframe.core import frames
+
+    client, token = provisioned
+    ctx = app.state.ctx
+    frames.make(ctx, "kitchen")
+    with without_session(client) as anon:
+        for _ in range(3):
+            response = anon.post(
+                "/api/agent/report",
+                json={"screen_state": "on", "touch_ok": False},
+                headers={"X-Panel-Token": token},
+            )
+            assert response.status_code == 200
+    seen: list[dict] = []
+    ctx.directives.subscribe("kitchen", seen.append, kind="browser")
+    ctx.screens.force("kitchen", "off", source="test")
+    assert any({"type": "screensaver", "state": "on", "mode": "black"}.items() <= d.items()
+               for d in seen)
+    assert {"type": "screen_power", "on": False} in seen

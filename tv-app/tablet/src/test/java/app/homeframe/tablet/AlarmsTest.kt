@@ -83,6 +83,32 @@ class AlarmsTest {
         assertEquals(listOf(served, tomorrow), AlarmPlan.wanted(listOf(served, tomorrow), listOf(snooze), emptySet(), now))
     }
 
+    @Test fun a_one_minute_snooze_is_not_mistaken_for_the_ring_it_snoozed() {
+        // The ring at t0 went off, rang 30 s, and was snoozed for a minute offline (#86):
+        // the served list still names t0, within SAME_RING_MS of the snooze.
+        val first = AlarmRing("a", t0, "Work", 1)
+        val now = t0 + 30_000
+        val snooze = AlarmPlan.snoozed(first, now)
+        assertEquals(listOf(snooze), AlarmPlan.wanted(listOf(first), listOf(snooze), setOf(first.key), now))
+        // The server's own snooze of it (heard later, from the press) still stands in for ours,
+        // and once that has rung, ours does not ring a second time.
+        val heard = first.copy(at = snooze.at + 500)
+        assertEquals(listOf(heard), AlarmPlan.wanted(listOf(first, heard), listOf(snooze), setOf(first.key), now))
+        assertEquals(emptyList<AlarmRing>(), AlarmPlan.wanted(listOf(first, heard), listOf(snooze), setOf(first.key, heard.key), now))
+    }
+
+    @Test fun a_ring_the_server_already_rings_stays_set_until_it_goes_off_here() {
+        val now = t0
+        val due = ring("a", now + 500)
+        // The server's clock is a second ahead: it rings "a" and drops it from upcoming.
+        assertEquals(listOf(due), AlarmPlan.stillDue(listOf(due), listOf("a"), emptySet(), now))
+        // Once it went off here, or when the server does not ring it, or it is far off: not kept.
+        assertEquals(emptyList<AlarmRing>(), AlarmPlan.stillDue(listOf(due), listOf("a"), setOf(due.key), now))
+        assertEquals(emptyList<AlarmRing>(), AlarmPlan.stillDue(listOf(due), listOf("b"), emptySet(), now))
+        assertEquals(emptyList<AlarmRing>(), AlarmPlan.stillDue(listOf(due), null, emptySet(), now))
+        assertEquals(emptyList<AlarmRing>(), AlarmPlan.stillDue(listOf(ring("a", now + 3_600_000)), listOf("a"), emptySet(), now))
+    }
+
     @Test fun pruning_forgets_old_fired_keys_and_rung_snoozes() {
         val now = t0
         val keep = "a@${now - 1000}"
@@ -108,13 +134,67 @@ class AlarmsTest {
         assertFalse(AlarmPolicy.pageWins("a", null))
     }
 
-    @Test fun the_page_gets_twenty_seconds_from_the_alarm_time() {
-        assertEquals(20_000, AlarmPolicy.askDelay(t0, t0))
-        assertEquals(15_000, AlarmPolicy.askDelay(t0, t0 + 5_000))
-        assertEquals(0, AlarmPolicy.askDelay(t0, t0 + 60_000))
-        assertEquals(20_000, AlarmPolicy.askDelay(t0 + 60_000, t0))
+    @Test fun with_the_server_away_the_tablet_rings_at_once() {
+        val who = AlarmPolicy::who
+        // No recent heartbeat: the page cannot ring it (it rings what the server says), so no wait (#86).
+        assertEquals(AlarmPolicy.Who.NATIVE, who(false, 0, false, null))
+        // The probe at the alarm time failed, or has not answered in time.
+        assertEquals(AlarmPolicy.Who.NATIVE, who(false, 0, true, false))
+        assertEquals(AlarmPolicy.Who.WAIT, who(false, AlarmPolicy.PROBE_MS - 1, true, null))
+        assertEquals(AlarmPolicy.Who.NATIVE, who(false, AlarmPolicy.PROBE_MS, true, null))
+        // The page says it rings it: always the page, server or not.
+        assertEquals(AlarmPolicy.Who.PAGE, who(true, 0, false, false))
+    }
+
+    @Test fun with_the_server_there_the_page_gets_a_few_seconds_not_twenty() {
+        val who = AlarmPolicy::who
+        assertEquals(AlarmPolicy.Who.WAIT, who(false, 0, true, true))
+        assertEquals(AlarmPolicy.Who.WAIT, who(false, AlarmPolicy.PAGE_GRACE_MS - 1, true, true))
+        assertEquals(AlarmPolicy.Who.PAGE, who(true, 3_000, true, true))
+        assertEquals(AlarmPolicy.Who.NATIVE, who(false, AlarmPolicy.PAGE_GRACE_MS, true, true))
+        assertTrue(AlarmPolicy.PAGE_GRACE_MS < 20_000)
         assertFalse(AlarmPolicy.tooLate(t0, t0 + 60_000))
         assertTrue(AlarmPolicy.tooLate(t0, t0 + AlarmPolicy.STALE_MS + 1))
+    }
+
+    @Test fun the_server_is_there_only_if_it_answered_lately_and_since_failing() {
+        val now = t0
+        assertTrue(AlarmPolicy.recentlyUp(now - 30_000, 0, now))
+        assertTrue(AlarmPolicy.recentlyUp(now - 30_000, now - 60_000, now))
+        assertFalse(AlarmPolicy.recentlyUp(now - 30_000, now - 1_000, now))
+        assertFalse(AlarmPolicy.recentlyUp(now - AlarmPolicy.REACH_FRESH_MS - 1, 0, now))
+        // A fresh process has heard nothing yet.
+        assertFalse(AlarmPolicy.recentlyUp(0, 0, now))
+    }
+
+    @Test fun without_exact_alarms_the_window_ends_at_the_ring_and_the_app_waits_for_the_minute() {
+        val now = t0
+        assertEquals(t0 + 3_600_000 - AlarmTiming.WINDOW_MS, AlarmTiming.windowStart(t0 + 3_600_000, now))
+        // Sooner than the window: from now.
+        assertEquals(now, AlarmTiming.windowStart(t0 + 60_000, now))
+        assertEquals(9 * 60_000L, AlarmTiming.waitMs(t0 + 10 * 60_000, t0 + 60_000))
+        assertEquals(0L, AlarmTiming.waitMs(t0, t0 + 500))
+        assertEquals(0L, AlarmTiming.waitMs(t0, t0 - AlarmTiming.ON_TIME_MS))
+        assertEquals(0L, AlarmTiming.waitMs(t0, t0 + 60_000))
+    }
+
+    @Test fun an_alarm_newly_ringing_on_the_server_wakes_the_glass_once() {
+        assertEquals(setOf("a"), AlarmPolicy.newlyRinging(emptySet(), listOf("a")))
+        assertEquals(emptySet<String>(), AlarmPolicy.newlyRinging(setOf("a"), listOf("a")))
+        assertEquals(setOf("b"), AlarmPolicy.newlyRinging(setOf("a"), listOf("a", "b")))
+        assertEquals(emptySet<String>(), AlarmPolicy.newlyRinging(setOf("a"), null))
+    }
+
+    @Test fun the_pages_offline_snoozes_become_rings_with_the_served_alarms_sound() {
+        val served = listOf(AlarmRing("a", t0, "Work", 9, "birdsong"))
+        assertEquals(
+            listOf(AlarmRing("a", t0 + 540_000, "Work", 9, "birdsong"), AlarmRing("b", t0 + 60_000)),
+            AlarmPolicy.pageSnoozes("""[{"id":"a","at":${t0 + 540_000}},{"id":"b","at":${t0 + 60_000}},{"id":"","at":1},{"id":"c"},7]""", served),
+        )
+        assertEquals(emptyList<AlarmRing>(), AlarmPolicy.pageSnoozes("[]", served))
+        // No page, or one that does not say: keep what we had.
+        assertNull(AlarmPolicy.pageSnoozes(null, served))
+        assertNull(AlarmPolicy.pageSnoozes("null", served))
     }
 
     @Test fun the_ringing_set_is_parsed_and_absent_means_unknown() {

@@ -107,7 +107,9 @@ class WhatFails(unittest.TestCase):
                 "changed": True, "long_ms": 395, "path": []}
         noisy = board(edges=[dict(once)])
         retime(Fake([0, 0, 94, 0]), noisy, log=lambda s: None)
-        self.assertEqual(judge("x", noisy), [])
+        # Passed on the retries: said, with the numbers, never silently (issue 94).
+        self.assertEqual([f.split(" ")[0] for f in judge("x", noisy)], ["WARN-LONG"])
+        self.assertIn("[395, 0, 0, 94, 0]", judge("x", noisy)[0])
         self.assertEqual(noisy["edges"][0]["samples"]["long_ms"], [395, 0, 0, 94, 0])
         slow = board(edges=[dict(once)])
         retime(Fake([380, 410, 390, 400]), slow, log=lambda s: None)
@@ -147,7 +149,7 @@ class WhatFails(unittest.TestCase):
                 "back_leave_ms": 415.7, "back_left_on": [], "back_open_layers": 0, "back_repainted": True}
         noisy = board(edges=[dict(once)])
         retime(Fake([170, 180, 165, 175]), noisy, log=lambda s: None)
-        self.assertEqual(judge("x", noisy), [])
+        self.assertEqual([f.split(" ")[0] for f in judge("x", noisy)], ["WARN-GHOST"])
         self.assertEqual(noisy["edges"][0]["back_samples"], [415.7, 170, 180, 165, 175])
         # Slow every time on a quiet host: a ghost.
         slow = board(edges=[dict(once)])
@@ -182,7 +184,7 @@ class WhatFails(unittest.TestCase):
                 "back_repainted": True}
         noisy = board(edges=[dict(once)])
         retime(Fake([20, 15, 30, 18]), noisy, log=lambda s: None)
-        self.assertEqual(judge("x", noisy), [])
+        self.assertEqual([f.split(" ")[0] for f in judge("x", noisy)], ["WARN-PRESS"])
         self.assertEqual(noisy["edges"][0]["back_feedback_samples"], [168.9, 20, 15, 30, 18])
         self.assertEqual(noisy["edges"][0]["back_leave_ms"], 205.4)   # in budget: not re-judged
         slow = board(edges=[dict(once)])
@@ -263,6 +265,37 @@ class Invariants(unittest.TestCase):
         result = {"surfaces": {"board": {"audit": audit}}, "edges": [], "expect_dir": "rtl"}
         self.assertEqual(gate.judge("kitchen", result), ["DIR board: laid out ltr, not rtl"])
         audit["dir"] = "rtl"
+        self.assertEqual(gate.judge("kitchen", result), [])
+
+    def test_a_rooms_board_on_a_phone_is_crawled_and_judged(self):
+        # #89: the tablet app on a phone (412 x 915 CSS px), one board upright in the
+        # fast set; upright and on its side, Larger text and Arabic in the full one,
+        # with the bedside clock and the family calendar.
+        self.assertIn("pocket", gate.SETS["fast"]["boards"])
+        self.assertEqual(gate.SETS["fast"]["variants"].get("pocket", gate.SETS["fast"]["variants"]["*"]), [gate.BASE])
+        full = gate.SETS["full"]["variants"]
+        for board in ("pocket", "pocket-land", "pocket-bedside", "pocket-family"):
+            self.assertIn(board, gate.SETS["full"]["boards"])
+            self.assertIn(gate.LARGE_TEXT, full[board])
+            self.assertIn(gate.RTL, full[board])
+            self.assertTrue(gate.PROFILES[board]["cut"])
+        self.assertIn(gate.FAMILY_CALENDAR, full["pocket-family"])
+        self.assertLess(gate.PROFILES["pocket"]["w"], gate.PROFILES["pocket"]["h"])
+        self.assertGreater(gate.PROFILES["pocket-land"]["w"], gate.PROFILES["pocket-land"]["h"])
+        # Text cut by its box ("Bedroom Spea"): a failure on a phone, a warning elsewhere.
+        audit = {"vw": 412, "cut": [["", "Bedroom Speaker", 6]]}
+        result = {"surfaces": {"board": {"audit": audit}}, "edges": []}
+        self.assertEqual(gate.judge("pocket", result), ['FIT board: cut by its box [["", "Bedroom Speaker", 6]]'])
+        warned = gate.judge("kitchen", result)
+        self.assertEqual(len(warned), 1)
+        self.assertTrue(warned[0].startswith("WARN-CUT kitchen board"))
+        red, xfail, _ = gate.triage(warned, strict_set=False)
+        self.assertEqual((red, len(xfail)), ([], 1))
+        # The bottom row run off the glass with nothing that scrolls to it.
+        audit = {"vw": 915, "vh": 412, "offscreen": [["hd-win__tile-label", "Fan", 30, 120, 470]]}
+        result = {"surfaces": {"board": {"audit": audit}}, "edges": []}
+        self.assertEqual(gate.judge("pocket-land", result),
+                         ['FIT board: below the glass, out of reach [["hd-win__tile-label", "Fan", 30, 120, 470]]'])
         self.assertEqual(gate.judge("kitchen", result), [])
 
     def test_the_media_stage_is_crawled(self):
@@ -394,6 +427,9 @@ class NativeKeysOnABoardWithoutRecipes(unittest.TestCase):
         def tap(self, *at, **kw):
             self.tapped.append(at)
 
+        def wait_still(self, min_s=0.0, max_s=4.0):
+            return min_s
+
         def sig(self):
             return self.titles.pop(0) if len(self.titles) > 1 else self.titles[0]
 
@@ -414,3 +450,125 @@ class NativeKeysOnABoardWithoutRecipes(unittest.TestCase):
         with mock.patch.object(sequences.time, "sleep"):
             r = sequences.run_one(fake, "native-keys-back")
         self.assertEqual(sequences.judge([r]), ["SEQ native-keys-back: ended on House, not Recipes"])
+
+
+class JudgedOnTheFramesDrawn(unittest.TestCase):
+    """Issue 94: a timing over budget is weighed against the frames the browser
+    actually drew, on a busy host only; the page's own jank is never excused."""
+
+    def edge(self, **kw):
+        return {"from": "House#1", "control": "Recipes", "cls": "hd-win__chip", "kind": "nav", "feedback_ms": 20,
+                "changed": True, "long_ms": 0, "path": [], **kw}
+
+    def test_frames_drawn_late_on_a_busy_host_widen_the_budget_with_the_numbers(self):
+        # A press felt at 130 ms with every other frame at 40 ms, load 3/core: x2.4.
+        e = self.edge(feedback_ms=130, frame_p50=40.0, load_per_core=3.0)
+        fails = judge("x", board(edges=[e]))
+        self.assertEqual([f.split(" ")[0] for f in fails], ["WARN-PRESS"], fails)
+        self.assertIn("frames drawn at 40.0 ms (x2.4)", fails[0])
+        # Past even that: red.
+        e = self.edge(feedback_ms=300, frame_p50=40.0, load_per_core=3.0)
+        self.assertEqual([f.split(" ")[0] for f in judge("x", board(edges=[e]))], ["PRESS"])
+
+    def test_late_frames_on_a_quiet_host_are_the_pages_own_jank(self):
+        e = self.edge(feedback_ms=130, frame_p50=40.0, load_per_core=0.3)
+        fails = judge("x", board(edges=[e]))
+        self.assertEqual([f.split(" ")[0] for f in fails], ["PRESS"], fails)
+        self.assertIn("frames at 40.0 ms", fails[0])
+
+    def test_one_long_task_stretches_one_frame_not_the_median(self):
+        # A page that blocks 700 ms once on a busy host: its other frames are on
+        # time, so the frames excuse nothing and the task is red.
+        e = self.edge(long_ms=700, frames={"n": 50, "p50": 16.7, "p90": 17.1, "max": 700}, load_per_core=3.0)
+        self.assertEqual([f.split(" ")[0] for f in judge("x", board(edges=[e]))], ["LONG"])
+
+    def test_a_starved_renderer_long_task_warns_with_its_frames(self):
+        # LONG 629 ms at load 3.4/core with the frames at 55 ms (x3.3): the host.
+        e = self.edge(long_ms=629, frame_p50=55.0, load_per_core=3.4)
+        fails = judge("x", board(edges=[e]))
+        self.assertEqual([f.split(" ")[0] for f in fails], ["WARN-LONG"], fails)
+
+    def test_retime_takes_the_median_of_the_tries_frames(self):
+        from unittest import mock
+
+        class Fake:
+            def retime(self, edge, times):
+                return [{"long_ms": 0, "feedback_ms": f, "frames": {"p50": p}} for f, p in
+                        ((120, 33.0), (125, 40.0), (118, 50.0), (130, 45.0))[:times]]
+        e = self.edge(feedback_ms=140, frames={"n": 60, "p50": 35.0})
+        b = board(edges=[e])
+        with mock.patch.object(gate, "host_load_per_core", lambda: 2.5):
+            retime(Fake(), b, log=lambda s: None)
+        self.assertEqual(b["edges"][0]["frame_p50"], 40.0)
+        self.assertEqual([f.split(" ")[0] for f in judge("x", b)], ["WARN-PRESS"])
+
+
+class SequencesRetriedOnlyWhenTheBrowserWasBehind(unittest.TestCase):
+    """Issue 94: a sequence that fails while the browser drew late is run once
+    more and, passing, is a WARN with both tries' numbers; failing twice, red.
+    One that fails with its frames on time is red at once."""
+
+    LATE = {"n": 80, "p50": 30.0, "p90": 60.0, "max": 400.0}
+    ON_TIME = {"n": 80, "p50": 16.7, "p90": 17.0, "max": 20.0}
+
+    def run_with(self, tries):
+        from unittest import mock
+        calls = []
+
+        def one(crawl, name):
+            r = {"name": name, "skipped": None, "expect": "House", "inv": [], "probe": [], **tries[len(calls)]}
+            calls.append(name)
+            return r
+        crawl = mock.Mock()
+        with mock.patch.object(sequences, "run_one", one):
+            out = sequences.run(crawl, ["back-reopen-back:recipes"])
+        return out, calls
+
+    def test_late_then_right_is_a_warning(self):
+        out, calls = self.run_with([{"where": "Recipes", "frames": self.LATE}, {"where": "House", "frames": self.ON_TIME}])
+        self.assertEqual(len(calls), 2)
+        fails = sequences.judge(out)
+        self.assertEqual([f.split(" ")[0] for f in fails], ["WARN-SEQ"], fails)
+        self.assertIn("ended on Recipes, not House", fails[0])
+        self.assertIn("p90 60.0", fails[0])
+
+    def test_late_and_wrong_twice_is_red(self):
+        out, calls = self.run_with([{"where": "Recipes", "frames": self.LATE}, {"where": "Recipes", "frames": self.LATE}])
+        self.assertEqual(len(calls), 2)
+        fails = sequences.judge(out)
+        self.assertEqual([f.split(" ")[0] for f in fails], ["SEQ"], fails)
+
+    def test_wrong_on_time_is_red_at_once(self):
+        out, calls = self.run_with([{"where": "Recipes", "frames": self.ON_TIME}])
+        self.assertEqual(len(calls), 1)
+        fails = sequences.judge(out)
+        self.assertEqual([f.split(" ")[0] for f in fails], ["SEQ"], fails)
+        self.assertIn("on time, not retried", fails[0])
+
+    def test_the_waits_that_wait_for_a_landing_are_completion_waits(self):
+        # The reopen-then-Back and the night switch's steps wait for the glass to
+        # land, not a fixed time a loaded host outruns.
+        steps = sequences.SEQUENCES["back-reopen-back:recipes"][1]
+        self.assertIsInstance(steps[1][1], sequences.still)
+        self.assertEqual(steps[0][1], 100)   # the race itself stays timed
+        night = sequences.SEQUENCES["night-midslide"][1]
+        self.assertEqual(night[0][1], 60)
+        self.assertIsInstance(night[1][2], sequences.still)
+
+
+class ASkipWhileBehindIsRetriedToo(unittest.TestCase):
+    def test_a_step_not_on_the_glass_while_the_browser_was_behind(self):
+        from unittest import mock
+        tries = [{"skipped": ".hd-win__more not on the glass", "where": "House",
+                  "frames": {"n": 30, "p50": 66.7, "p90": 250.0, "max": 6549.8}},
+                 {"skipped": None, "where": "House", "frames": {"n": 80, "p50": 16.7, "p90": 17.0, "max": 20.0}}]
+        calls = []
+
+        def one(crawl, name):
+            r = {"name": name, "expect": "House", "inv": [], "probe": [], **tries[len(calls)]}
+            calls.append(name)
+            return r
+        with mock.patch.object(sequences, "run_one", one):
+            out = sequences.run(mock.Mock(), ["night-midslide"])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual([f.split(" ")[0] for f in sequences.judge(out)], ["WARN-SEQ"])

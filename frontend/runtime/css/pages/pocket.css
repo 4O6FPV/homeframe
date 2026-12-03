@@ -1,0 +1,178 @@
+/* --- the window on a phone-sized glass (pages/window-pocket.js, #89) ----------
+   A room's wall face on a phone: the tablet app on a phone, a browser at
+   `?as=tablet`, a phone board with `phone: false`. Not a wall made smaller:
+   the face is a page that scrolls, its gutters are a hand's (16 px and the
+   glass's own safe areas, not a twentieth of the height), the tiles are two to
+   a row with their names on up to two lines, and on its side the glance takes
+   the left and the tiles the right. While there is more below, a fade and a
+   chevron sit at the foot of the glass.
+
+   Everything here is under `.hd-win.is-pocket`, which window-pocket.js sets
+   only while the glass is under 600 CSS px wide or 460 tall: no wall, desk,
+   bedside or tablet glass is, so none of them changes. The phone face
+   (window-phone.js, phone.css) has its own page and never carries it. After
+   the theme window's layouts (themes/window.css), which leave a pocket face
+   alone (`:not(.hd-win--phone, .is-pocket)`). */
+
+.hd-win.is-pocket {
+  --hd-pk-gutter: 16px;
+  --hd-pk-safe-top: env(safe-area-inset-top, 0px);
+  --hd-pk-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --hd-pk-safe-left: env(safe-area-inset-left, 0px);
+  --hd-pk-safe-right: env(safe-area-inset-right, 0px);
+  /* The face is the scroller: its card is fixed to the glass, and the sheets,
+     notes and the stage are placed on the glass (below), not in the page. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  gap: 24px;
+  padding-block: calc(20px + var(--hd-pk-safe-top)) calc(28px + var(--hd-pk-safe-bottom));
+  padding-left: calc(var(--hd-pk-gutter) + var(--hd-pk-safe-left)); /* rtl-physical: the device's safe-area edge */
+  padding-right: calc(var(--hd-pk-gutter) + var(--hd-pk-safe-right)); /* rtl-physical: the device's safe-area edge */
+}
+.hd-win.is-pocket::-webkit-scrollbar { display: none; }
+/* Parts never shrink to fit: what does not fit scrolls. */
+.hd-win.is-pocket > :is(.hd-win__top, .hd-win__tiles) { flex-shrink: 0; }
+/* The shade stays on the glass while the page moves under it. */
+.hd-win.is-pocket::before { position: fixed; inset: 0; }
+
+/* The clock is never wider than the glass between the gutters. */
+.hd-win.is-pocket {
+  --hd-win-clock-max: calc((100vw - 2 * var(--hd-pk-gutter) - var(--hd-pk-safe-left) - var(--hd-pk-safe-right)) / 2.95);
+}
+.hd-win.is-pocket .hd-win__time { font-size: min(calc(8.4em / var(--hd-text-scale, 1)), var(--hd-win-clock-max)); }
+.hd-win.is-pocket.hd-win--bedside .hd-win__time { font-size: min(calc(13.5em / var(--hd-text-scale, 1)), 30vh, var(--hd-win-clock-max)); }
+
+/* The hourly strip: four hours, each on one line ("11 PM" broke under itself). */
+.hd-win.is-pocket .hd-win__hours { gap: 1em; justify-content: space-between; max-width: 22em; }
+.hd-win.is-pocket .hd-win__hour:nth-child(n + 5) { display: none; }
+.hd-win.is-pocket .hd-win__hour span { white-space: nowrap; }
+
+/* The status, the people and the menu: the status across the glass, the people
+   and the menu on the line under it, the menu at its end. A row that ran on
+   pushed the last face and the menu off the right edge (Larger text, three people). */
+.hd-win.is-pocket .hd-win__quiet { flex-wrap: wrap; row-gap: 10px; column-gap: 8px; min-width: 0; }
+.hd-win.is-pocket .hd-win__pill { max-width: 100%; min-width: 0; }
+.hd-win.is-pocket .hd-win__pill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hd-win.is-pocket .hd-win__more { margin-inline-start: auto; }
+
+/* The bedside's alarm line and its buttons wrap rather than run off the side. */
+.hd-win.is-pocket .hd-win__alarm-row { flex-wrap: wrap; width: auto; max-width: 100%; }
+.hd-win.is-pocket .hd-win__alarm { flex: 1 1 100%; white-space: normal; }
+
+/* --- the tiles: two to a row, a name on up to two lines ----------------- */
+.hd-win.is-pocket .hd-win__tiles {
+  grid-auto-flow: row; grid-auto-columns: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+}
+.hd-win.is-pocket .hd-win__tile { min-height: 6.6em; padding: .85em .95em; gap: .6em; }
+/* An odd one out takes the whole row: no hole beside the last tile. */
+.hd-win.is-pocket .hd-win__tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* The name is as wide as its tile, never wider: the tile's edge cut it mid-word
+   with no ellipsis ("Bedroom Spea", #89). Two lines, then an ellipsis. */
+.hd-win.is-pocket .hd-win__tile-label { align-self: stretch; align-items: flex-start; max-width: 100%; line-height: 1.25; }
+.hd-win.is-pocket .hd-win__tile-label svg { margin-block-start: .1em; }
+.hd-win.is-pocket .hd-win__tile-label span {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  white-space: normal; overflow: hidden; overflow-wrap: break-word; min-width: 0;
+}
+/* A camera's name rides a chip over its picture, as wide as its name. */
+.hd-win.is-pocket .hd-win__tile--camera .hd-win__tile-label { align-self: flex-start; border-radius: .9em; }
+/* "Camera not responding" whole, on two lines if it must. */
+.hd-win.is-pocket .hd-win__stale { white-space: normal; max-width: 100%; text-wrap: balance; border-radius: .9em; }
+
+/* --- on the glass, not in the page ------------------------------------- */
+/* The face scrolls; a sheet, the stage, a note and the greeting do not. Fixed,
+   they are placed in the window's card, which is the glass (window.css). */
+.hd-win.is-pocket .hd-win__overlay,
+.hd-win.is-pocket .hd-win__stage { position: fixed; inset: 0; overscroll-behavior: contain; }
+.hd-win.is-pocket .hd-win__overlay {
+  padding-block: calc(8px + var(--hd-pk-safe-top)) calc(8px + var(--hd-pk-safe-bottom));
+  padding-left: calc(8px + var(--hd-pk-safe-left)); /* rtl-physical: the device's safe-area edge */
+  padding-right: calc(8px + var(--hd-pk-safe-right)); /* rtl-physical: the device's safe-area edge */
+}
+.hd-win.is-pocket .hd-win__stage {
+  padding-block: calc(12px + var(--hd-pk-safe-top)) calc(12px + var(--hd-pk-safe-bottom));
+  padding-left: calc(var(--hd-pk-gutter) + var(--hd-pk-safe-left)); /* rtl-physical: the device's safe-area edge */
+  padding-right: calc(var(--hd-pk-gutter) + var(--hd-pk-safe-right)); /* rtl-physical: the device's safe-area edge */
+}
+.hd-win.is-pocket .hd-win__sheet { overscroll-behavior: contain; }
+
+/* --- sheets on a phone-sized glass -------------------------------------- */
+/* One column on its side too: two side by side left a blind's name 38 px wide
+   beside its level and slider at Larger text. */
+.hd-win.is-pocket .hd-win__sheet.is-split,
+.hd-win.is-pocket .hd-win__sheet.is-split.is-three { grid-template-columns: minmax(0, 1fr); }
+.hd-win.is-pocket .hd-win__sheet.is-split > section:last-child { margin-top: 0; }
+.hd-win.is-pocket .hd-win__sheet.is-split > .hd-win__section:first-of-type > .hd-win__section-title { margin-inline-end: 3em; }
+/* The title under Back and the close, not squeezed between them: a long room's
+   name went down the sheet a syllable to a line. */
+.hd-win.is-pocket .hd-win__back:not([hidden]) ~ .hd-win__section:first-of-type > .hd-win__section-title {
+  margin-inline: 0; margin-block-start: calc((var(--hd-touch-min, 48px) + .2em) / 1.3);
+}
+/* A chip's name ends in an ellipsis rather than run the sheet sideways (a scene
+   named with one long word). */
+.hd-win.is-pocket .hd-win__chip { max-width: 100%; min-width: min(var(--hd-touch-min, 48px), 100%); }
+.hd-win.is-pocket .hd-win__chip > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The family calendar's key wraps within the sheet. */
+.hd-win.is-pocket .hd-callegend { flex-shrink: 1; min-width: 0; max-width: 100%; }
+.hd-win.is-pocket :is(.hd-win__note, .hd-win__greet, .hd-win__track) { position: fixed; top: calc(12px + var(--hd-pk-safe-top)); max-width: calc(100% - 2 * var(--hd-pk-gutter)); }
+.hd-win.is-pocket .hd-win__note.is-low { top: auto; bottom: calc(16px + var(--hd-pk-safe-bottom)); }
+
+/* --- more below: a fade and a chevron at the foot of the glass ---------- */
+.hd-win__cue { display: none; }
+.hd-win.is-pocket > .hd-win__cue {
+  display: grid; place-items: end center;
+  position: fixed; z-index: 3; inset-inline: 0; bottom: 0;
+  height: calc(4.2em + var(--hd-pk-safe-bottom)); padding-block-end: calc(6px + var(--hd-pk-safe-bottom));
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--hd-win-shadow-a60) 70%);
+  opacity: 0; transition: opacity .2s ease-out;
+}
+.hd-win.is-pocket.has-more:not(.at-end) > .hd-win__cue { opacity: 1; }
+.hd-win.is-pocket > .hd-win__cue svg { width: 1.4em; height: 1.4em; color: var(--hd-win-fg-a75); }
+.hd-win.is-pocket.is-night > .hd-win__cue { background: linear-gradient(180deg, transparent, var(--hd-win-shadow-a80) 70%); }
+.hd-win.is-pocket.is-night > .hd-win__cue svg { color: var(--hd-win-night-ink-a55); }
+/* A theme's window fades into its own ground (a light Paper or Linen went grey). */
+:root[data-th-window='theme'] .hd-win.is-pocket > .hd-win__cue { background: linear-gradient(180deg, transparent, var(--hd-bg) 75%); }
+:root[data-th-window='theme'] .hd-win.is-pocket > .hd-win__cue svg { color: var(--hd-text-dim); }
+:root.hd-rest-window .hd-win.is-pocket > .hd-win__cue { opacity: 0; }
+
+/* --- upright: one column, the tiles at the foot while they fit ---------- */
+@media (orientation: portrait) {
+  .hd-win.is-pocket .hd-win__top { align-items: stretch; gap: 20px; }
+  /* The status takes the line, so a long alert reads whole and the people
+     and the menu share the line under it. */
+  .hd-win.is-pocket .hd-win__pill { flex: 1 1 100%; }
+  /* Larger text: one tile to a row. Two across left a name a word to a line
+     and a camera's "Camera not responding" three lines deep. */
+  :root[data-text-size='larger'] .hd-win.is-pocket .hd-win__tiles { grid-template-columns: minmax(0, 1fr); }
+  :root[data-text-size='larger'] .hd-win.is-pocket .hd-win__tile { min-height: 5.4em; }
+}
+
+/* --- on its side: the glance on the left, the status and tiles on the right -- */
+@media (orientation: landscape) {
+  .hd-win.is-pocket {
+    display: grid; align-content: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto auto;
+    column-gap: 24px; row-gap: 14px;
+    padding-block: calc(14px + var(--hd-pk-safe-top)) calc(20px + var(--hd-pk-safe-bottom));
+    font-size: calc(17px * var(--hd-text-scale, 1));
+    /* The clock fits the glance's column: the glass less the gutters and the
+       gap, 1 / 2.25 of it. */
+    --hd-win-clock-max: calc((100vw - 2 * var(--hd-pk-gutter) - 24px - var(--hd-pk-safe-left) - var(--hd-pk-safe-right)) / 2.25 / 2.95);
+  }
+  .hd-win.is-pocket > .hd-win__top { display: contents; }
+  .hd-win.is-pocket .hd-win__glance { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+  .hd-win.is-pocket .hd-win__quiet { grid-column: 2; grid-row: 1; align-self: start; }
+  .hd-win.is-pocket > .hd-win__tiles { grid-column: 2; grid-row: 2; align-self: start; }
+  .hd-win.is-pocket .hd-win__tile { min-height: 5.6em; }
+  .hd-win.is-pocket.hd-win--bedside .hd-win__time { font-size: min(calc(13.5em / var(--hd-text-scale, 1)), 34vh, var(--hd-win-clock-max)); }
+  /* At rest the clock stays where it is: lowered, it left a short glass. */
+  :root.hd-rest-window .hd-win.is-pocket .hd-win__glance { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hd-win.is-pocket > .hd-win__cue { transition: none; }
+}

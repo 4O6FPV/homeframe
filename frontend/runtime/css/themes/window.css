@@ -719,119 +719,122 @@
 /* --- layout presets (data-th-layout) -------------------------------------------
    shelf: today's arrangement (the glance at the top, one row of tiles).
    hero: the glance takes a left column; the tiles fill a grid on the right.
-   grid / dense / roomy: a header strip, the tiles in 3 / 4 / 2 columns. */
-:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) {
+   grid / dense / roomy: a header strip, the tiles in 3 / 4 / 2 columns.
+   A face on a phone-sized glass (`.is-pocket`, pages/pocket.css) has its own
+   layout and none of these: a header strip or a 37 % column on a 412 px glass
+   cut everything in it (#89). */
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) {
   display: grid; justify-content: stretch; align-content: stretch;
 }
-:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__tiles {
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles {
   grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); min-height: 0;
 }
-:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__tile { min-height: 0; }
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile { min-height: 0; }
 
 /* hero */
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) {
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) {
   grid-template-columns: minmax(0, 37%) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   column-gap: calc(var(--hd-win-h) * .04); row-gap: calc(var(--hd-win-h) * .025);
 }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) > .hd-win__top { display: contents; }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__glance {
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__top { display: contents; }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__glance {
   grid-column: 1; grid-row: 1 / span 2; align-self: center; min-width: 0;
 }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__quiet { grid-column: 2; grid-row: 1; justify-self: end; position: relative; }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) > .hd-win__tiles {
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__quiet { grid-column: 2; grid-row: 1; justify-self: end; position: relative; }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles {
   grid-column: 2; grid-row: 2; grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__time { font-size: min(calc(7.4em / var(--hd-text-scale, 1)), calc(37vw / 3.1)); }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__dial { width: min(100%, calc(var(--hd-win-h) * .42)); height: auto; margin-bottom: .6em; }
-:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='analog'] .hd-win:not(.hd-win--phone) .hd-win__glance { text-align: center; display: flex; flex-direction: column; align-items: center; }
-:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='editorial'] .hd-win:not(.hd-win--phone) .hd-win__glance {
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__time { font-size: min(calc(7.4em / var(--hd-text-scale, 1)), calc(37vw / 3.1)); }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__dial { width: min(100%, calc(var(--hd-win-h) * .42)); height: auto; margin-bottom: .6em; }
+:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='analog'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__glance { text-align: center; display: flex; flex-direction: column; align-items: center; }
+:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='editorial'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__glance {
   align-self: start; border-top: 1.5px solid var(--hd-text); padding-top: .6em;
 }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__hours { flex-wrap: wrap; row-gap: .6em; }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__glance > * { max-width: 100%; }
-:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='analog'] .hd-win:not(.hd-win--phone) .hd-win__alarm-row { justify-content: center; }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__hours { flex-wrap: wrap; row-gap: .6em; }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__glance > * { max-width: 100%; }
+:root[data-th-window='theme'][data-th-layout='hero'][data-th-clock='analog'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__alarm-row { justify-content: center; }
 
 /* the header strip (grid, dense, roomy) */
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) {
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) {
   grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
   row-gap: calc(var(--hd-win-h) * .025);
 }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top {
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__top {
   align-items: center; padding-block: .55em; padding-inline: 1em .7em; border-radius: var(--hd-win-r-tile);
   background: var(--th-band, var(--hd-surface)); color: var(--th-band-ink, var(--hd-text));
   border: var(--th-bw, 1px) solid var(--hd-border);
 }
-:root[data-th-window='theme'][data-th-chrome='outlined']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top { border-color: var(--th-rule, var(--hd-border)); }
-:root[data-th-window='theme']:is([data-th-chrome='raised'], [data-th-chrome='paper'], [data-th-chrome='flat']):is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top {
+:root[data-th-window='theme'][data-th-chrome='outlined']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__top { border-color: var(--th-rule, var(--hd-border)); }
+:root[data-th-window='theme']:is([data-th-chrome='raised'], [data-th-chrome='paper'], [data-th-chrome='flat']):is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__top {
   border-color: transparent;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--hd-text) 10%, transparent), 0 10px 22px -14px color-mix(in srgb, var(--hd-text) 30%, transparent);
 }
-:root[data-th-window='theme'][data-th-chrome='flat']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top { box-shadow: none; }
+:root[data-th-window='theme'][data-th-chrome='flat']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__top { box-shadow: none; }
 /* minimal: no box (Mono's strip is its rule, not a card). */
-:root[data-th-window='theme'][data-th-clock='minimal']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top {
+:root[data-th-window='theme'][data-th-clock='minimal']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__top {
   background: transparent; border: 0; border-bottom: var(--th-bw, 1px) solid var(--th-rule, var(--hd-border)); border-radius: 0; box-shadow: none; padding-inline: .2em;
 }
 /* Linen's oak band: the header on --th-band, the words in --th-band-ink. */
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top :is(.hd-win__date, .hd-win__time small, .hd-win__lines) {
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__top :is(.hd-win__date, .hd-win__time small, .hd-win__lines) {
   color: color-mix(in srgb, var(--th-band-ink, var(--hd-text)) 78%, var(--th-band, var(--hd-surface)));
 }
 /* At night the band's ink is at most 70 % light, and its 78 % was 4.0:1 on
    Linen's band and 4.3-4.5:1 on Mono's, Instrument's and Seasons' cards: the
    words take the band's ink whole (held at 4.5:1 on the band, contrast.py). */
-:root[data-th-window='theme'][data-phase='night']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) > .hd-win__top :is(.hd-win__date, .hd-win__time small, .hd-win__lines) {
+:root[data-th-window='theme'][data-phase='night']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__top :is(.hd-win__date, .hd-win__time small, .hd-win__lines) {
   color: var(--th-band-ink, var(--hd-text));
 }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__glance {
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__glance {
   display: flex; align-items: center; gap: .9em; min-width: 0; overflow: hidden; white-space: nowrap;
 }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__time { font-size: calc(3.1em / var(--hd-text-scale, 1)); line-height: 1; letter-spacing: var(--hd-display-tracking); }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__date { margin: 0; font-size: 1em; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__lines { margin: 0; display: flex; gap: 1.2em; font-size: 1em; min-width: 0; overflow: hidden; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__line { flex: none; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__line:nth-child(n+3),
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__hours { display: none; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__dial { width: 2.9em; height: 2.9em; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy'])[data-th-clock='analog'] .hd-win:not(.hd-win--phone) .hd-win__date { font-size: 1.05em; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy'])[data-th-clock='editorial'] .hd-win:not(.hd-win--phone) .hd-win__date { font-size: 1.4em; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__quiet { flex: none; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__pill { background: transparent; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__pill.is-attention { background: var(--hd-alert); }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']):is([data-th-status='dot'], [data-th-status='underline']) .hd-win:not(.hd-win--phone) .hd-win__pill.is-attention { background: transparent; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__time { font-size: calc(3.1em / var(--hd-text-scale, 1)); line-height: 1; letter-spacing: var(--hd-display-tracking); }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__date { margin: 0; font-size: 1em; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__lines { margin: 0; display: flex; gap: 1.2em; font-size: 1em; min-width: 0; overflow: hidden; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__line { flex: none; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__line:nth-child(n+3),
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__hours { display: none; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__dial { width: 2.9em; height: 2.9em; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy'])[data-th-clock='analog'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__date { font-size: 1.05em; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy'])[data-th-clock='editorial'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__date { font-size: 1.4em; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__quiet { flex: none; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__pill { background: transparent; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__pill.is-attention { background: var(--hd-alert); }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']):is([data-th-status='dot'], [data-th-status='underline']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__pill.is-attention { background: transparent; }
 
-:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55em; }
-:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile { padding: .7em .8em; }
-:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile-value { font-size: 1.7em; }
-:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1em; }
-:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone) .hd-win__tile { padding: 1.2em 1.4em; }
-:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone) .hd-win__tile-value { font-size: 2.6em; }
+:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55em; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile { padding: .7em .8em; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile-value { font-size: 1.7em; }
+:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1em; }
+:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile { padding: 1.2em 1.4em; }
+:root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile-value { font-size: 2.6em; }
 /* Five tiles in an even grid: the last one spans what is left of its row. */
-:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(odd) { grid-column: span 2; }
-:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(3n+2) { grid-column: span 2; }
-:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(3n+1) { grid-column: span 3; }
-:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(4n+1) { grid-column: span 4; }
-:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(4n+2) { grid-column: span 3; }
-:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(4n+3) { grid-column: span 2; }
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(odd) { grid-column: span 2; }
+:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(3n+2) { grid-column: span 2; }
+:root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(3n+1) { grid-column: span 3; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(4n+1) { grid-column: span 4; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(4n+2) { grid-column: span 3; }
+:root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(4n+3) { grid-column: span 2; }
 
 /* Upright (a tablet held so, a narrow bedside): the hero stacks, the strip wraps. */
 @media (orientation: portrait) {
-  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
-  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__glance { grid-column: 1; grid-row: 2; }
-  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__quiet { grid-column: 1; grid-row: 1; }
-  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-column: 1; grid-row: 3; }
-  :root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__glance { grid-column: 1; grid-row: 2; }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__quiet { grid-column: 1; grid-row: 1; }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles { grid-column: 1; grid-row: 3; }
+  :root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* Three across an upright 601 px glass cut every tile's name ("Kitcher"): two, as dense. */
-  :root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* and the last tile's span is counted in twos, not threes or fours */
   /* (:nth-child(n) only lifts these over the landscape spans' own specificity) */
-  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense']) .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(even):nth-child(n) { grid-column: auto; }
-  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense']) .hd-win:not(.hd-win--phone) .hd-win__tile:last-child:nth-child(odd):nth-child(n) { grid-column: span 2; }
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(even):nth-child(n) { grid-column: auto; }
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(odd):nth-child(n) { grid-column: span 2; }
 }
 /* A short glass (the desk's 720, the bedside's 601): the strip and the tiles tighten. */
 @media (max-height: 760px) {
-  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone) .hd-win__time { font-size: calc(2.5em / var(--hd-text-scale, 1)); }
-  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone) .hd-win__time { font-size: min(calc(5.6em / var(--hd-text-scale, 1)), calc(37vw / 3.1)); }
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__time { font-size: calc(2.5em / var(--hd-text-scale, 1)); }
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__time { font-size: min(calc(5.6em / var(--hd-text-scale, 1)), calc(37vw / 3.1)); }
 }
 
 /* --- the bedside's alarm row and the window's own pages on a theme window ---- */
@@ -840,26 +843,26 @@
    and its Alarms, Sleep and Volume buttons) off the right of the glass. A bedside
    strip is two lines instead: the time, the day and the facts on the first; the
    alarm row, whole, on its own line under them. The tiles take what is left. */
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__glance {
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone, .is-pocket) .hd-win__glance {
   flex-wrap: wrap; row-gap: .15em; overflow: visible;
 }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row {
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone, .is-pocket) .hd-win__alarm-row {
   order: 9; flex: 1 0 100%; width: auto; max-width: 100%; margin-top: 0; flex-wrap: nowrap; min-width: 0;
 }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm {
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone, .is-pocket) .hd-win__alarm {
   flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.15em;
 }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row > :not(.hd-win__alarm) { flex: none; }
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone, .is-pocket) .hd-win__alarm-row > :not(.hd-win__alarm) { flex: none; }
 /* The hero's glance is a column (37 % of the glass): the row, sized to one line
    beside a full-width clock, ran across the gutter onto the tiles. There the
    line takes its own row and the buttons share the one under it. */
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row {
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win.hd-win--bedside:not(.hd-win--phone, .is-pocket) .hd-win__alarm-row {
   flex-wrap: wrap; width: auto; max-width: 100%;
 }
-:root[data-th-window='theme'][data-th-layout='hero'] .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row > .hd-win__alarm { flex-basis: 100%; white-space: normal; }
+:root[data-th-window='theme'][data-th-layout='hero'] .hd-win.hd-win--bedside:not(.hd-win--phone, .is-pocket) .hd-win__alarm-row > .hd-win__alarm { flex-basis: 100%; white-space: normal; }
 @media (orientation: portrait) {
-  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row { flex-wrap: wrap; }
-  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone) .hd-win__alarm-row > .hd-win__alarm { flex-basis: 100%; }
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone, .is-pocket) .hd-win__alarm-row { flex-wrap: wrap; }
+  :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win.hd-win--bedside:not(.hd-win--phone, .is-pocket) .hd-win__alarm-row > .hd-win__alarm { flex-basis: 100%; }
 }
 :root[data-th-window='theme'] .hd-win__chip { border-radius: var(--hd-win-r-pill); }
 :root[data-th-window='theme'] .hd-win__house > .hd-win__chip { border-radius: var(--hd-radius); }

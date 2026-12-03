@@ -102,6 +102,7 @@ import { installMenu } from './window-menu.js';
 import { installOpen } from './window-open.js';
 import { installFocus } from './window-focus.js';
 import { installPhone } from './window-phone.js';
+import { installPocket } from './window-pocket.js';
 import { installPhoto } from './window-photo.js';
 import { installPlaying } from './window-playing.js';
 import { installRooms } from './window-rooms.js';
@@ -264,6 +265,8 @@ function createWindowFace(ctx) {
   // On a phone the face is a page you scroll instead (window-phone.js): it
   // takes the root's children, keeping the quiet row (status, people, ⋮).
   installPhone(w);
+  // On a phone-sized glass the wall face is a page that scrolls (window-pocket.js, #89).
+  installPocket(w);
 
   /* Day and night: the palette of the whole glass. Switched by any state
    * batch, it used to land wherever the glass was: mid-slide (the sheet and
@@ -277,6 +280,20 @@ function createWindowFace(ctx) {
   // under music mode's grow (kitchen soak, 1 in 300 bursts).
   const detailMoving = () => [...document.querySelectorAll('.hd-detail')].some((d) =>
     d.getAnimations?.().some((a) => a.playState === 'running'));
+  // And the window's own layers as they are drawn, not only as their ops say: a
+  // layer's op commits at its nominal time, and on a starved renderer the slide
+  // itself started late and still ran ("night came while transform on
+  // hd-win__sheet.is-entity", kitchen at load 20, issue 94). Finite slides and
+  // fades of a sheet or a page only; a control's own color easing is what a
+  // palette change should do.
+  const MOVERS = '.hd-win__overlay, .hd-win__sheet, .hd-win__greet, .hd-win__note, .hd-win__track';
+  const layersDrawnMoving = () => [...root.querySelectorAll(MOVERS)].some((e) =>
+    e.getAnimations?.().some((a) => {
+      if (a.playState !== 'running' || a.effect?.target !== e) return false;
+      const end = Number(a.effect?.getComputedTiming?.().endTime);
+      return Number.isFinite(end);
+    }));
+  const moving = () => detailMoving() || layersDrawnMoving();
   let nightShown = null;
   let nightWanted = null;
   let nightWait = null;
@@ -307,7 +324,7 @@ function createWindowFace(ctx) {
       ran = true;
       nightWait = null;
       showNight(nightWanted);
-    }, { within: root, busy: detailMoving });
+    }, { within: root, busy: moving });
     // Nothing moving: it ran just now.
     if (!ran) nightWait = cancel;
   };
@@ -451,6 +468,7 @@ function createWindowFace(ctx) {
       w.releaseGreet();
       w.releaseBedside();
       w.releasePhone();
+      w.releasePocket();
       releaseRest();
       // Only when no other window is at night: the renderer mounts the next
       // window before it destroys this one.

@@ -2,7 +2,7 @@
   // FIT / TCH / TXT audit of what is on the glass now (parked, covered, inert layers excluded).
   const vw = innerWidth, vh = innerHeight;
   const out = { vw, vh, sideways: document.documentElement.scrollWidth > vw + 1 ? document.documentElement.scrollWidth : false,
-    hardCut: [], ellipsis: [], inputs: [], dimByDesign: [], offscreen: [], overlap: [], small: [], tinyText: [], lowContrast: [], raw: [], scrolls: [], covered: [] };
+    hardCut: [], ellipsis: [], inputs: [], dimByDesign: [], offscreen: [], overlap: [], small: [], tinyText: [], lowContrast: [], raw: [], scrolls: [], covered: [], cut: [] };
   const touchMin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hd-touch-min')) || 44;
   out.touchMin = touchMin;
   const hiddenUp = (e) => e.closest('[hidden], [inert], .is-parked, .is-covered, [aria-hidden=true], .is-closing');
@@ -21,6 +21,13 @@
   const inScroller = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
     const cs = getComputedStyle(p);
     if ((/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 1) || (/(auto|scroll)/.test(cs.overflowX) && p.scrollWidth > p.clientWidth + 1)) return p; }
+    return null; };
+  // The box that cuts what overflows it sideways: the nearest ancestor that
+  // clips (hidden, clip) before any that scrolls (whatever scrolls is reached).
+  const clipBox = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+    const x = getComputedStyle(p).overflowX;
+    if (/(auto|scroll)/.test(x)) return null;
+    if (/(hidden|clip)/.test(x)) return p.getBoundingClientRect(); }
     return null; };
   // Only the top layer: the open detail screen, else the top sheet, else the board.
   const hu = (e) => e.closest('[hidden], [inert], .is-parked, .is-covered, .is-closing');
@@ -46,6 +53,10 @@
     const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!own) continue;
     if (e.scrollWidth > e.clientWidth + 1 && cs.overflowX !== 'visible') (cs.textOverflow === 'ellipsis' ? out.ellipsis : out.hardCut).push([cls(e), label(e)]);
+    // Text cut by the box it sits in rather than by its own ellipsis: a tile's
+    // name wider than the tile, its edge cutting it mid-word ("Bedroom Spea", #89).
+    const box = clipBox(e);
+    if (box && (r.right > box.right + 1 || r.left < box.left - 1)) out.cut.push([cls(e), label(e), Math.round(Math.max(r.right - box.right, box.left - r.left))]);
     if (!inScroller(e) && (r.right > vw + 1 || r.left < -1 || r.bottom > vh + 1)) out.offscreen.push([cls(e), label(e), Math.round(r.left), Math.round(r.right), Math.round(r.bottom)]);
     const fs = parseFloat(cs.fontSize);
     if (fs < 16) out.tinyText.push([cls(e), label(e), fs]);

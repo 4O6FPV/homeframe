@@ -333,4 +333,39 @@ describe('the layer primitive (core/layer.js)', () => {
     vi.advanceTimersByTime(5000);
     expect(cancelled).not.toHaveBeenCalled();
   });
+
+  it('whenLayersStill: the cap is judged on the frames drawn; a starved glass holds it on, at most four times maxMs (issue 94)', () => {
+    // The page's clock follows the fake one here; frames at 10 Hz are a renderer starved.
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => Date.now());
+    globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 100);
+    const layer = createLayer(node, { host, maxMs: 20000 });
+    layer.show(); // an op that does not land on its own in this test
+    const late = vi.fn();
+    whenLayersStill(late, { maxMs: 1000 });
+    vi.advanceTimersByTime(1000);
+    expect(late).not.toHaveBeenCalled(); // ten frames in a second: the slide is still on its way
+    // The frames come back at 60 Hz: capped at the next look.
+    globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+    vi.advanceTimersByTime(250);
+    expect(late).not.toHaveBeenCalled(); // 1.25 s, frames still under a third of 60 Hz overall
+    vi.advanceTimersByTime(250);
+    expect(late).toHaveBeenCalledTimes(1);
+
+    // Starved for good: four times maxMs at the latest.
+    globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 200);
+    const starved = vi.fn();
+    whenLayersStill(starved, { maxMs: 1000 });
+    vi.advanceTimersByTime(3999);
+    expect(starved).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(260);
+    expect(starved).toHaveBeenCalledTimes(1);
+
+    // Frames on time: the cap is maxMs, as on a glass that keeps up.
+    globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+    const onTime = vi.fn();
+    whenLayersStill(onTime, { maxMs: 1000 });
+    vi.advanceTimersByTime(1000);
+    expect(onTime).toHaveBeenCalledTimes(1);
+    now.mockRestore();
+  });
 });

@@ -257,6 +257,19 @@ most, only while:
   (`UIQA_HOST_SLOTS`; flock'd files, so a lost run frees its slots);
 - and this crawl has fewer than `UIQA_MAX_JOBS` running.
 
+Timings are judged against what the browser achieved, not the clock alone. The
+crawl records every frame's interval from each touch, and a press, long task or
+leaving layer that is over budget after its retries gets a budget widened by how
+late the frames were (drawn at 40 ms instead of 16.7 ms: 2.4 times), only while
+the host is busy, and as a `WARN-` line with the numbers. One long frame (the
+page's own jank) and late frames on a quiet host widen nothing. A press that
+passed only on its retries is a `WARN-` line too. The waits that are for a slide
+or a fade to land (a reopen before its Back, a way back read before what it
+closes has gone) wait for the glass to be still, not a fixed time. A rapid
+sequence that fails while the frames were late runs once more; a pass is a
+`WARN-SEQ` with both tries' frames, a second failure is red. One that fails with
+its frames on time is red at once (issue 94).
+
 One job always runs, so a busy host slows the crawl and never stalls it. With
 more than one job, the un-themed checks (boardcheck, themecheck: colors, not
 timings) run beside the gate instead of after it. On the runner the fast crawl

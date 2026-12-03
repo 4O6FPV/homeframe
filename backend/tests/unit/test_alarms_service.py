@@ -280,6 +280,41 @@ def test_snooze_rings_the_same_occurrence_again(tmp_path) -> None:
     assert [h for h in fx.hooks if h[0] == "alarm_ringing"] == [("alarm_ringing", alarm_id)] * 2
 
 
+def test_a_snooze_sent_late_runs_from_the_press(tmp_path) -> None:
+    # A tablet snoozed at 6:31 with the server away; the server hears of it at 6:40 (#86).
+    service, _ctx, clock, _fx, _col = make(tmp_path)
+    alarm_id = add(service, snooze_minutes=9)
+    clock.to(ms(2026, 11, 2, 6, 30))
+    service.tick()
+    clock.to(ms(2026, 11, 2, 6, 40))
+    body = service.snooze(alarm_id, pressed_at=ms(2026, 11, 2, 6, 31))
+    assert body["ringing"][0]["snoozed_until"] == ms(2026, 11, 2, 6, 40)
+    # Already run out by the time it was heard: it rings again on the next tick.
+    service.tick()
+    assert ringing(service) == [alarm_id]
+
+
+def test_a_press_time_is_held_between_the_ring_and_now(tmp_path) -> None:
+    service, _ctx, clock, _fx, _col = make(tmp_path)
+    alarm_id = add(service, snooze_minutes=5)
+    clock.to(ms(2026, 11, 2, 6, 30))
+    service.tick()
+    clock.to(ms(2026, 11, 2, 6, 32))
+    # From before the ring (a stale press, a clock far out): from the ring.
+    body = service.snooze(alarm_id, pressed_at=ms(2026, 11, 2, 5, 0))
+    assert body["ringing"][0]["snoozed_until"] == ms(2026, 11, 2, 6, 35)
+    service.dismiss(alarm_id)
+
+
+def test_a_press_from_the_future_counts_from_now(tmp_path) -> None:
+    service, _ctx, clock, _fx, _col = make(tmp_path)
+    alarm_id = add(service, snooze_minutes=5)
+    clock.to(ms(2026, 11, 2, 6, 30))
+    service.tick()
+    body = service.snooze(alarm_id, pressed_at=ms(2026, 11, 2, 9, 0))
+    assert body["ringing"][0]["snoozed_until"] == ms(2026, 11, 2, 6, 35)
+
+
 def test_dismiss_ends_it_and_a_one_off_switches_itself_off(tmp_path) -> None:
     service, _ctx, clock, fx, _col = make(tmp_path)
     once = add(service)

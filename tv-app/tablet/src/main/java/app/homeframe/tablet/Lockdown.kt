@@ -2,6 +2,7 @@ package app.homeframe.tablet
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.role.RoleManager
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -26,11 +27,16 @@ object Lockdown {
 
     fun isDeviceOwner(ctx: Context): Boolean = dpm(ctx)?.isDeviceOwnerApp(ctx.packageName) == true
 
-    fun mode(ctx: Context): LockdownMode {
-        val home = ctx.packageManager.resolveActivity(
+    fun mode(ctx: Context): LockdownMode = Policy.lockdown(isDeviceOwner(ctx), isHome(ctx))
+
+    /** Whether Homeframe holds the home role ([Policy.isHome], #87). */
+    fun isHome(ctx: Context): Boolean {
+        val rm = ctx.getSystemService(RoleManager::class.java)
+        val available = rm?.isRoleAvailable(RoleManager.ROLE_HOME) == true
+        val home = if (available) null else ctx.packageManager.resolveActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY,
         )?.activityInfo?.packageName
-        return Policy.lockdown(isDeviceOwner(ctx), home, ctx.packageName)
+        return Policy.isHome(available, available && rm!!.isRoleHeld(RoleManager.ROLE_HOME), home, ctx.packageName)
     }
 
     /**

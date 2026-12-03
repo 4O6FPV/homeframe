@@ -605,6 +605,37 @@ Each tablet has a level, 0..100, for each kind of sound, saved on its panel
   default from Alarms > Defaults; an alarm's own volume always wins. On the tablet,
   a ring served without a volume ends at this level too (the native ring).
 
+## Alarms
+
+An alarm set for a tablet's screen rings on its board, and the app keeps its own
+copy of the next 48 hours of rings (the `alarms` block of the config and every
+heartbeat reply), so it rings with no server, no network, or no page.
+
+- **On the minute.** Each ring is an Android alarm clock (exact, through doze,
+  the system's alarm icon). The direct build holds `USE_EXACT_ALARM`; the Play
+  build needs **Alarms & reminders**, which Android 14 and later leave off. While
+  it is off the access screen says so first, in amber, with a button to the
+  setting, and the app rings anyway: it asks Android to wake it in the ten
+  minutes before the ring and waits for the minute itself, with a second alarm at
+  the ring in case the app was stopped meanwhile.
+- **Page or app.** At the ring the app asks the page every second whether it is
+  ringing it. With the server away (no heartbeat answered in the last two
+  minutes, or no answer to a check at the ring within 2.5 s) the app rings at
+  once, since the page only rings what the server says rings. With the server
+  there the page gets 8 seconds, then the app rings. When the page rings, the app
+  still turns the screen on and brings the board to the front, as it does for any
+  alarm the server newly says rings on this screen.
+- **Snooze and Dismiss with no server.** On the app's ring screen they work at
+  once; a snooze rings again from the app. The presses are queued and sent with
+  the time they were pressed once a heartbeat gets through, and the server runs a
+  late snooze from the press, not from when it heard of it. On the board a press
+  that cannot reach the server clears the ring there too and is sent again until
+  it lands. A board snooze the server has not heard of is read by the app every
+  heartbeat (`window.__homeframeAlarmSnoozed`) and set as its own alarm, so it
+  rings with the screen asleep.
+- **The ring screen** (the app's and the board's) shows the time now, not the
+  minute the alarm first rang.
+
 ## Battery care
 
 The report carries charge, whether it is plugged in and charging,

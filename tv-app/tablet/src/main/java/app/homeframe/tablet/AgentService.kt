@@ -199,6 +199,38 @@ class AgentService : LifecycleService() {
         }
     }
 
+    /**
+     * The board's snoozes the server has not heard of (it was away), set as the tablet's
+     * own alarms so they ring with the screen asleep too (#86). Every heartbeat, server
+     * or not.
+     */
+    private suspend fun readPageSnoozes() = withContext(Dispatchers.Main) {
+        val host = Panel.host ?: return@withContext
+        val served = Panel.config.alarms?.upcoming ?: AlarmScheduler.stored(this@AgentService)?.upcoming.orEmpty()
+        host.alarmSnoozes { answer ->
+            AlarmPolicy.pageSnoozes(answer, served)?.let { AlarmScheduler.pageSnoozes(this@AgentService, it) }
+        }
+    }
+
+    /** The alarms the server last said ring here. */
+    private var ringingHere = emptySet<String>()
+
+    /**
+     * An alarm the server says rings here that it did not say before wakes the glass:
+     * the page rings it, and a sleeping screen would hide it (#86). The alarm's own
+     * time (AlarmDue) does this too; this covers a ring that came another way.
+     */
+    private fun heardRinging(ringing: List<String>?) {
+        if (ringing == null) return
+        // One answered here while the server was away is not woken for: the press is on its way.
+        val fresh = AlarmPolicy.newlyRinging(ringingHere, ringing) - AlarmActions.queuedIds()
+        if (fresh.isNotEmpty() && !AlarmRinging.active) {
+            Log.i(TAG, "the server says an alarm rings here; waking the screen for it")
+            Panel.wakeForAlarm(this)
+        }
+        ringingHere = ringing.toSet()
+    }
+
     /** The server said whether the house is empty (config, heartbeat reply or directive). */
     private fun heardPresence(houseEmpty: Boolean?) {
         presence.heard(houseEmpty, SystemClock.elapsedRealtime())
@@ -215,6 +247,7 @@ class AgentService : LifecycleService() {
         // The levels before the alarm's raise: a raise is undone only where it was left.
         Panel.config.volume?.let { MediaVolume.follow(this, it, force = false) }
         MediaVolume.alarmRinging(this, Panel.config.alarms?.ringing?.isNotEmpty() == true)
+        heardRinging(Panel.config.alarms?.ringing)
         VoiceSatellite.follow(this, VoiceConfig.effective(Panel.config.voice, Prefs.voiceTrial))
         cfg.obj("camera")?.takeIf { it.containsKey("house_empty") }?.let { presence.heard(it.bool("house_empty"), SystemClock.elapsedRealtime()) }
         cameraWake.trySend(Unit)
@@ -233,6 +266,9 @@ class AgentService : LifecycleService() {
                             Directive.Reconfigure -> lifecycleScope.launch { sync() }
                             is Directive.CameraPresence -> heardPresence(d.houseEmpty)
                             is Directive.IntercomCall -> Intercom.follow(this, d.call, client.baseUrl, Prefs.panelToken)
+                            // The house's alarms changed (set, ringing, answered): the next report now, so
+                            // this tablet's own rings and its screen follow at once, not at the heartbeat.
+                            is Directive.Ignored -> if (d.type == "alarms") reportWake.trySend(Unit)
                             else -> Panel.perform(this, Panel.screen.handle(d))
                         }
                     },
@@ -262,6 +298,7 @@ class AgentService : LifecycleService() {
                     Panel.config.alarms?.let { AlarmScheduler.served(this, it) }
                     SleepPlayer.follow(this, Panel.config.sleepSound)
                     MediaVolume.alarmRinging(this, Panel.config.alarms?.ringing?.isNotEmpty() == true)
+                    heardRinging(Panel.config.alarms?.ringing)
                     // The server is back: Snooze/Dismiss pressed while it was not.
                     if (AlarmActions.pending()) lifecycleScope.launch { AlarmActions.drain(client) }
                     // Repeated every heartbeat for a camera in `away`, so it never goes stale.
@@ -271,6 +308,7 @@ class AgentService : LifecycleService() {
                     Panel.touched.set(true)
                 }
                 followServer()
+                readPageSnoozes()
             }
             withTimeoutOrNull(Panel.config.heartbeatSeconds * 1_000L) { reportWake.receive() }
         }

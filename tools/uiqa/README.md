@@ -282,6 +282,16 @@ sequences only, no crawl), and a Doors sheet taller than the glass (`?locks=30`,
 `doors-grow`: grown into a page before its first frame). The fast set runs
 sixteen on the kitchen, five cold, one on the phone.
 
+**A room's board on a phone** (#89, `frontend/src/pages/window-pocket.js`):
+the tablet app on a phone shows the wall face at 412 x 915 CSS px. The `pocket`
+board (the kitchen's board, the tablet app's device class) is crawled upright in
+the fast set; the full set adds `pocket-land` (on its side), `pocket-bedside`
+and `pocket-family` (the family calendar of a house without Home Assistant),
+each with Larger text and Arabic. On these boards FIT also fails text cut by
+the box it sits in rather than by its own ellipsis (`cut` in `audit.js`: a
+tile's name wider than its tile, "Bedroom Spea"); on the others it is a
+`WARN-CUT` line until the walls are judged by it too.
+
 **Variants** are the states a wall lives in: every board is crawled with a photo
 behind it (`?photo=1`); the full set also crawls the kitchen at night, with music
 playing, with an alert up, after a rest and wake, after the heavy pages, after

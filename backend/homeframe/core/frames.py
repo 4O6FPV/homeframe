@@ -152,6 +152,9 @@ def make(ctx: Any, panel_id: str, settings: FrameSettings | None = None) -> Pane
          "screen": screen_policy(settings, panel, ctx)},
     )
     ctx.screens.refresh_watched_soon()
+    # Whatever its touchscreen said before, a Frame is woken by its schedule and
+    # its room, never by a tap (api/agent.py skips the report for a Frame).
+    ctx.screens.set_wake_health(panel_id, True)
     # A screen that just became a Frame goes there now; a Frame whose settings
     # changed reloads with them (a second of black, once, after a save).
     if was:

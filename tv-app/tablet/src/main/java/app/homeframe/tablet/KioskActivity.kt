@@ -621,6 +621,12 @@ class KioskActivity : Activity(), KioskHost {
         w.evaluateJavascript(AlarmPolicy.ASK_SCRIPT) { v -> done(v) }
     }
 
+    /** The page's snoozes the server has not heard of, for the native alarm (#86): JSON array or null. */
+    override fun alarmSnoozes(done: (String?) -> Unit) {
+        val w = web ?: return done(null)
+        w.evaluateJavascript(AlarmPolicy.SNOOZES_SCRIPT) { v -> done(v) }
+    }
+
     companion object {
         private const val TAG = "HfKiosk"
         private const val CORNER_DP = 96f

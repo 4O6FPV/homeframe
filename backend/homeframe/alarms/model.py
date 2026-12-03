@@ -80,6 +80,13 @@ class Wake(BaseModel):
         return bool(self.lights) and self.lead_minutes > 0
 
 
+class AlarmAnswer(BaseModel):
+    """The body of a snooze or dismiss: `at`, when the screen pressed it (epoch ms), from
+    a screen that could not reach the server then and sends it now (service.snooze)."""
+
+    at: int | None = Field(default=None, gt=0)
+
+
 class AlarmFields(BaseModel):
     """Everything about an alarm a person sets; the id is the server's."""
 

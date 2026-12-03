@@ -411,7 +411,8 @@ export function createApi() {
     alarmCreate: (alarm) => postJson('/api/alarms', alarm),
     alarmUpdate: (id, changes) => sendJson('PATCH', `/api/alarms/${encodeURIComponent(id)}`, changes),
     alarmDelete: (id) => sendJson('DELETE', `/api/alarms/${encodeURIComponent(id)}`),
-    alarmAction: (id, action) => postJson(`/api/alarms/${encodeURIComponent(id)}/${action}`, {}),
+    /* `at`: when it was pressed (server ms), so a snooze sent late counts from the press. */
+    alarmAction: (id, action, body = {}) => postJson(`/api/alarms/${encodeURIComponent(id)}/${action}`, body),
     /* Sleep sounds (core/sleep-sound.js, backend api/alarms.py): this screen's own. */
     sounds: () => getJson('/api/alarms/sounds', {}, 10_000),
     sleepSound: (panelId) => getJson(`/api/alarms/sleep/${encodeURIComponent(panelId)}`, {}, 10_000),

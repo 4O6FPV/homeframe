@@ -124,7 +124,7 @@ const ctx = {
   config: board.config,
   states,
   // A house without Home Assistant answers from its own sources (crawl-fixtures.js standaloneApi).
-  api: withTv(edge ? edgeApi(apiFor(musicServer?.api)) : apiFor({ ...musicServer?.api, ...(name === 'standalone' ? standaloneApi() : {}) })),
+  api: withTv(edge ? edgeApi(apiFor(musicServer?.api)) : apiFor({ ...musicServer?.api, ...(board.standalone ? standaloneApi() : {}) })),
   frigate: frigateFor(),
   panelId: null,
   dashboard: scopedBoard(board.config.speakers?.entities ?? []),

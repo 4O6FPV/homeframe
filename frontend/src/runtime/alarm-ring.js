@@ -11,8 +11,13 @@
  * The server says what rings (core/alarms.js `ringing`). A tap on Snooze or
  * Dismiss silences this screen at once, before the reply, and the reply or
  * the push that follows silences every other screen ringing the same alarm.
- * A tap that does not reach the server rings again here and says so, rather
- * than leaving somebody believing an alarm is off that the house still holds.
+ * A tap the server refuses rings again here and says so, rather than leaving
+ * somebody believing an alarm is off that the house still holds. A tap that
+ * cannot reach the server at all (it is away, or the network is) is kept and
+ * sent again until it lands, with the time it was pressed, and holds here
+ * meanwhile: a Dismiss stays dismissed, a Snooze rings again when it runs out
+ * on this screen's clock (#86). The ring screen shows the time now, not the
+ * alarm's: a snoozed ring that came back showed its first minute.
  *
  * The sound is the ring's own (`sound` on the ring record: an alarm with
  * several sounds takes one a day), from the house's library, rising over the
@@ -36,11 +41,24 @@ import { splitClock } from '../pages/window-day.js';
 
 export const RING_EVENT = 'homeframe-alarm';
 export const RING_GLOBAL = '__homeframeAlarmRinging';
+/**
+ * Snoozes taken here that the server has not heard of, `[{ id, at }]` (`at`
+ * on this screen's clock, when the snooze runs out): the tablet's app sets
+ * its own alarm for them, so the ring comes back with the screen asleep and
+ * the server away (tv-app/tablet AlarmScheduler.pageSnoozes).
+ */
+export const SNOOZE_GLOBAL = '__homeframeAlarmSnoozed';
 /** How often a ringing screen re-wakes the glass and re-checks a snooze running out. */
 const TICK_MS = 5000;
 const WAKE_EVERY_MS = 20_000;
 /** How long before the next ring its sound file is fetched and held. */
 const PREFETCH_MS = 2 * 3600 * 1000;
+
+/** A failed tap that is worth sending again: no answer at all, or a server (or its proxy) that is not there. */
+export function unreachable(error) {
+  const status = Number(error?.status) || 0;
+  return status === 0 || status >= 500;
+}
 
 /** How an alarm's sound rises: its rise time and end volume (the contract's defaults when absent). */
 export function soundSettings(alarm) {
@@ -69,9 +87,14 @@ export function createAlarmRing({
   clock = () => Date.now(),
   manager = getSurfaceManager(),
 }) {
-  /* Alarms answered on this glass, by id, with the revision they were answered
-   * at: hidden until the server's state moves past it (its reply, or a push). */
+  /* Alarms answered on this glass, by id: `{ revision, until }`, hidden until
+   * the server's state moves past `revision` (its reply, or a push), or, for a
+   * snooze the server has not heard of, until `until` on this clock. */
   const answered = new Map();
+  /* Taps that did not reach the server, by id: `{ action, at }` (`at` on the
+   * server's clock), sent again on every tick and every push until they land. */
+  const unsent = new Map();
+  let sending = false;
   let view = null;
   let shownKey = '';
   let claimed = [];
@@ -89,6 +112,13 @@ export function createAlarmRing({
   };
   // Said from the start, so the native side reading it before any alarm sees "none", not undefined.
   target[RING_GLOBAL] = [];
+  target[SNOOZE_GLOBAL] = [];
+
+  function tellSnoozes() {
+    target[SNOOZE_GLOBAL] = [...answered]
+      .filter(([id, entry]) => entry.until && unsent.get(id)?.action === 'snooze')
+      .map(([id, entry]) => ({ id, at: entry.until }));
+  }
 
   function claim(ids) {
     const next = [...ids];
@@ -103,7 +133,13 @@ export function createAlarmRing({
   }
 
   function ringingNow(state) {
-    for (const [id, revision] of [...answered]) if (state.revision > revision) answered.delete(id);
+    for (const [id, entry] of [...answered]) {
+      // A snooze run out here rings again; an answer still on its way holds
+      // whatever the server's (older) state says.
+      if (entry.until && clock() >= entry.until) answered.delete(id);
+      else if (!unsent.has(id) && state.revision > entry.revision) answered.delete(id);
+    }
+    tellSnoozes();
     return ringingOn(panelId, state, clock()).filter((ring) => !answered.has(ring.alarm_id));
   }
 
@@ -142,6 +178,8 @@ export function createAlarmRing({
     if (key !== shownKey) {
       shownKey = key;
       show(rings, state);
+    } else {
+      showNow();
     }
     // The occurrence's own sound (an alarm with several takes one a day), its
     // rise and its volume; the alarm's settings when an older server sends less.
@@ -172,19 +210,66 @@ export function createAlarmRing({
 
   async function answer(ring, action) {
     const state = getAlarms();
-    answered.set(ring.alarm_id, state.revision);
+    const id = ring.alarm_id;
+    answered.set(id, { revision: state.revision, until: 0 });
+    unsent.delete(id);
     // Silent and gone at once: the round trip is not something to lie awake through.
     update(state);
+    const at = serverNow(clock());
     try {
-      const reply = await api?.alarmAction?.(ring.alarm_id, action);
+      const reply = await api?.alarmAction?.(id, action, { at });
       if (reply) setAlarms(reply);
     } catch (error) {
       // 409: it was not ringing any more (another screen answered it first). Nothing to undo.
       if (error?.status === 409) return;
-      answered.delete(ring.alarm_id);
+      if (unreachable(error)) {
+        // No server to tell (#86): it holds here and is told when it is back.
+        const minutes = Number(alarmById(id, state)?.snooze_minutes) || 9;
+        const entry = answered.get(id);
+        if (entry && action === 'snooze') entry.until = clock() + minutes * 60_000;
+        unsent.set(id, { action, at });
+        tellSnoozes();
+        return;
+      }
+      answered.delete(id);
       notify(action === 'snooze' ? 'Could not snooze: the alarm is still on' : 'Could not turn the alarm off', 'warning');
       update(getAlarms());
     }
+  }
+
+  /** Taps kept while the server was away, sent again in order; stops at the first that still cannot go. */
+  async function sendUnsent() {
+    if (sending || !unsent.size) return;
+    sending = true;
+    try {
+      for (const [id, tap] of [...unsent]) {
+        try {
+          const reply = await api?.alarmAction?.(id, tap.action, { at: tap.at });
+          if (unsent.get(id) === tap) unsent.delete(id);
+          if (reply) setAlarms(reply);
+        } catch (error) {
+          if (unreachable(error)) break;
+          // Answered: 409 (not ringing any more) or refused. Either way nothing left to send.
+          if (unsent.get(id) === tap) unsent.delete(id);
+        }
+      }
+    } finally {
+      sending = false;
+      update(getAlarms());
+    }
+  }
+
+  /** The time now, as this screen's own clock shows it. */
+  function nowClock() {
+    return splitClock(formatTime(new Date(clock())));
+  }
+
+  function showNow() {
+    const [time, ampm] = nowClock();
+    const big = view?.querySelector('.hd-alarm-ring__time span');
+    const small = view?.querySelector('.hd-alarm-ring__time small');
+    if (big && big.textContent !== time) big.textContent = time;
+    if (small && small.textContent !== ampm) small.textContent = ampm;
   }
 
   function timeOf(ring, alarm) {
@@ -196,7 +281,7 @@ export function createAlarmRing({
   function show(rings, state) {
     const [lead, ...rest] = rings;
     const alarm = alarmById(lead.alarm_id, state);
-    const [time, ampm] = timeOf(lead, alarm);
+    const [time, ampm] = nowClock();
     const minutes = Number(alarm?.snooze_minutes) || 9;
     const button = (text, action, extra) => el('button', {
       class: ['hd-alarm-ring__btn', extra],
@@ -261,12 +346,17 @@ export function createAlarmRing({
   // A snooze running out is a ring coming back: checked on the clock, not only
   // on a push. The next ring's file is fetched on the clock too, as it nears.
   const timer = every(() => {
-    if (claimed.length || view || getAlarms().ringing.length) update(getAlarms());
+    if (unsent.size) sendUnsent();
+    if (claimed.length || view || getAlarms().ringing.length || answered.size) update(getAlarms());
     else prefetchNext(getAlarms());
   }, TICK_MS);
 
   return {
-    update,
+    update(state = getAlarms()) {
+      // A push is the server back: whatever it has not heard yet goes now.
+      if (unsent.size) sendUnsent();
+      update(state);
+    },
     /** The alarm ids ringing (audibly) on this page now. */
     ringing: () => [...claimed],
     destroy() {
