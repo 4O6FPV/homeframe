@@ -166,6 +166,14 @@ jobs:
           cache: pip
           cache-dependency-path: ha_tests/requirements.txt
       - run: pip install -r ha_tests/requirements.txt
+      # The conversation component the scoped voice agent is (hassil, the
+      # intents), at the versions that Home Assistant release pins, as
+      # scripts/test-ha-integration.sh installs them.
+      - name: conversation requirements
+        run: |
+          ha=$(python -c "import homeassistant, os; print(os.path.dirname(homeassistant.__file__))")
+          python -c "import json, sys; print('\\n'.join(json.load(open(sys.argv[1]))['requirements']))" "$ha/components/conversation/manifest.json" > conversation-requirements.txt
+          pip install -r conversation-requirements.txt
       - name: pytest
         working-directory: ha_tests
         run: python -m pytest -p no:cacheprovider
