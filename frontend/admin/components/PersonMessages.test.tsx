@@ -3,7 +3,7 @@
  * (PersonMessages.tsx; backend api/messages.py, docs/MESSAGES.md).
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api', () => {
@@ -12,7 +12,7 @@ vi.mock('../api', () => {
   }
   return {
     ApiError: MockApiError,
-    api: { messages: vi.fn(), sendMessage: vi.fn(), cancelMessage: vi.fn(), saveMessageSettings: vi.fn() },
+    api: { messages: vi.fn(), sendMessage: vi.fn(), cancelMessage: vi.fn(), saveMessageSettings: vi.fn(), saveMessageChime: vi.fn() },
   };
 });
 
@@ -29,12 +29,20 @@ const message = (over: Partial<SentMessage> = {}): SentMessage => ({
   ...over,
 });
 
-const overview = (messages: SentMessage[] = []) => ({
+const overview = (messages: SentMessage[] = [], sam: { phone?: boolean; deliver?: 'auto' | 'phone' | 'both' } = {}) => ({
   messages,
-  people: [{ entity_id: 'person.sam', name: 'Sam' }],
+  people: [{ entity_id: 'person.sam', name: 'Sam', phone: true, deliver: 'auto' as const, ...sam }],
   rooms: [{ id: 'kitchen', name: 'Kitchen' }],
-  settings: { privacy: 'away' as const },
+  settings: { privacy: 'away' as const, chime: true },
 });
+
+async function pickSam() {
+  await screen.findByRole('option', { name: 'Sam' });
+  fireEvent.change(screen.getByLabelText(/^To/), { target: { value: 'person:person.sam' } });
+  fireEvent.change(screen.getByLabelText(/^Message/), { target: { value: 'Test' } });
+}
+
+const whereButton = (name: string) => within(screen.getByRole('group', { name: 'Where' })).getByRole('button', { name }) as HTMLButtonElement;
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -86,6 +94,62 @@ describe('Send a message', () => {
     fireEvent.change(privacy, { target: { value: 'always' } });
     expect(await screen.findByText('Saved.')).toBeTruthy();
     expect(mocked.saveMessageSettings).toHaveBeenCalledWith('always');
+  });
+});
+
+describe('where a message goes', () => {
+  it('sends it to their phone only', async () => {
+    mocked.messages!.mockResolvedValue(overview());
+    mocked.sendMessage!.mockResolvedValue({ ok: true, message: message({ deliver: 'phone', reason: 'On Sam’s phone' }) });
+    render(<SendMessage />);
+    await pickSam();
+    expect(whereButton('Where they are').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(whereButton('Their phone'));
+    expect(whereButton('Their phone').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText(/Showing\./);
+    expect(mocked.sendMessage).toHaveBeenCalledWith({ person: 'person.sam', text: 'Test', urgent: false, hours: 24, deliver: 'phone' });
+  });
+
+  it('shows the person’s default and sends both, silently', async () => {
+    mocked.messages!.mockResolvedValue(overview([], { deliver: 'both' }));
+    mocked.sendMessage!.mockResolvedValue({ ok: true, message: message() });
+    render(<SendMessage />);
+    await pickSam();
+    expect(whereButton('Both').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Silent/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText(/Showing\./);
+    // Their default is not sent: the server applies it, so a later change of it still holds.
+    expect(mocked.sendMessage).toHaveBeenCalledWith({ person: 'person.sam', text: 'Test', urgent: false, hours: 24, silent: true });
+  });
+
+  it('cannot pick their phone when they have none, and says why', async () => {
+    mocked.messages!.mockResolvedValue(overview([], { phone: false, deliver: 'phone' }));
+    render(<SendMessage />);
+    await pickSam();
+    expect(whereButton('Their phone').disabled).toBe(true);
+    expect(whereButton('Where they are').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/Sam has no phone to send to yet/)).toBeTruthy();
+  });
+
+  it('has no Where for a room', async () => {
+    mocked.messages!.mockResolvedValue(overview());
+    render(<SendMessage />);
+    await screen.findByRole('option', { name: 'Kitchen' });
+    fireEvent.change(screen.getByLabelText(/^To/), { target: { value: 'room:kitchen' } });
+    expect(screen.queryByRole('group', { name: 'Where' })).toBeNull();
+  });
+
+  it('turns the chime off for the house', async () => {
+    mocked.messages!.mockResolvedValue(overview());
+    mocked.saveMessageChime!.mockResolvedValue({ privacy: 'away', chime: false });
+    render(<SendMessage />);
+    const chime = await screen.findByRole('checkbox', { name: /Chime on screens/ });
+    await waitFor(() => expect((chime as HTMLInputElement).disabled).toBe(false));
+    fireEvent.click(chime);
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+    expect(mocked.saveMessageChime).toHaveBeenCalledWith(false);
   });
 });
 

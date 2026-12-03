@@ -98,9 +98,11 @@ def test_the_admin_sends_one_to_a_person_and_their_room_shows_it(admin_client, h
     assert there.json()["messages"] == []
 
     overview = admin_client.get("/api/messages").json()
-    assert overview["people"] == [{"entity_id": "person.sam", "name": "Sam"}]
+    assert overview["people"] == [
+        {"entity_id": "person.sam", "name": "Sam", "phone": False, "deliver": "auto"}
+    ]
     assert overview["messages"][0]["id"] == message["id"]
-    assert overview["settings"] == {"privacy": "away"}
+    assert overview["settings"] == {"privacy": "away", "chime": True}
 
 
 def test_got_it_on_one_screen_clears_it_and_another_screen_cannot(admin_client, house) -> None:
@@ -268,3 +270,151 @@ def test_an_api_key_its_webhook_and_an_assistant_message_a_person_too(
     vias = [e["detail"]["via"] for e in app.state.ctx.audit.tail(50)
             if e["action"] == "automation.notify_person" and e["outcome"] == "ok"]
     assert sorted(vias) == ["http", "webhook"]
+
+
+def test_a_message_for_sams_phone_skips_the_room_and_the_app_gets_it_at_once(
+    admin_client, house
+) -> None:
+    """The first-use case: in the office with their personal app paired, a message to
+    them goes to the office unless it says phone."""
+    from tests.integration.test_personal_app import _pair, _sam
+
+    refused = admin_client.post(
+        "/api/messages", json={"person": "Sam", "text": "Hi", "deliver": "phone"}
+    )
+    assert refused.status_code == 422 and "no phone" in refused.json()["detail"]
+    _sam(admin_client)
+    token = _pair(
+        admin_client,
+        "personal",
+        {"id": "sams-pixel", "name": "Sam's Pixel", "use": "personal", "user_id": "sam"},
+    )["delivered"]["token"]
+    sam = next(p for p in admin_client.get("/api/messages").json()["people"])
+    assert sam["phone"] is True
+
+    sent = admin_client.post(
+        "/api/messages", json={"person": "Sam", "text": "Test", "deliver": "phone"}
+    )
+    assert sent.status_code == 200, sent.text
+    message = sent.json()["message"]
+    assert message["deliver"] == "phone" and message["status"] == "showing"
+    assert message["reason"].startswith("On Sam's phone")
+    assert pushed(house.kitchen) is None
+    with without_session(admin_client) as raw:
+        inbox = raw.get("/api/agent/personal", headers={"X-Panel-Token": token}).json()
+    assert [m["text"] for m in inbox["messages"]] == ["Test"]
+
+    # Both: the kitchen wall and the app; Got it on the wall ends it on the app.
+    both = admin_client.post(
+        "/api/messages", json={"person": "Sam", "text": "Dinner", "deliver": "both"}
+    ).json()["message"]
+    assert [m["text"] for m in pushed(house.kitchen)] == ["Dinner"]
+    seen = admin_client.post(
+        f"/api/messages/{both['id']}/seen", headers={"X-Panel-Token": house.kitchen_token}
+    )
+    assert seen.status_code == 200
+    with without_session(admin_client) as raw:
+        inbox = raw.get("/api/agent/personal", headers={"X-Panel-Token": token}).json()
+    assert [m["text"] for m in inbox["messages"]] == ["Test"]
+
+
+def test_sams_own_default_and_a_message_that_overrides_it(admin_client, house) -> None:
+    from tests.integration.test_personal_app import _pair, _sam
+
+    _sam(admin_client)
+    token = _pair(
+        admin_client,
+        "personal",
+        {"id": "sams-pixel", "name": "Sam's Pixel", "use": "personal", "user_id": "sam"},
+    )["delivered"]["token"]
+    saved = admin_client.patch(
+        "/api/people/person_sam", json={"entity_id": "person.sam", "deliver": "phone"}
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["deliver"] == "phone"
+    assert admin_client.get("/api/messages").json()["people"][0]["deliver"] == "phone"
+
+    by_default = admin_client.post("/api/messages", json={"person": "Sam", "text": "One"})
+    assert by_default.json()["message"]["deliver"] is None
+    assert pushed(house.kitchen) is None
+    overridden = admin_client.post(
+        "/api/messages", json={"person": "Sam", "text": "Two", "deliver": "auto"}
+    )
+    assert overridden.status_code == 200
+    assert [m["text"] for m in pushed(house.kitchen)] == ["Two"]
+    with without_session(admin_client) as raw:
+        inbox = raw.get("/api/agent/personal", headers={"X-Panel-Token": token}).json()
+    assert [m["text"] for m in inbox["messages"]] == ["One"]
+
+
+def test_deliver_through_the_integration_api(admin_client, house) -> None:
+    token = admin_client.post("/api/integration/tokens", json={"name": "Home Assistant"}).json()[
+        "token"
+    ]
+    with without_session(admin_client) as raw:
+        out = raw.post(
+            "/api/integration/v1/notify_person",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"person": "person.sam", "message": "Hi", "deliver": "phone"},
+        )
+        assert out.status_code == 422 and "no phone" in out.json()["detail"]
+        both = raw.post(
+            "/api/integration/v1/notify_person",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"person": "person.sam", "message": "Hi", "deliver": "both"},
+        )
+        assert both.status_code == 200, both.text
+        bad = raw.post(
+            "/api/integration/v1/notify_person",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"person": "person.sam", "message": "Hi", "deliver": "pager"},
+        )
+        assert bad.status_code == 422
+
+
+def test_phone_notifications_are_set_per_person_and_their_got_it_link_works(
+    admin_client, house
+) -> None:
+    from homeframe.messages import push
+
+    saved = admin_client.patch(
+        "/api/people/person_sam",
+        json={
+            "entity_id": "person.sam",
+            "push": {"ha_notify": "notify.mobile_app_pixel_8", "ntfy_url": None,
+                     "ntfy_topic": None},
+            "ntfy_token": "tk_secret",
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["push"]["ha_notify"] == "notify.mobile_app_pixel_8"
+    assert "tk_secret" not in saved.text
+    choices = admin_client.get("/api/people/person_sam/push").json()
+    assert choices["ntfy_token_set"] is True and "tk_secret" not in str(choices)
+    bad = admin_client.patch(
+        "/api/people/person_sam",
+        json={"entity_id": "person.sam", "push": {"ha_notify": "light.kitchen"}},
+    )
+    assert bad.status_code == 422
+    # A notification service is a phone: Their phone is allowed now.
+    assert admin_client.get("/api/messages").json()["people"][0]["phone"] is True
+    message = admin_client.post(
+        "/api/messages", json={"person": "Sam", "text": "Hi", "deliver": "phone"}
+    ).json()["message"]
+    assert message["status"] == "showing" and message["reason"] == "On Sam's phone"
+    assert pushed(house.kitchen) is None
+
+    with without_session(admin_client) as raw:
+        forged = raw.post(f"/api/messages/{message['id']}/opened?k=0123456789abcdef")
+        assert forged.json() == {"ok": False}
+        key = push.sign(house.ctx, message["id"])
+        tapped = raw.get(f"/api/messages/{message['id']}/opened?k={key}", follow_redirects=False)
+        assert tapped.status_code == 303 and tapped.headers["location"] == "/"
+    after = admin_client.get("/api/messages").json()["messages"][0]
+    assert after["status"] == "seen" and after["seen_on"] == "Sam's phone"
+
+    forgot = admin_client.patch(
+        "/api/people/person_sam", json={"entity_id": "person.sam", "ntfy_token": ""}
+    )
+    assert forgot.status_code == 200
+    assert admin_client.get("/api/people/person_sam/push").json()["ntfy_token_set"] is False

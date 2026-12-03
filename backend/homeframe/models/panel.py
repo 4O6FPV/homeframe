@@ -783,6 +783,9 @@ class Panel(BaseModel):
     # Answer (intercom/calls.py). Off unless the household turns it on; the
     # red on-call bar shows either way.
     intercom_auto_answer: bool = False
+    # A soft chime when a message arrives on this screen (messages/chime.py);
+    # the house's own setting and a silent message still win.
+    message_chime: bool = True
     # Larger text (models/text_size.py): how big this screen draws its words.
     # A person's own step wins on a screen that is theirs (a signed-in phone).
     text_size: TextSize = "standard"
@@ -975,6 +978,7 @@ class Panel(BaseModel):
             "screen_usb_port": self.screen_usb_port,
             "screen_restart_on_wake": self.screen_restart_on_wake,
             "intercom_auto_answer": self.intercom_auto_answer,
+            "message_chime": self.message_chime,
             "text_size": self.text_size,
             "locale": self.locale,
             "rotation": self.rotation,

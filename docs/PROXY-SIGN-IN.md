@@ -148,6 +148,55 @@ store part of Homeframe's admin security. A middle way: give the phone its own
 viewer account with the same boards, mapped through the proxy, and keep the
 admin account for the password form.
 
+## The phone app away from home
+
+The Homeframe app as someone's personal app ([phone-app.md](help/phone-app.md))
+uses the house's public address when the home one does not answer: the first
+domain name under *Names this server answers to*, over https. It sends its
+device token (`X-Panel-Token`) on every call. Homeframe accepts a device token
+whatever the proxy says about who is signed in; the proxy's `Remote-User` is
+for browser sessions only.
+
+The proxy is the question. Authelia decides by host, path and network, never
+by a request header, so it cannot tell the app's calls from anyone else's. Two
+ways through:
+
+1. **Sign in once in the app** (nothing to change). The app's board is a web
+   page: away from home it shows the proxy's sign-in page, and the app sends
+   that page's cookies with its own background calls, so the session covers
+   them until it ends. Then the app asks the person to sign in again.
+2. **Let the two background calls through.** They answer only to a device
+   token. Put this rule above the rule for the Homeframe hostname:
+
+   ```yaml
+   - domain: "homeframe.example.com"
+     resources:
+       - "^/api/agent/personal$"
+       - "^/api/messages/[a-f0-9]{12}/seen$"
+       - "^/api/messages/[a-f0-9]{12}/opened"
+     policy: "bypass"
+   ```
+
+   The third, `/api/messages/<id>/opened`, is the **Got it** button on an ntfy
+   or Home Assistant app notification (docs/MESSAGES.md, "Notifications on
+   their phone"). It answers only to a key made for that one message, and a
+   tap on the notification itself (a GET) only goes on to the board, which
+   stays behind the sign-in.
+
+   `/api/agent/personal` is the check for messages (what the app shows as a
+   notification, and the next event for its widget); `/api/messages/<id>/seen`
+   is a notification's tap. Without a valid device token both answer 401 or
+   403 and say nothing. Everything else, the board included, stays behind the
+   second factor.
+
+   Trade-off: those two paths are reachable from the internet without the
+   proxy's second factor, so a stolen phone's device token works there
+   until it is revoked (Rooms & people → Accounts, or the screen's
+   *Forget*). The same token already opens the board from the home network.
+
+Keep the `X-Forwarded-For $remote_addr` line described above in place, so a
+caller cannot claim a home address to match the LAN bypass instead.
+
 ## Turning it off (rollback)
 
 - **Quickest:** untick *Let the proxy sign phones in* and save. Every proxy

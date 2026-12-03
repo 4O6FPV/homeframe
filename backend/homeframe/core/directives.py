@@ -57,6 +57,8 @@ SINGLE_EXECUTOR: dict[str, tuple[str, ...]] = {
     # the page turns itself only where nothing else can.
     "rotation": ("agent",),
     "page_rotation": ("browser",),
+    # A message's chime (messages/chime.py): the page plays it, never twice.
+    "message_chime": ("browser",),
 }
 
 

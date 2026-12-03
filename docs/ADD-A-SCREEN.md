@@ -33,6 +33,27 @@ Section: **Enter the code on the screen**, at the top of **Add a screen**.
    **Replace a screen**, which gives that screen a new key (whatever showed it
    before stops). Press **Pair**.
 
+Nothing to type, usually: a browser, the Homeframe app or the TV app showing a
+code is listed at the top of **Found on your network** within a couple of
+seconds, as a card with its code ("Homeframe app on moto g play - 2024 · code
+XKN-KF6 · **Set it up**"). Set it up opens this section with the code filled
+in; check the device shows the same code. A Raspberry Pi is listed under
+**Waiting to be set up** instead, without its code, which you read off its
+screen. Someone's own app is named after its person once you choose them:
+"Sam's phone", or "Sam's tablet".
+
+**The app can't find the server?** Announcements (mDNS) stay on the network
+they are made on, so a phone on another Wi-Fi network or VLAN than the server
+hears nothing. The Homeframe app then tries the server it was last paired to,
+`homeframe.local`, `homeframe`, and `homeframe.<your network's domain>` (from
+DHCP), all on port 8080. Failing that it says so, and offers two ways in: type
+the address you open the admin at, or tap **Scan a code** and scan the QR code
+under **Scan with the Homeframe app** on Add a screen. That code holds this
+server's address and a one-time invite (ten minutes, one use); the device that
+scanned it shows up beside the code, ready to set up. The app asks for the
+camera only when Scan a code is tapped, uses it only while scanning, and never
+once it is set up.
+
 The screen opens its board straight away. Its key never appears on either
 screen, in an address or in a log: the server hands it to the waiting screen
 over the screen's own connection. A code works once; wrong codes are limited
@@ -84,6 +105,11 @@ button into the guide that sets it up — **Set up as a TV**, **Set up as a
 tablet** (with the debugging address filled in), **Set up as a wall screen**
 (the Pi guide, from finding it). Screens and TVs this server already has are
 marked as set up. E-ink displays are listed with no guide yet.
+
+Above them, at once (the server's own list, not the look across the network):
+the Homeframe app, the TV app or a browser showing a pairing code, each with
+its code and **Set it up** (see "By its code" above). A phone on another
+network never answers a knock or an announcement, so this is how it is listed.
 
 It finds them two ways at once, and a device found both ways is one row:
 
@@ -137,9 +163,14 @@ app's first run use (the `/pair` page is its browser client,
 secret is ever in a URL.
 
 - `POST /api/pair/start` `{"kind": "agent" | "tablet" | "tv" | "browser", "label": "<model>"}`
-  → `{"pair_id", "secret", "code", "expires_in"}`. Show `code`; keep `secret`
+  → `{"pair_id", "secret", "code", "expires_in", "invited"}`. Show `code`; keep `secret`
   in memory only. 429 with `Retry-After` when asked too often, 403 from
-  outside the trusted networks.
+  outside the trusted networks. The Homeframe app adds `"use"` (`room` or
+  `personal`), `"form"` (`phone` or `tablet`) and, after scanning the admin's
+  QR code (`<server>/pair?invite=<token>`), `"invite": "<token>"`: used once,
+  it marks the device for the admin's page that showed the code, and lets a
+  start through from outside the trusted networks. An unknown, used or
+  expired invite is ignored (`"invited": false`).
 - `POST /api/pair/wait` `{"pair_id", "secret"}` — held up to 25 s. Answers
   `{"status": "waiting"}` (ask again), `{"status": "expired"}` (start again),
   or once, `{"status": "paired", …}`:
@@ -231,8 +262,8 @@ tablet, and the server installs and updates it
 minutes with the tablet in your hand; the guide resumes if you leave the page.
 
 1. **Name the tablet** — an **Id**, a **Name** and its room.
-2. **What you need** — the tablet on the same network as the server, plugged
-   in.
+2. **What you need** — the tablet on a network the server can reach (the same
+   one, or another the router passes between), plugged in.
 3. **Turn on Wireless debugging** — *Settings → About tablet*, tap *Build
    number* seven times; then *Settings → System → Developer options →
    Wireless debugging*.

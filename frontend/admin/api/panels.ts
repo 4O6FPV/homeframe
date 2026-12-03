@@ -356,7 +356,17 @@ export const pairingApi = {
   /** What is showing this code. A wrong code counts against a small allowance. */
   pairLookup: (code: string) => request<PairWaiting>('POST', '/api/pair/lookup', { code }),
   pairClaim: (body: PairClaim) => request<PairClaimed>('POST', '/api/pair/claim', body),
+  /** A one-time invite for the QR code on Add a screen (#108): `<origin>/pair?invite=<token>`. */
+  pairInvite: () => request<PairInvite>('POST', '/api/pair/invite'),
 };
+
+/** What the admin's QR code carries besides the address (#108). */
+export interface PairInvite {
+  /** What the waiting list marks the device that scanned it with. */
+  invite_id: string;
+  token: string;
+  expires_in: number;
+}
 
 /** A device waiting with a code, as the admin sees it. */
 export interface PairWaiting {
@@ -378,6 +388,10 @@ export interface PairWaiting {
   relayed?: boolean;
   /** The Homeframe app: what it was chosen for on its first screen (#90). */
   use?: 'room' | 'personal';
+  /** The Homeframe app: whether it runs on a phone or a tablet, as it says. */
+  form?: 'phone' | 'tablet';
+  /** It scanned the QR code of the invite with this id (#108). */
+  invite?: string;
 }
 
 export interface PairClaim {
@@ -686,6 +700,8 @@ export interface PanelInfo {
   screen_restart_on_wake?: boolean;
   /** Tablets: intercom calls connect after the chime, without Answer. */
   intercom_auto_answer?: boolean;
+  /** A soft chime when a message arrives on this screen (backend messages/chime.py). */
+  message_chime?: boolean;
   /** Larger text: how big this screen draws its words (a person's own step wins on their phone). */
   text_size?: TextSize;
   /** Which way up the picture is (backend models/rotation.py); null: not set, as installed. */
@@ -856,11 +872,16 @@ export interface PanelEvent {
 
 // --- Raspberry Pi screens: set up by code and updated from the admin (§16.3) ---
 
-/** A Pi showing a pairing code now. Never the code itself: that is read off the screen. */
+/**
+ * A device showing a pairing code now. The Homeframe app, the TV app and a
+ * browser come with their `code` (#108); a Pi never: its code is read off its screen.
+ */
 export interface ScreenWaiting extends PairWaiting {
   waiting_s: number;
   /** Whether its kiosk is showing the code yet; null when it has not said. */
   shown: boolean | null;
+  /** "ACD-3FG", as the device shows it; never for a Pi. */
+  code?: string;
 }
 
 /** The line to paste on a Pi, and the first-boot lines for a card fresh from Raspberry Pi Imager. */

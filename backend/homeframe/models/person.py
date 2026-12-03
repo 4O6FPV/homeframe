@@ -33,6 +33,7 @@ close enough to leave alone.
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -169,6 +170,27 @@ class PersonBrief(BaseModel):
         return value
 
 
+class PersonPush(BaseModel):
+    """Notifications to their phone for a message to them (messages/push.py,
+    docs/MESSAGES.md): the Home Assistant app's notify service, ntfy, or both.
+    An ntfy access token is kept in the secret store, never here."""
+
+    # `notify.mobile_app_<device>` (any `notify.*` service is accepted).
+    ha_notify: str | None = Field(default=None, pattern=r"^notify\.[a-z0-9_]+$", max_length=255)
+    # An ntfy server (https://ntfy.sh or the house's own) and a topic on it.
+    ntfy_url: str | None = Field(default=None, pattern=r"^https?://[^\s/?#]+(/[^\s?#]*)?$",
+                                 max_length=255)
+    ntfy_topic: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+
+    @property
+    def ntfy(self) -> bool:
+        return bool(self.ntfy_url and self.ntfy_topic)
+
+    @property
+    def any(self) -> bool:
+        return bool(self.ha_notify or self.ntfy)
+
+
 class Person(BaseModel):
     """A household member, as the panel needs them.
 
@@ -208,6 +230,12 @@ class Person(BaseModel):
     # Their color on the screens (#rrggbb): their calendar's events, their
     # chores, their dot. Unset, a screen picks one from their name.
     colour: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    # Where a message to them goes when it does not say (messages/route.py,
+    # docs/MESSAGES.md): "auto" where they are, "phone" only their phone,
+    # "both" their room and their phone at once.
+    deliver: Literal["auto", "phone", "both"] = "auto"
+    # Notifications to their phone (messages/push.py).
+    push: PersonPush = Field(default_factory=PersonPush)
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
     #: edit sent from an older one is refused rather than saved over this.
     revision: int = Field(default=0, ge=0)

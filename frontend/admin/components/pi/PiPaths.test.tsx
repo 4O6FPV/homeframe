@@ -23,7 +23,7 @@ vi.mock('../../api', async (importOriginal) => {
 });
 vi.mock('../PiSetup', () => ({ PiSetup: ({ found }: { found?: string }) => <p>the SSH guide{found ? ` for ${found}` : ''}</p> }));
 
-import { WaitingToBeSetUp } from '../screen/Waiting';
+import { POLL_MS, useWaiting, WaitingToBeSetUp } from '../screen/Waiting';
 import { PiPaths } from './PiPaths';
 
 const LINE = {
@@ -122,20 +122,33 @@ describe('the ways to add a Pi', () => {
 });
 
 describe('waiting to be set up', () => {
-  it('is not there when nothing waits', async () => {
-    render(<WaitingToBeSetUp onAdopt={() => undefined} />);
-    await waitFor(() => expect(mocks.pairWaitingList).toHaveBeenCalled());
+  it('is not there when no Pi waits', () => {
+    // The Homeframe app waiting is offered under "Found on your network" (#108), not here.
+    render(<WaitingToBeSetUp waiting={[
+      { kind: 'tablet', kind_label: 'The Homeframe app', label: 'Pixel 8', address: '192.0.2.9', expires_in: 540, waiting_s: 3, shown: null, code: 'ACD-3FG' },
+    ]} onAdopt={() => undefined} />);
     expect(screen.queryByRole('region', { name: 'Waiting to be set up' })).toBeNull();
+  });
+
+  it('asks the server every couple of seconds, so a device shows up at once (#108)', async () => {
+    vi.useFakeTimers();
+    try {
+      function Probe() { return <p>{useWaiting().length} waiting</p>; }
+      render(<Probe />);
+      expect(mocks.pairWaitingList).toHaveBeenCalledTimes(1);
+      await act(async () => { vi.advanceTimersByTime(POLL_MS); });
+      expect(mocks.pairWaitingList).toHaveBeenCalledTimes(2);
+      expect(POLL_MS).toBeLessThanOrEqual(2000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lists each Pi with its address and Adopt, never a code', async () => {
     const adopt = vi.fn();
-    mocks.pairWaitingList.mockResolvedValue({
-      waiting: [
-        { kind: 'agent', kind_label: 'A Raspberry Pi wall screen', label: '<b>Raspberry Pi 5 · hall-pi</b>', address: '192.0.2.7', expires_in: 540, waiting_s: 60, shown: false },
-      ],
-    });
-    render(<WaitingToBeSetUp onAdopt={adopt} />);
+    render(<WaitingToBeSetUp waiting={[
+      { kind: 'agent', kind_label: 'A Raspberry Pi wall screen', label: '<b>Raspberry Pi 5 · hall-pi</b>', address: '192.0.2.7', expires_in: 540, waiting_s: 60, shown: false },
+    ]} onAdopt={adopt} />);
     const region = await screen.findByRole('region', { name: 'Waiting to be set up' });
     // The device's own words, as text.
     expect(within(region).getByText('<b>Raspberry Pi 5 · hall-pi</b>')).toBeTruthy();

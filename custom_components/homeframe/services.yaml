@@ -248,6 +248,18 @@ notify_person:
           max: 168
           unit_of_measurement: h
           mode: box
+    deliver:
+      selector:
+        select:
+          options:
+            - auto
+            - phone
+            - both
+          translation_key: deliver
+    silent:
+      default: false
+      selector:
+        boolean:
     config_entry_id:
       selector:
         config_entry:

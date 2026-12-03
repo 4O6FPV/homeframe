@@ -2,9 +2,10 @@
  * Messages for a person or a room (backend messages/, docs/MESSAGES.md).
  *
  * Household → **Send a message**: to a person (the screen nearest them, else
- * their phone, else it waits until they are home) or to a room, with whether
- * it is urgent (it shows even on screens in their night) and how long it
- * waits to be seen; and who sees the words of a private one.
+ * their phone, else it waits until they are home; or only their phone, or
+ * both) or to a room, with whether it is urgent (it shows even on screens in
+ * their night), silent (no chime) and how long it waits to be seen; who sees
+ * the words of a private one; and whether screens chime.
  *
  * Settings → Activity → **Messages**: the last ones sent, where each one is or
  * why it waits, and where it was seen. One still waiting or showing can be
@@ -14,11 +15,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { api } from '../api';
-import type { ApiError, MessagePrivacy, MessagesOverview, SentMessage } from '../api';
+import type { ApiError, MessageDeliver, MessagePrivacy, MessagesOverview, SentMessage } from '../api';
 import { formatLocale, t } from '../../src/core/i18n.js';
 import { useAction } from './action';
 import { Section } from './Shell';
-import { Button, Check, Empty, Field, Select, Status, Textarea } from './ui/ad';
+import { Button, Check, Empty, Field, Segmented, Select, Status, Textarea } from './ui/ad';
 
 /** How long a message waits to be seen, in hours. */
 const WAITS = [1, 4, 24, 72, 168] as const;
@@ -61,16 +62,23 @@ export function SendMessage() {
   const [text, setText] = useState('');
   const [urgent, setUrgent] = useState(false);
   const [hours, setHours] = useState(24);
+  const [silent, setSilent] = useState(false);
+  // null: the person's own default (People → the person), until one is picked.
+  const [where, setWhere] = useState<MessageDeliver | null>(null);
   const { status, run, busy } = useAction();
   const privacy = useAction();
+  const chime = useAction();
 
   const send = () => {
     const [kind, id] = [to.slice(0, to.indexOf(':')), to.slice(to.indexOf(':') + 1)];
     void run(t('admin.messages.sending'), async () => {
       const who = kind === 'room' ? { room: id } : { person: id };
-      const { message } = await api.sendMessage({ ...who, text: text.trim(), urgent, hours });
+      const how = kind === 'person' && where ? { deliver: where } : {};
+      const quiet = silent ? { silent: true } : {};
+      const { message } = await api.sendMessage({ ...who, text: text.trim(), urgent, hours, ...how, ...quiet });
       setText('');
       setUrgent(false);
+      setSilent(false);
       window.dispatchEvent(new Event(MESSAGES_EVENT));
       return outcome(message);
     });
@@ -84,13 +92,25 @@ export function SendMessage() {
     });
   };
 
+  const saveChime = (value: boolean) => {
+    void chime.run(t('admin.messages.privacy.saving'), async () => {
+      await api.saveMessageChime(value);
+      window.dispatchEvent(new Event(MESSAGES_EVENT));
+      return t('admin.messages.privacy.saved');
+    });
+  };
+
   const people = overview?.people ?? [];
   const rooms = overview?.rooms ?? [];
+  const person = to.startsWith('person:') ? people.find((p) => `person:${p.entity_id}` === to) : undefined;
+  const noPhone = person !== undefined && person.phone === false;
+  // What the control shows: the pick, else their default (a phone default with no phone reads as where they are).
+  const shown: MessageDeliver = where ?? (person?.deliver && !(noPhone && person.deliver === 'phone') ? person.deliver : 'auto');
   return (
     <Section id="send-message" title={t('admin.messages.title')} hint={t('admin.messages.hint')}>
       {error ? <Status status={{ tone: 'error', message: error }} /> : null}
       <Field label={t('admin.messages.to')} htmlFor="send-message-to">
-        <Select id="send-message-to" value={to} onChange={(event) => setTo(event.target.value)}>
+        <Select id="send-message-to" value={to} onChange={(event) => { setTo(event.target.value); setWhere(null); }}>
           <option value="">{t('admin.messages.toPick')}</option>
           {people.length ? (
             <optgroup label={t('admin.messages.people')}>
@@ -108,6 +128,20 @@ export function SendMessage() {
         <Textarea id="send-message-text" rows={2} maxLength={300} placeholder={t('admin.messages.placeholder')}
           value={text} onChange={(event) => setText(event.target.value)} />
       </Field>
+      {person ? (
+        <Field as="div" label={t('admin.messages.where')} hint={noPhone ? t('admin.messages.where.noPhone', { name: person.name }) : undefined}>
+          <Segmented<MessageDeliver>
+            label={t('admin.messages.where')}
+            value={shown}
+            onChange={setWhere}
+            options={[
+              { value: 'auto', label: t('admin.messages.where.auto') },
+              { value: 'phone', label: t('admin.messages.where.phone'), disabled: noPhone },
+              { value: 'both', label: t('admin.messages.where.both') },
+            ]}
+          />
+        </Field>
+      ) : null}
       <div className="hda-fields hda-fields--pair">
         <Field label={t('admin.messages.waits')} htmlFor="send-message-hours">
           <Select id="send-message-hours" value={String(hours)} onChange={(event) => setHours(Number(event.target.value))}>
@@ -116,6 +150,7 @@ export function SendMessage() {
         </Field>
         <Check label={t('admin.messages.urgent')} checked={urgent} onChange={(event) => setUrgent(event.target.checked)} />
       </div>
+      <Check label={t('admin.messages.silent')} checked={silent} onChange={(event) => setSilent(event.target.checked)} />
       <div className="hda-row">
         <Button variant="primary" disabled={!to || !text.trim() || busy} onClick={send}>{t('admin.messages.send')}</Button>
         <Status status={status} className="hda-grow" />
@@ -129,6 +164,10 @@ export function SendMessage() {
         </Select>
       </Field>
       <Status status={privacy.status} />
+      <Check label={t('admin.messages.chime')} checked={overview?.settings.chime ?? true} disabled={!overview || chime.busy}
+        onChange={(event) => saveChime(event.target.checked)} />
+      <p className="hda-dim hda-small">{t('admin.messages.chime.hint')}</p>
+      <Status status={chime.status} />
     </Section>
   );
 }

@@ -79,6 +79,18 @@ class MessageService:
         self._task: asyncio.Task | None = None
         # Tests swap the world in; None gathers it from the context.
         self.world: Callable[[], router.World] | None = None
+        # Called after every tick with every message (live and finished) and the
+        # live ones' routes: the chime on a room's screens (chime.py) and the
+        # push to a phone (push.py) follow arrivals and endings from here.
+        self.observers: list[Callable[[dict[str, Message], dict[str, router.Route]], None]] = []
+        from homeframe.messages.push import PushService
+
+        self.push = PushService(ctx, self)
+        self.observers.append(self.push.observe)
+        from homeframe.messages.chime import MessageChime
+
+        self.chime = MessageChime(ctx, self, clock=clock)
+        self.observers.append(self.chime)
 
     # --- storage ---------------------------------------------------------------
 
@@ -121,6 +133,7 @@ class MessageService:
     # --- lifecycle ---------------------------------------------------------------
 
     async def start(self) -> None:
+        await self.push.start()
         if self._task is None:
             self._task = asyncio.get_running_loop().create_task(self._ticking())
 
@@ -206,17 +219,35 @@ class MessageService:
         urgent: bool = False,
         hours: float | None = None,
         sender: str = "",
+        deliver: str | None = None,
+        silent: bool = False,
     ) -> Message:
         """Keep a new message and route it at once. Invalid: nobody or no room
-        by that name, a room with no screens at all, or both or neither."""
+        by that name, a room with no screens at all, or both or neither; a
+        `deliver` that is not one of route.py's, or not for a person, or "phone"
+        for a person with no phone.
+
+        `deliver` None is the person's own default (People → the person)."""
         words = (text or "").strip()
         if not words:
             raise Invalid("Write a message first.")
         if bool(person) == bool(room):
             raise Invalid("Send a message to one person or one room.")
+        if deliver is not None and deliver not in router.DELIVER_CHOICES:
+            raise Invalid("Choose where it goes: auto, phone or both.")
         if person:
             to_kind, (to, to_name) = "person", self.find_person(person)
+            if deliver == "phone" and not self._has_phone(to):
+                raise Invalid(
+                    f"{to_name} has no phone with Homeframe. Pair the Homeframe app as "
+                    f"{to_name}'s own, sign in on their phone, or set their phone "
+                    "notifications under People; or send it where they are."
+                )
         else:
+            if deliver in ("phone", "both"):
+                raise Invalid(
+                    "A message to a room shows on its screens: send it to a person for their phone."
+                )
             to_kind, (to, to_name) = "room", self.find_room(room or "")
             if not self._room_has_screens(to):
                 raise Invalid(f"{to_name} has no screens to show a message on.")
@@ -229,14 +260,22 @@ class MessageService:
             to_name=to_name,
             text=words[:300],
             urgent=bool(urgent),
+            deliver=deliver,  # type: ignore[arg-type]
+            silent=bool(silent),
             sender=sender[:128],
             sent_at=now,
             expires_at=now + span * 3600,
         )
         self._messages[message.id] = message
-        log.info("message_sent", id=message.id, to_kind=to_kind, urgent=message.urgent)
+        log.info("message_sent", id=message.id, to_kind=to_kind, urgent=message.urgent,
+                 deliver=deliver or "default")
         self.tick(force_save=True)
         return self._messages[message.id]
+
+    def _has_phone(self, entity_id: str) -> bool:
+        house = self.world() if self.world is not None else self.gather()
+        person = house.people.get(entity_id)
+        return bool(person is not None and person.has_phone)
 
     def _room_has_screens(self, room_id: str) -> bool:
         if any(p.room_id == room_id for p in self._ctx.panels.list()):
@@ -296,6 +335,33 @@ class MessageService:
         await self._seen(message, name, by=f"tv:{tv_id}")
         return True
 
+    async def seen_on_phone(self, message_id: str, via: str) -> bool:
+        """A notification on their phone tapped or answered (push.py): seen,
+        if it went to their phone."""
+        message = self._messages.get(message_id)
+        found = self._routes.get(message_id, router.Route())
+        if message is None or not message.live or not found.pushed:
+            return False
+        name = next((d.name for d in found.deliveries if d.kind == "push"), "their phone")
+        await self._seen(message, name, by=via)
+        return True
+
+    def message(self, message_id: str) -> Message | None:
+        return self._messages.get(message_id)
+
+    def mark_pushed(self, message_id: str, channels: list[str]) -> None:
+        """push.py sent it to these notification services: kept, so a restart
+        never notifies twice."""
+        message = self._messages.get(message_id)
+        if message is None or not channels:
+            return
+        merged = sorted(set(message.pushed) | set(channels))[:4]
+        self._messages[message_id] = message.model_copy(update={"pushed": merged})
+        try:
+            self._save()
+        except StorageError as exc:
+            log.error("messages_not_saved", error=str(exc))
+
     async def _seen(self, message: Message, screen: str, *, by: str) -> Message:
         self._finish(message, "seen", seen_on=screen)
         log.info("message_seen", id=message.id, by=by)
@@ -337,7 +403,12 @@ class MessageService:
     def set_privacy(self, privacy: str) -> MessageSettings:
         if privacy not in router.PRIVACY_CHOICES:
             raise Invalid("Choose when, always or never.")
-        self.settings = MessageSettings(privacy=privacy)  # type: ignore[arg-type]
+        self.settings = self.settings.model_copy(update={"privacy": privacy})
+        self.tick(force_save=True)
+        return self.settings
+
+    def set_chime(self, chime: bool) -> MessageSettings:
+        self.settings = self.settings.model_copy(update={"chime": bool(chime)})
         self.tick(force_save=True)
         return self.settings
 
@@ -357,7 +428,9 @@ class MessageService:
             if not message.live:
                 continue
             found = router.route(
-                router.Addressed(message.to_kind, message.to, message.to_name, message.urgent),
+                router.Addressed(
+                    message.to_kind, message.to, message.to_name, message.urgent, message.deliver
+                ),
                 house,
             )
             routes[message.id] = found
@@ -374,6 +447,11 @@ class MessageService:
         self._routes = routes
         self._push()
         self._sync_tvs()
+        for observer in list(self.observers):
+            try:
+                observer(dict(self._messages), dict(routes))
+            except Exception:  # noqa: BLE001 - a chime or a push never stops the screens
+                log.exception("messages_observer_failed")
         if changed:
             try:
                 self._save()

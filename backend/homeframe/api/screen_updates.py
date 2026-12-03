@@ -19,7 +19,7 @@ The admin:
 
   GET  /api/provision/one-line   the line to paste on a Pi, the first-boot lines for
                                  a fresh card, and the hashes they pin
-  GET  /api/pair/waiting         screens showing a pairing code (never the code)
+  GET  /api/pair/waiting         devices showing a pairing code (a Pi's code never)
   GET  /api/screen-software     every Pi: version, hardware sentence, update state,
                                  OS updates waiting; the version the server ships
   POST /api/screen-software/{id}/update   update one screen now
@@ -310,8 +310,10 @@ def provision_line(
 
 @router.get("/api/pair/waiting")
 def waiting(ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)) -> dict:
-    """What is showing a code right now, newest first. The code itself is never
-    here: it has to be read off the screen, so nobody can claim a neighbor's Pi."""
+    """What is showing a code right now, newest first (#108): the Homeframe
+    app, the TV app and browsers with their code, for "Found on your network";
+    Pis without it, for "Waiting to be set up": a Pi's code has to be read off
+    its screen, so nobody can claim a neighbor's Pi."""
     return {"waiting": ctx.pairing.waiting()}
 
 

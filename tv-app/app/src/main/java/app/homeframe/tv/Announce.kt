@@ -114,10 +114,13 @@ object Sounds {
             tickId = it.load(ctx, R.raw.tick, 1)
         }
 
-    fun chime(ctx: Context) {
+    /** A message's chime: softer than an announcement's, which has a card to go with it. */
+    const val SOFT = .4f
+
+    fun chime(ctx: Context, level: Float = .7f) {
         val p = ensure(ctx)
         // the first load is asynchronous: retry once it's ready
-        if (p.play(chimeId, .7f, .7f, 1, 0, 1f) == 0) Handler(Looper.getMainLooper()).postDelayed({ p.play(chimeId, .7f, .7f, 1, 0, 1f) }, 300)
+        if (p.play(chimeId, level, level, 1, 0, 1f) == 0) Handler(Looper.getMainLooper()).postDelayed({ p.play(chimeId, level, level, 1, 0, 1f) }, 300)
     }
 
     /** A barely-there click on focus moves, only when the TV's "sounds" option is on. */

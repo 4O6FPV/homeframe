@@ -62,23 +62,7 @@ def gather(
         for row in tv_rows()
         if hub is not None and hub.online(row["id"])
     )
-    from homeframe.rules.presence import viewer_key
-
-    phones: dict[str, list[str]] = {}
-    for user_id in ctx.users.list_ids():
-        user = ctx.users.get(user_id)
-        entity = getattr(user, "person_entity_id", None) if user is not None else None
-        if entity:
-            phones.setdefault(entity, []).append(viewer_key(user.id))
-    # The Homeframe app as someone's personal app (#90, panels/personal.py) is
-    # one of their phones, open or not: its inbox is polled for notifications.
-    for panel in ctx.panels.list():
-        if getattr(panel, "use", "room") != "personal" or not getattr(panel, "user_id", None):
-            continue
-        user = ctx.users.get(panel.user_id)
-        entity = getattr(user, "person_entity_id", None) if user is not None else None
-        if entity:
-            phones.setdefault(entity, []).append(panel.id)
+    phones = phones_of(ctx)
     where = getattr(ctx, "where", None)
     placed = {
         entity_id: router.PersonView(
@@ -87,10 +71,61 @@ def gather(
             where.placement(entity_id).room if where is not None else None,
             _home(ctx, entity_id),
             tuple(sorted(phones.get(entity_id, []))),
+            deliver_of(ctx, entity_id),
+            tuple(
+                sorted(k for k in phones.get(entity_id, []) if ctx.directives.has_browser(k))
+            ),
+            has_push(ctx, entity_id),
         )
         for entity_id, name in people
     }
     return router.World(screens, tvs, rooms, placed, privacy)
+
+
+def phones_of(ctx: Any) -> dict[str, list[str]]:
+    """`person.*` -> the directive keys of their phones: each account linked to
+    them (a signed-in phone, its viewer key) and each Homeframe app paired as
+    their personal app (#90, panels/personal.py), open or not: its inbox is
+    polled for notifications."""
+    from homeframe.rules.presence import viewer_key
+
+    phones: dict[str, list[str]] = {}
+    for user_id in ctx.users.list_ids():
+        user = ctx.users.get(user_id)
+        entity = getattr(user, "person_entity_id", None) if user is not None else None
+        if entity:
+            phones.setdefault(entity, []).append(viewer_key(user.id))
+    for panel in ctx.panels.list():
+        if getattr(panel, "use", "room") != "personal" or not getattr(panel, "user_id", None):
+            continue
+        user = ctx.users.get(panel.user_id)
+        entity = getattr(user, "person_entity_id", None) if user is not None else None
+        if entity:
+            phones.setdefault(entity, []).append(panel.id)
+    return phones
+
+
+def record_of(ctx: Any, entity_id: str) -> Any | None:
+    """Their stored record (models/person.py), or None."""
+    from homeframe.models.person import person_id_for
+
+    people = getattr(ctx, "people", None)
+    try:
+        return people.get(person_id_for(entity_id)) if people is not None else None
+    except Exception:  # noqa: BLE001 - an unreadable record is the default
+        return None
+
+
+def has_push(ctx: Any, entity_id: str) -> bool:
+    """A notification service of their own is set (messages/push.py)."""
+    push = getattr(record_of(ctx, entity_id), "push", None)
+    return bool(getattr(push, "any", False))
+
+
+def deliver_of(ctx: Any, entity_id: str) -> router.Deliver:
+    """Their default for a message that does not say (People → the person)."""
+    value = getattr(record_of(ctx, entity_id), "deliver", None)
+    return value if value in router.DELIVER_CHOICES else "auto"
 
 
 def _home(ctx: Any, entity_id: str) -> bool | None:

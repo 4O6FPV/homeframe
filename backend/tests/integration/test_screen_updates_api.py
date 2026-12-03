@@ -167,7 +167,9 @@ def test_a_pi_showing_a_code_is_waiting_without_its_code(admin_client: AdminClie
             "/api/pair/start", json={"kind": "agent", "label": "Raspberry Pi 5 · hall-pi"}
         ).json()
         raw.post("/api/pair/start", json={"kind": "browser", "label": "Chromium"})
-    [row] = admin_client.get("/api/pair/waiting").json()["waiting"]
+    # The browser is listed too, with its code (#108); the Pi never with its own.
+    [row] = [r for r in admin_client.get("/api/pair/waiting").json()["waiting"]
+             if r["kind"] == "agent"]
     assert row["label"] == "Raspberry Pi 5 · hall-pi" and row["kind"] == "agent"
     assert row["shown"] is None, "not said yet"
     text = str(row)

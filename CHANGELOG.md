@@ -22,6 +22,40 @@ would notice adds a line here; the release moves them under a new version.
   "a grown-up's voice gets full access" for Kid with the house's voice ID. The
   integration makes the "Homeframe scoped voice" Assist pipeline and
   points those tablets at it; until it has, their voice stays off.
+- **Pairing finds the server and the device across networks (#108):** the
+  Homeframe app and the TV app, when nothing announces itself (a phone on
+  another VLAN than the server), now try the server they were last paired to,
+  `homeframe.local`, `homeframe` and `homeframe.<the network's domain>`; the
+  tablet app can also **Scan a code**, a QR code on the admin's Add a screen
+  with the server's address and a one-time invite (the camera is asked for
+  only then, during setup). When nothing answers, the app says to type the
+  admin's address or scan that code. In the admin, **Found on your network**
+  lists the app, TV app or browser waiting with a code within a couple of
+  seconds ("Homeframe app on moto g play - 2024 · code XKN-KF6 · Set it up"),
+  where before it listed only what the network look found and never a phone;
+  someone's own app is named "Sam's phone" (or tablet) as soon as Sam is
+  chosen.
+
+- **Messages can go to a person's phone:** a message to a person now says where
+  it goes: where they are (as before), only their phone, or both their room
+  and their phone at once. Choose it in Household → Send a message (Where),
+  with `deliver` in the API and `homeframe.notify_person`, or set each person's
+  default under People. A message for their phone never shows on a room's
+  screen, and Got it anywhere still clears it everywhere.
+- **Instant phone notifications for messages:** under People → the person →
+  Phone notifications, link the Home Assistant app's notify service (suggested
+  from their device tracker) or an ntfy topic (with an optional access token,
+  kept encrypted), or both. A message for their phone arrives at once with a
+  Got it button; tapping it opens their Homeframe app or board and marks it
+  seen. No Firebase.
+- **The phone app checks sooner and works away from home:** after you use it,
+  the personal app checks for messages every minute or so for a while, then
+  falls back to its 15-minute check. Away from home it reaches Homeframe
+  through the house's public address and switches back to the home network on
+  its own. Tapping a message's notification marks it seen.
+- **Messages chime:** a soft chime when a message arrives on a room's screen
+  (the screen itself, the TV, or the room's voice speaker); urgent ones repeat
+  once after 30 s. Off per message (Silent), per screen, or for the house.
 - **Requests need an adult on Kid screens (#103):** a Kid screen's media tile
   no longer requests movies and shows from Seerr; it says "Ask an adult" (a
   Guest screen: "Not available on this screen"), as the TVs already did, and

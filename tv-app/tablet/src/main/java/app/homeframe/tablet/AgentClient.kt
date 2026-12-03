@@ -27,17 +27,33 @@ import kotlin.coroutines.coroutineContext
  * in OkHttp. The credential is the panel's device token in `X-Panel-Token`, exactly
  * as the Pi sends it. Neither the token nor a URL carrying it is ever logged.
  */
-class AgentClient(private val token: () -> String, var baseUrl: String) {
+class AgentClient(
+    private val token: () -> String,
+    var baseUrl: String,
+    /**
+     * The cookies to send to a URL, or null: the personal app passes its board's, so a
+     * proxy sign-in (Authelia) made in the board also covers its checks away from home.
+     */
+    private val cookies: ((String) -> String?)? = null,
+    connectSeconds: Long = 10,
+) {
     private val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(connectSeconds, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS).build()
 
     /** Consecutive failures, for discovery's threshold; any answer resets it. */
     @Volatile var unreachableStreak = 0; private set
     /** A 401/403: the token was revoked, or an adopted address is not our server. */
     @Volatile var rejected = false; private set
+    /** The last answer was a proxy's sign-in page, not the server ([SignInWall]). */
+    @Volatile var signInWall = false; private set
 
-    private fun request(path: String) = Request.Builder().url(baseUrl.trimEnd('/') + path).header("X-Panel-Token", token())
+    private fun request(path: String): Request.Builder {
+        val url = baseUrl.trimEnd('/') + path
+        val b = Request.Builder().url(url).header("X-Panel-Token", token())
+        cookies?.let { jar -> runCatching { jar(url) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { b.header("Cookie", it) } }
+        return b
+    }
 
     private suspend fun call(req: Request): JsonObject? = withContext(Dispatchers.IO) {
         try {
@@ -51,6 +67,14 @@ class AgentClient(private val token: () -> String, var baseUrl: String) {
     }
 
     private fun handle(r: Response): JsonObject? {
+        val asked = runCatching { baseUrl.toHttpUrl().host }.getOrDefault(r.request.url.host)
+        signInWall = SignInWall.detect(r.code, r.header("Content-Type"), asked, r.request.url.host)
+        if (signInWall) {
+            // Reached, but a proxy wants a sign-in first: not a revoked token.
+            unreachableStreak++
+            Log.w(TAG, "a sign-in page answered instead of the server (${r.code})")
+            return null
+        }
         if (r.code == 401 || r.code == 403) {
             rejected = true; unreachableStreak++
             ServerReach.failed()
@@ -98,6 +122,21 @@ class AgentClient(private val token: () -> String, var baseUrl: String) {
 
     /** `GET /api/agent/personal`: its use, its person, the messages for it, their next event. */
     suspend fun personal(): JsonObject? = call(request("/api/agent/personal").get().build())
+
+    /**
+     * `POST /api/messages/{id}/seen`: a message opened from its notification is seen, gone
+     * from every screen. The CSRF check is a double submit (a cookie and a header that
+     * match); a client that is not a browser makes up the pair itself.
+     */
+    suspend fun messageSeen(id: String): Int? = withContext(Dispatchers.IO) {
+        runCatching {
+            val nonce = java.util.UUID.randomUUID().toString().replace("-", "")
+            val b = request("/api/messages/$id/seen").post("{}".toRequestBody(JSON)).header("X-CSRF-Token", nonce)
+            val jar = b.build().header("Cookie")
+            b.header("Cookie", listOfNotNull(jar, "hadash_csrf=$nonce").joinToString("; "))
+            http.newCall(b.build()).execute().use { it.code }
+        }.getOrNull()
+    }
 
     /** `POST /api/agent/use`: the status (409: nobody chosen for it yet) and the answer. */
     suspend fun setUse(use: String): Pair<Int?, JsonObject?> = raw(request("/api/agent/use")

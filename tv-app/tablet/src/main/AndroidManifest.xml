@@ -34,7 +34,8 @@
         tools:ignore="ProtectedPermissions" />
 
     <!-- The security-camera stream (CameraStreamer): granted over adb at install (pm grant),
-         used from the agent service with the camera foreground-service type. -->
+         used from the agent service with the camera foreground-service type. Also "Scan a
+         code" on the setup screen (#108, ScanActivity): asked for when it is tapped. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
 
@@ -93,14 +94,34 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- "Scan a code" on the setup screen (#108, QrScan.kt): the admin's QR code. The
+             camera is asked for when it opens, used only while it is in front, and never
+             once the device is set up. Its natural orientation, so the picture lies still. -->
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:screenOrientation="nosensor"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+
         <!-- Someone's personal app (#90, Personal.kt): an ordinary app, opened on demand.
              No lock task, no keep-awake, shown only when the person opens it. -->
         <activity
             android:name=".PersonalActivity"
-            android:exported="false"
+            android:exported="true"
             android:launchMode="singleTask"
             android:theme="@style/Theme.HomeframePersonal"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" />
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density">
+            <!-- A message's link, homeframe://message/<id> (PersonalLogic.kt MessageLink): a
+                 notification from Home Assistant's app or ntfy opens the board and marks the
+                 message seen. Exported for that alone: the link carries no credential, and
+                 the seen call goes out with this app's own key. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="homeframe" android:host="message" />
+            </intent-filter>
+        </activity>
 
         <!-- Its settings: the launcher shortcut and the tile's long press (System UI opens
              it, so it is exported; every change in it asks first, and on a room's screen

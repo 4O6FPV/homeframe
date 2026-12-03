@@ -38,6 +38,7 @@ object PairState {
         Prefs.demo = false
         Prefs.room = d.room
         Prefs.hubUrl = PairLogic.hubUrl(d.hubUrl, server.base, server.tvPort)
+        Prefs.pairServer = server.base
         if (d.haUrl.isNotEmpty()) Prefs.haUrl = d.haUrl
         if (d.haToken.isNotEmpty()) Prefs.haToken = d.haToken
         if (d.discoverySecret.isNotEmpty()) Prefs.discoverySecret = d.discoverySecret
@@ -85,7 +86,8 @@ fun PairScreen(look: Look) {
                 LaunchedEffect(search) {
                     val found = PairFinder.browse(ctx)
                     step = when (found.size) {
-                        0 -> Step.Typing("No Homeframe server answered on this network.")
+                        // Nothing announced itself: a server on another network never does (#108).
+                        0 -> PairFinder.fallback(ctx)?.let { Step.Code(it) } ?: Step.Typing("No Homeframe server answered on this network.")
                         1 -> Step.Code(found.first())
                         else -> Step.Choose(found)
                     }
@@ -191,7 +193,7 @@ private fun ShowCode(look: Look, server: FoundServer, onOther: () -> Unit, onPai
             }
         }
     }
-    T("In the Homeframe admin, open Screens → Add a screen → Enter the code on the screen, and type:", 24, look.sub, maxLines = 2)
+    T("In the Homeframe admin, open Screens → Add a screen. Choose this TV under Found on your network, or enter this code:", 24, look.sub, maxLines = 2)
     Spacer(Modifier.height(24.dp))
     F(if (code.isEmpty()) "··· ···" else PairLogic.spaced(code), 120, look.text)
     Spacer(Modifier.height(12.dp))

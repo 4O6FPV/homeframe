@@ -21,13 +21,38 @@ The app is then listed under that person in **Accounts**.
 
 - **Your board**: your home board, or your away board while you are out. It opens where you left it.
 - **Today and Your chores**: your next events from your own calendars, and the chores still on your list, with **Done**.
-- **Messages to you**: a message that comes to your phone (not to the screens of the room you are in) shows as a notification. With the app closed, it checks about every 15 minutes.
+- **Messages to you**: a message that comes to your phone (not to the screens of the room you are in, unless it was sent to your phone or to both) shows as a notification. Tapping it opens your board and marks the message seen, so it leaves every screen at once.
+- **How quickly**: with the app open, at once. For half an hour after you open or leave the app, it checks every minute or so (every few minutes after the first ten). After that, Android's job scheduler checks about every 15 minutes. There is no Google push service in the app. For notifications in seconds, link Home Assistant's app or ntfy to you under **People** (see [Messages](../MESSAGES.md)): a tap on those opens this app and marks the message seen too.
 - **Widget**: long-press the home screen → Widgets → Homeframe → **Next event**.
 - **Tile**: pull down quick settings, edit, and add **Goodnight**. Choose the scene or script it runs in the app's settings (long-press the app icon → **Settings**). It never runs anything that locks a door, opens the garage or sets the alarm.
 
 No camera, microphone, kiosk lock or always-on screen: those are for a room's screen.
 
 The person's permissions profile follows them onto their phone: a Kid's app can do what a Kid may, and no more.
+
+## Away from home
+
+The app pairs on your home network, then follows you out. When the home address does not answer, it uses your house's public address: the first domain name under **Settings → Network → Names this server answers to** (for example `home.example.com`), always over https. It goes back to the home address when it answers again: each time you open the app, and when the phone changes network. Both use the app's own key; nothing else is stored on the phone.
+
+The public address needs [Remote access](remote-access.md) set up: a tunnel, Tailscale, or a reverse proxy with your own domain.
+
+**Behind a sign-in page** (single sign-on such as Authelia in front of Homeframe): the first time away, the app shows your proxy's sign-in page in the board. Sign in once there. The app's checks then use the same sign-in for as long as your proxy keeps it. When it ends, the app says "Away from home: sign in to your house once here", and you sign in again.
+
+For checks that never need that sign-in, let the proxy pass the app's two background calls (and the **Got it** link of a Home Assistant app or ntfy notification). They are useless without the app's key. With Authelia, add this rule **above** the rule for your Homeframe name:
+
+```yaml
+access_control:
+  rules:
+    - domain: "home.example.com"
+      resources:
+        - "^/api/agent/personal$"
+        - "^/api/messages/[a-f0-9]{12}/seen$"
+        - "^/api/messages/[a-f0-9]{12}/opened"
+      policy: "bypass"
+    # ... then your existing rules for home.example.com (two_factor)
+```
+
+Trade-off: anyone on the internet can reach those two addresses (as on your home network today). Without the app's key they get "not signed in" and learn nothing. The board itself stays behind your sign-in. Details: [Proxy sign-in](../PROXY-SIGN-IN.md#the-phone-app-away-from-home).
 
 ## Switching
 
@@ -39,5 +64,7 @@ Nothing pairs again.
 ## Common problems
 
 - **"Choose whose app this is"**: becoming someone's own needs an account. Pick the person in the admin (the screen's **Used as**).
-- **A message came late**: with the app closed, Android may wait longer than 15 minutes when the phone is idle. Opening the app shows everything at once.
-- **The app says it can't reach the server**: the phone must be on your home network, or reach Homeframe through [Remote access](remote-access.md).
+- **A message came late**: long after you last used the app, Android may wait longer than 15 minutes when the phone is idle (battery saver, Doze). Opening the app shows everything at once. For instant notifications, use Home Assistant's app or ntfy (see [Messages](../MESSAGES.md)).
+- **The app says it can't reach the server**: on your home network, check the server is up. Away from home, it needs a public address under **Settings → Network → Names this server answers to** and [Remote access](remote-access.md) to it. Open the app once on your home network after adding the name, so it learns it.
+- **"Away from home: sign in to your house once here"**: your proxy's sign-in has ended. Sign in on the page the board shows, or add the bypass rule above.
+- **Tapping a notification opens the board but the message stays**: the app could not reach the server at that moment. Tap **Got it** on the board.

@@ -104,6 +104,11 @@ class PairPanel(
     private val use: String = UsePolicy.ROOM,
     private val onPaired: () -> Unit,
 ) : ScrollView(activity) {
+    private companion object {
+        /** What to do when nothing answered (#108). */
+        const val NOTHING_ANSWERED = "No Homeframe server answered on this network."
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private val box = LinearLayout(activity).apply {
@@ -136,7 +141,11 @@ class PairPanel(
         job = scope.launch {
             val found = PairFinder.browse(activity)
             when (found.size) {
-                0 -> type("No Homeframe server answered on this network.")
+                0 -> {
+                    // Nothing announced itself: a server on another network never does (#108).
+                    screen("Set up Homeframe", activity.label("Trying the server this device used before, and homeframe.local…", 20f))
+                    PairFinder.fallback(activity)?.let { code(it) } ?: type(NOTHING_ANSWERED)
+                }
                 1 -> code(found.first())
                 else -> choose(found)
             }
@@ -147,7 +156,26 @@ class PairPanel(
         val views = mutableListOf<View>(activity.label("More than one Homeframe server answered. Which one is yours?", 20f))
         servers.take(6).forEach { s -> views += activity.button("${s.name} · ${s.base.removePrefix("http://")}") { code(s) } }
         views += activity.button("Type an address") { type("") }
+        scanButton()?.let { views += it }
         screen("Set up Homeframe", *views.toTypedArray())
+    }
+
+    /** "Scan a code": only on a device with a camera, and the camera only while scanning (QrScan). */
+    private fun scanButton(): View? {
+        if (!QrScan.available(activity)) return null
+        return activity.button("Scan a code") { scan() }
+    }
+
+    private fun scan() {
+        job?.cancel()
+        job = scope.launch {
+            when (val r = QrScan.scan(activity)) {
+                is QrScan.Result.Found -> code(FoundServer(r.scanned.base.substringAfter("://"), r.scanned.base), r.scanned.invite)
+                is QrScan.Result.NotOurs -> type("That code isn't from Homeframe. Scan the code on the admin's Add a screen page.")
+                QrScan.Result.NoCamera -> type("Homeframe can't scan without the camera. Type the address instead.")
+                QrScan.Result.Canceled -> type("")
+            }
+        }
     }
 
     private fun type(note: String) {
@@ -168,38 +196,48 @@ class PairPanel(
             if (actionId == EditorInfo.IME_ACTION_GO || event?.action == android.view.KeyEvent.ACTION_DOWN) go()
             true
         }
+        val scan = scanButton()
         val views = mutableListOf<View>()
         if (note.isNotEmpty()) views += activity.label(note, 20f)
-        views += activity.label("Type the address you open the Homeframe admin at.", 20f)
+        views += activity.label(
+            if (scan != null) "Type the address you open the Homeframe admin at, or scan the code on the admin's Add a screen page."
+            else "Type the address you open the Homeframe admin at.", 20f)
         views += field
         views += error
         views += activity.button("Connect") { go() }
+        scan?.let { views += it }
         views += activity.button("Search again") { find() }
         screen("Set up Homeframe", *views.toTypedArray())
     }
 
-    private fun code(server: FoundServer) {
+    /** [invite]: from the admin's QR code, sent with the first code asked for only (#108). */
+    private fun code(server: FoundServer, invite: String? = null) {
         job?.cancel()
         val codeView = activity.label("··· ···", 72f, TEXT, bold = true).apply { gravity = Gravity.CENTER; letterSpacing = .08f }
         val note = activity.label("", 18f)
         screen("Set up Homeframe",
             activity.label(
-                if (use == UsePolicy.PERSONAL) "In the Homeframe admin, open Screens → Add a screen → Enter the code on the screen, type this, and choose whose app it is:"
-                else "In the Homeframe admin, open Screens → Add a screen → Enter the code on the screen, and type:", 20f),
+                if (invite != null) "This device is now listed in the Homeframe admin, on the Add a screen page you scanned. Choose Set it up there, and check it shows this code:"
+                else if (use == UsePolicy.PERSONAL) "In the Homeframe admin, open Screens → Add a screen. Choose this device under Found on your network, or enter this code, and choose whose app it is:"
+                else "In the Homeframe admin, open Screens → Add a screen. Choose this device under Found on your network, or enter this code:", 20f),
             codeView,
             activity.label("Server: ${server.base.removePrefix("http://")}", 16f),
             note,
             activity.button("Use another server") { type("") })
         job = scope.launch {
             val client = PairClient(server.base)
+            val form = PairLogic.formFor(activity.resources.configuration.smallestScreenWidthDp)
             var backoff = 2_000L
+            var invited = invite
             while (true) {
-                val started = try { client.start(Build.MODEL ?: "Android device", use) } catch (e: PairException) {
+                val started = try { client.start(Build.MODEL ?: "Android device", use, form, invited) } catch (e: PairException) {
                     note.text = e.message; delay(if (e.status == 429) 30_000 else 10_000); continue
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     note.text = "Can't reach ${server.base.removePrefix("http://")}. Trying again…"
                     delay(backoff); backoff = minOf(backoff * 2, 30_000); continue
                 }
+                // One time: a code asked for again (this one ran out) comes without it.
+                invited = null
                 backoff = 2_000L; codeView.text = PairLogic.spaced(started.code); note.text = ""
                 try {
                     while (true) {

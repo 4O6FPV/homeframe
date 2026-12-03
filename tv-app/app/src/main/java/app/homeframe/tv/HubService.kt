@@ -217,6 +217,8 @@ class HubService : LifecycleService() {
             "music_mode_open" -> MusicMode.open(this)
             "music_mode_close" -> MusicMode.close(this, if (c.data["restore"] == "off") "off" else "home")
             "clear_alert" -> (c.data["key"] as? String)?.let { Alerts.clear(this, it) }
+            // A message just arrived on this TV (backend messages/chime.py): a soft chime, no card.
+            "chime" -> Sounds.chime(this, Sounds.SOFT)
             "restart_app" -> android.os.Process.killProcess(android.os.Process.myPid())
             "reload_config" -> Unit          // the hub pushes config itself; kept for HA scripts
         }

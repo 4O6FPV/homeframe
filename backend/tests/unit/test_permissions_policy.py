@@ -227,6 +227,8 @@ DIRECT_CALLS = {
     "homeframe/rules/looking.py": "the house's greeting rule, no person's tap",
     "homeframe/music/tv_volume_mirror.py": "music mode mirroring a level the funnel allowed",
     "homeframe/core/calendar_read.py": "reads only: calendar.get_events",
+    "homeframe/messages/push.py": "a message to its person's own notify service, set by "
+    "the admin under People; no person's tap",
 }
 
 

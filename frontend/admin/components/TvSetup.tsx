@@ -74,7 +74,7 @@ export function plainError(text: string): string {
     return 'The TV is not letting this computer in. Go back to "Connect" and accept on the TV.';
   }
   if (said.includes('timed out') || said.includes('connect') || said.includes('did not answer')) {
-    return 'The TV stopped answering. Check it is switched on and on the same network, then try again.';
+    return 'The TV stopped answering. Check it is switched on and on a network this server can reach, then try again.';
   }
   return `Something went wrong (${text}). Try again; if it keeps happening, the TV's page has the same steps one by one.`;
 }

@@ -3,13 +3,15 @@
 The device, unauthenticated (it has nothing yet):
 
   GET  /pair               the page a browser shows the code on (homeframe/pages/pair.*)
-  POST /api/pair/start     {kind, label?} → {pair_id, secret, code, expires_in}
+  POST /api/pair/start     {kind, label?, use?, form?, invite?}
+                           → {pair_id, secret, code, expires_in, invited}
   POST /api/pair/wait      {pair_id, secret} → held up to 25 s;
                            {status: waiting | expired | paired, …}
   POST /api/pair/cancel    {pair_id, secret}
 
 The admin:
 
+  POST /api/pair/invite    → {invite_id, token, expires_in}: the admin's QR code (#108)
   POST /api/pair/lookup    {code} → what is showing it (kind, its own label, its address)
   POST /api/pair/claim     {code, existing? | id, name, room_id, dashboard_id} → who it became
 
@@ -74,6 +76,10 @@ class StartRequest(BaseModel):
     #: The Homeframe app: what it was chosen for on its first screen, "room"
     #: or "personal" (#90). A hint for the admin; the claim decides.
     use: str | None = Field(default=None, max_length=16)
+    #: The Homeframe app: "phone" or "tablet", for the name the admin suggests.
+    form: str | None = Field(default=None, max_length=16)
+    #: The token from the admin's QR code (#108), when the app scanned it.
+    invite: str | None = Field(default=None, max_length=64)
 
 
 class DeviceRequest(BaseModel):
@@ -137,8 +143,11 @@ def start(
 ) -> JSONResponse:
     ip = _client_ip(request)
     # Over the internet nobody is standing at the screen: a code is for the
-    # house's own network (Setup → Network's trusted networks, when set).
-    if classify_network(ip, ctx.settings.trusted_local_networks) == "remote":
+    # house's own network (Setup → Network's trusted networks, when set). An
+    # app that scanned the admin's QR code was in front of the admin's page.
+    if classify_network(
+        ip, ctx.settings.trusted_local_networks
+    ) == "remote" and not ctx.pairing.invited(body.invite):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Pair a screen from the home network.")
     try:
         offer = (
@@ -146,7 +155,9 @@ def start(
             if body.setup
             else None
         )
-        pending, secret = ctx.pairing.start(body.kind, body.label, ip, setup=offer, use=body.use)
+        pending, secret = ctx.pairing.start(
+            body.kind, body.label, ip, setup=offer, use=body.use, form=body.form, invite=body.invite
+        )
     except PairingError as exc:
         raise _refuse(exc) from exc
     answer = {
@@ -154,6 +165,7 @@ def start(
         "secret": secret,
         "code": shown(pending.code),
         "expires_in": round(pending.expires - pending.created),
+        "invited": pending.invite is not None,
     }
     if pending.setup_commit:
         # A screen from a Homeframe image: what it says it found. Its key
@@ -201,6 +213,27 @@ def cancel(body: DeviceRequest, ctx: AppContext = Depends(get_context)) -> dict:
 
 def _who(admin: User, request: Request) -> str:
     return f"{admin.id}:{_client_ip(request)}"
+
+
+@router.post("/api/pair/invite")
+def invite(
+    ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)
+) -> JSONResponse:
+    """A one-time invite for the QR code on Add a screen (#108). The page puts
+    it after its own address (`<origin>/pair?invite=<token>`); the Homeframe
+    app scans that, and the device it starts is marked with `invite_id` in
+    the waiting list, so this page can offer it at once."""
+    # Not audited: an invite binds nothing; the claim it leads to is.
+    made, token = ctx.pairing.invite()
+    return _no_store(
+        JSONResponse(
+            {
+                "invite_id": made.id,
+                "token": token,
+                "expires_in": round(made.expires - ctx.pairing.now()),
+            }
+        )
+    )
 
 
 @router.post("/api/pair/lookup")

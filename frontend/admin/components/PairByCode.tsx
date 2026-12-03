@@ -12,6 +12,13 @@
  * A new screen can be a Frame instead of a board (core/frames.py): photos
  * full screen and nothing to touch, so it needs no board and no starter.
  *
+ * A device picked from "Found on your network" (#108) arrives with its code
+ * (`handed`): it is looked up at once, and the page asks to check the code
+ * against the device in hand, which takes the place of typing it.
+ *
+ * Someone's own app (#90) is named after its person as soon as they are
+ * chosen: "Sam's phone", or "Sam's tablet" when the app says it runs on one.
+ *
  * A room that has no board yet gets its starter board here too
  * (components/StarterBoard.tsx: shown first, "Use this board" or "Start
  * blank"), and a screen in no room the house board, so the screen does not
@@ -68,17 +75,31 @@ export interface Adopting {
   address: string;
 }
 
-export function PairByCode({ focus = false, onPaired, adopting }: {
+/** A device picked from "Found on your network": its code, and what it calls itself. */
+export interface Handed {
+  code: string;
+  label: string;
+}
+
+/** The name Someone's own app gets once its person is chosen. */
+export function personalName(person: string, form?: PairWaiting['form']): string {
+  return t(form === 'tablet' ? 'admin.personal.tabletName' : 'admin.personal.phoneName', { name: person });
+}
+
+export function PairByCode({ focus = false, onPaired, adopting, handed }: {
   focus?: boolean;
   onPaired?: () => void;
   adopting?: Adopting;
+  handed?: Handed;
 }) {
   const origin = useServerOrigin();
   useEffect(() => {
     if (focus) document.getElementById('code-add')?.scrollIntoView?.({ block: 'start' });
   }, [focus]);
   const [addressOk, setAddressOk] = useState(false);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(handed ? formatCode(handed.code) : '');
+  /** The name last filled in from the person chosen: replaced when another is chosen, unless edited. */
+  const [autoName, setAutoName] = useState('');
   const [setupKey, setSetupKey] = useState('');
   const [waiting, setWaiting] = useState<PairWaiting | null>(null);
   const [mode, setMode] = useState<Mode>('new');
@@ -141,17 +162,34 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
     setMode('new');
     setUse('room');
     setOwner('');
+    setAutoName('');
   };
 
-  const lookup = () =>
+  const lookup = (typed = code) =>
     find.run('Looking for the screen…', async () => {
       setPaired(null);
       setAddressOk(false);
-      const found = await api.pairLookup(code);
+      const found = await api.pairLookup(typed);
       setWaiting(found);
       setUse(found.use === 'personal' ? 'personal' : 'room');
       return `Found ${found.kind_label.toLowerCase()} at ${found.address}.`;
     });
+
+  // Picked from the list: look it up now, as if typed.
+  useEffect(() => {
+    if (handed) void lookup(formatCode(handed.code));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per code handed over
+  }, [handed?.code]);
+
+  const chooseOwner = (id: string) => {
+    setOwner(id);
+    const who = accounts.find((a) => a.id === id);
+    if (who && (!name.trim() || name === autoName)) {
+      const suggested = personalName(who.name, waiting?.form);
+      setName(suggested);
+      setAutoName(suggested);
+    }
+  };
 
   const setupPlain = setupKey.replace(/-/g, '');
   const needsSetupKey = Boolean(waiting?.setup_key);
@@ -243,6 +281,7 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
               <strong>{waiting.kind_label}</strong>
               {waiting.label ? <> — “<bdi>{waiting.label}</bdi>”</> : null} at {waiting.address}.
               {' '}The code works for {Math.max(1, Math.round(waiting.expires_in / 60))} more minutes.
+              {handed ? <>{' '}{t('admin.pair.handedCheck', { code })}</> : null}
             </Note>
             {waiting.screen_url ? (
               elsewhere ? (
@@ -307,11 +346,7 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
             ) : null}
             {personal ? (
               <Field label={t('admin.personal.whose.label')} hint={accounts.length ? undefined : t('admin.personal.whose.none')}>
-                <Select value={owner} onChange={(event) => {
-                  setOwner(event.target.value);
-                  const who = accounts.find((a) => a.id === event.target.value);
-                  if (who && !name.trim()) setName(t('admin.personal.phoneName', { name: who.name }));
-                }}>
+                <Select value={owner} onChange={(event) => chooseOwner(event.target.value)}>
                   <option value="">{t('admin.personal.whose.choose')}</option>
                   {accounts.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                 </Select>
@@ -346,7 +381,13 @@ export function PairByCode({ focus = false, onPaired, adopting }: {
             {mode === 'new' ? (
               <div className="hda-fields hda-fields--pair">
                 <Field label="Name" hint={name.trim() ? `Its id will be ${id}.` : undefined}>
-                  <Input value={name} placeholder={tv ? 'Den TV' : 'Hall screen'} onChange={(event) => setName(event.target.value)} />
+                  <Input
+                    value={name}
+                    placeholder={tv ? 'Den TV' : personal
+                      ? t(waiting?.form === 'tablet' ? 'admin.personal.namePlaceholder.tablet' : 'admin.personal.namePlaceholder.phone')
+                      : 'Hall screen'}
+                    onChange={(event) => setName(event.target.value)}
+                  />
                 </Field>
                 {!personal && <Field label="Room">
                   <Select value={room} onChange={(event) => setRoom(event.target.value)}>

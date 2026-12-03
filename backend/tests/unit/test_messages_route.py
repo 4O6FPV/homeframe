@@ -134,3 +134,92 @@ def test_a_room_whose_screens_are_closed_or_asleep_waits() -> None:
     assert keys(route(Addressed("room", "bedroom", "Bedroom", urgent=True), world(sam()))) == [
         ("bed-wall", False)
     ]
+
+
+# --- deliver: auto (the default), phone, both ---------------------------------------
+
+
+def to_sam_by(deliver, urgent: bool = False) -> Addressed:
+    return Addressed("person", "person.sam", "Sam", urgent, deliver)
+
+
+def sam_with(room=None, home=None, phones=(), deliver="auto", online=()) -> PersonView:
+    return PersonView("person.sam", "Sam", room, home, tuple(phones), deliver, tuple(online))
+
+
+def test_phone_goes_only_to_the_phone_even_in_a_room_with_a_screen() -> None:
+    sam_online = sam_with("office", True, [SAM_PHONE], online=[SAM_PHONE])
+    found = route(to_sam_by("phone"), world(sam_online))
+    assert keys(found) == [(SAM_PHONE, False)]
+    assert found.reason == "On Sam's phone"
+
+
+def test_phone_with_the_app_closed_still_goes_and_says_when_it_shows() -> None:
+    found = route(to_sam_by("phone"), world(sam_with(AWAY, False, [SAM_PHONE])))
+    assert keys(found) == [(SAM_PHONE, False)]
+    assert found.reason == "On Sam's phone, when the app next opens or checks for messages"
+
+
+def test_phone_ignores_quiet_hours_on_the_room_screens() -> None:
+    # Asleep in the bedroom: the phone is theirs, and a phone-only message is for it.
+    found = route(to_sam_by("phone"), world(sam_with("bedroom", True, [SAM_PHONE])))
+    assert keys(found) == [(SAM_PHONE, False)]
+
+
+def test_phone_with_no_phone_waits_and_never_lands_on_a_room_screen() -> None:
+    found = route(to_sam_by("phone"), world(sam_with("kitchen", True)))
+    assert not found.showing
+    assert found.reason == "Waiting for Sam's phone: no Homeframe app is paired to them"
+
+
+def test_both_shows_in_their_room_and_on_their_phone() -> None:
+    found = route(to_sam_by("both"), world(sam_with("kitchen", True, [SAM_PHONE])))
+    assert keys(found) == [("kitchen-wall", False), (SAM_PHONE, False)]
+    assert found.reason == "On the screens in Kitchen, where Sam is, and on Sam's phone"
+
+
+def test_both_while_out_is_the_phone() -> None:
+    found = route(to_sam_by("both"), world(sam_with(AWAY, False, [SAM_PHONE])))
+    assert keys(found) == [(SAM_PHONE, False)]
+
+
+def test_both_with_their_room_asleep_is_the_phone_alone() -> None:
+    found = route(to_sam_by("both"), world(sam_with("bedroom", True, [SAM_PHONE])))
+    assert keys(found) == [(SAM_PHONE, False)]
+
+
+def test_both_with_no_phone_is_their_room_or_the_usual_rule() -> None:
+    found = route(to_sam_by("both"), world(sam_with("kitchen", True)))
+    assert keys(found) == [("kitchen-wall", False)]
+    found = route(to_sam_by("both"), world(sam_with(AWAY, False)))
+    assert found.reason == "Waiting until Sam is home"
+
+
+def test_both_keeps_the_privacy_setting_on_room_screens_and_never_on_the_phone() -> None:
+    found = route(
+        to_sam_by("both"), world(sam_with("kitchen", True, [SAM_PHONE]), privacy="always")
+    )
+    assert keys(found) == [("kitchen-wall", True), (SAM_PHONE, False)]
+
+
+def test_the_persons_default_applies_when_the_message_does_not_say() -> None:
+    found = route(to_sam_by(None), world(sam_with("office", True, [SAM_PHONE], deliver="phone")))
+    assert keys(found) == [(SAM_PHONE, False)]
+    found = route(to_sam_by(None), world(sam_with("office", True, [SAM_PHONE], deliver="both")))
+    assert keys(found) == [("office-tab", False), (SAM_PHONE, False)]
+
+
+def test_the_message_overrides_the_persons_default() -> None:
+    found = route(to_sam_by("auto"), world(sam_with("office", True, [SAM_PHONE], deliver="phone")))
+    assert keys(found) == [("office-tab", False)]
+
+
+def test_a_phone_default_with_no_phone_is_the_usual_rule() -> None:
+    found = route(to_sam_by(None), world(sam_with("office", True, deliver="phone")))
+    assert keys(found) == [("office-tab", False)]
+
+
+def test_auto_is_unchanged_in_a_room_with_a_phone_online() -> None:
+    sam_online = sam_with("office", True, [SAM_PHONE], online=[SAM_PHONE])
+    found = route(to_sam_by("auto"), world(sam_online))
+    assert keys(found) == [("office-tab", False)]

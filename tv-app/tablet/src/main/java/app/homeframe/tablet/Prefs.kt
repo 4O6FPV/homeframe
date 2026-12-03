@@ -22,6 +22,13 @@ object Prefs {
     var homeUrl: String
         get() = p.getString("home_url", "") ?: ""
         set(v) = p.edit().putString("home_url", v.trimEnd('/')).apply()
+    /**
+     * The server this device was last paired to, kept through Unpair: the first place the
+     * setup screen looks when nothing announces itself (#108, PairFinder.fallback).
+     */
+    var lastServer: String
+        get() = p.getString("last_server", "").orEmpty().ifEmpty { p.getString("server_url", "").orEmpty() }
+        set(v) = p.edit().putString("last_server", v.trimEnd('/')).apply()
     var panelToken: String
         get() = p.getString("panel_token", "") ?: ""
         set(v) = p.edit().putString("panel_token", v).apply()
@@ -130,10 +137,29 @@ object Prefs {
         get() = p.getString("next_event", "") ?: ""
         set(v) = p.edit().putString("next_event", v).apply()
 
+    /** The house's public address (https), as the server last said; "" for none. */
+    var publicUrl: String
+        get() = p.getString("public_url", "") ?: ""
+        set(v) = p.edit().putString("public_url", v).apply()
+    /** The address that answered last ([ServerChoice]): the home one or the public one. */
+    var activeUrl: String
+        get() = p.getString("active_url", "") ?: ""
+        set(v) = p.edit().putString("active_url", v).apply()
+    /** When the personal app was last opened or left (wall clock), for [FollowUpPolicy]. */
+    var lastUsedAt: Long
+        get() = p.getLong("last_used_at", 0L)
+        set(v) = p.edit().putLong("last_used_at", v).apply()
+    /** A check away from home met a sign-in page ([SignInWall]): sign in once in the board. */
+    var signInNeeded: Boolean
+        get() = p.getBoolean("sign_in_needed", false)
+        set(v) = p.edit().putBoolean("sign_in_needed", v).apply()
+
     /** Forget the server and the key (Unpair in the personal app's settings). */
     fun forgetPairing() {
-        p.edit().remove("server_url").remove("home_url").remove("panel_token").remove("panel_id")
-            .remove("person_name").remove("notified").remove("next_event").commit()
+        val last = lastServer
+        p.edit().putString("last_server", last).remove("server_url").remove("home_url").remove("panel_token").remove("panel_id")
+            .remove("person_name").remove("notified").remove("next_event")
+            .remove("public_url").remove("active_url").remove("last_used_at").remove("sign_in_needed").commit()
     }
 
     val provisioned get() = serverUrl.isNotEmpty() && panelToken.isNotEmpty()

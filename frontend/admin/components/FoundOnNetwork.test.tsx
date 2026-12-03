@@ -7,7 +7,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { FoundScreen } from '../api';
+import type { FoundScreen, ScreenWaiting } from '../api';
 
 const mocks = vi.hoisted(() => ({ foundScreens: vi.fn(), hideFound: vi.fn(), unhideFound: vi.fn() }));
 vi.mock('../api', async (importOriginal) => {
@@ -15,7 +15,11 @@ vi.mock('../api', async (importOriginal) => {
   return { ...real, api: { ...real.api, ...mocks } };
 });
 
-import { FoundOnNetwork, prefillFor } from './FoundOnNetwork';
+import { FoundOnNetwork, prefillFor, waitingTitle, waitingWithCode } from './FoundOnNetwork';
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin.json';
+
+registerCatalog('en', adminWords);
 
 const device = (over: Partial<FoundScreen>): FoundScreen => ({
   address: '192.0.2.50', name: 'Living Room TV', kind: 'tv', flow: 'tv', model: 'Chromecast',
@@ -127,5 +131,48 @@ describe('screens found on the network', () => {
   it('a TV without Wireless debugging is set up from its address alone', () => {
     expect(prefillFor(device({}))).toEqual({ flow: 'tv', address: '192.0.2.50', name: 'Living Room TV' });
     expect(prefillFor(device({ flow: null }))).toBeNull();
+  });
+});
+
+describe('devices showing a pairing code (#108)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const phone: ScreenWaiting = {
+    kind: 'tablet', kind_label: 'The Homeframe app (Android phone or tablet)', label: 'moto g play - 2024',
+    address: '192.0.2.111', expires_in: 540, waiting_s: 5, shown: null, code: 'XKN-KF6', use: 'personal', form: 'phone',
+  };
+  const pi: ScreenWaiting = {
+    kind: 'agent', kind_label: 'A wall screen', label: 'Raspberry Pi 5', address: '192.0.2.7', expires_in: 540, waiting_s: 5, shown: true,
+  };
+
+  it('lists them at once, before the look across the network answers', async () => {
+    // The look takes up to half a minute; it has not answered here.
+    mocks.foundScreens.mockReturnValue(new Promise(() => undefined));
+    const onSetUp = vi.fn();
+    render(<FoundOnNetwork onSetUp={onSetUp} waiting={[phone, pi]} />);
+    expect(screen.getByText('Looking… (up to half a minute)')).toBeTruthy();
+    const card = screen.getByText('Homeframe app on moto g play - 2024').closest('li') as HTMLElement;
+    expect(card.textContent).toContain('XKN-KF6');
+    expect(card.textContent).toContain('192.0.2.111');
+    fireEvent.click(screen.getByRole('button', { name: 'Set up Homeframe app on moto g play - 2024' }));
+    expect(onSetUp).toHaveBeenCalledWith({ flow: 'code', address: '192.0.2.111', name: 'moto g play - 2024', code: 'XKN-KF6' });
+    // A Pi has its own list above, and is never offered by a code.
+    expect(screen.queryByText(/Raspberry Pi 5/)).toBeNull();
+  });
+
+  it('says nothing is found only when nothing waits either', async () => {
+    mocks.foundScreens.mockResolvedValue({ network_mode: 'host', note: '', subnets: [], devices: [] });
+    render(<FoundOnNetwork onSetUp={() => undefined} waiting={[{ ...phone, kind: 'tv', label: 'Chromecast', code: 'ACD-3FG' }]} />);
+    await waitFor(() => expect(mocks.foundScreens).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('Looking… (up to half a minute)')).toBeNull());
+    expect(screen.getByText('Homeframe TV app on Chromecast')).toBeTruthy();
+    expect(screen.queryByText(/Nothing found right now/)).toBeNull();
+  });
+
+  it('names each kind', () => {
+    expect(waitingTitle(phone)).toBe('Homeframe app on moto g play - 2024');
+    expect(waitingTitle({ ...phone, kind: 'browser', label: 'Chrome on Linux' })).toBe('Browser: Chrome on Linux');
+    expect(waitingTitle({ ...phone, kind: 'tv', label: '' })).toBe('Homeframe TV app');
+    expect(waitingWithCode([phone, pi, { ...phone, code: undefined }])).toEqual([phone]);
   });
 });

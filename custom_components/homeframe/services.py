@@ -42,6 +42,7 @@ from .const import (
     ATTR_COMMAND,
     ATTR_CONFIG_ENTRY_ID,
     ATTR_DATA,
+    ATTR_DELIVER,
     ATTR_HOURS,
     ATTR_KEY,
     ATTR_KIND,
@@ -56,6 +57,7 @@ from .const import (
     ATTR_SEASONS,
     ATTR_SECONDS,
     ATTR_SEVERITY,
+    ATTR_SILENT,
     ATTR_TEXT,
     ATTR_TITLE,
     ATTR_TYPE,
@@ -169,6 +171,9 @@ NOTIFY_PERSON_SCHEMA = vol.Schema(
         vol.Required(ATTR_MESSAGE): vol.All(cv.string, vol.Length(min=1, max=300)),
         vol.Optional(ATTR_URGENT, default=False): cv.boolean,
         vol.Optional(ATTR_HOURS, default=24): vol.All(vol.Coerce(float), vol.Range(min=0, max=168)),
+        # Unset: the person's own default in Homeframe (docs/MESSAGES.md).
+        vol.Optional(ATTR_DELIVER): vol.In(("auto", "phone", "both")),
+        vol.Optional(ATTR_SILENT, default=False): cv.boolean,
     }
 )
 
@@ -440,6 +445,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
             "hours": call.data[ATTR_HOURS],
         }
         payload["person" if person else "room"] = person or room
+        if call.data.get(ATTR_DELIVER):
+            payload["deliver"] = call.data[ATTR_DELIVER]
+        if call.data[ATTR_SILENT]:
+            payload["silent"] = True
         result = await _send(entry, "notify_person", payload)
         return result if call.return_response else None
 

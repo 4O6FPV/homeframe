@@ -47,4 +47,20 @@ class PairLogicTest {
         assertEquals("ABC DEF", PairLogic.spaced("ABCDEF"))
         assertEquals("ABC DEF", PairLogic.spaced("ABC DEF"))
     }
+
+    // --- finding the server across networks (#108) ---
+
+    @Test fun `after the announcements, the last server, the well-known names, then the search domains`() {
+        assertEquals(
+            listOf("http://192.0.2.10:8080", "http://homeframe.local:8080", "http://homeframe:8080", "http://homeframe.lan:8080"),
+            PairLogic.candidates("http://192.0.2.10:8080/", PairLogic.searchDomains("lan. local")))
+        assertEquals(listOf("http://homeframe.local:8080", "http://homeframe:8080"), PairLogic.candidates("", emptyList()))
+    }
+
+    @Test fun `only a Homeframe server's health counts`() {
+        assertEquals(true, PairLogic.isHomeframe("""{"status":"ok","version":"0.15.0","setup_complete":true}"""))
+        assertEquals(false, PairLogic.isHomeframe("""{"status":"ok"}"""))
+        assertEquals(false, PairLogic.isHomeframe("not json"))
+    }
 }
+

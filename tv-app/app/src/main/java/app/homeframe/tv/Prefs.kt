@@ -66,6 +66,14 @@ object Prefs {
         get() = plain.getInt(if (Demo.active) "demo_wallpaper_index" else "wallpaper_index", 0)
         set(v) = plain.edit().putInt(if (Demo.active) "demo_wallpaper_index" else "wallpaper_index", v).apply()
 
+    /**
+     * The admin address this TV was last paired at (not the TV port): the first place the
+     * setup screen looks when nothing announces itself (#108, PairFinder.fallback).
+     */
+    var pairServer: String
+        get() = plain.getString("pair_server", "") ?: ""
+        set(v) = plain.edit().putString("pair_server", v.trimEnd('/')).apply()
+
     /** Set by the hub for Google TV Streamers only: keep wireless debugging (and ADB 5555) on. */
     var keepAdbWifi: Boolean
         get() = plain.getBoolean("keep_adb_wifi", false)

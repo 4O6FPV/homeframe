@@ -128,6 +128,50 @@ describe('pairing a screen by its code', () => {
     expect(mocks.makeStarter).not.toHaveBeenCalled();
   });
 
+  it('names someone’s own app after its person, and follows a change of person (#108)', async () => {
+    mocks.listUsers.mockResolvedValue({ users: [
+      { id: 'sam', name: 'Sam', role: 'viewer', must_change_password: false },
+      { id: 'kai', name: 'Kai', role: 'viewer', must_change_password: false },
+    ] });
+    mocks.pairLookup.mockResolvedValue({ ...WAITING, kind: 'tablet', kind_label: 'The Homeframe app', label: 'moto g play - 2024', use: 'personal', form: 'phone' });
+    render(<PairByCode />);
+    fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'XKN-KF6' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find the screen' }));
+    await screen.findByText(/moto g play/);
+    const nameField = screen.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement;
+    expect(nameField.placeholder).toBe('Their phone');
+    await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toContain('Kai'));
+    const whose = screen.getByRole('combobox', { name: /Whose app/ });
+    fireEvent.change(whose, { target: { value: 'sam' } });
+    expect(nameField.value).toBe('Sam’s phone');
+    fireEvent.change(whose, { target: { value: 'kai' } });
+    expect(nameField.value).toBe('Kai’s phone');
+    // Typed by the admin: kept.
+    fireEvent.change(nameField, { target: { value: 'Kitchen phone' } });
+    fireEvent.change(whose, { target: { value: 'sam' } });
+    expect(nameField.value).toBe('Kitchen phone');
+  });
+
+  it('calls a tablet a tablet', async () => {
+    mocks.pairLookup.mockResolvedValue({ ...WAITING, kind: 'tablet', kind_label: 'The Homeframe app', label: 'SM-X200', use: 'personal', form: 'tablet' });
+    render(<PairByCode />);
+    fireEvent.change(screen.getByLabelText('Code on the screen'), { target: { value: 'ACD-3FG' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find the screen' }));
+    await screen.findByText(/SM-X200/);
+    await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toContain('Sam'));
+    fireEvent.change(screen.getByRole('combobox', { name: /Whose app/ }), { target: { value: 'sam' } });
+    expect((screen.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('Sam’s tablet');
+  });
+
+  it('a device picked from the list arrives with its code, looked up at once (#108)', async () => {
+    mocks.pairLookup.mockResolvedValue({ ...WAITING, kind: 'tablet', kind_label: 'The Homeframe app', label: 'moto g play - 2024' });
+    render(<PairByCode handed={{ code: 'XKN-KF6', label: 'moto g play - 2024' }} />);
+    await waitFor(() => expect(mocks.pairLookup).toHaveBeenCalledWith('XKN-KF6'));
+    expect((screen.getByLabelText('Code on the screen') as HTMLInputElement).value).toBe('XKN-KF6');
+    expect(await screen.findByText(/Check that it shows/)).toBeTruthy();
+    expect(mocks.pairLookup).toHaveBeenCalledTimes(1);
+  });
+
   it('a TV needs a room, and is never given a board', async () => {
     mocks.pairLookup.mockResolvedValue({ ...WAITING, kind: 'tv', kind_label: 'The Homeframe TV app', label: 'Google TV' });
     render(<PairByCode />);

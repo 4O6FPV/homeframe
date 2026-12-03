@@ -53,6 +53,12 @@ export const peopleApi = {
       text_size?: 'standard' | 'large' | 'larger' | '';
       /** Where is everyone: replaces the whole of it. */
       where?: PersonWhere;
+      /** Where a message to them goes when it does not say. */
+      deliver?: 'auto' | 'phone' | 'both';
+      /** Notifications to their phone: replaces the whole of it. */
+      push?: PersonPush;
+      /** ntfy's access token, kept encrypted; '' forgets it. Never read back. */
+      ntfy_token?: string;
     },
     /** The `revision` the page loaded; a save from an older copy is refused. */
     revision?: number,
@@ -62,6 +68,9 @@ export const peopleApi = {
     request<PersonInfo>('DELETE', `/api/people/${id}/photo`),
   /** Drops the stored record and its picture. HA keeps the person. */
   deletePerson: (id: string) => request<{ deleted: string }>('DELETE', `/api/people/${id}`),
+  /** The Home Assistant app's notify services, the one that looks like theirs, and whether an ntfy token is kept. */
+  personPush: (id: string, entityId?: string) =>
+    request<PushChoices>('GET', `/api/people/${id}/push${entityId ? `?entity_id=${encodeURIComponent(entityId)}` : ''}`),
   /**
    * Multipart, so it cannot go through `request` — that helper sets a JSON
    * content type, and letting the browser set its own boundary is the whole
@@ -408,6 +417,24 @@ export interface PersonInfo {
   kid?: boolean;
   /** Larger text on their own phone; null is each screen's own. */
   text_size?: 'standard' | 'large' | 'larger' | null;
+  /** Where a message to them goes when it does not say (docs/MESSAGES.md). */
+  deliver?: 'auto' | 'phone' | 'both';
+  /** Notifications to their phone for a message to them. */
+  push?: PersonPush;
   /** A kid profile: a person with no Home Assistant entity at all. */
   local?: boolean;
+}
+
+/** Notifications to a person's phone (backend models/person.py `PersonPush`). */
+export interface PersonPush {
+  /** `notify.mobile_app_<device>`: the Home Assistant app. */
+  ha_notify: string | null;
+  ntfy_url: string | null;
+  ntfy_topic: string | null;
+}
+
+export interface PushChoices {
+  services: string[];
+  suggested: string | null;
+  ntfy_token_set: boolean;
 }

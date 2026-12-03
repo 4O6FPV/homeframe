@@ -125,7 +125,7 @@ export type {
   Assignment, Hours, MusicLevel, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId,
   ProfileOptions, VoiceCategory, VoiceOptions, VoiceTablet, VoiceView,
 } from './api/permissions';
-export type { MessagePrivacy, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
+export type { MessageDeliver, MessagePrivacy, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {
   AddonUpdate, DeviceApp, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState,
@@ -194,6 +194,7 @@ export type {
   TabletCheck,
   DeviceOwnerCheck,
   PairWaiting,
+  PairInvite,
   ScreenWaiting,
   OneLine,
   PiSupport,
@@ -230,6 +231,8 @@ export type {
   PersonBrief,
   Commute,
   PersonWhere,
+  PersonPush,
+  PushChoices,
   WhereSettings,
   WhereConfidence,
   WherePerson,

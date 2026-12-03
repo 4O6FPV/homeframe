@@ -12,6 +12,14 @@
  * network) says so and why. The server keeps the list for a minute; "Scan
  * again" asks it to look now.
  *
+ * Above that list, at once and without waiting for the look: the devices
+ * showing a pairing code right now (backend GET /api/pair/waiting, #108) — the
+ * Homeframe app, the TV app, a browser at /pair — each a card with its code and
+ * "Set it up", which opens "Enter the code on the screen" with the code filled
+ * in. They answer no knock and announce nothing (a phone on another network
+ * never would), so they come from the server's own pairing book, not the look.
+ * A Pi waiting is listed above, under "Waiting to be set up", without its code.
+ *
  * A device that will never be a screen (a TV set's own built-in Google TV, a
  * smart display) can be hidden; the server remembers it, and "N hidden · Show"
  * lists them again, each with Unhide. One that has been set up is always shown
@@ -21,7 +29,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { api, ApiError } from '../api';
-import type { FoundScreen, FoundScreens } from '../api';
+import type { FoundScreen, FoundScreens, ScreenWaiting } from '../api';
 import { Button, Chip, Empty, EmptyState, Note, Status, Table } from './ui/ad';
 import { Section } from './Shell';
 import { isolate } from '../../src/core/format.js';
@@ -35,6 +43,51 @@ export interface Prefill {
   /** "ip", or "ip:port" when Wireless debugging's port is known. */
   address: string;
   name: string;
+  /** A device showing a code (`flow: 'code'`): the code, "ACD-3FG". */
+  code?: string;
+}
+
+/** What a device waiting with a code is, in words: "Homeframe app on moto g play - 2024". */
+export function waitingTitle(entry: ScreenWaiting): string {
+  const label = entry.label.trim();
+  if (entry.kind === 'tablet') return label ? t('admin.found.waiting.app', { label }) : t('admin.found.waiting.appBare');
+  if (entry.kind === 'tv') return label ? t('admin.found.waiting.tv', { label }) : t('admin.found.waiting.tvBare');
+  return label ? t('admin.found.waiting.browser', { label }) : entry.kind_label;
+}
+
+/** The devices "Found on your network" offers by their code: everything but a Pi. */
+export function waitingWithCode(waiting: ScreenWaiting[]): ScreenWaiting[] {
+  return waiting.filter((entry) => entry.kind !== 'agent' && Boolean(entry.code));
+}
+
+/** "Set it up" on a waiting device: the code screen, with its code. */
+export function prefillForWaiting(entry: ScreenWaiting): Prefill {
+  return { flow: 'code', address: entry.address, name: entry.label, code: entry.code };
+}
+
+/** A device showing a code: what it is, its code, Set it up. */
+export function WaitingCard({ entry, scanned, onSetUp }: {
+  entry: ScreenWaiting;
+  /** It scanned the QR code on this page. */
+  scanned?: boolean;
+  onSetUp: (prefill: Prefill) => void;
+}) {
+  const title = waitingTitle(entry);
+  return (
+    <li className="hda-surface hda-surface--tight flex flex-wrap items-center gap-sm" data-waiting-code="">
+      <div className="min-w-0 flex-[1_1_16rem]">
+        <strong dir="auto">{title}</strong>
+        {' · '}{t('admin.found.waiting.code')} <code className="hda-id">{entry.code}</code>
+        <div className="hda-small hda-dim">
+          {entry.address}
+          {scanned ? ` · ${t('admin.found.waiting.scannedHere')}` : entry.invite ? ` · ${t('admin.found.waiting.scanned')}` : ''}
+        </div>
+      </div>
+      <Button size="sm" variant="primary" aria-label={t('admin.found.waiting.setUpLabel', { title: isolate(title) })} onClick={() => onSetUp(prefillForWaiting(entry))}>
+        {t('admin.found.waiting.setUp')}
+      </Button>
+    </li>
+  );
 }
 
 const KIND_WORDS: Record<FoundScreen['kind'], string> = {
@@ -75,7 +128,11 @@ export function prefillFor(device: FoundScreen): Prefill | null {
   return { flow: device.flow, address, name: device.name };
 }
 
-export function FoundOnNetwork({ onSetUp }: { onSetUp: (prefill: Prefill) => void }) {
+export function FoundOnNetwork({ onSetUp, waiting = [] }: {
+  onSetUp: (prefill: Prefill) => void;
+  /** Everything showing a pairing code now (screen/Waiting.tsx's useWaiting). */
+  waiting?: ScreenWaiting[];
+}) {
   const [found, setFound] = useState<FoundScreens | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
@@ -108,20 +165,28 @@ export function FoundOnNetwork({ onSetUp }: { onSetUp: (prefill: Prefill) => voi
 
   const devices = found?.devices ?? [];
   const hidden = found?.hidden ?? [];
+  const withCode = waitingWithCode(waiting);
   return (
     <Section
       id="found"
       title="Found on your network"
-      hint="TVs, tablets and screens that announce themselves or answer on a screen's ports. Each opens the guide that sets it up."
+      hint="TVs, tablets and screens that show a pairing code, announce themselves or answer on a screen's ports. Each opens the guide that sets it up."
       // With nothing found, the empty state carries Scan again; one button, one place.
       actions={found && devices.length === 0 && hidden.length === 0 && !looking ? undefined
         : <Button size="sm" variant="quiet" disabled={looking} state={looking ? 'loading' : 'idle'} onClick={() => look(true)}>Scan again</Button>}
     >
       <div className="hda-stack min-w-0">
+        {withCode.length > 0 && (
+          <ul className="hda-stack m-0 list-none p-0" aria-label={t('admin.found.waiting.list')}>
+            {withCode.map((entry) => (
+              <WaitingCard key={`${entry.kind}-${entry.address}-${entry.label}`} entry={entry} onSetUp={onSetUp} />
+            ))}
+          </ul>
+        )}
         {found?.note && <Note tone={found.network_mode === 'bridge' ? 'alert' : 'default'}>{found.note}</Note>}
         {error && <Status status={{ tone: 'error', message: error }} />}
         {looking && !found && <Status status={{ tone: 'busy', message: 'Looking… (up to half a minute)' }} />}
-        {found && devices.length === 0 && hidden.length === 0 && !looking && (
+        {found && devices.length === 0 && hidden.length === 0 && withCode.length === 0 && !looking && (
           <EmptyState
             title="Nothing found right now"
             action={<Button variant="primary" onClick={() => look(true)}>Scan again</Button>}

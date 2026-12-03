@@ -131,6 +131,9 @@ dependencies {
     // Presence (PresenceSense): MediaPipe Tasks' object detector, Apache-2.0, on-device only.
     // The model (EfficientDet-Lite0 int8, COCO) is in src/main/assets.
     implementation("com.google.mediapipe:tasks-vision:0.10.35")
+    // "Scan a code" on the setup screen (#108, QrScan.kt): ZXing's QR decoder, Apache-2.0,
+    // pure Java, on the device; no Google Play services.
+    implementation("com.google.zxing:core:3.5.3")
     // The Home Assistant voice satellite (voice/, docs/TABLET-APP.md), ported from Ava
     // (third_party/ava): the ESPHome API's messages, the wake word front end (JNI),
     // LiteRT for the wake word models, Media3 for replies and announcements.

@@ -1,9 +1,12 @@
 package app.homeframe.tablet
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -21,7 +24,10 @@ import java.util.concurrent.TimeUnit
 /**
  * Setting the tablet up by a code, with no ADB (docs/ADD-A-SCREEN.md, "the pairing
  * protocol"; backend api/pairing.py): find the server (`_homeframe._tcp`, else the
- * legacy `_hadash._tcp`) or take a typed address, ask it for a code (`kind: tablet`),
+ * legacy `_hadash._tcp`; then, for a server on another network where announcements
+ * never arrive, the last server this device was paired to and the well-known names,
+ * [PairLogic.candidates], #108), take a typed address, or scan the QR code on the
+ * admin's Add a screen ([PairLogic.parseScan]); ask it for a code (`kind: tablet`),
  * show it, and wait. Adopting the code in the admin answers the wait once with the
  * panel's id, its key and the discovery secret: what ProvisionActivity takes over ADB.
  * The start's secret stays in memory; nothing here is logged.
@@ -49,6 +55,64 @@ object PairLogic {
         if (host.isEmpty() || !host.all { it.isLetterOrDigit() || it == '.' || it == '-' }) return null
         return "$scheme://" + if (hasPort) hostPort else if (scheme == "https") host else "$host:$defaultPort"
     }
+
+    /** The name the server is reached at when nobody set one up ("homeframe.local"). */
+    const val WELL_KNOWN = "homeframe"
+
+    /**
+     * Where to look after the announcements found nothing (#108), in order: the server this
+     * device was last paired to, the well-known names ("homeframe.local", then "homeframe",
+     * which the router's DNS answers on many home networks), then "homeframe.<domain>" for
+     * each search domain the network's DHCP handed out. Each once.
+     */
+    fun candidates(last: String, domains: List<String>): List<String> {
+        val out = linkedSetOf<String>()
+        normalise(last)?.let(out::add)
+        out += "http://$WELL_KNOWN.local:$DEFAULT_PORT"
+        out += "http://$WELL_KNOWN:$DEFAULT_PORT"
+        for (d in domains) if (d != "local") out += "http://$WELL_KNOWN.$d:$DEFAULT_PORT"
+        return out.toList()
+    }
+
+    /** The network's DNS search domains, as Android gives them ("lan home.arpa"): valid names only. */
+    fun searchDomains(raw: String?): List<String> = raw.orEmpty().split(' ', ',', ';', '\n', '\t')
+        .map { it.trim().trim('.').lowercase() }
+        .filter { d -> d.isNotEmpty() && d.length <= 200 && d.all { it.isLetterOrDigit() || it == '.' || it == '-' } }
+        .distinct()
+
+    /** A `/healthz` answer that is a Homeframe server's (backend api/health.py), not any web server's. */
+    fun isHomeframe(body: String): Boolean = runCatching {
+        val o = Json.parseToJsonElement(body).jsonObject
+        o["status"]?.jsonPrimitive?.content == "ok" && "setup_complete" in o && "version" in o
+    }.getOrDefault(false)
+
+    /** What the admin's QR code says: the server's address and the one-time invite. */
+    data class Scanned(val base: String, val invite: String?)
+
+    private val INVITE = Regex("^[A-Za-z0-9_-]{16,128}$")
+
+    /**
+     * The QR code on the admin's Add a screen (`http://192.0.2.10:8080/pair?invite=…`, #108)
+     * as an address and an invite. Null for anything else: a code that is not a web address,
+     * or one with something other than `/pair` in its path.
+     */
+    fun parseScan(text: String): Scanned? {
+        val t = text.trim()
+        if (!t.startsWith("http://", ignoreCase = true) && !t.startsWith("https://", ignoreCase = true)) return null
+        val scheme = t.substringBefore("://")
+        val rest = t.substringAfter("://")
+        val hostPort = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        val path = rest.drop(hostPort.length).substringBefore('?').substringBefore('#')
+        if (path.trimEnd('/') !in listOf("", "/pair")) return null
+        val base = normalise("$scheme://$hostPort") ?: return null
+        val query = rest.substringAfter('?', "").substringBefore('#')
+        val invite = query.split('&').firstOrNull { it.startsWith("invite=") }?.substringAfter('=')
+            ?.let { java.net.URLDecoder.decode(it, "UTF-8") }?.takeIf { INVITE.matches(it) }
+        return Scanned(base, invite)
+    }
+
+    /** What the app runs on, as the admin's suggested name says it ("Sam's phone"). */
+    fun formFor(smallestWidthDp: Int): String = if (smallestWidthDp in 1 until 600) "phone" else "tablet"
 
     sealed interface Wait {
         data object Waiting : Wait
@@ -82,6 +146,7 @@ object PairLogic {
     /** Keep what pairing handed over, as ProvisionActivity keeps it. */
     fun save(base: String, p: Wait.Paired) {
         Prefs.serverUrl = base
+        Prefs.lastServer = base
         Prefs.homeUrl = base
         if (p.panelId.isNotEmpty()) Prefs.panelId = p.panelId
         if (p.discoverySecret.isNotEmpty()) Prefs.discoverySecret = p.discoverySecret
@@ -102,7 +167,7 @@ class PairClient(private val base: String) {
         .callTimeout(40, TimeUnit.SECONDS).build()
     private val jsonType = "application/json".toMediaType()
 
-    data class Started(val pairId: String, val secret: String, val code: String)
+    data class Started(val pairId: String, val secret: String, val code: String, val invited: Boolean = false)
 
     private suspend fun post(path: String, body: JsonObject): String = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url("$base$path").post(body.toString().toRequestBody(jsonType)).build()).execute().use { r ->
@@ -111,14 +176,20 @@ class PairClient(private val base: String) {
         }
     }
 
-    /** [use]: what the first screen chose ([UsePolicy]), a hint the admin sees beside the code. */
-    suspend fun start(label: String, use: String? = null): Started {
+    /**
+     * [use]: what the first screen chose ([UsePolicy]), a hint the admin sees beside the code;
+     * [form]: "phone" or "tablet", for the name the admin suggests; [invite]: from the admin's
+     * QR code, so the admin's page offers this device at once (#108).
+     */
+    suspend fun start(label: String, use: String? = null, form: String? = null, invite: String? = null): Started {
         val o = Json.parseToJsonElement(post("/api/pair/start", buildJsonObject {
             put("kind", "tablet"); put("label", label.take(60))
             use?.let { put("use", it) }
+            form?.let { put("form", it) }
+            invite?.let { put("invite", it) }
         })).jsonObject
         fun s(k: String) = o[k]?.jsonPrimitive?.content.orEmpty()
-        return Started(s("pair_id"), s("secret"), s("code"))
+        return Started(s("pair_id"), s("secret"), s("code"), s("invited") == "true")
     }
 
     suspend fun wait(st: Started): PairLogic.Wait =
@@ -174,5 +245,32 @@ object PairFinder {
     private suspend fun healthy(base: String): Boolean = withContext(Dispatchers.IO) {
         runCatching { probe.newCall(Request.Builder().url("$base/healthz").build()).execute().use { it.isSuccessful } }
             .getOrDefault(false)
+    }
+
+    /**
+     * When nothing announced itself (#108: a server on another network, where mDNS never
+     * arrives): the first of [PairLogic.candidates] that answers as a Homeframe server. All
+     * are asked at once, so the wait is one timeout, not one per name; the order decides.
+     */
+    suspend fun fallback(ctx: Context): FoundServer? = coroutineScope {
+        val tries = PairLogic.candidates(Prefs.lastServer, PairLogic.searchDomains(domains(ctx)))
+            .map { base -> base to async { isHomeframe(base) } }
+        tries.firstOrNull { (_, answer) -> answer.await() }?.let { (base, _) ->
+            tries.forEach { it.second.cancel() }
+            FoundServer(base.substringAfter("://"), base)
+        }
+    }
+
+    private fun domains(ctx: Context): String? = runCatching {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        cm?.getLinkProperties(cm.activeNetwork)?.domains
+    }.getOrNull()
+
+    private suspend fun isHomeframe(base: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            probe.newCall(Request.Builder().url("$base/healthz").build()).execute().use {
+                it.isSuccessful && PairLogic.isHomeframe(it.body?.string().orEmpty())
+            }
+        }.getOrDefault(false)
     }
 }

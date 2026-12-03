@@ -114,8 +114,10 @@ One app, two uses. The first screen asks **How will you use this device?**
   tablet, or an old phone on a wall or a nightstand.
 - **As my personal app**: the person's own board, opened on demand. No kiosk
   lock, no keep-awake, no foreground service, no wake word, no camera, no
-  microphone, no alarms. None of them is started, and neither permission is
-  ever asked for.
+  microphone, no alarms. None of them is started, and the microphone is never
+  asked for. The camera is asked for only if **Scan a code** is tapped on the
+  setup screen (the admin's QR code, docs/ADD-A-SCREEN.md), used only while
+  scanning, and never once the app is set up.
 
 The answer offered first follows the device: a phone (smallest width under
 600 dp) is someone's own, a tablet a room's. A tablet set up before the choice

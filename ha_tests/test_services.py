@@ -185,6 +185,24 @@ async def test_notify_person_sends_a_message_for_a_person(
     ]
 
 
+async def test_notify_person_says_where_it_goes(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    await hass.services.async_call(DOMAIN, "notify_person", {
+        "person": "person.sam", "message": "Call me", "deliver": "phone",
+    }, blocking=True)
+    await hass.services.async_call(DOMAIN, "notify_person", {
+        "person": "person.sam", "message": "Dinner", "deliver": "both",
+    }, blocking=True)
+    assert [body.get("deliver") for body in posted(aioclient_mock, "notify_person")] == [
+        "phone", "both",
+    ]
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "notify_person", {
+            "person": "person.sam", "message": "Hi", "deliver": "pager",
+        }, blocking=True)
+
+
 async def test_notify_person_wants_a_person_or_a_room(
     hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:

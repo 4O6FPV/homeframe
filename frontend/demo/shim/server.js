@@ -760,6 +760,8 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     ['POST', /^\/api\/pair\/start$/, (u, b) => pairStart(b)],
     ['POST', /^\/api\/pair\/wait$/, (u, b) => pairWait(b)],
     ['POST', /^\/api\/pair\/cancel$/, () => { write('pairing', null); return json({ ok: true }); }],
+    // The QR code on Add a screen (#108): a made-up invite; no app can reach the demo.
+    ['POST', /^\/api\/pair\/invite$/, () => json({ invite_id: 'demo', token: 'demo-invite-not-for-real-use', expires_in: 600 })],
     ['GET', /^\/api\/pair\/waiting$/, () => {
       const entry = pending();
       return json({ waiting: entry && entry.status === 'waiting' ? [waitingEntry(entry)] : [] });

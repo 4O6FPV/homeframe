@@ -22,6 +22,14 @@ What keeps it safe:
   the key is handed over once and the pairing is forgotten.
 - **Bounded.** Starts are limited per address and in number pending, so a
   flood cannot fill memory or exhaust the code space.
+- **Listed for the admin, side by side (#108).** The admin's "Found on your
+  network" lists a browser, the Homeframe app or the TV app showing a code,
+  with the code, so the admin checks it against the device in their hand
+  rather than typing it. A Pi's code is never listed: a Pi is set up
+  unattended, so its code is still read off its screen.
+- **The admin's QR code** carries the server's address and a one-time invite;
+  an app that scans it starts with the invite, and the admin's page knows that
+  device was looking at it. Unknown, used or expired invites are ignored.
 
 In memory on purpose: a pairing that a restart forgets costs a screen one new
 code (the page asks again by itself), and nothing about a half-made pairing is
@@ -75,6 +83,20 @@ KIND_LABELS = {
 
 #: What the Homeframe app can be for (#90, panels/personal.py).
 USES: tuple[str, ...] = ("room", "personal")
+#: What the Homeframe app runs on, as it says: the admin names it "Sam's phone"
+#: or "Sam's tablet" from this.
+FORMS: tuple[str, ...] = ("phone", "tablet")
+
+#: Devices whose code the admin's waiting list carries (#108): someone holds
+#: them while setting them up, so the admin sees the code on the card and on
+#: the device side by side. A Pi is set up unattended from its image: its code
+#: is never listed and has to be read off its screen (Waiting to be set up).
+CODE_LISTED_KINDS: tuple[str, ...] = ("browser", "tablet", "tv")
+
+#: A QR code on the admin's Add a screen (#108): the server's address and a
+#: one-time invite the app scans. It lives as long as a code does.
+INVITE_TTL_SECONDS = CODE_TTL_SECONDS
+MAX_INVITES = 16
 
 
 class PairingError(Exception):
@@ -143,6 +165,10 @@ class Pending:
     #: The Homeframe app: what it was chosen for on its first screen, "room"
     #: or "personal" (#90); the admin's claim decides. None for anything else.
     use: str | None = None
+    #: The Homeframe app: "phone" or "tablet", as it says (None for anything else).
+    form: str | None = None
+    #: The invite it came with: the app scanned this admin's QR code (#108).
+    invite: str | None = None
     event: asyncio.Event = field(default_factory=asyncio.Event)
 
     def public(self, now: float) -> dict[str, Any]:
@@ -155,6 +181,8 @@ class Pending:
             "expires_in": max(0, round(self.expires - now)),
             "setup_key": self.setup_commit is not None,
             **({"use": self.use} if self.use else {}),
+            **({"form": self.form} if self.form else {}),
+            **({"invite": self.invite} if self.invite else {}),
             **(
                 {
                     "screen_url": self.setup_url,
@@ -168,11 +196,23 @@ class Pending:
         }
 
 
+@dataclass
+class Invite:
+    """What the admin's QR code carries besides the address: proof that whoever
+    scanned it was looking at this admin's page. Only its hash is kept."""
+
+    id: str
+    token_hash: str
+    expires: float
+    used: bool = False
+
+
 class PairingBook:
     def __init__(self, *, clock=time.monotonic) -> None:
         self._clock = clock
         self._by_id: dict[str, Pending] = {}
         self._by_code: dict[str, str] = {}
+        self._invites: dict[str, Invite] = {}
         self.start_limiter = RateLimiter(STARTS_PER_WINDOW, START_WINDOW_SECONDS)
         self.claim_limiter = RateLimiter(CLAIM_FAILURES_PER_WINDOW, CLAIM_WINDOW_SECONDS)
         self.claim_total = RateLimiter(CLAIM_FAILURES_TOTAL, CLAIM_WINDOW_SECONDS)
@@ -187,10 +227,15 @@ class PairingBook:
         *,
         setup: tuple[str, str, str, str] | None = None,
         use: str | None = None,
+        form: str | None = None,
+        invite: str | None = None,
     ) -> tuple[Pending, str]:
         """A new code for a device, and the secret only it will hold.
         `setup` is a screen's setup-key offer (nonce, commitment, address);
-        `use` what the Homeframe app was chosen for on its first screen (#90)."""
+        `use` what the Homeframe app was chosen for on its first screen (#90),
+        `form` whether it is a phone or a tablet; `invite` the token from the
+        admin's QR code (#108), used up here. One that is unknown, used or
+        expired is ignored: the device still gets its code."""
         if kind not in KINDS:
             raise PairingError(f"Unknown kind of screen {kind!r}", status=422)
         if setup is not None and (kind != "agent" or not setupkey.valid_offer(*setup)):
@@ -233,11 +278,34 @@ class PairingBook:
             setup_url=setup[2] if setup else None,
             setup_src=setup[3] if setup else None,
             use=use if kind == "tablet" and use in USES else None,
+            form=form if kind == "tablet" and form in FORMS else None,
+            invite=self._use_invite(invite, now),
         )
         self._by_id[pending.id] = pending
         self._by_code[code] = pending.id
         log.info("pair_started", kind=kind, ip=ip)
         return pending, secret
+
+    def _live_invite(self, token: str | None, now: float) -> Invite | None:
+        if not token:
+            return None
+        self._sweep_invites(now)
+        digest = _digest(token)
+        for invite in self._invites.values():
+            if not invite.used and hmac.compare_digest(invite.token_hash, digest):
+                return invite
+        return None
+
+    def invited(self, token: str | None) -> bool:
+        """Whether `token` is a live invite: the device scanned this admin's QR code."""
+        return self._live_invite(token, self._clock()) is not None
+
+    def _use_invite(self, token: str | None, now: float) -> str | None:
+        invite = self._live_invite(token, now)
+        if invite is None:
+            return None
+        invite.used = True
+        return invite.id
 
     def _own(self, pair_id: str, secret: str) -> Pending | None:
         pending = self._by_id.get(pair_id or "")
@@ -350,21 +418,43 @@ class PairingBook:
     def now(self) -> float:
         return self._clock()
 
-    def waiting(self, kinds: tuple[str, ...] = ("agent",)) -> list[dict[str, Any]]:
+    def invite(self) -> tuple[Invite, str]:
+        """A one-time invite for the admin's QR code, and its token (#108).
+        The oldest goes when too many are live, so open pages cannot pile up."""
+        now = self._clock()
+        self._sweep_invites(now)
+        while len(self._invites) >= MAX_INVITES:
+            oldest = min(self._invites.values(), key=lambda i: i.expires)
+            self._invites.pop(oldest.id, None)
+        token = secrets.token_urlsafe(24)
+        invite = Invite(
+            id=secrets.token_urlsafe(9), token_hash=_digest(token), expires=now + INVITE_TTL_SECONDS
+        )
+        self._invites[invite.id] = invite
+        return invite, token
+
+    def waiting(self, kinds: tuple[str, ...] = KINDS) -> list[dict[str, Any]]:
         """Devices showing a code now, newest first, one per address and label:
-        what they say they are and where, never the code or the secret."""
+        what they say they are and where, never the secret. The code is there
+        for a device somebody holds while setting it up (CODE_LISTED_KINDS),
+        never for a Pi, whose code is read off its screen."""
         now = self._clock()
         self._sweep(now)
-        out: dict[tuple[str, str], dict[str, Any]] = {}
+        out: dict[tuple[str, str, str], dict[str, Any]] = {}
         for pending in sorted(self._by_id.values(), key=lambda p: p.created, reverse=True):
             if pending.kind not in kinds or pending.claimed or pending.claiming:
                 continue
             out.setdefault(
-                (pending.ip, pending.label),
+                (pending.kind, pending.ip, pending.label),
                 {
                     **pending.public(now),
                     "waiting_s": max(0, round(now - pending.created)),
                     "shown": pending.shown,
+                    **(
+                        {"code": shown(pending.code)}
+                        if pending.kind in CODE_LISTED_KINDS
+                        else {}
+                    ),
                 },
             )
         return list(out.values())
@@ -402,3 +492,7 @@ class PairingBook:
     def _sweep(self, now: float) -> None:
         for pending in [p for p in self._by_id.values() if p.expires <= now]:
             self._forget(pending)
+
+    def _sweep_invites(self, now: float) -> None:
+        for invite in [i for i in self._invites.values() if i.expires <= now]:
+            self._invites.pop(invite.id, None)

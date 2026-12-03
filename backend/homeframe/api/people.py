@@ -19,7 +19,17 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, Field, ValidationError
 
 from homeframe.api.revision import admin_edit
@@ -33,6 +43,7 @@ from homeframe.models.person import (
     PERSON_ID_PATTERN,
     Person,
     PersonBrief,
+    PersonPush,
     PhotoCrop,
     frigate_face_of,
     person_id_for,
@@ -77,6 +88,12 @@ class PersonUpdate(BaseModel):
     text_size: Literal["standard", "large", "larger", ""] | None = None
     # Their color on the screens; "" clears it.
     colour: str | None = Field(default=None, pattern=r"^(#[0-9a-fA-F]{6})?$")
+    # Where a message to them goes when it does not say (docs/MESSAGES.md).
+    deliver: Literal["auto", "phone", "both"] | None = None
+    # Notifications to their phone (messages/push.py): replaces the whole of it.
+    push: PersonPush | None = None
+    # ntfy's access token, kept in the secret store; "" forgets it. Never sent back.
+    ntfy_token: str | None = Field(default=None, max_length=512)
 
 
 class NewPerson(BaseModel):
@@ -118,6 +135,8 @@ def _person_out(person: Person, *, name: str, entity_id: str) -> dict:
         "kid": person.kid,
         "text_size": person.text_size,
         "colour": person.colour,
+        "deliver": person.deliver,
+        "push": person.push.model_dump(mode="json"),
         "local": not entity_id,
     }
 
@@ -333,6 +352,17 @@ def update_person(
         person.kid = payload.kid
     if payload.colour is not None:
         person.colour = payload.colour.lower() or None
+    if payload.deliver is not None:
+        person.deliver = payload.deliver
+    if payload.push is not None:
+        person.push = payload.push
+    if payload.ntfy_token is not None:
+        from homeframe.messages.push import ntfy_token_key
+
+        if payload.ntfy_token.strip():
+            ctx.secrets.set(ntfy_token_key(person.id), payload.ntfy_token.strip())
+        else:
+            ctx.secrets.delete(ntfy_token_key(person.id))
     wanted = payload.text_size or None
     text_size_moved = payload.text_size is not None and wanted != person.text_size
     if payload.text_size is not None:
@@ -365,7 +395,29 @@ def forget_person(
     """Drop the record and the picture. HA keeps the person."""
     _validate_id(person_id)
     ctx.people.delete(person_id)
+    from homeframe.messages.push import ntfy_token_key
+
+    ctx.secrets.delete(ntfy_token_key(person_id))
     return {"deleted": person_id}
+
+
+@router.get("/{person_id}/push")
+def push_choices(
+    person_id: str,
+    entity_id: str | None = Query(default=None, pattern=r"^person\.[a-z0-9_]+$", max_length=255),
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_admin),
+) -> dict:
+    """For People → the person → Notifications to their phone: the Home
+    Assistant app's notify services, the one that looks like theirs, and
+    whether an ntfy token is kept (never the token)."""
+    from homeframe.messages.push import ntfy_token_key, suggest_ha_notify
+
+    _validate_id(person_id)
+    person = ctx.people.get(person_id)
+    entity = (person.entity_id if person is not None else "") or entity_id or ""
+    out = suggest_ha_notify(ctx, entity) if entity else {"services": [], "suggested": None}
+    return {**out, "ntfy_token_set": bool(ctx.secrets.get(ntfy_token_key(person_id)))}
 
 
 def _validate_id(person_id: str) -> None:

@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from homeframe.messages.route import Privacy
+from homeframe.messages.route import Deliver, Privacy
 
 TEXT_MAX = 300
 DEFAULT_HOURS = 24.0
@@ -30,6 +30,13 @@ class Message(BaseModel):
     to_name: str = Field(min_length=1, max_length=128)
     text: str = Field(min_length=1, max_length=TEXT_MAX)
     urgent: bool = False
+    # How it is delivered (route.py): "auto", "phone" or "both"; None is the
+    # person's own default (People → the person).
+    deliver: Deliver | None = None
+    # No chime where it shows (docs/MESSAGES.md, "A chime").
+    silent: bool = False
+    # The notification services it was sent to (push.py): "ha", "ntfy".
+    pushed: list[str] = Field(default_factory=list, max_length=4)
     # Who sent it, in words: an admin's name, or an integration token's name.
     sender: str = Field(default="", max_length=128)
     sent_at: float
@@ -67,3 +74,5 @@ class Message(BaseModel):
 
 class MessageSettings(BaseModel):
     privacy: Privacy = "away"
+    # A chime when a message arrives on a room's screen (the house's default).
+    chime: bool = True

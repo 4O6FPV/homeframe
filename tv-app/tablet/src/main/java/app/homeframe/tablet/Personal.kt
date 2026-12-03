@@ -22,6 +22,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +38,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -73,7 +76,14 @@ import java.util.concurrent.TimeUnit
  *
  * While it is closed, [PersonalJob] (Android's job scheduler, no Google services) asks
  * the server every 15 minutes or so for the messages routed to this phone and shows each
- * new one as a notification, and keeps the home-screen widget's next event current.
+ * new one as a notification, and keeps the home-screen widget's next event current. For
+ * half an hour after the app was opened or left it asks far more often ([FollowUpPolicy]).
+ * A notification's tap (`homeframe://message/<id>`, [MessageLink]: this app's own, or
+ * one from Home Assistant's app or ntfy) opens the board and marks the message seen.
+ *
+ * Away from home it reaches the server through the house's public address
+ * ([ServerChoice]), with the same device token and the board's cookies, so a proxy's
+ * sign-in (Authelia) made once in the board covers the checks too.
  * The quick-settings tile ([GoodnightTile]) runs one scene or script the person chose;
  * the server refuses anything that locks, opens the garage or sets the alarm.
  */
@@ -83,7 +93,19 @@ object Personal {
     /** Back after this long away: the board is asked for again (home or away may have changed). */
     const val RELOAD_AFTER_MS = 5 * 60_000L
 
-    fun client(): AgentClient = AgentClient({ Prefs.panelToken }, Prefs.serverUrl)
+    fun client(): AgentClient = client(currentUrl())
+
+    private fun client(base: String, connectSeconds: Long = 10): AgentClient =
+        AgentClient({ Prefs.panelToken }, base, ::cookiesFor, connectSeconds)
+
+    /** The board's cookies for a URL (a proxy's sign-in), or null. */
+    private fun cookiesFor(url: String): String? = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+
+    /** The address the board and the app's calls use now: the last that answered. */
+    fun currentUrl(): String = ServerChoice.current(Prefs.serverUrl, Prefs.publicUrl, Prefs.activeUrl)
+
+    /** Every address that is the server's (home and public), for the board's links. */
+    fun servers(): List<String> = listOf(Prefs.serverUrl, Prefs.publicUrl).filter { it.isNotBlank() }
 
     /** Open the personal app from an activity that is in front, and let that one go. */
     fun open(from: Activity) {
@@ -117,10 +139,26 @@ object Personal {
      * One poll (the job's, and each open's): follow a use the admin changed, show the
      * new messages, keep the widget's event. Returns what the server said, or null.
      */
-    suspend fun poll(ctx: Context): PersonalState? {
+    suspend fun poll(ctx: Context, recheckLan: Boolean = false): PersonalState? {
         Prefs.init(ctx)
         if (!Prefs.provisioned || Prefs.use != UsePolicy.PERSONAL) return null
-        val said = client().personal()?.let { PersonalState.from(it) } ?: return null
+        var said: PersonalState? = null
+        var wall = false
+        // At home first on an open or a network change, else the address that answered last.
+        for (base in ServerChoice.order(Prefs.serverUrl, Prefs.publicUrl, Prefs.activeUrl, recheckLan)) {
+            // The home address answers at once when it answers at all.
+            val c = client(base, connectSeconds = if (base == Prefs.serverUrl.trimEnd('/')) 4 else 10)
+            val answer = c.personal()
+            if (answer != null) {
+                said = PersonalState.from(answer)
+                Prefs.activeUrl = base
+                break
+            }
+            wall = wall || c.signInWall
+        }
+        Prefs.signInNeeded = said == null && wall
+        if (said == null) return null
+        if (said.publicUrl.isNotEmpty()) Prefs.publicUrl = said.publicUrl
         if (said.use == UsePolicy.ROOM) {
             // The admin made it a room's screen: the next open is the wall's.
             Log.i(TAG, "made a room's screen by the admin")
@@ -146,6 +184,16 @@ object Personal {
         )
     }
 
+    fun openMessage(ctx: Context, id: String): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(MessageLink.uri(id)), ctx, PersonalActivity::class.java)
+
+    /** Opened from a message's link: seen everywhere, and its notification put away. */
+    suspend fun seen(ctx: Context, id: String) {
+        ctx.getSystemService(NotificationManager::class.java)?.cancel(id.hashCode())
+        val code = client().messageSeen(id)
+        Log.i(TAG, "message opened from its link: seen ($code)")
+    }
+
     fun mayNotify(ctx: Context): Boolean = Build.VERSION.SDK_INT < 33 ||
         ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
@@ -155,9 +203,10 @@ object Personal {
         if (fresh.isNotEmpty() && mayNotify(ctx)) {
             channel(ctx)
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-            val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, PersonalActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             for (m in fresh) {
+                // A tap opens the board and marks it seen, as a link from elsewhere does.
+                val open = PendingIntent.getActivity(ctx, m.id.hashCode(), openMessage(ctx, m.id),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 nm.notify(m.id.hashCode(), Notification.Builder(ctx, CHANNEL)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(if (m.from.isNotBlank()) "From ${m.from}" else "Homeframe")
@@ -188,6 +237,9 @@ class PersonalActivity : Activity() {
     private var failed = false
     private var leftAt = 0L
     private var target: String? = null
+    /** The address the board was loaded from ([ServerChoice]). */
+    private var loadedFrom = ""
+    private var watching: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -217,6 +269,21 @@ class PersonalActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
         if (Prefs.provisioned) showBoard() else showPairing()
+        handleLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLink(intent)
+    }
+
+    /** `homeframe://message/<id>`: a notification's tap. The board is open; mark it seen. */
+    private fun handleLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        val id = MessageLink.id(data.scheme, data.host, data.path) ?: return
+        if (!Prefs.provisioned) return
+        scope.launch { Personal.seen(this@PersonalActivity, id) }
     }
 
     @Deprecated("Back within the page first")
@@ -285,8 +352,8 @@ class PersonalActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 // The board's own pages stay here; anything else opens in the phone's browser.
                 val url = request.url
-                val ours = Uri.parse(Prefs.serverUrl).let { it.host == url.host && it.port == url.port }
-                if (ours) return false
+                // A proxy's sign-in page (a redirect) stays too: signed in here, the cookies hold.
+                if (LinkPolicy.staysInApp(url.toString(), Personal.servers(), request.isRedirect)) return false
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
                 return true
             }
@@ -311,7 +378,8 @@ class PersonalActivity : Activity() {
 
     private fun load() {
         ui.removeCallbacks(retry)
-        target = Urls.kiosk(Prefs.serverUrl, "/panel", Prefs.panelToken)
+        loadedFrom = Personal.currentUrl()
+        target = Urls.kiosk(loadedFrom, "/panel", Prefs.panelToken)
         web?.loadUrl(target!!)
     }
 
@@ -329,14 +397,49 @@ class PersonalActivity : Activity() {
         // What it showed is on the glass now: its notifications have done their job.
         getSystemService(NotificationManager::class.java)?.cancelAll()
         if (Prefs.provisioned && web != null && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > Personal.RELOAD_AFTER_MS) load()
-        if (Prefs.provisioned) scope.launch {
-            Personal.poll(this@PersonalActivity)
-            if (Prefs.use == UsePolicy.ROOM) toRoom()
+        Prefs.lastUsedAt = System.currentTimeMillis()
+        if (Prefs.provisioned) recheck()
+        watchNetwork()
+    }
+
+    /** Home or away again: which address answers, and the board from it if that moved. */
+    private fun recheck() {
+        scope.launch {
+            Personal.poll(this@PersonalActivity, recheckLan = true)
+            if (Prefs.use == UsePolicy.ROOM) { toRoom(); return@launch }
+            if (web != null && Personal.currentUrl() != loadedFrom) load()
+            if (Prefs.signInNeeded && web != null) {
+                // Away, behind the house's sign-in: the board from there shows its page.
+                android.widget.Toast.makeText(this@PersonalActivity, R.string.personal_sign_in, android.widget.Toast.LENGTH_LONG).show()
+                if (Prefs.publicUrl.isNotEmpty() && loadedFrom != Prefs.publicUrl.trimEnd('/')) {
+                    Prefs.activeUrl = Prefs.publicUrl.trimEnd('/'); load()
+                }
+            }
         }
+    }
+
+    /** A network change (Wi-Fi at home, mobile data out) is a moment to look again. */
+    private fun watchNetwork() {
+        if (watching != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val initial = cm.activeNetwork
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                // Registering reports the current network at once: that is not a change.
+                if (network == initial) return
+                ui.post { if (Prefs.provisioned) recheck() }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { watching = cb }
     }
 
     override fun onPause() {
         leftAt = SystemClock.elapsedRealtime()
+        // Just used: look for messages often for a while ([FollowUpPolicy]).
+        Prefs.lastUsedAt = System.currentTimeMillis()
+        if (Prefs.provisioned && Prefs.use == UsePolicy.PERSONAL) PersonalJob.followUp(this)
+        watching?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        watching = null
         super.onPause()
     }
 
@@ -536,6 +639,8 @@ class PersonalJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         scope.launch {
             runCatching { Personal.poll(applicationContext) }
+            // A follow-up sets the next one while the app was used recently enough.
+            if (params.jobId == FOLLOW_UP_ID) followUp(applicationContext)
             jobFinished(params, false)
         }
         return true
@@ -547,6 +652,23 @@ class PersonalJob : JobService() {
 
     companion object {
         private const val ID = 9090
+        private const val FOLLOW_UP_ID = 9091
+
+        /**
+         * The next check soon after use ([FollowUpPolicy]): a one-shot job, a minute or a few
+         * from now, replacing any one already set. None once half an hour has passed.
+         */
+        fun followUp(ctx: Context) {
+            Prefs.init(ctx)
+            val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+            val delay = FollowUpPolicy.nextDelayMs(System.currentTimeMillis(), Prefs.lastUsedAt)
+            if (delay == null || !Prefs.provisioned || Prefs.use != UsePolicy.PERSONAL) { js.cancel(FOLLOW_UP_ID); return }
+            js.schedule(JobInfo.Builder(FOLLOW_UP_ID, ComponentName(ctx, PersonalJob::class.java))
+                .setMinimumLatency(delay)
+                .setOverrideDeadline(delay + 60_000L)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .build())
+        }
 
         fun schedule(ctx: Context) {
             val js = ctx.getSystemService(JobScheduler::class.java) ?: return
@@ -558,7 +680,9 @@ class PersonalJob : JobService() {
                 .build())
         }
 
-        fun cancel(ctx: Context) { ctx.getSystemService(JobScheduler::class.java)?.cancel(ID) }
+        fun cancel(ctx: Context) {
+            ctx.getSystemService(JobScheduler::class.java)?.let { it.cancel(ID); it.cancel(FOLLOW_UP_ID) }
+        }
     }
 }
 

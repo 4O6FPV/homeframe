@@ -425,6 +425,13 @@
      "url": "https://developers.google.com/protocol-buffers/"
     },
     {
+     "name": "com.google.zxing:core",
+     "version": "3.5.3",
+     "licence": "Apache-2.0",
+     "copyright": "",
+     "url": "https://github.com/zxing/zxing"
+    },
+    {
      "name": "com.squareup.okhttp3:okhttp",
      "version": "4.12.1",
      "licence": "Apache-2.0",

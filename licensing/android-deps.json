@@ -1190,6 +1190,15 @@
  {
   "ecosystem": "gradle",
   "licence": "Apache-2.0",
+  "name": "com.google.zxing:core",
+  "shipped": true,
+  "url": "https://github.com/zxing/zxing",
+  "version": "3.5.3",
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
   "name": "com.squareup.okhttp3:okhttp",
   "shipped": true,
   "url": "https://square.github.io/okhttp/",

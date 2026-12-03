@@ -146,6 +146,13 @@
     }
   },
   "selector": {
+    "deliver": {
+      "options": {
+        "auto": "Where they are",
+        "phone": "Their phone",
+        "both": "Both"
+      }
+    },
     "severity": {
       "options": {
         "info": "Info",
@@ -400,6 +407,14 @@
         "hours": {
           "name": "Hours",
           "description": "How long it waits to be seen before it expires. 0 means 24 hours."
+        },
+        "deliver": {
+          "name": "Where",
+          "description": "For a person: where they are (their room, else their phone), only their phone, or both at once. Unset: the person's default in Homeframe."
+        },
+        "silent": {
+          "name": "Silent",
+          "description": "No chime on the screens it shows on. A phone notification still makes its own sound."
         },
         "config_entry_id": {
           "name": "Homeframe server",

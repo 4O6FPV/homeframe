@@ -383,3 +383,108 @@ def test_a_browser_paired_as_a_frame_shows_photos(app: FastAPI, admin_client: Ad
         cookie = waited.cookies.get(PANEL_TOKEN_COOKIE)
         shown = raw.get("/panel", cookies={PANEL_TOKEN_COOKIE: cookie}, follow_redirects=False)
         assert shown.status_code == 303 and shown.headers["location"] == "/dashboards/frame"
+
+
+# --- found on the network, and the admin's QR code (#108) ----------------------------
+
+
+def test_the_app_waiting_is_listed_with_its_code_and_a_pi_without(
+    admin_client: AdminClient,
+) -> None:
+    """Root cause of #108: the waiting list carried Pis only, so a phone showing
+    a code never reached "Found on your network"."""
+    with without_session(admin_client) as raw:
+        phone = raw.post(
+            "/api/pair/start",
+            json={"kind": "tablet", "label": "moto g play - 2024", "use": "personal",
+                  "form": "phone"},
+        ).json()
+        pi = raw.post("/api/pair/start", json={"kind": "agent", "label": "Raspberry Pi 5"}).json()
+    rows = {row["kind"]: row for row in admin_client.get("/api/pair/waiting").json()["waiting"]}
+    assert rows["tablet"]["code"] == phone["code"]
+    assert rows["tablet"]["label"] == "moto g play - 2024"
+    assert rows["tablet"]["use"] == "personal" and rows["tablet"]["form"] == "phone"
+    assert "code" not in rows["agent"]
+    assert pi["code"].replace("-", "") not in str(rows["agent"]).replace("-", "")
+    for row in rows.values():
+        assert phone["secret"] not in str(row) and pi["secret"] not in str(row)
+    # Claimed: off the list at once.
+    admin_client.post(
+        "/api/pair/claim", json={"code": phone["code"], "id": "phone", "name": "Phone"}
+    )
+    kinds = [row["kind"] for row in admin_client.get("/api/pair/waiting").json()["waiting"]]
+    assert kinds == ["agent"]
+
+
+def test_an_unknown_form_is_not_kept(admin_client: AdminClient) -> None:
+    with without_session(admin_client) as raw:
+        raw.post("/api/pair/start", json={"kind": "tablet", "label": "X", "form": "toaster"})
+        raw.post("/api/pair/start", json={"kind": "browser", "label": "Y", "form": "phone"})
+    for row in admin_client.get("/api/pair/waiting").json()["waiting"]:
+        assert "form" not in row
+
+
+def test_an_invite_is_for_admins(admin_client: AdminClient) -> None:
+    with without_session(admin_client) as raw:
+        assert raw.post("/api/pair/invite").status_code in (401, 403)
+
+
+def test_an_app_that_scanned_the_qr_code_is_marked_with_its_invite(
+    admin_client: AdminClient,
+) -> None:
+    made = admin_client.post("/api/pair/invite")
+    assert made.status_code == 200, made.text
+    invite = made.json()
+    assert invite["expires_in"] == pairing.INVITE_TTL_SECONDS
+    assert len(invite["token"]) >= 24 and invite["invite_id"] not in invite["token"]
+    assert "no-store" in made.headers["cache-control"]
+    with without_session(admin_client) as raw:
+        started = raw.post(
+            "/api/pair/start",
+            json={"kind": "tablet", "label": "moto g play - 2024", "invite": invite["token"]},
+        ).json()
+        assert started["invited"] is True
+        # One time: a second start with the same token is an ordinary one.
+        again = raw.post(
+            "/api/pair/start", json={"kind": "tablet", "label": "Other", "invite": invite["token"]}
+        ).json()
+        assert again["invited"] is False
+        assert raw.post(
+            "/api/pair/start", json={"kind": "tablet", "label": "Z", "invite": "made-up"}
+        ).json()["invited"] is False
+    rows = {row["label"]: row for row in admin_client.get("/api/pair/waiting").json()["waiting"]}
+    assert rows["moto g play - 2024"]["invite"] == invite["invite_id"]
+    assert "invite" not in rows["Other"]
+    assert invite["token"] not in str(rows)
+
+
+def test_an_invite_lets_an_app_start_from_outside_the_home_network(
+    admin_client: AdminClient, monkeypatch
+) -> None:
+    from homeframe.api import pairing as pairing_api
+
+    token = admin_client.post("/api/pair/invite").json()["token"]
+    monkeypatch.setattr(pairing_api, "classify_network", lambda ip, networks: "remote")
+    with without_session(admin_client) as raw:
+        assert raw.post("/api/pair/start", json={"kind": "tablet"}).status_code == 403
+        assert raw.post(
+            "/api/pair/start", json={"kind": "tablet", "invite": "made-up"}
+        ).status_code == 403
+        ok = raw.post("/api/pair/start", json={"kind": "tablet", "invite": token})
+        assert ok.status_code == 200 and ok.json()["invited"] is True
+        # Used up.
+        assert raw.post(
+            "/api/pair/start", json={"kind": "tablet", "invite": token}
+        ).status_code == 403
+
+
+def test_invites_expire_and_are_bounded() -> None:
+    now = [1000.0]
+    book = pairing.PairingBook(clock=lambda: now[0])
+    _, token = book.invite()
+    assert book.invited(token)
+    now[0] += pairing.INVITE_TTL_SECONDS + 1
+    assert not book.invited(token)
+    tokens = [book.invite()[1] for _ in range(pairing.MAX_INVITES + 3)]
+    assert len(book._invites) == pairing.MAX_INVITES
+    assert not book.invited(tokens[0]) and book.invited(tokens[-1])

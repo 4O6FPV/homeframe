@@ -133,5 +133,5 @@ Only TV apps from 0.20 on answer. The server doesn't wait for older ones.
 | The TV app has not been uploaded | Upload the `.apk` under **Screens → TV app**. |
 | The TV is not letting this computer in | Go back to *Connect* and accept on the TV. |
 | The TV did not accept that code | Pair again on the TV for a new code. |
-| The TV stopped answering | Check it is on and on the same network; try again. |
+| The TV stopped answering | Check it is on and on a network the server can reach (the same one, or another the router passes between); try again. |
 | Never checks in | Check port 8520 is open on the server and the address under **Settings → Network & sign-in → TVs** is one the TV can reach. |

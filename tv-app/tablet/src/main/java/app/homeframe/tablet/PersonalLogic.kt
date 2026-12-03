@@ -44,6 +44,8 @@ data class PersonalState(
     val person: String?,
     val messages: List<InboxMessage>,
     val nextEvent: NextEvent?,
+    /** The house's address away from home, "" for none (backend core/public_url.py). */
+    val publicUrl: String = "",
 ) {
     companion object {
         fun from(o: JsonObject): PersonalState = PersonalState(
@@ -55,6 +57,7 @@ data class PersonalState(
                 InboxMessage(id, m.str("text").orEmpty(), m.str("from").orEmpty(), m.bool("urgent") == true)
             },
             nextEvent = o.obj("next_event")?.let { NextEvent.from(it) },
+            publicUrl = o.str("public_url")?.takeIf { it.startsWith("https://") }.orEmpty(),
         )
     }
 }
@@ -92,5 +95,112 @@ object InboxPolicy {
     fun remembered(messages: List<InboxMessage>, notified: Set<String>): Set<String> {
         val live = messages.map { it.id }
         return (live + notified.filter { it !in live }).take(REMEMBERED).toSet()
+    }
+}
+
+/**
+ * Checks for messages soon after the app was used, without a push service: Android's
+ * job scheduler runs the periodic check every 15 minutes at best, so for a while after
+ * the person opened or left the app a one-shot check is set again and again, each a
+ * short wait after the last ([PersonalJob.followUp]). Then only the periodic one is left.
+ */
+object FollowUpPolicy {
+    /** Every minute for the first ten minutes after use... */
+    const val FAST_MS = 60_000L
+    const val FAST_FOR_MS = 10 * 60_000L
+    /** ...then every three minutes until half an hour after use. */
+    const val SLOW_MS = 3 * 60_000L
+    const val WINDOW_MS = 30 * 60_000L
+
+    /** How long until the next check, or null: long enough since use, the periodic one will do. */
+    fun nextDelayMs(nowMs: Long, lastUsedMs: Long): Long? {
+        if (lastUsedMs <= 0L) return null
+        val since = nowMs - lastUsedMs
+        return when {
+            since < 0L -> FAST_MS // the clock went back: start again
+            since >= WINDOW_MS -> null
+            since < FAST_FOR_MS -> FAST_MS
+            else -> SLOW_MS
+        }
+    }
+}
+
+/**
+ * A link to one message: `homeframe://message/<id>`. A notification from Home Assistant's
+ * app or ntfy opens it (as an `intent://` link for Home Assistant's), and so does a tap
+ * on this app's own notification: the board opens and the message is marked seen.
+ */
+object MessageLink {
+    const val SCHEME = "homeframe"
+    const val HOST = "message"
+    private val ID = Regex("^[a-f0-9]{12}$")
+
+    fun uri(id: String): String = "$SCHEME://$HOST/$id"
+
+    /** The same link as Home Assistant's Android app takes it in `clickAction`. */
+    fun intentUri(id: String, pkg: String): String = "intent://$HOST/$id#Intent;scheme=$SCHEME;package=$pkg;end"
+
+    /** The message id in a link's parts, or null when it is not one of ours. */
+    fun id(scheme: String?, host: String?, path: String?): String? {
+        if (scheme?.lowercase() != SCHEME || host?.lowercase() != HOST) return null
+        return path.orEmpty().trim('/').takeIf { ID.matches(it) }
+    }
+}
+
+/**
+ * Which address reaches the server: the one on the home network (paired with), or the
+ * house's public one (`public_url`, the first domain name the server answers to) when
+ * the phone is away. Both get the same device token.
+ */
+object ServerChoice {
+    /**
+     * The addresses to try, in order. On an open or a network change ([recheckLan]) the
+     * home one first, so a phone that came home uses it again; otherwise the one that
+     * answered last, so a check away from home does not wait for the home one each time.
+     */
+    fun order(lan: String, public: String, lastGood: String, recheckLan: Boolean): List<String> {
+        val all = listOf(lan, public).map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }.distinct()
+        val good = lastGood.trim().trimEnd('/')
+        if (recheckLan || good !in all) return all
+        return listOf(good) + all.filter { it != good }
+    }
+
+    /** The address the board loads from: the last that answered, else the home one. */
+    fun current(lan: String, public: String, lastGood: String): String =
+        order(lan, public, lastGood, recheckLan = false).firstOrNull() ?: lan
+}
+
+/**
+ * A sign-in page in front of the server (a proxy's single sign-on such as Authelia), not
+ * the server: the answer came from another host after a redirect, or is a web page where
+ * JSON was asked for. Not a revoked token: the person signs in once in the app's board.
+ */
+object SignInWall {
+    fun detect(code: Int, contentType: String?, askedHost: String, answeredHost: String): Boolean {
+        if (!askedHost.equals(answeredHost, ignoreCase = true)) return true
+        if (code in 300..399) return true
+        return contentType?.lowercase()?.contains("text/html") == true
+    }
+}
+
+/** Whether a page the board opens stays in the app (rather than the phone's browser). */
+object LinkPolicy {
+    /**
+     * The server's own pages, at home or away, stay. So does a redirect (a proxy sending
+     * the person to its sign-in page, and back): signed in here, the board's cookies hold it.
+     */
+    fun staysInApp(url: String, servers: List<String>, isRedirect: Boolean): Boolean {
+        if (isRedirect) return true
+        val to = origin(url) ?: return false
+        return servers.any { origin(it) == to }
+    }
+
+    /** scheme://host:port with the default port said, or null. */
+    fun origin(url: String): String? {
+        val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
+        val scheme = u.scheme?.lowercase() ?: return null
+        val host = u.host?.lowercase() ?: return null
+        val port = if (u.port >= 0) u.port else if (scheme == "https") 443 else 80
+        return "$scheme://$host:$port"
     }
 }

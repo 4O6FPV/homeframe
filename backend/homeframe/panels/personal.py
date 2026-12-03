@@ -17,6 +17,8 @@ What a personal app is, server side:
   those to show an Android notification (`inbox`);
 - it is never a wall: no offline alert, and a message for "every screen" or
   for a room does not land on it;
+- away from home it reaches the server through the house's public address
+  (`public_url`, core/public_url.py), with the same device token;
 - its quick-settings tile runs one scene or script the person picked, and
   never a lock, the garage or the alarm (`tile_refusal`).
 
@@ -65,12 +67,18 @@ def devices_of(ctx: Any, user_id: str) -> list[Any]:
 
 def summary(ctx: Any, panel: Any) -> dict[str, Any]:
     """What the app is told about its use: in the agent's config and the inbox."""
+    from homeframe.core.public_url import public_url
+
     account = owner(ctx, panel)
     return {
         "use": getattr(panel, "use", "room"),
         "person": (
             {"name": account.name, "user_id": account.id} if account is not None else None
         ),
+        # The house's address away from home (the first domain name under
+        # Settings → Network), or None: the app falls back to it when the LAN
+        # address does not answer.
+        "public_url": public_url(getattr(ctx, "settings", None)),
     }
 
 
@@ -82,15 +90,20 @@ def inbox(ctx: Any, panel: Any) -> list[dict[str, Any]]:
 
     Only what its person would see on it with the app open: a message to them
     that is on the screens of the room they are in is not here, exactly as it
-    would not be on their signed-in phone.
+    would not be on their signed-in phone. One already sent to the phone by
+    its notification service (messages/push.py) is not here either.
     """
     try:
         from homeframe.messages.service import messages_of
 
-        live = messages_of(ctx).for_key(panel.id)
+        service = messages_of(ctx)
+        live = service.for_key(panel.id)
     except Exception as exc:  # noqa: BLE001 - no message service is no messages
         log.info("personal_inbox_unavailable", error=str(exc))
         return []
+    # Already on the phone through Home Assistant's app or ntfy (messages/push.py):
+    # not notified a second time by the app.
+    live = [m for m in live if not getattr(service.message(m["id"]), "pushed", None)]
     return [
         {
             "id": m["id"],

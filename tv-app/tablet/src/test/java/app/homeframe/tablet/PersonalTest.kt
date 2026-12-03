@@ -3,6 +3,7 @@ package app.homeframe.tablet
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,7 +38,7 @@ class PersonalTest {
 
     @Test fun `the poll's answer`() {
         val said = PersonalState.from(Json.parseToJsonElement("""
-            {"use":"personal","person":{"name":"Sam","user_id":"sam"},
+            {"use":"personal","person":{"name":"Sam","user_id":"sam"},"public_url":"https://home.example.com",
              "messages":[{"id":"a1","text":"Package is here","from":"Alex","urgent":false},{"text":"no id"}],
              "next_event":{"title":"Dentist","start_ms":1767436200000,"all_day":false,"location":"Clinic"}}
         """).jsonObject)
@@ -49,6 +50,10 @@ class PersonalTest {
         assertEquals("room", room.use)
         assertTrue(room.messages.isEmpty())
         assertNull(room.nextEvent)
+        // Only an https address is one to send the key to away from home.
+        assertEquals("https://home.example.com", said.publicUrl)
+        assertEquals("", room.publicUrl)
+        assertEquals("", PersonalState.from(Json.parseToJsonElement("""{"public_url":"http://x.example.com"}""").jsonObject).publicUrl)
     }
 
     @Test fun `an event's line`() {
@@ -71,5 +76,67 @@ class PersonalTest {
         val many = (1..80).map { "m$it" }.toSet()
         assertEquals(InboxPolicy.REMEMBERED, InboxPolicy.remembered(listOf(a), many).size)
         assertTrue("a" in InboxPolicy.remembered(listOf(a), many))
+    }
+
+    @Test fun `checks come often for half an hour after use, then stop`() {
+        val used = 1_000_000L
+        assertEquals(FollowUpPolicy.FAST_MS, FollowUpPolicy.nextDelayMs(used, used))
+        assertEquals(FollowUpPolicy.FAST_MS, FollowUpPolicy.nextDelayMs(used + 9 * 60_000L, used))
+        assertEquals(FollowUpPolicy.SLOW_MS, FollowUpPolicy.nextDelayMs(used + 10 * 60_000L, used))
+        assertEquals(FollowUpPolicy.SLOW_MS, FollowUpPolicy.nextDelayMs(used + 29 * 60_000L, used))
+        assertNull(FollowUpPolicy.nextDelayMs(used + 30 * 60_000L, used))
+        // Never used: only the periodic check.
+        assertNull(FollowUpPolicy.nextDelayMs(used, 0L))
+        // The clock went back: start again rather than stop.
+        assertEquals(FollowUpPolicy.FAST_MS, FollowUpPolicy.nextDelayMs(used - 5_000L, used))
+    }
+
+    @Test fun `a message's link opens it, and nothing else is one`() {
+        assertEquals("homeframe://message/0123456789ab", MessageLink.uri("0123456789ab"))
+        assertEquals(
+            "intent://message/0123456789ab#Intent;scheme=homeframe;package=app.homeframe.tablet;end",
+            MessageLink.intentUri("0123456789ab", "app.homeframe.tablet"),
+        )
+        assertEquals("0123456789ab", MessageLink.id("homeframe", "message", "/0123456789ab"))
+        assertEquals("0123456789ab", MessageLink.id("HOMEFRAME", "message", "/0123456789ab/"))
+        assertNull(MessageLink.id("https", "message", "/0123456789ab"))
+        assertNull(MessageLink.id("homeframe", "board", "/0123456789ab"))
+        assertNull(MessageLink.id("homeframe", "message", "/../admin"))
+        assertNull(MessageLink.id("homeframe", "message", "/0123456789AB"))
+        assertNull(MessageLink.id("homeframe", "message", null))
+    }
+
+    @Test fun `home address first on an open, the last good one otherwise`() {
+        val lan = "http://10.0.0.5:8080"
+        val pub = "https://home.example.com"
+        assertEquals(listOf(lan, pub), ServerChoice.order(lan, pub, pub, recheckLan = true))
+        assertEquals(listOf(pub, lan), ServerChoice.order(lan, pub, pub, recheckLan = false))
+        assertEquals(listOf(lan, pub), ServerChoice.order(lan, pub, "", recheckLan = false))
+        // No public address: only home, whatever was last.
+        assertEquals(listOf(lan), ServerChoice.order(lan, "", pub, recheckLan = false))
+        assertEquals(listOf(lan), ServerChoice.order("$lan/", lan, "", recheckLan = true))
+        assertEquals(pub, ServerChoice.current(lan, pub, "$pub/"))
+        assertEquals(lan, ServerChoice.current(lan, pub, "https://old.example.com"))
+    }
+
+    @Test fun `a sign-in page in front of the server is told from the server`() {
+        // Redirected to Authelia's host: a sign-in page.
+        assertTrue(SignInWall.detect(200, "text/html; charset=utf-8", "home.example.com", "auth.example.com"))
+        // A web page where JSON was asked for.
+        assertTrue(SignInWall.detect(401, "text/html", "home.example.com", "home.example.com"))
+        assertTrue(SignInWall.detect(302, null, "home.example.com", "home.example.com"))
+        // The server itself, refusing the key or answering: not a wall.
+        assertFalse(SignInWall.detect(401, "application/json", "home.example.com", "home.example.com"))
+        assertFalse(SignInWall.detect(200, "application/json", "HOME.example.com", "home.example.com"))
+    }
+
+    @Test fun `the board's own pages and a sign-in redirect stay in the app`() {
+        val servers = listOf("http://10.0.0.5:8080", "https://home.example.com")
+        assertTrue(LinkPolicy.staysInApp("http://10.0.0.5:8080/dashboards/sam", servers, isRedirect = false))
+        assertTrue(LinkPolicy.staysInApp("https://home.example.com:443/panel", servers, isRedirect = false))
+        assertTrue(LinkPolicy.staysInApp("https://auth.example.com/?rd=x", servers, isRedirect = true))
+        assertFalse(LinkPolicy.staysInApp("https://auth.example.com/", servers, isRedirect = false))
+        assertFalse(LinkPolicy.staysInApp("http://home.example.com/panel", servers, isRedirect = false))
+        assertFalse(LinkPolicy.staysInApp("not a url", servers, isRedirect = false))
     }
 }

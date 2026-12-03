@@ -66,6 +66,16 @@ describe('the panel console', () => {
     expect(mocks.requestScreenshot).toHaveBeenCalledWith('kitchen');
   });
 
+  it('turns this screen\'s message chime off and on', async () => {
+    mocks.updatePanel.mockResolvedValue({});
+    render(<PanelConsole panel={PANEL} onClose={() => {}} />);
+    const box = await screen.findByRole('checkbox', { name: 'Chime when a message arrives' });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith('kitchen', { message_chime: false }));
+    expect(await screen.findByText('Messages arrive here without a chime.')).toBeTruthy();
+  });
+
   it('restarts a Pi panel\'s screen, and offers no such thing on a tablet', async () => {
     mocks.restartScreen.mockResolvedValue({ delivered: 1 });
     mocks.updatePanel.mockResolvedValue({});

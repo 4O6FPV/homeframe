@@ -35,9 +35,14 @@ microphone, notifications) comes only after pairing with a real server as a
 screen for a room.
 
 **As my personal app** (#90, docs/TABLET-APP.md "Phone mode") the app never asks
-for the camera or the microphone, starts no foreground service and holds no
-kiosk: after pairing it asks only for notifications (messages to the person),
-with a screen saying what they are for first. Its background work is a periodic
+for the microphone, starts no foreground service and holds no kiosk: after
+pairing it asks only for notifications (messages to the person), with a screen
+saying what they are for first. The camera is asked for in one place only, on
+either use: the setup screen's **Scan a code** button (#108, `ScanActivity`),
+which reads the QR code on the Homeframe admin's Add a screen page. The camera
+is asked for when that button is tapped, used only while the scanner is on
+screen, the pictures are looked at on the device for the code and never kept
+or sent, and a device that is set up never opens it. Its background work is a periodic
 `JobScheduler` job (about every 15 minutes, network required), which needs no
 declaration. Its quick-settings tile and home-screen widget need none either.
 The camera, microphone and foreground-service declarations below are for the

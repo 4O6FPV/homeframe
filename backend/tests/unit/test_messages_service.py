@@ -63,7 +63,8 @@ class Clock:
         return self.now
 
 
-def make_ctx(panels=()) -> SimpleNamespace:
+def make_ctx(panels=(), users=()) -> SimpleNamespace:
+    accounts = {u.id: u for u in users}
     entity = SimpleNamespace(domain="person", disabled=False, name="Sam")
     return SimpleNamespace(
         directives=Bus(),
@@ -75,6 +76,7 @@ def make_ctx(panels=()) -> SimpleNamespace:
             list_rooms=lambda: [SimpleNamespace(id=k, name=v) for k, v in ROOMS.items()],
             list=lambda: list(panels),
         ),
+        users=SimpleNamespace(list_ids=lambda: list(accounts), get=accounts.get),
     )
 
 
@@ -193,8 +195,9 @@ def test_a_restart_keeps_what_is_live_and_routes_it_again(house) -> None:
 def test_a_tv_in_their_room_gets_a_chip_and_back_on_it_is_got_it(house) -> None:
     house.state["tvs"] = (Tv("kitchen-tv", "Kitchen TV", "kitchen"),)
     message = house.service.send(person="Sam", text="Hi")
-    [(chip, to)] = house.ctx.house.tv
-    assert to == ["kitchen-tv"] and chip["action"] == "show_alert"
+    # The chip, and beside it the TV's own chime (chime.py).
+    [(chip, to)] = [sent for sent in house.ctx.house.tv if sent[0]["action"] == "show_alert"]
+    assert to == ["kitchen-tv"]
     assert chip["data"]["key"] == f"msg:{message.id}" and chip["data"]["message"] == "Hi"
     assert asyncio.run(house.service.seen_on_tv(f"msg:{message.id}", "kitchen-tv"))
     assert house.service.history()[0]["seen_on"] == "Kitchen TV"
@@ -224,3 +227,51 @@ def test_taking_one_back_and_the_privacy_setting(house) -> None:
     house.state["privacy"] = "always"
     house.service.send(person="Sam", text="Hi again")
     assert house.ctx.directives.last("kitchen-wall")[0]["masked"] is True
+
+
+# --- deliver: only their phone, or both -----------------------------------------------
+
+
+def test_a_phone_message_reaches_only_the_phone_and_got_it_there_ends_it(house) -> None:
+    # Sam's personal app, paired as panel sams-phone: a phone, never a room screen.
+    house.state["sam"] = PersonView("person.sam", "Sam", "kitchen", True, ("sams-phone",))
+    message = house.service.send(person="Sam", text="Call me", deliver="phone")
+    assert message.deliver == "phone" and message.status == "showing"
+    assert [m["text"] for m in house.ctx.directives.last("sams-phone")] == ["Call me"]
+    assert house.ctx.directives.last("kitchen-wall") is None
+    asyncio.run(house.service.acknowledge(message.id, "sams-phone"))
+    assert house.ctx.directives.last("sams-phone") == []
+    assert house.service.history()[0]["seen_on"] == "Sam's phone"
+
+
+def test_both_shows_in_the_room_and_on_the_phone_and_is_seen_once(house) -> None:
+    house.state["sam"] = PersonView("person.sam", "Sam", "kitchen", True, ("sams-phone",))
+    message = house.service.send(person="Sam", text="Dinner", deliver="both")
+    assert house.ctx.directives.last("kitchen-wall")[0]["text"] == "Dinner"
+    assert house.ctx.directives.last("sams-phone")[0]["text"] == "Dinner"
+    asyncio.run(house.service.acknowledge(message.id, "kitchen-wall"))
+    assert house.ctx.directives.last("kitchen-wall") == []
+    assert house.ctx.directives.last("sams-phone") == []
+
+
+def test_phone_is_refused_for_somebody_with_no_phone_and_for_a_room(house) -> None:
+    with pytest.raises(Invalid, match="Sam has no phone"):
+        house.service.send(person="Sam", text="Hi", deliver="phone")
+    with pytest.raises(Invalid, match="send it to a person"):
+        house.service.send(room="kitchen", text="Hi", deliver="both")
+    with pytest.raises(Invalid, match="Choose where"):
+        house.service.send(person="Sam", text="Hi", deliver="pager")
+
+
+def test_phone_is_allowed_for_somebody_whose_app_is_paired(tmp_path) -> None:
+    app = SimpleNamespace(id="sams-phone", room_id=None, use="personal", user_id="sam")
+    ctx = make_ctx(
+        panels=[app], users=[SimpleNamespace(id="sam", person_entity_id="person.sam")]
+    )
+    service = MessageService(ctx, JsonStore(tmp_path).collection("messages"), clock=Clock())
+    service.world = lambda: World(
+        (KITCHEN,), (), ROOMS,
+        {"person.sam": PersonView("person.sam", "Sam", "kitchen", True, ("sams-phone",))},
+    )
+    message = service.send(person="Sam", text="Hi", deliver="phone")
+    assert message.status == "showing" and "Sam's phone" in message.reason

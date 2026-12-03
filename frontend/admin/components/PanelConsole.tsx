@@ -169,7 +169,7 @@ export function DisplayCareEditor({ panel }: { panel: PanelInfo }) {
           variant="primary"
           disabled={!minutesOk || !pxOk}
           onClick={() =>
-            run('Saving…', async () => {
+            run(t('admin.messages.privacy.saving'), async () => {
               await api.tabletDisplay(panel.id, {
                 face_wake: face,
                 auto_brightness: auto,
@@ -425,6 +425,37 @@ export function IntercomEditor({ panel }: { panel: PanelInfo }) {
               await api.updatePanel(panel.id, { intercom_auto_answer: on });
               setAuto(on);
               return on ? 'Calls connect after the chime.' : 'Calls ring until answered.';
+            });
+          }}
+        />
+        <Status status={status} />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * A message's chime on this screen (backend messages/chime.py): one soft chime
+ * when a message arrives here. A Pi or the tablet app plays it itself; any
+ * other screen has its room's voice speaker play it.
+ */
+export function MessageChimeEditor({ panel }: { panel: PanelInfo }) {
+  const [on, setOn] = useState(panel.message_chime !== false);
+  const { status, run } = useAction();
+  return (
+    <section className="flex flex-col gap-xs" aria-label={t('admin.screen.messageChime')}>
+      <h3 className="m-0 text-sm">{t('admin.screen.messageChime')}</h3>
+      <p className="m-0 text-xs">{t('admin.screen.messageChime.hint')}</p>
+      <div className="hda-row flex-wrap items-center gap-sm">
+        <Check
+          label={t('admin.screen.messageChime.on')}
+          checked={on}
+          onChange={(event) => {
+            const wanted = event.target.checked;
+            run('Saving…', async () => {
+              await api.updatePanel(panel.id, { message_chime: wanted });
+              setOn(wanted);
+              return wanted ? t('admin.screen.messageChime.saidOn') : t('admin.screen.messageChime.saidOff');
             });
           }}
         />
@@ -984,6 +1015,7 @@ export function PanelConsole({ panel, onClose }: { panel: PanelInfo; onClose: ()
       {tablet && <VoiceSatelliteEditor panel={panel} />}
       {tablet && <SoundLevelsEditor panel={panel} />}
       {tablet && <IntercomEditor panel={panel} />}
+      {panel.use !== 'personal' && <MessageChimeEditor panel={panel} />}
       {guide && (fully || tablet) && <TabletSetup panel={panel} onClose={() => setGuide(false)} />}
       <WhoIsLooking panel={panel} />
 

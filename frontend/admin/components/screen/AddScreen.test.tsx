@@ -14,7 +14,8 @@ vi.mock('../../api', async (importOriginal) => {
 
 // The guides have their own tests; here the flow only routes to them.
 vi.mock('../FoundOnNetwork', () => ({ FoundOnNetwork: () => <p>found on the network</p> }));
-vi.mock('./Waiting', () => ({ WaitingToBeSetUp: () => <p>waiting to be set up</p> }));
+vi.mock('./Waiting', () => ({ WaitingToBeSetUp: () => <p>waiting to be set up</p>, useWaiting: () => [] }));
+vi.mock('./PairQr', () => ({ PairQr: () => <p>the QR code</p> }));
 vi.mock('../PairByCode', () => ({ PairByCode: () => <p>type the code</p> }));
 vi.mock('../pi/PiPaths', () => ({ AddPi: () => <p>the Pi guide</p> }));
 vi.mock('../pc/PcPaths', () => ({ AddPc: () => <p>the mini PC guide</p> }));
@@ -43,6 +44,7 @@ describe('one Add a screen flow', () => {
       '#/screens/add/pi', '#/screens/add/pc', '#/screens/add/tablet', '#/screens/add/tv', '#/screens/add/kiosk', '#/people/accounts', '#/screens/eink', '#/screens/add/browser',
     ]);
     expect(screen.getByText('type the code')).toBeTruthy();
+    expect(screen.getByText('the QR code')).toBeTruthy();
     // Only the chooser: no guide is open yet.
     expect(screen.queryByText('the Pi guide')).toBeNull();
   });

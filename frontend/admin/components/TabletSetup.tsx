@@ -48,7 +48,7 @@ export function tabletError(text: string): string {
     return 'The tablet is not letting this server in. Go back to "Pair" and pair again.';
   }
   if (said.includes('timed out') || said.includes('connect') || said.includes('did not answer')) {
-    return 'The tablet stopped answering. Check it is awake, on the same network, and that Wireless debugging is still on.';
+    return 'The tablet stopped answering. Check it is awake, on a network this server can reach, and that Wireless debugging is still on.';
   }
   return `Something went wrong (${text}). Try again; if it keeps happening, start the step again.`;
 }
@@ -137,7 +137,7 @@ export function TabletSetup({ panel, foundAt, onAdded, onClose }: {
           number={at}
           title={switching ? `Switch ${panel?.name ?? 'the tablet'} to the Homeframe app` : 'What you need'}
           lines={[
-            'The tablet, on the same network as this server, plugged in.',
+            'The tablet, on a network this server can reach, plugged in.',
             'Android 11 or newer: the setup uses its Wireless debugging.',
             'About ten minutes with the tablet in your hand.',
             ...(switching

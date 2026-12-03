@@ -146,6 +146,7 @@ def test_inbox_use_switch_and_tile_from_the_app(admin_client: AdminClient, app) 
         assert raw.get("/api/agent/personal", headers=headers).json() == {
             "use": "room",
             "person": None,
+            "public_url": None,
         }
         assert (
             raw.post("/api/agent/use", headers=headers, json={"use": "personal"}).json()["use"]
@@ -302,3 +303,66 @@ def test_a_kids_personal_app_follows_the_kid_profile(admin_client: AdminClient, 
             json={"entity_id": "script.movie"},
         )
     assert answer.status_code in (422, 503), answer.text
+
+
+def test_the_app_is_told_the_houses_public_address(
+    admin_client: AdminClient, app, monkeypatch
+) -> None:
+    """Away from home the app falls back to the first domain name the server
+    answers to (Settings → Network), over https, with the same device token."""
+    _sam(admin_client)
+    token = _pair(
+        admin_client,
+        "personal",
+        {"id": "sams-pixel", "name": "Sam's Pixel", "use": "personal", "user_id": "sam"},
+    )["delivered"]["token"]
+    headers = {"X-Panel-Token": token}
+    with without_session(admin_client) as raw:
+        assert raw.get("/api/agent/personal", headers=headers).json()["public_url"] is None
+        # Read per request; the Host middleware keeps what it started with.
+        monkeypatch.setattr(
+            app.state.ctx.settings,
+            "allowed_hosts",
+            "10.0.0.5:8080,homeframe.lan,home.example.com",
+        )
+        assert (
+            raw.get("/api/agent/personal", headers=headers).json()["public_url"]
+            == "https://home.example.com"
+        )
+        assert (
+            raw.get("/api/agent/config", headers=headers).json()["public_url"]
+            == "https://home.example.com"
+        )
+
+
+def test_a_notification_tap_marks_the_message_seen_with_the_apps_key(
+    admin_client: AdminClient, app, monkeypatch
+) -> None:
+    """The app opens `homeframe://message/<id>` and says it was seen, with its
+    own device token and a CSRF pair it makes up (a double submit: no browser,
+    no session). Without the pair the server refuses it, as for anyone."""
+    from homeframe.messages.service import MessageService
+
+    _sam(admin_client)
+    token = _pair(
+        admin_client,
+        "personal",
+        {"id": "sams-pixel", "name": "Sam's Pixel", "use": "personal", "user_id": "sam"},
+    )["delivered"]["token"]
+    monkeypatch.setattr(MessageService, "people", lambda self: [("person.sam", "Sam")])
+    sent = admin_client.post("/api/messages", json={"person": "Sam", "text": "Call me"})
+    assert sent.status_code == 200, sent.text
+    message_id = sent.json()["message"]["id"]
+    headers = {"X-Panel-Token": token}
+    with without_session(admin_client) as raw:
+        inbox = raw.get("/api/agent/personal", headers=headers).json()["messages"]
+        assert [m["id"] for m in inbox] == [message_id], "Sam is in no room: their phone"
+        refused = raw.post(f"/api/messages/{message_id}/seen", headers=headers)
+        assert refused.status_code == 403
+        seen = raw.post(
+            f"/api/messages/{message_id}/seen",
+            headers={**headers, "X-CSRF-Token": "n0nce", "Cookie": "hadash_csrf=n0nce"},
+        )
+        assert seen.status_code == 200, seen.text
+        assert raw.get("/api/agent/personal", headers=headers).json()["messages"] == []
+    assert admin_client.get("/api/messages").json()["messages"][0]["status"] == "seen"

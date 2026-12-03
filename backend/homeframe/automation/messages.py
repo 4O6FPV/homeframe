@@ -6,7 +6,7 @@ the key's name is who it is from."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -30,6 +30,11 @@ class NotifyPersonBody(BaseModel):
     urgent: bool = Field(default=False, description="Shown even at night.")
     hours: float | None = Field(default=None, ge=0, le=7 * 24,
                                 description="How long it waits to be seen.")
+    deliver: Literal["auto", "phone", "both"] | None = Field(
+        default=None,
+        description="For a person: auto (where they are, else their phone), phone (only "
+        "their phone), or both (their room and their phone). Unset: the person's default.")
+    silent: bool = Field(default=False, description="No chime on the screens it shows on.")
 
 
 @action(
@@ -37,7 +42,8 @@ class NotifyPersonBody(BaseModel):
     description="""A short message for one person (or one room): shown on the screen in
     the room they are in, else on their phone, else it waits until they are home. Quiet
     at night unless urgent; private on shared screens until tapped. Name a person or a
-    room, not both.""",
+    room, not both. `deliver` phone sends it only to their phone, both to their room
+    and their phone.""",
     said="sent a message", target=lambda b: b.person or b.room,
 )
 async def notify_person(ctx: Any, body: NotifyPersonBody, caller: Caller) -> dict[str, Any]:
@@ -46,7 +52,7 @@ async def notify_person(ctx: Any, body: NotifyPersonBody, caller: Caller) -> dic
     try:
         message = messages_of(ctx).send(
             text=body.message, person=body.person, room=body.room, urgent=body.urgent,
-            hours=body.hours, sender=caller.token.name,
+            hours=body.hours, sender=caller.token.name, deliver=body.deliver, silent=body.silent,
         )
     except ServiceError as exc:
         raise ActionError(exc.detail, status=int(exc.status)) from exc

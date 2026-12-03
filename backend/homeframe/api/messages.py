@@ -3,12 +3,17 @@
   GET  /api/messages                 admin: the history, the household, the rooms, the setting
   POST /api/messages                 admin: send one to a person or a room
   POST /api/messages/{id}/cancel     admin: take one off every screen
-  PUT  /api/messages/settings        admin: who sees the words (privacy)
+  PUT  /api/messages/settings        admin: who sees the words (privacy), the chime
 
   GET  /api/messages/here            a screen or phone: what it shows now (the
                                      cold start; changes are pushed)
   POST /api/messages/{id}/show       a screen: the words of a private one (Show)
   POST /api/messages/{id}/seen       a screen: Got it, gone everywhere
+  GET|POST /api/messages/{id}/opened?k=
+                                     a phone notification tapped or its Got it
+                                     (messages/push.py): a link signed for that
+                                     message is its only credential; GET goes on
+                                     to the board
 
 A screen is its panel when it holds a panel's token, else the signed-in
 account's phone (its viewer key): a screen can only see, show or clear what
@@ -19,12 +24,14 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import current_panel, get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
+from homeframe.messages import world
 from homeframe.messages.model import MAX_HOURS, TEXT_MAX
 from homeframe.messages.service import messages_of
 from homeframe.rules.presence import viewer_key
@@ -38,10 +45,17 @@ class SendBody(BaseModel):
     text: str = Field(min_length=1, max_length=TEXT_MAX)
     urgent: bool = False
     hours: float | None = Field(default=None, ge=0, le=MAX_HOURS)
+    # "auto" where they are, "phone" only their phone, "both"; unset is the
+    # person's own default (docs/MESSAGES.md).
+    deliver: Literal["auto", "phone", "both"] | None = None
+    # No chime on the screens it shows on.
+    silent: bool = False
 
 
 class SettingsBody(BaseModel):
-    privacy: Literal["away", "always", "never"]
+    privacy: Literal["away", "always", "never"] | None = None
+    # A chime when a message arrives on a room's screen.
+    chime: bool | None = None
 
 
 def _key(viewer: Any, panel: Any) -> str:
@@ -56,9 +70,20 @@ def overview(
     ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)
 ) -> dict[str, Any]:
     service = messages_of(ctx)
+    phones = world.phones_of(ctx)
     return {
         "messages": service.history(),
-        "people": [{"entity_id": e, "name": n} for e, n in service.people()],
+        # `phone`: a phone to send to (a personal app paired, or a signed-in
+        # phone); `deliver`: their default.
+        "people": [
+            {
+                "entity_id": e,
+                "name": n,
+                "phone": bool(phones.get(e)) or world.has_push(ctx, e),
+                "deliver": world.deliver_of(ctx, e),
+            }
+            for e, n in service.people()
+        ],
         "rooms": [
             {"id": i, "name": n}
             for i, n in sorted(service.rooms().items(), key=lambda pair: pair[1].casefold())
@@ -78,6 +103,8 @@ async def send(
         urgent=body.urgent,
         hours=body.hours,
         sender=admin.name or admin.id,
+        deliver=body.deliver,
+        silent=body.silent,
     )
     return {"ok": True, "message": message.for_admin()}
 
@@ -95,7 +122,12 @@ async def save_settings(
     ctx: AppContext = Depends(get_context),
     _admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
-    return messages_of(ctx).set_privacy(body.privacy).model_dump(mode="json")
+    service = messages_of(ctx)
+    if body.privacy is not None:
+        service.set_privacy(body.privacy)
+    if body.chime is not None:
+        service.set_chime(body.chime)
+    return service.settings.model_dump(mode="json")
 
 
 @router.get("/here")
@@ -126,3 +158,31 @@ async def seen(
 ) -> dict[str, Any]:
     await messages_of(ctx).acknowledge(message_id[:32], _key(viewer, panel))
     return {"ok": True}
+
+
+async def _opened(ctx: AppContext, message_id: str, k: str) -> bool:
+    from homeframe.messages import push
+
+    message_id = message_id[:32]
+    if not push.signed(ctx, message_id, k):
+        return False
+    return await messages_of(ctx).seen_on_phone(message_id, "push:link")
+
+
+@router.get("/{message_id}/opened")
+async def opened(
+    message_id: str, k: str = Query(default="", max_length=64),
+    ctx: AppContext = Depends(get_context),
+) -> RedirectResponse:
+    """A tap on a phone notification: seen, then their board (sign-in as usual)."""
+    await _opened(ctx, message_id, k)
+    return RedirectResponse("/", status_code=303)
+
+
+@router.post("/{message_id}/opened")
+async def opened_action(
+    message_id: str, k: str = Query(default="", max_length=64),
+    ctx: AppContext = Depends(get_context),
+) -> dict[str, Any]:
+    """ntfy's Got it button."""
+    return {"ok": await _opened(ctx, message_id, k)}

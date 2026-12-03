@@ -85,6 +85,8 @@ class UpdatePanelRequest(BaseModel):
     screen_restart_on_wake: bool | None = None
     # Intercom calls to this screen connect without Answer (still chimed, still shown).
     intercom_auto_answer: bool | None = None
+    # A soft chime when a message arrives here (messages/chime.py).
+    message_chime: bool | None = None
     # Larger text (models/text_size.py): standard, large or larger.
     text_size: TextSize | None = None
     # The screen's own language (core/languages.py): a tag with a catalog;

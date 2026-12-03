@@ -9,6 +9,7 @@ import { setIntercomCall } from '../core/intercom.js';
 import { createCriticalWake, onAlerts, setAlerts } from '../core/alerts.js';
 import { offerAttention } from '../core/attention.js';
 import { createTimerChime } from '../core/chime.js';
+import { createMessageChime } from '../core/message-chime.js';
 import { setCook } from '../core/cook.js';
 import { setMusicMode } from '../core/music-mode.js';
 import { whenFreeToGreet, whenFreeToShow } from '../core/greet.js';
@@ -50,6 +51,11 @@ export function wireDirectives(rt) {
   // A cook timer that goes off rings on every screen that shows its alert
   // (core/chime.js); the card itself is the window's attention card.
   onAlerts(createTimerChime());
+  // A message's chime (backend messages/chime.py): the server says when, once
+  // per message and screen; a page that may not sound yet plays it on its
+  // first touch (core/message-chime.js).
+  const messageChime = createMessageChime();
+  messageChime.unlockOnGesture();
   // A critical alert wakes a resting or night screen, as an alarm does (UC-27).
   onAlerts(createCriticalWake(() => {
     activity?.touch?.();
@@ -209,6 +215,11 @@ export function wireDirectives(rt) {
       case 'notes':
         // A family note added or removed (backend tv/notes.py).
         setNotes(directive.notes);
+        break;
+
+      case 'message_chime':
+        // A message just arrived here (backend messages/chime.py): one soft chime.
+        messageChime.play(directive);
         break;
 
       case 'messages':
