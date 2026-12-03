@@ -136,6 +136,16 @@ def test_the_desktop_fact_asks_for_a_graphical_session_type() -> None:
     assert "-p Seat" in command
 
 
+def test_a_desktop_started_by_startx_is_a_desktop_too() -> None:
+    # Console autologin with `startx` in the login script: the session stays
+    # Type tty, so the owner of the running xinit is the desktop's user.
+    command = _FACTS["desktop_user"]
+    assert "pgrep -xo xinit" in command and "stat -c %U /proc/" in command
+    found = probe(desktop_user="photoframe", display_server="x11")
+    found.replace_desktop = True
+    assert found.kiosk_mode == "own" and found.desktop_to_replace == "photoframe"
+
+
 @pytest.mark.asyncio
 async def test_console_autologin_beside_our_kiosk_probes_as_own() -> None:
     connection = FakeConnection({

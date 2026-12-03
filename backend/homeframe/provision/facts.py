@@ -47,14 +47,23 @@ FACTS: dict[str, str] = {
     # record a user kiosk unit that does not exist (2026-11-29, desk Pi 3B,
     # caught by the probe before anything was written). The earlier `||
     # pgrep` fallback never ran either: awk exits 0 on empty input.
+    #
+    # Or an X server started by `startx` from that console autologin (an old
+    # kiosk or photo frame project: getty autologin, `startx` in the login
+    # script, a browser in openbox's autostart). Its session stays Type tty, so
+    # the loop above finds nothing, yet a desktop starts at every boot and would
+    # fight our own kiosk for the screen (the photo frame CM4, 2026-12-02): the
+    # user who owns the running `xinit` is that desktop's user.
     "desktop_user": (
-        "loginctl list-sessions --no-legend 2>/dev/null | while read -r id _rest; do "
+        "u=$(loginctl list-sessions --no-legend 2>/dev/null | while read -r id _rest; do "
         "  t=$(loginctl show-session \"$id\" -p Type --value 2>/dev/null); "
         "  s=$(loginctl show-session \"$id\" -p Seat --value 2>/dev/null); "
         "  case \"$t\" in x11|wayland|mir) "
         "    [ -n \"$s\" ] && { loginctl show-session \"$id\" -p Name --value; break; } ;; "
         "  esac; "
-        "done"
+        "done); "
+        "if [ -n \"$u\" ]; then echo \"$u\"; "
+        "else x=$(pgrep -xo xinit 2>/dev/null); [ -n \"$x\" ] && stat -c %U /proc/\"$x\"; fi"
     ),
     # Whom an installed agent runs as. `hadash` means this Pi already runs our
     # own kiosk, and a panel on a wall keeps the topology it was proven on

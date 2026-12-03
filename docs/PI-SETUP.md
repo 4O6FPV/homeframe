@@ -123,6 +123,10 @@ A Pi that already runs a desktop and its own kiosk browser is supported: the
 check sees the session and installs the agent beside it (`--desktop-user`)
 instead of its own kiosk. Rotation is then the desktop's own setting.
 
+A desktop started by `startx` from the console's autologin (common in kiosk
+and photo frame projects) counts as one too: the check names the user who owns
+the running X server.
+
 If that Pi is only a screen (an old kiosk or photo frame project), choose
 **Make it a Homeframe screen only** in the guide's check step instead
 (`install.sh --replace-desktop <user>`): the desktop's start at boot is turned
