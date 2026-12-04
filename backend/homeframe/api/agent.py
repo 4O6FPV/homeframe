@@ -1144,11 +1144,14 @@ def served_screen(panel: Any) -> dict[str, Any]:
 async def agent_personal(
     request: Request,
     form: Literal["phone", "tablet"] | None = None,
+    widgets: str = "",
     ctx: AppContext = Depends(get_context),
 ) -> dict:
     """What the app polls while it is closed, as someone's personal app: its
     use (the admin may have made it a room's screen), its person, the messages
     routed to it now (for notifications), and their next event (the widget).
+    `widgets` names the home-screen widgets the phone has placed (#127):
+    `chores` adds their chores today, `household` who is home and what is open.
 
     Asked every 15 minutes at most by Android's job scheduler, and on open.
     Each ask is its check-in (`personal_last_seen`): the admin's "Checks in
@@ -1164,6 +1167,14 @@ async def agent_personal(
     if panel.use == "personal":
         out["messages"] = personal.inbox(ctx, panel)
         out["next_event"] = await personal.next_event(ctx, panel)
+        wanted = {w.strip() for w in widgets.split(",")[:4]}
+        if wanted & {"chores", "household"}:
+            from homeframe.panels import quick
+
+            if "chores" in wanted:
+                out["chores"] = await to_thread.run_sync(quick.my_chores, ctx, panel)
+            if "household" in wanted:
+                out["household"] = await quick.household(ctx, panel)
     return out
 
 
@@ -1230,3 +1241,154 @@ async def agent_tile(
         actor=f"panel:{panel.id}", action="panel.tile", target=body.entity_id, request=request
     )
     return {"ok": True}
+
+
+# --- quick add, share and the widgets (#127, panels/quick.py, panels/inbox.py) --------
+
+
+async def _personal_app(request: Request, ctx: AppContext) -> Panel:
+    """Someone's own app, by its key in the header alone: these routes write, and
+    a browser never sends that header by itself (no cookie or link reaches them)."""
+    from homeframe.api.panels import PANEL_TOKEN_HEADER
+
+    if not request.headers.get(PANEL_TOKEN_HEADER):
+        raise _unauthorized()
+    panel = await _require_panel_async(request, ctx)
+    if panel.use != "personal":
+        raise HTTPException(status.HTTP_409_CONFLICT, "This is for someone's own app.")
+    return panel
+
+
+@router.get("/personal/quick")
+async def agent_personal_quick(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """What Quick add and Share to Homeframe offer: the calendars, lists and
+    screens this person may use, and the defaults (today, their calendar, the
+    shopping list, dinner)."""
+    from homeframe.panels import quick
+
+    panel = await _personal_app(request, ctx)
+    return await quick.choices(ctx, panel)
+
+
+class QuickAction(BaseModel):
+    """One thing added from the phone (panels/quick.py `perform`)."""
+
+    client_id: str = Field(default="", max_length=64)
+    kind: Literal["event", "todo", "meal", "chore"]
+    title: str = Field(default="", max_length=400)
+    calendar: str = Field(default="", max_length=255)
+    all_day: bool = False
+    start: str = Field(default="", max_length=64)
+    end: str = Field(default="", max_length=64)
+    location: str = Field(default="", max_length=255)
+    list: str = Field(default="", max_length=255)
+    date: str = Field(default="", max_length=10)
+    slot: str = Field(default="", max_length=32)
+    chore_id: str = Field(default="", max_length=128)
+    done: bool = True
+
+
+@router.post("/personal/do")
+async def agent_personal_do(
+    body: QuickAction, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """Quick add's event, list item or meal, or a chore ticked on the widget, done
+    once per `client_id` (the phone's offline queue sends again after a lost
+    answer). 403: the person's profile says no; 422: never as sent; 503: try later."""
+    from homeframe.panels import quick
+
+    panel = await _personal_app(request, ctx)
+    try:
+        return await quick.perform(ctx, panel, body.model_dump())
+    except RuntimeError as exc:
+        log.info("personal_do_failed", panel=panel.id, kind=body.kind, error=str(exc))
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+
+
+@router.post("/personal/share")
+async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """A photo or a PDF from the phone's share sheet. Multipart: `file`, `to`
+    ("inbox": the household inbox, pending for the admin; "show": on a screen
+    now, a photo only), `target` ("screen:<id>", "room:<id>", "everywhere"),
+    `seconds`, `note`, `client_id` (an inbox share sent again after a lost
+    answer is kept once)."""
+    import asyncio as _asyncio
+
+    from starlette.datastructures import UploadFile
+
+    from homeframe.core.errors import Invalid
+    from homeframe.panels import quick
+    from homeframe.panels.inbox import MAX_BYTES, inbox_of, public
+    from homeframe.panels.personal import owner
+    from homeframe.pictures import send
+
+    panel = await _personal_app(request, ctx)
+    account = owner(ctx, panel)
+    if account is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Choose whose app this is in the admin.")
+    policies = quick._policies(ctx, panel)  # noqa: SLF001
+    if quick._ended(policies):  # noqa: SLF001
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Guest access has ended.")
+    declared = request.headers.get("content-length") or ""
+    if declared.isdigit() and int(declared) > MAX_BYTES + 64 * 1024:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "That file is larger than 25 MB.")
+    form = await request.form(max_files=1, max_fields=8)
+    try:
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile):
+            raise Invalid("Choose a photo or a PDF to share.")
+        to = str(form.get("to") or "inbox")
+        note = str(form.get("note") or "")
+        client_id = str(form.get("client_id") or "")
+        raw_target = str(form.get("target") or "")
+        try:
+            seconds = int(str(form.get("seconds") or send.SECONDS_DEFAULT))
+        except ValueError:
+            raise Invalid("How long should it show?") from None
+        chunks: list[bytes] = []
+        size = 0
+        while chunk := await upload.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_BYTES:
+                raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE,
+                                    "That file is larger than 25 MB.")
+            chunks.append(chunk)
+        data = b"".join(chunks)
+        name = upload.filename or ""
+    finally:
+        await form.close()
+    done = quick._done_of(ctx)  # noqa: SLF001
+    if client_id and quick.CLIENT_ID.match(client_id):
+        again = done.get(panel.id, client_id)
+        if again is not None:
+            return {**again, "again": True}
+    if to == "show":
+        if not ctx.photo_sends.check(account.id):
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                                "That is a lot of photos at once; wait a few minutes.")
+        target = send.parse_target(raw_target or "everywhere")
+        if target.kind == "screen" and target.value in {
+            p.id for p in ctx.panels.list() if p.use == "personal"
+        }:
+            raise Invalid("Choose a screen in a room.")
+        saved = await _asyncio.to_thread(send.store, data, keep=False)
+        shown = await send.show(ctx, saved["ref"], target=target, sender=account.name,
+                                seconds=seconds, caption=note)
+        answer = {"ok": True, "to": "show", **shown}
+        ctx.audit.record(actor=f"panel:{panel.id}", action="photo.send", target=saved["ref"],
+                         detail={"to": raw_target or "everywhere", "walls": shown["walls"],
+                                 "tvs": shown["tvs"], "held": shown["held"]},
+                         request=request)
+    elif to == "inbox":
+        record = await _asyncio.to_thread(
+            inbox_of(ctx).add, data, name=name, note=note, by=f"user:{account.id}",
+            by_name=account.name, via=f"panel:{panel.id}",
+        )
+        answer = {"ok": True, "to": "inbox", "item": public(record)}
+        ctx.audit.record(actor=f"panel:{panel.id}", action="inbox.add", target=record["id"],
+                         detail={"kind": record["kind"]}, request=request)
+    else:
+        raise Invalid("Send it to the household inbox, or show it on a screen.")
+    if client_id and quick.CLIENT_ID.match(client_id):
+        done.put(panel.id, client_id, answer)
+    return answer

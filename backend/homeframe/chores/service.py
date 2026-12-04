@@ -410,7 +410,7 @@ class ChoreService:
             try:
                 await ha.send_command("fire_event", event_type=event_type, event_data=data)
             except Exception as exc:  # noqa: BLE001 - advisory
-                log.info("chores_event_not_sent", event=event_type, error=str(exc))
+                log.info("chores_event_not_sent", event_type=event_type, error=str(exc))
 
         try:
             asyncio.get_running_loop().create_task(send())

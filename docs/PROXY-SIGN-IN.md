@@ -175,6 +175,7 @@ ways through:
        - "^/api/messages/[a-f0-9]{12}/seen$"
        - "^/api/messages/[a-f0-9]{12}/opened"
        - "^/api/agent/app-update(/apk)?$"
+       - "^/api/agent/personal/(quick|do|share)$"
      policy: "bypass"
    ```
 
@@ -187,6 +188,11 @@ ways through:
    The fourth is the app's own update (#111, docs/TABLET-APP.md "Updates
    without ADB"): the check for a newer version and its download, both only
    to a device token. Leave it out and the app updates at home only.
+
+   The fifth is Quick add, Share to Homeframe and the chores widget's ticks
+   (#127, docs/TABLET-APP.md "Quick add"). They take the device token from
+   the `X-Panel-Token` header only. Leave it out and what the phone adds away
+   from home waits on the phone until it is home or signed in.
 
    `/api/agent/personal` is the check for messages (what the app shows as a
    notification, and the next event for its widget); `/api/messages/<id>/seen`

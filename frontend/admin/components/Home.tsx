@@ -18,6 +18,7 @@ import { useFeatures } from './features/useFeatures';
 import { setupStep, skippedSteps } from '../lib/setupSteps';
 import { statusLine, useHouseStatus, useHouseStatusError } from '../lib/houseStatus';
 import { tvHub, type TvCheckin } from '../tvhub';
+import { HouseholdInbox } from './HouseholdInbox';
 import { Chip, EmptyState, Status, StatusWord } from './ui/ad';
 import { Section } from './Shell';
 
@@ -282,6 +283,7 @@ export function Home() {
           </ul>
         )}
       </Section>
+      <HouseholdInbox />
     </>
   );
 }

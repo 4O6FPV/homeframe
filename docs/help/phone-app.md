@@ -23,10 +23,18 @@ The app is then listed under that person in **Accounts**.
 - **Today and Your chores**: your next events from your own calendars, and the chores still on your list, with **Done**.
 - **Messages to you**: a message that comes to your phone (not to the screens of the room you are in, unless it was sent to your phone or to both) shows as a notification. Tapping it opens your board and marks the message seen, so it leaves every screen at once.
 - **How quickly**: with the app open, at once. For half an hour after you open or leave the app, it checks every minute or so (every few minutes after the first ten). After that, Android's job scheduler checks about every 15 minutes. There is no Google push service in the app. For notifications in seconds, link Home Assistant's app or ntfy to you under **People** (see [Messages](../MESSAGES.md)): a tap on those opens this app and marks the message seen too. **Send to the phone** there chooses which messages they bring: **Always**, **Only when away** (the default, so a message the room's screen already shows does not buzz your phone too) or **Only for urgent**. A message sent to your phone on purpose always comes.
-- **Widget**: long-press the home screen → Widgets → Homeframe → **Next event**.
+- **Widgets**: long-press the home screen → Widgets → Homeframe:
+  - **Next event**: your next event today.
+  - **Your chores**: today's chores. Tap one to tick it off (tap again to undo); it shows ticked at once and on the wall within moments.
+  - **Household**: who's home, any door, window or garage that's open, and your next event. A Kid's or a Guest's phone isn't told what's open.
+- **Quick add**: the **+** at the bottom of your board, or long-press the app icon → **Add to list**, **Add event** or **Add meal**. Type it and tap **Add**. The smart defaults: a list item goes to the shopping list (the one the meal plan shops to), an event to today, the next half hour, on your own calendar (People → the person → their calendars), a meal to today's dinner. Tap any of them to change it; the app remembers the list and calendar you chose last. Only what your profile allows is offered: a Kid's phone adds to lists, not to calendars (see [Permissions](../PERMISSIONS.md)).
+- **Share to Homeframe**: in any app's **Share** (Photos, Files, a browser), choose **Share to Homeframe**:
+  - **Household inbox**: a photo or a PDF (a school flyer, a permission slip) waits in Homeframe for someone to act on it. It shows on the admin's **Home** under **Household inbox**: open it, then mark it **Done** or delete it. The file stays on your server. Reading it for events and list items to confirm is coming ([#52](https://github.com/homeframe/homeframe/issues/52)).
+  - **Show on a screen now**: a photo on the wall, Frame or TV you pick, **For a minute** or **Until dismissed** (up to 10 minutes, or a tap on the screen). A screen in its night waits for morning unless you picked it.
+- **No connection**: anything you add or tick with no connection waits on the phone and is sent, in order, when the phone is online again. It's added once, even if the app has to try more than once. If Homeframe refuses it (for example, your profile doesn't allow it), you get a notification saying so.
 - **Tile**: pull down quick settings, edit, and add **Goodnight**. Choose the scene or script it runs in the app's settings (long-press the app icon → **Settings**). It never runs anything that locks a door, opens the garage or sets the alarm.
 
-No camera, microphone, kiosk lock or always-on screen: those are for a room's screen.
+No camera, microphone, kiosk lock or always-on screen: those are for a room's screen. Quick add, the share sheet and the widgets work only on someone's own app; on a room's screen the Quick add shortcuts are turned off.
 
 ## Updates
 
@@ -57,11 +65,12 @@ access_control:
         - "^/api/messages/[a-f0-9]{12}/seen$"
         - "^/api/messages/[a-f0-9]{12}/opened"
         - "^/api/agent/app-update(/apk)?$"
+        - "^/api/agent/personal/(quick|do|share)$"
       policy: "bypass"
     # ... then your existing rules for home.example.com (two_factor)
 ```
 
-The last line lets the app check for and download its own updates away from home (see Updates); leave it out to update only at home or while signed in.
+The `app-update` line lets the app check for and download its own updates away from home (see Updates); leave it out to update only at home or while signed in. The last line lets Quick add, Share to Homeframe and the chores widget's ticks go out away from home without the sign-in; leave it out and they wait on the phone until you're home or signed in. All of them need the app's key, sent in a header no browser sends by itself.
 
 Trade-off: anyone on the internet can reach those addresses (as on your home network today). Without the app's key they get "not signed in" and learn nothing. The board itself stays behind your sign-in. Details: [Proxy sign-in](../PROXY-SIGN-IN.md#the-phone-app-away-from-home).
 

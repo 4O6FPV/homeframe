@@ -1590,5 +1590,20 @@
   "admin.arrange.rule.summary.entity": "{entity} is {state}",
   "admin.arrange.rule.summary.entityNot": "{entity} is not {state}",
   "admin.arrange.rule.summary.anyOn": "on",
-  "admin.arrange.help": "How arranging works"
+  "admin.arrange.help": "How arranging works",
+  "admin.inbox.title": "Household inbox",
+  "admin.inbox.why": "Shared to Homeframe from the family’s phones. Open each one, then mark it done.",
+  "admin.inbox.list": "Waiting in the household inbox",
+  "admin.inbox.someone": "Someone",
+  "admin.inbox.pdf": "a PDF",
+  "admin.inbox.photo": "a photo",
+  "admin.inbox.aPdf": "A PDF",
+  "admin.inbox.aPhoto": "A photo",
+  "admin.inbox.open": "Open",
+  "admin.inbox.done": "Done",
+  "admin.inbox.delete": "Delete",
+  "admin.inbox.deleteNamed": "Delete what {name} shared",
+  "admin.inbox.deleteAsk": "Delete what {name} shared?",
+  "admin.inbox.deleteWhy": "The file is deleted from this server.",
+  "admin.inbox.unread": "Could not read the inbox: {error}"
 }

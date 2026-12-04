@@ -48,6 +48,7 @@ from homeframe.api import ha as ha_api
 from homeframe.api import ha_data, health, panel_ws, runtime, setup
 from homeframe.api import ha_hooks as ha_hooks_api
 from homeframe.api import ignored as ignored_api
+from homeframe.api import inbox as inbox_api
 from homeframe.api import integration as integration_api
 from homeframe.api import intercom as intercom_api
 from homeframe.api import kiosk as kiosk_api
@@ -566,6 +567,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(where_api.router)
     app.include_router(messages_api.router)
     app.include_router(moments_api.router)
+    app.include_router(inbox_api.router)
     app.include_router(brief_api.router)
     app.include_router(briefs_api.router)
     app.include_router(activity_api.router)

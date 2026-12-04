@@ -166,6 +166,69 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_event_widget" />
         </receiver>
 
+        <!-- Quick add (#127, Quick.kt): an event, a list item or a meal, from the board's +
+             button and the launcher icon's shortcuts. Exported for the shortcuts; it does
+             nothing until the person types and taps Add, and only on someone's own app. -->
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/quick_title"
+            android:launchMode="singleTop"
+            android:taskAffinity="app.homeframe.tablet.quick"
+            android:theme="@style/Theme.HomeframeSheet"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize">
+            <intent-filter>
+                <action android:name="app.homeframe.tablet.QUICK_ADD" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Share to Homeframe (#127): a photo or a PDF from any app's share sheet, to the
+             household inbox or onto a screen now. Only on someone's own app. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/share_title"
+            android:taskAffinity="app.homeframe.tablet.share"
+            android:theme="@style/Theme.HomeframeSheet"
+            android:windowSoftInputMode="stateHidden|adjustResize">
+            <intent-filter android:label="@string/share_title">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+
+        <!-- The chores widget (#127): their chores today, ticked from the home screen. Its
+             ticks are our own PendingIntents (the row fills in which chore). -->
+        <receiver
+            android:name=".ChoresWidget"
+            android:exported="false"
+            android:label="@string/chores_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/chores_widget" />
+        </receiver>
+        <service
+            android:name=".ChoresWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- The household widget (#127): who's home, anything open, their next event. -->
+        <receiver
+            android:name=".HouseholdWidget"
+            android:exported="false"
+            android:label="@string/household_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/household_widget" />
+        </receiver>
+
         <!-- The server's deploy step over ADB: am start -n app.homeframe.tablet/.ProvisionActivity -\-es ...
              DUMP is held by the ADB shell and by no ordinary app, so only ADB can provision. -->
         <activity

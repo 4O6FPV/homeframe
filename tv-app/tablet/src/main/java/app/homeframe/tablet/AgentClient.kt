@@ -14,6 +14,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -120,8 +121,34 @@ class AgentClient(
 
     // --- the personal app (#90, Personal.kt) ------------------------------------
 
-    /** `GET /api/agent/personal`: its use, its person, the messages for it, their next event. */
-    suspend fun personal(): JsonObject? = call(request("/api/agent/personal").get().build())
+    /**
+     * `GET /api/agent/personal`: its use, its person, the messages for it, their next
+     * event; and, for the widgets placed ([widgets]: "chores", "household"), their data.
+     */
+    suspend fun personal(widgets: List<String> = emptyList()): JsonObject? = call(request(
+        "/api/agent/personal" + if (widgets.isEmpty()) "" else "?widgets=" + widgets.joinToString(",")).get().build())
+
+    // --- quick add, share and the offline queue (#127, Quick.kt) ---------------------
+
+    /** `GET /api/agent/personal/quick`: what Quick add and Share offer, and the defaults. */
+    suspend fun quickChoices(): JsonObject? = call(request("/api/agent/personal/quick").get().build())
+
+    /** `POST /api/agent/personal/do`: one action; the status (null: no answer) and the answer. */
+    suspend fun act(body: JsonObject): Pair<Int?, JsonObject?> =
+        raw(request("/api/agent/personal/do").post(body.toString().toRequestBody(JSON)).build())
+
+    /**
+     * `POST /api/agent/personal/share`: a photo or a PDF to the household inbox (`to`
+     * "inbox") or onto a screen now ("show"), multipart, from a copy in the app's files.
+     */
+    suspend fun share(file: java.io.File, mime: String, name: String, fields: Map<String, String>): Pair<Int?, JsonObject?> {
+        val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+        fields.forEach { (k, v) -> form.addFormDataPart(k, v) }
+        val fileName = name.filter { it.isLetterOrDigit() || it in " ._-" }.take(120)
+            .ifBlank { if (ShareKind.of(mime) == ShareKind.PDF) "shared.pdf" else "shared" }
+        form.addFormDataPart("file", fileName, file.asRequestBody(mime.toMediaType()))
+        return raw(request("/api/agent/personal/share").post(form.build()).build(), longCall = true)
+    }
 
     /**
      * `POST /api/messages/{id}/seen`: a message opened from its notification is seen, gone
@@ -150,9 +177,16 @@ class AgentClient(
         .post(buildJsonObject { put("entity_id", entityId) }.toString().toRequestBody(JSON)).build())
 
     /** A call whose refusal is worth saying (its status and `detail`), not only null. */
-    private suspend fun raw(req: Request): Pair<Int?, JsonObject?> = withContext(Dispatchers.IO) {
+    private suspend fun raw(req: Request, longCall: Boolean = false): Pair<Int?, JsonObject?> = withContext(Dispatchers.IO) {
+        // A file of 25 MB over a phone's upload takes longer than a poll may.
+        val client = if (longCall) http.newBuilder().callTimeout(3, TimeUnit.MINUTES).writeTimeout(2, TimeUnit.MINUTES).build() else http
         runCatching {
-            http.newCall(req).execute().use { r ->
+            client.newCall(req).execute().use { r ->
+                if (SignInWall.detect(r.code, r.header("Content-Type"), runCatching { baseUrl.toHttpUrl().host }.getOrDefault(r.request.url.host), r.request.url.host)) {
+                    // A proxy's sign-in page, not the server: no answer yet, try again later.
+                    signInWall = true
+                    return@use Pair<Int?, JsonObject?>(null, null)
+                }
                 r.code to runCatching { json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject }.getOrNull()
             }
         }.getOrElse { null to null }

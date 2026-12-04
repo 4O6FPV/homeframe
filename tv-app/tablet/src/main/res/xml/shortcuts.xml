@@ -1,7 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher icon's long press: the personal app's settings (#90). On a room's
-     screen the settings send whoever opened them back to the wall. -->
+<!-- The launcher icon's long press: Quick add (#127) and the personal app's settings (#90).
+     On a room's screen Quick add is turned off (Quick.shortcuts) and the settings send
+     whoever opened them back to the wall. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_item"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_list"
+        android:shortcutShortLabel="@string/shortcut_add_item"
+        android:shortcutLongLabel="@string/shortcut_add_item_long"
+        android:shortcutDisabledMessage="@string/shortcut_needs_personal">
+        <intent
+            android:action="app.homeframe.tablet.QUICK_ADD"
+            android:targetPackage="app.homeframe.tablet"
+            android:targetClass="app.homeframe.tablet.QuickAddActivity">
+            <extra android:name="kind" android:value="todo" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_event"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_event"
+        android:shortcutShortLabel="@string/shortcut_add_event"
+        android:shortcutLongLabel="@string/shortcut_add_event_long"
+        android:shortcutDisabledMessage="@string/shortcut_needs_personal">
+        <intent
+            android:action="app.homeframe.tablet.QUICK_ADD"
+            android:targetPackage="app.homeframe.tablet"
+            android:targetClass="app.homeframe.tablet.QuickAddActivity">
+            <extra android:name="kind" android:value="event" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_meal"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_meal"
+        android:shortcutShortLabel="@string/shortcut_add_meal"
+        android:shortcutLongLabel="@string/shortcut_add_meal_long"
+        android:shortcutDisabledMessage="@string/shortcut_needs_personal">
+        <intent
+            android:action="app.homeframe.tablet.QUICK_ADD"
+            android:targetPackage="app.homeframe.tablet"
+            android:targetClass="app.homeframe.tablet.QuickAddActivity">
+            <extra android:name="kind" android:value="meal" />
+        </intent>
+    </shortcut>
     <shortcut
         android:shortcutId="settings"
         android:enabled="true"

@@ -98,6 +98,9 @@ object Personal {
     private fun client(base: String, connectSeconds: Long = 10): AgentClient =
         AgentClient({ Prefs.panelToken }, base, ::cookiesFor, connectSeconds)
 
+    /** A client for one of the server's addresses (the offline queue tries each, Quick.kt). */
+    fun clientFor(base: String): AgentClient = client(base, connectSeconds = if (base == Prefs.serverUrl.trimEnd('/')) 4 else 10)
+
     /** The board's cookies for a URL (a proxy's sign-in), or null. */
     private fun cookiesFor(url: String): String? = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
 
@@ -124,6 +127,7 @@ object Personal {
         AlarmScheduler.clear(ctx)
         Lockdown.release(ctx)
         if (Prefs.provisioned) PersonalJob.schedule(ctx)
+        Quick.shortcuts(ctx, on = true)
     }
 
     /** Become a screen for a room again, from the personal app's settings or the admin. */
@@ -132,7 +136,10 @@ object Personal {
         Prefs.use = UsePolicy.ROOM
         PersonalJob.cancel(ctx)
         ctx.getSystemService(NotificationManager::class.java)?.cancelAll()
+        Quick.shortcuts(ctx, on = false)
         NextEventWidget.update(ctx)
+        ChoresWidget.update(ctx)
+        HouseholdWidget.update(ctx)
     }
 
     /**
@@ -143,14 +150,18 @@ object Personal {
         Prefs.init(ctx)
         if (!Prefs.provisioned || Prefs.use != UsePolicy.PERSONAL) return null
         var said: PersonalState? = null
+        var raw: kotlinx.serialization.json.JsonObject? = null
         var wall = false
+        // The widgets on the home screen say what else to bring (#127).
+        val widgets = Quick.widgetsPlaced(ctx)
         // At home first on an open or a network change, else the address that answered last.
         for (base in ServerChoice.order(Prefs.serverUrl, Prefs.publicUrl, Prefs.activeUrl, recheckLan)) {
             // The home address answers at once when it answers at all.
             val c = client(base, connectSeconds = if (base == Prefs.serverUrl.trimEnd('/')) 4 else 10)
-            val answer = c.personal()
+            val answer = c.personal(widgets)
             if (answer != null) {
                 said = PersonalState.from(answer)
+                raw = answer
                 Prefs.activeUrl = base
                 break
             }
@@ -171,6 +182,7 @@ object Personal {
             """{"title":${quote(it.title)},"start_ms":${it.startMs},"all_day":${it.allDay},"location":${quote(it.location)}}"""
         }.orEmpty()
         NextEventWidget.update(ctx)
+        raw?.let { Quick.fromPoll(ctx, it) }
         return said
     }
 
@@ -372,8 +384,21 @@ class PersonalActivity : Activity() {
         }
         root.addView(w, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(waiting, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(quickButton(), FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, dp(16), dp(16))
+        })
         web = w
         load()
+    }
+
+    /** Quick add (#127): an event, a list item or a meal without leaving the board. */
+    private fun quickButton() = android.widget.ImageButton(this).apply {
+        setImageResource(R.drawable.ic_add_dark)
+        background = getDrawable(R.drawable.hf_fab)
+        contentDescription = getString(R.string.quick_open)
+        tooltipText = getString(R.string.quick_open)
+        elevation = dp(6).toFloat()
+        setOnClickListener { startActivity(Intent(this@PersonalActivity, QuickAddActivity::class.java)) }
     }
 
     private fun load() {
@@ -408,6 +433,8 @@ class PersonalActivity : Activity() {
             Personal.poll(this@PersonalActivity, recheckLan = true)
             if (Prefs.use == UsePolicy.ROOM) { toRoom(); return@launch }
             if (web != null && Personal.currentUrl() != loadedFrom) load()
+            // Quick add opens with what is current, and anything queued goes now (#127).
+            launch(Dispatchers.IO) { runCatching { Quick.refreshChoices(applicationContext); Outbox.flush(applicationContext) } }
             if (Prefs.signInNeeded && web != null) {
                 // Away, behind the house's sign-in: the board from there shows its page.
                 android.widget.Toast.makeText(this@PersonalActivity, R.string.personal_sign_in, android.widget.Toast.LENGTH_LONG).show()
@@ -620,7 +647,11 @@ class PersonalSettingsActivity : Activity() {
                 Prefs.forgetPairing()
                 Prefs.use = ""
                 Prefs.tileEntity = ""; Prefs.tileName = ""
+                Outbox.fileDir(this).deleteRecursively()
+                Quick.shortcuts(this, on = false)
                 NextEventWidget.update(this)
+                ChoresWidget.update(this)
+                HouseholdWidget.update(this)
                 startActivity(Intent(this, KioskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 finish()
             }
@@ -650,6 +681,8 @@ class PersonalJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         scope.launch {
             runCatching { Personal.poll(applicationContext) }
+            // What was added with no connection goes now (#127, Outbox).
+            runCatching { Outbox.flush(applicationContext) }
             // A new version of the app on the server, said quietly once (#111; direct build only).
             runCatching { SelfUpdate.afterPoll(applicationContext) }
             // A follow-up sets the next one while the app was used recently enough.
@@ -666,15 +699,31 @@ class PersonalJob : JobService() {
     companion object {
         private const val ID = 9090
         private const val FOLLOW_UP_ID = 9091
+        private const val ONLINE_ID = 9092
+
+        /**
+         * The offline queue waits for a connection (#127): a one-shot job Android runs
+         * once there is a network. [retry]: the network was there and the server was not,
+         * so wait a few minutes first.
+         */
+        fun whenOnline(ctx: Context, retry: Boolean = false) {
+            val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+            val builder = JobInfo.Builder(ONLINE_ID, ComponentName(ctx, PersonalJob::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true)
+            if (retry) builder.setMinimumLatency(5 * 60_000L)
+            js.schedule(builder.build())
+        }
 
         /**
          * The next check soon after use ([FollowUpPolicy]): a one-shot job, a minute or a few
          * from now, replacing any one already set. None once half an hour has passed.
          */
-        fun followUp(ctx: Context) {
+        fun followUp(ctx: Context, soon: Boolean = false) {
             Prefs.init(ctx)
             val js = ctx.getSystemService(JobScheduler::class.java) ?: return
-            val delay = FollowUpPolicy.nextDelayMs(System.currentTimeMillis(), Prefs.lastUsedAt)
+            // A widget placed just now: its data at once, not at the next periodic check.
+            val delay = if (soon) 1_000L else FollowUpPolicy.nextDelayMs(System.currentTimeMillis(), Prefs.lastUsedAt)
             if (delay == null || !Prefs.provisioned || Prefs.use != UsePolicy.PERSONAL) { js.cancel(FOLLOW_UP_ID); return }
             js.schedule(JobInfo.Builder(FOLLOW_UP_ID, ComponentName(ctx, PersonalJob::class.java))
                 .setMinimumLatency(delay)
@@ -694,7 +743,7 @@ class PersonalJob : JobService() {
         }
 
         fun cancel(ctx: Context) {
-            ctx.getSystemService(JobScheduler::class.java)?.let { it.cancel(ID); it.cancel(FOLLOW_UP_ID) }
+            ctx.getSystemService(JobScheduler::class.java)?.let { it.cancel(ID); it.cancel(FOLLOW_UP_ID); it.cancel(ONLINE_ID) }
         }
     }
 }

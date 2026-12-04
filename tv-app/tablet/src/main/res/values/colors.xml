@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Homeframe's dark board tokens (DESIGN-LANGUAGE.md), for the personal app's own
+     sheets and widgets (#127): paper, card, ink, dim and the amber accent. -->
+<resources>
+    <color name="hf_card">#FF131920</color>
+    <color name="hf_card_raised">#FF1B232D</color>
+    <color name="hf_rule">#FF2A3440</color>
+    <color name="hf_ink">#FFEAEEF4</color>
+    <color name="hf_dim">#FF8E9AA8</color>
+    <color name="hf_accent">#FFEDA63F</color>
+    <color name="hf_on_accent">#FF16110A</color>
+    <color name="hf_accent_soft">#33EDA63F</color>
+    <color name="hf_ok">#FF58C295</color>
+</resources>

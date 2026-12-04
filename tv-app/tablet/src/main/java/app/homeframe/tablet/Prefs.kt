@@ -163,12 +163,42 @@ object Prefs {
         get() = p.getBoolean("sign_in_needed", false)
         set(v) = p.edit().putBoolean("sign_in_needed", v).apply()
 
+    // --- quick add, share and the widgets (#127, Quick.kt) ---
+    /** What Quick add and Share last were offered (`GET /api/agent/personal/quick`, JSON). */
+    var quickChoices: String
+        get() = p.getString("quick_choices", "") ?: ""
+        set(v) = p.edit().putString("quick_choices", v).apply()
+    /** The offline queue: what was added and not sent yet ([Pending] JSON, oldest first). */
+    var outbox: String
+        get() = p.getString("outbox", "") ?: ""
+        set(v) { p.edit().putString("outbox", v).commit() }
+    /** The chores widget's chores, as last polled ([ChoreItem] JSON). */
+    var chores: String
+        get() = p.getString("chores", "") ?: ""
+        set(v) = p.edit().putString("chores", v).apply()
+    /** The household widget's answer, as last polled (JSON), "" for none. */
+    var household: String
+        get() = p.getString("household", "") ?: ""
+        set(v) = p.edit().putString("household", v).apply()
+    /** Quick add's last choices: the kind, calendar and list the person picked. */
+    var quickKind: String
+        get() = p.getString("quick_kind", "") ?: ""
+        set(v) = p.edit().putString("quick_kind", v).apply()
+    var quickCalendar: String
+        get() = p.getString("quick_calendar", "") ?: ""
+        set(v) = p.edit().putString("quick_calendar", v).apply()
+    var quickList: String
+        get() = p.getString("quick_list", "") ?: ""
+        set(v) = p.edit().putString("quick_list", v).apply()
+
     /** Forget the server and the key (Unpair in the personal app's settings). */
     fun forgetPairing() {
         val last = lastServer
         p.edit().putString("last_server", last).remove("server_url").remove("home_url").remove("panel_token").remove("panel_id")
             .remove("person_name").remove("notified").remove("next_event")
-            .remove("public_url").remove("active_url").remove("last_used_at").remove("sign_in_needed").commit()
+            .remove("public_url").remove("active_url").remove("last_used_at").remove("sign_in_needed")
+            .remove("quick_choices").remove("outbox").remove("chores").remove("household")
+            .remove("quick_kind").remove("quick_calendar").remove("quick_list").commit()
     }
 
     val provisioned get() = serverUrl.isNotEmpty() && panelToken.isNotEmpty()

@@ -1,0 +1,179 @@
+"""The household inbox, as far as it is built (#127; the rest is #52).
+
+A photo or a PDF shared to Homeframe from someone's phone (the app's share
+sheet) lands here as a **pending** item: kept as it was sent, with who sent it,
+for the admin to open and act on (Home in the admin), then mark done or delete.
+
+#52 will read these (a school flyer becomes events, list items or chores to
+confirm). This is the part it needs first, kept small and forward-compatible:
+
+- one record per item in the `household_inbox` collection, `status` pending,
+  done or dismissed, and `kind` (photo or pdf) for what reads it later;
+- the file itself beside the records, under the data directory, never served
+  except to an admin, and only as the type it was checked to be;
+- a `proposals` list, empty here, where #52 puts what it suggests.
+
+Nothing is read or sent anywhere: the file stays on this server.
+"""
+
+from __future__ import annotations
+
+import secrets
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from homeframe.core.errors import Invalid
+from homeframe.core.logging import get_logger
+from homeframe.storage.json_store import RecordNotFound
+
+log = get_logger(__name__)
+
+COLLECTION = "household_inbox"
+#: A phone photo or a scanned flyer; larger is not something to read.
+MAX_BYTES = 25 * 1024 * 1024
+#: Pending items kept at most; the oldest finished ones go first.
+KEEP = 200
+NOTE_MAX = 300
+NAME_MAX = 120
+STATUSES = ("pending", "done", "dismissed")
+
+#: What the file's first bytes must say, by kind, and the type it is served as.
+_SIGNATURES: tuple[tuple[bytes, int, str, str, str], ...] = (
+    # (bytes, at offset, kind, content type, extension)
+    (b"%PDF-", 0, "pdf", "application/pdf", "pdf"),
+    (b"\xff\xd8\xff", 0, "photo", "image/jpeg", "jpg"),
+    (b"\x89PNG\r\n\x1a\n", 0, "photo", "image/png", "png"),
+    (b"WEBP", 8, "photo", "image/webp", "webp"),
+    (b"GIF8", 0, "photo", "image/gif", "gif"),
+    (b"ftypheic", 4, "photo", "image/heic", "heic"),
+    (b"ftypheix", 4, "photo", "image/heic", "heic"),
+    (b"ftypmif1", 4, "photo", "image/heif", "heif"),
+    (b"ftypavif", 4, "photo", "image/avif", "avif"),
+)
+
+
+def sniff(data: bytes) -> tuple[str, str, str] | None:
+    """(kind, content type, extension) from the file's own bytes, or None."""
+    for magic, at, kind, content_type, ext in _SIGNATURES:
+        if data[at:at + len(magic)] == magic:
+            if ext == "webp" and data[:4] != b"RIFF":
+                continue
+            return kind, content_type, ext
+    return None
+
+
+class Inbox:
+    def __init__(self, ctx: Any) -> None:
+        self._col = ctx.store.collection(COLLECTION, revisions=False)
+        self._dir = Path(ctx.settings.data_dir) / "inbox"
+        self._lock = threading.Lock()
+
+    def _file(self, record: dict[str, Any]) -> Path:
+        return self._dir / f"{record['id']}.{record['ext']}"
+
+    def add(self, data: bytes, *, name: str, note: str, by: str, by_name: str,
+            via: str) -> dict[str, Any]:
+        """Keep a shared file as a pending item. Invalid for anything that is
+        not a photo or a PDF, an empty file, or one that is too large."""
+        if not data:
+            raise Invalid("That file is empty.")
+        if len(data) > MAX_BYTES:
+            raise Invalid(f"That file is larger than {MAX_BYTES // (1024 * 1024)} MB.")
+        found = sniff(data)
+        if found is None:
+            raise Invalid("Only a photo or a PDF can go to the household inbox.")
+        kind, content_type, ext = found
+        item_id = secrets.token_hex(6)
+        record = {
+            "id": item_id,
+            "kind": kind,
+            "content_type": content_type,
+            "ext": ext,
+            "bytes": len(data),
+            "name": "".join(ch for ch in (name or "").strip() if ch.isprintable())[:NAME_MAX],
+            "note": (note or "").strip()[:NOTE_MAX],
+            "by": by,
+            "by_name": by_name[:128],
+            "via": via,
+            "at": time.time(),
+            "status": "pending",
+            # What #52 proposes from it (events, list items, chores), to confirm.
+            "proposals": [],
+        }
+        with self._lock:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            path = self._file(record)
+            path.write_bytes(data)
+            path.chmod(0o600)
+            self._col.put(item_id, record)
+            self._prune()
+        log.info("inbox_added", item=item_id, kind=kind, by=by)
+        return record
+
+    def _prune(self) -> None:
+        records = self.items()
+        if len(records) <= KEEP:
+            return
+        # Finished ones first, oldest first; a pending one only past the cap.
+        order = sorted(records, key=lambda r: (r["status"] == "pending", r["at"]))
+        for record in order[: len(records) - KEEP]:
+            self._remove(record)
+
+    def _remove(self, record: dict[str, Any]) -> None:
+        try:
+            self._file(record).unlink(missing_ok=True)
+        except OSError:
+            log.exception("inbox_file_unlink_failed", item=record.get("id"))
+        try:
+            self._col.delete(record["id"])
+        except RecordNotFound:
+            pass
+
+    def items(self) -> list[dict[str, Any]]:
+        out = []
+        for record in self._col.list_all():
+            if isinstance(record, dict) and record.get("id") and record.get("ext"):
+                out.append(record)
+        return sorted(out, key=lambda r: float(r.get("at") or 0), reverse=True)
+
+    def pending(self) -> list[dict[str, Any]]:
+        return [r for r in self.items() if r.get("status") == "pending"]
+
+    def get(self, item_id: str) -> dict[str, Any]:
+        if not item_id.isalnum() or len(item_id) > 32:
+            raise RecordNotFound(item_id)
+        return self._col.get(item_id)
+
+    def file(self, item_id: str) -> tuple[Path, dict[str, Any]]:
+        record = self.get(item_id)
+        return self._file(record), record
+
+    def mark(self, item_id: str, status: str) -> dict[str, Any]:
+        if status not in STATUSES:
+            raise Invalid("Pending, done or dismissed.")
+        with self._lock:
+            record = {**self.get(item_id), "status": status}
+            self._col.put(item_id, record)
+        return record
+
+    def delete(self, item_id: str) -> None:
+        with self._lock:
+            self._remove(self.get(item_id))
+
+
+def public(record: dict[str, Any]) -> dict[str, Any]:
+    """What the admin is told about an item."""
+    return {k: record.get(k) for k in (
+        "id", "kind", "content_type", "bytes", "name", "note", "by_name", "via", "at",
+        "status", "proposals",
+    )}
+
+
+def inbox_of(ctx: Any) -> Inbox:
+    held = getattr(ctx, "_household_inbox", None)
+    if held is None:
+        held = Inbox(ctx)
+        ctx._household_inbox = held  # noqa: SLF001
+    return held

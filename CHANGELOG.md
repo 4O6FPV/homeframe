@@ -25,6 +25,20 @@ would notice adds a line here; the release moves them under a new version.
   a Kid, a TV or the visitors, nor used by voice. An Adult tablet can hold
   **unknown voices** to the Kid or Guest profile when the house has voice ID
   (off unless chosen). docs/PERMISSIONS.md has the rules.
+- **The phone app adds things in two taps (#127):** someone's own Homeframe
+  app has **Quick add** (the **+** on the board, or long-press the app icon for
+  **Add to list**, **Add event** and **Add meal**): a list item goes to the
+  shopping list, an event to today on your own calendar, a meal to tonight's
+  dinner, each a tap to change. **Share to Homeframe** in any app's share sheet
+  sends a photo or a PDF to the new **household inbox** (it waits on the
+  admin's Home for someone to open and mark done), or shows a photo on a
+  chosen screen now, for a minute or until dismissed. Two new home-screen
+  widgets: **Your chores** (today's, ticked from the widget) and **Household**
+  (who's home, any door, window or garage open, your next event). Anything
+  added with no connection waits on the phone and is sent when it's back, once
+  only, so the wall and the phone show the same. A Kid's phone follows the
+  Kid profile: it adds to lists but not to calendars, and isn't told what's
+  open.
 - **Phone notifications only when away:** People → the person → Phone
   notifications has **Send to the phone**: **Always**, **Only when away** or
   **Only for urgent**. Only when away (the default for a new setup) sends a

@@ -175,7 +175,7 @@ true push: a phone in deep doze may wait longer than 15 minutes. Instant
 delivery with the app closed would need a push distributor such as
 UnifiedPush/ntfy; that would be opt-in, and it is not built.
 
-**The widget** (one, home screen): their next event today, from their own
+**The next-event widget**: their next event today, from their own
 calendars, refreshed by the same poll. **The quick-settings tile**: runs one
 scene or script the person chooses in Settings (for example Goodnight),
 through `POST /api/agent/tile` and the same service funnel as any tap, so its
@@ -183,6 +183,71 @@ person's profile applies. The server refuses anything that is not a
 scene or a script, a scene that sets a lock, an alarm panel or a garage
 door, and a script whose name says it locks, opens the garage or arms the
 alarm (`panels/personal.py`, `tile_refusal`).
+
+### Quick add, Share to Homeframe, more widgets (#127)
+
+All of it is someone's own app only; on a room's screen each refuses and the
+Quick add shortcuts are turned off (`Quick.shortcuts`). Android: `Quick.kt`,
+the pure parts in `QuickLogic.kt`. Server: `panels/quick.py`,
+`panels/inbox.py`. The three write routes take the app's key from the
+`X-Panel-Token` header only (never its cookie or `?token=`), so no page a
+browser opens can send them.
+
+- **Quick add** (`QuickAddActivity`, a sheet over whatever is in front): the
+  board's **+** and three launcher shortcuts (`res/xml/shortcuts.xml`: Add to
+  list, Add event, Add meal). An event, a list item or a meal, typed and added
+  (the keyboard's Done, or **Add**). `GET /api/agent/personal/quick` says what
+  this person may add and the defaults: their own calendar (the first of
+  theirs that takes new events, `calendar_edit.supported`), the shopping list
+  (the meal plan's list, else `todo.shopping_list`), dinner. An event starts
+  at the next half hour at least 15 minutes away, an hour long, sent with the
+  phone's offset (`QuickDefaults`). The kinds offered follow the profile: no
+  calendars for a Kid (`may`), no meals for a Guest or without Mealie.
+- **One door per action.** `POST /api/agent/personal/do` with `kind`
+  `event`, `todo`, `meal` or `chore`: an event is `calendar.create_event`, a
+  list item `todo.add_item`, both through the service funnel as
+  `panel:<id>` (its person's profile and the device's own apply, as for the
+  tile); a meal is Mealie's meal plan, as the wall's planner; a chore is the
+  chart's `set_done` as its person (as `api/chores.py` does for this app).
+  403: the profile says no; 422: never as sent; 503: try again later.
+- **Share to Homeframe** (`ShareActivity`, `ACTION_SEND` of `image/*` and
+  `application/pdf`): the file is copied into the app's own files first.
+  **Household inbox**: `POST /api/agent/personal/share` with `to=inbox` keeps
+  it as a pending item (`panels/inbox.py`: the file under
+  `<data>/inbox/`, checked by its first bytes to be a photo or a PDF, at most
+  25 MB; a record in `household_inbox` with `status`, `kind` and an empty
+  `proposals` list for #52 to fill). The admin sees the pending ones on
+  **Home** and opens, marks done or deletes each (`/api/inbox`, admin only;
+  the file is served sandboxed, as the type it was checked to be).
+  **Show on a screen now**: `to=show` with `target=screen:<id>` and
+  `seconds` (60, or 600 for **Until dismissed**: the card also goes on a tap
+  there) is `pictures/send.py`, as a signed-in phone's photo send, the sender
+  being the app's person; someone's own app is never offered as a screen.
+  Show needs a connection; offline the sheet offers the inbox instead.
+- **Widgets.** **Your chores** (`ChoresWidget`, a collection widget): today's
+  chores, done ones last, each row a tick (a fill-in on one mutable template
+  broadcast, our own). **Household** (`HouseholdWidget`): who's home (the
+  `person.*` states), anything open (`binary_sensor` door, garage door,
+  window or opening that is on, a garage, door or gate cover that is open;
+  three named, then a count) and their next event. A Kid's or Guest's
+  phone is not told what is open. The poll brings their data only for the
+  widgets placed: `GET /api/agent/personal?widgets=chores,household`; the
+  house's states are read at most once a minute for it.
+- **The offline queue** (`Outbox`, kept in the app's preferences, a shared
+  file in `files/outbox/`): every add, share to the inbox and tick is queued
+  first, with a `client_id` the phone makes up, then sent. Sent: gone.
+  Refused (4xx but 401, 408, 429): gone, and a notification says why (unless
+  the sheet that sent it is still open and says it). Anything else, or no
+  answer: it waits, with the rest behind it in order, for a one-shot job that
+  needs a network (`PersonalJob.whenOnline`, five minutes later when the
+  network was there but the server was not), and for every poll and open.
+  The server keeps each app's answers by `client_id` for two weeks
+  (`personal_actions`), so a retry after a lost answer is answered again,
+  not done again. A ticked chore shows ticked at once (`ChoresView.shown`
+  applies the queued ticks) and the next answer or poll is the server's.
+
+Not built yet (#127): choosing screens when sending a message; a message
+from the phone at all is the admin's or voice's today.
 
 Not a replacement for the Home Assistant Companion app: no location, no
 sensors, no presence. The person's presence still comes from Home Assistant.
