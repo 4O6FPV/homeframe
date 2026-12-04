@@ -180,6 +180,10 @@ object Prefs {
     var household: String
         get() = p.getString("household", "") ?: ""
         set(v) = p.edit().putString("household", v).apply()
+    /** The household inbox's items already notified, as "id=count" (#52, InboxReview.kt). */
+    var inboxNotified: Set<String>
+        get() = p.getStringSet("inbox_notified", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("inbox_notified", v).apply()
     /** Quick add's last choices: the kind, calendar and list the person picked. */
     var quickKind: String
         get() = p.getString("quick_kind", "") ?: ""
@@ -198,7 +202,7 @@ object Prefs {
             .remove("person_name").remove("notified").remove("next_event")
             .remove("public_url").remove("active_url").remove("last_used_at").remove("sign_in_needed")
             .remove("quick_choices").remove("outbox").remove("chores").remove("household")
-            .remove("quick_kind").remove("quick_calendar").remove("quick_list").commit()
+            .remove("quick_kind").remove("quick_calendar").remove("quick_list").remove("inbox_notified").commit()
     }
 
     val provisioned get() = serverUrl.isNotEmpty() && panelToken.isNotEmpty()

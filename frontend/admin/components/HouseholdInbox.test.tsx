@@ -1,4 +1,4 @@
-/** The household inbox on Home (#127): who shared what, and only while something waits. */
+/** The household inbox on Home (#127, #52): who shared what, what waits, and only while something does. */
 
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,15 @@ vi.mock('../api/inbox', async (importOriginal) => {
         items: [
           { id: 'a1', kind: 'pdf', content_type: 'application/pdf', bytes: 9, name: 'trip.pdf', note: 'School trip form', by_name: 'Sam', at: 1_780_000_000, status: 'pending' },
           { id: 'b2', kind: 'photo', content_type: 'image/jpeg', bytes: 9, name: '', note: '', by_name: 'Alex', at: 1_780_000_000, status: 'done' },
+          {
+            id: 'c3', kind: 'photo', content_type: 'image/jpeg', bytes: 9, name: '', note: '', by_name: 'Mia', at: 1_780_000_000,
+            status: 'pending', title: 'the school flyer', file: true,
+            proposals: [
+              { id: 'p1', kind: 'event', status: 'proposed', title: 'Concert', confidence: 0.9, source: '', who: [], warnings: [] },
+              { id: 'p2', kind: 'todo', status: 'proposed', title: 'Slip', confidence: 0.9, source: '', who: [], warnings: [] },
+              { id: 'p3', kind: 'todo', status: 'rejected', title: 'Old', confidence: 0.9, source: '', who: [], warnings: [] },
+            ],
+          },
         ],
       })),
     },
@@ -32,7 +41,15 @@ describe('the household inbox', () => {
     render(<HouseholdInbox />);
     expect(await screen.findByText('School trip form')).toBeTruthy();
     expect(screen.queryByText(/Alex/)).toBeNull();
-    const open = screen.getByRole('link', { name: 'Open' });
-    expect(open.getAttribute('href')).toContain('/api/inbox/a1/file');
+    const [open] = screen.getAllByRole('link', { name: 'Open' });
+    expect(open?.getAttribute('href')).toContain('/api/inbox/a1/file');
+  });
+
+  it('says how many proposals wait and where to review them', async () => {
+    render(<HouseholdInbox />);
+    expect(await screen.findByText('2 things from the school flyer')).toBeTruthy();
+    const reviews = screen.getAllByRole('link', { name: 'Review' });
+    expect(reviews.map((link) => link.getAttribute('href'))).toEqual(['#/household/inbox', '#/household/inbox']);
+    expect(screen.getAllByRole('button', { name: 'Done' })).toHaveLength(1);
   });
 });

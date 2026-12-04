@@ -169,6 +169,16 @@
         <!-- Quick add (#127, Quick.kt): an event, a list item or a meal, from the board's +
              button and the launcher icon's shortcuts. Exported for the shortcuts; it does
              nothing until the person types and taps Add, and only on someone's own app. -->
+        <!-- The household inbox's proposals (#52, InboxReview.kt): opened from its
+             notification, inside the app only. -->
+        <activity
+            android:name=".InboxActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="@string/inbox_title"
+            android:launchMode="singleTop"
+            android:taskAffinity="app.homeframe.tablet.quick"
+            android:theme="@style/Theme.HomeframeSheet" />
         <activity
             android:name=".QuickAddActivity"
             android:exported="true"

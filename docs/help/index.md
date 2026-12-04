@@ -14,7 +14,7 @@
 
 ## The day
 - [Without Home Assistant](without-home-assistant.md) · [Calendar links](calendar-links.md) · [Calendars by signing in](calendar-sign-in.md) · [Weather without Home Assistant](weather-open-meteo.md) · [Weather services](weather-providers.md)
-- [Weather](weather.md) · [Calendars](calendars.md) · [Shopping and to-do lists](todo-lists.md) · [Travel time](travel-time.md) · [Your car](car.md)
+- [Weather](weather.md) · [Calendars](calendars.md) · [Household inbox](household-inbox.md) · [Shopping and to-do lists](todo-lists.md) · [Travel time](travel-time.md) · [Your car](car.md)
 
 ## The home
 - [Blinds and garage](blinds-and-covers.md) · [Heating and cooling](thermostat.md) · [Robot vacuum](vacuum.md) · [Energy](energy.md)

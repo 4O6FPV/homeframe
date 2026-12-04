@@ -69,6 +69,9 @@ class MockHAState:
     # the definition as Home Assistant keeps it. Absent: `not_found`.
     script_configs: dict[str, dict[str, Any]] = field(default_factory=dict)
     automation_configs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # What `ai_task.generate_data` answers (`data`): a dict, as structured
+    # output gives it, or text. None: an AI Task with nothing set up answers "".
+    ai_task_data: Any = None
 
 
 class MockHA:
@@ -88,6 +91,9 @@ class MockHA:
         self.token = token
         self.state = state or build_default_state()
         self.service_calls: list[ServiceCall] = []
+        # Websocket commands that change something and are not services
+        # (`calendar/event/create`, `media_source/local_source/remove`), as sent.
+        self.commands: list[dict[str, Any]] = []
 
         # Observability for the tests.
         self.total_connections = 0
@@ -362,6 +368,8 @@ class MockHA:
             "logbook/get_events": self._cmd_logbook,
             "energy/get_prefs": self._cmd_energy_prefs,
             "media_player/browse_media": self._cmd_browse_media,
+            "calendar/event/create": self._cmd_recorded,
+            "media_source/local_source/remove": self._cmd_recorded,
             "calendar/event/update": self._cmd_calendar_event,
             "calendar/event/delete": self._cmd_calendar_event,
             "script/config": self._cmd_script_config,
@@ -646,6 +654,11 @@ class MockHA:
             return
         await self._result_ok(connection, message.get("id"), None)
 
+    async def _cmd_recorded(self, connection: ServerConnection, message: dict) -> None:
+        """A command HA answers with an empty success: kept for the test to read."""
+        self.commands.append({k: v for k, v in message.items() if k != "id"})
+        await self._result_ok(connection, message.get("id"), None)
+
     async def _cmd_call_service(self, connection: ServerConnection, message: dict) -> None:
         domain = message.get("domain", "")
         service = message.get("service", "")
@@ -680,6 +693,8 @@ class MockHA:
                 entity_id: {"items": self.state.todo_items.get(entity_id, [])}
                 for entity_id in entities
             }
+        if domain == "ai_task" and service == "generate_data":
+            return {"conversation_id": "01", "data": self.state.ai_task_data or ""}
         if domain == "weather" and service == "get_forecasts":
             kind = data.get("type", "daily")
             return {

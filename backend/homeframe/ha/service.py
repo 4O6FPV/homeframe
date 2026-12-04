@@ -61,7 +61,12 @@ DENIED_HOMEASSISTANT_SERVICES = frozenset({"restart", "stop", "set_location", "c
 
 # The websocket commands `ServiceCaller.command` relays: controls Home Assistant
 # offers as a command rather than a service. Nothing else goes that way.
-ALLOWED_COMMANDS = frozenset({"calendar/event/update", "calendar/event/delete"})
+# `calendar/event/create` is how a repeating event is added: the service
+# `calendar.create_event` has no repeat rule (the household inbox's "every
+# Tuesday", inbox/decide.py).
+ALLOWED_COMMANDS = frozenset({
+    "calendar/event/create", "calendar/event/update", "calendar/event/delete",
+})
 
 # Keys under which a service's *data* names entities, as opposed to its
 # target. `media_player.join` takes the rooms joining as `group_members`;
@@ -290,7 +295,9 @@ class ServiceCaller:
                 f"{command_type!r} is not sent from a screen", code="not_allowed"
             )
         # A calendar command is a calendar service by another road.
-        verb = "delete_event" if command_type.endswith("/delete") else "update_event"
+        verb = {"create": "create_event", "delete": "delete_event"}.get(
+            command_type.rsplit("/", 1)[-1], "update_event"
+        )
         self.check(caller, "calendar", verb, {}, {"entity_id": payload.get("entity_id")})
         if not self._limiter.check(caller):
             log.warning("command_rate_limited", caller=caller, command=command_type)

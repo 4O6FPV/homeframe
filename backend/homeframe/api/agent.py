@@ -1281,6 +1281,11 @@ async def agent_personal(
                 out["chores"] = await to_thread.run_sync(quick.my_chores, ctx, panel)
             if "household" in wanted:
                 out["household"] = await quick.household(ctx, panel)
+        # The household inbox's proposals waiting for this person (#52): the
+        # app's "3 things from the school flyer" notification.
+        from homeframe.api.inbox_phone import waiting
+
+        out["inbox"] = waiting(ctx, panel)
     return out
 
 
@@ -1493,6 +1498,10 @@ async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_c
         answer = {"ok": True, "to": "inbox", "item": public(record)}
         ctx.audit.record(actor=f"panel:{panel.id}", action="inbox.add", target=record["id"],
                          detail={"kind": record["kind"]}, request=request)
+        # Read now when the household turned reading on (inbox/service.py).
+        from homeframe.inbox.service import service_of
+
+        service_of(ctx).added(record)
     else:
         raise Invalid("Send it to the household inbox, or show it on a screen.")
     if client_id and quick.CLIENT_ID.match(client_id):

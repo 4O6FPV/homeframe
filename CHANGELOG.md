@@ -10,6 +10,22 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The household inbox reads what you share (#52):** snap a school flyer,
+  share a PDF, drop one on Household → **Inbox**, paste an email, or forward
+  mail to a mailbox of the house's (optional, off by default), and Homeframe
+  proposes the events, list items and meals in it: when (in your time zone,
+  daylight saving included, "every Tuesday" as a repeating event), where, who
+  it is for and which calendar or list, with how sure it was and the words it
+  came from. **Nothing is added until someone approves it**; each proposal is
+  approved, edited or rejected on its own, in the admin or on the phone ("3
+  things from the school flyer"), and every decision is in Activity. It reads
+  with Home Assistant's **AI Task**, so it uses the AI your house already set
+  up, local or cloud, or with an OpenAI-compatible server of your own; with
+  neither, the inbox is a list of things to file by hand. A Kid's phone
+  shares and approves a list item, never a calendar event. Originals stay on
+  your server, are sent only to the AI you chose (a photo smaller and without
+  its GPS position, a PDF as its words), and are deleted after 30 days unless
+  you change it. docs/help/household-inbox.md has the setup.
 - **Who can do what, rooms per person, temporary access and unknown voices
   (#126):** Rooms & people → Permissions now opens with **Who can do what**,
   every person and screen against rooms and lights, heating and cooling,

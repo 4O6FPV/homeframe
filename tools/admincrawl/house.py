@@ -105,6 +105,7 @@ def seed() -> None:
         brief["where"].update({"speakers": True, "speaker_rooms": ["kitchen"], "default_room": "kitchen",
                                "speak_for": {"living_room": "kitchen"}})
         c.put(f"/api/briefs/{brief['id']}", json=brief).raise_for_status()
+    _inbox(c)
     # Who may do what (docs/PERMISSIONS.md): the office screen is a kid's, with
     # TV time after school, so the Permissions page has choices to show.
     permissions = c.get("/api/permissions").json()["config"]
@@ -112,6 +113,48 @@ def seed() -> None:
         permissions["screens"] = {"panel:office": {"profile": "kid"}}
         permissions["options"] = {"kid": {"media_hours": [{"start": "16:00", "end": "19:30"}]}}
         c.put("/api/permissions", json=permissions).raise_for_status()
+
+
+def _flyer() -> bytes:
+    """A made-up school flyer, as a phone's photo of one (JPEG)."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (900, 1200), "#fdf6e3")
+    draw = ImageDraw.Draw(image)
+    lines = ["MAPLE ELEMENTARY", "", "Spring Concert", "Thursday 6:30-7:45 PM, school gym", "",
+             "Soccer practice every Tuesday at 5", "", "Return the signed field trip slip by Friday"]
+    for i, text in enumerate(lines):
+        draw.text((60, 80 + i * 90), text, fill="#222222", font_size=44 if i == 0 else 34)
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=85)
+    return out.getvalue()
+
+
+def _inbox(c: httpx.Client) -> None:
+    """The household inbox (#52): a school flyer read by a made-up AI server into
+    proposals, then Home Assistant's AI Task (the mock's) set as the reader and a
+    pasted email read by it. Each is read in the background: wait for both."""
+    if c.get("/api/inbox").json()["items"]:
+        return
+    settings = {"provider": "openai", "openai_url": "http://127.0.0.1:8125/v1", "openai_model": "made-up"}
+    c.put("/api/inbox-settings", json=settings).raise_for_status()
+    c.post("/api/inbox/upload", data={"note": "From Jamie's backpack"},
+           files={"file": ("flyer.jpg", _flyer(), "image/jpeg")}).raise_for_status()
+    _read_all(c)
+    c.put("/api/inbox-settings", json={"provider": "ha"}).raise_for_status()
+    c.post("/api/inbox/text", json={"text": "Potluck on Friday. Everyone brings a dish, "
+                                            "and someone please bring plates or cups."}).raise_for_status()
+    _read_all(c)
+
+
+def _read_all(c: httpx.Client) -> None:
+    for _ in range(60):
+        items = c.get("/api/inbox").json()["items"]
+        if all(item["reading"]["state"] in ("read", "failed", "none") for item in items):
+            return
+        time.sleep(0.5)
 
 
 #: A board somebody shared (homeframe-board/v1, backend packages/schema.py).

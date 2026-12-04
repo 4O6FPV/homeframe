@@ -1,0 +1,116 @@
+/**
+ * Household → Inbox (#52): a flyer's proposals are approved, edited or
+ * rejected one by one; a file dropped on the page is added; the settings never
+ * send a stored key back unless a new one was typed.
+ */
+
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { InboxItem, InboxSettings } from '../../api/inbox';
+
+const flyer: InboxItem = {
+  id: 'f1', kind: 'photo', content_type: 'image/jpeg', bytes: 9, name: 'flyer.jpg', note: 'From school',
+  by_name: 'Sam', at: 1_780_000_000, status: 'pending', title: 'the school flyer', file: true,
+  reading: { state: 'read', provider: 'ha', count: 2 },
+  proposals: [
+    {
+      id: 'p1', kind: 'event', status: 'proposed', title: 'Spring concert', confidence: 0.95,
+      source: 'Spring Concert, Thursday 6:30 PM', who: [{ id: 'local_mia', name: 'Mia' }], warnings: [],
+      all_day: false, start: '2026-03-12T18:30:00-07:00', end: '2026-03-12T19:30:00-07:00', calendar: 'calendar.family',
+    },
+    {
+      id: 'p2', kind: 'todo', status: 'proposed', title: 'Sign the slip', confidence: 0.5,
+      source: 'Return the slip by Friday', who: [], warnings: ['This date has passed.'], list: 'todo.shopping',
+    },
+  ],
+};
+
+const settings: InboxSettings = {
+  provider: 'ha', ha_entity: '', openai_url: '', openai_model: '', auto_read: true, retention_days: 30,
+  default_calendar: '', has_openai_key: true, has_imap_password: false,
+  email: { enabled: false, host: '', port: 993, username: '', folder: 'INBOX', senders: [], every_minutes: 10 },
+};
+
+const api = vi.hoisted(() => ({
+  inbox: vi.fn(),
+  choices: vi.fn(),
+  decide: vi.fn(),
+  upload: vi.fn(),
+  addText: vi.fn(),
+  read: vi.fn(),
+  settings: vi.fn(),
+  saveSettings: vi.fn(),
+  markInbox: vi.fn(),
+  deleteInbox: vi.fn(),
+  testReader: vi.fn(),
+  testEmail: vi.fn(),
+  inboxFileUrl: (id: string) => `/api/inbox/${id}/file`,
+}));
+
+vi.mock('../../api/inbox', () => ({ inboxApi: api }));
+
+import { InboxPage } from './InboxPage';
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.inbox.mockResolvedValue({ items: [flyer], pending: 1, reading: true });
+  api.choices.mockResolvedValue({
+    ai_tasks: [{ id: 'ai_task.local', name: 'Local AI' }], calendars: [{ id: 'calendar.family', name: 'Family' }],
+    lists: [{ id: 'todo.shopping', name: 'Shopping' }], meals: false, people: [], zone: 'America/Los_Angeles', ha: true,
+  });
+  api.decide.mockResolvedValue(flyer);
+  api.upload.mockResolvedValue(flyer);
+  api.settings.mockResolvedValue(settings);
+  api.saveSettings.mockImplementation(async (sent) => ({ ...settings, ...sent }));
+});
+
+describe('the household inbox page', () => {
+  it('shows each proposal with how sure it was and where it came from', async () => {
+    render(<InboxPage />);
+    const list = await screen.findByRole('list', { name: 'What From school proposes' });
+    expect(within(list).getByText('Spring concert')).toBeTruthy();
+    expect(within(list).getByText('Sure')).toBeTruthy();
+    expect(within(list).getByText('Check this')).toBeTruthy();
+    expect(within(list).getByText('Spring Concert, Thursday 6:30 PM')).toBeTruthy();
+    expect(within(list).getByText('This date has passed.')).toBeTruthy();
+    expect(await within(list).findByText(/To Family · For Mia/)).toBeTruthy();
+    expect(screen.getByText('2 things from the school flyer')).toBeTruthy();
+  });
+
+  it('approves, edits and rejects one at a time', async () => {
+    render(<InboxPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve Spring concert' }));
+    await waitFor(() => expect(api.decide).toHaveBeenCalledWith('f1', 'p1', 'approve', undefined));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject Sign the slip' }));
+    await waitFor(() => expect(api.decide).toHaveBeenCalledWith('f1', 'p2', 'reject', undefined));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Spring concert' }));
+    const form = screen.getByRole('form', { name: 'Edit Spring concert' });
+    fireEvent.change(within(form).getByLabelText('What'), { target: { value: 'Spring concert (Mia sings)' } });
+    fireEvent.change(within(form).getByLabelText('Starts'), { target: { value: '19:00' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Approve with changes' }));
+    await waitFor(() => expect(api.decide).toHaveBeenLastCalledWith('f1', 'p1', 'approve', expect.objectContaining({
+      title: 'Spring concert (Mia sings)', start: '2026-03-12T19:00', calendar: 'calendar.family',
+    })));
+  });
+
+  it('adds a file dropped on it', async () => {
+    render(<InboxPage />);
+    const file = new File(['%PDF-1.7'], 'trip.pdf', { type: 'application/pdf' });
+    fireEvent.drop(await screen.findByTestId('inbox-drop'), { dataTransfer: { files: [file] } });
+    await waitFor(() => expect(api.upload).toHaveBeenCalledWith(file));
+    expect(await screen.findByText('Added. Reading it now…')).toBeTruthy();
+  });
+
+  it('says where documents go, and keeps a stored key unless a new one is typed', async () => {
+    render(<InboxPage />);
+    expect((await screen.findAllByText(/sent to nobody but the AI you choose here/)).length).toBeGreaterThan(0);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save inbox settings' }));
+    await waitFor(() => expect(api.saveSettings).toHaveBeenCalled());
+    const sent = api.saveSettings.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ provider: 'ha', openai_key: null, imap_password: null });
+    expect(sent).not.toHaveProperty('has_openai_key');
+  });
+});

@@ -181,6 +181,7 @@ nav:
       - The day:
           - Weather: help/weather.md
           - Calendars: help/calendars.md
+          - Household inbox: help/household-inbox.md
           - Without Home Assistant: help/without-home-assistant.md
           - Calendar links: help/calendar-links.md
           - Calendars by signing in: help/calendar-sign-in.md

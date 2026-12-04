@@ -50,6 +50,8 @@ from homeframe.api import ha_data, health, panel_ws, runtime, setup
 from homeframe.api import ha_hooks as ha_hooks_api
 from homeframe.api import ignored as ignored_api
 from homeframe.api import inbox as inbox_api
+from homeframe.api import inbox_phone as inbox_phone_api
+from homeframe.api import inbox_settings as inbox_settings_api
 from homeframe.api import integration as integration_api
 from homeframe.api import intercom as intercom_api
 from homeframe.api import kiosk as kiosk_api
@@ -238,6 +240,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from homeframe.trips.service import trips_of
 
     await trips_of(ctx).start()
+    # The household inbox (inbox/): originals deleted past the retention
+    # setting, and the email mailbox read, on its own clock.
+    from homeframe.inbox.service import service_of as inbox_service_of
+
+    await inbox_service_of(ctx).start()
     # Cook mode's timers (cook/): they go off on the server's clock.
     from homeframe.cook.service import cook_of
 
@@ -380,6 +387,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await tablet_app.stop()
         await chores_of(ctx).stop()
         await trips_of(ctx).stop()
+        await inbox_service_of(ctx).stop()
         await cook_of(ctx).stop()
         await sleep_of(ctx).stop()
         await messages_of(ctx).stop()
@@ -569,6 +577,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(messages_api.router)
     app.include_router(moments_api.router)
     app.include_router(inbox_api.router)
+    app.include_router(inbox_settings_api.router)
+    app.include_router(inbox_phone_api.router)
     app.include_router(brief_api.router)
     app.include_router(briefs_api.router)
     app.include_router(activity_api.router)

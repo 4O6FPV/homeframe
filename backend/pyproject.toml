@@ -41,6 +41,9 @@ dependencies = [
     # imported unmodified (licensing/allowlist.toml).
     "icalendar>=6.0",
     "recurring-ical-events>=3.3",
+    # The household inbox (homeframe/inbox): a shared PDF's text, read on this
+    # server so only words reach the household's AI. Pure Python, BSD-3-Clause.
+    "pypdf>=7.1",
 ]
 
 [project.optional-dependencies]

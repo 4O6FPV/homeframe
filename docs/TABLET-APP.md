@@ -218,10 +218,24 @@ browser opens can send them.
   **Household inbox**: `POST /api/agent/personal/share` with `to=inbox` keeps
   it as a pending item (`panels/inbox.py`: the file under
   `<data>/inbox/`, checked by its first bytes to be a photo or a PDF, at most
-  25 MB; a record in `household_inbox` with `status`, `kind` and an empty
-  `proposals` list for #52 to fill). The admin sees the pending ones on
-  **Home** and opens, marks done or deletes each (`/api/inbox`, admin only;
-  the file is served sandboxed, as the type it was checked to be).
+  25 MB; a record in `household_inbox` with `status`, `kind`, `reading` and
+  `proposals`). The admin sees the pending ones on **Home** and under
+  Household → **Inbox** (`/api/inbox`, admin only; the file is served
+  sandboxed, as the type it was checked to be).
+- **Household inbox** (#52, `InboxReview.kt`, pure parts `InboxLogic.kt`):
+  once the server has read a shared item (backend `inbox/`, docs/help/
+  household-inbox.md), the poll's `inbox` says what waits for this person
+  (`[{id, count, headline}]`, `api/inbox_phone.py` `waiting`). The app
+  notifies once per item ("3 things from the school flyer"; again only when
+  reading it again proposes more: `InboxNotifyPolicy`, remembered as
+  `id=count`). The tap opens `InboxActivity`: `GET
+  /api/agent/personal/inbox` lists each proposal with its `may` (the server
+  decides: an adult whose profile may use the calendar sees the whole inbox;
+  anyone else sees what they shared and approves only what their profile
+  allows, so a Kid approves a list item, never an event), and
+  `POST /api/agent/personal/inbox/{id}/proposals/{pid}` approves (with
+  `edits`: a title, a day, a wall-clock start time; the event keeps its
+  length) or rejects one.
   **Show on a screen now**: `to=show` with `target=screen:<id>` and
   `seconds` (60, or 600 for **Until dismissed**: the card also goes on a tap
   there) is `pictures/send.py`, as a signed-in phone's photo send, the sender

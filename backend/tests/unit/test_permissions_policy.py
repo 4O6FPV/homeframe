@@ -229,6 +229,8 @@ DIRECT_CALLS = {
     "homeframe/core/calendar_read.py": "reads only: calendar.get_events",
     "homeframe/messages/push.py": "a message to its person's own notify service, set by "
     "the admin under People; no person's tap",
+    "homeframe/inbox/readers.py": "the household inbox's reader (ai_task.generate_data), "
+    "chosen by the admin; it writes nothing, its proposals go through the funnel when approved",
 }
 
 

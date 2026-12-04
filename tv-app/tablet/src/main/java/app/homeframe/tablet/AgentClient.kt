@@ -150,6 +150,14 @@ class AgentClient(
         return raw(request("/api/agent/personal/share").post(form.build()).build(), longCall = true)
     }
 
+    /** `GET /api/agent/personal/inbox`: the household inbox's proposals for this person (#52). */
+    suspend fun inbox(): JsonObject? = call(request("/api/agent/personal/inbox").get().build())
+
+    /** `POST /api/agent/personal/inbox/{id}/proposals/{pid}`: approve (with edits) or reject one. */
+    suspend fun decide(itemId: String, proposalId: String, body: JsonObject): Pair<Int?, JsonObject?> =
+        raw(request("/api/agent/personal/inbox/$itemId/proposals/$proposalId")
+            .post(body.toString().toRequestBody(JSON)).build())
+
     /**
      * `POST /api/messages/{id}/seen`: a message opened from its notification is seen, gone
      * from every screen. The CSRF check is a double submit (a cookie and a header that

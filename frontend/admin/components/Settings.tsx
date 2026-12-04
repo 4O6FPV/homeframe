@@ -53,6 +53,7 @@ import { RunSetupAgain } from './SetupGuide';
 import { Users } from './Users';
 import { StandaloneSources } from './standalone/Sources';
 import { Countdowns } from './standalone/Countdowns';
+import { InboxPage } from './inbox/InboxPage';
 import { UnlockCard } from './standalone/UnlockCard';
 import { Where } from './Where';
 
@@ -121,7 +122,8 @@ export function SettingsSection({
         : tab === 'screensavers' ? <Screensavers />
         : null;
     case 'household':
-      return tab === 'brief' ? <MorningBrief route={route} go={go} />
+      return tab === 'inbox' ? <InboxPage />
+        : tab === 'brief' ? <MorningBrief route={route} go={go} />
         : tab === 'music' ? <><DependencyBadge feature="music_mode" /><MusicMode /></>
         : tab === 'alarms' ? <Alarms />
         : tab === 'chores' ? <Chores />

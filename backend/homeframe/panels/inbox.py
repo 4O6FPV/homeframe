@@ -1,19 +1,22 @@
-"""The household inbox, as far as it is built (#127; the rest is #52).
+"""The household inbox's store (#127, #52).
 
 A photo or a PDF shared to Homeframe from someone's phone (the app's share
-sheet) lands here as a **pending** item: kept as it was sent, with who sent it,
-for the admin to open and act on (Home in the admin), then mark done or delete.
-
-#52 will read these (a school flyer becomes events, list items or chores to
-confirm). This is the part it needs first, kept small and forward-compatible:
+sheet), dropped on the admin, or forwarded by email, and a piece of text pasted
+in, lands here as a **pending** item: kept as it was sent, with who sent it.
 
 - one record per item in the `household_inbox` collection, `status` pending,
-  done or dismissed, and `kind` (photo or pdf) for what reads it later;
+  done or dismissed, and `kind` (photo, pdf or text) for what reads it;
 - the file itself beside the records, under the data directory, never served
-  except to an admin, and only as the type it was checked to be;
-- a `proposals` list, empty here, where #52 puts what it suggests.
+  except to an admin, and only as the type it was checked to be; a text item
+  keeps its words in the record;
+- `reading`, where the inbox's reader (inbox/service.py) says how far it got,
+  and `proposals`, what it suggests (inbox/proposals.py), each waiting for a
+  person to approve, edit or reject it (inbox/decide.py);
+- `history`, every reading and decision, oldest first, as the audit trail
+  has them too.
 
-Nothing is read or sent anywhere: the file stays on this server.
+The file stays on this server. Only the reader the household chose sees it,
+and only once someone turned reading on (inbox/settings.py).
 """
 
 from __future__ import annotations
@@ -37,6 +40,10 @@ MAX_BYTES = 25 * 1024 * 1024
 KEEP = 200
 NOTE_MAX = 300
 NAME_MAX = 120
+#: A pasted or forwarded text: a long email is still one email.
+TEXT_MAX = 20_000
+#: Decisions and readings kept on an item (the audit trail keeps them all).
+HISTORY_KEEP = 60
 STATUSES = ("pending", "done", "dismissed")
 
 #: What the file's first bytes must say, by kind, and the type it is served as.
@@ -70,11 +77,13 @@ class Inbox:
         self._dir = Path(ctx.settings.data_dir) / "inbox"
         self._lock = threading.Lock()
 
-    def _file(self, record: dict[str, Any]) -> Path:
+    def _file(self, record: dict[str, Any]) -> Path | None:
+        if not record.get("ext"):
+            return None  # a text item: its words are in the record
         return self._dir / f"{record['id']}.{record['ext']}"
 
     def add(self, data: bytes, *, name: str, note: str, by: str, by_name: str,
-            via: str) -> dict[str, Any]:
+            via: str, text: str = "") -> dict[str, Any]:
         """Keep a shared file as a pending item. Invalid for anything that is
         not a photo or a PDF, an empty file, or one that is too large."""
         if not data:
@@ -85,31 +94,57 @@ class Inbox:
         if found is None:
             raise Invalid("Only a photo or a PDF can go to the household inbox.")
         kind, content_type, ext = found
-        item_id = secrets.token_hex(6)
-        record = {
-            "id": item_id,
-            "kind": kind,
-            "content_type": content_type,
-            "ext": ext,
-            "bytes": len(data),
-            "name": "".join(ch for ch in (name or "").strip() if ch.isprintable())[:NAME_MAX],
-            "note": (note or "").strip()[:NOTE_MAX],
-            "by": by,
-            "by_name": by_name[:128],
-            "via": via,
-            "at": time.time(),
-            "status": "pending",
-            # What #52 proposes from it (events, list items, chores), to confirm.
-            "proposals": [],
-        }
+        record = _new(kind=kind, content_type=content_type, ext=ext, size=len(data),
+                      name=name, note=note, by=by, by_name=by_name, via=via, text=text)
         with self._lock:
             self._dir.mkdir(parents=True, exist_ok=True)
             path = self._file(record)
+            assert path is not None
             path.write_bytes(data)
             path.chmod(0o600)
-            self._col.put(item_id, record)
+            self._col.put(record["id"], record)
             self._prune()
-        log.info("inbox_added", item=item_id, kind=kind, by=by)
+        log.info("inbox_added", item=record["id"], kind=kind, by=by, via=via)
+        return record
+
+    def add_text(self, text: str, *, name: str, note: str, by: str, by_name: str,
+                 via: str) -> dict[str, Any]:
+        """Keep words (pasted in the admin, or an email's body) as a pending item."""
+        words = "".join(ch for ch in (text or "") if ch.isprintable() or ch in "\n\t").strip()
+        if not words:
+            raise Invalid("Write or paste something first.")
+        record = _new(kind="text", content_type="text/plain", ext="", size=len(words.encode()),
+                      name=name, note=note, by=by, by_name=by_name, via=via,
+                      text=words[:TEXT_MAX])
+        with self._lock:
+            self._col.put(record["id"], record)
+            self._prune()
+        log.info("inbox_added", item=record["id"], kind="text", by=by, via=via)
+        return record
+
+    def update(self, item_id: str, change: Any) -> dict[str, Any]:
+        """Read, change (`change(record)` edits it in place) and write, as one."""
+        with self._lock:
+            record = self.get(item_id)
+            change(record)
+            history = record.get("history") or []
+            record["history"] = history[-HISTORY_KEEP:]
+            self._col.put(item_id, record)
+        return record
+
+    def forget_file(self, item_id: str) -> dict[str, Any]:
+        """Delete the original file and keep the record (the retention setting)."""
+        with self._lock:
+            record = self.get(item_id)
+            path = self._file(record)
+            if path is not None:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    log.exception("inbox_file_unlink_failed", item=item_id)
+            record["file_gone"] = time.time()
+            record["text"] = ""
+            self._col.put(item_id, record)
         return record
 
     def _prune(self) -> None:
@@ -122,8 +157,10 @@ class Inbox:
             self._remove(record)
 
     def _remove(self, record: dict[str, Any]) -> None:
+        path = self._file(record)
         try:
-            self._file(record).unlink(missing_ok=True)
+            if path is not None:
+                path.unlink(missing_ok=True)
         except OSError:
             log.exception("inbox_file_unlink_failed", item=record.get("id"))
         try:
@@ -134,7 +171,7 @@ class Inbox:
     def items(self) -> list[dict[str, Any]]:
         out = []
         for record in self._col.list_all():
-            if isinstance(record, dict) and record.get("id") and record.get("ext"):
+            if isinstance(record, dict) and record.get("id") and record.get("kind"):
                 out.append(record)
         return sorted(out, key=lambda r: float(r.get("at") or 0), reverse=True)
 
@@ -146,8 +183,10 @@ class Inbox:
             raise RecordNotFound(item_id)
         return self._col.get(item_id)
 
-    def file(self, item_id: str) -> tuple[Path, dict[str, Any]]:
+    def file(self, item_id: str) -> tuple[Path | None, dict[str, Any]]:
         record = self.get(item_id)
+        if record.get("file_gone"):
+            return None, record
         return self._file(record), record
 
     def mark(self, item_id: str, status: str) -> dict[str, Any]:
@@ -163,12 +202,42 @@ class Inbox:
             self._remove(self.get(item_id))
 
 
+def _new(*, kind: str, content_type: str, ext: str, size: int, name: str, note: str,
+         by: str, by_name: str, via: str, text: str) -> dict[str, Any]:
+    return {
+        "id": secrets.token_hex(6),
+        "kind": kind,
+        "content_type": content_type,
+        "ext": ext,
+        "bytes": size,
+        "name": "".join(ch for ch in (name or "").strip() if ch.isprintable())[:NAME_MAX],
+        "note": (note or "").strip()[:NOTE_MAX],
+        "text": (text or "")[:TEXT_MAX],
+        "by": by,
+        "by_name": by_name[:128],
+        "via": via,
+        "at": time.time(),
+        "status": "pending",
+        # How far the reader got (inbox/service.py): none until reading is on.
+        "reading": {"state": "none"},
+        # What the reader proposes from it, each to approve, edit or reject.
+        "proposals": [],
+        "history": [],
+    }
+
+
 def public(record: dict[str, Any]) -> dict[str, Any]:
     """What the admin is told about an item."""
-    return {k: record.get(k) for k in (
+    out = {k: record.get(k) for k in (
         "id", "kind", "content_type", "bytes", "name", "note", "by_name", "via", "at",
-        "status", "proposals",
+        "status", "proposals", "title",
     )}
+    out["text"] = (record.get("text") or "")[:2000]
+    out["reading"] = record.get("reading") or {"state": "none"}
+    out["proposals"] = record.get("proposals") or []
+    out["history"] = (record.get("history") or [])[-20:]
+    out["file"] = bool(record.get("ext")) and not record.get("file_gone")
+    return out
 
 
 def inbox_of(ctx: Any) -> Inbox:

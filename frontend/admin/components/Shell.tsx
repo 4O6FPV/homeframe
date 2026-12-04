@@ -107,6 +107,7 @@ export const SECTIONS: [Section, ...Section[]] = [
     get hint() { return t('admin.nav.household.hint'); },
     tabs: [
       { value: '', get label() { return t('admin.nav.household.tab.main.label'); } },
+      { value: 'inbox', get label() { return t('admin.nav.household.tab.inbox.label'); } },
       { value: 'brief', get label() { return t('admin.nav.household.tab.brief.label'); }, feature: 'morning_brief' },
       { value: 'music', get label() { return t('admin.nav.household.tab.music.label'); }, feature: 'music_mode' },
       { value: 'alarms', get label() { return t('admin.nav.household.tab.alarms.label'); }, feature: 'alarms' },

@@ -182,7 +182,7 @@ object Personal {
             """{"title":${quote(it.title)},"start_ms":${it.startMs},"all_day":${it.allDay},"location":${quote(it.location)}}"""
         }.orEmpty()
         NextEventWidget.update(ctx)
-        raw?.let { Quick.fromPoll(ctx, it) }
+        raw?.let { Quick.fromPoll(ctx, it); InboxNotify.fromPoll(ctx, it) }
         return said
     }
 
