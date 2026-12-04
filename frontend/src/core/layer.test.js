@@ -58,9 +58,17 @@ describe('the layer primitive (core/layer.js)', () => {
 
   it('waits for its own animations, raced with their longest + slack; none running commits at once', async () => {
     const layer = createLayer(node, { host, maxMs: 1000 });
-    // Nothing running: committed in the same task.
-    node.getAnimations = () => [];
+    // Nothing running: committed as soon as it is looked at. A node new to the
+    // document is looked at once the frame that draws it is drawn, never in the
+    // task that put it in: asked there, the browser styled and laid out the
+    // whole page to answer (issue 114).
+    const look = vi.fn(() => []);
+    node.getAnimations = look;
     layer.show();
+    expect(look).not.toHaveBeenCalled();
+    expect(layer.state).toBe('entering');
+    vi.advanceTimersByTime(20);
+    expect(look).toHaveBeenCalledTimes(1);
     expect(layer.state).toBe('shown');
     // One running: committed when it finishes.
     const a = anim(150);

@@ -237,6 +237,52 @@ describe('a camera sheet opens on a picture', () => {
   });
 });
 
+describe('a camera sheet rises on its poster, its live layer a frame later (issue 114)', () => {
+  it('builds the live layer once the first frame is drawn, not in the tap', () => {
+    vi.useFakeTimers();
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+    try {
+      const render = vi.fn((name) => { const n = document.createElement('div'); n.dataset.camera = name; return n; });
+      const built = cameraSheet({}, 'front_porch', [], render, () => '/snap/front_porch', { liveAfterFrame: true });
+      built.start();
+      const holder = built.sections[0];
+      // The poster now, the widget not yet.
+      expect(holder.querySelector('img.hd-win__camera-poster').getAttribute('src')).toBe('/snap/front_porch');
+      expect(render).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(20);
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(holder.querySelector('.hd-win__camera-layer').dataset.camera).toBe('front_porch');
+    } finally {
+      globalThis.requestAnimationFrame = raf;
+      vi.useRealTimers();
+    }
+  });
+
+  it('closed or switched before that frame, it builds nothing for the camera it left', () => {
+    vi.useFakeTimers();
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+    try {
+      const render = vi.fn((name) => { const n = document.createElement('div'); n.dataset.camera = name; return n; });
+      const closed = cameraSheet({}, 'front_porch', [], render, () => '/snap/x', { liveAfterFrame: true });
+      closed.start();
+      closed.destroy();
+      vi.advanceTimersByTime(100);
+      expect(render).not.toHaveBeenCalled();
+      const cams = [{ camera: 'front_porch', label: 'Front door' }, { camera: 'patio', label: 'Patio' }];
+      const built = cameraSheet({}, 'front_porch', cams, render, (name) => `/snap/${name}`, { liveAfterFrame: true });
+      built.start();
+      [...built.sections[1].querySelectorAll('.hd-win__chip')].find((b) => b.textContent === 'Patio').click();
+      vi.advanceTimersByTime(100);
+      expect(render.mock.calls.map(([name]) => name)).toEqual(['patio']);
+    } finally {
+      globalThis.requestAnimationFrame = raf;
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('a camera poster is drawn whole or not at all (GLITCH IMG-POP)', () => {
   // A held still is an object URL, read asynchronously: on a busy host the
   // poster was not loaded for the sheet's first frames and popped in under

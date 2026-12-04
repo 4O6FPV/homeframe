@@ -13,10 +13,15 @@ import { formatTime, isolate } from '../core/format.js';
 import { conditionLabel, weatherIcon } from '../core/weather.js';
 import { colourFor, familyView, loadFamilyView } from '../core/calendar-owners.js';
 import { loadPeople, onPeopleLoaded, peopleList } from '../core/people.js';
-import { eventSheet } from './window-event.js';
 import { chip, faceCircle, hasNumber, label, row, rowLevel, rowName, rowOpen, rows, section } from './window-parts.js';
 import { formatLocale, t } from '../core/i18n.js';
+import { lazyPart } from '../core/lazy.js';
 import { onWake } from '../core/rest.js';
+
+/* The event editor (window-event.js) is code loaded on demand (issue 75): it is
+ * opened by a person, from a calendar sheet, and most screens never are. Fetched
+ * ahead in idle time (core/lazy.js), so a tap on an event finds it in memory. */
+export const eventEditor = lazyPart('event editor', () => import('./window-event.js'));
 
 const DAY_MS = 86400_000;
 
@@ -181,7 +186,17 @@ export function calendarSheet(api, calendars, nameOf = (id) => id, {
     lastEvents.delete(span().key);
     reopen?.();
   };
-  const edit = (event, rights) => open(eventSheet({ api, event, rights, nameOf, onDone: done }));
+  // The editor's code, waited for when a tap beat the fetch ahead; not opened
+  // when the calendar sheet went meanwhile.
+  const withEditor = (make) => {
+    if (eventEditor.loaded) {
+      open(make(eventEditor.loaded.eventSheet));
+      return;
+    }
+    eventEditor.load().then(({ eventSheet }) => { if (!gone) open(make(eventSheet)); },
+      (error) => console.error('homeframe: the event editor could not be loaded', error));
+  };
+  const edit = (event, rights) => withEditor((eventSheet) => eventSheet({ api, event, rights, nameOf, onDone: done }));
   // The month's day: its events, a row each (a shared event once).
   const openDay = (fam, editable) => (day, items) => open?.({
     title: dayName(day),
@@ -235,7 +250,7 @@ export function calendarSheet(api, calendars, nameOf = (id) => id, {
     const creatable = calendars.filter((id) => editable[id]?.includes('create'));
     actions.hidden = !creatable.length;
     actions.replaceChildren(...(creatable.length
-      ? [chip('Add event', () => open(eventSheet({ api, calendars: creatable, nameOf, onDone: done })), { iconName: 'calendar' })]
+      ? [chip('Add event', () => withEditor((eventSheet) => eventSheet({ api, calendars: creatable, nameOf, onDone: done })), { iconName: 'calendar' })]
       : []));
     if (fam?.body) {
       body.replaceChildren(fam.body);

@@ -10,6 +10,24 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A camera opens without stalling the page (#114):** the first open of a
+  live camera on a phone ran one long main-thread task (400–700 ms under the
+  crawl's load). A CDP trace showed no decoder, WebRTC or import in it: a new
+  sheet's first look at its animations styled and laid out the whole page in
+  the tap's task, the phone's scroll lock read the scroll position there too,
+  and the camera widget was built there. The look now waits for the frame that
+  draws the sheet, the phone keeps its scroll position from scroll events, and
+  the camera sheet rises on its poster with the live picture built a frame
+  later. With the CPU slowed 4x, the tap's own work went from about 55 ms to
+  20 ms and its longest task from about 80 ms to 50 ms (about 200 ms to 85 ms
+  on a busy host).
+- **Faster start (#75):** the camera player, the generic detail screen (with
+  its controls and history graph) and the calendar's event editor load on
+  demand, fetched ahead in idle time after the first paint, so the first tap
+  still finds them ready. The start-up bundle is 7.7 KB smaller gzipped
+  (227.2 to 219.5 KB of JavaScript), and its budget is now 292 KB instead of
+  300 KB.
+
 - **The phone app updates itself (#111):** the Homeframe app as someone's
   personal app (a phone, or any device the server has no ADB to) asks the
   server every few hours for a newer build, says so once with a quiet

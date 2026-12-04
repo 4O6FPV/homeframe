@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { lockPageScroll, pageScrollLocked } from './scroll-lock.js';
+import { lockPageScroll, pageScrollLocked, trackPageScroll } from './scroll-lock.js';
 
 afterEach(() => {
   document.documentElement.classList.remove('hd-phone', 'hd-scroll-locked');
@@ -47,5 +47,32 @@ describe('the page under a phone sheet', () => {
     expect(document.body.style.position).toBe('');
     expect(pageScrollLocked()).toBe(false);
     release();
+  });
+
+  // Last: once tracked, this file's document stays tracked.
+  it('tracked, a lock reads where the page is from its scroll events, never from layout (issue 114)', () => {
+    document.documentElement.classList.add('hd-phone');
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    let y = 120;
+    const read = vi.fn(() => y);
+    Object.defineProperty(window, 'scrollY', { get: read, configurable: true });
+    trackPageScroll(document);
+    trackPageScroll(document); // once per document
+    y = 500;
+    window.dispatchEvent(new Event('scroll'));
+    read.mockClear();
+    const release = lockPageScroll();
+    expect(read).not.toHaveBeenCalled();
+    expect(document.body.style.top).toBe('-500px');
+    // Pinned, the page says 0: not where it is.
+    y = 0;
+    window.dispatchEvent(new Event('scroll'));
+    release();
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 500 }));
+    // Locked again before the scroll event of the release: still where it was.
+    const again = lockPageScroll();
+    expect(document.body.style.top).toBe('-500px');
+    again();
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
   });
 });

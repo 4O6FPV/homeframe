@@ -6,7 +6,7 @@
 
 import { setText } from '../../core/dom.js';
 import { decodeWithin } from '../../core/picture-bg.js';
-import { Transport } from '../../core/player.js';
+import { Transport } from '../../core/transport.js';
 import { rememberFrame } from './memory.js';
 import { NO_PICTURE_FAILURES, NO_PICTURE_MS, SNAPSHOT_INTERVAL_MS } from './timing.js';
 

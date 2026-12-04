@@ -17,6 +17,7 @@
  */
 
 import { refreshGlass } from '../core/glass.js';
+import { afterDrawn } from '../core/layer.js';
 import { decodeWithin } from '../core/picture-bg.js';
 import { el, setText } from '../core/dom.js';
 import { brightnessToPercent, friendlyName, isolate } from '../core/format.js';
@@ -657,23 +658,26 @@ const LIVE_SETTLE_MS = 500;
  * fades out over it. Measured on the kitchen wall: a bare swap was half a
  * second of black and "Connecting…". The first open starts from the snapshot
  * the tile already holds (same URL, so it comes from the browser's cache).
+ *
+ * `liveAfterFrame`: the first camera's live layer (the camera widget, its
+ * player and its observers) is built once the sheet's first frame is drawn,
+ * not in the tap's task. The sheet rises on the poster, which is the same
+ * picture; built in the tap, the widget was a sixth of the long task the crawl
+ * measured on a camera's first open on a phone (issue 114).
  */
-export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor = null) {
+export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor = null, { liveAfterFrame = false } = {}) {
   const holder = el('div', { class: 'hd-win__camera' });
   const titleOf = (name) => cameras.find((c) => c.camera === name)?.label ?? name.replace(/_/g, ' ');
   let current = null;
   let waiting = 0;
   const built = { title: titleOf(camera), icon: 'camera', wide: true, setTitle: null };
-  const mount = (name) => {
+  const mount = (name, { later = false } = {}) => {
     const leaving = current;
-    const next = renderCamera(name);
-    next.classList.add('hd-win__camera-layer');
-    holder.insertBefore(next, holder.firstChild);
-    current = next;
     // The camera that was showing goes at once, showing the new one's snapshot:
     // left on top until the new stream drew (up to 4 s), it was the front door
     // under the title "Patio" (uicrawl, 2026-10-29).
     if (leaving) {
+      current = null;
       leaving.classList.add('is-leaving');
       // Torn down once: by this, or by the sheet's destroy if it closes first.
       leaving._leaveTimer = setTimeout(() => { leaving.remove(); refreshGlass(); leaving._destroy?.(); leaving._destroy = null; }, 260);
@@ -693,30 +697,40 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
       posterWhenDecoded(poster);
     }
     const token = ++waiting;
-    const started = performance.now();
-    let seen = 0;
-    const check = () => {
+    const layer = () => {
+      // Switched or closed before it was built: nothing to build.
       if (token !== waiting) return;
-      const now = performance.now();
-      const has = hasPicture(next);
-      seen = has ? (seen || now) : 0;
-      // Settled: the layer's picture has been there half a second. "Loaded" is not
-      // "painted": removing the snapshot the moment the image reported complete
-      // showed one black frame on the Pi before the picture drew (2026-10-28).
-      // The snapshot is behind the layer, so keeping it a little longer is free.
-      if (!(has && now - seen >= LIVE_SETTLE_MS) && now - started < 4000) {
-        requestAnimationFrame(check);
-        return;
-      }
-      // The layer has its own picture: the snapshot behind it goes. Left there,
-      // a live picture fitted inside the box showed the snapshot's edges round
-      // it — two pictures, one frozen (the desk, 2026-10-28).
-      if (has) {
-        holder.querySelector('.hd-win__camera-poster')?.remove();
-        holder.classList.add('is-live');
-      }
+      const next = renderCamera(name);
+      next.classList.add('hd-win__camera-layer');
+      holder.insertBefore(next, holder.firstChild);
+      current = next;
+      const started = performance.now();
+      let seen = 0;
+      const check = () => {
+        if (token !== waiting) return;
+        const now = performance.now();
+        const has = hasPicture(next);
+        seen = has ? (seen || now) : 0;
+        // Settled: the layer's picture has been there half a second. "Loaded" is not
+        // "painted": removing the snapshot the moment the image reported complete
+        // showed one black frame on the Pi before the picture drew (2026-10-28).
+        // The snapshot is behind the layer, so keeping it a little longer is free.
+        if (!(has && now - seen >= LIVE_SETTLE_MS) && now - started < 4000) {
+          requestAnimationFrame(check);
+          return;
+        }
+        // The layer has its own picture: the snapshot behind it goes. Left there,
+        // a live picture fitted inside the box showed the snapshot's edges round
+        // it — two pictures, one frozen (the desk, 2026-10-28).
+        if (has) {
+          holder.querySelector('.hd-win__camera-poster')?.remove();
+          holder.classList.add('is-live');
+        }
+      };
+      requestAnimationFrame(check);
     };
-    requestAnimationFrame(check);
+    if (later) afterDrawn(layer);
+    else layer();
   };
   const switcher = chips(cameras.map((c) => {
     const b = chip(c.label ?? c.camera, () => { if (current?.dataset.camera !== c.camera) mount(c.camera); });
@@ -734,7 +748,7 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
         n._destroy = null;
       });
     },
-    start: () => mount(camera),
+    start: () => mount(camera, { later: liveAfterFrame }),
   });
   return built;
 }

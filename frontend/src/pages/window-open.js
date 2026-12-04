@@ -167,7 +167,8 @@ export function installOpen(w) {
       const url = snapshotFor(w.live.frigate, name, w.snapTick);
       return heldStill(url) ?? url;
     };
-    openBuilt(cameraSheet(w.live, camera, cameras, liveLayer, poster),
+    // The live layer after the sheet's first frame: it rises on the poster (issue 114).
+    openBuilt(cameraSheet(w.live, camera, cameras, liveLayer, poster, { liveAfterFrame: true }),
       { back, route: `camera:${camera}` });
   }
 

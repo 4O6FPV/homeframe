@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { calendarSheet } from './window-house.js';
+import { calendarSheet, eventEditor } from './window-house.js';
 
 // The family view's stylesheet never loads in jsdom: ready at once here.
 vi.mock('../widgets/calendar-people.js', async (original) => ({ ...(await original()), styled: () => Promise.resolve() }));
@@ -216,6 +216,9 @@ describe('the calendar sheet', () => {
     const yes = await opened({ 'calendar.family': ['create', 'delete', 'update'] });
     expect(yes.root.querySelector('.hd-win__agenda-actions').hidden).toBe(false);
     chipNamed(yes.root, 'Add event').click();
+    // The editor is code loaded on demand (issue 75): it opens once that is in.
+    await eventEditor.load();
+    await flush();
     expect(yes.open.mock.calls[0][0].title).toBe('New event');
     document.body.replaceChildren();
 

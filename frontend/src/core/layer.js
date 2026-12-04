@@ -91,6 +91,19 @@ function afterFrame(fn) {
   nextFrame(() => nextFrame(fn));
 }
 
+/**
+ * Once the next frame has been drawn (or a timer where frames do not come): the
+ * browser has styled and laid out what changed, so a look at the animations
+ * then is free. Asked in the task that put a fresh node on the glass,
+ * `getAnimations()` styled and laid out the whole page there and then: a third
+ * to a half of the long task the crawl measured when a camera sheet first
+ * opened on a phone (issue 114, CDP trace: Layout and UpdateLayoutTree under
+ * runningAnimations).
+ */
+export function afterDrawn(fn) {
+  frameOrTimer(() => setTimeout(fn, 0));
+}
+
 const list = (value) => (Array.isArray(value) ? value.filter(Boolean) : value ? [value] : []);
 
 /** The finite animations running on a node and under it, or null without the API. */
@@ -387,6 +400,9 @@ export function createLayer(node, options = {}) {
       // same style pass as the tap, a frame sooner.
       const from = wasParked && opts.parkedAtStart ? null : startFrom;
       const staged = wasParked && list(from).length > 0 && !isStill() && !instant;
+      // A node new to the document: its first look at its animations waits for
+      // the frame that draws it (afterDrawn), not in the tap's own task.
+      const fresh = !node.isConnected && typeof node.getAnimations === 'function';
       let gen = 0;
       const promise = run('show', 'show', {
         maxMs,
@@ -418,7 +434,7 @@ export function createLayer(node, options = {}) {
             if (staged) node.classList.add(...list(enterClass));
           }
           go();
-        }) : null,
+        }) : fresh ? afterDrawn : null,
         commit: () => {
           strip(opts.parkClass);
           setState('shown');

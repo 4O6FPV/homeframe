@@ -8,7 +8,7 @@ import { refreshGlass } from '../core/glass.js';
 import { el } from '../core/dom.js';
 import { scopeOf } from '../core/playing.js';
 import { openMediaDetail } from '../detail/media.js';
-import { openEntityDetail } from '../detail/entity.js';
+import { openMoreInfo } from '../detail/more-info.js';
 import { createNowPlaying } from './nowplaying.js';
 import { musicModePress, openMusicMode } from '../pages/music-mode/index.js';
 import { DashboardRenderer, isHeld } from './renderer.js';
@@ -89,7 +89,7 @@ export function createSurface(rt) {
           dashboard: connection.dashboard,
           registry: rt.registryInfo,
           openMoreInfo: (entityId, { config = null } = {}) =>
-            openEntityDetail(entityId, {
+            openMoreInfo(entityId, {
               states: connection.states,
               callService,
               notify,
@@ -170,7 +170,7 @@ export function createSurface(rt) {
        * and the `states` it reads are the live map on the connection, not the
        * snapshot this context closed over. */
       openMoreInfo: (entityId, { config = null } = {}) =>
-        openEntityDetail(entityId, {
+        openMoreInfo(entityId, {
           states: connection.states,
           callService,
           notify,

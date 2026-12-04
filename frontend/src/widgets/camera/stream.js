@@ -6,10 +6,17 @@
  */
 
 import { isDetailOpen } from '../../detail/screen.js';
-import { CameraPlayer, Transport } from '../../core/player.js';
+import { lazyPart } from '../../core/lazy.js';
+import { Transport } from '../../core/transport.js';
 import { StreamState } from '../../core/streams.js';
 import { SNAPSHOT_INTERVAL_MS, STREAM_HEAL_MS } from './timing.js';
 import { streamFor, whenFirstFrame } from './video.js';
+
+/* The player (core/player.js: the WebRTC, MSE and MJPEG ladder) is code of its
+ * own, loaded on demand (issue 75): a board shows stills until a camera goes
+ * live, and many never do. Fetched ahead in idle time after the first paint
+ * (core/lazy.js), so a camera going live finds it in memory. */
+export const cameraPlayer = lazyPart('camera player', () => import('../../core/player.js'));
 
 export function installStream(t) {
   const {
@@ -17,6 +24,14 @@ export function installStream(t) {
     setBadge, beginWaiting, clearWaiting, refreshStill,
     showStill, fadeStill, stillFaded, startSnapshots, stopSnapshots,
   } = t;
+
+  // Every transport failed (or the player's code could not be had): fall back
+  // to stills rather than a black rectangle, so the tile still shows the camera.
+  const liveFailed = (error) => {
+    setBadge(error ? 'Live unavailable' : '', 'warn');
+    video.hidden = true;
+    startSnapshots();
+  };
 
   const startLive = async () => {
     if (state.destroyed || !state.camera) return;
@@ -66,6 +81,22 @@ export function installStream(t) {
     const stream = streamFor(state.camera, state.expanded, live().config);
     if (!stream) return;
 
+    // The player's code, when a camera goes live before it was fetched ahead.
+    // Stopped, torn down or started again meanwhile: this start is over.
+    if (!cameraPlayer.loaded) {
+      const asked = state.liveGen;
+      try {
+        await cameraPlayer.load();
+      } catch (error) {
+        if (state.destroyed || state.liveGen !== asked) return;
+        console.error('homeframe: the camera player could not be loaded', error);
+        liveFailed(error);
+        return;
+      }
+      if (state.destroyed || state.liveGen !== asked) return;
+    }
+    const { CameraPlayer } = cameraPlayer.loaded;
+
     state.player = new CameraPlayer({
       video,
       image: still,
@@ -75,11 +106,7 @@ export function installStream(t) {
       transports: live().streams?.transports ?? null,
       onTransport: (transport, error) => {
         if (transport === null) {
-          // Every transport failed: fall back to stills rather than a black
-          // rectangle, so the tile still shows the camera.
-          setBadge(error ? 'Live unavailable' : '', 'warn');
-          video.hidden = true;
-          startSnapshots();
+          liveFailed(error);
           return;
         }
         stopSnapshots();
@@ -162,6 +189,8 @@ export function installStream(t) {
   };
 
   const stopLive = () => {
+    // A start still waiting for the player's code is called off (startLive).
+    state.liveGen = (state.liveGen ?? 0) + 1;
     const frame = captureFrame();
     state.player?.stop();
     state.player = null;

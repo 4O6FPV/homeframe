@@ -14,11 +14,9 @@
  * transport is better than waiting.
  */
 
-export const Transport = {
-  WEBRTC: 'webrtc',
-  MSE: 'mse',
-  MJPEG: 'mjpeg',
-};
+import { Transport } from './transport.js';
+
+export { Transport };
 
 /** How long each transport gets to produce a frame before we move on. */
 const ATTEMPT_TIMEOUT_MS = 6000;

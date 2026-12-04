@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetPeople, loadPeople } from '../core/people.js';
 import { _resetCalendarView, hiddenCalendars } from '../widgets/calendar-people.js';
-import { calendarSheet, setCalendarMode } from './window-house.js';
+import { calendarSheet, eventEditor, setCalendarMode } from './window-house.js';
 
 // The side-by-side view's stylesheet never loads in jsdom: ready at once here.
 vi.mock('../widgets/calendar-people.js', async (original) => ({ ...(await original()), styled: () => Promise.resolve() }));
@@ -86,6 +86,9 @@ describe('the full calendar, for a family', () => {
     const root = mount(built);
     await built.start();
     root.querySelector('.hd-win__row-open').click();
+    // The editor is code loaded on demand (issue 75): it opens once that is in.
+    await eventEditor.load();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(open).toHaveBeenCalledTimes(1);
     // Sam's copy: Alex's calendar is read-only here.
     const sheet = mount(open.mock.calls[0][0]);

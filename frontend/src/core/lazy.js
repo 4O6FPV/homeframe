@@ -4,9 +4,10 @@
  * NFR-2 caps what a panel loads at start (frontend/scripts/check-bundle-budget.mjs),
  * and the runtime is one chunk on purpose: extra requests cost a Pi more than
  * the bytes they save. A feature that is only ever opened by a person (music
- * mode's screen, the kitchen's recipe book and meal plan) is the exception:
- * it is a dynamic `import()` of its own chunk, so the start-up bundle does not
- * carry it.
+ * mode's screen, the kitchen's recipe book and meal plan, the generic detail
+ * screen, the calendar's event editor), or only once a camera goes live (its
+ * player), is the exception: it is a dynamic `import()` of its own chunk, so
+ * the start-up bundle does not carry it.
  *
  * Opened, it must still feel instant. So every part is fetched ahead, in idle
  * time after the board's first paint (`prefetchParts`), one at a time: by the

@@ -36,7 +36,7 @@
  * fixed to the glass and scrolling inside themselves.
  */
 
-import { lockPageScroll } from '../core/scroll-lock.js';
+import { lockPageScroll, trackPageScroll } from '../core/scroll-lock.js';
 import { el, NAME, setText } from '../core/dom.js';
 import { formatTime, friendlyName, isolate } from '../core/format.js';
 import { formatList, t } from '../core/i18n.js';
@@ -155,6 +155,8 @@ export function installPhone(w, doc = globalThis.document) {
   root.classList.add('hd-win--phone', `hd-win--${context}`);
   const html = doc?.documentElement;
   html?.classList.add('hd-phone');
+  // A sheet's lock then knows where the page is without laying it out (issue 114).
+  trackPageScroll(doc);
   const painters = [];
   const timers = [];
 
