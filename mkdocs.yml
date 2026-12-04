@@ -232,6 +232,7 @@ nav:
       - Contributing: contributing.md
       - Roadmap: ROADMAP.md
       - Parity checklist: ROADMAP-PARITY.md
+      - Competitors: COMPETITORS.md
       - Versioning: VERSIONING.md
       - Releasing: RELEASING.md
       - Licensing: LICENSING.md

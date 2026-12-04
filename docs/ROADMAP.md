@@ -90,7 +90,7 @@ Each of these does its part well. Our aim is to own the intersection, where
 the combination is worth more than either half. The risk we watch for is being
 a decent family dashboard and a decent smart-home dashboard, but the best at
 neither. How we compare, kept up to date:
-[a living comparison](https://github.com/homeframe/homeframe/blob/main/docs/COMPETITORS.md).
+[a living comparison](COMPETITORS.md).
 
 ## The five pillars
 
