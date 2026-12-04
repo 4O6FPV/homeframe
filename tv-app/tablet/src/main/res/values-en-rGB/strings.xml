@@ -2,7 +2,8 @@
 <!-- Generated from values/strings.xml by scripts/us_spelling.py android. Do not edit:
      change the US English and run it again. -->
 <resources>
-    <string name="reconnecting">Reconnecting…</string>
+    <string name="reconnecting">Reconnecting to Homeframe…</string>
+    <string name="offline_alarm">Alarm %1$s</string>
     <string name="demo_label">Demo house · made-up data</string>
     <string name="demo_leave">Leave demo</string>
     <string name="demo_opening">Opening the demo house…</string>

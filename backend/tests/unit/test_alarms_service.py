@@ -315,6 +315,47 @@ def test_a_press_from_the_future_counts_from_now(tmp_path) -> None:
     assert body["ringing"][0]["snoozed_until"] == ms(2026, 11, 2, 6, 35)
 
 
+def test_a_dismiss_pressed_offline_passes_an_occurrence_not_rung_yet(tmp_path) -> None:
+    # The screen rang 6:30 by itself with the server away and was dismissed at 6:31;
+    # the server comes back at 6:33 and hears the dismiss before its first tick (#134).
+    service, _ctx, clock, fx, _col = make(tmp_path)
+    once = add(service)
+    clock.to(ms(2026, 11, 2, 6, 33))
+    service.dismiss(once, pressed_at=ms(2026, 11, 2, 6, 31))
+    service.tick()
+    assert ringing(service) == []
+    assert ("alarm_dismissed", once) in fx.hooks
+    # A one-off is done with, as after any dismiss.
+    assert service.get(once).enabled is False
+
+
+def test_an_offline_dismiss_from_before_the_time_is_still_refused(tmp_path) -> None:
+    service, _ctx, clock, _fx, _col = make(tmp_path)
+    alarm_id = add(service, days=[0, 1, 2, 3, 4, 5, 6])
+    clock.to(ms(2026, 11, 2, 6, 33))
+    with pytest.raises(AlarmError) as caught:
+        service.dismiss(alarm_id, pressed_at=ms(2026, 11, 2, 6, 0))
+    assert caught.value.status == 409
+    service.tick()
+    assert ringing(service) == [alarm_id]
+    # Without a press time it is refused as before.
+    service.dismiss(alarm_id)
+    with pytest.raises(AlarmError):
+        service.dismiss(alarm_id)
+
+
+def test_an_offline_dismiss_passes_only_that_occurrence(tmp_path) -> None:
+    service, _ctx, clock, _fx, _col = make(tmp_path)
+    daily = add(service, days=[0, 1, 2, 3, 4, 5, 6])
+    clock.to(ms(2026, 11, 2, 6, 33))
+    service.dismiss(daily, pressed_at=ms(2026, 11, 2, 6, 31))
+    service.tick()
+    assert ringing(service) == []
+    clock.to(ms(2026, 11, 3, 6, 30))
+    service.tick()
+    assert ringing(service) == [daily]
+
+
 def test_dismiss_ends_it_and_a_one_off_switches_itself_off(tmp_path) -> None:
     service, _ctx, clock, fx, _col = make(tmp_path)
     once = add(service)

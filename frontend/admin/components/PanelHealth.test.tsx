@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FullyHealth, PanelInfo } from '../api';
-import { glassRungs, rungsFor, since, tabletRungs } from './PanelHealth';
+import { glassRungs, restartRung, rungsFor, since, tabletRungs } from './PanelHealth';
 
 
 const NOW = Date.parse('2026-07-29T20:00:00Z');
@@ -129,5 +129,31 @@ describe('the glass rungs', () => {
       'Device', 'App', 'Battery', 'Screen', 'Page',
     ]);
     expect(rungsFor(tablet(null), NOW)).toEqual([]);
+  });
+});
+
+describe('the restarts rung', () => {
+  it('is absent for a screen that never restarted itself, or cannot say', () => {
+    expect(restartRung(null, null, NOW)).toBeNull();
+    expect(restartRung({ kiosk: 0 }, null, NOW)).toBeNull();
+    expect(glassRungs(healthy(), NOW).map((rung) => rung.name)).not.toContain('Restarts');
+  });
+
+  it('names each kind it counted and the last one, warning when it was recent', () => {
+    const rung = restartRung(
+      { kiosk: 3, app: 1 },
+      { kind: 'frozen', reason: 'the page stopped', at: (NOW - 3600_000) / 1000 },
+      NOW,
+    );
+    expect(rung?.text).toMatch(/^restarts: browser 3 · app 1 · last: frozen page, /);
+    expect(rung?.level).toBe('warn');
+    const old = restartRung({ reboot: 2 }, { kind: 'reboot', reason: '', at: (NOW - 3 * 86_400_000) / 1000 }, NOW);
+    expect(old?.text).toMatch(/^restarts: reboot 2 · last: reboot, /);
+    expect(old?.level).toBe('ok');
+  });
+
+  it('joins the glass strip when the agent reports totals', () => {
+    const rungs = glassRungs(healthy({ health: { restarts: { wifi: 2 } } }), NOW);
+    expect(rungs.at(-1)).toEqual({ name: 'Restarts', text: 'restarts: Wi-Fi 2', level: 'ok' });
   });
 });

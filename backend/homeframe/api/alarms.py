@@ -279,14 +279,16 @@ async def answer_alarm(
     body: AlarmAnswer | None = None,
 ) -> dict:
     """Snooze, dismiss or skip-next. A screen that pressed it offline sends `at`
-    (epoch ms) with it, so a late snooze runs from the press (service.snooze)."""
+    (epoch ms) with it, so a late snooze runs from the press (service.snooze) and a
+    late dismiss passes an occurrence the server has not rung yet (service.dismiss)."""
     service = alarms_of(ctx)
     try:
         if action == "snooze":
             pressed_at = body.at if body else None
             return service.snooze(alarm_id, caller=_caller(who), pressed_at=pressed_at)
         if action == "dismiss":
-            return service.dismiss(alarm_id, caller=_caller(who))
+            pressed_at = body.at if body else None
+            return service.dismiss(alarm_id, caller=_caller(who), pressed_at=pressed_at)
         if action == "skip-next":
             return service.toggle_skip_next(alarm_id)
     except AlarmError as exc:

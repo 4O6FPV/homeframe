@@ -1002,6 +1002,8 @@ run_steps() {
     step demo-drift demo_drift
     [ -z "$RUNTIME_BUILT" ] && last_step_ok && RUNTIME_BUILT=demo-drift
   fi
+  # A screen with its server, then Home Assistant, stopped under it (#134).
+  [ "${CI_OUTAGE:-}" = 1 ] && step outage env CI_CPU_SHARES="$CPU_SHARES" scripts/uiqa-outage.sh "$LOGDIR/outage"
   [ "${CI_BUNDLE_BUDGET:-}" = 1 ] && step bundle-budget bundle_budget
   [ "$CI_HA_MODE" != none ] && step ha-integration nice -n "$NICE" scripts/test-ha-integration.sh
   [ "${CI_DOCS_MODE:-none}" != none ] && step docs-site docs_build

@@ -49,9 +49,17 @@ _HEALTH_KEYS = (
     "page_painting",
     "safe_mode",
     "display_recoveries",
+    "restarts",
+    "last_restart",
     "disk_free_mb",
 )
 _TV_STATE_KEYS = ("android", "model", "crashes", "safe_mode", "ha_connected", "awake")
+
+
+def _plain(value: Any) -> Any:
+    """A health value as JSON can carry it: `last_restart` is a model."""
+    dump = getattr(value, "model_dump", None)
+    return dump() if callable(dump) else value
 
 
 def _safe(fn: Any, default: Any) -> Any:
@@ -215,7 +223,7 @@ def _devices(ctx: Any, request: Any, refs: dict[str, str]) -> list[dict[str, Any
             health = getattr(panel, "health", None)
             if health is not None:
                 row["platform"] = getattr(panel, "platform", None)
-                row["health"] = {k: getattr(health, k, None) for k in _HEALTH_KEYS}
+                row["health"] = {k: _plain(getattr(health, k, None)) for k in _HEALTH_KEYS}
         elif kind == "tv":
             tv = tvs.get(str(entry.get("id"))) or {}
             state = tv.get("state") if isinstance(tv.get("state"), dict) else {}

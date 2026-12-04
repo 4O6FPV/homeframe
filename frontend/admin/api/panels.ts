@@ -872,6 +872,15 @@ export interface PanelInfo {
     safe_mode?: boolean | null;
     /** MB free on the screen's root disk; `null` from an agent too old to say. */
     disk_free_mb?: number | null;
+    /**
+     * Every restart the screen made on its own, as running totals since it
+     * was installed, by kind (#134): the tablet app's `app`, `renderer`,
+     * `hang` and `frozen`, the Pi agent's `kiosk`, `reboot`, `agent` and
+     * `wifi`. `null` from a device too old to say.
+     */
+    restarts?: Partial<Record<RestartKind, number>> | null;
+    /** The last of them, and why; `at` in epoch seconds. */
+    last_restart?: { kind: string; reason: string; at: number } | null;
     /** Which way up the agent read the picture back (agent >= 0.5); `null` from an older one. */
     display_transform?: ScreenTransform | null;
     /** Whether the agent can turn the display, and why not when it cannot. */
@@ -888,6 +897,10 @@ export interface PanelInfo {
   /** The page's own heartbeat account of itself (panel_ws.browser_report). */
   browser_report?: BrowserReport | null;
 }
+
+/** The ways a screen restarts itself (backend models/panel.py `RESTART_KINDS`). */
+export type RestartKind =
+  | 'app' | 'renderer' | 'hang' | 'frozen' | 'kiosk' | 'reboot' | 'agent' | 'wifi';
 
 export interface BrowserReport {
   screensaver: string | null;

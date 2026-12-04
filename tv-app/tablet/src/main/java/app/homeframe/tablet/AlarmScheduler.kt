@@ -37,6 +37,16 @@ object AlarmScheduler {
     }
 
     /**
+     * The rings set in AlarmManager right now (served, still due, and snoozes), for the
+     * offline face's next alarm ([OfflineFace]): these ring whether the server answers or not.
+     */
+    @Synchronized
+    fun scheduled(ctx: Context): List<AlarmRing> {
+        Prefs.init(ctx)
+        return AlarmRing.parseList(Prefs.alarmsScheduled)
+    }
+
+    /**
      * Sets what is wanted and cancels what is not. [everything] after a boot, an update or
      * a fresh start of the agent: AlarmManager may have forgotten our alarms (a reboot or
      * a force-stop clears them), and setting one again is harmless.

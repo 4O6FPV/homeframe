@@ -76,11 +76,208 @@ object Proof {
     fun baseUrl(host: String, port: Int): String = if (host.contains(':')) "http://[$host]:$port" else "http://$host:$port"
 }
 
-/** Reconnect delay: 2 s doubling to a minute; reset by a connection that worked. */
-class Backoff(private val initialMs: Long = 2_000, private val maxMs: Long = 60_000) {
+/**
+ * Reconnect delay: [initialMs] doubling to [maxMs]; reset by a connection that worked.
+ *
+ * [jitter] (0 to 1) takes up to that share off each wait, at random: a house of tablets
+ * that lost the server together (a deploy, the router restarting) then do not all knock
+ * again in the same second when it comes back. Jitter only ever shortens a wait, so the
+ * cap stays a cap and the first retry is never later than [initialMs]. [random] gives
+ * 0..1 (injected by the tests).
+ */
+class Backoff(
+    private val initialMs: Long = 2_000,
+    private val maxMs: Long = 60_000,
+    private val jitter: Double = 0.0,
+    private val random: () -> Double = { kotlin.random.Random.nextDouble() },
+) {
     private var current = initialMs
-    fun next(): Long = current.also { current = (current * 2).coerceAtMost(maxMs) }
+    fun next(): Long {
+        val base = current
+        current = (current * 2).coerceAtMost(maxMs)
+        if (jitter <= 0.0) return base
+        val cut = (base * jitter.coerceAtMost(1.0) * random().coerceIn(0.0, 1.0)).toLong()
+        return (base - cut).coerceAtLeast(1)
+    }
     fun reset() { current = initialMs }
+
+    companion object {
+        /** The share a reconnect may come early by: enough to spread a house of tablets out. */
+        const val JITTER = 0.25
+    }
+}
+
+/**
+ * A page that stopped drawing while it should be showing (the glass check, `page_painting`,
+ * false heartbeat after heartbeat): a renderer that answers scripts but never paints, a
+ * compositor stuck after a GPU hiccup. [HangWatch] only sees a renderer that stops
+ * answering; this sees the board frozen on the wall. [misses] failed checks in a row,
+ * spread over at least [minSpanMs] (a burst of early reports must not count as minutes),
+ * and the page is loaded again; after [reloads] reloads that did not help, the renderer
+ * is ended and the WebView made anew. Each round that ends in a new WebView doubles the
+ * wait before the next (to about half an hour), so a tablet whose GPU is gone for good is
+ * not reloaded every minute all night. A check that paints resets all of it.
+ *
+ * Only while the screen is meant to be awake ([meantAwake]): asleep, black, a resting
+ * face, behind another app or on the offline face, no frame is owed, and nothing acts.
+ */
+class FrozenPage(
+    private val misses: Int = 3,
+    private val minSpanMs: Long = 60_000,
+    private val reloads: Int = 2,
+) {
+    enum class Act { NONE, RELOAD, RECREATE }
+
+    private var missed = 0
+    private var firstMissAt = 0L
+    private var reloaded = 0
+    private var rounds = 0
+
+    /** One glass check at [nowMs] (elapsed time): what to do about it. [painting] null: not checked. */
+    fun probe(painting: Boolean?, meantAwake: Boolean, nowMs: Long): Act {
+        if (!meantAwake || painting == null) { missed = 0; return Act.NONE }
+        if (painting) { missed = 0; reloaded = 0; rounds = 0; return Act.NONE }
+        if (missed == 0) firstMissAt = nowMs
+        missed++
+        val span = minSpanMs shl rounds.coerceAtMost(MAX_DOUBLINGS)
+        if (missed < misses || nowMs - firstMissAt < span) return Act.NONE
+        missed = 0
+        if (reloaded < reloads) { reloaded++; return Act.RELOAD }
+        reloaded = 0
+        rounds++
+        return Act.RECREATE
+    }
+
+    companion object {
+        /** 1 min doubled five times: about half an hour between rounds at most. */
+        private const val MAX_DOUBLINGS = 5
+
+        /**
+         * Whether the page owes a frame: the kiosk in front, the display on, the screen
+         * awake (not off, not a resting face the page may draw sparingly), and the page
+         * itself loaded (not the offline face, not a WebView waiting to be made again).
+         */
+        fun meantAwake(foreground: Boolean, interactive: Boolean, powered: Boolean, applied: String, pageDown: Boolean): Boolean =
+            foreground && interactive && powered && applied == ScreenController.AWAKE && !pageDown
+    }
+}
+
+/**
+ * How often a dead renderer is made again. Each death is normally a new WebView at once;
+ * past [limit] deaths inside [windowMs] the renderer is dying faster than it is worth
+ * (a page that crashes it on load, memory gone), and each new WebView waits a growing
+ * while (the offline face shows meanwhile) instead of a storm of recreations that keeps
+ * the tablet too busy to do anything else. [died] says how long to wait: 0 is now.
+ */
+class RecreateGate(
+    private val limit: Int = 5,
+    private val windowMs: Long = 10 * 60_000L,
+    private val backoff: Backoff = Backoff(30_000, 5 * 60_000L),
+) {
+    private val deaths = ArrayDeque<Long>()
+
+    fun died(nowMs: Long): Long {
+        deaths.addLast(nowMs)
+        while (deaths.isNotEmpty() && nowMs - deaths.first() > windowMs) deaths.removeFirst()
+        if (deaths.size > limit) return backoff.next()
+        backoff.reset()
+        return 0
+    }
+}
+
+/**
+ * The restarts the report counts (`restarts` in the heartbeat), each a running total
+ * since the app was installed: the app's process starting ([APP]), the WebView's
+ * renderer gone and made again ([RENDERER]), a renderer ended for not answering
+ * ([HANG], [HangWatch]) and a page reloaded or remade for not drawing ([FROZEN],
+ * [FrozenPage]). Crashes stay their own count (`crashes`, [CrashLog]).
+ */
+object RestartKind {
+    const val APP = "app"
+    const val RENDERER = "renderer"
+    const val HANG = "hang"
+    const val FROZEN = "frozen"
+    val ALL = listOf(APP, RENDERER, HANG, FROZEN)
+
+    /** A restart's reason as the report carries it. */
+    const val MAX_REASON = 200
+
+    /**
+     * ApplicationExitInfo.REASON_* (stable ints, API 30 and later) as words: why the
+     * process before this one ended, the reason of an [APP] restart.
+     */
+    fun exitReason(code: Int): String = when (code) {
+        1 -> "exited"
+        2 -> "signaled"
+        3 -> "low memory"
+        4 -> "crash"
+        5 -> "native crash"
+        6 -> "not responding"
+        7 -> "failed to start"
+        8 -> "permission changed"
+        9 -> "too many resources"
+        10 -> "stopped by the user"
+        11 -> "stopped by the user"
+        12 -> "a dependency died"
+        13 -> "killed by the system"
+        14 -> "frozen by the system"
+        15 -> "package state changed"
+        16 -> "updated"
+        else -> "unknown"
+    }
+}
+
+/** The last restart: its [kind] ([RestartKind]), a short [reason], and when ([at], epoch seconds). */
+data class LastRestart(val kind: String, val reason: String, val at: Long) {
+    fun toJson(): JsonObject = buildJsonObject {
+        put("kind", kind)
+        put("reason", reason.take(RestartKind.MAX_REASON))
+        put("at", at)
+    }
+}
+
+/**
+ * The kiosk back in front after the app crashed, on a tablet that is not locked down
+ * (locked down, the watchdog brings it back anyway: [Policy.reclaimFront]). Only when it
+ * was in front as the process died ([frontAtMs], epoch ms, 0 when it was not), only
+ * within [WINDOW_MS] of that (a crash yesterday is not a reason to take the screen
+ * today), only with the display on (the screen bookkeeping starts awake in a new
+ * process: at night that would light the room), never as someone's personal app, and
+ * at most [MAX_PER_HOUR] times an hour, so a kiosk that crashes as it opens does not
+ * pull itself back in front of a person trying to get away from it.
+ */
+object Comeback {
+    const val WINDOW_MS = 10 * 60_000L
+    const val MAX_PER_HOUR = 3
+    const val HOUR_MS = 60 * 60_000L
+
+    fun bringBack(
+        frontAtMs: Long,
+        nowMs: Long,
+        recentComebacks: List<Long>,
+        provisioned: Boolean,
+        personal: Boolean,
+        mode: LockdownMode,
+        interactive: Boolean,
+    ): Boolean =
+        frontAtMs > 0 && nowMs - frontAtMs in 0..WINDOW_MS &&
+            provisioned && !personal && mode == LockdownMode.NONE && interactive &&
+            recentComebacks.count { nowMs - it in 0 until HOUR_MS } < MAX_PER_HOUR
+}
+
+/**
+ * The offline face (the main frame failed to load: the server, Home Assistant's
+ * proxy or the Wi-Fi away): the tablet's own clock and its next alarm from the rings
+ * set natively ([AlarmScheduler]), which ring whether the server answers or not.
+ */
+object OfflineFace {
+    /** The next ring still ahead of [nowMs], or null. */
+    fun nextAlarm(rings: List<AlarmRing>, nowMs: Long): AlarmRing? = rings.filter { it.at > nowMs }.minByOrNull { it.at }
+
+    /** Whether the alarm line names the day too: a ring a day or more away. "Alarm 6:30 AM" otherwise. */
+    fun withDay(atMs: Long, nowMs: Long): Boolean = atMs - nowMs >= DAY_MS
+
+    private const val DAY_MS = 24 * 60 * 60_000L
 }
 
 /**
@@ -304,6 +501,10 @@ data class DeviceState(
     val lastCrash: String? = null,
     /** How this app was installed: `play` updates from Google Play, never over ADB. */
     val distribution: String? = null,
+    /** Restarts since the app was installed, by kind ([RestartKind]); only kinds that happened. */
+    val restarts: Map<String, Int>? = null,
+    /** The last of them ([RestartLog]). */
+    val lastRestart: LastRestart? = null,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("screen_state", screenState)
@@ -338,6 +539,11 @@ data class DeviceState(
         crashes?.let { put("crashes", it.coerceAtLeast(0)) }
         lastCrash?.takeIf { it.isNotBlank() }?.let { put("last_crash", CrashText.trim(it)) }
         distribution?.let { put("distribution", it) }
+        restarts?.let { counts ->
+            val known = RestartKind.ALL.mapNotNull { k -> counts[k]?.takeIf { it > 0 }?.let { k to it } }
+            if (known.isNotEmpty()) put("restarts", buildJsonObject { known.forEach { (k, n) -> put(k, n) } })
+        }
+        lastRestart?.takeIf { it.kind in RestartKind.ALL && it.at > 0 }?.let { put("last_restart", it.toJson()) }
     }
 
     companion object {

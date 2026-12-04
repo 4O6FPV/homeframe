@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="reconnecting">Reconnecting…</string>
+    <!-- The offline face (KioskActivity.offlineFace): the server, Home Assistant or the Wi-Fi away -->
+    <string name="reconnecting">Reconnecting to Homeframe…</string>
+    <!-- The next alarm set on this tablet, which rings without the server: "Alarm 6:30 AM", "Alarm Sat 6:30 AM" -->
+    <string name="offline_alarm">Alarm %1$s</string>
     <!-- "Try a demo house" (Demo.kt): the label over the demo board, and its way out -->
     <string name="demo_label">Demo house · made-up data</string>
     <string name="demo_leave">Leave demo</string>

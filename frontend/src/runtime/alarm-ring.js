@@ -32,7 +32,10 @@
  * native side rings instead of both staying quiet.
  */
 
-import { getAlarms, alarmById, localTime, nextUpcoming, ringingOn, serverNow, setAlarms, setLocalSnoozes } from '../core/alarms.js';
+import {
+  alarmById, alarmSkew, getAlarms, localRings, localTime, nextUpcoming, onAlarms, restoreAlarms, ringingOn, serverNow,
+  setAlarms, setLocalSnoozes,
+} from '../core/alarms.js';
 import { alarmSound } from '../core/alarm-sound.js';
 import { NAME, el } from '../core/dom.js';
 import { formatTime, isolate } from '../core/format.js';
@@ -62,6 +65,14 @@ export const ANSWERED_EVENT = 'homeframe-alarm-answered';
  * with the server still away keeps a board snooze and still sends it (#97).
  */
 export const UNSENT_KEY = 'hadash.alarms.unsent.';
+/**
+ * The last alarms body this panel heard and the clock skew with it, so a page
+ * loaded again while the server is away (a kiosk browser restarted by its
+ * watchdog, a power cut) still knows when to ring (#134).
+ */
+export const LAST_KEY = 'hadash.alarms.last.';
+/** A kept body older than this is not trusted to say what rings. */
+const LAST_KEEP_MS = 48 * 3600 * 1000;
 /** A kept tap older than this is dropped on load rather than sent. */
 const UNSENT_KEEP_MS = 12 * 3600 * 1000;
 /** How often a ringing screen re-wakes the glass and re-checks a snooze running out. */
@@ -211,16 +222,29 @@ export function createAlarmRing({
     }
   }
 
+  /* The server's state has moved past an answer: a later revision, or a server
+   * that restarted and counts again from lower, stamped later (core/alarms.js
+   * setAlarms). Only the revision was compared, so after a restart an answer
+   * kept hiding the server's own ring of that alarm for good (#134). */
+  function moved(state, entry) {
+    if (state.revision > entry.revision) return true;
+    return state.revision < entry.revision && Number(state.now) > Number(entry.now ?? Infinity);
+  }
+
   function ringingNow(state) {
     for (const [id, entry] of [...answered]) {
       // A snooze run out here rings again; an answer still on its way holds
       // whatever the server's (older) state says.
       if (entry.until && clock() >= entry.until) answered.delete(id);
-      else if (!unsent.has(id) && state.revision > entry.revision) answered.delete(id);
+      else if (!unsent.has(id) && moved(state, entry)) answered.delete(id);
     }
     tellSnoozes();
     const native = nativeAnswered();
-    return ringingOn(panelId, state, clock())
+    // The server's rings, then the ones this screen rings itself because the
+    // server has not been heard since they came due (core/alarms.js localRings).
+    const served = ringingOn(panelId, state, clock());
+    const own = localRings(panelId, state, clock()).filter((ring) => !served.some((r) => r.alarm_id === ring.alarm_id));
+    return [...served, ...own]
       .filter((ring) => !answered.has(ring.alarm_id) && !native.has(ring.alarm_id));
   }
 
@@ -292,7 +316,7 @@ export function createAlarmRing({
   async function answer(ring, action) {
     const state = getAlarms();
     const id = ring.alarm_id;
-    answered.set(id, { revision: state.revision, until: 0 });
+    answered.set(id, { revision: state.revision, now: state.now, until: 0 });
     if (unsent.delete(id)) keep();
     // Silent and gone at once: the round trip is not something to lie awake through.
     update(state);
@@ -428,6 +452,26 @@ export function createAlarmRing({
   }
 
   restore();
+  /* The last body, kept for a page that loads again with the server away
+   * (LAST_KEY), and taken back now if nothing newer has arrived. */
+  const lastKey = panelId ? `${LAST_KEY}${panelId}` : null;
+  if (storage && lastKey) {
+    try {
+      const kept = JSON.parse(storage.getItem(lastKey) ?? 'null');
+      if (kept && clock() - (Number(kept.saved) || 0) < LAST_KEEP_MS) restoreAlarms(kept.body, kept.skew);
+    } catch {
+      // Unreadable: the first push says what rings.
+    }
+  }
+  const unkeepLast = onAlarms((state) => {
+    if (!storage || !lastKey) return;
+    try {
+      const { alarms, upcoming, ringing, revision, now } = state;
+      storage.setItem(lastKey, JSON.stringify({ body: { alarms, upcoming, ringing, revision, now }, skew: alarmSkew(), saved: clock() }));
+    } catch {
+      // Quota or a refusing store: the page still rings for as long as it lives.
+    }
+  });
   // The app answering (or its press landing) moves what may ring here now.
   const onNative = () => update(getAlarms());
   target.addEventListener?.(ANSWERED_EVENT, onNative);
@@ -436,7 +480,8 @@ export function createAlarmRing({
   // on a push. The next ring's file is fetched on the clock too, as it nears.
   const timer = every(() => {
     if (unsent.size) sendUnsent();
-    if (claimed.length || view || getAlarms().ringing.length || answered.size) update(getAlarms());
+    const state = getAlarms();
+    if (claimed.length || view || state.ringing.length || answered.size || localRings(panelId, state, clock()).length) update(state);
     else prefetchNext(getAlarms());
   }, TICK_MS);
 
@@ -450,6 +495,7 @@ export function createAlarmRing({
     ringing: () => [...claimed],
     destroy() {
       cancel(timer);
+      unkeepLast();
       target.removeEventListener?.(ANSWERED_EVENT, onNative);
       stopRinging();
     },

@@ -16,6 +16,7 @@ sets it, so its answers are the same whenever it runs.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import secrets
@@ -71,6 +72,76 @@ async def hold_screen(port: int, token: str, board: str, stop: asyncio.Event) ->
             pass
 
 
+#: A control port for the outage checks (tools/uiqa/crawl/outage.py, #134):
+#: set, the demo listens on 127.0.0.1 at it for `POST /server/stop`,
+#: `/server/start`, `/ha/stop`, `/ha/start` and `GET /tokens` (the demo
+#: screens' tokens). Never set in the published image; loopback only.
+CONTROL_PORT_ENV = "HOMEFRAME_DEMO_CONTROL_PORT"
+
+
+class Outages:
+    """The server process and the mock Home Assistant, stoppable on purpose.
+
+    The outage checks stop the real server (not a proxy in front of it) and the
+    house's Home Assistant, as a power cut or a crash would, and start them
+    again on the same data directory."""
+
+    def __init__(self, command: list[str], house: mock_ha.MockHA, tokens: dict[str, str]):
+        self.command = command
+        self.house = house
+        self.tokens = tokens
+        self.server = self._spawn()
+        self.stopped = False
+
+    def _spawn(self) -> subprocess.Popen:
+        return subprocess.Popen([sys.executable, *self.command])  # noqa: S603
+
+    def running(self) -> bool:
+        """The server is up, or was stopped on purpose (the demo keeps going)."""
+        return self.stopped or self.server.poll() is None
+
+    async def act(self, verb: str) -> str:
+        if verb == "server/stop" and not self.stopped:
+            self.stopped = True
+            self.server.kill()
+            await asyncio.to_thread(self.server.wait)
+        elif verb == "server/start" and self.stopped:
+            self.server = self._spawn()
+            self.stopped = False
+        elif verb == "ha/stop":
+            await self.house.drop_all_connections()
+            await self.house.stop()
+        elif verb == "ha/start" and self.house._server is None:  # noqa: SLF001
+            self.house._server = await mock_ha.serve(self.house._handle, "127.0.0.1", HA_PORT)  # noqa: SLF001
+        else:
+            return "unchanged"
+        log.info("demo: control %s", verb)
+        return "done"
+
+    async def serve_control(self, port: int) -> asyncio.Server:
+        async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                line = (await reader.readline()).decode("latin-1").split()
+                while (await reader.readline()) not in (b"\r\n", b"\n", b""):
+                    pass
+                method, path = (line + ["", ""])[:2]
+                if method == "GET" and path == "/tokens":
+                    status, text = 200, json.dumps(self.tokens)
+                elif method == "POST" and path.strip("/") in (
+                        "server/stop", "server/start", "ha/stop", "ha/start"):
+                    status, text = 200, await self.act(path.strip("/"))
+                else:
+                    status, text = 404, "no"
+                data = text.encode()
+                writer.write(f"HTTP/1.1 {status} X\r\nContent-Length: {len(data)}\r\n"
+                             "Connection: close\r\n\r\n".encode() + data)
+                await writer.drain()
+            finally:
+                writer.close()
+
+        return await asyncio.start_server(handle, "127.0.0.1", port)
+
+
 async def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -85,10 +156,11 @@ async def main() -> int:
     # The demo's clock, when one is set: here (the house's dates, the seeder's)
     # and in the server, which starts on the same time (demo/clock.py).
     frozen = clock.freeze()
-    await start_house()
+    house_ha = await start_house()
     log.info("demo: the demo house's Home Assistant is up (mock, 127.0.0.1:%d)", HA_PORT)
     command = ["-m", "demo.clock", "homeframe"] if frozen else ["-m", "homeframe"]
-    server = subprocess.Popen([sys.executable, *command])  # noqa: S603
+    tokens: dict[str, str] = {}
+    outages = Outages(command, house_ha, tokens)
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -96,7 +168,11 @@ async def main() -> int:
         loop.add_signal_handler(sig, stop.set)
 
     try:
-        tokens = await asyncio.to_thread(seed.seed, base, tokens_file)
+        tokens.update(await asyncio.to_thread(seed.seed, base, tokens_file))
+        control_port = os.environ.get(CONTROL_PORT_ENV)
+        if control_port:
+            await outages.serve_control(int(control_port))
+            log.info("demo: outage control on 127.0.0.1:%s", control_port)
         boards = await asyncio.to_thread(seed.pi_boards, base)
         screens = [asyncio.create_task(hold_screen(port, tokens[pid], board, stop))
                    for pid, board in boards.items() if pid in tokens]
@@ -104,10 +180,12 @@ async def main() -> int:
             "demo: ready. Open http://localhost:%d/admin and sign in as %s / %s",
             port, seed.DEMO_USER, seed.DEMO_PASSWORD,
         )
-        while not stop.is_set() and server.poll() is None:
+        while not stop.is_set() and outages.running():
             try:
                 await asyncio.wait_for(stop.wait(), timeout=15)
             except TimeoutError:
+                if outages.stopped:
+                    continue
                 try:
                     await asyncio.to_thread(seed.beat, base, tokens)
                 except Exception as error:  # noqa: BLE001 - a missed beat must not end the demo
@@ -115,6 +193,7 @@ async def main() -> int:
         for task in screens:
             task.cancel()
     finally:
+        server = outages.server
         if server.poll() is None:
             server.terminate()
             try:

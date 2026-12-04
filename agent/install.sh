@@ -570,7 +570,14 @@ chmod 0640 "$CONFIG"
 if [[ -n "$PANEL_URL" ]]; then
   hadash_write_kiosk_env "$KIOSK_ENV" "$AGENT_USER" "$AGENT_USER" "$PANEL_URL" "${KIOSK_FLAGS:-}"
 elif [[ ! -f "$KIOSK_ENV" ]]; then
-  hadash_write_kiosk_env "$KIOSK_ENV" "$AGENT_USER" "$AGENT_USER" "about:blank" "${KIOSK_FLAGS:-}"
+  # The agent's offline page (agent offline.py) rather than about:blank: the
+  # agent writes it at its first start and keeps it, so from the next boot a
+  # screen whose server is down shows the time, its next alarm and
+  # "Reconnecting" — and rings that alarm — instead of a blank page or
+  # Chromium's error page. Until the file exists Chromium shows its own
+  # not-found page for a moment, which the agent treats like about:blank.
+  hadash_write_kiosk_env "$KIOSK_ENV" "$AGENT_USER" "$AGENT_USER" \
+    "file:///var/lib/hadash-agent/offline/index.html" "${KIOSK_FLAGS:-}"
 fi
 
 # A Pi that starts a desktop at boot, made a screen only (lib/desktop.sh):

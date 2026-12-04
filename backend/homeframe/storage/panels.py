@@ -34,6 +34,7 @@ from homeframe.models.panel import (
     ROOM_COLLECTION,
     AndroidHealth,
     IssuedToken,
+    LastRestart,
     Panel,
     PanelHealth,
     Room,
@@ -226,6 +227,8 @@ class PanelStore:
         page_painting: bool | None = None,
         screensaver_shown: str | None = None,
         display_recoveries: int | None = None,
+        restarts: dict[str, int] | None = None,
+        last_restart: LastRestart | None = None,
         safe_mode: bool | None = None,
         disk_free_mb: float | None = None,
         backlight: str | None = None,
@@ -284,6 +287,13 @@ class PanelStore:
                         panel.health.display_recoveries
                         if display_recoveries is None
                         else display_recoveries
+                    ),
+                    # Running totals and the last restart (#134), carried
+                    # forward the same way: an older agent, or a report that
+                    # omits them, must not reset what the next is held to.
+                    restarts=panel.health.restarts if restarts is None else restarts,
+                    last_restart=(
+                        panel.health.last_restart if last_restart is None else last_restart
                     ),
                     # Carried forward: an older agent that does not know the
                     # field must not clear a safe mode the newer one set.

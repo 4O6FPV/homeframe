@@ -110,6 +110,72 @@ export function nextUpcoming(panelId, alarms = state) {
   return list[0] ?? null;
 }
 
+/** How long after an occurrence's time the server's word is waited for before this screen rings it itself. */
+export const LOCAL_RING_GRACE_MS = 20_000;
+/** A ring this screen started itself ends here, as the server's does (alarms/service.py RING_TIMEOUT_MS). */
+export const LOCAL_RING_WINDOW_MS = 30 * 60_000;
+
+/**
+ * Occurrences this screen rings on its own because the server has not said a
+ * word since they came due (#134): it is away, or the network is. The server
+ * rings an alarm by its clock and pushes the state; a screen that cannot hear
+ * it never got the push, and a wall or a Pi with the server down at 6:30
+ * stayed silent while the tablet's app rang. Only the occurrences the last
+ * body named as next (`upcoming`, after skips), only when that body was
+ * stamped before them (`now`: any later body is the server's answer, ringing
+ * or skipped), only after LOCAL_RING_GRACE_MS (a push on its way lands first)
+ * and only within LOCAL_RING_WINDOW_MS. Shaped as the server's ring records,
+ * with `local: true`; a press on one is sent like any other when the server
+ * is back (runtime/alarm-ring.js), and the server's state replaces it.
+ */
+export function localRings(panelId, alarms = state, nowMs = Date.now()) {
+  if (!panelId) return [];
+  const now = nowMs + skew;
+  const stamp = Number(alarms.now) || 0;
+  const held = new Set(alarms.ringing.map((ring) => ring.alarm_id));
+  return alarms.upcoming
+    .filter((entry) => ringsOn(entry, panelId) && !held.has(entry.alarm_id))
+    .filter((entry) => {
+      const at = Number(entry.at);
+      return Number.isFinite(at) && at > stamp && now - at >= LOCAL_RING_GRACE_MS && now - at < LOCAL_RING_WINDOW_MS;
+    })
+    .map((entry) => ({
+      alarm_id: entry.alarm_id,
+      occurrence_at: Number(entry.at),
+      since: Number(entry.at),
+      snoozed_until: null,
+      panels: entry.panels,
+      sound: entry.sound,
+      local: true,
+    }))
+    .sort((a, b) => a.occurrence_at - b.occurrence_at);
+}
+
+/**
+ * The last body and the clock skew, for a page loaded again with the server
+ * away (runtime/alarm-ring.js keeps them): taken only when nothing newer is
+ * held, and the skew with it, since the body's `now` is from before the load.
+ */
+export function restoreAlarms(body, savedSkew = 0) {
+  if (state.revision !== -1 || !body || typeof body !== 'object') return false;
+  // A ring the body held has ended on the server by now unless it is recent:
+  // the server times a ring out after LOCAL_RING_WINDOW_MS, and a kept ring
+  // would otherwise sound until the server is back.
+  const now = Date.now() + (Number(savedSkew) || 0);
+  const ringing = (Array.isArray(body.ringing) ? body.ringing : []).filter((ring) => {
+    const snoozed = Number(ring?.snoozed_until) || 0;
+    return now - (snoozed || Number(ring?.since) || 0) < LOCAL_RING_WINDOW_MS;
+  });
+  const taken = setAlarms({ ...body, ringing });
+  if (taken) skew = Number(savedSkew) || 0;
+  return taken;
+}
+
+/** Server clock minus this screen's, as the last body said (kept with it, restoreAlarms). */
+export function alarmSkew() {
+  return skew;
+}
+
 /**
  * When an alarm would next go off by its time and days alone, ignoring skips,
  * on this screen's local clock (the house's time zone: a bedside screen is in

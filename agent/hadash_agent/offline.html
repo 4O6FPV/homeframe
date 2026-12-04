@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homeframe — reconnecting</title>
+<!--
+  The wall's own page while its server cannot be reached (agent offline.py).
+  Local, dependency-free and small on purpose: it has to work with nothing
+  else working. It reads window.__hfOffline from offline-data.js beside it
+  (written by the agent), shows the time and the next alarm, rings that
+  alarm when it comes, and goes back to the board when the server answers.
+-->
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #000; color: #e8e8e8;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden; cursor: none; user-select: none; }
+  main { height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2vh; text-align: center; }
+  #clock { font-size: min(24vw, 40vh); font-weight: 200; line-height: 1;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  #date { font-size: min(4.5vw, 6vh); color: #9a9a9a; }
+  #status { font-size: min(3.2vw, 4.5vh); color: #7a7a7a; margin-top: 3vh; }
+  #status::before { content: ""; display: inline-block; width: 0.6em; height: 0.6em;
+    border-radius: 50%; background: #c98a2b; margin-right: 0.5em; vertical-align: 0.05em;
+    animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  #next { font-size: min(3.6vw, 5vh); color: #bdbdbd; min-height: 1.2em; }
+  #ring { position: fixed; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 5vh; background: #1d1206; }
+  #ring.on { display: flex; }
+  #ring-label { font-size: min(7vw, 10vh); color: #ffd9a0; padding: 0 4vw; }
+  #ring-time { font-size: min(16vw, 26vh); font-weight: 200; color: #fff;
+    font-variant-numeric: tabular-nums; }
+  #dismiss { font: inherit; font-size: min(7vw, 10vh); color: #000; background: #ffb347;
+    border: 0; border-radius: 999px; padding: 3vh 12vw; cursor: pointer; }
+  #dismiss:active { background: #ffd08a; }
+</style>
+</head>
+<body>
+<main>
+  <div id="clock">--:--</div>
+  <div id="date"></div>
+  <div id="next"></div>
+  <div id="status">Reconnecting to Homeframe…</div>
+</main>
+<section id="ring" aria-live="assertive">
+  <div id="ring-time"></div>
+  <div id="ring-label">Alarm</div>
+  <button id="dismiss" type="button">Dismiss</button>
+</section>
+<script src="offline-data.js"></script>
+<script>
+(function () {
+  "use strict";
+  var RING_MAX_MS = 30 * 60 * 1000;   // an alarm rings here for 30 minutes at most
+  var PROBE_FIRST_MS = 5000;          // then backs off to PROBE_MAX_MS
+  var PROBE_MAX_MS = 30000;
+  var PROBE_TIMEOUT_MS = 3000;
+  var DATA_EVERY_MS = 60000;          // the agent may have written new alarms
+
+  function data() { return window.__hfOffline || {}; }
+  function $(id) { return document.getElementById(id); }
+
+  // --- the clock ---------------------------------------------------------
+  function hour12() {
+    var d = data();
+    if (d.hour12 === true || d.hour12 === false) return d.hour12;
+    try {
+      return new Intl.DateTimeFormat(undefined, { hour: "numeric" })
+        .resolvedOptions().hour12 !== false;
+    } catch (e) { return true; }
+  }
+  function timeText(date) {
+    try {
+      return date.toLocaleTimeString(undefined,
+        { hour: "numeric", minute: "2-digit", hour12: hour12() });
+    } catch (e) {
+      return ("0" + date.getHours()).slice(-2) + ":" + ("0" + date.getMinutes()).slice(-2);
+    }
+  }
+  function dayText(date) {
+    try {
+      return date.toLocaleDateString(undefined,
+        { weekday: "long", month: "long", day: "numeric" });
+    } catch (e) { return date.toDateString(); }
+  }
+
+  // --- alarms --------------------------------------------------------------
+  var dismissed = {};
+  try { dismissed = JSON.parse(localStorage.getItem("hfOfflineDismissed") || "{}") || {}; }
+  catch (e) { dismissed = {}; }
+  function keyOf(a) { return a.id + "@" + a.at; }
+  function remember(key) {
+    dismissed[key] = Date.now();
+    // Only recent ones are worth keeping.
+    for (var k in dismissed) {
+      if (Date.now() - dismissed[k] > 2 * 86400000) delete dismissed[k];
+    }
+    try { localStorage.setItem("hfOfflineDismissed", JSON.stringify(dismissed)); }
+    catch (e) { /* private storage: dismissed for this page's life only */ }
+  }
+  function upcoming() {
+    var block = data().alarms || {};
+    return (block.upcoming || []).filter(function (a) {
+      return typeof a.at === "number";
+    }).sort(function (a, b) { return a.at - b.at; });
+  }
+  function due(now) {
+    var list = upcoming();
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (a.at <= now && now - a.at < RING_MAX_MS && !dismissed[keyOf(a)]) return a;
+    }
+    // Ringing on the server when the agent last heard from it: rung here
+    // too, for what is left of its half hour from the time it was written.
+    var block = data().alarms || {};
+    var since = data().ringingSince || 0;
+    var ids = block.ringing || [];
+    if (ids.length && since && now - since < RING_MAX_MS) {
+      var r = { id: String(ids[0]), at: since, label: "Alarm" };
+      if (!dismissed[keyOf(r)]) return r;
+    }
+    return null;
+  }
+  function nextAlarm(now) {
+    var list = upcoming();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].at > now && !dismissed[keyOf(list[i])]) return list[i];
+    }
+    return null;
+  }
+
+  // --- the tone (Web Audio, synthesized: nothing to fetch) ------------------
+  var audio = null, gain = null, beeper = null, ringing = null;
+  function startTone(alarm) {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audio = audio || new Ctx();
+      if (audio.state === "suspended") audio.resume();
+      gain = audio.createGain();
+      gain.gain.value = 1;
+      gain.connect(audio.destination);
+      var rise = Math.max(5, Math.min(600, Number(alarm.rise_seconds) || 60));
+      var top = Math.max(0.1, Math.min(1, (Number(alarm.volume) || 80) / 100));
+      var started = audio.currentTime;
+      var beep = function () {
+        if (!gain) return;
+        var t = audio.currentTime;
+        // Rising: from a tenth of the top to the top over rise_seconds.
+        var level = top * Math.min(1, 0.1 + 0.9 * (t - started) / rise);
+        for (var i = 0; i < 3; i++) {
+          var osc = audio.createOscillator();
+          var env = audio.createGain();
+          osc.type = "sine";
+          osc.frequency.value = i === 2 ? 1046.5 : 880;
+          env.gain.setValueAtTime(0, t + i * 0.28);
+          env.gain.linearRampToValueAtTime(level, t + i * 0.28 + 0.02);
+          env.gain.linearRampToValueAtTime(0, t + i * 0.28 + 0.22);
+          osc.connect(env); env.connect(gain);
+          osc.start(t + i * 0.28); osc.stop(t + i * 0.28 + 0.25);
+        }
+      };
+      beep();
+      beeper = setInterval(beep, 1500);
+    } catch (e) { /* no sound device: the screen still shows it */ }
+  }
+  function stopTone() {
+    if (beeper) { clearInterval(beeper); beeper = null; }
+    if (gain) { try { gain.disconnect(); } catch (e) { /* gone */ } gain = null; }
+  }
+  function ring(alarm) {
+    ringing = alarm;
+    $("ring-label").textContent = alarm.label || "Alarm";
+    $("ring").classList.add("on");
+    startTone(alarm);
+  }
+  function endRing() {
+    if (ringing) remember(keyOf(ringing));
+    ringing = null;
+    stopTone();
+    $("ring").classList.remove("on");
+    render();
+  }
+  $("dismiss").addEventListener("click", endRing);
+  $("dismiss").addEventListener("touchend", function (e) { e.preventDefault(); endRing(); });
+
+  // --- every second ----------------------------------------------------------
+  function render() {
+    var now = new Date();
+    $("clock").textContent = timeText(now);
+    $("date").textContent = dayText(now);
+    $("ring-time").textContent = timeText(now);
+    var ms = now.getTime();
+    if (ringing) {
+      if (ms - ringing.at >= RING_MAX_MS) endRing();
+    } else {
+      var a = due(ms);
+      if (a) ring(a);
+    }
+    var next = nextAlarm(ms);
+    if (next) {
+      var at = new Date(next.at);
+      var sameDay = at.toDateString() === now.toDateString();
+      $("next").textContent = "Next alarm " + (sameDay ? "" : (dayText(at).split(",")[0] + " ")) +
+        timeText(at) + (next.label ? " · " + next.label : "");
+    } else {
+      $("next").textContent = "";
+    }
+  }
+  render();
+  setInterval(render, 1000);
+
+  // --- new data from the agent ----------------------------------------------
+  setInterval(function () {
+    var s = document.createElement("script");
+    s.src = "offline-data.js?t=" + Date.now();
+    s.onload = s.onerror = function () { s.remove(); };
+    document.head.appendChild(s);
+  }, DATA_EVERY_MS);
+
+  // --- back to the board when the server answers -------------------------------
+  var wait = PROBE_FIRST_MS, back = false;
+  function goHome() {
+    var board = data().boardUrl;
+    // Not while an alarm rings here: the person in front of it pressed
+    // nothing yet. And with no board known the agent sends the page home.
+    if (!board || ringing) return false;
+    back = true;
+    location.replace(board);
+    return true;
+  }
+  function probe() {
+    var server = data().serverUrl;
+    if (!server || back) return schedule();
+    var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, PROBE_TIMEOUT_MS);
+    // no-cors: an opaque answer is still an answer — it means the server is
+    // up, which is all this asks. A network failure rejects.
+    fetch(server + "/healthz", { mode: "no-cors", cache: "no-store",
+      signal: ctrl ? ctrl.signal : undefined })
+      .then(function () {
+        clearTimeout(timer);
+        $("status").textContent = "Homeframe is back — loading…";
+        if (!goHome()) { wait = PROBE_FIRST_MS; schedule(); }
+      }, function () {
+        clearTimeout(timer);
+        wait = Math.min(PROBE_MAX_MS, wait * 1.5);
+        schedule();
+      });
+  }
+  function schedule() {
+    if (back) return;
+    // Jittered, so a houseful of screens does not knock at the same second.
+    setTimeout(probe, wait * (0.8 + Math.random() * 0.4));
+  }
+  schedule();
+})();
+</script>
+</body>
+</html>

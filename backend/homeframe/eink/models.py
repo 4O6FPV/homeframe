@@ -234,13 +234,35 @@ class EinkDisplay(BaseModel):
     def to_record(self) -> dict[str, Any]:
         return self.model_dump(mode="json")
 
-    def public(self) -> dict[str, Any]:
+    def public(self, now: datetime | None = None) -> dict[str, Any]:
         """What the admin sees: never the key's hash."""
         data = self.model_dump(mode="json", exclude={"token_hash"})
         data["has_key"] = self.token_hash is not None
         model = MODELS.get(self.model)
         data["model_name"] = model.name if model else self.model
+        data["overdue"] = self.overdue(now)
         return data
+
+    def overdue(self, now: datetime | None = None) -> bool:
+        """Whether the display has missed its check-ins (#134).
+
+        An e-ink display sleeps between refreshes and wakes when it was told
+        to; one that has not come back by twice that interval plus five
+        minutes has a flat battery, lost its Wi-Fi or crashed, and its glass
+        keeps showing the last face as if nothing had happened — which is
+        exactly why the admin has to say so. False when it has never been
+        seen or never been told an interval: nothing to be late for.
+        """
+        if not self.last_seen or not self.last_refresh_seconds:
+            return False
+        try:
+            seen = datetime.fromisoformat(self.last_seen)
+        except ValueError:
+            return False
+        if seen.tzinfo is None:
+            seen = seen.replace(tzinfo=UTC)
+        late_after = self.last_refresh_seconds * 2 + 300
+        return ((now or datetime.now(UTC)) - seen).total_seconds() > late_after
 
 
 def new_code() -> str:

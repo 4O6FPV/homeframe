@@ -91,3 +91,25 @@ class BundleBudgetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OutageTests(unittest.TestCase):
+    """The outage checks (scripts/uiqa-outage.sh, #134) run for what decides a screen's offline behavior."""
+
+    def test_offline_code_runs_them(self) -> None:
+        for path in ("frontend/src/runtime/alarm-ring.js", "frontend/src/core/alarms.js",
+                     "frontend/src/runtime/boot-status.js", "demo/run.py", "tools/uiqa/crawl/outage.py",
+                     "backend/homeframe/pages/sw.js"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["outage"], "1")
+
+    def test_other_changes_and_tests_do_not(self) -> None:
+        for path in ("frontend/src/runtime/alarm-ring.test.js", "frontend/src/widgets/status/widget.js",
+                     "docs/CI.md", "backend/homeframe/api/agent.py"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["outage"], "")
+
+    def test_full_runs_them_and_ci_sh_has_the_step(self) -> None:
+        self.assertEqual(plan_for(full=True)["outage"], "1")
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('[ "${CI_OUTAGE:-}" = 1 ] && step outage', script)

@@ -160,6 +160,7 @@ nav:
           - WallPanel: help/wallpanel.md
           - Screens that already run a kiosk app: ADOPT-KIOSKS.md
           - Smart plug: help/smart-plug.md
+      - What keeps working offline: OFFLINE.md
       - TVs:
           - Add a TV: ADD-A-TV.md
           - Android TV: help/android-tv.md

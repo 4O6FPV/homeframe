@@ -41,7 +41,9 @@ from hadash_agent.flags import apply_flags
 from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
 from hadash_agent.logging import get_logger, set_level
+from hadash_agent.offline import OfflinePage
 from hadash_agent.policy import AWAKE, ScreenPolicy, load_cached, save_cached
+from hadash_agent.restarts import RestartLedger
 from hadash_agent.safemode import RecoveryLedger, with_safe_flags
 from hadash_agent.server import ServerClient
 from hadash_agent.software import Software
@@ -188,6 +190,18 @@ class ScreenAgent:
         # The flags the server last served, kept raw so safe mode can be
         # added to (and later taken off) them.
         self._served_flags: list[str] | None = None
+        # Every restart this screen makes on its own, as running totals
+        # since install (restarts.py), beside the ledger for the same reason:
+        # they have to outlive the reboots they count. The kiosk unit's own
+        # restart count is asked of the kiosk controller, which knows the
+        # unit (and that a `signal` topology has none).
+        self.restarts = RestartLedger(
+            config.cache_dir / "restarts.json",
+            unit_restarts=self._kiosk_unit_restarts,
+        )
+        # Present while this run is going; found at the next start in the
+        # same boot, the run ended without a clean stop (restarts.py).
+        self._run_marker = config.cache_dir / "agent-running"
         self.kiosk = kiosk or KioskController(
             cdp_port=config.cdp_port,
             service=config.kiosk_service,
@@ -195,7 +209,15 @@ class ScreenAgent:
             restart_strategy=config.kiosk_restart,
             ledger=self.ledger,
             on_safe_mode=self._write_safe_flags,
+            restarts=self.restarts,
         )
+        # The wall's own page for when the server cannot be reached
+        # (offline.py): put on disk now, so it is there for the browser
+        # before the first server reply — and for the next boot.
+        self.offline = OfflinePage(config.cache_dir)
+        self._offline_ready = self.offline.install()
+        if self._offline_ready and hasattr(self.kiosk, "local_page"):
+            self.kiosk.local_page = self.offline.url
         # The panel's on-screen keyboard reaches embedded pages through here:
         # the browser is the only thing that can deliver a key across a frame
         # boundary, and DevTools is the only way to ask it to.
@@ -211,7 +233,13 @@ class ScreenAgent:
         # still knows when night is.
         self.policy = load_cached(config.policy_cache) or ScreenPolicy()
         self.panel_id: str | None = None
-        self.kiosk_path: str | None = None
+        # The board's path as the server last served it, kept by the offline
+        # page's data: a screen that boots with the server down still knows
+        # where home is, so the offline page can go back on its own.
+        kept_path = self.offline.state.get("kioskPath")
+        self.kiosk_path: str | None = (
+            kept_path if isinstance(kept_path, str) and kept_path.startswith("/") else None
+        )
         self._homed_at = float("-inf")
         self._synced_once = False
         self._flags_restart_pending = False
@@ -286,6 +314,7 @@ class ScreenAgent:
             self.panel_id = panel["id"]
         if payload.get("kiosk_path"):
             self.kiosk_path = payload["kiosk_path"]
+        self._update_offline(payload)
         tuning = payload.get("tuning") or {}
         # poll_seconds and log_level are policy, not hardware, so the served
         # values win over /etc/hadash-agent.toml — the file is only the answer
@@ -341,6 +370,34 @@ class ScreenAgent:
         if isinstance(target, str) and target:
             self._screen_target = target
         self._check_glass()
+
+    def _update_offline(self, payload: dict) -> None:
+        """Keep the offline page's data current: where the board is, and
+        the alarms it must ring if the server goes away (offline.py)."""
+        alarms = payload.get("alarms")
+        try:
+            self.offline.update(
+                server_url=self.config.server_url,
+                kiosk_path=self.kiosk_path,
+                token=self.config.device_token,
+                panel_id=self.panel_id,
+                alarms=alarms if isinstance(alarms, dict) else None,
+            )
+        except Exception as exc:  # noqa: BLE001 - never lose a sync over it
+            log.warning("offline_data_failed", error=str(exc))
+
+    def _kiosk_unit_restarts(self) -> int | None:
+        ask = getattr(self.kiosk, "unit_restarts", None)
+        return ask() if callable(ask) else None
+
+    def _restart_fields(self) -> dict:
+        """`restarts` and `last_restart` for the report (restarts.py)."""
+        try:
+            self.restarts.refresh()
+            return self.restarts.report()
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("restart_report_failed", error=str(exc))
+            return {}
 
     def _check_glass(self) -> None:
         """Hold the runtime's shown face against the served target.
@@ -450,6 +507,11 @@ class ScreenAgent:
             # journal, this agent's state) with nothing saying why; the server
             # says "disk full" for it (resilience drill 2026-11-30).
             disk_free_mb=disk_free_mb(),
+            # Every restart this screen made on its own, as running totals
+            # since install, and the last one with its reason (restarts.py):
+            # the server warns when a total grows, so a wall that keeps
+            # healing itself is seen before the day it does not.
+            **self._restart_fields(),
             hardware=self._hardware,
             # Which way up the picture is, and whether it can be turned and
             # touch with it (display.py), for the admin's Rotation row.
@@ -946,6 +1008,8 @@ class ScreenAgent:
         # be fighting the house.
         # At most once a minute: a page still loading must not be replaced by
         # another one every tick.
+        # With the server unreachable, "home" is Chromium's error page; the
+        # offline page (offline.py) stands in until the server answers.
         homed = "not-yet"
         if time.monotonic() - self._homed_at >= HOME_EVERY_SECONDS:
             homed = ensure_kiosk_home(
@@ -953,11 +1017,13 @@ class ScreenAgent:
                 server_url=self.config.server_url,
                 kiosk_path=self.kiosk_path,
                 token=self.config.device_token,
+                offline_url=self.offline.url if self._offline_ready else None,
+                server_down=self.server.unreachable_streak > 0,
             )
-        if homed == "sent-home":
+        if homed in ("sent-home", "sent-offline"):
             self._homed_at = time.monotonic()
             self.kiosk.give_page_time()
-        if homed in ("sent-home", "navigate-failed"):
+        if homed in ("sent-home", "sent-offline", "navigate-failed"):
             log.warning("kiosk_homed", outcome=homed, panel=self.panel_id)
 
         # The glass rung runs only while the agent itself means the screen
@@ -1063,6 +1129,15 @@ class ScreenAgent:
         # healthy-but-offline agent at boot — precisely the panel that most
         # needs its cached policy to keep running.
         self._notify("READY=1")
+        # A start in the same boot as a run that never stopped cleanly is a
+        # restart of this agent (a crash, or systemd's watchdog), counted.
+        self.restarts.agent_started(self._run_marker)
+        self._run()
+        # Only a run that returned is a clean stop: one that raised leaves
+        # the marker, and systemd's restart of it is counted.
+        RestartLedger.agent_stopped(self._run_marker)
+
+    def _run(self) -> None:
         if not self.sync():
             log.warning(
                 "starting_without_server",

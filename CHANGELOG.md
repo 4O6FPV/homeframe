@@ -39,6 +39,19 @@ would notice adds a line here; the release moves them under a new version.
   only, so the wall and the phone show the same. A Kid's phone follows the
   Kid profile: it adds to lists but not to calendars, and isn't told what's
   open.
+- **Screens keep working when the server or the network drops (#134):** a
+  wall or Pi screen now rings its alarms at their time even with the Homeframe
+  server away, from the last alarms it heard (also after its browser
+  restarts), and sends the Snooze or Dismiss once the server is back. A Pi that
+  starts while the server is away shows its own offline page (the time, the
+  next alarm, which it rings, and "Reconnecting to Homeframe…") instead of the
+  browser's error page, and goes to its board as soon as the server answers.
+  The tablet app's offline screen shows the time and its next alarm, retries
+  at once when the Wi-Fi comes back, and reloads a page that stopped drawing.
+  Pis and tablets report how often they restarted themselves, and why; the
+  admin shows it under the screen's health. An e-ink display that has not
+  checked in is marked overdue. What each screen does offline:
+  docs/OFFLINE.md.
 - **Phone notifications only when away:** People → the person → Phone
   notifications has **Send to the phone**: **Always**, **Only when away** or
   **Only for urgent**. Only when away (the default for a new setup) sends a

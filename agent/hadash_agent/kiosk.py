@@ -28,6 +28,7 @@ from collections.abc import Callable
 from typing import Any
 
 from hadash_agent.logging import get_logger
+from hadash_agent.restarts import RestartLedger, unit_nrestarts
 from hadash_agent.safemode import RecoveryLedger
 
 log = get_logger(__name__)
@@ -80,8 +81,20 @@ class KioskController:
         uptime: Callable[[], float] | None = None,
         ledger: RecoveryLedger | None = None,
         on_safe_mode: Callable[[], None] | None = None,
+        restarts: RestartLedger | None = None,
     ) -> None:
         self._port = cdp_port
+        # The running restart totals (restarts.py): the watchdog's browser
+        # restarts and reboots go in, with why, so the admin sees a screen
+        # that keeps healing itself instead of one that merely looks fine.
+        self._restarts = restarts
+        # Why the watchdog is recovering right now, for that count's reason.
+        self._recover_reason = ""
+        #: The one local page the agent may show (offline.py), set by the
+        #: service once the page is on disk. `navigate` refuses every
+        #: non-http URL; this exact file is the only exception, and only
+        #: through `show_local`.
+        self.local_page: str | None = None
         # The on-disk count of watchdog reboots (safemode.py), and what to do
         # on entering safe mode (write the conservative flags before the
         # reboot that applies them). Both optional: a dev checkout has none.
@@ -158,6 +171,17 @@ class KioskController:
         self._service = service
         self._user_service = user_service
         self._restart_strategy = restart
+
+    def unit_restarts(self) -> int | None:
+        """How many times systemd restarted the kiosk unit on its own this
+        boot (restarts.py): a Chromium that crashed and was put back by
+        `Restart=always`, which nothing else counts. None for the `signal`
+        topology, which has no unit."""
+        if self._restart_strategy == "signal":
+            return None
+        return unit_nrestarts(
+            self._service, user_service=self._user_service, runner=self._runner
+        )
 
     # --- DevTools ---------------------------------------------------------
 
@@ -302,6 +326,23 @@ class KioskController:
             # Logged without a query: the homing URL carries the panel token.
             log.warning("navigate_rejected", url=url.split("?")[0])
             return False
+        return self._open(url)
+
+    def show_local(self) -> bool:
+        """Put the agent's own offline page on the glass (offline.py).
+
+        The one file:// URL the kiosk is ever sent to, and not one a caller
+        can choose: it is the page the service registered in `local_page`,
+        so a directive (which goes through `navigate`) still cannot reach
+        any local file.
+        """
+        url = self.local_page
+        if not url or not url.startswith("file:///"):
+            return False
+        return self._open(url)
+
+    def _open(self, url: str) -> bool:
+        """Open `url` in a new page and retire every page that was open."""
         stale = [
             t["id"]
             for t in (self._targets() or [])
@@ -406,7 +447,10 @@ class KioskController:
         if self._failed_recoveries > self.ESCALATE_AFTER:
             return self._request_reboot(reason="kiosk-restart-ineffective")
         if self._restart_strategy == "signal":
-            return self._restart_by_signal()
+            restarted = self._restart_by_signal()
+            if restarted:
+                self._count("kiosk")
+            return restarted
         log.warning("kiosk_restart", service=self._service, strategy="unit")
         try:
             argv = ["systemctl"]
@@ -442,7 +486,19 @@ class KioskController:
             log.error("kiosk_restart_nonzero", returncode=result.returncode)
             return False
         self._last_alive = self._clock()
+        self._count("kiosk")
         return True
+
+    def _count(self, kind: str) -> None:
+        """One more watchdog restart of `kind` in the running totals — only
+        the watchdog's own: a restart for new flags or an admin's reload is
+        not the screen healing itself."""
+        if self._restarts is None or not self._recovering:
+            return
+        try:
+            self._restarts.note(kind, self._recover_reason or "the page stopped answering")
+        except Exception as exc:  # noqa: BLE001 - counting must never stop a recovery
+            log.warning("restart_count_failed", kind=kind, error=str(exc))
 
     #: Where the restart request lands; hadash-kiosk-restart.path watches it.
     #: What the watcher's service *does* is the host's decision — on this
@@ -489,7 +545,18 @@ class KioskController:
             # before the reboot that will start the browser on them.
             self._on_safe_mode()
         log.warning("kiosk_reboot_requested", reason=reason, after_deferral=deferred)
+        # The watchdog's own reboot — asked for now, or held behind the
+        # uptime floor and re-touched now — is a restart the screen made;
+        # one for new flags is not.
+        by_watchdog = self._recovering or (deferred and self._deferred_by_watchdog)
         if self._request_restart():
+            if by_watchdog and self._restarts is not None:
+                try:
+                    self._restarts.note(
+                        "reboot", self._recover_reason or _REBOOT_REASONS.get(reason, reason)
+                    )
+                except Exception as exc:  # noqa: BLE001 - never stop a recovery
+                    log.warning("restart_count_failed", kind="reboot", error=str(exc))
             self._deferred = None
             self._deferred_by_watchdog = False
             self._deferral_logged = False
@@ -505,9 +572,11 @@ class KioskController:
         reason, self._deferred = self._deferred, None
         self._request_reboot(reason=reason, deferred=True)
 
-    def _recover(self) -> str:
+    def _recover(self, reason: str = "") -> str:
         """The watchdog's own restart, with a deferral named honestly."""
         self._failed_recoveries += 1
+        if reason:
+            self._recover_reason = reason
         self._recovering = True
         try:
             restarted = self.restart()
@@ -531,6 +600,7 @@ class KioskController:
     def _page_proved_alive(self) -> None:
         self._last_alive = self._clock()
         self._failed_recoveries = 0
+        self._recover_reason = ""
         self._deferral_logged = False
         if self._deferred is not None and self._deferred_by_watchdog:
             # A reboot at 600 s uptime for a hang that cleared on its own
@@ -641,7 +711,8 @@ class KioskController:
         meaning rather than restart-looping a panel we cannot see into.
         """
         self._retouch_deferred()
-        if self.is_alive():
+        answering = self.is_alive()
+        if answering:
             probe = self.probe_page()
             if probe["painting"] or not probe["available"]:
                 # The renderer answered — now, occasionally, make the glass
@@ -670,7 +741,10 @@ class KioskController:
                                     "shape); recovering through the ladder",
                                 )
                                 self._present_misses = 0
-                                return self._recover()
+                                return self._recover(
+                                    "the screen stopped showing new frames "
+                                    "(the page answered, the glass did not)"
+                                )
                             return "glass-suspect"
                         if presents is True:
                             self._present_misses = 0
@@ -688,7 +762,11 @@ class KioskController:
         if idle < hung_after_seconds:
             # One missed probe during a page load is not a hang.
             return "waiting"
-        return self._recover()
+        return self._recover(
+            f"the page stopped answering for {int(idle)} s"
+            if answering
+            else f"the browser stopped answering for {int(idle)} s"
+        )
 
     # --- the admin's eyes and finger -------------------------------------
 
@@ -872,6 +950,8 @@ def ensure_kiosk_home(
     server_url: str,
     kiosk_path: str | None,
     token: str | None,
+    offline_url: str | None = None,
+    server_down: bool = False,
 ) -> str:
     """Put a browser that is nowhere onto the panel's own page.
 
@@ -889,9 +969,24 @@ def ensure_kiosk_home(
     fighting the house. Only a page that is somewhere else entirely — blank, an
     error page, a chrome:// screen — is brought home.
 
+    With the server unreachable (`server_down`) "home" is somewhere the
+    browser cannot get to: sent there, Chromium shows its own error page, and
+    the wall reads as broken for as long as the server is down — at a cold
+    boot with the server off, that was the whole morning. So a browser that
+    is nowhere, or on Chromium's error page for our server, is given the
+    agent's offline page instead (`offline_url`, offline.py): a clock, the
+    next alarm (rung there if it comes), and a probe that puts the board back
+    on its own the moment the server answers. The offline page itself counts
+    as "not home yet", exactly like about:blank: once the server answers, the
+    next pass sends the browser home if the page has not already gone.
+
     Returns what it decided, for logging and for the tests.
     """
-    if not kiosk_path or not token or not server_url:
+    if not token or not server_url:
+        return "unconfigured"
+    show_local = getattr(kiosk, "show_local", None)
+    can_go_offline = bool(offline_url) and callable(show_local)
+    if not kiosk_path and not (server_down and can_go_offline):
         return "unconfigured"
 
     current = kiosk.current_url()
@@ -899,7 +994,21 @@ def ensure_kiosk_home(
         # No browser to steer. The watchdog owns that condition; navigating a
         # browser that is not there just logs an error a minute.
         return "no-browser"
-    if current.startswith(server_url) and _stuck_on_the_way(kiosk, server_url):
+    if server_down and can_go_offline and current.startswith(server_url):
+        # Listed on our server, but with the server down that is very likely
+        # Chromium's error page for it (the target keeps the URL it failed
+        # to load; the document is chrome-error://).
+        committed = _committed(kiosk)
+        if committed is not None and committed.startswith(ERROR_PAGE_PREFIXES):
+            current = committed
+    if server_down and can_go_offline and offline_url and current.startswith(offline_url):
+        # Already showing the offline page; it comes home by itself. Unless
+        # the page never loaded (the boot URL named it before this agent had
+        # written it, say): then it is shown again.
+        committed = _committed(kiosk)
+        if committed is None or not committed.startswith(ERROR_PAGE_PREFIXES):
+            return "offline"
+    elif current.startswith(server_url) and _stuck_on_the_way(kiosk, server_url):
         # Listed as home, but the document never left about:blank: the boot
         # URL's navigation never committed. Nothing else notices (the target
         # URL looks right) and the glass is a blank page until the watchdog
@@ -915,11 +1024,35 @@ def ensure_kiosk_home(
             log.info("kiosk_pruned_stray_pages", closed=closed)
         return "home"
 
+    if server_down and can_go_offline:
+        log.info("kiosk_sent_offline", was=current.split("?")[0])
+        return "sent-offline" if show_local() else "navigate-failed"
+    if not kiosk_path:
+        return "unconfigured"
     destination = f"{server_url}{kiosk_path}?token={token}"
     # The URL is logged without its token: `navigate` logs the target, so the
     # controller is handed the real thing and the decision is logged here bare.
     log.info("kiosk_sent_home", was=current.split("?")[0])
     return "sent-home" if kiosk.navigate(destination) else "navigate-failed"
+
+
+#: The ladder's reboot reasons in words, for `last_restart` when no
+#: watchdog verdict came with it.
+_REBOOT_REASONS = {
+    "strategy": "the page stopped answering; this screen restarts by rebooting",
+    "kiosk-restart-ineffective": "restarting the browser did not bring the page back",
+    "unit-refused": "the browser could not be restarted on its own",
+}
+
+
+#: Where Chromium puts a page it could not load.
+ERROR_PAGE_PREFIXES = ("chrome-error://", "chrome://network-error")
+
+
+def _committed(kiosk: Any) -> str | None:
+    committed_url = getattr(kiosk, "committed_url", None)
+    value = committed_url() if callable(committed_url) else None
+    return value if isinstance(value, str) else None
 
 
 #: How long a listed-but-uncommitted navigation may last before it is sent

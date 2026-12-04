@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -50,6 +52,12 @@ class AgentService : LifecycleService() {
     private val cameraWake = Channel<Unit>(Channel.CONFLATED)
     /** Wakes the report loop early: presence counts changed (PresenceWindow rate-limits it). */
     private val reportWake = Channel<Unit>(Channel.CONFLATED)
+    /** Wakes the socket loop out of its backoff: a network came back. */
+    private val socketWake = Channel<Unit>(Channel.CONFLATED)
+    /** The default network, watched while the service runs ([watchNetwork]). */
+    private var netWatch: ConnectivityManager.NetworkCallback? = null
+    /** The page frozen on the glass ([FrozenPage]), judged at each heartbeat's glass check. */
+    private val frozen = FrozenPage()
     /** Holding the camera / microphone foreground-service types (needed to use them off screen). */
     private var fgCamera = false
     private var fgMic = false
@@ -65,6 +73,9 @@ class AgentService : LifecycleService() {
         CrashLog.install(this)
         goForeground()
         Prefs.init(this)
+        // Once per process: the report's `restarts.app`, with why the last one ended.
+        RestartLog.processStarted(this)
+        comeBackAfterCrash()
         FaceSense.init(this)
         client = AgentClient({ Prefs.panelToken }, Prefs.serverUrl)
         Panel.config = Panel.config.copy(kioskPath = Prefs.kioskPath)
@@ -90,6 +101,46 @@ class AgentService : LifecycleService() {
         lifecycleScope.launch { watchdogLoop() }
         lifecycleScope.launch { cameraLoop() }
         socketJob = lifecycleScope.launch { socketLoop() }
+        watchNetwork()
+    }
+
+    /**
+     * The Wi-Fi back (or any network): the directive socket tries now instead of at the
+     * end of its backoff, and a report goes out now, so the server sees the tablet as
+     * soon as it can. The network current at registration is reported at once: not news.
+     */
+    private fun watchNetwork() {
+        if (netWatch != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val initial = cm.activeNetwork
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (network == initial) return
+                socketWake.trySend(Unit)
+                reportWake.trySend(Unit)
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { netWatch = cb }
+    }
+
+    /**
+     * The app crashed with the kiosk in front, on a tablet that is not locked down (where
+     * the watchdog does it): the kiosk back in front as Android starts us again
+     * ([Comeback]). Locked down or not, nothing happens without that crash.
+     */
+    private fun comeBackAfterCrash() {
+        val frontAt = CrashLog.takeFrontAt(this)
+        if (frontAt == 0L) return
+        val now = System.currentTimeMillis()
+        val interactive = getSystemService(PowerManager::class.java)?.isInteractive == true
+        val back = Comeback.bringBack(
+            frontAt, now, RestartLog.comebacks(this, now), Prefs.provisioned,
+            Prefs.use == UsePolicy.PERSONAL, Lockdown.mode(this), interactive,
+        )
+        if (!back || Panel.foreground) return
+        Log.i(TAG, "the app crashed with the kiosk in front; bringing it back")
+        RestartLog.cameBack(this, now)
+        Panel.bringToFront(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,6 +159,8 @@ class AgentService : LifecycleService() {
         FaceSense.onMotion = null
         PresenceSense.onChange = null
         VoiceSatellite.onMicChange = null
+        netWatch?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        netWatch = null
         VoiceSatellite.stop()
         Speaker.stop()
         FaceSense.motionSensor(false)
@@ -278,7 +331,9 @@ class AgentService : LifecycleService() {
     }
 
     private suspend fun socketLoop() {
-        val backoff = Backoff()
+        // Jittered and capped at half a minute: a server back from a restart hears from
+        // every tablet soon, but not all in the same second.
+        val backoff = Backoff(2_000, SOCKET_MAX_MS, Backoff.JITTER)
         while (lifecycleScope.coroutineContext.isActive) {
             if (Prefs.provisioned) {
                 client.listen(
@@ -298,7 +353,12 @@ class AgentService : LifecycleService() {
                     onOpen = { backoff.reset(); Log.i(TAG, "directive socket open") },
                 )
             }
-            delay(backoff.next())
+            // A network that came back while the socket was up is old news.
+            socketWake.tryReceive()
+            if (withTimeoutOrNull(backoff.next()) { socketWake.receive() } != null) {
+                Log.i(TAG, "network back; reconnecting the directive socket now")
+                backoff.reset()
+            }
         }
     }
 
@@ -391,6 +451,7 @@ class AgentService : LifecycleService() {
         val mode = Lockdown.mode(this)
         val foreground = Panel.foreground
         val painting = if (foreground && Panel.screen.powered) probePainting() else null
+        watchFrozen(painting)
         val motion = FaceSense.motionReport()
         val crashCount = CrashLog.count(this)
         return DeviceState(
@@ -430,7 +491,25 @@ class AgentService : LifecycleService() {
             mediaVolume = MediaVolume.percent(this),
             callVolume = MediaVolume.callPercent(this),
             intercom = VoiceSatellite.permitted(this),
+            restarts = RestartLog.counts(this),
+            lastRestart = RestartLog.last(this),
         )
+    }
+
+    /** The glass check's answer to [FrozenPage]: a page that stopped drawing is reloaded, then remade. */
+    private suspend fun watchFrozen(painting: Boolean?) {
+        val interactive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        withContext(Dispatchers.Main) {
+            val host = Panel.host
+            val awake = FrozenPage.meantAwake(
+                Panel.foreground, interactive, Panel.screen.powered, Panel.screen.applied, host == null || host.pageDown(),
+            )
+            when (frozen.probe(painting, awake, SystemClock.elapsedRealtime())) {
+                FrozenPage.Act.NONE -> {}
+                FrozenPage.Act.RELOAD -> host?.recoverFrozen(recreate = false)
+                FrozenPage.Act.RECREATE -> host?.recoverFrozen(recreate = true)
+            }
+        }
     }
 
     /** The page answered a frame request within the deadline; a hung renderer never answers. */
@@ -458,6 +537,8 @@ class AgentService : LifecycleService() {
         /** Consecutive failures before looking for a moved server (agent discovery.py). */
         const val UNREACHABLE_BEFORE_DISCOVERY = 5
         const val CONFIG_REFRESH_MS = 5 * 60_000L
+        /** The directive socket's longest wait between tries. */
+        const val SOCKET_MAX_MS = 30_000L
     }
 }
 

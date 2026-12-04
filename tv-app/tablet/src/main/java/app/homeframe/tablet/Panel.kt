@@ -19,6 +19,10 @@ interface KioskHost {
     fun tap(x: Double, y: Double)
     /** Whether the page has drawn a frame since the last probe. */
     fun probePainting(done: (Boolean) -> Unit)
+    /** No page to check: the offline face is up, or the WebView waits to be made again. */
+    fun pageDown(): Boolean
+    /** A page that stopped drawing ([FrozenPage]): load it again, or with [recreate] end its renderer. */
+    fun recoverFrozen(recreate: Boolean)
     /** `window.__homeframeAlarmRinging` as evaluateJavascript returns it (JSON), or null ([AlarmPolicy.pageRinging]). */
     fun alarmRinging(done: (String?) -> Unit)
     /** `window.__homeframeAlarmSnoozed` as evaluateJavascript returns it, or null ([AlarmPolicy.pageSnoozes]). */

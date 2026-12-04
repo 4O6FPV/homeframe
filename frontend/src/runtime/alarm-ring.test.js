@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getAlarms, getLocalSnoozes, resetAlarms, setAlarms } from '../core/alarms.js';
 import {
-  ANSWERED_EVENT, ANSWERED_GLOBAL, createAlarmRing, RING_EVENT, RING_GLOBAL, SNOOZE_GLOBAL, soundSettings, unreachable, UNSENT_KEY,
+  ANSWERED_EVENT, ANSWERED_GLOBAL, createAlarmRing, LAST_KEY, RING_EVENT, RING_GLOBAL, SNOOZE_GLOBAL, soundSettings, unreachable, UNSENT_KEY,
 } from './alarm-ring.js';
 
 const ALARM = { id: 'work', label: 'Work', time: '06:30', days: [0, 1, 2, 3, 4], panels: ['bedside'], snooze_minutes: 7, sound: 'classic' };
@@ -414,6 +414,143 @@ describe('an alarm ringing on this screen', () => {
     expect(view()).not.toBeNull();
     target[ANSWERED_GLOBAL] = ['work'];
     target.dispatchEvent(new CustomEvent(ANSWERED_EVENT));
+    expect(view()).toBeNull();
+  });
+});
+
+describe('an alarm with the server away (#134)', () => {
+  const T = 1_800_000_000_000;
+  /** A body stamped on the server's clock at `stamp`, naming `work` next at `at`. */
+  const away = (stamp, at, { revision = 1, ringing = [] } = {}) => ({
+    type: 'alarms', revision, now: stamp, alarms: [ALARM, GYM], ringing,
+    upcoming: [{ alarm_id: 'work', at, panels: ['bedside'], sound: 'classic' }],
+  });
+
+  it('rings by itself once the time has passed with no word from the server', async () => {
+    let now = T;
+    const { sound, target, tick } = setup({ clock: () => now });
+    setAlarms(away(T, T + 60_000), T);
+    tick();
+    await flush();
+    expect(view()).toBeNull();
+    // Due, but the server's push may be on its way: not yet.
+    now = T + 65_000;
+    tick();
+    await flush();
+    expect(view()).toBeNull();
+    now = T + 81_000;
+    tick();
+    await flush();
+    expect(view()?.dataset.alarm).toBe('work');
+    expect(sound.start).toHaveBeenCalledWith('classic', { rise: 60, volume: 0.8 });
+    expect(target[RING_GLOBAL]).toEqual(['work']);
+  });
+
+  it('does not ring by itself when the server has spoken since (it rang, or it skipped)', async () => {
+    let now = T;
+    const { tick } = setup({ clock: () => now });
+    setAlarms(away(T, T + 60_000), T);
+    // The server's later word: the occurrence passed (skipped), the next is tomorrow.
+    setAlarms(away(T + 61_000, T + 86_400_000, { revision: 2 }), T + 61_000);
+    now = T + 120_000;
+    tick();
+    await flush();
+    expect(view()).toBeNull();
+  });
+
+  it('gives up after the ring window, as the server does', async () => {
+    let now = T;
+    const { tick } = setup({ clock: () => now });
+    setAlarms(away(T, T + 60_000), T);
+    now = T + 60_000 + 31 * 60_000;
+    tick();
+    await flush();
+    expect(view()).toBeNull();
+  });
+
+  it('a Dismiss on a ring it started is kept and sent when the server is back, and the server\'s state wins', async () => {
+    let now = T;
+    let up = false;
+    const api = {
+      alarmAction: vi.fn(async () => {
+        if (!up) throw Object.assign(new Error("Can't reach Homeframe"), { status: 0 });
+        return away(now, T + 86_400_000, { revision: 3 });
+      }),
+    };
+    const { tick } = setup({ api, clock: () => now });
+    setAlarms(away(T, T + 60_000), T);
+    now = T + 90_000;
+    tick();
+    await flush();
+    view().querySelector('[data-action="dismiss"]').click();
+    await flush();
+    await flush();
+    expect(view()).toBeNull();
+    now += 5_000;
+    tick();
+    await flush();
+    expect(view()).toBeNull();
+    // Back: the server rang it late on its restart; the kept press goes with its time.
+    up = true;
+    tick();
+    await flush();
+    await flush();
+    const call = api.alarmAction.mock.calls.at(-1);
+    expect(call.slice(0, 2)).toEqual(['work', 'dismiss']);
+    expect(getAlarms().revision).toBe(3);
+    tick();
+    await flush();
+    expect(view()).toBeNull();
+  });
+
+  it('an answer does not hide the ring of a server that restarted and counts again from lower', async () => {
+    const now = T + 120_000;
+    const api = { alarmAction: vi.fn(async () => { throw Object.assign(new Error('gone'), { status: 409 }); }) };
+    const { ringer } = setup({ api, clock: () => now });
+    setAlarms(away(T, T + 60_000, { revision: 5, ringing: [ring('work', T + 60_000)] }), T);
+    ringer.update(getAlarms());
+    await flush();
+    view().querySelector('[data-action="dismiss"]').click();
+    await flush();
+    await flush();
+    expect(view()).toBeNull();
+    // Restarted: its revision starts over, its stamp is later, and it rings the alarm.
+    setAlarms(away(T + 110_000, T + 86_400_000, { revision: 1, ringing: [ring('work', T + 60_000)] }), T + 110_000);
+    ringer.update(getAlarms());
+    await flush();
+    expect(view()?.dataset.alarm).toBe('work');
+  });
+
+  it('a page loaded again with the server away keeps the last alarms and still rings', async () => {
+    let now = T;
+    const storage = memoryStorage();
+    const first = setup({ clock: () => now, storage });
+    setAlarms(away(T, T + 60_000), T);
+    expect(storage.items.has(`${LAST_KEY}bedside`)).toBe(true);
+    first.ringer.destroy();
+    // The browser restarted: a fresh page, nothing heard from the server.
+    resetAlarms();
+    now = T + 90_000;
+    const second = setup({ clock: () => now, storage });
+    expect(getAlarms().upcoming).toHaveLength(1);
+    second.tick();
+    await flush();
+    expect(view()?.dataset.alarm).toBe('work');
+  });
+
+  it('a kept ring that has long ended on the server is not rung again after a reload', async () => {
+    const storage = memoryStorage();
+    const old = Date.now() - 2 * 3600_000;
+    storage.setItem(`${LAST_KEY}bedside`, JSON.stringify({
+      body: { revision: 4, now: old, alarms: [ALARM], upcoming: [], ringing: [ring('work', old)] },
+      skew: 0,
+      saved: Date.now() - 2 * 3600_000,
+    }));
+    const { tick } = setup({ storage });
+    expect(getAlarms().revision).toBe(4);
+    expect(getAlarms().ringing).toEqual([]);
+    tick();
+    await flush();
     expect(view()).toBeNull();
   });
 });

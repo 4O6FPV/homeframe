@@ -502,9 +502,20 @@ class AlarmService:
             self.voice.snoozed(alarm, int(ring["snoozed_until"]))
         return self._refresh(force=True)
 
-    def dismiss(self, alarm_id: str, *, caller: str = "") -> dict[str, Any]:
+    def dismiss(
+        self, alarm_id: str, *, caller: str = "", pressed_at: int | None = None
+    ) -> dict[str, Any]:
+        """Dismiss a ringing alarm. `pressed_at` is when a screen that could not reach
+        the server pressed it (#134): a screen rings an alarm by itself when the server
+        is away (frontend core/alarms.js localRings), and a server that was away too
+        has not rung that occurrence yet. Its Dismiss, sent once the server is back,
+        must not be refused and the occurrence then rung late after it (the outage
+        check caught exactly that): an occurrence that came due at or before the press
+        and has not been dealt with is passed as dismissed."""
         alarm = self._alarm(alarm_id)
         if self._ring_of(alarm_id) is None:
+            if pressed_at is not None and self._dismiss_unrung(alarm, int(pressed_at), caller):
+                return self._refresh(force=True)
             raise AlarmError("That alarm is not ringing", status=409)
         if alarm.mirrored and caller != VoiceBridge.CALLER:
             self.voice.dismissed(alarm)
@@ -517,6 +528,30 @@ class AlarmService:
             except Exception:  # noqa: BLE001 - a listener must not fail a dismissal
                 log.exception("alarm_dismiss_listener_failed")
         return self._refresh(force=True)
+
+    def _dismiss_unrung(self, alarm: Alarm, pressed_at: int, caller: str) -> bool:
+        """Pass the occurrence a screen rang and dismissed while the server was away,
+        if it has not been dealt with here yet. True when one was passed."""
+        if not alarm.enabled or alarm.id not in self._anchors:
+            return False
+        now = self.now_ms()
+        at = schedule.first_after(alarm, self._anchors[alarm.id], self._zone())
+        # Due at or before the press, the press not from the future, and not so old
+        # that the server would have logged it as missed rather than rung it.
+        if at is None or at > min(pressed_at, now) or now - at > RING_TIMEOUT_MS:
+            return False
+        self._anchors[alarm.id] = at
+        if alarm.one_off:
+            alarm.enabled = False
+        log.info("alarm_dismissed", alarm_id=alarm.id, by=caller, offline=True)
+        self.effects.event(alarm.id, alarm.label, alarm.person, "dismissed")
+        self.effects.hook("alarm_dismissed", alarm.id, alarm.label, alarm.person)
+        for listener in list(self._dismiss_listeners):
+            try:
+                listener(alarm)
+            except Exception:  # noqa: BLE001 - a listener must not fail a dismissal
+                log.exception("alarm_dismiss_listener_failed")
+        return True
 
     def _end(self, alarm: Alarm, state: str) -> None:
         self._ringing = [r for r in self._ringing if r["alarm_id"] != alarm.id]

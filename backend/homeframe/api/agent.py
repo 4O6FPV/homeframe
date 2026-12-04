@@ -30,7 +30,15 @@ from homeframe.auth.deps import get_context, get_ws_context, ws_origin_allowed
 from homeframe.core.context import AppContext
 from homeframe.core.discovery import discovery_secret, proof
 from homeframe.core.logging import get_logger
-from homeframe.models.panel import DISK_LOW_MB, AndroidHealth, Panel, status_text, utcnow_iso
+from homeframe.models.panel import (
+    DISK_LOW_MB,
+    AndroidHealth,
+    LastRestart,
+    Panel,
+    clean_restarts,
+    status_text,
+    utcnow_iso,
+)
 from homeframe.models.rotation import TRANSFORMS, Transform, page_rotation
 from homeframe.models.tiers import capabilities_for
 from homeframe.panels import personal
@@ -459,6 +467,38 @@ class AgentReport(BaseModel):
     crashes: int | None = Field(default=None, ge=0, le=1_000_000)
     last_crash: str | None = None
 
+    # Every restart the screen made on its own, as running totals since it
+    # was installed, by kind (models/panel.py `RESTART_KINDS`), and the last
+    # one with its reason (#134). Both device kinds send them: the Pi agent
+    # (agent restarts.py) and the tablet app. A total that grew is said once,
+    # in the log and the screen's Activity (`_note_restarts`).
+    restarts: dict[str, int] | None = None
+    last_restart: LastRestart | None = None
+
+    @field_validator("restarts", mode="before")
+    @classmethod
+    def _known_restarts(cls, value: Any) -> Any:
+        # Unknown kinds dropped, totals clamped: never a refused heartbeat.
+        return clean_restarts(value)
+
+    @field_validator("last_restart", mode="before")
+    @classmethod
+    def _usable_last_restart(cls, value: Any) -> Any:
+        # One the server cannot read is "not said", never a refused heartbeat.
+        if not isinstance(value, dict):
+            return None
+        kind, at = value.get("kind"), value.get("at")
+        if not isinstance(kind, str) or not kind:
+            return None
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0:
+            return None
+        reason = value.get("reason")
+        return {
+            "kind": kind[:16],
+            "reason": reason[:200] if isinstance(reason, str) else "",
+            "at": int(at),
+        }
+
     @field_validator("last_crash", mode="before")
     @classmethod
     def _short_crash(cls, value: Any) -> Any:
@@ -607,6 +647,8 @@ async def agent_report(
             page_painting=body.page_painting,
             screensaver_shown=body.screensaver_shown,
             display_recoveries=body.display_recoveries,
+            restarts=body.restarts,
+            last_restart=body.last_restart,
             safe_mode=body.safe_mode,
             disk_free_mb=body.disk_free_mb,
             backlight=body.mechanism,
@@ -637,6 +679,7 @@ async def agent_report(
     if body.safe_mode is not None and bool(body.safe_mode) != bool(panel.health.safe_mode):
         ctx.events.record(panel.id, "safe_mode", on=bool(body.safe_mode))
     _note_crashes(ctx, panel, body)
+    _note_restarts(ctx, panel, body)
     if body.page_painting is not None and body.page_painting != panel.health.page_painting:
         ctx.events.record(panel.id, "page_painting", ok=body.page_painting)
     was_low = panel.health.disk_free_mb is not None and panel.health.disk_free_mb < DISK_LOW_MB
@@ -825,6 +868,36 @@ async def agent_report(
         "sleep_sound": _sleep_sound(ctx, updated),
         **software,
     }
+
+
+def _note_restarts(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
+    """A screen that restarted itself since its last report: said once.
+
+    The device reports running totals on every heartbeat, so the same totals
+    are the same restarts — only a total that grew against the stored one
+    (`panel` is the pre-heartbeat record) is news. Warning, not info, for the
+    reason display_recoveries is one: a wall that keeps healing itself works,
+    until the day it does not, and the totals are how that day is seen
+    coming. One line and one Activity entry per kind that grew.
+    """
+    if not body.restarts:
+        return
+    before = panel.health.restarts or {}
+    last = body.last_restart
+    for kind, count in body.restarts.items():
+        grew = count - before.get(kind, 0)
+        if grew <= 0:
+            continue
+        reason = last.reason if last is not None and last.kind == kind else None
+        log.warning(
+            "screen_restarted_itself",
+            panel=panel.id,
+            kind=kind,
+            count=count,
+            reason=reason,
+        )
+        ctx.events.record(panel.id, "restart", restart=kind, count=count, added=grew,
+                          reason=reason)
 
 
 def _note_crashes(ctx: AppContext, panel: Panel, body: AgentReport) -> None:

@@ -53,6 +53,133 @@ class LogicTest {
         assertEquals(2_000L, b.next())
     }
 
+    @Test fun jitter_only_shortens_a_wait_and_keeps_the_cap() {
+        // random() = 1.0: the most a wait may come early (a quarter off).
+        val early = Backoff(2_000, 30_000, jitter = 0.25) { 1.0 }
+        assertEquals(listOf(1_500L, 3_000L, 6_000L, 12_000L, 22_500L, 22_500L), List(6) { early.next() })
+        // random() = 0.0: no jitter at all, the plain doubling to the cap.
+        val plain = Backoff(2_000, 30_000, jitter = 0.25) { 0.0 }
+        assertEquals(listOf(2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), List(6) { plain.next() })
+        plain.reset()
+        assertEquals(2_000L, plain.next())
+        // Halfway: an eighth off.
+        val half = Backoff(8_000, 8_000, jitter = 0.25) { 0.5 }
+        assertEquals(7_000L, half.next())
+        // A random source out of range is held to 0..1; a jitter above 1 to 1.
+        assertEquals(1L, Backoff(2_000, 2_000, jitter = 5.0) { 9.0 }.next())
+    }
+
+    @Test fun the_directive_socket_waits_at_most_half_a_minute() {
+        assertEquals(30_000L, AgentService.SOCKET_MAX_MS)
+        val b = Backoff(2_000, AgentService.SOCKET_MAX_MS, Backoff.JITTER) { 0.0 }
+        assertEquals(30_000L, List(10) { b.next() }.maxOrNull())
+    }
+
+    @Test fun a_frozen_page_is_reloaded_after_three_missed_checks_over_a_minute() {
+        val f = FrozenPage()
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 0))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 30_000))
+        assertEquals(FrozenPage.Act.RELOAD, f.probe(false, true, 60_000))
+        // A frame: all forgotten.
+        assertEquals(FrozenPage.Act.NONE, f.probe(true, true, 90_000))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 120_000))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 150_000))
+        assertEquals(FrozenPage.Act.RELOAD, f.probe(false, true, 180_000))
+    }
+
+    @Test fun a_burst_of_early_reports_is_not_a_frozen_minute() {
+        val f = FrozenPage()
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 0))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 2_000))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 4_000))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 30_000))
+        assertEquals(FrozenPage.Act.RELOAD, f.probe(false, true, 60_000))
+    }
+
+    @Test fun reloads_that_do_not_help_end_the_renderer_and_the_next_round_waits_longer() {
+        val f = FrozenPage(misses = 3, minSpanMs = 60_000, reloads = 2)
+        var t = 0L
+        fun round(): FrozenPage.Act {
+            var last = FrozenPage.Act.NONE
+            repeat(3) { last = f.probe(false, true, t); t += 30_000 }
+            return last
+        }
+        assertEquals(FrozenPage.Act.RELOAD, round())
+        assertEquals(FrozenPage.Act.RELOAD, round())
+        assertEquals(FrozenPage.Act.RECREATE, round())
+        // After a new WebView that did not help: two minutes now, not one.
+        assertEquals(FrozenPage.Act.NONE, round())
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, t))
+        assertEquals(FrozenPage.Act.RELOAD, f.probe(false, true, t + 30_000))
+    }
+
+    @Test fun nothing_acts_while_the_screen_is_meant_to_rest() {
+        val f = FrozenPage()
+        repeat(10) { assertEquals(FrozenPage.Act.NONE, f.probe(false, false, it * 30_000L)) }
+        repeat(10) { assertEquals(FrozenPage.Act.NONE, f.probe(null, true, it * 30_000L)) }
+        // An asleep spell between misses starts the count over.
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 0))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 30_000))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, false, 60_000))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 90_000))
+        assertEquals(FrozenPage.Act.NONE, f.probe(false, true, 120_000))
+    }
+
+    @Test fun the_page_owes_a_frame_only_awake_in_front_and_loaded() {
+        assertTrue(FrozenPage.meantAwake(true, true, true, "awake", false))
+        assertFalse(FrozenPage.meantAwake(false, true, true, "awake", false))   // behind another app
+        assertFalse(FrozenPage.meantAwake(true, false, true, "awake", false))   // display off
+        assertFalse(FrozenPage.meantAwake(true, true, false, "off", false))     // screen off
+        assertFalse(FrozenPage.meantAwake(true, true, true, "night", false))    // a resting face
+        assertFalse(FrozenPage.meantAwake(true, true, true, "black", false))
+        assertFalse(FrozenPage.meantAwake(true, true, true, "awake", true))     // the offline face
+    }
+
+    @Test fun a_renderer_dying_more_than_five_times_in_ten_minutes_waits() {
+        val g = RecreateGate(limit = 5, windowMs = 600_000, backoff = Backoff(30_000, 300_000))
+        repeat(5) { assertEquals(0L, g.died(it * 10_000L)) }
+        assertEquals(30_000L, g.died(60_000))
+        assertEquals(60_000L, g.died(70_000))
+        // Ten quiet minutes later the old deaths are out of the window: at once again.
+        assertEquals(0L, g.died(1_000_000))
+        assertEquals(0L, g.died(1_010_000))
+    }
+
+    @Test fun exit_reasons_are_words() {
+        assertEquals("crash", RestartKind.exitReason(4))
+        assertEquals("low memory", RestartKind.exitReason(3))
+        assertEquals("updated", RestartKind.exitReason(16))
+        assertEquals("unknown", RestartKind.exitReason(0))
+        assertEquals("unknown", RestartKind.exitReason(99))
+    }
+
+    @Test fun the_kiosk_comes_back_after_a_crash_only_where_it_was_in_front() {
+        val now = 10_000_000L
+        fun back(
+            frontAt: Long = now - 30_000, recent: List<Long> = emptyList(), provisioned: Boolean = true,
+            personal: Boolean = false, mode: LockdownMode = LockdownMode.NONE, interactive: Boolean = true,
+        ) = Comeback.bringBack(frontAt, now, recent, provisioned, personal, mode, interactive)
+        assertTrue(back())
+        assertFalse(back(frontAt = 0))                                  // not in front as it died
+        assertFalse(back(frontAt = now - Comeback.WINDOW_MS - 1))       // too long ago
+        assertFalse(back(provisioned = false))
+        assertFalse(back(personal = true))
+        assertFalse(back(mode = LockdownMode.HOME_APP))                 // the watchdog's job
+        assertFalse(back(interactive = false))                          // never lights a dark room
+        assertFalse(back(recent = listOf(now - 1_000, now - 2_000, now - 3_000)))  // a crash loop
+        assertTrue(back(recent = listOf(now - 1_000, now - 2_000, now - Comeback.HOUR_MS - 1)))
+    }
+
+    @Test fun the_offline_face_shows_the_next_ring_ahead() {
+        val now = 1_000_000L
+        val rings = listOf(AlarmRing("b", now + 7_200_000), AlarmRing("a", now - 60_000), AlarmRing("c", now + 3_600_000))
+        assertEquals("c", OfflineFace.nextAlarm(rings, now)?.id)
+        assertNull(OfflineFace.nextAlarm(listOf(AlarmRing("a", now - 1)), now))
+        assertNull(OfflineFace.nextAlarm(emptyList(), now))
+        assertFalse(OfflineFace.withDay(now + 8 * 3_600_000L, now))
+        assertTrue(OfflineFace.withDay(now + 25 * 3_600_000L, now))
+    }
+
     @Test fun a_hung_page_is_ended_after_the_limit_and_the_clock_restarts_once_it_answers() {
         val h = HangWatch(20_000)
         assertFalse(h.unresponsive(1_000))
@@ -194,6 +321,33 @@ class LogicTest {
         val quiet = DeviceState("on", 50, "0.15.0", null, false, null, true, null, null, null, null,
             LockdownMode.HOME_APP, true, crashes = 3, lastCrash = "").toJson()
         assertFalse(quiet.containsKey("last_crash"))
+    }
+
+    @Test fun a_report_carries_the_restarts_by_kind_and_the_last_one() {
+        val r = DeviceState("on", 50, "0.15.0", null, false, null, true, null, null, null, null,
+            LockdownMode.HOME_APP, true,
+            restarts = mapOf("app" to 4, "renderer" to 2, "hang" to 0, "frozen" to 1, "bogus" to 9),
+            lastRestart = LastRestart("frozen", "y".repeat(250), 1_780_000_000L)).toJson()
+        val restarts = r["restarts"]!!.jsonObject
+        assertEquals(setOf("app", "renderer", "frozen"), restarts.keys)
+        assertEquals(JsonPrimitive(4), restarts["app"])
+        assertEquals(JsonPrimitive(2), restarts["renderer"])
+        assertEquals(JsonPrimitive(1), restarts["frozen"])
+        val last = r["last_restart"]!!.jsonObject
+        assertEquals(JsonPrimitive("frozen"), last["kind"])
+        assertEquals(RestartKind.MAX_REASON, (last["reason"] as JsonPrimitive).content.length)
+        assertEquals(JsonPrimitive(1_780_000_000L), last["at"])
+        assertFalse(r.containsKey("last_crash_at"))
+    }
+
+    @Test fun no_restarts_no_restart_fields() {
+        val none = DeviceState("on", 50, "0.15.0", null, false, null, true, null, null, null, null,
+            LockdownMode.HOME_APP, true, restarts = mapOf("app" to 0), lastRestart = null).toJson()
+        assertFalse(none.containsKey("restarts"))
+        assertFalse(none.containsKey("last_restart"))
+        val odd = DeviceState("on", 50, "0.15.0", null, false, null, true, null, null, null, null,
+            LockdownMode.HOME_APP, true, lastRestart = LastRestart("reboot", "x", 1L)).toJson()
+        assertFalse(odd.containsKey("last_restart"))
     }
 
     @Test fun charging_is_android_s_battery_status() {

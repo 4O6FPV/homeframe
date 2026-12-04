@@ -55,6 +55,58 @@ def utcnow_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
+#: The ways a screen restarts itself, as both device kinds report them
+#: (#134): the tablet app's `app` (the app process came back after a crash),
+#: `renderer` (the WebView's renderer died and was replaced), `hang` (the app
+#: stopped answering and was restarted) and `frozen` (the page stopped and was
+#: reloaded); the Pi agent's `kiosk` (the watchdog restarted the browser),
+#: `reboot` (the watchdog rebooted the Pi), `agent` (the agent came back after
+#: dying) and `wifi` (the radio was reset after minutes offline). A Pi also
+#: sends `app` for a browser that crashed and systemd started again.
+RESTART_KINDS = ("app", "renderer", "hang", "frozen", "kiosk", "reboot", "agent", "wifi")
+RESTART_MAX = 1_000_000
+
+
+def clean_restarts(value: Any) -> dict[str, int] | None:
+    """A device's restart totals, kept to the known kinds and a sane range.
+
+    Unknown kinds are dropped and out-of-range totals clamped — never a
+    refused heartbeat: a newer app's new kind must not cost a panel its
+    report. Not a dict: not said.
+    """
+    if not isinstance(value, dict):
+        return None
+    totals: dict[str, int] = {}
+    for kind in RESTART_KINDS:
+        raw = value.get(kind)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            continue
+        totals[kind] = max(0, min(RESTART_MAX, int(raw)))
+    return totals
+
+
+class LastRestart(BaseModel):
+    """The most recent restart a screen made on its own, and why."""
+
+    kind: str = Field(max_length=16)
+    reason: str = Field(default="", max_length=200)
+    #: When, in epoch seconds by the device's clock.
+    at: int = Field(ge=0)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _cut_reason(cls, value: Any) -> Any:
+        # Cut, never a refused heartbeat.
+        if value is None:
+            return ""
+        return value[:200] if isinstance(value, str) else value
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _cut_kind(cls, value: Any) -> Any:
+        return value[:16] if isinstance(value, str) else value
+
+
 class PanelHealth(BaseModel):
     """What the panel reports about itself ("panel heartbeat can
     report memory/FPS health")."""
@@ -93,6 +145,14 @@ class PanelHealth(BaseModel):
     # tell "the same fault, reported again" from "it happened again", and
     # warn only on the second. Carried forward across reports that omit it.
     display_recoveries: int | None = None
+    # Every restart the screen made on its own, as running totals since it
+    # was installed, by kind (`RESTART_KINDS`), and the last one with its
+    # reason (#134). Carried forward like display_recoveries, and for the
+    # same reason: the next report's totals are compared with these, and a
+    # total that grew is a restart the admin hears about once. `None`: a
+    # device too old to say.
+    restarts: dict[str, int] | None = None
+    last_restart: LastRestart | None = None
     # Free space on the device's root filesystem, in MB (newer agents). A
     # full card is a kiosk that cannot write its profile and an agent that
     # cannot write its state, and nothing said so (resilience drill

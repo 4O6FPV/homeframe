@@ -1870,3 +1870,76 @@ def test_waking_from_off_reads_the_rotation_back_at_once(tmp_path, sysfs) -> Non
     assert rotation.checks[-1] is True
     agent.tick()
     assert rotation.checks[-1] is False
+
+
+# --- restarts and the offline page (#134) -----------------------------------
+
+
+def test_the_report_carries_the_restart_totals(tmp_path, sysfs) -> None:
+    agent, server, _clock = build(tmp_path, sysfs)
+    agent.restarts._wifi_counter = None  # the host's own file is not this test's
+    agent.restarts.note("kiosk", "the page stopped answering for 95 s")
+    agent.report()
+    sent = server.reports[-1]
+    assert sent["restarts"] == {"kiosk": 1}
+    assert sent["last_restart"]["kind"] == "kiosk"
+    assert sent["last_restart"]["reason"] == "the page stopped answering for 95 s"
+    assert isinstance(sent["last_restart"]["at"], int)
+
+
+def test_a_run_that_stops_cleanly_is_not_an_agent_restart(tmp_path, sysfs) -> None:
+    agent, _server, _clock = build(tmp_path, sysfs)
+    agent.restarts._boot = lambda: "boot-1"
+    agent.sync = lambda: True
+    agent.start_touch_watchers = lambda: 0
+    real_tick = agent.tick
+
+    def tick_once():
+        real_tick()
+        agent._stop.set()
+
+    agent.tick = tick_once
+    agent.run()
+    assert not (tmp_path / "agent-running").exists()
+    # A run that never got to stop leaves its marker; the next start in the
+    # same boot counts it.
+    (tmp_path / "agent-running").write_text("boot-1")
+    again, _server, _clock = build(tmp_path, sysfs)
+    again.restarts._boot = lambda: "boot-1"
+    again.sync = lambda: True
+    again.start_touch_watchers = lambda: 0
+    again.tick = lambda: again._stop.set()
+    again.run()
+    assert again.restarts.counts.get("agent") == 1
+
+
+def test_the_alarms_block_reaches_the_offline_page(tmp_path, sysfs) -> None:
+    alarms = {"revision": 3, "upcoming": [{"id": "a", "at": 1_800_000_000_000,
+                                           "label": "Wake"}], "ringing": []}
+    agent, _server, _clock = build(
+        tmp_path, sysfs, server_config={**KITCHEN_CONFIG, "alarms": alarms}
+    )
+    agent.sync()
+    text = (tmp_path / "offline" / "offline-data.js").read_text()
+    assert '"label": "Wake"' in text
+    assert '"boardUrl": "https://homeframe.lan/dashboards/kitchen?token=tok"' in text
+    assert (tmp_path / "offline" / "index.html").exists()
+
+
+def test_a_server_down_at_boot_puts_the_offline_page_up(tmp_path, sysfs) -> None:
+    agent, server, _clock = build(tmp_path, sysfs)
+    shown = []
+
+    class Kiosk(type(agent.kiosk)):
+        def current_url(self):
+            return "about:blank"
+
+        def show_local(self):
+            shown.append(True)
+            return True
+
+    agent.kiosk = Kiosk()
+    server.unreachable_streak = 1
+    agent.tick()
+    assert shown == [True]
+    assert agent.kiosk.navigated == []

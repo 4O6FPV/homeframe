@@ -583,6 +583,86 @@ def test_display_recoveries_warn_only_when_the_count_grows(provisioned, monkeypa
     assert client.get("/api/panels/kitchen").json()["health"]["display_recoveries"] == 4
 
 
+def test_restarts_are_said_once_per_growth(provisioned, monkeypatch) -> None:
+    """A screen reports its restart totals on every heartbeat (#134): the
+    same totals are the same restarts, and only a total that grew is one
+    warning and one Activity entry."""
+    recorder = RecordingLog()
+    monkeypatch.setattr("homeframe.api.agent.log", recorder)
+    client, token = provisioned
+
+    def report(body: dict) -> None:
+        with without_session(client) as anon:
+            response = anon.post("/api/agent/report", json=body,
+                                 headers={"X-Panel-Token": token})
+        assert response.status_code == 200
+
+    def restart_events() -> list[dict]:
+        events = client.get("/api/panels/kitchen/events").json()["events"]
+        return [e for e in events if e["kind"] == "restart"]
+
+    last = {
+        "kind": "kiosk", "reason": "the page stopped answering for 95 s", "at": 1_800_000_000,
+    }
+    report({"restarts": {"kiosk": 2}, "last_restart": last})
+    assert recorder.count("screen_restarted_itself") == 1
+    line = recorder.events("screen_restarted_itself")[0]
+    assert line["kind"] == "kiosk" and line["count"] == 2
+    assert line["reason"] == "the page stopped answering for 95 s"
+    assert len(restart_events()) == 1
+    assert restart_events()[0]["restart"] == "kiosk"
+
+    # The same totals again: the same restarts, nothing new.
+    report({"restarts": {"kiosk": 2}, "last_restart": last})
+    assert recorder.count("screen_restarted_itself") == 1
+    assert len(restart_events()) == 1
+
+    # A report that omits them keeps what is known.
+    report({})
+    health = client.get("/api/panels/kitchen").json()["health"]
+    assert health["restarts"] == {"kiosk": 2}
+    assert health["last_restart"]["reason"] == "the page stopped answering for 95 s"
+
+    # One more reboot: one more line, naming the kind that grew.
+    report({"restarts": {"kiosk": 2, "reboot": 1},
+            "last_restart": {"kind": "reboot", "reason": "glass dark", "at": 1_800_000_100}})
+    assert recorder.count("screen_restarted_itself") == 2
+    assert recorder.events("screen_restarted_itself")[-1]["kind"] == "reboot"
+    assert len(restart_events()) == 2
+
+
+def test_restart_reports_are_cleaned_never_refused(provisioned) -> None:
+    """Unknown kinds dropped, totals clamped, a long reason cut, a junk
+    last_restart read as not said: the heartbeat itself always lands."""
+    client, token = provisioned
+    with without_session(client) as anon:
+        response = anon.post(
+            "/api/agent/report",
+            json={
+                "restarts": {"kiosk": 3, "bogus": 9, "wifi": 5_000_000, "app": "x",
+                             "agent": True},
+                "last_restart": {"kind": "frozen", "reason": "r" * 900, "at": 1_800_000_000},
+            },
+            headers={"X-Panel-Token": token},
+        )
+        assert response.status_code == 200
+    health = client.get("/api/panels/kitchen").json()["health"]
+    assert health["restarts"] == {"kiosk": 3, "wifi": 1_000_000}
+    assert len(health["last_restart"]["reason"]) == 200
+    assert health["last_restart"]["kind"] == "frozen"
+
+    with without_session(client) as anon:
+        response = anon.post(
+            "/api/agent/report",
+            json={"restarts": "lots", "last_restart": {"kind": "kiosk", "at": "now"}},
+            headers={"X-Panel-Token": token},
+        )
+        assert response.status_code == 200
+    health = client.get("/api/panels/kitchen").json()["health"]
+    assert health["restarts"] == {"kiosk": 3, "wifi": 1_000_000}
+    assert health["last_restart"]["kind"] == "frozen"
+
+
 @pytest.mark.adversarial
 def test_a_junk_token_on_report_never_runs_argon2(provisioned, monkeypatch) -> None:
     """The DoS: every unauthenticated request used to cost an Argon2 verify

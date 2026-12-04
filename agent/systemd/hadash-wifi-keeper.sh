@@ -13,6 +13,18 @@ command -v nmcli >/dev/null 2>&1 || exit 0
 # A wired wall needs none of this.
 nmcli -t -f TYPE,STATE device | grep -q '^ethernet:connected' && exit 0
 STATE=/run/hadash-wifi-keeper
+# Every radio reset, as a running total since install, for the screen's
+# health in the admin (#134): the agent reads this file (agent restarts.py)
+# and reports it. Root's own directory (the unit's StateDirectory, 0755), so
+# root never writes into a directory somebody else could plant a link in.
+RESETS_DIR=/var/lib/hadash-wifi
+count_reset() {
+  mkdir -p "$RESETS_DIR" || return 0
+  n=$(cat "$RESETS_DIR/resets" 2>/dev/null || echo 0)
+  case "$n" in ''|*[!0-9]*) n=0 ;; esac
+  echo $(( n + 1 )) > "$RESETS_DIR/resets.tmp" && mv -f "$RESETS_DIR/resets.tmp" "$RESETS_DIR/resets"
+  chmod 0644 "$RESETS_DIR/resets" 2>/dev/null || true
+}
 nmcli -t -f DEVICE,TYPE,STATE device | while IFS=: read -r dev type state; do
   [ "$type" = wifi ] || continue
   case "$state" in
@@ -24,6 +36,7 @@ nmcli -t -f DEVICE,TYPE,STATE device | while IFS=: read -r dev type state; do
   if [ "$misses" -ge 5 ] && [ $(( misses % 5 )) -eq 0 ]; then
     logger -t hadash-wifi "$dev $state for $misses min: resetting the radio"
     nmcli radio wifi off; sleep 3; nmcli radio wifi on; sleep 5
+    count_reset
   fi
   logger -t hadash-wifi "$dev $state: asking NetworkManager to connect"
   nmcli device connect "$dev" >/dev/null 2>&1 || true

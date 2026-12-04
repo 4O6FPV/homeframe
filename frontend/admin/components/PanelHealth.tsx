@@ -13,6 +13,7 @@
  */
 
 import type { FullyHealth, KioskHealth, PanelInfo } from '../api';
+import type { RestartKind } from '../api/panels';
 import { kioskAppName } from '../lib/kiosk';
 import { t } from '../../src/core/i18n.js';
 
@@ -203,7 +204,7 @@ export function glassRungs(panel: PanelInfo, now = Date.now()): Rung[] {
     ? { name: 'Face', text: shown === 'awake' ? 'awake' : `${shown} face`, level: 'ok' }
     : { name: 'Face', text: 'face unknown', level: 'unknown' };
 
-  return [
+  const rungs = [
     agent,
     browser,
     tri('CDP', health.cdp_ok, 'CDP', 'CDP down', 'warn'),
@@ -211,6 +212,56 @@ export function glassRungs(panel: PanelInfo, now = Date.now()): Rung[] {
     tri('Painting', health.page_painting, 'painting', 'not painting', 'danger'),
     face,
   ];
+  const restarts = restartRung(health.restarts, health.last_restart, now);
+  return restarts ? [...rungs, restarts] : rungs;
+}
+
+/** What each restart kind is called in the strip (backend `RESTART_KINDS`). */
+const RESTART_WORDS: Record<RestartKind, string> = {
+  kiosk: 'browser',
+  app: 'app',
+  renderer: 'renderer',
+  hang: 'hang',
+  frozen: 'frozen page',
+  reboot: 'reboot',
+  agent: 'agent',
+  wifi: 'Wi-Fi',
+};
+
+/** A restart within this long is worth a warning dot rather than a plain one. */
+const RECENT_RESTART_MS = 86_400_000;
+
+/**
+ * The screen's restarts of itself (#134), as one reading: "restarts: browser
+ * 3 · app 1 · last: frozen page, 2:04 PM". Only when it has some — a device
+ * that never restarted, or is too old to say, gets no rung rather than an
+ * "unknown" one, because zero restarts is not a fault to be checked. A
+ * restart in the last day is a warning: the screen works, but something is
+ * holding it up.
+ */
+export function restartRung(
+  totals: Partial<Record<RestartKind, number>> | null | undefined,
+  last: { kind: string; reason: string; at: number } | null | undefined,
+  now = Date.now(),
+): Rung | null {
+  if (!totals) return null;
+  const counted = (Object.keys(RESTART_WORDS) as RestartKind[])
+    .map((kind) => [kind, totals[kind] ?? 0] as const)
+    .filter(([, count]) => typeof count === 'number' && count > 0);
+  if (counted.length === 0) return null;
+  const parts = counted.map(([kind, count]) => `${RESTART_WORDS[kind]} ${count}`);
+  let level: RungLevel = 'ok';
+  if (last && Number.isFinite(last.at) && last.at > 0) {
+    const at = last.at * 1000;
+    const when = new Date(at);
+    const sameDay = when.toDateString() === new Date(now).toDateString();
+    const time = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const day = sameDay ? '' : `${when.toLocaleDateString([], { month: 'short', day: 'numeric' })} `;
+    const word = RESTART_WORDS[last.kind as RestartKind] ?? last.kind;
+    parts.push(`last: ${word}, ${day}${time}`);
+    if (now - at < RECENT_RESTART_MS) level = 'warn';
+  }
+  return { name: 'Restarts', text: `restarts: ${parts.join(' · ')}`, level };
 }
 
 /** The readings for any panel: a tablet's own report, or a Pi's rungs. */

@@ -351,6 +351,7 @@ class Plan:
         self.workflows: list[str] = []
         self.tools: set[str] = set()
         self.uiqa: list[str] = []
+        self.outage: list[str] = []
         self.demo_drift: list[str] = []
         self.bundle: list[str] = []
         self.untested: list[str] = []
@@ -372,6 +373,21 @@ def is_uiqa_trigger(path: str) -> bool:
     if path.endswith((".test.js", ".test.mjs")) or "/__snapshots__/" in path:
         return False
     return path.endswith((".js", ".mjs", ".css", ".html"))
+
+
+# What decides how a screen behaves with its server or Home Assistant away
+# (#134): the outage checks (scripts/uiqa-outage.sh) run when one changes.
+OUTAGE_FILES = ("scripts/uiqa-outage.sh", "tools/uiqa/crawl/outage.py", "demo/run.py",
+                "frontend/src/core/connection.js", "frontend/src/core/alarms.js",
+                "frontend/src/core/health.js", "frontend/runtime/main.js",
+                "backend/homeframe/alarms/service.py", "backend/homeframe/pages/sw.js")
+
+
+def is_outage_trigger(path: str) -> bool:
+    if path in OUTAGE_FILES:
+        return True
+    return (path.startswith(("frontend/src/runtime/boot-", "frontend/src/runtime/alarm-ring"))
+            and path.endswith(".js") and not path.endswith(".test.js"))
 
 
 CSS_READERS = re.compile(r"readRuntimeCss|readFileSync\([^)]*\.css|\.css['\"`]\s*\)")
@@ -416,7 +432,7 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
     plan = Plan()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows", "bundle"):
+                     "demo_drift", "workflows", "bundle", "outage"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
         plan.ruff = []  # full ruff runs over the whole python tree (see ci.sh)
@@ -451,6 +467,8 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
                     plan.android[module].append(path)
         if is_uiqa_trigger(path):
             plan.uiqa.append(path)
+        if is_outage_trigger(path):
+            plan.outage.append(path)
         if is_demo_drift_trigger(path):
             plan.demo_drift.append(path)
         if is_workflow_trigger(path):
@@ -734,6 +752,12 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
         why.append(f"uiqa crawl: fast set ({len(plan.uiqa)} file(s) a board draws with)")
     else:
         data["uiqa_mode"] = "none"
+    if plan.full.get("outage") or plan.outage:
+        data["outage"] = "1"
+        why.append(f"outage checks: server and Home Assistant stopped under a screen ({len(plan.outage)} "
+                   f"file(s) that decide what it does then)" if plan.outage else "outage checks (--full)")
+    else:
+        data["outage"] = ""
     if plan.full.get("demo_drift"):
         data["demo_drift"] = "1"
         why.append("demo drift: the demo captured afresh and compared (--full)")

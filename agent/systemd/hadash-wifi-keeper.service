@@ -5,3 +5,7 @@ After=NetworkManager.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/hadash-wifi-keeper
+# /var/lib/hadash-wifi: where the script counts its radio resets for the
+# agent to report (root's, readable by the agent).
+StateDirectory=hadash-wifi
+StateDirectoryMode=0755

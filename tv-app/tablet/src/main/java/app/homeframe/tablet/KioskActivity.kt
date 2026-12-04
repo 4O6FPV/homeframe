@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
@@ -43,11 +45,15 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.FrameLayout
+import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
@@ -65,7 +71,9 @@ import kotlinx.coroutines.launch
  */
 class KioskActivity : Activity(), KioskHost {
     private lateinit var root: FrameLayout
-    private lateinit var waiting: TextView
+    /** The offline face ([showOffline]): the clock, the next alarm, a calm line. */
+    private lateinit var waiting: LinearLayout
+    private lateinit var alarmLine: TextView
     private lateinit var overlay: View
     private var web: WebView? = null
     /** The demo house's board (Demo.kt), while the demo runs instead of a panel. */
@@ -78,7 +86,18 @@ class KioskActivity : Activity(), KioskHost {
     // A page that failed to load is tried again at most every 10 s: the server
     // restarting (a deploy) is back in ~15 s, and a minute's cap left the wall on
     // the waiting face up to 45 s after it answered (resilience drill 2026-11-30).
-    private val loadBackoff = Backoff(2_000, 10_000)
+    // Jittered, so a house of tablets does not knock on the server in step.
+    private val loadBackoff = Backoff(2_000, 10_000, Backoff.JITTER)
+    /** A renderer dying again and again: new WebViews wait ([RecreateGate]). */
+    private val recreateGate = RecreateGate()
+    /**
+     * Why we ended the renderer ourselves ([RestartKind.HANG] or [RestartKind.FROZEN]),
+     * until onRenderProcessGone hears of it: that restart is already counted, and it is
+     * not the renderer dying by itself.
+     */
+    private var endedBy: String? = null
+    /** The default network, watched while the kiosk lives ([watchNetwork]). */
+    private var netWatch: ConnectivityManager.NetworkCallback? = null
     private var mainFrameFailed = false
     /** What the WebView was last told to load; retried after a failed load. Never logged. */
     private var target: String? = null
@@ -136,13 +155,11 @@ class KioskActivity : Activity(), KioskHost {
         overlay = View(this).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
         // Over a main-frame load that failed (the server away as the page loads):
         // the WebView's own "Webpage not available" with the address in it is a raw
-        // error on a wall. A calm line in the board's dark look instead, until a
-        // retry lands (resilience drill 2026-11-30).
-        waiting = TextView(this).apply {
-            text = getString(R.string.reconnecting)
-            setTextColor(Color.rgb(0x8A, 0x8F, 0x98)); textSize = 20f; gravity = Gravity.CENTER
-            setBackgroundColor(Color.BLACK); visibility = View.GONE
-        }
+        // error on a wall. The offline face instead, in the board's dark look, until a
+        // retry lands (resilience drill 2026-11-30): the tablet's own clock, the next
+        // alarm it will ring by itself, and a calm line (#134). Dim gray on black, so it
+        // is no lamp at night and kind to an OLED.
+        waiting = offlineFace()
         setContentView(root)
         if (Prefs.provisioned) {
             web = newWebView()
@@ -178,6 +195,80 @@ class KioskActivity : Activity(), KioskHost {
         }
         if (Prefs.provisioned) startForegroundService(Intent(this, AgentService::class.java))
         if (intent?.getBooleanExtra(EXTRA_ACCESS, false) == true && Prefs.provisioned) showAccess()
+        if (Prefs.provisioned) watchNetwork()
+    }
+
+    /**
+     * The offline face: a large clock (TextClock: the tablet's own time, ticking by itself
+     * with the minute, 12 or 24 hours as the tablet is set), the next native alarm, and
+     * "Reconnecting to Homeframe…". Built in code like the rest of the kiosk.
+     */
+    private fun offlineFace(): LinearLayout {
+        val d = resources.displayMetrics.density
+        val face = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK); visibility = View.GONE
+        }
+        val clock = TextClock(this).apply {
+            // The system's choice of 12 or 24 hours; no seconds, no AM/PM beside a big clock.
+            format12Hour = "h:mm"; format24Hour = "H:mm"
+            setTextColor(OFFLINE_CLOCK); textSize = 96f; gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
+        alarmLine = TextView(this).apply {
+            setTextColor(OFFLINE_SUB); textSize = 22f; gravity = Gravity.CENTER
+            setPadding(0, (12 * d).toInt(), 0, 0); visibility = View.GONE
+        }
+        val line = TextView(this).apply {
+            text = getString(R.string.reconnecting)
+            setTextColor(OFFLINE_SUB); textSize = 18f; gravity = Gravity.CENTER
+            setPadding(0, (32 * d).toInt(), 0, 0)
+        }
+        face.addView(clock, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        face.addView(alarmLine, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        face.addView(line, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        return face
+    }
+
+    /** The offline face up, its alarm line as the rings set here now stand. */
+    private fun showOffline() {
+        val now = System.currentTimeMillis()
+        val next = OfflineFace.nextAlarm(AlarmScheduler.scheduled(this), now)
+        if (next == null) {
+            alarmLine.visibility = View.GONE
+        } else {
+            val time = android.text.format.DateFormat.getTimeFormat(this).format(Date(next.at))
+            val whenText = if (OfflineFace.withDay(next.at, now)) {
+                SimpleDateFormat("EEE", Locale.getDefault()).format(Date(next.at)) + " " + time
+            } else time
+            alarmLine.text = getString(R.string.offline_alarm, whenText)
+            alarmLine.visibility = View.VISIBLE
+        }
+        waiting.visibility = View.VISIBLE
+    }
+
+    /**
+     * The Wi-Fi back (or any network): a page that failed is tried again now, not at the
+     * end of its backoff. Registering reports the current network at once; with the page
+     * loaded that changes nothing.
+     */
+    private fun watchNetwork() {
+        if (netWatch != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                ui.post { networkBack() }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { netWatch = cb }
+    }
+
+    private fun networkBack() {
+        if (!mainFrameFailed || web == null || isFinishing) return
+        Log.i(TAG, "network back; loading the page again now")
+        loadBackoff.reset()
+        ui.removeCallbacks(retry)
+        ui.post(retry)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -241,6 +332,8 @@ class KioskActivity : Activity(), KioskHost {
         if (handedOver && !::root.isInitialized) { super.onDestroy(); return }
         if (Panel.host === this) Panel.host = null
         unregisterReceiver(power)
+        netWatch?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        netWatch = null
         ui.removeCallbacksAndMessages(null)
         web?.destroy()
         web = null
@@ -479,13 +572,21 @@ class KioskActivity : Activity(), KioskHost {
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 Log.w(TAG, "WebView renderer gone (crashed=${detail.didCrash()}); recreating")
-                if (detail.didCrash()) CrashLog.record(this@KioskActivity, "WebView renderer crashed")
-                root.removeView(view)
-                view.destroy()
-                if (web === view) {
-                    web = newWebView()
-                    target?.let { web?.loadUrl(it) } ?: goHome()
+                val ended = endedBy
+                endedBy = null
+                when {
+                    // Ended by us (a hang, a frozen page): counted when it was ended.
+                    ended != null -> {}
+                    detail.didCrash() -> {
+                        CrashLog.record(this@KioskActivity, "WebView renderer crashed")
+                        RestartLog.record(this@KioskActivity, RestartKind.RENDERER, "renderer crashed")
+                    }
+                    else -> RestartLog.record(
+                        this@KioskActivity, RestartKind.RENDERER,
+                        "renderer killed by the system (priority ${detail.rendererPriorityAtExit()})",
+                    )
                 }
+                replaceWebView(view)
                 return true
             }
         }
@@ -497,7 +598,12 @@ class KioskActivity : Activity(), KioskHost {
                 if (!hang.unresponsive(SystemClock.uptimeMillis())) return
                 Log.w(TAG, "WebView renderer unresponsive for 20 s; ending it")
                 hang.responsive()
-                renderer?.terminate()
+                endedBy = RestartKind.HANG
+                if (renderer?.terminate() == true) {
+                    RestartLog.record(this@KioskActivity, RestartKind.HANG, "page unresponsive for 20 s")
+                } else {
+                    endedBy = null
+                }
             }
 
             override fun onRenderProcessResponsive(view: WebView, renderer: WebViewRenderProcess?) {
@@ -510,10 +616,38 @@ class KioskActivity : Activity(), KioskHost {
         return w
     }
 
+    /**
+     * The WebView whose renderer is gone, out; a new one in, now or, when renderers keep
+     * dying ([RecreateGate]), after a wait with the offline face up meanwhile.
+     */
+    private fun replaceWebView(view: WebView) {
+        root.removeView(view)
+        view.destroy()
+        if (web !== view) return
+        web = null
+        val wait = recreateGate.died(SystemClock.elapsedRealtime())
+        if (wait <= 0L) {
+            recreateWebView()
+        } else {
+            Log.w(TAG, "renderer keeps dying; next WebView in ${wait / 1000} s")
+            showOffline()
+            ui.removeCallbacks(recreateLater)
+            ui.postDelayed(recreateLater, wait)
+        }
+    }
+
+    private val recreateLater = Runnable { recreateWebView() }
+
+    private fun recreateWebView() {
+        if (web != null || isFinishing || isDestroyed || !Prefs.provisioned) return
+        web = newWebView()
+        target?.let { web?.loadUrl(it) } ?: goHome()
+    }
+
     private val retry = Runnable { target?.let { web?.loadUrl(it) } }
 
     private fun retryLater() {
-        waiting.visibility = View.VISIBLE
+        showOffline()
         ui.removeCallbacks(retry)
         ui.postDelayed(retry, loadBackoff.next())
     }
@@ -684,6 +818,31 @@ class KioskActivity : Activity(), KioskHost {
         }
     }
 
+    override fun pageDown(): Boolean = web == null || mainFrameFailed || waiting.visibility == View.VISIBLE
+
+    /**
+     * The page stopped drawing ([FrozenPage], from the agent's heartbeat): loaded again;
+     * with [recreate], its renderer ended so onRenderProcessGone makes a new WebView
+     * (through [RecreateGate] like any renderer death).
+     */
+    override fun recoverFrozen(recreate: Boolean) {
+        val w = web ?: return
+        if (!recreate) {
+            Log.w(TAG, "page not painting; reloading it")
+            RestartLog.record(this, RestartKind.FROZEN, "page stopped painting; reloaded")
+            w.reload()
+            return
+        }
+        Log.w(TAG, "page still not painting after reloads; ending its renderer")
+        RestartLog.record(this, RestartKind.FROZEN, "page stopped painting after reloads; renderer restarted")
+        endedBy = RestartKind.FROZEN
+        if (w.webViewRenderProcess?.terminate() != true) {
+            // No renderer to end (or it would not go): a new WebView by hand.
+            endedBy = null
+            replaceWebView(w)
+        }
+    }
+
     /** The page's ringing alarms, for the native fallback (the alarms contract): JSON array or null. */
     override fun alarmRinging(done: (String?) -> Unit) {
         val w = web ?: return done(null)
@@ -706,5 +865,8 @@ class KioskActivity : Activity(), KioskHost {
         private const val LICENCES_IDLE_MS = 120_000L
         private val TEXT = Color.rgb(0xE6, 0xE8, 0xEC)
         private val SUB = Color.rgb(0x8A, 0x8F, 0x98)
+        /** The offline face: dim, for a dark room and an OLED. */
+        private val OFFLINE_CLOCK = Color.rgb(0x8A, 0x8F, 0x98)
+        private val OFFLINE_SUB = Color.rgb(0x5E, 0x63, 0x6C)
     }
 }
