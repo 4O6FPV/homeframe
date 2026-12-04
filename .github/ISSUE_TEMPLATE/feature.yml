@@ -6,6 +6,8 @@ body:
     attributes:
       value: |
         Ideas are welcome. Open-ended ones are easier to shape in Discussions first.
+
+        We ask three questions of every feature on the [roadmap](https://github.com/homeframe/homeframe/blob/main/docs/ROADMAP.md#three-questions-for-every-feature). An idea that answers yes to at least one fits Homeframe; one that answers none may belong in another project or in Home Assistant itself.
   - type: textarea
     id: problem
     attributes:
@@ -17,6 +19,20 @@ body:
     id: idea
     attributes:
       label: What you would like
+  - type: checkboxes
+    id: questions
+    attributes:
+      label: The three questions
+      description: Tick each one your idea answers yes to.
+      options:
+        - label: "Parity: a family or a Home Assistant user would notice it missing in the first week."
+        - label: "Uniquely better: only a system that knows every screen, room and person could do it."
+        - label: "One system: it works across screen types, with the same rooms, people and permissions, from the same admin."
+  - type: textarea
+    id: why
+    attributes:
+      label: Why, for the questions you ticked
+      description: One or two sentences each. Which product does it today, or what would knowing the whole house make possible?
   - type: textarea
     id: needs
     attributes:

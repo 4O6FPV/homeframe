@@ -29,6 +29,8 @@
 #   docs/DEMO.md                            the demo image's name
 #   agent/systemd/hadash-agent.service      Documentation= on every Pi
 #   .github/ISSUE_TEMPLATE/config.yml       the security-report and Discussions links
+#   .github/ISSUE_TEMPLATE/feature.yml      the roadmap link
+#   docs/ROADMAP.md                         issue links, the feature request form
 #   docs/SOURCE-OFFER.md                    where to ask for source (written offer)
 #   mkdocs.yml                              the docs site's site_url and repo_url
 #                                           (GitHub Pages: <owner>.github.io/<repo>)
@@ -69,9 +71,11 @@ FILES=(
   docs/DEMO.md
   frontend/demo/fixtures/capture.json
   docs/help/hardware-guide.md
+  docs/ROADMAP.md
   docs/ROADMAP-PARITY.md
   agent/systemd/hadash-agent.service
   .github/ISSUE_TEMPLATE/config.yml
+  .github/ISSUE_TEMPLATE/feature.yml
   docs/SOURCE-OFFER.md
   mkdocs.yml
   frontend/admin/components/screen/DeviceImage.tsx

@@ -1,191 +1,279 @@
 # Homeframe roadmap
 
-Homeframe turns every screen in a Home Assistant home — walls, tablets,
-phones, TVs and e-ink displays — into one calm, photo-first family display,
-run and repaired from one place. Local, open source (Apache-2.0), no subscription.
+## The position
 
-The bar: **as good as the best single-purpose tool in each slice, and easier
-than all of them.** The competitive review behind this (October 2026) found no
-product that covers walls, tablets, phones and TVs from one server; each rival
-does one slice, and the family hubs (Skylight, Hearth) win families on ease and
-calendars but lock features behind subscriptions and have no Home Assistant.
-What the community asks for, ask by ask, and where Homeframe stands on each:
-[the parity checklist](ROADMAP-PARITY.md).
+**The integration point for every screen in the house.**
+
+Homeframe knows who is in which room, which screen they are near, what they
+may do, and what every device is doing. With that, it makes Home Assistant,
+Music Assistant, Immich, Plex and your calendars work as one household system,
+on walls, tablets, phones, TVs and e-ink displays, set up and repaired from one
+place.
+
+We win on the combination, not the feature count. Home Assistant stays in
+charge of the house; Homeframe shows it, lets the whole family use it, and
+looks after the screens.
+
+## Signature moments
+
+The things only an integrated system does. Each one should just happen, with
+no automations to write.
+
+- **The doorbell rings.** The TV shows the camera, the kitchen chimes, your
+  phone gets it if you're away, and the kids' room stays quiet at bedtime.
+  *Today:* camera popups reach the occupied rooms and the TVs, stay quiet at
+  night, and reach phones through the Home Assistant app. *Next:* answer from
+  any screen, with two-way talk ([#135](https://github.com/homeframe/homeframe/issues/135)).
+- **"Dinner's ready."** It reaches each person in the room they're in, or their
+  phone, and clears everywhere once seen. *Today:* this works, from the admin,
+  by voice or from Home Assistant ([Messages](MESSAGES.md)).
+- **Morning.** Your bedroom screen wakes with your day, the kitchen shows
+  everyone's, and the lights follow you downstairs. *Today:* the morning brief
+  shows in the room each person is in. *Next:* lights and music that follow
+  you from room to room.
+- **A guest arrives.** The guest room's lights and the Wi-Fi card are ready,
+  and they expire on their own. *Today:* a guest board without an account.
+  *Next:* temporary grants that end by themselves ([#126](https://github.com/homeframe/homeframe/issues/126)) and a Wi-Fi card.
 
 ## Principles
 
+### Product
+
+- **The family-facing surfaces are at least as good as the single-purpose
+  products.** The calendar, the phone and the first board a family sees have
+  to stand next to the apps people pay for.
+- **Reliability is the integration promise.** A system that ties everything
+  together must not be the thing that breaks: screens recover on their own,
+  keep working offline, show the health of every integration, and are checked
+  against new Home Assistant releases before they ship.
+
+### Meaningful parity
+
+Parity means the things a family or a Home Assistant user would notice missing
+in the first week: the calendar views they expect, chores and rewards, meals
+to groceries, photo-frame basics, the tablet as a speaker, push to phones, and
+changing a board's layout easily. We match those. Nothing beyond that until
+the signature moments are polished. Where the community's asks stand, one by
+one, is in [the parity checklist](ROADMAP-PARITY.md).
+
+### Open source, local-first
+
+Homeframe is, and will stay, free to self-host and fully open source
+(Apache-2.0). It runs in your home, never depends on a Homeframe cloud account,
+sends no telemetry, and talks only to the services you add. It is extensible
+without a subscription, and works with commercial services (Google or
+Microsoft calendars, Plex, a commercial camera through Home Assistant) without
+lock-in: your whole setup is in a backup file. If we ever offer optional paid
+services, such as support or hosted management, they will never gate the core
+household experience.
+
+### How we build
+
 - **Nothing about a particular home is in the code.** Names, rooms, entities,
-  addresses, calendars and photos are settings, set in the admin or read from
-  Home Assistant. A home can be pre-filled from a backup or a private seed
-  file, never from the repository. CI scans for secrets on every change.
+  calendars and photos are settings.
 - **No YAML, no SSH, no app store.** Every device is added from the admin with
   a guide that checks each step; the server installs and updates its own apps.
-- **Screens look after themselves.** Real screen-off, wake when someone comes,
-  recover from crashes, update when nobody is looking, warn before failing.
-- **One rule per question.** Which board a screen shows, what an alert reaches,
-  when it is night — each decided in one place, explained in the admin.
+- **Every feature is optional and says what it needs.** One screen and (for
+  the full product) Home Assistant are the only requirements.
 
-## 1. Ship it
+## Two markets, one intersection
 
-- [x] Open-source docs, CI, Apache-2.0 license, secret scan.
-- [x] A clean `docker compose up` works: host networking, starter boards per
-  room, time zone from Home Assistant, no house defaults.
-- [x] Rename to Homeframe (server, admin, docs; on-device legacy names kept).
-- [x] TV app in this repository; CI builds and signs it; every release image
-  carries the APK, so a server installs TVs without any store (release.yml,
-  runs on the first tag once the signing secrets are set).
-- [x] Release images for x86-64 and ARM (GHCR), tagged; upgrade = pull.
-- [x] Home Assistant add-on (install from Home Assistant itself): written and
-  unit-tested (repository.yaml, addon/); first real install with the first
-  published release image.
-- [x] Tested hardware list (docs/HARDWARE.md).
-- [x] Personal-data sweep before the first push: household names, addresses,
-  entity ids and dated anecdotes in code comments and tests become neutral
-  examples (CI's secret scan covers keys and tokens, not names).
-- [x] Timed clean install from the README (2026-10-31): a fresh clone, an
-  uncached build in 90 s, first-run setup in seconds of server time (13 rooms,
-  13 starter boards), and a browser screen showing a working wall — well
-  inside the 30-minute target; the rest is a person reading the guide.
-- [x] TV app package name made project-neutral, with a supervised migration of
-  installed TVs (reinstall under the new id, old app removed): `app.homeframe.tv`;
-  each TV moves at its next update, rolled back if the new app does not connect.
+Homeframe sits where two kinds of product are starting to meet:
 
-## 2. Setup anyone can do
+- **Smart-home display infrastructure:** a home's controls on its screens.
+  Home Assistant's own dashboards, Kiosk Satellite, Fully Kiosk, Magic Frame,
+  Home Screens and WallMode are examples.
+- **Family operating systems:** a family's week on a shared screen. Skylight,
+  Hearth, Beacon, FamilyOS, OpenSkyLight, Prism and Familienhub are examples.
 
-- [x] Pair a screen by code: a new screen shows a short code, typed into the
-  admin (no IPs). Any browser at `/pair` (a Pi's kiosk, a tablet's browser,
-  Fully); the server protocol for the Pi agent, tablet app and TV app is
-  written and documented (docs/ADD-A-SCREEN.md), the apps' own first screens
-  do not use it yet.
-- [x] The admin lists screens, TVs and displays it finds on the network
-  (Android TV, Cast with a screen, Wireless debugging, SSH computers named like
-  a screen, ESPHome displays), known ones marked, each one click into its
-  guide. Needs the server on the host's network; says so when it is not.
-- [x] Board templates (kitchen, bedroom, hallway, kids' room, guest): starting
-  points on a room's Window page and when pairing into a room with no board;
-  the first-run starter boards use the one a room's name suggests.
-- [x] Home Assistant connects to Homeframe in its own UI, not YAML: a HACS
-  integration (`custom_components/homeframe`, found on the network) with
-  services for alerts, cameras, messages, pages, announcements and notes in
-  place of `script.house_alert` / `script.display`, a device per screen, and
-  a scoped API token made and revoked in the admin (docs/HOME-ASSISTANT.md).
-  Tested under Home Assistant's harness; not yet installed on a real Home
-  Assistant from a published release.
-- [x] Nothing hand-written in Home Assistant: the TVs' buttons, music card,
-  sleep timer and activity are done by the server on its own connection (the
-  scripts and webhook sensors they used to need are optional hooks, empty by
-  default); TV activity, a TV command and a dismissed alert reach Home
-  Assistant through the integration and its events.
-- [x] Every remaining setting reachable in the admin; no file editing anywhere
-  (the TVs' bridge token and activity webhook were the last; what stays in
-  `.env` is how the server is run, listed in INSTALL.md).
-- [x] Rule shapes in one click (Automation → Rules): someone at a camera shown
-  on the screens of the rooms people are in (verified by Frigate, a paired
-  camera or an AI check; not for faces the house knows), a delivered package
-  or a finished appliance as a note, a door open after dark or a pet outside
-  too long as an alert, the first one up getting the morning brief. Each
-  decision is shown with its reason.
-- [ ] Translations.
+Each of these does its part well. Our aim is to own the intersection, where
+the combination is worth more than either half. The risk we watch for is being
+a decent family dashboard and a decent smart-home dashboard, but the best at
+neither. How we compare, kept up to date:
+[a living comparison](https://github.com/homeframe/homeframe/blob/main/docs/COMPETITORS.md).
 
-## 3. Family hub parity, without a subscription
+## The five pillars
 
-- [x] Add and edit calendar events on the wall (through Home Assistant's
-  calendars, two-way). Only what a calendar supports; walls per board (off
-  until turned on), phones always; a repeating event one occurrence at a time.
-- [x] Chores and routines: per-person and kid profiles, rewards (points
-  approved by an adult's phone or PIN; points and chores due in Home Assistant).
-- [x] Meal plan for the week (Mealie), linked to the shopping list: the week on
-  walls and phones, planned there, its ingredients sent to the shopping list.
-- [x] Send a photo from a phone to a screen, or to every screen.
-- [x] Per-person morning brief (calendar, weather, leave-by, how you slept):
-  one brief per person on the server (their calendars, the weather now with
-  the high, low and chance of rain, when to leave for their first event with a
-  place from their travel-time sensor, how they slept from a duration sensor,
-  notes addressed to them; whatever is not set is left out). A wall or a TV
-  shows the brief of everyone where is everyone puts in its room (in bed counts,
-  so the bedroom greets both of you): one person's, or several people's together
-  ("Good morning, Alex and Sam", each one's lines named, the weather and the
-  house's events once, in no more lines than one brief takes). The face the
-  tablet recognized narrows it to that person; a phone shows its own person's.
-  Elsewhere, the house's brief, with only the people who share theirs on every
-  screen (People → their brief).
+**1. Whole-home screen management.** *Today:* pairing by a code, discovery on
+the network, Raspberry Pi wall screens, Homeframe's own tablet and TV apps
+installed by the server, any browser as a screen, e-ink and photo-only Frames
+(beta), and adoption of screens already running other kiosk apps. Updates are
+signed, go to one screen first, and roll back by themselves. *Next:* one
+health page per screen ([#123](https://github.com/homeframe/homeframe/issues/123)), proven recovery from server and network drops
+([#134](https://github.com/homeframe/homeframe/issues/134)), support levels per device ([#124](https://github.com/homeframe/homeframe/issues/124)).
 
-## 4. The Homeframe tablet app (replacing Fully Kiosk)
+**2. The Home Assistant experience.** *Today:* rooms and boards made from Home
+Assistant's areas, with templates, a tile picker, preview, publish and history;
+screens drawn by Homeframe, so a frontend update cannot break them; the
+Homeframe integration for automations, with every screen as a device; Kid,
+Guest and Simple profiles enforced on the server; a nightly run against Home
+Assistant's beta and dev builds. *Next:* arranging boards yourself ([#121](https://github.com/homeframe/homeframe/issues/121)),
+rooms per person and temporary grants ([#126](https://github.com/homeframe/homeframe/issues/126)), integrations health ([#132](https://github.com/homeframe/homeframe/issues/132)). The
+latest Home Assistant beta currently fails our tests ([#120](https://github.com/homeframe/homeframe/issues/120)).
 
-Built from the TV app; installed by the server, no store.
+**3. Family organization.** *Today:* a shared calendar with agenda, day, week
+and month views, people side by side and editing on the wall; chores, routines
+and rewards with kids' profiles; meal plan and recipes (Mealie); lists, notes,
+messages and a morning brief per person; photos from Immich, shared iCloud
+albums or uploads; an Android phone app with your day, chores, messages and a
+widget. It also runs without Home Assistant. *Next:* recurring events, feeds
+and caregivers ([#129](https://github.com/homeframe/homeframe/issues/129)), the phone app's quick add and share ([#127](https://github.com/homeframe/homeframe/issues/127)), photo rules
+([#122](https://github.com/homeframe/homeframe/issues/122)), meals to groceries and routines ([#136](https://github.com/homeframe/homeframe/issues/136)).
 
-- [x] Real screen-off and brightness; remote screenshot and tap; self-healing;
-  update when idle.
-- [x] Wake on a face (on-device detection; nothing streamed or stored). Built,
-  not yet run on a real tablet: Android's own face detector on the front
-  camera while the screen rests (not at night), taking its frames from the
-  security-camera stream's session when that runs; per tablet, on by default.
-- [x] Who's looking: Frigate's face recognition at a screen's face camera
-  wakes and greets a household member ("Hello Alex", their next event or a
-  note for them), and the screen follows that person's view for ten minutes
-  (presence rules, `sensor.<screen>_viewer` in Home Assistant).
-- [x] Battery care: keep charge between about 40–80% with the tablet's smart
-  plug or its built-in limit; alert on heat, failure to charge or poor health.
-- [x] Burn-in care (slight pixel shift), brightness from the light sensor.
-  Built, not yet run on a real tablet: a one-pixel shift every few minutes
-  while lit and untouched, and brightness that follows the room under the
-  server's day and night levels; per tablet, on by default.
-- [x] The tablet's camera as a Frigate camera: per tablet, off by default, the
-  front camera pushed as H.264 over RTSP to go2rtc (the URL kept as a
-  secret), only while plugged in unless told otherwise, stopping at 42 °C;
-  the console shows whether it streams. Running on a wall tablet, where
-  Frigate recognizes faces from it.
-- [x] The tablet's camera only when the house is empty, and a motion sensor
-  from it. Built, not yet run on a real tablet: a per-tablet mode (off,
-  always, only when nobody is home) where the server decides "nobody home"
-  from the household's people and tells the tablet; unknown keeps the camera
-  off. Motion read off frames the camera already takes (face wake, the
-  stream), or its own with a per-tablet setting, as
-  `binary_sensor.<tablet>_motion`.
+**4. Native device capabilities.** *Today:* real screen-off on Pi screens and
+tablets, wake on touch or on a face (beta), tablet battery care, the tablet as
+a Frigate camera and as a voice speaker, camera popups, intercom, whole-home
+music, and a full TV home screen. *Next:* Now Playing on every screen ([#128](https://github.com/homeframe/homeframe/issues/128)),
+faster cameras and a doorbell you answer anywhere ([#135](https://github.com/homeframe/homeframe/issues/135)), voice actions as
+standard intents ([#131](https://github.com/homeframe/homeframe/issues/131)).
 
-## 5. E-ink displays
+**5. Ecosystem.** *Today:* Home Assistant, Music Assistant, Immich, Plex,
+Frigate, Seerr, Mealie, and Google, Microsoft 365, CalDAV or ICS calendars,
+each optional; a Home Assistant add-on and Docker images; a community gallery
+of boards and themes; an automation API and an MCP connector for AI assistants
+(beta). *Next:* bring your own services ([#138](https://github.com/homeframe/homeframe/issues/138)), sign-in with your own identity
+provider ([#140](https://github.com/homeframe/homeframe/issues/140)), store listings ([#32](https://github.com/homeframe/homeframe/issues/32), [#33](https://github.com/homeframe/homeframe/issues/33), [#16](https://github.com/homeframe/homeframe/issues/16)), translations ([#25](https://github.com/homeframe/homeframe/issues/25)) and guides
+([#139](https://github.com/homeframe/homeframe/issues/139)).
 
-- [x] Server-drawn board images sized and dithered for each display: the
-  room's board (weather, calendar, who is home, doors, the room's tiles,
-  alerts, the note) drawn at 800x480, 1872x1404, 296x128 or portrait, in 2, 4
-  or 16 grays, fills dithered and text never (docs/E-INK.md).
-- [x] TRMNL "bring your own server" protocol (firmware v1.8.18): any
-  TRMNL-firmware display joins by typing the server's address in its Wi-Fi
-  setup, then the code it shows in the admin. Not yet run against a real
-  TRMNL.
-- [x] ESPHome displays: the admin generates the device config (fetch the image,
-  sleep, wake) for the Seeed reTerminal E1001 and a Waveshare 7.5" ESP32 board,
-  to flash from Home Assistant's ESPHome add-on. Verified on a reTerminal
-  E1001 in daily use since the end of October 2026; the Waveshare board not
-  yet.
-- [x] Battery-aware refresh (slower at night and when nobody is home, faster
-  when someone is in the room, halved on a low battery).
+## The four phases
 
-## 6. What only Homeframe does
+A framework, not a waterfall: each phase says what matters most first, work
+from a later phase can land early, and an issue can move as we learn. The
+**priority** items (P0 on GitHub) come first in each phase.
 
-- [x] Where is everyone: which room each person is in, from their watch's or
-  phone's Bluetooth area confirmed by the room's own occupancy sensors, faces,
-  bedtime and home/away, with floors and stairs — stable rather than bouncing,
-  published to Home Assistant, readable by rules, and explained lane by lane in
-  the admin ([WHERE-IS-EVERYONE.md](WHERE-IS-EVERYONE.md)).
-- [x] Seasonal movie rows on the TVs ("For Halloween", "Christmas movies"):
-  built-in seasons a household can re-date, turn off or add to, matched in the
-  Plex library on collections and labels first, then genres and words; a tab
-  in the Plex row only while a season is on and has the titles for it
-  (Screens → Seasons; `backend/homeframe/seasons/`).
-- [x] Request the classics from the sofa: each season suggests a few classics,
-  and with Overseerr, Seerr or Jellyseerr connected the ones not in Plex end
-  the row as tiles — OK asks "Request …?" and the server sends it, after which
-  every TV's tile says Requested, then Coming soon. A Coming soon tab (per TV,
-  off by default) lists what was requested and is on its way. Posters come
-  through the server; a TV never reaches the internet or holds the key.
-- [ ] Things follow you: your timer, music or doorbell call on the screen
-  nearest you (built on where is everyone).
-- [ ] Answer the doorbell from any screen or TV, with two-way talk.
-- [ ] Room-to-room video calls between screens.
-- [ ] A daily house story: deliveries, comings and goings, chores done, pets
-  out — a glanceable timeline and an evening summary.
-- [ ] Context that comes to you: leave-by with traffic, "take an umbrella",
-  "the garage has been open 20 minutes", in the room you are in.
-- [ ] Modes with real permissions: big text, kids, guests.
-- [ ] Voice answers shown on the nearest screen.
+### Phase 1 · Foundation
+
+Make Homeframe trustworthy: no permission bypasses, screens that recover on
+their own, easy pairing, device health and updates in one place, Home Assistant
+compatibility.
+
+- **Priority:** [#126](https://github.com/homeframe/homeframe/issues/126) rooms per person, temporary grants, unknown voices · [#113](https://github.com/homeframe/homeframe/issues/113)
+  TV "direct" mode respects the server's profile check
+- Reliability and health: [#134](https://github.com/homeframe/homeframe/issues/134) recovery when the server or network drops ·
+  [#123](https://github.com/homeframe/homeframe/issues/123) device health · [#132](https://github.com/homeframe/homeframe/issues/132) integrations health · [#124](https://github.com/homeframe/homeframe/issues/124) hardware levels
+- Permissions and sign-in: [#109](https://github.com/homeframe/homeframe/issues/109) scoped voice on the tablet · [#140](https://github.com/homeframe/homeframe/issues/140) your own
+  identity provider (OIDC)
+- Pairing and devices: [#110](https://github.com/homeframe/homeframe/issues/110) pairing follow-ups · [#99](https://github.com/homeframe/homeframe/issues/99) Kiosk Satellite adoption
+  · [#82](https://github.com/homeframe/homeframe/issues/82) the TV's "someone is watching" hold · [#28](https://github.com/homeframe/homeframe/issues/28) face wake and [#29](https://github.com/homeframe/homeframe/issues/29)
+  auto-brightness and burn-in shift on real tablets
+- Compatibility and quality: [#120](https://github.com/homeframe/homeframe/issues/120) the next Home Assistant release · [#115](https://github.com/homeframe/homeframe/issues/115)
+  Immich's newer search filter · [#116](https://github.com/homeframe/homeframe/issues/116) standalone boards with edge data · [#118](https://github.com/homeframe/homeframe/issues/118)
+  and [#119](https://github.com/homeframe/homeframe/issues/119) flaky tests
+- Testers: [#22](https://github.com/homeframe/homeframe/issues/22) the Raspberry Pi image · [#23](https://github.com/homeframe/homeframe/issues/23) the mini PC installer · [#24](https://github.com/homeframe/homeframe/issues/24) e-ink
+  and TRMNL
+- This roadmap: [#137](https://github.com/homeframe/homeframe/issues/137)
+
+**Done means:** a new household pairs its screens without help, no path gets
+around a permission, every screen recovers from a drop by itself, one page
+says what is wrong with any screen or service, and the next Home Assistant
+release passes before it ships.
+
+### Phase 2 · Product experience
+
+Easier and more enjoyable than the alternatives: arrange your own boards, an
+exceptional family calendar, a real phone companion, photo-frame parity.
+
+- **Priority:** [#121](https://github.com/homeframe/homeframe/issues/121) arrange mode · [#127](https://github.com/homeframe/homeframe/issues/127) the phone app: quick add, share to
+  Homeframe, choose screens, widgets
+- Family calendar: [#129](https://github.com/homeframe/homeframe/issues/129) recurring events, school feeds, caregivers · [#73](https://github.com/homeframe/homeframe/issues/73)
+  Google and Microsoft 365 sign-in testers · [#62](https://github.com/homeframe/homeframe/issues/62) National Weather Service
+  alerts
+- Bring your own services: [#138](https://github.com/homeframe/homeframe/issues/138) Apple and CalDAV calendars, task managers,
+  documents
+- Photos and speed: [#122](https://github.com/homeframe/homeframe/issues/122) photo rules per room · [#117](https://github.com/homeframe/homeframe/issues/117) faster first paint
+- Languages, access and help: [#133](https://github.com/homeframe/homeframe/issues/133) a language and accessibility program · [#74](https://github.com/homeframe/homeframe/issues/74)
+  right-to-left follow-ups · [#25](https://github.com/homeframe/homeframe/issues/25) translations · [#139](https://github.com/homeframe/homeframe/issues/139) guides for the questions
+  people actually ask
+- Reach: [#16](https://github.com/homeframe/homeframe/issues/16) the Play Store
+
+**Done means:** someone who has never built a Home Assistant dashboard makes a
+board they like in minutes, a family runs its week from the calendar without
+another app, and the phone is the quickest way to add anything.
+
+### Phase 3 · Device platform
+
+Every screen a capable household device: audio, voice, hardware integrations,
+cameras and intercom.
+
+- Audio: [#128](https://github.com/homeframe/homeframe/issues/128) Now Playing everywhere, rooms and groups · [#112](https://github.com/homeframe/homeframe/issues/112) tablet speaker
+  follow-ups
+- Voice: [#131](https://github.com/homeframe/homeframe/issues/131) household voice actions as standard Home Assistant intents · [#85](https://github.com/homeframe/homeframe/issues/85)
+  Kiosk Satellite parity: the tablet as a speaker, voice match, Echo Show and
+  Fire devices
+- Cameras and intercom: [#135](https://github.com/homeframe/homeframe/issues/135) faster, clearer, room to room
+- Hardware: [#59](https://github.com/homeframe/homeframe/issues/59) brightness for Pi screens · [#21](https://github.com/homeframe/homeframe/issues/21) a Home Assistant "screen"
+  device type and Matter · [#72](https://github.com/homeframe/homeframe/issues/72) FreeKiosk's REST API
+- New platforms: [#92](https://github.com/homeframe/homeframe/issues/92) iPhone and iPad · [#91](https://github.com/homeframe/homeframe/issues/91) Fire TV and Fire tablets
+
+**Done means:** a tablet or wall screen can replace a smart display in its
+room: it plays and shows music, answers voice requests, rings for the doorbell
+and calls other rooms, with the same permissions as a tap.
+
+### Phase 4 · Differentiation
+
+Uniquely useful: the household inbox, AI-assisted boards, advanced family
+workflows.
+
+- Family: [#52](https://github.com/homeframe/homeframe/issues/52) the household inbox · [#136](https://github.com/homeframe/homeframe/issues/136) meal planning to groceries, rewards,
+  routines
+- AI: [#71](https://github.com/homeframe/homeframe/issues/71) AI assistants edit boards as a draft a person publishes
+- Listings: [#32](https://github.com/homeframe/homeframe/issues/32) the Home Assistant Marketplace · [#33](https://github.com/homeframe/homeframe/issues/33) Raspberry Pi Imager
+
+**Done means:** Homeframe does things no single-purpose product can, because it
+knows the whole house.
+
+### Later
+
+Parked, not dropped. We come back to these once the signature moments are
+polished:
+
+- [#130](https://github.com/homeframe/homeframe/issues/130) share boards and themes, then [#42](https://github.com/homeframe/homeframe/issues/42) custom tiles
+- [#141](https://github.com/homeframe/homeframe/issues/141) household records: warranties, manuals and important contacts
+- [#125](https://github.com/homeframe/homeframe/issues/125) a household report, kept in the house
+- [#93](https://github.com/homeframe/homeframe/issues/93) an Apple TV app · [#58](https://github.com/homeframe/homeframe/issues/58) small ESP32 touchscreens · [#77](https://github.com/homeframe/homeframe/issues/77) a basic face for
+  very old iPads
+
+## What we won't build
+
+- **A Home Assistant dashboard engine.** Lovelace remains the place for
+  dashboards of every entity; Homeframe draws room boards for screens.
+- **A smart-home hub.** Devices are reached through Home Assistant; Homeframe
+  adds no device integrations beyond the screens it runs.
+- **Support for every obscure device.** We support device types well and say
+  which are tested.
+- **A streaming service**, or **replacements for Plex, Immich, Music Assistant
+  or Home Assistant.**
+- **A cloud account system.**
+- **A widget marketplace before the editor and API are stable.** Arrange mode
+  ([#121](https://github.com/homeframe/homeframe/issues/121)) and the export format ([#130](https://github.com/homeframe/homeframe/issues/130)) come before custom tiles ([#42](https://github.com/homeframe/homeframe/issues/42)).
+- **AI that's only impressive in a demo.** AI runs on your own model, is off by
+  default, and proposes; a person confirms.
+
+## Three questions for every feature
+
+1. **Is it needed for parity?** Would a family or a Home Assistant user notice
+   it missing in the first week?
+2. **Does it make Homeframe uniquely better?** Is it something only a system
+   that knows every screen, room and person can do?
+3. **Does it strengthen the one-system experience?** Does it work across screen
+   types, with the same rooms, people and permissions, from the same admin?
+
+A feature should answer yes to at least one. If it answers no to all three, it
+probably belongs in another project, or in Home Assistant itself. The
+[feature request form](https://github.com/homeframe/homeframe/issues/new?template=feature.yml)
+asks the same questions.
+
+## How we'll know it's working
+
+- **Time to the first working screen**, and **time to a useful board**, one
+  the family actually uses.
+- **Screens per household**: Homeframe pays off with more than one.
+- **Active screens after 30 days**: still on the wall, still used.
+- **Uptime and recovery**: how often screens go offline, and how often they
+  come back without anyone touching them.
+- **Update success**: updates that stick, and how many roll back.
+
+All of this is measured locally. The household report ([#125](https://github.com/homeframe/homeframe/issues/125)) is opt-in and
+stays in the house; nothing is sent anywhere. Across households, we rely on
+people choosing to share their numbers in issues, device reports and
+discussions.
