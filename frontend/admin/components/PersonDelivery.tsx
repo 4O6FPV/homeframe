@@ -4,13 +4,15 @@
  * both), and the notifications that reach their phone at once: the Home
  * Assistant app's notify service (one that looks like theirs is suggested from
  * their device trackers) and an ntfy topic, with its access token kept
- * encrypted on the server and never shown again. Each saves as you leave it.
+ * encrypted on the server and never shown again, and when a message goes to
+ * the phone: always, only while they are away, or only an urgent one. Each
+ * saves as you leave it.
  */
 
 import { useEffect, useState } from 'react';
 
 import { api } from '../api';
-import type { ApiError, PersonInfo, PersonPush, PushChoices } from '../api';
+import type { ApiError, PersonInfo, PersonPush, PushChoices, PushWhen } from '../api';
 import { Button, Field, Input, SavedTick, Select, useSavedTick } from './ui/ad';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
@@ -155,6 +157,22 @@ export function PersonDelivery({
                 void save({ ntfy_token: token.trim() }, t('admin.person.push.ntfyToken.saved', { name }));
               }}
             />
+          </Field>
+          <Field label={t('admin.person.push.when')} htmlFor={`push-when-${person.id}`} className="max-w-64"
+            hint={t('admin.person.push.when.hint')}>
+            <Select
+              id={`push-when-${person.id}`}
+              className="hda-input--sm"
+              value={saved.when ?? 'away'}
+              onChange={(event) => {
+                const value = event.target.value as PushWhen;
+                savePush({ ...saved, when: value }, t(`admin.person.push.when.said.${value}`, { name }));
+              }}
+            >
+              <option value="always">{t('admin.person.push.when.always')}</option>
+              <option value="away">{t('admin.person.push.when.away')}</option>
+              <option value="urgent">{t('admin.person.push.when.urgent')}</option>
+            </Select>
           </Field>
           {choices?.ntfy_token_set && (
             <Button size="tiny" onClick={() => void save({ ntfy_token: '' }, t('admin.person.push.ntfyToken.forgotten', { name }))}>

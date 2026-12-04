@@ -76,6 +76,7 @@ def gather(
                 sorted(k for k in phones.get(entity_id, []) if ctx.directives.has_browser(k))
             ),
             has_push(ctx, entity_id),
+            push_when_of(ctx, entity_id),
         )
         for entity_id, name in people
     }
@@ -120,6 +121,12 @@ def has_push(ctx: Any, entity_id: str) -> bool:
     """A notification service of their own is set (messages/push.py)."""
     push = getattr(record_of(ctx, entity_id), "push", None)
     return bool(getattr(push, "any", False))
+
+
+def push_when_of(ctx: Any, entity_id: str) -> router.PushWhen:
+    """When their notification service is used ("Send to the phone")."""
+    value = getattr(getattr(record_of(ctx, entity_id), "push", None), "when", None)
+    return value if value in router.PUSH_WHEN_CHOICES else "always"
 
 
 def deliver_of(ctx: Any, entity_id: str) -> router.Deliver:

@@ -5,7 +5,7 @@ import { request } from './http';
 /** The five states every screen is in, whatever kind of device it is. */
 export type ScreenState = 'working' | 'asleep' | 'offline' | 'attention' | 'setup';
 export type ScreenTone = 'ok' | 'idle' | 'warn' | 'alert';
-export type ScreenKind = 'wall' | 'tablet' | 'browser' | 'tv' | 'eink';
+export type ScreenKind = 'wall' | 'tablet' | 'phone' | 'browser' | 'tv' | 'eink';
 
 export interface ScreenStatus {
   state: ScreenState;
@@ -16,6 +16,8 @@ export interface ScreenStatus {
   detail: string;
   /** When it was last heard from (ISO 8601). */
   seen: string | null;
+  /** The words before `seen`'s time when it is said beyond silence ("Last checked in"). */
+  seen_label?: string | null;
 }
 
 export interface StatusScreen {

@@ -53,6 +53,34 @@ class VoiceTest {
     }
 
     @Test
+    fun a_kid_or_guest_voice_is_noted_from_scoped_and_held_why() {
+        // The backend's shapes (panels/android.py _with_state).
+        val kid = VoiceConfig.from(obj("""{"enabled":true,"scoped":"kid"}"""))
+        assertEquals("kid", kid.scoped)
+        assertEquals(VoiceNote.KID, VoiceNote.of(kid))
+        assertEquals(VoiceNote.GUEST, VoiceNote.of(VoiceConfig.from(obj("""{"enabled":true,"scoped":"guest"}"""))))
+        val routing = VoiceConfig.from(obj("""{"enabled":false,"held_by":"kid","held_why":"routing"}"""))
+        assertFalse(routing.enabled)
+        assertEquals(VoiceNote.NOT_SET_UP, VoiceNote.of(routing))
+        assertEquals(VoiceNote.PROFILE_OFF, VoiceNote.of(VoiceConfig.from(obj("""{"enabled":false,"held_by":"kid","held_why":"profile_off"}"""))))
+        assertEquals(VoiceNote.ENDED, VoiceNote.of(VoiceConfig.from(obj("""{"enabled":false,"held_by":"guest","held_why":"ended"}"""))))
+        // The house's own voice, an unknown word, or no config: nothing to say.
+        assertNull(VoiceNote.of(VoiceConfig.from(obj("""{"enabled":true}"""))))
+        assertNull(VoiceNote.of(VoiceConfig.from(obj("""{"enabled":true,"scoped":"admin","held_why":"later"}"""))))
+        assertNull(VoiceNote.of(null))
+        // A heartbeat reply with no `voice` keeps what the config said.
+        val cfg = AgentConfig().merge(obj("""{"voice":{"enabled":true,"scoped":"guest"}}"""))
+        assertEquals("guest", cfg.merge(obj("""{"heartbeat_seconds":30}""")).voice!!.scoped)
+    }
+
+    @Test
+    fun the_page_event_carries_a_known_scope_only() {
+        assertTrue(VoiceEvents.script(VoiceEvents.LISTENING, null, "kid").contains("\"scope\":\"kid\""))
+        assertFalse(VoiceEvents.script(VoiceEvents.LISTENING, null, null).contains("scope"))
+        assertFalse(VoiceEvents.script(VoiceEvents.LISTENING, null, "x');alert(1)//").contains("scope"))
+    }
+
+    @Test
     fun the_default_name_is_an_esphome_name() {
         assertEquals("homeframe-bedside", VoiceConfig.defaultName("bedside"))
         assertEquals("homeframe-guest-room", VoiceConfig.defaultName("Guest_Room"))

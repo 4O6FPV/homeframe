@@ -33,7 +33,7 @@ from typing import Any, Literal
 
 State = Literal["working", "asleep", "offline", "attention", "setup"]
 Tone = Literal["ok", "idle", "warn", "alert"]
-DeviceKind = Literal["wall", "tablet", "browser", "tv", "eink"]
+DeviceKind = Literal["wall", "tablet", "phone", "browser", "tv", "eink"]
 
 WORDS: dict[str, str] = {
     "working": "Working",
@@ -51,6 +51,11 @@ LOW_BATTERY = 15
 # An e-ink display sleeps between refreshes; it is offline after missing three
 # of its longest ones.
 EINK_MISSED_REFRESHES = 3
+# Someone's own app (#90) checks in from Android's job scheduler every 15
+# minutes at most while it is closed, later when the phone is dozing: three of
+# those is still "it is around", anything older is a phone that is off the
+# network or asleep, which is what phones do.
+PERSONAL_FRESH_S = 45 * 60
 
 
 @dataclass(frozen=True)
@@ -61,13 +66,20 @@ class ScreenStatus:
     detail: str
     # When it was last heard from (ISO 8601), for "Last seen at 9:40".
     seen: str | None = None
+    # The words the admin puts before `seen`'s time, when it says it at all
+    # beyond silence: "Last checked in" for someone's own app at rest.
+    seen_label: str | None = None
 
     def public(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def _status(state: State, tone: Tone, detail: str, seen: str | None = None) -> ScreenStatus:
-    return ScreenStatus(state=state, word=WORDS[state], tone=tone, detail=detail, seen=seen)
+def _status(
+    state: State, tone: Tone, detail: str, seen: str | None = None, seen_label: str | None = None
+) -> ScreenStatus:
+    return ScreenStatus(
+        state=state, word=WORDS[state], tone=tone, detail=detail, seen=seen, seen_label=seen_label
+    )
 
 
 def _parse(value: str | None) -> datetime | None:
@@ -115,7 +127,7 @@ def device_kind(panel: dict[str, Any]) -> DeviceKind:
         # TouchKio runs on a Pi with a monitor; every other adopted app on Android.
         return "wall" if panel.get("kiosk_app") == "touchkio" else "tablet"
     if _get(panel.get("android"), "platform") == "android":
-        return "tablet"
+        return "phone" if _is_phone(panel) else "tablet"
     # A Pi's agent has spoken: its own stamp, its version, or a merged
     # `last_seen` from before the stamps split with no browser stamp beside it.
     # A browser holding the token must never make a dead Pi read "Working".
@@ -125,6 +137,16 @@ def device_kind(panel: dict[str, Any]) -> DeviceKind:
     if panel.get("last_seen") and not panel.get("browser_last_seen"):
         return "wall"
     return "browser"
+
+
+def _is_phone(panel: dict[str, Any]) -> bool:
+    """The Homeframe app on a phone: what the app said it is at pairing
+    (`form`), or, for one paired before it was kept, its WebView's own word:
+    Android's browsers say "Mobile" on a phone and leave it out on a tablet."""
+    form = panel.get("form")
+    if form in ("phone", "tablet"):
+        return form == "phone"
+    return " Mobile" in (panel.get("browser_ua") or "")
 
 
 def panel_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
@@ -139,6 +161,8 @@ def panel_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
         return _fully_status(panel, now)
     if panel.get("kind") == "kiosk":
         return _kiosk_status(panel, now)
+    if panel.get("use") == "personal":
+        return _personal_status(panel, now)
     kind = device_kind(panel)
     if kind == "browser":
         return _browser_status(panel, now)
@@ -158,6 +182,41 @@ def _browser_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
     if not seen:
         return _status("setup", "idle", "Waiting for it to open its board for the first time.")
     return _status("offline", "alert", "Its page is closed, or the device is off or asleep.", seen)
+
+
+def _latest(*stamps: str | None) -> str | None:
+    parsed = [(at, stamp) for stamp in stamps if (at := _parse(stamp)) is not None]
+    return max(parsed)[1] if parsed else None
+
+
+def _personal_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
+    """Someone's own app (#90, panels/personal.py): opened when they want it,
+    closed the rest of the time, so it never runs the room screen's always-on
+    service. It checks in through `/api/agent/personal` while closed
+    (`personal_last_seen`) and through its board while open. A phone in a
+    pocket, or off the network, is resting, never a fault to fix: no
+    "Needs attention", no "Restart the device"."""
+    seen = _latest(
+        panel.get("personal_last_seen"),
+        panel.get("browser_last_seen"),
+        panel.get("agent_last_seen"),
+        panel.get("last_seen"),
+    )
+    device = "phone" if device_kind(panel) == "phone" else "tablet"
+    owner = panel.get("owner_name")
+    whose = f"{owner}’s {device}" if owner else f"its person’s {device}"
+    age = _age(seen, now)
+    if panel.get("screen_connected") is True or (age is not None and age <= PERSONAL_FRESH_S):
+        return _status("working", "ok", f"Checks in from {whose}.", seen)
+    if seen is None:
+        return _status("setup", "idle", f"Waiting for {whose} to check in for the first time.")
+    return _status(
+        "asleep",
+        "idle",
+        f"The app is closed or the {device} is off the network. It checks in when it can.",
+        seen,
+        "Last checked in",
+    )
 
 
 def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> ScreenStatus:

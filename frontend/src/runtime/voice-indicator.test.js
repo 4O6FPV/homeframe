@@ -36,4 +36,16 @@ describe('the voice indicator', () => {
     vi.advanceTimersByTime(5000);
     expect(ind.root.hidden).toBe(true);
   });
+
+  it('wears a small tag when the voice is limited, and none when it is the house\'s own', () => {
+    ind = createVoiceIndicator();
+    say({ state: 'listening', scope: 'kid' });
+    expect(ind.root.querySelector('.hd-voice__scope').textContent).toBe('Voice: kid-safe');
+    say({ state: 'thinking', text: 'lights on', scope: 'guest' });
+    expect(ind.root.querySelector('.hd-voice__scope').textContent).toBe('Voice: guest');
+    say({ state: 'listening' });
+    expect(ind.root.querySelector('.hd-voice__scope').textContent).toBe('');
+    say({ state: 'listening', scope: 'something_else' });
+    expect(ind.root.querySelector('.hd-voice__scope').textContent).toBe('');
+  });
 });

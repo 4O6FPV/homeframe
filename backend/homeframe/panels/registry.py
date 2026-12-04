@@ -20,7 +20,7 @@ from homeframe.fully.client import FullyError
 from homeframe.models.panel import Panel, ScreenPolicy, looking_of
 from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import page_rotation, turned_by
-from homeframe.panels import charge_limit
+from homeframe.panels import charge_limit, personal
 from homeframe.panels.auth import kiosk_url
 from homeframe.storage.json_store import Edit, RecordNotFound
 
@@ -78,6 +78,8 @@ def listing(ctx: AppContext) -> list[dict]:
             "browser_report": ctx.browser_reports.get(panel.id),
             # The board the one rule gives it, and why (rules/presence.py).
             "board": _board_of(ctx, panel),
+            # Whose own app it is, by name, for "Checks in from Sam's phone".
+            "owner_name": _owner_name(ctx, panel),
             "has_exit_pin": _has_exit_pin(ctx, panel.id),
             "camera_stream": _camera(ctx, panel),
             "charge_limit_percent": charge_limit.limit_for(panel),
@@ -85,6 +87,11 @@ def listing(ctx: AppContext) -> list[dict]:
         }
         for panel in ctx.panels.list()
     ]
+
+
+def _owner_name(ctx: AppContext, panel: Panel) -> str | None:
+    account = personal.owner(ctx, panel)
+    return getattr(account, "name", None) if account is not None else None
 
 
 def _has_exit_pin(ctx: AppContext, panel_id: str) -> bool:

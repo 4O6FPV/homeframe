@@ -719,6 +719,8 @@ export interface PanelInfo {
   use?: 'room' | 'personal';
   /** Whose personal app it is (an account id); kept while it is a room screen. */
   user_id?: string | null;
+  /** The Homeframe app: whether it runs on a phone or a tablet, as it said. */
+  form?: 'phone' | 'tablet' | null;
   /** For `kind === 'kiosk'`: the app the screen runs, and how that app names it. */
   kiosk_app?: AdoptedKioskApp | null;
   kiosk_ref?: string | null;
@@ -808,6 +810,8 @@ export interface PanelInfo {
    */
   agent_last_seen?: string | null;
   browser_last_seen?: string | null;
+  /** Someone's own app checking in while it is closed (`/api/agent/personal`). */
+  personal_last_seen?: string | null;
   /**
    * Whether a *browser* is attached, as against only the agent.
    *

@@ -355,7 +355,11 @@ def update_person(
     if payload.deliver is not None:
         person.deliver = payload.deliver
     if payload.push is not None:
-        person.push = payload.push
+        push = payload.push
+        if "when" not in push.model_fields_set:
+            # Not said: the choice they have (the default for a new setup).
+            push = push.model_copy(update={"when": person.push.when})
+        person.push = push
     if payload.ntfy_token is not None:
         from homeframe.messages.push import ntfy_token_key
 

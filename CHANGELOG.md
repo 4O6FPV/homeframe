@@ -10,6 +10,26 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Phone notifications only when away:** People → the person → Phone
+  notifications has **Send to the phone**: **Always**, **Only when away** or
+  **Only for urgent**. Only when away (the default for a new setup) sends a
+  message to the Home Assistant app or ntfy only while the person is not home;
+  at home, the room's screen shows it alone. A message sent to their phone on
+  purpose (**Their phone** or **Both**) always goes. People who already had
+  notifications set up keep **Always**.
+- **The tablet says when its voice is limited (#109, first part):** on a Kid or
+  Guest screen whose voice runs through Homeframe's scoped assistant, the voice
+  pill wears a small **Voice: kid-safe** or **Voice: guest** tag while it
+  listens and answers, and the app's PIN menu says the same at the top. While
+  Home Assistant does not route that tablet through the scoped assistant yet,
+  the PIN menu says **Voice is off until it's set up** (and says so when the
+  profile's voice is off or a guest's stay has ended). Never a banner on the
+  room's screen.
+- **Scan a code on large screens (#110):** the QR scanner's camera picture is
+  no longer stretched or sideways where Android 16 ignores the orientation
+  lock (tablets, foldables): it is turned with the screen and keeps its aspect
+  ratio, cropped at the edges.
+
 - **A camera opens without stalling the page (#114):** the first open of a
   live camera on a phone ran one long main-thread task (400–700 ms under the
   crawl's load). A CDP trace showed no decoder, WebRTC or import in it: a new
@@ -28,6 +48,13 @@ would notice adds a line here; the release moves them under a new version.
   (227.2 to 219.5 KB of JavaScript), and its budget is now 292 KB instead of
   300 KB.
 
+- **Fixed:** a phone paired as someone's personal app no longer shows in
+  Screens as a "Tablet" that "Needs attention" because "the Homeframe service
+  on the tablet has stopped". It is called a Phone (a personal tablet stays a
+  Tablet), reads "Checks in from Sam's phone" while its app has checked in
+  within the last 45 minutes, and "Asleep, last checked in 9:40" after that,
+  never an alert: a personal app has no always-on room service, and a phone off
+  the network is resting, not broken.
 - **The phone app updates itself (#111):** the Homeframe app as someone's
   personal app (a phone, or any device the server has no ADB to) asks the
   server every few hours for a newer build, says so once with a quiet

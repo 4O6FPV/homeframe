@@ -241,3 +241,64 @@ def test_a_bad_address_or_topic_is_refused() -> None:
         PersonPush(ntfy_url="https://ntfy.sh", ntfy_topic="has space")
     with pytest.raises(ValueError):
         PersonPush(ha_notify="light.kitchen")
+
+
+def test_only_when_away_it_waits_for_them_to_leave_and_got_it_still_works_at_home(
+    tmp_path,
+) -> None:
+    house = make(
+        tmp_path, push_to=PersonPush(ha_notify="notify.mobile_app_pixel_8", when="away")
+    )
+    home = PersonView("person.sam", "Sam", None, True, (), "auto", (), True, "away")
+    house.state["sam"] = home
+    message = run(house, lambda: house.service.send(person="Sam", text="Milk"))
+    assert house.ctx.ha.calls == [], "home: the screens show it, the phone is quiet"
+    assert message.reason.startswith("On every screen")
+    # They go out: now it is pushed, once.
+    house.state["sam"] = PersonView("person.sam", "Sam", AWAY, False, (), "auto", (), True, "away")
+    run(house, lambda: house.service.tick())
+    assert [c["service_data"]["message"] for c in house.ctx.ha.calls] == ["Milk"]
+    # Back home, the notification is still on the phone: Got it there ends it.
+    house.state["sam"] = home
+    run(house, lambda: house.service.tick())
+    listener = house.ctx.ha.listeners[push.ACTION_EVENT]
+    run(house, lambda: listener({"data": {"action": f"HOMEFRAME_SEEN_{message.id}"}}))
+    assert house.service.message(message.id).status == "seen"
+
+
+def test_the_send_to_the_phone_choice_reaches_the_router(tmp_path) -> None:
+    from homeframe.messages import world
+
+    house = make(
+        tmp_path, push_to=PersonPush(ha_notify="notify.mobile_app_pixel_8", when="urgent")
+    )
+    assert world.push_when_of(house.ctx, "person.sam") == "urgent"
+    assert world.push_when_of(house.ctx, "person.nobody") == "always"
+
+
+def test_a_new_setup_defaults_to_only_when_away() -> None:
+    assert PersonPush().when == "away"
+    assert PersonPush(ha_notify="notify.mobile_app_pixel_8").when == "away"
+    assert Person(id="person_sam", entity_id="person.sam").push.when == "away"
+
+
+def test_a_record_from_before_the_choice_keeps_always() -> None:
+    """Migration: notifications set up before "Send to the phone" kept going
+    every time, so nothing changes silently on upgrade."""
+    old_ha = {"id": "person_sam", "entity_id": "person.sam", "schema_version": 1,
+              "push": {"ha_notify": "notify.mobile_app_pixel_8", "ntfy_url": None,
+                       "ntfy_topic": None}}
+    assert Person.model_validate(old_ha).push.when == "always"
+    old_ntfy = {**old_ha, "push": {"ha_notify": None, "ntfy_url": "https://ntfy.sh",
+                                   "ntfy_topic": "sam"}}
+    assert Person.model_validate(old_ntfy).push.when == "always"
+    # Nothing was set up: the new default.
+    old_none = {**old_ha, "push": {"ha_notify": None, "ntfy_url": None, "ntfy_topic": None}}
+    assert Person.model_validate(old_none).push.when == "away"
+    assert Person.model_validate({k: v for k, v in old_ha.items() if k != "push"}).push.when \
+        == "away"
+    # Saved since, the choice is kept as it is.
+    chosen = {**old_ha, "push": {**old_ha["push"], "when": "away"}}
+    assert Person.model_validate(chosen).push.when == "away"
+    assert Person.model_validate(Person.model_validate(old_ha).model_dump(mode="json")) \
+        .push.when == "always"

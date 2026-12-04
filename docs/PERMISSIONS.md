@@ -385,6 +385,12 @@ unticked, and a guest whose last day has passed, keep it off whatever that
 switch says (`held_why: profile_off` or `ended`); the setting you chose is kept
 and comes back when the profile changes.
 
+On the tablet, a scoped voice shows as a small **Voice: kid-safe** or **Voice:
+guest** tag on the voice pill while it listens and answers, and at the top of
+the app's PIN menu. A voice held off says why in the PIN menu only (**Voice is
+off until it's set up** while the routing above is not in place); the room's
+screen never shows a banner about it.
+
 Voice **search** (the microphone button for music on walls, tablets and TVs)
 stays: it runs Home Assistant's speech-to-text only (`assist_satellite.ask_question`
 with no answers), so no intent runs and nothing in the house is controlled by it.

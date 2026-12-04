@@ -18,6 +18,17 @@ data class VoiceConfig(
     val secondWakeWord: String? = "hey_jarvis",
     /** The ESPHome device name; null until served (then `homeframe-<panel id>`). */
     val deviceName: String? = null,
+    /**
+     * On a Kid or Guest screen (docs/PERMISSIONS.md "Voice", #68): `kid` or `guest` when
+     * the voice runs through Homeframe's scoped assistant; null for the house's own.
+     */
+    val scoped: String? = null,
+    /**
+     * Why a Kid or Guest screen's voice is off whatever is stored: `routing` (Home
+     * Assistant does not route it through the scoped assistant yet), `profile_off` or
+     * `ended`; null when it is not held.
+     */
+    val heldWhy: String? = null,
 ) {
     /** The wake words the server chose, in order, at most two, no repeats. */
     val wakeWords: List<String> get() = listOfNotNull(wakeWord, secondWakeWord).distinct().take(2)
@@ -38,8 +49,15 @@ data class VoiceConfig(
                     else -> o.str("second_wake_word")?.takeIf { ID.matches(it) } ?: d.secondWakeWord
                 },
                 deviceName = (o.str("device_name") ?: o.str("name"))?.takeIf { NAME.matches(it) },
+                scoped = o.str("scoped")?.takeIf { it in SCOPES },
+                heldWhy = o.str("held_why")?.takeIf { it in HELD },
             )
         }
+
+        /** The profiles whose voice is scoped (backend voice/scoped.py). */
+        val SCOPES = setOf("kid", "guest")
+        /** Why a scoped screen's voice is held off (backend voice/scoped.py `state`). */
+        val HELD = setOf("routing", "profile_off", "ended")
 
         /**
          * What runs: the server's `voice` when it sent one (it is the authority); from a
@@ -53,6 +71,27 @@ data class VoiceConfig(
             // The server's rule (models/panel.py TabletVoice.device_name), which it also serves.
             val n = panelId.lowercase().replace('_', '-').filter { it.isLetterOrDigit() || it == '-' }.trim('-')
             return if (n.isEmpty()) "homeframe-tablet" else "homeframe-$n".take(31)
+        }
+    }
+}
+
+/**
+ * What the app's settings (the PIN menu) say of a limited voice; null when the voice
+ * is the house's own or plain off. Only there and on the voice pill's tag: a room's
+ * screen never gets a banner about it.
+ */
+enum class VoiceNote {
+    KID, GUEST, NOT_SET_UP, PROFILE_OFF, ENDED;
+
+    companion object {
+        fun of(cfg: VoiceConfig?): VoiceNote? = when {
+            cfg == null -> null
+            cfg.heldWhy == "routing" -> NOT_SET_UP
+            cfg.heldWhy == "profile_off" -> PROFILE_OFF
+            cfg.heldWhy == "ended" -> ENDED
+            cfg.scoped == "kid" -> KID
+            cfg.scoped == "guest" -> GUEST
+            else -> null
         }
     }
 }
@@ -83,11 +122,15 @@ object VoiceEvents {
     const val ERROR = "error"
     val STATES = setOf(IDLE, LISTENING, THINKING, REPLYING, ERROR)
 
-    /** `window.dispatchEvent(new CustomEvent('homeframe-voice', {detail: {state, text?}}))`, safely quoted. */
-    fun script(state: String, text: String?): String {
+    /**
+     * `window.dispatchEvent(new CustomEvent('homeframe-voice', {detail: {state, text?, scope?}}))`,
+     * safely quoted. `scope` (kid or guest) is the pill's "Voice: kid-safe" tag.
+     */
+    fun script(state: String, text: String?, scope: String? = null): String {
         val detail = buildJsonObject {
             put("state", state)
             if (!text.isNullOrBlank()) put("text", text.take(500))
+            if (scope in VoiceConfig.SCOPES) put("scope", scope)
         }
         return "window.__hfVoice=$detail;window.dispatchEvent(new CustomEvent('homeframe-voice',{detail:$detail}))"
     }

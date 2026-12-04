@@ -496,6 +496,9 @@ KioskAppId = Literal["freekiosk", "kiosk_satellite", "panel_assistant", "touchki
 # app on their phone (their board, opened on demand, no kiosk, no camera or
 # microphone). Every record from before is a room screen.
 PanelUse = Literal["room", "personal"]
+# What the Homeframe app runs on, as it said when it paired (#108): a phone or
+# a tablet. The admin calls it by that name (core/screen_status.py).
+PanelForm = Literal["phone", "tablet"]
 #: A user account's id (api/users.py USER_ID_PATTERN): whose personal app it is.
 USER_REF = r"^[a-z0-9][a-z0-9_-]{0,63}$"
 # What names an adopted screen to its app: the root of its MQTT topics
@@ -785,6 +788,10 @@ class Panel(BaseModel):
     # Kept when it goes back to being a room screen, so switching back and
     # forth never asks again.
     user_id: str | None = Field(default=None, pattern=USER_REF)
+    # The Homeframe app: a phone or a tablet, as it said at pairing or on its
+    # personal check-in. None for anything else, and for an app paired before
+    # it was kept (the admin then reads its WebView's user agent).
+    form: PanelForm | None = None
     # Where Fully Kiosk's admin API answers, for `kind == "fully"` only —
     # "host" or "host:port" (2323 when unsaid). The admin *password* is
     # deliberately not here: it lives in the encrypted secret store under
@@ -848,6 +855,10 @@ class Panel(BaseModel):
     # evidence about a browser and nothing else.
     agent_last_seen: str | None = None
     browser_last_seen: str | None = None
+    # Someone's own app checking in while it is closed (`/api/agent/personal`,
+    # every 15 minutes at most). Its own subject, like the two above: it is
+    # not the room screen's service, and must never make one look alive.
+    personal_last_seen: str | None = None
     # The page's own user agent, said once per connection: which engine is
     # actually drawing this panel (a tablet's WebView lags its Android).
     browser_ua: str | None = Field(default=None, max_length=300)
@@ -999,6 +1010,7 @@ class Panel(BaseModel):
             "kind": self.kind,
             "use": self.use,
             "user_id": self.user_id,
+            "form": self.form,
             "fully_host": self.fully_host,
             "kiosk_app": self.kiosk_app,
             "kiosk_ref": self.kiosk_ref,
@@ -1026,6 +1038,7 @@ class Panel(BaseModel):
             # sentence the merged timestamp made unsayable.
             "agent_last_seen": self.agent_last_seen,
             "browser_last_seen": self.browser_last_seen,
+            "personal_last_seen": self.personal_last_seen,
             "browser_ua": self.browser_ua,
             "browser_clock_skew_s": self.browser_clock_skew_s,
             "online": self.is_online,

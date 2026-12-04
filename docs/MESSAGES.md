@@ -74,6 +74,20 @@ the person → Phone notifications** to one or both of:
 Both come through the phone's own notification service. Homeframe adds no
 Firebase of its own.
 
+**Send to the phone** (beside them) says which messages are sent:
+
+| Send to the phone | Sent |
+| --- | --- |
+| **Always** | Every message that goes to their phone by the rules above, even while they are home. |
+| **Only when away** (the default for a new setup) | Only while they are not home: Where is everyone has them away, or, with no room for them, their `person.*` is not `home`. At home, the room's screens show it (or every screen, privately), as **Where they are** does. |
+| **Only for urgent** | Only an urgent message. Any other waits for a screen, as if they had no notifications set up. |
+
+A message sent to their phone on purpose (**Their phone** or **Both** on the
+message itself, not their default) is always sent. Phone notifications set up
+before this choice existed keep **Always**, so nothing changes on upgrade.
+A message held back at home is sent if they leave before it is seen. The
+Homeframe app paired to them still shows it at its next check either way.
+
 - **Once.** Each message is sent once, when it first goes to their phone. A
   restart does not send it again.
 - **Its words, always.** The phone is theirs; the privacy setting is for shared

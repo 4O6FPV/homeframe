@@ -82,6 +82,8 @@ object VoiceSatellite {
 
     @Volatile private var pageState: String = VoiceEvents.IDLE
     @Volatile private var pageText: String? = null
+    /** `kid` or `guest` while the served voice is scoped: the pill's tag (#109). */
+    @Volatile private var pageScope: String? = null
     @Volatile private var connected = false
 
     val running: Boolean get() = device != null
@@ -112,6 +114,7 @@ object VoiceSatellite {
      */
     fun follow(ctx: Context, cfg: VoiceConfig, speaker: Boolean = false) {
         app = ctx.applicationContext
+        pageScope = cfg.scoped
         scope.launch { apply(ctx.applicationContext, cfg, speaker) }
     }
 
@@ -280,7 +283,7 @@ object VoiceSatellite {
         if (state == pageState && shown == pageText) return
         pageState = state
         pageText = shown
-        Panel.host?.runScript(VoiceEvents.script(state, shown))
+        Panel.host?.runScript(VoiceEvents.script(state, shown, pageScope))
     }
 
     private fun tellTimers(timers: List<VoiceTimer>) {
@@ -294,7 +297,7 @@ object VoiceSatellite {
     }
 
     /** The page's current state, for a page that just loaded (null while idle). */
-    fun pageScript(): String? = pageState.takeIf { it != VoiceEvents.IDLE }?.let { VoiceEvents.script(it, pageText) }
+    fun pageScript(): String? = pageState.takeIf { it != VoiceEvents.IDLE }?.let { VoiceEvents.script(it, pageText, pageScope) }
 
     /** The wake word: light the screen as a touch does, and wake the page from its rest. */
     private fun wake(ctx: Context) {

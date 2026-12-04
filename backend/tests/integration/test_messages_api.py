@@ -418,3 +418,26 @@ def test_phone_notifications_are_set_per_person_and_their_got_it_link_works(
     )
     assert forgot.status_code == 200
     assert admin_client.get("/api/people/person_sam/push").json()["ntfy_token_set"] is False
+
+
+def test_send_to_the_phone_defaults_to_only_when_away_and_is_kept_when_not_said(
+    admin_client, house
+) -> None:
+    def patch(push: dict) -> dict:
+        out = admin_client.patch(
+            "/api/people/person_sam", json={"entity_id": "person.sam", "push": push}
+        )
+        assert out.status_code == 200, out.text
+        return out.json()["push"]
+
+    assert patch({"ha_notify": "notify.mobile_app_pixel_8"})["when"] == "away"
+    assert patch({"ha_notify": "notify.mobile_app_pixel_8", "when": "always"})["when"] == "always"
+    # A later edit that does not say keeps the choice.
+    assert patch({"ha_notify": "notify.mobile_app_pixel_8", "ntfy_url": "https://ntfy.sh",
+                  "ntfy_topic": "sam"})["when"] == "always"
+    assert patch({"ha_notify": "notify.mobile_app_pixel_8", "when": "urgent"})["when"] == "urgent"
+    bad = admin_client.patch(
+        "/api/people/person_sam",
+        json={"entity_id": "person.sam", "push": {"when": "sometimes"}},
+    )
+    assert bad.status_code == 422

@@ -234,6 +234,7 @@ export type {
   Commute,
   PersonWhere,
   PersonPush,
+  PushWhen,
   PushChoices,
   WhereSettings,
   WhereConfidence,

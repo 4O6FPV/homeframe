@@ -43,11 +43,18 @@ def _sam(admin: AdminClient) -> None:
     assert made.status_code == 201, made.text
 
 
-def _pair(admin: AdminClient, use: str | None, claim: dict[str, Any]) -> dict[str, Any]:
+def _pair(
+    admin: AdminClient, use: str | None, claim: dict[str, Any], form: str | None = None
+) -> dict[str, Any]:
     with without_session(admin) as raw:
         started = raw.post(
             "/api/pair/start",
-            json={"kind": "tablet", "label": "Pixel 8", **({"use": use} if use else {})},
+            json={
+                "kind": "tablet",
+                "label": "Pixel 8",
+                **({"use": use} if use else {}),
+                **({"form": form} if form else {}),
+            },
         ).json()
     looked = admin.post("/api/pair/lookup", json={"code": started["code"]}).json()
     claimed = admin.post("/api/pair/claim", json={"code": started["code"], **claim})
@@ -161,6 +168,51 @@ def test_inbox_use_switch_and_tile_from_the_app(admin_client: AdminClient, app) 
             == 422
         )
         assert raw.get("/api/agent/personal").status_code == 401
+
+
+def test_a_personal_phone_checks_in_and_the_admin_calls_it_a_phone(
+    admin_client: AdminClient, app
+) -> None:
+    """A personal phone read "Tablet" and "Needs attention: the
+    Homeframe service on the tablet has stopped": a personal app has no room
+    service, it checks in through its closed-app poll."""
+    _sam(admin_client)
+    token = _pair(
+        admin_client,
+        "personal",
+        {"id": "sams-pixel", "name": "Sam's Pixel", "use": "personal", "user_id": "sam"},
+        form="phone",
+    )["delivered"]["token"]
+    ctx = app.state.ctx
+    assert ctx.panels.get("sams-pixel").form == "phone"
+    assert ctx.panels.get("sams-pixel").personal_last_seen is None
+
+    def mine() -> dict[str, Any]:
+        screens = admin_client.get("/api/status").json()["screens"]
+        return next(s for s in screens if s["id"] == "sams-pixel")
+
+    assert mine()["kind"] == "phone" and mine()["status"]["state"] == "setup"
+    with without_session(admin_client) as raw:
+        polled = raw.get("/api/agent/personal", headers={"X-Panel-Token": token})
+        assert polled.status_code == 200, polled.text
+    assert ctx.panels.get("sams-pixel").personal_last_seen is not None
+    status = mine()["status"]
+    assert (status["state"], status["tone"]) == ("working", "ok")
+    assert status["detail"] == "Checks in from Sam’s phone."
+    assert admin_client.get("/api/panels/sams-pixel").json()["personal_last_seen"]
+
+    # The app may say what it runs on; a word it does not know is refused.
+    with without_session(admin_client) as raw:
+        headers = {"X-Panel-Token": token}
+        said = raw.get("/api/agent/personal", headers=headers, params={"form": "tablet"})
+        assert said.status_code == 200, said.text
+        assert ctx.panels.get("sams-pixel").form == "tablet"
+        assert (
+            raw.get(
+                "/api/agent/personal", headers=headers, params={"form": "toaster"}
+            ).status_code
+            == 422
+        )
 
 
 def test_a_room_tablet_cannot_become_personal_with_nobody(admin_client: AdminClient) -> None:

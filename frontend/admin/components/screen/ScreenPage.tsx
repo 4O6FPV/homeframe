@@ -119,13 +119,14 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
   const boardName = (boardId: string | null | undefined) => dashboards.find((board) => board.id === boardId)?.name ?? null;
   const roomBoard = roomOf(panel.room_id)?.board_id ?? null;
   const shownBoard = panel.frame ? FRAME_BOARD : panel.dashboard_id ?? roomBoard;
-  const kind: DeviceKind = panel.kind === 'fully' || panel.platform === 'android' || (panel.kind === 'kiosk' && panel.kiosk_app !== 'touchkio')
-    ? 'tablet' : (screen?.kind as DeviceKind | undefined) ?? 'wall';
+  const kind: DeviceKind = screen?.kind === 'phone' || (!screen && panel.form === 'phone') ? 'phone'
+    : panel.kind === 'fully' || panel.platform === 'android' || (panel.kind === 'kiosk' && panel.kiosk_app !== 'touchkio')
+      ? 'tablet' : (screen?.kind as DeviceKind | undefined) ?? 'wall';
   const viewport = panel.browser_report?.viewport;
   const kindLine = [
     panel.kind === 'fully' ? 'Tablet (Fully Kiosk)'
       : panel.kind === 'kiosk' ? kioskKindLine(panel)
-        : KIND_WORDS[screen?.kind ?? (kind === 'tablet' ? 'tablet' : 'wall')],
+        : KIND_WORDS[screen?.kind ?? (kind === 'tablet' || kind === 'phone' ? kind : 'wall')],
     viewport?.w && viewport?.h ? `${viewport.w} × ${viewport.h}` : null,
   ].filter(Boolean).join(', ');
 

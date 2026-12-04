@@ -76,4 +76,28 @@ describe('where messages to a person go', () => {
     expect(screen.getByText('Letters, digits, - and _ only')).toBeTruthy();
     expect(mocked.updatePerson).not.toHaveBeenCalled();
   });
+  it('chooses when a message goes to the phone, keeping the services as they are', async () => {
+    mocked.personPush!.mockResolvedValue({ services: ['notify.mobile_app_pixel_8'], suggested: null, ntfy_token_set: false });
+    const push = { ha_notify: 'notify.mobile_app_pixel_8', ntfy_url: null, ntfy_topic: null, when: 'always' as const };
+    mocked.updatePerson!.mockImplementation(async (_id: string, patch: Record<string, unknown>) => sam({ push: patch.push as PersonInfo['push'], revision: 3 }));
+    const onSaved = vi.fn();
+    const onStatus = vi.fn();
+    render(<PersonDelivery person={sam({ push })} onSaved={onSaved} onStatus={onStatus} />);
+    const when = await screen.findByLabelText(/Send to the phone/) as HTMLSelectElement;
+    expect(when.value).toBe('always');
+    expect([...when.options].map((option) => option.textContent)).toEqual(['Always', 'Only when away (default)', 'Only for urgent']);
+    fireEvent.change(when, { target: { value: 'away' } });
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(mocked.updatePerson).toHaveBeenLastCalledWith('person_sam', { push: { ...push, when: 'away' }, entity_id: 'person.sam' }, 2);
+    expect(onStatus).toHaveBeenLastCalledWith({ tone: 'ok', message: expect.stringMatching(/only while they’re away/) });
+    fireEvent.change(when, { target: { value: 'urgent' } });
+    await waitFor(() => expect(mocked.updatePerson).toHaveBeenLastCalledWith('person_sam', { push: { ...push, when: 'urgent' }, entity_id: 'person.sam' }, 2));
+  });
+
+  it('shows only when away when the record does not say', async () => {
+    mocked.personPush!.mockResolvedValue({ services: [], suggested: null, ntfy_token_set: false });
+    render(<PersonDelivery person={sam()} onSaved={vi.fn()} onStatus={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Phone notifications' }));
+    expect((await screen.findByLabelText(/Send to the phone/) as HTMLSelectElement).value).toBe('away');
+  });
 });

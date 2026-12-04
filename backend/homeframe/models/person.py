@@ -33,9 +33,9 @@ close enough to leave alone.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from homeframe.ha.entity_ids import valid_entity_id
 from homeframe.models.image import (
@@ -181,6 +181,12 @@ class PersonPush(BaseModel):
     ntfy_url: str | None = Field(default=None, pattern=r"^https?://[^\s/?#]+(/[^\s?#]*)?$",
                                  max_length=255)
     ntfy_topic: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    # When a message goes to the phone (messages/route.py `push_allowed`):
+    # "always", "away" (only while they are not home, or when the message is
+    # sent to their phone on purpose) or "urgent" (only an urgent one, or one
+    # sent to their phone on purpose). A record saved before this choice
+    # existed, with a service set, reads as "always" (Person `_push_when`).
+    when: Literal["always", "away", "urgent"] = "away"
 
     @property
     def ntfy(self) -> bool:
@@ -240,6 +246,22 @@ class Person(BaseModel):
     #: edit sent from an older one is refused rather than saved over this.
     revision: int = Field(default=0, ge=0)
     schema_version: int = PERSON_SCHEMA_VERSION
+
+    @model_validator(mode="before")
+    @classmethod
+    def _push_when(cls, data: Any) -> Any:
+        """Phone notifications set up before "Send to the phone" existed went
+        out every time: such a record keeps doing so ("always") rather than
+        changing silently to the new default. Done on load, with no schema
+        bump, so an older build still reads the record."""
+        if not isinstance(data, dict):
+            return data
+        push = data.get("push")
+        if not isinstance(push, dict) or "when" in push:
+            return data
+        if push.get("ha_notify") or (push.get("ntfy_url") and push.get("ntfy_topic")):
+            return {**data, "push": {**push, "when": "always"}}
+        return data
 
     @field_validator("calendars")
     @classmethod

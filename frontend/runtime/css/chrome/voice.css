@@ -31,6 +31,16 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
+.hd-voice__scope {
+  flex: none;
+  white-space: nowrap;
+  font-size: .72em;
+  padding: .2em .65em;
+  border-radius: 999px;
+  border: 1px solid var(--hd-win-fg-a14);
+  color: var(--hd-win-fg-a82);
+}
+.hd-voice__scope:empty { display: none; }
 .hd-voice__dot {
   flex: none;
   width: .8em;
@@ -45,7 +55,7 @@
 
 /* At night: the bedside's warm red, dim, so it does not light the room. */
 html.hd-win-night .hd-voice { background: var(--hd-win-voice-night-a90); color: var(--hd-win-voice-warm-a90); border-color: var(--hd-win-voice-red-a30); }
-html.hd-win-night .hd-voice__words { color: var(--hd-win-voice-ember-a75); }
+html.hd-win-night :is(.hd-voice__words, .hd-voice__scope) { color: var(--hd-win-voice-ember-a75); }
 /* As specific as the states' own dots, or a green reply lit the dark room. */
 html.hd-win-night .hd-voice[data-state] .hd-voice__dot { background: var(--hd-win-voice-hot-a85); }
 

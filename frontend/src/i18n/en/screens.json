@@ -6,6 +6,8 @@
   "access.media_time": "Not TV time right now",
   "access.ended": "Guest access has ended",
   "access.guest_music": "Guests can add songs to the queue",
+  "voice.scope.kid": "Voice: kid-safe",
+  "voice.scope.guest": "Voice: guest",
   "window.note.thingSlow": "{what} did not respond: try again",
   "window.note.thingFailed": "{what} did not change: try again",
   "window.note.houseSlow": "The house did not answer: try again",

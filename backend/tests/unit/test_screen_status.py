@@ -208,6 +208,100 @@ def test_the_tablet_app_is_judged_without_the_pi_only_rungs() -> None:
     assert s.state == "working"
 
 
+# --- someone's own app (#90): a phone, not a wall --------------------------------
+
+PHONE_UA = (
+    "Mozilla/5.0 (Linux; Android 14; moto g play - 2024; wv) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.50 Mobile Safari/537.36"
+)
+TABLET_UA = (
+    "Mozilla/5.0 (Linux; Android 16; SM-X210; wv) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.50 Safari/537.36"
+)
+
+
+def personal(**over) -> dict:
+    return panel(
+        **{
+            "id": "sams-phone",
+            "name": "Sam's phone",
+            "room_id": None,
+            "dashboard_id": None,
+            "board": {"board_id": "sam"},
+            "use": "personal",
+            "user_id": "sam",
+            "owner_name": "Sam",
+            "android": {"platform": "android"},
+            "form": "phone",
+            **over,
+        }
+    )
+
+
+def test_the_app_on_a_phone_is_a_phone_and_on_a_tablet_a_tablet() -> None:
+    assert ss.device_kind(personal()) == "phone"
+    assert ss.device_kind(personal(form="tablet")) == "tablet"
+    # A room's screen on a phone is still a phone.
+    assert ss.device_kind(personal(use="room")) == "phone"
+    # Paired before the app's word was kept: its WebView says "Mobile" on a phone.
+    assert ss.device_kind(personal(form=None, browser_ua=PHONE_UA)) == "phone"
+    assert ss.device_kind(personal(form=None, browser_ua=TABLET_UA)) == "tablet"
+    assert ss.device_kind(personal(form=None)) == "tablet"
+
+
+def test_a_personal_phone_that_checked_in_lately_is_working() -> None:
+    s = ss.panel_status(personal(personal_last_seen=iso(20 * 60)), NOW)
+    assert (s.state, s.tone) == ("working", "ok")
+    assert s.detail == "Checks in from Sam’s phone."
+    assert s.seen == iso(20 * 60)
+
+
+def test_a_personal_phone_with_its_board_open_is_working() -> None:
+    s = ss.panel_status(personal(browser_last_seen=iso(10), screen_connected=True), NOW)
+    assert s.state == "working"
+
+
+def test_a_personal_phone_quiet_for_hours_is_resting_not_a_fault() -> None:
+    s = ss.panel_status(
+        personal(personal_last_seen=iso(3 * 3600), browser_last_seen=iso(9 * 3600)), NOW
+    )
+    assert (s.state, s.tone) == ("asleep", "idle")
+    assert s.seen == iso(3 * 3600)
+    assert s.seen_label == "Last checked in"
+    assert "phone" in s.detail
+
+
+def test_a_personal_app_is_never_told_to_restart_its_service() -> None:
+    """A personal phone: its board drew minutes ago and it has no
+    room service, which the wall rules read as "the service on the tablet has
+    stopped. Restart the device." """
+    cases = [
+        personal(browser_last_seen=iso(60), agent_last_seen=None),
+        personal(browser_last_seen=iso(60), agent_last_seen=iso(3 * 3600)),
+        personal(screen_connected=True),
+        personal(screen_connected=False, agent_last_seen=iso(5)),
+        personal(health={"page_painting": False}, agent_last_seen=iso(5)),
+        personal(android={"platform": "android", "battery": 4, "plugged": False}),
+        personal(personal_last_seen=iso(9 * 86400)),
+        personal(form="tablet", browser_last_seen=iso(60)),
+    ]
+    for case in cases:
+        s = ss.panel_status(case, NOW)
+        assert s.state not in ("attention", "offline"), (case, s)
+        assert "restart" not in s.detail.lower() and "stopped" not in s.detail.lower()
+    assert ss.counts(ss.panel_status(c, NOW).state for c in cases)["attention"] == 0
+
+
+def test_a_personal_app_never_heard_from_is_setting_up() -> None:
+    s = ss.panel_status(personal(), NOW)
+    assert (s.state, s.tone) == ("setup", "idle")
+
+
+def test_a_personal_tablet_says_tablet() -> None:
+    s = ss.panel_status(personal(form="tablet", personal_last_seen=iso(60)), NOW)
+    assert s.detail == "Checks in from Sam’s tablet."
+
+
 # --- before anything else ---------------------------------------------------------
 
 

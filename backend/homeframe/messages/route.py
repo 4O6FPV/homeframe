@@ -23,6 +23,13 @@ never to a room's screens, and waits when they have none. "both" goes to the
 screens of the room they are in and their phones at once; when neither can
 show it, it falls back to "auto".
 
+Their notification service (push.py) is one of their phones only when their
+"Send to the phone" choice lets this message through (`push_allowed`):
+"always"; "away", while they are not home; "urgent", for an urgent one. A
+message sent to their phone on purpose (its own `deliver` is "phone" or
+"both") always may. Held back, it is routed as if they had no notification
+service: at home, the room's screens (or every screen, privately) show it.
+
 A screen in its night, or in a room that is asleep, is quiet: it gets nothing
 that is not urgent, and a message whose only screens are quiet waits for
 morning rather than going to a phone instead.
@@ -30,7 +37,7 @@ morning rather than going to a phone instead.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 AWAY = "away"
@@ -48,6 +55,12 @@ PRIVACY_CHOICES: tuple[str, ...] = ("away", "always", "never")
 # phones at once).
 Deliver = Literal["auto", "phone", "both"]
 DELIVER_CHOICES: tuple[str, ...] = ("auto", "phone", "both")
+
+# When a message goes to their notification service (People → the person →
+# Phone notifications, "Send to the phone"): every time, only while they are
+# not home, or only an urgent one. Sent to their phone on purpose, it always may.
+PushWhen = Literal["always", "away", "urgent"]
+PUSH_WHEN_CHOICES: tuple[str, ...] = ("always", "away", "urgent")
 
 
 @dataclass(frozen=True)
@@ -85,10 +98,20 @@ class PersonView:
     # A notification service of their own (push.py: the Home Assistant app,
     # ntfy): a phone that hears at once, open or not.
     push: bool = False
+    # When it may be used ("Send to the phone").
+    push_when: PushWhen = "always"
 
     @property
     def has_phone(self) -> bool:
         return bool(self.phones or self.push)
+
+    @property
+    def is_home(self) -> bool:
+        """Home by the router's own rule: placed in a room, or their
+        `person.*` home and Where is everyone not saying they are away."""
+        if self.room == AWAY:
+            return False
+        return self.room is not None or self.home is True
 
 
 @dataclass(frozen=True)
@@ -183,6 +206,15 @@ def _mode(message: Addressed, person: PersonView) -> Deliver:
     return mode
 
 
+def push_allowed(message: Addressed, person: PersonView) -> bool:
+    """Whether this message may go to their notification service."""
+    if person.push_when == "always" or message.deliver in ("phone", "both"):
+        return True
+    if person.push_when == "urgent":
+        return message.urgent
+    return not person.is_home
+
+
 def _in_room(message: Addressed, world: World, person: PersonView, name: str) -> Route | None:
     """The screens of the room they are in (rule 1): a Route showing there, a
     Route waiting for morning when that room is quiet, or None (no room, or
@@ -229,6 +261,9 @@ def _to_person(message: Addressed, world: World) -> Route:
     if person is None:
         return Route((), f"{message.to_name} is not in the house any more")
     name = person.name or message.to_name
+    if person.push and not push_allowed(message, person):
+        # Not this one: as if they had no notification service.
+        person = replace(person, push=False)
     mode = _mode(message, person)
 
     if mode == "phone":
@@ -252,8 +287,6 @@ def _to_person(message: Addressed, world: World) -> Route:
 
 
 def _auto(message: Addressed, world: World, person: PersonView, name: str) -> Route:
-    here = person.room if person.room not in (None, AWAY) else None
-
     # 1. The room they are in.
     room = _in_room(message, world, person, name)
     if room is not None:
@@ -264,8 +297,7 @@ def _auto(message: Addressed, world: World, person: PersonView, name: str) -> Ro
         return Route(_phones(person, name), f"On {name}'s phone")
 
     # 3. Home, but nowhere better: every screen, privately.
-    home = here is not None or (person.room != AWAY and person.home is True)
-    if home:
+    if person.is_home:
         awake = _awake(world.screens, message.urgent)
         if awake:
             masked = world.privacy != "never"

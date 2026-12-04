@@ -15,6 +15,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.display.DisplayManager
 import android.media.Image
 import android.media.ImageReader
 import android.os.Bundle
@@ -76,6 +77,34 @@ object QrScan {
         pending = null
     }
 
+    /** How the preview lies on the screen: [scaleX] and [scaleY] about its center, then a turn of [degrees]. */
+    data class Fit(val scaleX: Float, val scaleY: Float, val degrees: Float)
+
+    /**
+     * The TextureView transform that shows the camera's [width] × [height] picture upright,
+     * at its own aspect ratio, filling a [viewW] × [viewH] view and cropped at the edges
+     * (center fit), on a screen turned [rotation] (Surface.ROTATION_*) from its natural
+     * orientation. Pure: a unit test feeds it.
+     *
+     * The camera hands a TextureView its picture upright for the device's natural
+     * orientation (turned by the sensor's [sensor] degrees), stretched to the view. On a
+     * turned screen it must turn back the other way, or it lies sideways and stretched:
+     * what Android 16 showed on large screens, where the orientation lock is ignored (#110).
+     */
+    fun previewFit(width: Int, height: Int, sensor: Int, rotation: Int, viewW: Float, viewH: Float): Fit? {
+        if (width <= 0 || height <= 0 || viewW <= 0f || viewH <= 0f) return null
+        val quarter = ((rotation % 4) + 4) % 4
+        // The picture's width over height, upright in the natural orientation, then on screen.
+        val natural = if (((sensor % 180) + 180) % 180 == 90) height.toFloat() / width else width.toFloat() / height
+        val onScreen = if (quarter % 2 == 1) 1f / natural else natural
+        val view = viewW / viewH
+        // The picture's size on screen: covers the view, cropped on the long side.
+        val (shownW, shownH) = if (onScreen > view) viewH * onScreen to viewH else viewW to viewW / onScreen
+        // Before the turn a quarter turn swaps its sides.
+        val (preW, preH) = if (quarter % 2 == 1) shownH to shownW else shownW to shownH
+        return Fit(preW / viewW, preH / viewH, -90f * quarter)
+    }
+
     private val reader = QRCodeReader()
     private val hints = mapOf(
         DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
@@ -124,6 +153,12 @@ class ScanActivity : Activity() {
     private var frames: ImageReader? = null
     private var size: Size? = null
     private var sensor = 90
+    /** A half turn changes neither the size nor the configuration: only the display says. */
+    private val turned = object : DisplayManager.DisplayListener {
+        override fun onDisplayChanged(displayId: Int) { if (displayId == display?.displayId) fit() }
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+    }
     private var asked = false
     @Volatile private var found = false
 
@@ -158,6 +193,7 @@ class ScanActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (isFinishing) return
+        getSystemService(DisplayManager::class.java)?.registerDisplayListener(turned, Handler(mainLooper))
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) start()
         else if (!asked) { asked = true; requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST) }
     }
@@ -170,6 +206,7 @@ class ScanActivity : Activity() {
     }
 
     override fun onPause() {
+        runCatching { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(turned) }
         stop()
         super.onPause()
     }
@@ -265,17 +302,20 @@ class ScanActivity : Activity() {
         }
     }
 
-    /** The picture fills the screen without being stretched (the screen keeps its natural orientation). */
+    /**
+     * The picture fills the screen without being stretched, cropped at its edges, however
+     * the screen is turned. `nosensor` keeps it still on a phone, but Android 16 ignores
+     * an orientation lock on a large screen (#110), so the screen's turn is read each time.
+     */
     private fun fit() {
         val s = size ?: return
-        val vw = texture.width.toFloat(); val vh = texture.height.toFloat()
-        if (vw <= 0f || vh <= 0f) return
-        // How the picture lies on the screen once Android has turned it upright.
-        val content = if (sensor % 180 == 90) s.height.toFloat() / s.width else s.width.toFloat() / s.height
-        val view = vw / vh
-        val m = Matrix()
-        if (content > view) m.setScale(content / view, 1f, vw / 2, vh / 2) else m.setScale(1f, view / content, vw / 2, vh / 2)
-        texture.setTransform(m)
+        val rotation = runCatching { display?.rotation }.getOrNull() ?: Surface.ROTATION_0
+        val t = QrScan.previewFit(s.width, s.height, sensor, rotation, texture.width.toFloat(), texture.height.toFloat()) ?: return
+        val cx = texture.width / 2f; val cy = texture.height / 2f
+        texture.setTransform(Matrix().apply {
+            setScale(t.scaleX, t.scaleY, cx, cy)
+            postRotate(t.degrees, cx, cy)
+        })
     }
 
     private fun stop() {

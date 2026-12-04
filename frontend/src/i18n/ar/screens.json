@@ -88,6 +88,8 @@
   "access.media_time": "ليس وقت التلفزيون الآن",
   "access.ended": "انتهى وصول الضيف",
   "access.guest_music": "يمكن للضيوف إضافة أغانٍ إلى قائمة الانتظار",
+  "voice.scope.kid": "الصوت: آمن للأطفال",
+  "voice.scope.guest": "الصوت: ضيف",
   "music.guest.note": "ضيف · يمكنك إضافة أغانٍ",
   "music.guest.noMusic": "الموسيقى غير متاحة على هذه الشاشة",
   "music.guest.notPlaying": "لا تعمل الموسيقى الآن. يمكن لمضيفك تشغيلها.",

@@ -439,6 +439,9 @@ def _bind_panel(
         # The Homeframe app: known as one from the start, so the admin offers
         # what an app can be before its first report (#90).
         use = {**(use or {}), "android": {"platform": "android"}}
+    if pending.kind == "tablet" and pending.form:
+        # A phone or a tablet, as the app said (#108): the admin calls it so.
+        use = {**(use or {}), "form": pending.form}
     if use is not None:
         panel = ctx.panels.update(panel.id, use)
     delivery: dict[str, Any] = {"kind": pending.kind, "panel_id": panel.id, "token": token}

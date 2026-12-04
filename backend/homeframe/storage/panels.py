@@ -314,6 +314,22 @@ class PanelStore:
             # everything is fine.
             return self.save(updated)
 
+    def record_personal_checkin(self, panel_id: str, *, form: str | None = None) -> Panel:
+        """Someone's own app checked in while closed (`/api/agent/personal`).
+
+        Its own stamp, under the lock like a heartbeat. `form` is what the app
+        says it runs on ("phone" or "tablet"), kept when it says one. Raises
+        `RecordNotFound` for an unknown panel.
+        """
+        with self._lock:
+            panel = self.get(panel_id)
+            if panel is None:
+                raise RecordNotFound(f"Panel {panel_id!r} not found")
+            update: dict[str, Any] = {"personal_last_seen": utcnow_iso()}
+            if form in ("phone", "tablet"):
+                update["form"] = form
+            return self.save(panel.model_copy(update=update))
+
     def record_charge_limit(
         self, panel_id: str, *, state: str, manufacturer: str | None
     ) -> Panel:

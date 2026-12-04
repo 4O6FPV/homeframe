@@ -223,3 +223,75 @@ def test_auto_is_unchanged_in_a_room_with_a_phone_online() -> None:
     sam_online = sam_with("office", True, [SAM_PHONE], online=[SAM_PHONE])
     found = route(to_sam_by("auto"), world(sam_online))
     assert keys(found) == [("office-tab", False)]
+
+
+# --- "Send to the phone": when their notification service is used -------------
+
+
+def sam_push(room=None, home=None, when="away", deliver="auto", phones=()) -> PersonView:
+    return PersonView(
+        "person.sam", "Sam", room, home, tuple(phones), deliver, (), True, when
+    )
+
+
+def kinds(found) -> list[tuple[str, str]]:
+    return [(d.key, d.kind) for d in found.deliveries]
+
+
+PUSHED = ("push:person.sam", "push")
+
+
+def test_always_pushes_while_home_as_before() -> None:
+    # Home but not placed in a room: their phone, as today.
+    found = route(to_sam_by(None), world(sam_push(None, True, when="always")))
+    assert kinds(found) == [PUSHED]
+
+
+def test_only_when_away_home_shows_on_the_screens_instead() -> None:
+    found = route(to_sam_by(None), world(sam_push(None, True, when="away")))
+    assert PUSHED not in kinds(found)
+    assert [k for k, _ in keys(found)] == ["kitchen-wall", "office-tab"]
+    assert found.reason.startswith("On every screen, privately")
+
+
+def test_only_when_away_a_persons_default_of_both_is_the_room_alone_at_home() -> None:
+    found = route(
+        to_sam_by(None), world(sam_push("kitchen", True, when="away", deliver="both"))
+    )
+    assert kinds(found) == [("kitchen-wall", "screen")]
+
+
+def test_only_when_away_pushes_once_they_are_out() -> None:
+    for room, home in ((AWAY, False), (None, False), (AWAY, True), (None, None)):
+        found = route(to_sam_by(None), world(sam_push(room, home, when="away")))
+        assert kinds(found) == [PUSHED], (room, home)
+
+
+def test_only_when_away_a_message_for_the_phone_on_purpose_is_pushed_at_home() -> None:
+    home = sam_push("kitchen", True, when="away")
+    assert kinds(route(to_sam_by("phone"), world(home))) == [PUSHED]
+    assert kinds(route(to_sam_by("both"), world(home))) == [("kitchen-wall", "screen"), PUSHED]
+    assert PUSHED not in kinds(route(to_sam_by("auto"), world(home)))
+
+
+def test_only_for_urgent_pushes_an_urgent_one_only() -> None:
+    out = sam_push(AWAY, False, when="urgent")
+    assert kinds(route(to_sam_by(None, urgent=True), world(out))) == [PUSHED]
+    calm = route(to_sam_by(None), world(out))
+    assert not calm.showing and calm.reason == "Waiting until Sam is home"
+    # Sent to the phone on purpose, it still goes.
+    assert kinds(route(to_sam_by("phone"), world(out))) == [PUSHED]
+    # At home, an urgent one is pushed too.
+    home = sam_push(None, True, when="urgent")
+    assert PUSHED in kinds(route(to_sam_by(None, urgent=True), world(home)))
+    assert PUSHED not in kinds(route(to_sam_by(None), world(home)))
+
+
+def test_held_back_their_homeframe_app_still_gets_it() -> None:
+    found = route(to_sam_by(None), world(sam_push(None, True, when="away", phones=[SAM_PHONE])))
+    assert kinds(found) == [(SAM_PHONE, "phone")]
+
+
+def test_a_phone_default_with_push_held_back_and_no_app_is_the_usual_rule() -> None:
+    found = route(to_sam_by(None), world(sam_push("office", True, when="away", deliver="phone")))
+    assert kinds(found) == [("office-tab", "screen")]

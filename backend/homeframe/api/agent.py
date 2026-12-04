@@ -40,6 +40,7 @@ from homeframe.provision.updates import (
     hardware_tier,
     software_of,
 )
+from homeframe.storage.json_store import RecordNotFound
 
 log = get_logger(__name__)
 
@@ -1140,14 +1141,25 @@ def served_screen(panel: Any) -> dict[str, Any]:
 
 
 @router.get("/personal")
-async def agent_personal(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+async def agent_personal(
+    request: Request,
+    form: Literal["phone", "tablet"] | None = None,
+    ctx: AppContext = Depends(get_context),
+) -> dict:
     """What the app polls while it is closed, as someone's personal app: its
     use (the admin may have made it a room's screen), its person, the messages
     routed to it now (for notifications), and their next event (the widget).
 
     Asked every 15 minutes at most by Android's job scheduler, and on open.
+    Each ask is its check-in (`personal_last_seen`): the admin's "Checks in
+    from Sam's phone" (core/screen_status.py). `form`, when the app says
+    it, is whether it runs on a phone or a tablet.
     """
     panel = await _require_panel_async(request, ctx)
+    try:
+        panel = ctx.panels.record_personal_checkin(panel.id, form=form)
+    except RecordNotFound:
+        raise _unauthorized() from None
     out = personal.summary(ctx, panel)
     if panel.use == "personal":
         out["messages"] = personal.inbox(ctx, panel)

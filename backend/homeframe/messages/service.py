@@ -342,10 +342,12 @@ class MessageService:
 
     async def seen_on_phone(self, message_id: str, via: str) -> bool:
         """A notification on their phone tapped or answered (push.py): seen,
-        if it went to their phone."""
+        if it went (or goes) to their phone."""
         message = self._messages.get(message_id)
         found = self._routes.get(message_id, router.Route())
-        if message is None or not message.live or not found.pushed:
+        # Sent while they were away, it is still on their phone after they
+        # come home and the route no longer pushes (`message.pushed`).
+        if message is None or not message.live or not (found.pushed or message.pushed):
             return False
         name = next((d.name for d in found.deliveries if d.kind == "push"), "their phone")
         await self._seen(message, name, by=via)

@@ -431,7 +431,15 @@ export interface PersonPush {
   ha_notify: string | null;
   ntfy_url: string | null;
   ntfy_topic: string | null;
+  /**
+   * Send to the phone: every time, only while they are not home (the default
+   * for a new setup), or only an urgent message. A message sent to their
+   * phone on purpose always goes.
+   */
+  when?: PushWhen;
 }
+
+export type PushWhen = 'always' | 'away' | 'urgent';
 
 export interface PushChoices {
   services: string[];

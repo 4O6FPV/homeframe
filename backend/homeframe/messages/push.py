@@ -14,7 +14,10 @@ People → the person (models/person.py `PersonPush`), one or both of:
   straight to Homeframe.
 
 A message goes out when route.py first sends it to their phone (a `push`
-delivery), once: `Message.pushed` survives a restart. Its words are always
+delivery), once: `Message.pushed` survives a restart. Whether it may is their
+"Send to the phone" choice (`PersonPush.when`, route.py `push_allowed`):
+always, only while they are away, or only an urgent one; one sent to their
+phone on purpose always may. Its words are always
 in it: the phone is theirs (the privacy setting is for shared screens). An
 urgent one is sent at high priority. Seen anywhere, the Home Assistant
 notification is taken off the phone (`clear_notification`).

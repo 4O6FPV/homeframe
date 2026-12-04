@@ -60,13 +60,14 @@ export function seenAt(iso: string | null | undefined, now = Date.now()): string
 
 /** The status sentence with its time, when there is one worth saying. */
 export function statusLine(screen: StatusScreen, now = Date.now()): string {
-  const { state, detail, seen } = screen.status;
+  const { state, detail, seen, seen_label: label } = screen.status;
   // Only silence has a time worth saying; a screen that needs attention is talking.
-  const at = state === 'offline' ? seenAt(seen, now) : null;
-  return at ? `Last seen ${at}. ${detail}` : detail;
+  // Someone's own phone at rest says when it last checked in ("Last checked in 9:40").
+  const at = state === 'offline' || label ? seenAt(seen, now) : null;
+  return at ? `${label || 'Last seen'} ${at}. ${detail}` : detail;
 }
 
 /** What kind of screen it is, in the household's words. */
 export const KIND_WORDS: Record<StatusScreen['kind'], string> = {
-  wall: 'Wall screen', tablet: 'Tablet', browser: 'Browser screen', tv: 'TV', eink: 'E-ink display',
+  wall: 'Wall screen', tablet: 'Tablet', phone: 'Phone', browser: 'Browser screen', tv: 'TV', eink: 'E-ink display',
 };

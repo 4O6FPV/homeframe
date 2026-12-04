@@ -325,9 +325,21 @@ class KioskActivity : Activity(), KioskHost {
             .show()
     }
 
-    /** Past the PIN: Android's settings, as always, or this device as someone's own app (#90). */
+    /**
+     * Past the PIN: Android's settings, as always, or this device as someone's own app (#90).
+     * A Kid or Guest screen's limited voice is said at the top (#109): here, never on the room's glass.
+     */
     private fun showAdminChoices() {
+        val note = when (VoiceNote.of(Panel.config.voice)) {
+            VoiceNote.KID -> R.string.voice_note_kid
+            VoiceNote.GUEST -> R.string.voice_note_guest
+            VoiceNote.NOT_SET_UP -> R.string.voice_note_not_set_up
+            VoiceNote.PROFILE_OFF -> R.string.voice_note_profile_off
+            VoiceNote.ENDED -> R.string.voice_note_ended
+            null -> null
+        }
         AlertDialog.Builder(this)
+            .apply { note?.let { setTitle(it) } }
             .setItems(arrayOf(getString(R.string.exit_android_settings), getString(R.string.exit_personal))) { _, which ->
                 if (which == 0) {
                     Lockdown.beginMaintenance(this)

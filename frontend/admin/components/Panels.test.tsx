@@ -176,6 +176,28 @@ describe('the glass leads', () => {
     expect(spare.querySelector('.hda-panels-numbers')).toBeNull();
   });
 
+  it("calls someone's own phone a Phone, resting calmly with when it last checked in", async () => {
+    const phone: PanelInfo = {
+      ...SPARE, id: 'sams-phone', name: "Sam's phone", has_token: true, platform: 'android',
+      use: 'personal', user_id: 'sam', form: 'phone', personal_last_seen: ago(3 * 3_600_000),
+    };
+    mocks.listPanels.mockResolvedValue({ panels: [phone] });
+    const resting = statusScreen({
+      id: 'sams-phone', kind: 'phone', state: 'asleep',
+      detail: 'The app is closed or the phone is off the network. It checks in when it can.',
+    });
+    resting.status = { ...resting.status, seen: ago(3 * 3_600_000), seen_label: 'Last checked in' };
+    render(
+      <WithHouseStatus screens={[resting]}><Panels dashboards={DASHBOARDS} /></WithHouseStatus>,
+    );
+    const row_ = await row("Sam's phone");
+    expect(within(row_).getByText('Phone')).toBeTruthy();
+    expect(within(row_).queryByText('Tablet')).toBeNull();
+    expect(within(row_).getByText('Asleep').className).toContain('hda-status-word--idle');
+    expect(row_.textContent).toContain('Last checked in ');
+    expect(row_.textContent).not.toMatch(/Restart|stopped|Needs attention/);
+  });
+
   it('links each screen to its page', async () => {
     render(<Panels dashboards={DASHBOARDS} />, { wrapper: House });
     const kitchen = await row('Kitchen');
