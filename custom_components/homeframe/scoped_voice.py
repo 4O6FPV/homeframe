@@ -6,10 +6,14 @@ Assist pipeline this integration keeps, "Homeframe scoped voice", whose
 conversation agent is the integration's scoped agent (conversation.py):
 
 1. The agent recognizes what was said with Home Assistant's own sentence
-   matcher (the built-in agent's `async_recognize_intent`) and works out which
-   entities the intent would act on (`intent.async_match_targets`, as the
-   intent handlers do).
-2. It asks Homeframe (`/voice/check`) whether this screen may. Homeframe holds
+   matcher (the built-in agent's `async_recognize_intents` from Home Assistant
+   2026.12, `async_recognize_intent` before) and works out which entities each
+   recognized intent would act on (`intent.async_match_targets`, as the intent
+   handlers do). Since 2026.12 the matcher can give more than one reading, in
+   the order the built-in agent tries them (a name somewhere else than the
+   sentence points: the area reading first, the name as a fallback).
+2. It asks Homeframe (`/voice/check`) whether this screen may, once for each
+   reading the built-in agent could act on: allowed only when every one is. Homeframe holds
    the profiles, the allow-lists and the hard rule (never locks, the alarm,
    garage doors or doors), and writes every refusal in its audit trail.
 3. Allowed: the words go to Home Assistant's built-in agent, which recognizes
@@ -97,17 +101,25 @@ class Heard:
     targets: list[str]
 
 
-async def async_recognize(hass: HomeAssistant, user_input: Any) -> Any:
-    """Home Assistant's own recognition of `user_input`, without acting on it."""
+async def async_recognize(hass: HomeAssistant, user_input: Any) -> list[Any]:
+    """Home Assistant's own recognition of `user_input`, without acting on it:
+    the readings the built-in agent would try, in its order (none, one, or from
+    2026.12 more than one)."""
     try:
         from homeassistant.components.conversation.agent_manager import async_get_agent
     except ImportError as err:  # pragma: no cover - a Home Assistant without it
         raise ScopedVoiceUnavailable("no conversation agent manager") from err
     agent = async_get_agent(hass, HOME_ASSISTANT_AGENT)
+    # Home Assistant 2026.12 and later: every reading, in the order to try them.
+    recognize_all = getattr(agent, "async_recognize_intents", None)
+    if recognize_all is not None:
+        return list(await recognize_all(user_input) or [])
+    # Up to 2026.11: the one best reading, or None.
     recognize = getattr(agent, "async_recognize_intent", None)
     if recognize is None:
         raise ScopedVoiceUnavailable("the built-in agent can't recognize without acting")
-    return await recognize(user_input)
+    result = await recognize(user_input)
+    return [] if result is None else [result]
 
 
 def satellite_area(hass: HomeAssistant, satellite_id: str | None,
@@ -122,20 +134,32 @@ def satellite_area(hass: HomeAssistant, satellite_id: str | None,
     return None
 
 
-def heard_from(hass: HomeAssistant, result: Any, area_id: str | None) -> Heard | None:
-    """The intent and the entities it would act on; None when nothing matched
-    cleanly (an unmatched name, no intent at all)."""
-    if result is None or getattr(result, "unmatched_entities", None):
+def heard_from(hass: HomeAssistant, results: Any, area_id: str | None) -> list[Heard] | None:
+    """Each reading the built-in agent could act on: its intent and the entities
+    it would act on, once each. None when nothing matched cleanly (an unmatched
+    name, no intent at all).
+
+    The built-in agent acts on the first reading that finds its targets, so any
+    of them can be the one that runs: all are checked, not a guess at which."""
+    if results is None:
+        results = []
+    elif not isinstance(results, (list, tuple)):
+        results = [results]
+    if not results or any(getattr(r, "unmatched_entities", None) for r in results):
         return None
-    name = str(result.intent.name)
-    slots = {
-        entity.name: {"value": entity.value, "text": entity.text or entity.value}
-        for entity in result.entities_list
-    }
-    if area_id is not None:
-        slots["preferred_area_id"] = {"value": area_id}
-    targets = [] if name in NO_TARGETS else resolve_targets(hass, name, slots)
-    return Heard(intent=name, slots=slots, targets=targets)
+    heard: list[Heard] = []
+    for result in results:
+        name = str(result.intent.name)
+        slots = {
+            entity.name: {"value": entity.value, "text": entity.text or entity.value}
+            for entity in result.entities_list
+        }
+        if area_id is not None:
+            slots["preferred_area_id"] = {"value": area_id}
+        targets = [] if name in NO_TARGETS else resolve_targets(hass, name, slots)
+        if not any(h.intent == name and h.targets == targets for h in heard):
+            heard.append(Heard(intent=name, slots=slots, targets=targets))
+    return heard
 
 
 def _handler(hass: HomeAssistant, intent_type: str) -> Any:

@@ -125,23 +125,26 @@ class ScopedVoiceAgent(conversation.ConversationEntity):
             if answer.get("handled"):
                 return str(answer.get("speech") or NO_CHECK)
         try:
-            result = await async_recognize(self.hass, user_input)
+            results = await async_recognize(self.hass, user_input)
         except ScopedVoiceUnavailable:
             _LOGGER.warning("The scoped voice agent can't recognize requests on this "
                             "Home Assistant; nothing is run")
             return NO_CHECK
         area = satellite_area(self.hass, user_input.satellite_id, user_input.device_id)
-        heard = heard_from(self.hass, result, area)
-        if heard is None:
+        heard = heard_from(self.hass, results, area)
+        if not heard:
             return NOT_UNDERSTOOD
-        try:
-            verdict = await client.voice_check({
-                "intent": heard.intent, "targets": heard.targets,
-                "text": user_input.text, **where,
-            })
-        except HomeframeError as err:
-            _LOGGER.warning("Homeframe did not answer the scoped voice check: %s", err)
-            return NO_CHECK
-        if verdict.get("allow") is True:
-            return None
-        return str(verdict.get("speech") or NO_CHECK)
+        # Usually one reading; when Home Assistant gives more (2026.12), each one
+        # it might act on must be allowed.
+        for reading in heard:
+            try:
+                verdict = await client.voice_check({
+                    "intent": reading.intent, "targets": reading.targets,
+                    "text": user_input.text, **where,
+                })
+            except HomeframeError as err:
+                _LOGGER.warning("Homeframe did not answer the scoped voice check: %s", err)
+                return NO_CHECK
+            if verdict.get("allow") is not True:
+                return str(verdict.get("speech") or NO_CHECK)
+        return None

@@ -7,6 +7,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from homeassistant.components import conversation
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import Context, HomeAssistant, ServiceCall
@@ -128,6 +130,42 @@ async def test_a_song_for_the_queue_goes_to_homeframe(
     assert speech == "Added Yellow Submarine. It's 2nd in line."
     assert posted(aioclient_mock, "voice/queue_song")[0]["song"] == "Yellow Submarine"
     assert posted(aioclient_mock, "voice/check") == []
+
+
+def _reading(intent_name: str, **slots: str) -> Any:
+    """One of the built-in matcher's readings, as hassil gives it."""
+    return SimpleNamespace(
+        intent=SimpleNamespace(name=intent_name), unmatched_entities={},
+        entities_list=[SimpleNamespace(name=k, value=v, text=v) for k, v in slots.items()])
+
+
+async def test_every_reading_home_assistant_might_act_on_is_checked(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Home Assistant 2026.12 can give two readings (the area first, the name as
+    # a fallback) and acts on the first that finds its targets: both are checked.
+    satellite = await _house(hass)
+    readings = [_reading("HassTurnOn", name="Front door"),
+                _reading("HassTurnOn", name="Playroom lamp")]
+
+    async def recognize(_hass: HomeAssistant, _user_input: Any) -> list[Any]:
+        return readings
+
+    monkeypatch.setattr("custom_components.homeframe.conversation.async_recognize", recognize)
+    aioclient_mock.post(f"{API}/voice/check", json=KID_NO)
+    assert await _say(hass, "turn on the lamp", satellite) == "That needs a grown-up."
+    # Refused at the first: nothing more asked.
+    assert [c["targets"] for c in posted(aioclient_mock, "voice/check")] == [["lock.front_door"]]
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{API}/voice/check", json=YES)
+    readings[:] = [_reading("HassTurnOn", name="Playroom lamp"),
+                   _reading("HassTurnOn", name="Playroom lamp")]
+    await _say(hass, "turn on the lamp", satellite)
+    # The same reading twice is asked about once.
+    assert [c["targets"] for c in posted(aioclient_mock, "voice/check")] == [
+        ["light.playroom_lamp"]]
 
 
 class FakePipelines:

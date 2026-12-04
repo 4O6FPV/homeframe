@@ -30,6 +30,14 @@ would notice adds a line here; the release moves them under a new version.
   lock (tablets, foldables): it is turned with the screen and keeps its aspect
   ratio, cropped at the edges.
 
+- **Fixed: Kid and Guest tablets' voice on Home Assistant 2026.12 (#120):**
+  Home Assistant 2026.12 renamed the built-in agent's recognizer
+  (`async_recognize_intents`, which can return more than one reading of a
+  sentence), so the scoped voice agent found nothing to check and answered
+  every request with "I can't check that right now" (nothing ran). It now uses
+  the new recognizer, and the old one on earlier releases, and asks Homeframe
+  about every reading Home Assistant might act on: a request runs only when all
+  of them are allowed.
 - **A camera opens without stalling the page (#114):** the first open of a
   live camera on a phone ran one long main-thread task (400–700 ms under the
   crawl's load). A CDP trace showed no decoder, WebRTC or import in it: a new
