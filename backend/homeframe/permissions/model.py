@@ -242,6 +242,10 @@ class Options(BaseModel):
         return out
 
 
+#: The cautious profiles an Adult screen's unknown voices can be given (#126).
+UnknownVoice = Literal["kid", "guest"]
+
+
 class Assignment(BaseModel):
     profile: ProfileId = "adult"
     #: The last day a Guest profile holds (the house's own calendar day). After
@@ -253,17 +257,41 @@ class Assignment(BaseModel):
     #: With "queue only": guests here may also put a song next, not only at
     #: the end of the queue. Off unless chosen.
     play_next: bool = False
+    #: A person's own rooms (#126): "Mia: her bedroom". Allowed for the
+    #: room-scoped things her profile may switch, on her phone and wherever
+    #: Homeframe knows it is her (her voice), in addition to the profile's
+    #: rooms. People only; never widens what kinds of things she may switch,
+    #: and never loosens a restricted screen (docs/PERMISSIONS.md).
+    rooms: list[str] = Field(default_factory=list, max_length=64)
+    #: An Adult screen's unknown voices (#126): with the house's voice ID set,
+    #: a voice it does not recognize is held to this cautious profile instead
+    #: of the screen's. None: off (the default). Screens only.
+    unknown_voice: UnknownVoice | None = None
+
+    @field_validator("rooms")
+    @classmethod
+    def _rooms(cls, values: list[str]) -> list[str]:
+        out: list[str] = []
+        for value in values:
+            if not _ROOM.match(value):
+                raise ValueError(f"{value!r} is not a room id")
+            if value not in out:
+                out.append(value)
+        return out
 
     @model_validator(mode="after")
     def _only_guests_end(self) -> Assignment:
         if self.expires is not None and self.profile != "guest":
             raise ValueError("only a Guest profile ends on a date")
+        if self.unknown_voice is not None and self.profile not in ("adult", "admin"):
+            raise ValueError("Unknown voices are an Adult screen's option")
         return self
 
     @property
     def is_default(self) -> bool:
         """Adult with nothing else chosen: not stored."""
-        return self.profile == "adult" and self.music in (None, "full") and not self.play_next
+        return (self.profile == "adult" and self.music in (None, "full") and not self.play_next
+                and not self.rooms and self.unknown_voice is None)
 
 
 class PermissionsConfig(BaseModel):
@@ -292,18 +320,25 @@ class PermissionsConfig(BaseModel):
     @field_validator("screens")
     @classmethod
     def _screens(cls, values: dict[str, Assignment]) -> dict[str, Assignment]:
-        for key in values:
+        for key, value in values.items():
             if not _SCREEN_KEY.match(key):
                 raise ValueError(f"{key!r} is not a screen")
+            if value.rooms:
+                raise ValueError(
+                    "A screen's room is where it is: only people have rooms of their own")
+            if value.unknown_voice is not None and not key.startswith("panel:"):
+                raise ValueError("Unknown voices are a tablet's option")
         # Adult is the default: not stored, so the record stays the list of choices.
         return {key: value for key, value in values.items() if not value.is_default}
 
     @field_validator("people")
     @classmethod
     def _people(cls, values: dict[str, Assignment]) -> dict[str, Assignment]:
-        for key in values:
+        for key, value in values.items():
             if not _PERSON_KEY.match(key):
                 raise ValueError(f"{key!r} is not a person")
+            if value.unknown_voice is not None:
+                raise ValueError("Unknown voices are a screen's option")
         return {key: value for key, value in values.items() if not value.is_default}
 
     @field_validator("options")
@@ -352,6 +387,13 @@ class PermissionsConfig(BaseModel):
             a.profile in RESTRICTED or a.music in ("queue", "none")
             for a in (*self.screens.values(), *self.people.values())
         )
+
+    @property
+    def unknown_voices(self) -> bool:
+        """Whether any screen holds unknown voices to a cautious profile and
+        the house has a voice ID to tell who spoke (#126)."""
+        return bool(self.voice_speaker_entity) and any(
+            a.unknown_voice is not None for a in self.screens.values())
 
 
 def default_music(profile: str, kinds: list[str] | tuple[str, ...] | None = None) -> str:

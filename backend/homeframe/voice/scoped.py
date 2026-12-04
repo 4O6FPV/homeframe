@@ -25,6 +25,10 @@ This module is Homeframe's half:
 - Speaker identity: with the Kid profile's "a grown-up's voice" option and the
   house's voice ID entity set, a known adult's voice on a Kid screen gets the
   house's full assistant for that request.
+- Unknown voices (#126): an Adult tablet can hold a voice the house's voice ID
+  does not recognize to a cautious profile (`resolve`); it is routed through
+  the scoped pipeline like a Kid or Guest tablet, and fails closed the same
+  way until the integration says it is.
 """
 
 from __future__ import annotations
@@ -92,13 +96,14 @@ class ScopedVoice:
         policy = self.policy(panel_id)
         if policy is None:
             return {"mode": "full", "profile": None, "why": None}
+        out = {"profile": policy.profile, "unknown": policy.unknown}
         if policy.ended:
-            return {"mode": "off", "profile": policy.profile, "why": "ended"}
+            return {"mode": "off", **out, "why": "ended"}
         if not policy.enabled:
-            return {"mode": "off", "profile": policy.profile, "why": "profile_off"}
+            return {"mode": "off", **out, "why": "profile_off"}
         if not self.routed(panel_id):
-            return {"mode": "off", "profile": policy.profile, "why": "routing"}
-        return {"mode": "scoped", "profile": policy.profile, "why": None}
+            return {"mode": "off", **out, "why": "routing"}
+        return {"mode": "scoped", **out, "why": None}
 
     def scopes(self) -> list[dict[str, Any]]:
         """Every tablet and whether its satellite must run through the scoped
@@ -213,6 +218,47 @@ class ScopedVoice:
     def adult_speaker(self, policy: VoicePolicy, body: dict[str, Any]) -> str | None:
         return self._adult_speaker(policy, body)
 
+    def resolve(self, policy: VoicePolicy,
+                body: dict[str, Any]) -> tuple[VoicePolicy | None, str | None]:
+        """The policy this request is held to, given who is speaking: (None,
+        speaker) for the house's full assistant.
+
+        - A Kid screen: a known grown-up's voice gets full access when the
+          Kid profile allows it; anyone else is the screen's Kid.
+        - An Adult screen holding unknown voices to a cautious profile
+          (#126): a known Adult or Admin gets full access; a known Kid or
+          Guest person is held to their own profile, in this room and their
+          own rooms; a voice the house does not recognize (or one the voice
+          ID can't tell, or a household kid with no profile of their own)
+          gets the cautious profile.
+        """
+        if not policy.unknown:
+            speaker = self._adult_speaker(policy, body)
+            return (None, speaker) if speaker is not None else (policy, None)
+        permissions = self._permissions()
+        if permissions is None or policy.ended:
+            return policy, None
+        candidates = [str(body["person"])] if body.get("person") else []
+        heard = self._voice_id(permissions.get().voice_speaker_entity)
+        if heard:
+            candidates.append(heard)
+        for candidate in candidates:
+            record = _person_record(self._ctx, candidate)
+            if record is None:
+                continue
+            if _is_adult(self._ctx, candidate):
+                return None, candidate
+            if getattr(record, "kid", False) and \
+                    permissions.person_assignment(record.id).profile not in ("kid", "guest"):
+                # A household kid with no profile of their own: cautious.
+                return policy, None
+            mine = permissions.person_voice_policy(record.id, policy.room)
+            if mine is None:
+                # Simple: the house's own voice, as on a Simple screen.
+                return None, candidate
+            return mine, None
+        return policy, None
+
     def heard_speaker(self) -> str | None:
         """Who the house's voice ID heard just now, if it is set up."""
         permissions = self._permissions()
@@ -249,10 +295,11 @@ class ScopedVoice:
                 policy = permissions.default_voice_policy("guest") if permissions else None
         if policy is None:
             return {"allow": True, "scoped": False, "profile": None}
-        speaker = self._adult_speaker(policy, body)
-        if speaker is not None:
+        screen_profile = policy.profile
+        policy, speaker = self.resolve(policy, body)
+        if policy is None:
             log.info("scoped_voice_adult_speaker", caller=caller, speaker=speaker, intent=intent)
-            return {"allow": True, "scoped": False, "profile": policy.profile, "speaker": speaker}
+            return {"allow": True, "scoped": False, "profile": screen_profile, "speaker": speaker}
         permissions = self._permissions()
         facts = permissions.facts if permissions is not None else (lambda _ref: None)
         verdict = check_voice(policy, intent, targets, facts=facts, now=_now())
@@ -340,6 +387,8 @@ class ScopedVoice:
         caller = f"panel:{panel_id}" if panel_id else None
         policy = self.policy(panel_id) if panel_id else None
         if policy is not None:
+            policy, _known = self.resolve(policy, body)
+        if policy is not None:
             verdict = check_voice(policy, "HomeframeQueueSong", [],
                                   facts=permissions.facts, now=_now())
             if not verdict.allow:
@@ -404,14 +453,14 @@ async def _add_song(ctx: Any, room: str | None, song: str, access: dict[str, Any
         return {"ok": False, "speech": "I couldn't reach the music right now."}
 
 
-def _is_adult(ctx: Any, who: str) -> bool:
-    """A household person (not a kid) whose profile is Adult or Admin."""
+def _person_record(ctx: Any, who: str) -> Any:
+    """The household person `who` names (an id, `person.*`, or a name), or None."""
     from homeframe.overseerr.requesting import person_key
 
     key = person_key(who)
     people = getattr(ctx, "people", None)
     if key is None or people is None:
-        return False
+        return None
     try:
         record = people.get(key)
         if record is None:
@@ -419,8 +468,14 @@ def _is_adult(ctx: Any, who: str) -> bool:
             record = next((p for p in people.list()
                            if wanted in (p.display_name.casefold(), p.id,
                                          (p.entity_id or "").casefold())), None)
-    except Exception:  # noqa: BLE001 - nobody known is nobody adult
-        return False
+    except Exception:  # noqa: BLE001 - nobody known is nobody
+        return None
+    return record
+
+
+def _is_adult(ctx: Any, who: str) -> bool:
+    """A household person (not a kid) whose profile is Adult or Admin."""
+    record = _person_record(ctx, who)
     if record is None or getattr(record, "kid", False):
         return False
     permissions = getattr(ctx, "permissions", None)

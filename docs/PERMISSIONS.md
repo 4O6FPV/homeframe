@@ -36,6 +36,12 @@ a Kid or Guest screen, or by a Kid or Guest person. No setting loosens this: the
 profile options for Kid and Guest do not offer it, a saved file that asks for it
 is refused, and the check on the server does not read any option for it.
 
+The one exception is deliberate, narrow and temporary: an admin can give a
+**Guest** (or Simple) person or wall screen one named lock, garage door or alarm
+until a time (the sitter and the front door), after an explicit confirmation
+([Temporary access](#temporary-access)). Never a Kid, never a TV or the visitors
+on the Wi-Fi, never by voice, never "all the locks", for at most 7 days.
+
 A thing counts as a lock, alarm, garage or door when it is:
 
 - a `lock.*` or `alarm_control_panel.*` entity;
@@ -103,11 +109,14 @@ it, and their **person's profile** is what counts. When both apply, Homeframe
 uses both, and refuses what either refuses (the *intersection*): a Kid person on
 an Adult screen is a kid, and an Adult person on a Guest screen is a guest.
 
-Today a request is either a screen's (its sign-in key) or a person's (their
-session), never both at once, so on a wall it is the screen's profile and on a
-phone the person's. The check takes a list of profiles and refuses what any of
-them refuses, so a screen that one day also knows who is standing at it (Who's
-looking, for example) only ever narrows what is allowed.
+A tap is either a screen's (its sign-in key) or a person's (their session),
+never both at once, so on a wall it is the screen's profile and on a phone the
+person's. A person's own app on their phone (paired as theirs) is theirs: their
+profile applies, and the phone's own profile too if an admin gave it one. The
+check takes a list of profiles and refuses what any of them refuses, so a
+screen that also knows who is standing at it only ever narrows what is allowed.
+Today the one place a shared screen knows who it is, is their voice
+([Unknown voices](#unknown-voices-on-an-adult-tablet)).
 
 | Who is asking | Profiles that apply |
 | --- | --- |
@@ -120,6 +129,133 @@ looking, for example) only ever narrows what is allowed.
 A **Guest** profile can end. Pick its last day when you assign it; once that
 day is over the screen (or person) can do nothing at all and says "Guest access has
 ended" until you give it a profile again. It does not quietly become Adult.
+
+## A person's own rooms
+
+A person's profile can name **their own rooms**: "Mia: her bedroom". Set them
+on the [Who can do what](#who-can-do-what) page: choose the person, then tick
+their rooms. Precisely:
+
+- **What they add:** rooms, for the room-scoped things the person's profile may
+  switch (lights, fans, blinds, heating and cooling, and so on), in addition to
+  the rooms the profile already allows. They never add a kind of thing: a Kid
+  whose profile has no heating gets no thermostat in her bedroom. A profile
+  that already allows every room (Kid and Simple as they come) is unchanged.
+  Locks, the alarm and the garage are not rooms: the hard rule holds.
+- **On their own phone** (signed in, or their personal app): the person's
+  policy, which is their profile's rooms plus their own rooms. A phone is in
+  no room, so a Guest person on their phone has their own rooms and nothing
+  else.
+- **At a shared screen that knows it is them** (their voice, below): their
+  profile, in the screen's room plus their own rooms. If the screen has a
+  restricted profile of its own (Kid, Guest, Simple, or less of the music),
+  that applies too and **the stricter rule wins**: Mia's bedroom is not
+  switched from the playroom's Kid tablet, whose voice is the playroom's. On
+  an Adult screen there is nothing stricter, so Mia's own policy is what
+  holds.
+- **Taps on a shared screen** are the screen's: a wall does not know who
+  tapped it, so a person's rooms (and their limits) are not used there.
+
+Only people have rooms of their own; a screen's room is where it is, and a
+record that gives a screen rooms is refused.
+
+## Temporary access
+
+An admin can give a **person or a screen** one more thing **until a time**:
+"the sitter can use the front door until 9:00 PM", "the guest room can change
+the heating in the hallway this weekend". Under **Rooms & people →
+Permissions → Temporary access** (or **Give for a while** on a row of
+[Who can do what](#who-can-do-what)) choose who, what and until when.
+
+What can be given:
+
+- a kind of thing (lights, switches, fans, blinds, heating and cooling, TV and
+  music, lists, calendars, vacuums), in the rooms the profile already has or in
+  the rooms you tick;
+- the cameras, or full control of the music;
+- particular things by name (`light.porch`), including a lock, a garage door
+  or the alarm (below). Scenes, scripts and automations cannot be given: a
+  script can do anything, and [Approved scenes and scripts](#approved-scenes-and-scripts)
+  is their road.
+
+How it holds:
+
+- **Added, never more:** a grant adds what it names to the profile of the one
+  it is given to, and nothing else. A person's grant is the person's (their
+  phone, their voice); a screen's is that screen's. When a screen and a person
+  both apply, each keeps its own grants and the stricter still wins.
+- **Expires by itself:** the check reads only the grants that are live at the
+  moment of each call, so from its time on it allows nothing, on every road
+  (taps, phones, TVs, the service funnel, the API). It is kept in the admin,
+  marked as ended, and its expiry is written to Activity.
+- **Revocable:** **End now** ends it at once.
+- **Audited:** each grant, each early end and each expiry is a line in
+  **Settings → Activity** ("Alex let Sam use Front Door Lock until Dec 4, 9:00 PM").
+- **Bounded:** at most 31 days ahead; a lock, the alarm or a garage door at most
+  7 days. A time that has passed, or a person or screen the house does not
+  have, is refused. A guest past their last day gets nothing from a grant.
+- **Never a delete, never a target Homeframe can't see** (an area, a device, a
+  label), never through another domain's service (a script aimed at a lock).
+
+### Locks, the alarm and the garage
+
+A grant that names a lock, an alarm panel, a garage door, a gate or a door (by
+the same test as [the hard rule](#the-hard-rule)) is **sensitive**:
+
+- **Never the default:** nothing is ticked for you; each one is chosen by name.
+  There is no "all the locks".
+- **Confirmed:** the first request is refused (428) with a token for exactly
+  that grant (who, what, until when); the page shows what it would reach and
+  gives it only when you press **Yes, give this access**, which sends the token
+  back. A token does not confirm any other grant.
+- **Never to a Kid** (person or screen), **never to a TV or the visitors on the
+  Wi-Fi.** A grant stored for a Guest who later became a Kid opens nothing.
+- **Never by voice:** the scoped voice ignores grants; a lock by voice is
+  refused as always.
+- The board shows the Doors sheet's controls while such a grant lasts; the
+  server still refuses every door it does not name.
+
+Stored as its own record, `permission_grants`, beside `permissions` (in
+backups): the live grants and the last 50 that ended.
+
+## Unknown voices on an Adult tablet
+
+With the house's **voice ID** set (Scoped voice → **The house's voice ID**), an
+Adult tablet can hold a voice it does not recognize to a **cautious profile**
+(Kid or Guest) instead of the screen's own Adult. Choose it per tablet under
+**Screens**: **Unknown voices: as Kid** or **as Guest**. Off unless chosen; with
+no voice ID it changes nothing.
+
+When it is on, the tablet's voice goes through the [scoped assistant](#voice),
+exactly like a Kid or Guest tablet's, and for each request:
+
+| Who the voice ID says spoke | Held to |
+| --- | --- |
+| A household Adult or Admin | the house's own assistant (as before) |
+| A Simple person | the house's own assistant, as on a Simple screen |
+| A Kid or Guest person | **their** profile's voice, in this room and [their own rooms](#a-persons-own-rooms) |
+| Nobody it knows, a word older than 45 seconds, or a household kid with no profile of their own | the cautious profile, in this room |
+
+Fail closed, as before: the tablet's voice is off (`held_why: routing`) until
+the Homeframe integration reports that its satellite runs through the scoped
+pipeline, and when Homeframe can't be reached nothing runs. The hard rule holds
+whoever speaks: a lock is refused unless the voice is a known grown-up's.
+
+## Who can do what
+
+**Rooms & people → Permissions → Who can do what** is one table: every person
+and every screen against **rooms and lights, heating and cooling, cameras,
+locks and the garage, the alarm, music, the calendar and admin**. Each cell is
+the server's own answer, read off the same policy the check uses (with each
+person's own rooms and the live grants in it), so the page cannot say
+something the server would not do. Choose a name to read each cell as a
+sentence ("Mia can turn lights on and off in Bedroom.", "The screen can use
+Front Door Lock. Given until 9:00 PM.") and where it applies.
+
+It edits what decides it: the row's profile, a person's own rooms, and **Give
+for a while** per cell (a temporary grant). A change not yet saved is shown as
+it would be: the server works the table out for the unsaved copy without
+saving anything (`POST /api/permissions/matrix`).
 
 ## Enforced on the server
 
@@ -454,6 +590,20 @@ One record, `permissions`, in the configuration store (and in backups):
 }
 ```
 
+With #126 an assignment can also carry a person's own `rooms`
+(`"person_mia": {"profile": "kid", "rooms": ["mia_bedroom"]}`) and an Adult
+tablet's `unknown_voice` (`"panel:kitchen": {"profile": "adult", "unknown_voice": "guest"}`).
+Temporary grants are their own record, `permission_grants`:
+
+```json
+{
+  "grants": [{"id": "3f9a1c2b7d10", "to": "person:person_sitter", "capability": "things",
+              "entities": ["lock.front_door"], "until": "2026-12-04T21:00:00-08:00",
+              "sensitive": true, "note": "Sitter", "created_by": "alex",
+              "revoked_at": null}]
+}
+```
+
 An install with no record is every screen and person Adult.
 
 ## Defaults chosen for now
@@ -470,8 +620,20 @@ These are the defaults for now; the owner may revisit them.
 | What a profile can see | Unchanged beyond Guest's cameras |
 | "Screen settings" | The tablet's volume levels only |
 | Admin and Adult on a screen | The same |
+| A person's own rooms on a shared screen | Only when the screen knows it is them (their voice); a restricted screen's own rule still wins |
+| Temporary grants | Up to 31 days; locks, the alarm and the garage up to 7 days, never to a Kid, a TV or the visitors, confirmed, never by voice |
+| Unknown voices on an Adult tablet | Off until chosen per tablet; needs the house's voice ID |
 
 ## Not covered (yet)
+
+- **Who is tapping a shared screen.** A wall does not know who tapped it, so a
+  person's rooms, limits and grants apply on their phone and by voice, not to
+  taps on a shared screen (the screen's profile holds there).
+- **Grants by voice.** The scoped voice does not use temporary grants at all,
+  so a grant never opens anything by voice.
+- **What a TV draws for a grant.** A TV is checked on the server with its
+  grants, but its config still draws by its profile, so a granted control may
+  not be drawn there.
 
 - **Home Assistant's own app and dashboards.** This is Homeframe's screens only.
 - **What a screen can see.** Profiles decide what may be *done*; a Guest screen

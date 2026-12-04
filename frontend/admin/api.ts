@@ -124,7 +124,8 @@ export type {
 export type { ActivityItem } from './api/activity';
 export type { AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope } from './api/automationKeys';
 export type {
-  Assignment, Hours, MusicLevel, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId,
+  Assignment, DoorThing, Grant, GrantCapability, Hours, Matrix, MatrixCapability, MatrixCell, MatrixRow, MusicLevel,
+  NewGrant, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId,
   ProfileOptions, SceneStatus, SceneWhy, VoiceCategory, VoiceOptions, VoiceTablet, VoiceView,
 } from './api/permissions';
 export type { FoundDoorbell, MomentSettings, MomentsOverview, WifiSecurity } from './api/moments';

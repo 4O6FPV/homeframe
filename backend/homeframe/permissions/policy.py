@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
+from homeframe.permissions.grants import GrantRule
 from homeframe.permissions.model import (
     DEFAULT_KINDS,
     KINDS,
@@ -111,6 +112,14 @@ class Policy:
     #: Kid and Guest: the scenes and scripts an admin approved whose last
     #: check against Home Assistant said they stay clear of locks (#65).
     scenes: frozenset[str] = frozenset()
+    #: Live temporary grants made concrete (#126, grants.py): each allows
+    #: what it names on top of the above, until its time.
+    grants: tuple[GrantRule, ...] = ()
+
+    @property
+    def granted_doors(self) -> bool:
+        """A live, confirmed grant to a lock, the alarm or a garage door."""
+        return any(rule.sensitive for rule in self.grants)
 
 
 @dataclass(frozen=True)
@@ -137,12 +146,17 @@ def policy_for(
     music: str | None = None,
     play_next: bool = False,
     scenes: Iterable[str] = (),
+    own_rooms: Iterable[str] = (),
 ) -> Policy | None:
     """The policy for `profile` on a screen in room `here` (None for a phone).
 
     None for Admin and Adult: they are not checked, unless this screen or
     person was given less of the music (`music`, #67): then a policy that
     restricts the music alone.
+
+    `own_rooms` is a person's own rooms (#126): added to the rooms the
+    profile allows (never to its kinds). A profile that allows every room
+    already has them.
     """
     if profile not in RESTRICTED:
         if music not in ("queue", "none"):
@@ -169,7 +183,8 @@ def policy_for(
     if rooms_listed is None:
         rooms = None
     else:
-        rooms = frozenset(rooms_listed) | (frozenset({here}) if with_here and here else frozenset())
+        rooms = (frozenset(rooms_listed) | frozenset(own_rooms)
+                 | (frozenset({here}) if with_here and here else frozenset()))
     return Policy(
         profile=profile,
         domains=domains,
@@ -185,6 +200,83 @@ def policy_for(
         play_next=play_next,
         scenes=frozenset(scenes) if profile in NEVER_SENSITIVE else frozenset(),
     )
+
+
+def with_grants(policy: Policy, grants: Iterable[object]) -> Policy:
+    """`policy` with these live grants (grants.py `Grant`) added to it (#126).
+
+    Kinds without rooms join the policy's kinds (a grant of TV and music also
+    lifts a Kid's hours while it lasts); kinds with rooms, and things by name,
+    become rules the check reads. A grant to a lock, the alarm or a garage
+    door is dropped for a Kid profile whatever is stored: the hard rule.
+    """
+    domains = policy.domains
+    rules: list[GrantRule] = []
+    changes: dict[str, object] = {}
+    for grant in grants:
+        capability = getattr(grant, "capability", None)
+        if capability == "cameras":
+            changes["cameras"] = True
+        elif capability == "music":
+            changes["music"] = "full"
+        elif capability == "things":
+            sensitive = bool(getattr(grant, "sensitive", False)) and policy.profile != "kid"
+            entities = frozenset(getattr(grant, "entities", ()))
+            rules.append(GrantRule(entities=entities, sensitive=sensitive))
+        elif capability in KINDS and capability != "scenes":
+            kind_domains = frozenset(KINDS[capability])
+            rooms = getattr(grant, "rooms", ()) or ()
+            if rooms:
+                rules.append(GrantRule(domains=kind_domains, rooms=frozenset(rooms)))
+            else:
+                if domains is not None:
+                    domains = domains | kind_domains
+                if capability == "media":
+                    changes["media_hours"] = ()
+    if domains is not policy.domains:
+        changes["domains"] = domains
+    if rules:
+        changes["grants"] = (*policy.grants, *rules)
+    return replace(policy, **changes) if changes else policy  # type: ignore[arg-type]
+
+
+def _granted(policy: Policy, domain: str, service: str, refs: set[str], facts: Facts) -> bool:
+    """Whether a live grant rule allows every entity this call aims at (#126).
+
+    Only calls on named things: never a delete, never a call whose service
+    domain is not the things' own (`script.turn_on` on a lock), never a lock,
+    the alarm or a garage door unless a confirmed grant names it, and never
+    one of those for a Kid.
+    """
+    if not policy.grants or not refs or is_destructive(domain, service):
+        return False
+    generic = domain == "homeassistant" and service in GENERIC_VERBS
+    # A call that by its own name opens the house counts every target as a door.
+    door_call = domain in SENSITIVE_DOMAINS or "garage" in f"{domain}.{service}"
+    for ref in refs:
+        fact = facts(ref)
+        ref_domain = fact.domain if fact is not None else ref.partition(".")[0]
+        if not generic and ref_domain != domain:
+            return False
+        sensitive = door_call or is_sensitive(ref, fact)
+        if sensitive and policy.profile == "kid":
+            return False
+        if not any(_rule_allows(policy, rule, ref, ref_domain, fact, sensitive)
+                   for rule in policy.grants):
+            return False
+    return True
+
+
+def _rule_allows(policy: Policy, rule: GrantRule, ref: str, ref_domain: str,
+                 fact: Fact | None, sensitive: bool) -> bool:
+    if ref in rule.entities:
+        return rule.sensitive or not sensitive
+    if sensitive or ref_domain not in rule.domains:
+        return False
+    rooms = rule.rooms if rule.rooms is not None else policy.rooms
+    if rooms is None:
+        return True
+    return fact is not None and fact.area_id in rooms
 
 
 #: What a screen may do with an approved scene or script (#65): run it, and
@@ -311,6 +403,9 @@ def _check_one(
     if "all" in refs:
         other_targets = True
         refs = refs - {"all"}
+    if not other_targets and _granted(policy, domain, service, refs, facts):
+        # A live temporary grant names every one of these things (#126).
+        return None
     if not policy.sensitive and (
         domain in SENSITIVE_DOMAINS
         or "garage" in f"{domain}.{service}"

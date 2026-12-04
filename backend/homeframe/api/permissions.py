@@ -5,6 +5,16 @@
   PUT /api/permissions    save the record (refused when another admin saved
                           since this copy was read: 409; refused when a newly
                           approved scene or script touches a lock: 422, #65)
+  POST /api/permissions/matrix
+                          who can do what (#126) for an unsaved copy of the
+                          record: the page's preview of a change
+  POST /api/permissions/grants
+                          give a person or a screen something until a time
+                          (#126); a lock, the alarm or a garage door answers
+                          428 with a `confirm` token first, and is given only
+                          when the same request comes back with it
+  DELETE /api/permissions/grants/{id}
+                          end a grant now
 
 The answer's `scenes` is each approved scene's and script's last check against
 Home Assistant (permissions/scenes.py): `ok`, and `why`, `touches` and `via`
@@ -25,12 +35,16 @@ from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.models.person import person_id_for
+from homeframe.permissions.grants import CAPABILITIES as GRANT_CAPABILITIES
+from homeframe.permissions.grants import Grant, GrantRefused
+from homeframe.permissions.matrix import CAPABILITIES as MATRIX_CAPABILITIES
 from homeframe.permissions.model import (
     PermissionsConfig,
     kinds_catalog,
     profiles_catalog,
     voice_catalog,
 )
+from homeframe.permissions.policy import is_sensitive
 from homeframe.permissions.service import VISITORS, Conflict
 
 log = get_logger(__name__)
@@ -77,12 +91,47 @@ def _people(ctx: AppContext) -> list[dict[str, Any]]:
                   for p in ctx.people.list()]
     # Which accounts each person signs in with, so the page can say "Sam's phone".
     accounts: dict[str, list[str]] = {}
+    admins: set[str] = set()
     for user_id in ctx.users.list_ids():
         user = ctx.users.get(user_id)
         if user is not None and user.person_entity_id:
-            accounts.setdefault(person_id_for(user.person_entity_id), []).append(user.name)
+            person = person_id_for(user.person_entity_id)
+            accounts.setdefault(person, []).append(user.name)
+            if user.role == "admin":
+                admins.add(person)
     return [{"id": p["id"], "name": p.get("name") or p["id"], "kid": bool(p.get("kid")),
-             "accounts": accounts.get(p["id"], [])} for p in people]
+             "accounts": accounts.get(p["id"], []), "admin": p["id"] in admins}
+            for p in people]
+
+
+def _door_things(ctx: AppContext) -> list[dict[str, str]]:
+    """The locks, alarm panels, garage doors, gates and doors Home Assistant
+    knows: what a sensitive grant can name (#126)."""
+    permissions = ctx.permissions
+    ids: set[str] = set()
+    registry = getattr(ctx, "registry", None)
+    if registry is not None:
+        ids |= set(registry.snapshot.entities)
+    out = []
+    for entity_id in sorted(ids):
+        domain = entity_id.partition(".")[0]
+        if domain in ("scene", "script", "automation"):
+            continue
+        fact = permissions.facts(entity_id)
+        if fact is None or not is_sensitive(entity_id, fact):
+            continue
+        out.append({"id": entity_id, "name": fact.name or entity_id,
+                    "kind": "alarm" if domain == "alarm_control_panel" else "locks",
+                    "room": fact.area_id or ""})
+    return out[:200]
+
+
+def _grant_view(grant: Grant) -> dict[str, Any]:
+    return grant.model_dump(mode="json")
+
+
+def _matrix(ctx: AppContext, permissions: Any) -> list[dict[str, Any]]:
+    return permissions.matrix(_people(ctx), _screens(ctx))
 
 
 def _voice_modes(ctx: AppContext) -> dict[str, tuple[str, str | None]]:
@@ -129,6 +178,11 @@ def _body(ctx: AppContext) -> dict[str, Any]:
             for entry in permissions.refusals(20)
         ],
         "today": date.today().isoformat(),
+        # Who can do what (#126): every person and screen, as the check decides now.
+        "matrix": {"capabilities": list(MATRIX_CAPABILITIES), "rows": _matrix(ctx, permissions)},
+        "grants": [_grant_view(g) for g in permissions.grants()],
+        "grant_capabilities": list(GRANT_CAPABILITIES),
+        "door_things": _door_things(ctx),
     }
 
 
@@ -254,3 +308,95 @@ def put_permissions(
         request=request,
     )
     return _body(ctx)
+
+
+@router.post("/matrix")
+def preview_matrix(
+    body: dict[str, Any],
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """Who can do what with an unsaved copy of the record (#126): nothing is
+    saved, and nothing is written down."""
+    try:
+        config = PermissionsConfig.model_validate({**body, "revision": 0})
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        message = str(first.get("msg") or "That is not a valid setting").removeprefix(
+            "Value error, ")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=message) from None
+    shadow = ctx.permissions.shadow(config)
+    return {"capabilities": list(MATRIX_CAPABILITIES), "rows": _matrix(ctx, shadow)}
+
+
+@router.post("/grants", status_code=status.HTTP_201_CREATED)
+def create_grant(
+    body: dict[str, Any],
+    request: Request,
+    background: BackgroundTasks,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """Give a person or a screen something until a time (#126). A lock, the
+    alarm or a garage door: 428 with `confirm` until the same request comes
+    back with that token."""
+    confirm = body.get("confirm")
+    wanted = {k: v for k, v in body.items()
+              if k in ("to", "capability", "rooms", "entities", "until", "note")}
+    try:
+        grant = Grant.model_validate(wanted)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        message = str(first.get("msg") or "That is not a valid grant").removeprefix(
+            "Value error, ")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=message) from None
+    _known_target(ctx, grant.to)
+    try:
+        saved = ctx.permissions.grant(grant, actor=admin.id,
+                                      confirm=confirm if isinstance(confirm, str) else None,
+                                      request=request)
+    except GrantRefused as refused:
+        if refused.code == "confirm":
+            things = [str(e) for e in refused.extra.get("sensitive") or []]
+            names = []
+            for entity in things:
+                fact = ctx.permissions.facts(entity)
+                names.append({"id": entity, "name": fact.name if fact and fact.name else entity})
+            raise HTTPException(status.HTTP_428_PRECONDITION_REQUIRED, detail={
+                "code": "confirm", "message": str(refused),
+                "confirm": refused.extra.get("confirm"), "things": names,
+            }) from None
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail={"code": refused.code, "message": str(refused)}) from None
+    if saved.to.startswith("tv:"):
+        background.add_task(_push_tvs, [saved.to.removeprefix("tv:")])
+    return {"grant": _grant_view(saved), **_body(ctx)}
+
+
+@router.delete("/grants/{grant_id}")
+def revoke_grant(
+    grant_id: str,
+    request: Request,
+    background: BackgroundTasks,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    ended = ctx.permissions.revoke(grant_id, actor=admin.id, request=request)
+    if ended is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No such grant, or it has ended")
+    if ended.to.startswith("tv:"):
+        background.add_task(_push_tvs, [ended.to.removeprefix("tv:")])
+    return {"grant": _grant_view(ended), **_body(ctx)}
+
+
+def _known_target(ctx: AppContext, to: str) -> None:
+    """A grant goes to a person or a screen this house has."""
+    if to.startswith("person:"):
+        known = {p["id"] for p in _people(ctx)}
+        if to.removeprefix("person:") not in known:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail={"code": "unknown", "message": "No such person"})
+        return
+    if to not in {screen["key"] for screen in _screens(ctx)}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail={"code": "unknown", "message": "No such screen"})

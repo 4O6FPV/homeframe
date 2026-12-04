@@ -160,7 +160,10 @@ class VoiceMessages:
         scoped = scoped_voice_of(self._ctx)
         caller, policy = scoped.screen_policy(body)
         speaker, speaker_name = self._speaker(body)
-        if policy is not None and scoped.adult_speaker(policy, body) is None:
+        if policy is not None:
+            # Who is speaking (#126): a known grown-up's voice is the house's.
+            policy, _known = scoped.resolve(policy, body)
+        if policy is not None:
             permissions = getattr(self._ctx, "permissions", None)
             facts = permissions.facts if permissions is not None else (lambda _ref: None)
             verdict = check_voice(policy, INTENT, [], facts=facts, now=_now())

@@ -13,13 +13,24 @@ profile.
 from __future__ import annotations
 
 import copy
+import secrets
 import threading
 import time
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 
 from homeframe.core.logging import get_logger
 from homeframe.models.person import person_id_for
+from homeframe.permissions.grants import (
+    GRANTS_RECORD_ID,
+    MAX_LIVE,
+    Grant,
+    GrantRefused,
+    GrantsRecord,
+    tidy,
+    validate_new,
+)
 from homeframe.permissions.model import (
     PERMISSIONS_RECORD_ID,
     PERMISSIONS_SCHEMA_VERSION,
@@ -35,9 +46,11 @@ from homeframe.permissions.policy import (
     blocked,
     check_call,
     check_category,
+    is_sensitive,
     may_play_next,
     music_level,
     policy_for,
+    with_grants,
 )
 from homeframe.permissions.voice import VoicePolicy
 from homeframe.storage.json_store import JsonCollection, RecordNotFound, StorageError
@@ -52,6 +65,12 @@ AUDIT_QUIET_S = 30.0
 REFUSED = "permissions.refused"
 #: An admin's preview: `as:<profile or screen>/user:<id>` (api/panel_ws).
 PREVIEW_PREFIX = "as:"
+#: The audit trail's actions for temporary grants (#126).
+GRANTED = "permissions.grant"
+REVOKED = "permissions.grant_revoke"
+EXPIRED = "permissions.grant_expired"
+#: Expired grants are looked for (and written down) at most this often.
+EXPIRY_SWEEP_S = 30.0
 
 
 class Conflict(Exception):
@@ -65,6 +84,10 @@ class Permissions:
         self._lock = threading.Lock()
         self._cached: PermissionsConfig | None = None
         self._quiet: dict[tuple[str, str, str], float] = {}
+        self._grants: GrantsRecord | None = None
+        self._swept = 0.0
+        #: Signs a sensitive grant's confirmation (grants.py `confirm_token`).
+        self._confirm_secret = secrets.token_bytes(32)
         from homeframe.permissions.scenes import SceneGuard
 
         #: The approved scenes and scripts, each checked against Home Assistant (#65).
@@ -113,6 +136,220 @@ class Permissions:
         log.info("permissions_saved", screens=len(config.screens), people=len(config.people))
         return config
 
+    # --- temporary grants (#126) ---------------------------------------------
+
+    def grants_record(self) -> GrantsRecord:
+        cached = self._grants
+        if cached is not None:
+            return cached
+        try:
+            raw = self._col.get(GRANTS_RECORD_ID)
+        except (RecordNotFound, StorageError):
+            raw = None
+        record = GrantsRecord()
+        if raw is not None:
+            try:
+                record = GrantsRecord.model_validate(raw)
+            except ValueError:
+                # A record edited by hand that no longer reads grants nothing:
+                # a grant only ever opens things up.
+                log.exception("permission_grants_invalid")
+        self._grants = record
+        return record
+
+    def _put_grants(self, grants: list[Grant]) -> GrantsRecord:
+        current = self.grants_record()
+        record = GrantsRecord(grants=tidy(grants, _now()), revision=current.revision + 1)
+        self._col.put(GRANTS_RECORD_ID, record.model_dump(mode="json"))
+        self._grants = record
+        return record
+
+    def grants(self) -> list[Grant]:
+        """Every grant kept: the live ones first, then the recently ended."""
+        self.note_expired(force=True)
+        return list(self.grants_record().grants)
+
+    def live_grants(self, to: str, now: datetime | None = None) -> list[Grant]:
+        """The grants that hold for `to` (`person:<id>` or a screen key) right now."""
+        now = now or _now()
+        return [g for g in self.grants_record().grants if g.to == to and g.live(now)]
+
+    def grant(self, grant: Grant, *, actor: str, confirm: str | None = None,
+              request: Any = None) -> Grant:
+        """Keep a new grant (grants.py `validate_new`), written down. Raises
+        GrantRefused in the admin's words."""
+        now = _now()
+        grant = validate_new(
+            grant, now=now, profile=self._profile_of(grant.to),
+            is_sensitive=lambda entity: is_sensitive(entity, self.facts(entity)),
+            confirm=confirm, secret=self._confirm_secret)
+        with self._lock:
+            current = list(self.grants_record().grants)
+            if sum(1 for g in current if g.live(now)) >= MAX_LIVE:
+                raise GrantRefused("There are too many grants; revoke some first")
+            grant = grant.model_copy(update={"created_at": now, "created_by": actor,
+                                             "revoked_at": None, "revoked_by": None,
+                                             "expiry_noted": False})
+            self._put_grants([*current, grant])
+        self._audit(GRANTED, actor, grant, request=request)
+        log.info("permission_granted", to=grant.to, capability=grant.capability,
+                 sensitive=grant.sensitive, until=grant.until.isoformat())
+        return grant
+
+    def revoke(self, grant_id: str, *, actor: str, request: Any = None) -> Grant | None:
+        """End a grant now; None when there is no such live grant."""
+        now = _now()
+        with self._lock:
+            current = list(self.grants_record().grants)
+            found = next((g for g in current if g.id == grant_id and g.live(now)), None)
+            if found is None:
+                return None
+            ended = found.model_copy(update={"revoked_at": now, "revoked_by": actor,
+                                             "expiry_noted": True})
+            self._put_grants([ended if g.id == grant_id else g for g in current])
+        self._audit(REVOKED, actor, ended, request=request)
+        return ended
+
+    def note_expired(self, *, force: bool = False) -> None:
+        """Write each grant that ran out to the audit trail, once. Expiry
+        itself needs nothing: a grant past its time is not read by the check."""
+        clock = time.monotonic()
+        if not force and clock - self._swept < EXPIRY_SWEEP_S:
+            return
+        self._swept = clock
+        now = _now()
+        record = self.grants_record()
+        due = [g for g in record.grants
+               if g.revoked_at is None and not g.live(now) and not g.expiry_noted]
+        if not due:
+            return
+        with self._lock:
+            ids = {g.id for g in due}
+            self._put_grants([g.model_copy(update={"expiry_noted": True}) if g.id in ids else g
+                              for g in self.grants_record().grants])
+        for grant in due:
+            self._audit(EXPIRED, "homeframe", grant)
+
+    def confirm_token(self, grant: Grant) -> str:
+        from homeframe.permissions.grants import confirm_token
+
+        return confirm_token(grant, self._confirm_secret)
+
+    def _profile_of(self, to: str) -> str:
+        if to.startswith("person:"):
+            return self.person_assignment(to.removeprefix("person:")).profile
+        return self.screen_assignment(to).profile
+
+    def _audit(self, action: str, actor: str, grant: Grant, *, request: Any = None) -> None:
+        audit = getattr(self._ctx, "audit", None)
+        if audit is None:
+            return
+        audit.record(
+            actor=actor, action=action, target=grant.to,
+            detail={"grant": grant.id, "to": grant.to, "capability": grant.capability,
+                    "entities": grant.entities, "rooms": grant.rooms,
+                    "until": grant.until.isoformat(), "sensitive": grant.sensitive,
+                    "note": grant.note},
+            request=request,
+        )
+
+    def grant_sentence(self, entry: dict[str, Any]) -> str:
+        """A grant's audit entry in the admin's words (Activity)."""
+        detail = entry.get("detail") or {}
+        to = str(detail.get("to") or entry.get("target") or "")
+        who = self._grantee(to)
+        what = self._grant_words(detail)
+        until = str(detail.get("until") or "")
+        try:
+            when = datetime.fromisoformat(until).astimezone().strftime("%b %-d, %-I:%M %p")
+        except ValueError:
+            when = until
+        action = entry.get("action")
+        actor = str(entry.get("actor") or "")
+        by = self.who(actor if ":" in actor else f"user:{actor}")
+        if action == GRANTED:
+            return f"{by} let {who} {what} until {when}."
+        if action == REVOKED:
+            return f"{by} ended {who}’s permission to {what}."
+        return f"{who}’s permission to {what} ran out at {when}."
+
+    def _grantee(self, to: str) -> str:
+        if to.startswith("person:"):
+            ident = to.removeprefix("person:")
+            people = getattr(self._ctx, "people", None)
+            try:
+                record = people.get(ident) if people is not None else None
+            except Exception:  # noqa: BLE001 - a name is never worth a failed page
+                record = None
+            name = getattr(record, "display_name", None) if record is not None else None
+            if not name:
+                # Not in Homeframe's people yet: the account they sign in with.
+                users = getattr(self._ctx, "users", None)
+                for user_id in (users.list_ids() if users is not None else []):
+                    account = users.get(user_id)
+                    entity = getattr(account, "person_entity_id", None)
+                    if entity and person_id_for(entity) == ident:
+                        name = account.name
+                        break
+            return name or ident
+        return self.who(to if to != VISITORS else "guest")
+
+    def _grant_words(self, detail: dict[str, Any]) -> str:
+        capability = str(detail.get("capability") or "")
+        if capability == "things":
+            names = []
+            for entity in detail.get("entities") or []:
+                fact = self.facts(str(entity))
+                names.append(fact.name if fact is not None and fact.name else str(entity))
+            return ("use " + ", ".join(names)) if names else "use some things"
+        return {"cameras": "see the cameras", "music": "control the music",
+                "media": "use the TV and music", "climate": "change the heating and cooling",
+                "lists": "change the lists", "calendars": "change the calendars",
+                }.get(capability, f"switch the {capability}")
+
+    def shadow(self, config: PermissionsConfig) -> Permissions:
+        """This service reading `config` instead of the stored record, for the
+        matrix's preview of an unsaved change (#126). It writes nothing: no
+        expiry sweep, no audit, no save."""
+        other = copy.copy(self)
+        other._cached = PermissionsConfig.model_validate(config.model_dump(mode="json"))
+        other._lock = threading.Lock()
+        other._swept = float("inf")
+        other._ctx = _NoAudit(self._ctx)
+        return other
+
+    def matrix(self, people: list[dict[str, Any]], screens: list[dict[str, Any]]) -> list[dict]:
+        """Who can do what (#126, permissions/matrix.py): a row per person and
+        per screen, each cell the check's own answer now."""
+        from homeframe.permissions.matrix import cells
+
+        rows: list[dict[str, Any]] = []
+        for person in people:
+            pid = str(person["id"])
+            admin = bool(person.get("admin"))
+            assignment = self.person_assignment(pid, admin=admin)
+            policies = self.person_policies(pid, admin=admin)
+            rows.append({
+                "key": f"person:{pid}", "kind": "person", "name": person.get("name") or pid,
+                "profile": assignment.profile, "rooms": list(assignment.rooms),
+                "ended": any(p.ended for p in policies),
+                "cells": cells(policies, admin=admin, facts=self.facts,
+                               grants=self.live_grants(f"person:{pid}")),
+            })
+        for screen in screens:
+            key = str(screen["key"])
+            assignment = self.screen_assignment(key)
+            policies = self.screen_policies(key)
+            rows.append({
+                "key": key, "kind": screen.get("kind") or key.partition(":")[0],
+                "name": screen.get("name") or key, "profile": assignment.profile,
+                "room": screen.get("room"), "unknown_voice": assignment.unknown_voice,
+                "ended": any(p.ended for p in policies),
+                "cells": cells(policies, admin=False, facts=self.facts,
+                               grants=self.live_grants(key)),
+            })
+        return rows
+
     # --- what the check knows about the house --------------------------------
 
     def facts(self, entity_id: str) -> Fact | None:
@@ -154,11 +391,15 @@ class Permissions:
 
     # --- who is asking -------------------------------------------------------
 
-    def _policy(self, assignment: Assignment, here: str | None) -> Policy | None:
+    def _policy(self, assignment: Assignment, here: str | None, *,
+                grants_of: str | None = None) -> Policy | None:
+        """One profile made concrete: the assignment's profile and options,
+        a person's own rooms (#126), and the live grants of `grants_of`
+        (`person:<id>` or a screen key, #126)."""
         config = self.get()
         ended = assignment.expires is not None and assignment.expires < _today()
         options = config.options.get(assignment.profile)
-        return policy_for(
+        policy = policy_for(
             assignment.profile,
             options,
             here=here,
@@ -167,7 +408,14 @@ class Permissions:
             music=assignment.music,
             play_next=assignment.play_next,
             scenes=self.scenes.allowed(options.scenes) if options is not None else (),
+            own_rooms=assignment.rooms,
         )
+        if policy is not None and grants_of:
+            self.note_expired()
+            live = self.live_grants(grants_of)
+            if live:
+                policy = with_grants(policy, live)
+        return policy
 
     def screen_assignment(self, key: str) -> Assignment:
         return self.get().screens.get(key) or Assignment()
@@ -180,7 +428,21 @@ class Permissions:
         return Assignment(profile="admin" if admin else "adult")
 
     def screen_policies(self, key: str) -> list[Policy]:
-        policy = self._policy(self.screen_assignment(key), self.screen_room(key))
+        policy = self._policy(self.screen_assignment(key), self.screen_room(key), grants_of=key)
+        return [policy] if policy is not None else []
+
+    def person_policies(self, person_id: str | None, *, admin: bool = False,
+                        here: str | None = None) -> list[Policy]:
+        """A person's policy (#126): their profile, their own rooms and their
+        live grants. `here` is the room of the shared screen Homeframe knows
+        them at (their voice); None on their own phone."""
+        assignment = self.person_assignment(person_id, admin=admin)
+        policy = self._policy(assignment, here,
+                              grants_of=f"person:{person_id}" if person_id else None)
+        if policy is not None and here and policy.rooms is not None:
+            # At a shared screen a person also has the room it is in, as a
+            # guest does: their own rooms are in addition to it (#126).
+            policy = replace(policy, rooms=policy.rooms | {here})
         return [policy] if policy is not None else []
 
     def user_policies(self, user_id: str) -> list[Policy]:
@@ -188,9 +450,7 @@ class Permissions:
         if account is None:
             return []
         person = person_id_for(account.person_entity_id) if account.person_entity_id else None
-        assignment = self.person_assignment(person, admin=account.role == "admin")
-        policy = self._policy(assignment, None)
-        return [policy] if policy is not None else []
+        return self.person_policies(person, admin=account.role == "admin")
 
     def preview_policies(self, value: str) -> list[Policy]:
         """An admin's Preview as: a profile (`kid`) or a screen (`panel:kitchen`)."""
@@ -388,7 +648,9 @@ class Permissions:
         if not policies:
             return record
         out = copy.deepcopy(record)
-        no_doors = any(not policy.sensitive for policy in policies)
+        # A live, confirmed grant to a door (#126) shows the Doors sheet's
+        # controls; the server still refuses every door it does not name.
+        no_doors = any(not policy.sensitive and not policy.granted_doors for policy in policies)
         # What the Doors sheet says under the doors (the runtime's `access.<ask>`).
         ask = "ask_adult" if any(p.profile == "kid" for p in policies) else "not_here"
         no_cameras = any(not policy.cameras for policy in policies)
@@ -437,10 +699,35 @@ class Permissions:
     def voice_policy(self, key: str) -> VoicePolicy | None:
         """A Kid or Guest screen's voice assistant, made concrete (#68); None for
         any other screen, whose voice is the house's own."""
-        for policy in self.screen_policies(key):
+        policies = self.screen_policies(key)
+        for policy in policies:
             if policy.profile in VOICE_PROFILES:
                 return self._voice_policy(policy, self.screen_room(key))
-        return None
+        if policies:
+            # Simple, or an Adult screen given less of the music: the house's own.
+            return None
+        # An Adult tablet that holds voices it does not know to a cautious
+        # profile (#126): only with the house's voice ID to tell who spoke.
+        config = self.get()
+        cautious = self.screen_assignment(key).unknown_voice
+        if cautious is None or not config.voice_speaker_entity or not key.startswith("panel:"):
+            return None
+        policy = self._policy(Assignment(profile=cautious), self.screen_room(key))
+        if policy is None:
+            return None
+        return replace(self._voice_policy(policy, self.screen_room(key)), unknown=True)
+
+    def person_voice_policy(self, person_id: str, room: str | None) -> VoicePolicy | None:
+        """A person the voice ID knows, at a screen in `room` (#126): None
+        when their voice is the house's own (Adult, Admin, Simple), else their
+        Kid or Guest profile's voice in this room and their own rooms."""
+        assignment = self.person_assignment(person_id)
+        if assignment.profile not in VOICE_PROFILES:
+            return None
+        policy = self._policy(assignment, room)
+        if policy is None:
+            return None
+        return replace(self._voice_policy(policy, room), rooms=frozenset(assignment.rooms))
 
     def default_voice_policy(self, profile: str) -> VoicePolicy | None:
         """A profile's voice with no screen: a satellite Homeframe can't place."""
@@ -495,6 +782,17 @@ _ROUTE_WORDS: dict[str, str] = {
     "settings": "to change the screen's settings",
     "cameras": "to see the cameras",
 }
+
+
+class _NoAudit:
+    """A context that writes nothing to the audit trail (a shadow's)."""
+
+    def __init__(self, ctx: Any) -> None:
+        self._inner = ctx
+        self.audit = None
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
 
 
 def _without(value: Any, gone: Any, depth: int = 0) -> Any:

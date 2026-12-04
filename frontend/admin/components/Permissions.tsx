@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   api, ApiError,
-  type Assignment, type DashboardSummary, type Hours, type MusicLevel, type PermissionScreen, type PermissionsConfig,
+  type Assignment, type DashboardSummary, type GrantCapability, type Hours, type MusicLevel, type PermissionScreen, type PermissionsConfig,
   type PermissionsView, type ProfileId, type ProfileOptions, type SceneStatus, type VoiceCategory, type VoiceOptions,
 } from '../api';
 import { isolate } from '../../src/core/format.js';
@@ -26,8 +26,16 @@ import { StatusLine, useAction } from './action';
 import { Section } from './Shell';
 import { Button, Check, Empty, EmptyState, Field, FieldGroup, Input, Note, Select, Status, Table } from './ui/ad';
 import { ViewAsPanel } from './ViewAs';
+import { TemporaryAccess, WhoCanDoWhat } from './WhoCanDoWhat';
 
 const RESTRICTED: ProfileId[] = ['kid', 'guest', 'simple'];
+
+/** A matrix cell's "Give for a while" (#126): who and what the grant form starts with. */
+interface GrantAsk {
+  to: string;
+  capability: GrantCapability;
+  nonce: number;
+}
 
 /** The scoped voice's categories and defaults, for a server that sends none (#68). */
 const VOICE_CATEGORIES: VoiceCategory[] = [
@@ -45,18 +53,22 @@ function sceneIds(text: string): string[] {
 
 export const profileName = (id: string) => t(`admin.permissions.profile.${id}`);
 
-/** An assignment as stored: its last day only for a Guest, music only when chosen (#67). */
+/** An assignment as stored: its last day only for a Guest, music only when chosen (#67);
+ *  a person's own rooms, and an Adult tablet's unknown voices (#126), only when chosen. */
 function tidy(a: Assignment): Assignment {
   return {
     profile: a.profile,
     ...(a.profile === 'guest' && a.expires ? { expires: a.expires } : {}),
     ...(a.music ? { music: a.music } : {}),
     ...(a.play_next ? { play_next: true } : {}),
+    ...(a.rooms?.length ? { rooms: [...a.rooms] } : {}),
+    ...(a.unknown_voice && (a.profile === 'adult' || a.profile === 'admin') ? { unknown_voice: a.unknown_voice } : {}),
   };
 }
 
 /** An Adult with nothing else chosen: the default, not stored. */
-const isDefault = (a: Assignment) => a.profile === 'adult' && (!a.music || a.music === 'full') && !a.play_next;
+const isDefault = (a: Assignment) => a.profile === 'adult' && (!a.music || a.music === 'full') && !a.play_next
+  && !a.rooms?.length && !a.unknown_voice;
 
 /** A config the server and this page can compare: no stored Adult. */
 function clean(config: PermissionsConfig): PermissionsConfig {
@@ -162,6 +174,23 @@ function Screens({ view, draft, setDraft, onPreview }: {
                         aria-label={t('admin.permissions.playNextFor', { name })}
                         checked={Boolean(now.play_next)}
                         onChange={(event) => change(screen.key, { play_next: event.target.checked })} />
+                    ) : null}
+                    {screen.kind === 'panel' && (now.profile === 'adult' || now.profile === 'admin') ? (
+                      <>
+                        <Select id={`permissions-screen-unknown-${screen.key}`}
+                          aria-label={t('admin.permissions.unknownVoice.labelFor', { name })}
+                          value={now.unknown_voice ?? ''}
+                          onChange={(event) => change(screen.key, {
+                            unknown_voice: (event.target.value || null) as Assignment['unknown_voice'],
+                          })}>
+                          <option value="">{t('admin.permissions.unknownVoice.off')}</option>
+                          <option value="kid">{t('admin.permissions.unknownVoice.as', { profile: profileName('kid') })}</option>
+                          <option value="guest">{t('admin.permissions.unknownVoice.as', { profile: profileName('guest') })}</option>
+                        </Select>
+                        {now.unknown_voice && !draft.voice_speaker_entity ? (
+                          <span className="text-sm text-alert">{t('admin.permissions.unknownVoice.needsId')}</span>
+                        ) : null}
+                      </>
                     ) : null}
                   </div>
                 </td>
@@ -502,6 +531,7 @@ export function Permissions({ dashboards = [] }: { dashboards?: DashboardSummary
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ board: string; name: string; as: string; label: string } | null>(null);
   const [previewBoard, setPreviewBoard] = useState('');
+  const [ask, setAsk] = useState(null as GrantAsk | null);
   const { status, run, busy } = useAction();
 
   const load = useCallback(() => {
@@ -528,6 +558,8 @@ export function Permissions({ dashboards = [] }: { dashboards?: DashboardSummary
   }
   if (!view || !draft) return null;
 
+  const giveFrom = (to: string, capability: GrantCapability) =>
+    setAsk((last) => ({ to, capability, nonce: (last?.nonce ?? 0) + 1 }));
   const save = () =>
     run(t('admin.permissions.saving'), async () => {
       const next = await api.savePermissions(clean(draft));
@@ -546,6 +578,11 @@ export function Permissions({ dashboards = [] }: { dashboards?: DashboardSummary
         {!restricted ? <Note>{t('admin.permissions.allAdult')}</Note> : null}
         <StatusLine status={status} />
       </Section>
+      <WhoCanDoWhat view={view} draft={draft} setDraft={setDraft} dirty={dirty} onGive={giveFrom} />
+      {view.grants ? (
+        <TemporaryAccess view={view} ask={ask}
+          setView={(next) => { setView(next); setDraft((d) => (d && !dirty ? next.config : d)); }} />
+      ) : null}
       <Screens view={view} draft={draft} setDraft={setDraft}
         onPreview={(screen) => screen.board_id && setPreview({
           board: screen.board_id, name: screen.name, as: screen.key,

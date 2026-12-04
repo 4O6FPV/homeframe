@@ -10,6 +10,21 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Who can do what, rooms per person, temporary access and unknown voices
+  (#126):** Rooms & people → Permissions now opens with **Who can do what**,
+  every person and screen against rooms and lights, heating and cooling,
+  cameras, locks and the garage, the alarm, music, the calendar and admin, as
+  the server decides it, in plain words, with unsaved changes previewed. A
+  person can have **their own rooms** ("Mia: her bedroom"), allowed on their
+  phone and by voice wherever Homeframe knows it's them; a Kid or Guest
+  screen's own rule still wins. **Temporary access** gives a person or a screen
+  something until a time ("the sitter can use the front door until 9:00 PM"):
+  it ends by itself, can be ended early, and each grant, early end and expiry
+  is in Activity. A lock, the alarm or a garage door is never ticked for you,
+  needs an explicit confirmation, lasts at most 7 days, and is never given to
+  a Kid, a TV or the visitors, nor used by voice. An Adult tablet can hold
+  **unknown voices** to the Kid or Guest profile when the house has voice ID
+  (off unless chosen). docs/PERMISSIONS.md has the rules.
 - **Phone notifications only when away:** People → the person → Phone
   notifications has **Send to the phone**: **Always**, **Only when away** or
   **Only for urgent**. Only when away (the default for a new setup) sends a

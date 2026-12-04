@@ -202,6 +202,12 @@ def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
     if action == "permissions.refused" and getattr(ctx, "permissions", None) is not None:
         # A kid's or a guest's screen refused something (docs/PERMISSIONS.md).
         return ctx.permissions.sentence(entry)
+    if action.startswith("permissions.grant") and getattr(ctx, "permissions", None) is not None:
+        # A temporary grant given, taken back or run out (#126).
+        try:
+            return ctx.permissions.grant_sentence(entry)
+        except Exception:  # noqa: BLE001 - a sentence is never worth a failed page
+            return None
     if action.startswith("themes.") and entry.get("outcome", "ok") == "ok":
         try:
             text = _theme_sentence(ctx, action, entry.get("detail") or {})

@@ -14,6 +14,10 @@ export interface Assignment {
   music?: MusicLevel | null;
   /** With queue only: guests here may put a song next. */
   play_next?: boolean;
+  /** A person's own rooms (#126): allowed for what their profile may switch. People only. */
+  rooms?: string[];
+  /** An Adult tablet's unknown voices (#126): held to this profile when the voice ID knows nobody. */
+  unknown_voice?: 'kid' | 'guest' | null;
 }
 
 export interface Hours {
@@ -109,6 +113,88 @@ export interface PermissionPerson {
   name: string;
   kid: boolean;
   accounts: string[];
+  /** Signs in with an admin account. */
+  admin?: boolean;
+}
+
+/** The who-can-do-what columns (#126; backend permissions/matrix.py). */
+export type MatrixCapability = 'lights' | 'climate' | 'cameras' | 'locks' | 'alarm' | 'music' | 'calendar' | 'admin';
+
+/** One cell: what the server's check would decide now. */
+export interface MatrixCell {
+  /** all, some or none; music: full, queue or none. */
+  level: 'all' | 'some' | 'none' | 'full' | 'queue';
+  /** Room-scoped columns: the rooms (null: every room). */
+  rooms?: string[] | null;
+  /** Things a grant names. */
+  things?: string[];
+  /** The live grants behind it. */
+  grants: { id: string; until: string }[];
+  /** Calendar: may delete events too. */
+  delete?: boolean;
+  /** Music: only in TV and music hours. */
+  hours?: boolean;
+}
+
+export interface MatrixRow {
+  key: string;
+  kind: 'person' | 'panel' | 'tv' | 'visitors';
+  name: string;
+  profile: ProfileId;
+  ended: boolean;
+  /** A person's own rooms. */
+  rooms?: string[];
+  /** A screen's room. */
+  room?: string | null;
+  unknown_voice?: 'kid' | 'guest' | null;
+  cells: Record<MatrixCapability, MatrixCell>;
+}
+
+export interface Matrix {
+  capabilities: MatrixCapability[];
+  rows: MatrixRow[];
+}
+
+/** What a temporary grant gives (#126; backend permissions/grants.py). */
+export type GrantCapability =
+  | 'lights' | 'switches' | 'fans' | 'covers' | 'climate' | 'media' | 'lists' | 'calendars' | 'vacuums'
+  | 'cameras' | 'music' | 'things';
+
+export interface Grant {
+  id: string;
+  /** `person:<id>`, `panel:<id>`, `tv:<id>` or `visitors`. */
+  to: string;
+  capability: GrantCapability;
+  rooms: string[];
+  entities: string[];
+  /** ISO instant. */
+  until: string;
+  /** Names a lock, the alarm or a garage door, and was confirmed. */
+  sensitive: boolean;
+  note: string;
+  created_at: string | null;
+  created_by: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+}
+
+export interface NewGrant {
+  to: string;
+  capability: GrantCapability;
+  rooms?: string[];
+  entities?: string[];
+  until: string;
+  note?: string;
+  /** The token a 428 handed back: the admin confirmed exactly this grant. */
+  confirm?: string;
+}
+
+/** A lock, alarm panel, garage door, gate or door a grant can name. */
+export interface DoorThing {
+  id: string;
+  name: string;
+  kind: 'locks' | 'alarm';
+  room: string;
 }
 
 /** How a Kid or Guest tablet's voice works now (#68). */
@@ -144,9 +230,21 @@ export interface PermissionsView {
   today: string;
   /** Each approved scene and script, as last checked; absent from a server before #65. */
   scenes?: Record<string, SceneStatus>;
+  /** Who can do what (#126); absent from an older server. */
+  matrix?: Matrix;
+  /** Temporary grants: the live ones, then the recently ended (#126). */
+  grants?: Grant[];
+  grant_capabilities?: GrantCapability[];
+  door_things?: DoorThing[];
 }
 
 export const permissionsApi = {
   getPermissions: () => request<PermissionsView>('GET', '/api/permissions'),
   savePermissions: (config: PermissionsConfig) => request<PermissionsView>('PUT', '/api/permissions', config),
+  /** Who can do what for an unsaved copy (#126): nothing is saved. */
+  previewMatrix: (config: PermissionsConfig) => request<Matrix>('POST', '/api/permissions/matrix', config),
+  /** A 428 (`detail.code` confirm) asks to confirm a lock, the alarm or a garage door. */
+  createGrant: (grant: NewGrant) => request<PermissionsView & { grant: Grant }>('POST', '/api/permissions/grants', grant),
+  revokeGrant: (id: string) =>
+    request<PermissionsView & { grant: Grant }>('DELETE', `/api/permissions/grants/${encodeURIComponent(id)}`),
 };

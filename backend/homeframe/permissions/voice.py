@@ -21,8 +21,9 @@ The rules, in order:
 4. Scenes and scripts only when the admin approved that one and its check
    against Home Assistant said it touches no lock (#65, permissions/scenes.py).
 5. Things to switch (lights, fans, covers, climate): only in the screen's own
-   room, and only the categories allowed. A request Homeframe can't place in a
-   room is refused.
+   room (and, for a person the house's voice ID knows, their own rooms, #126),
+   and only the categories allowed. A request Homeframe can't place in a room
+   is refused.
 6. Timers, weather, the time, lists, messages and music: by category; music
    also by the screen's music level and a Kid's TV and music hours.
 7. Anything else, including an intent Homeframe has never heard of: refused.
@@ -106,6 +107,11 @@ class VoicePolicy:
     music: str = "full"
     #: A Kid's TV and music hours; empty: any time.
     media_hours: tuple[Hours, ...] = ()
+    #: A known person's own rooms (#126), allowed besides `room`.
+    rooms: frozenset[str] = frozenset()
+    #: An Adult screen holding a voice it does not recognize to this
+    #: cautious profile (#126); a voice it knows is held to its person.
+    unknown: bool = False
 
 
 @dataclass(frozen=True)
@@ -195,7 +201,8 @@ def _check_targets(policy: VoicePolicy, refs: list[str], facts: Facts) -> VoiceV
         category = DOMAIN_CATEGORY.get(domain)
         if category is None or category not in policy.allow:
             return _no(policy, "kind", category=category, target=ref, targets=refs)
-        if policy.room is None or fact is None or fact.area_id != policy.room:
+        rooms = policy.rooms | ({policy.room} if policy.room else set())
+        if fact is None or fact.area_id is None or fact.area_id not in rooms:
             return _no(policy, "room", category=category, target=ref, targets=refs)
         categories.add(category)
     first = sorted(categories)[0] if len(categories) == 1 else ",".join(sorted(categories))
