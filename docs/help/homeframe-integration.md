@@ -17,7 +17,8 @@ Needs Home Assistant 2025.2 or later.
 
 ## What it adds
 
-- Actions: `homeframe.alert`, `homeframe.clear_alert`, `homeframe.show_camera`, `homeframe.display`, `homeframe.announce`, `homeframe.note`, `homeframe.tv_command`.
+- Actions: `homeframe.alert`, `homeframe.clear_alert`, `homeframe.show_camera`, `homeframe.display`, `homeframe.announce`, `homeframe.note`, `homeframe.notify_person`, `homeframe.request_media`, `homeframe.tv_command`.
+- Voice sentences to copy into Home Assistant's `/config/custom_sentences/en/`: `homeframe_media.yaml` ("request Dune Part Two", [Seerr](overseerr.md)) and `homeframe_messages.yaml` ("tell Sam dinner's ready", [messages by voice](../MESSAGES.md#by-voice)).
 - A device for each screen, with an online sensor, and an activity sensor for each TV (playing, paused, idle).
 - For each Frame (a display-only photo frame): **Next photo** and **Previous photo** buttons, a **Paused** switch, and an **Album** select (*Screensaver photos*, *Built-in*, or an album from the picture library).
 - **Homeframe Scoped voice**, a conversation agent, and the **Homeframe scoped voice** Assist pipeline that uses it, made only when a tablet has the Kid or Guest profile. Kid and Guest tablets' voice goes through it, so they can do only what their profile allows ([Voice on Kid and Guest tablets](scoped-voice.md)).

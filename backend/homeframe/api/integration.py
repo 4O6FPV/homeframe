@@ -40,7 +40,7 @@ token is in the audit trail, as is every call that changes something
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -364,6 +364,59 @@ class VoiceSong(BaseModel):
     esphome: str | None = Field(default=None, max_length=64)
     satellite: str | None = Field(default=None, max_length=255)
     device: str | None = Field(default=None, max_length=64)
+
+
+class VoiceMessage(BaseModel):
+    """A voice message (#70, voice/message.py): the words as said (`text`), or
+    already taken apart (`to` a person, a room or "everyone", and `message`)."""
+
+    text: str = Field(default="", max_length=1000)
+    to: str = Field(default="", max_length=128)
+    message: str = Field(default="", max_length=300)
+    deliver: Literal["auto", "phone", "both"] | None = None
+    #: Who it is from, in words; unset: the speaker, else the room.
+    sender: str = Field(default="", max_length=128)
+    urgent: bool = False
+    hours: float | None = Field(default=None, ge=0, le=7 * 24)
+    silent: bool = False
+    #: Check everything and say what would be sent, but send nothing.
+    dry_run: bool = False
+    panel: str | None = Field(default=None, max_length=64)
+    esphome: str | None = Field(default=None, max_length=64)
+    satellite: str | None = Field(default=None, max_length=255)
+    device: str | None = Field(default=None, max_length=64)
+    #: The room it was said in, when there is no satellite to place it.
+    area: str | None = Field(default=None, max_length=64)
+    #: The person Home Assistant knows is speaking, if any.
+    person: str | None = Field(default=None, max_length=255)
+
+
+@v1.post("/voice/message")
+async def voice_message(
+    body: VoiceMessage,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """"Tell Sam dinner's ready": a message through the messages service, held
+    to a Kid or Guest screen's voice profile. `handled` false: not a message
+    (the assistant should answer it); else `speech` to say, and what was sent."""
+    from homeframe.automation.core import integration_write_allowed
+    from homeframe.voice.message import voice_messages_of
+
+    if not body.dry_run and not integration_write_allowed(token.id):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            "Too many changes from this key; wait a minute.")
+    answer = await voice_messages_of(ctx).send(body.model_dump())
+    if answer.get("ok") and not answer.get("dry_run"):
+        ctx.audit.record(
+            actor=f"apikey:{token.id}", action="voice.message",
+            target=", ".join(answer.get("to") or []) or None,
+            detail={"via": "integration", "key": token.name, "deliver": answer.get("deliver"),
+                    "sender": answer.get("sender"), "ids": answer.get("ids")},
+            request=request, outcome="ok",
+        )
+    return answer
 
 
 @v1.post("/voice/report")

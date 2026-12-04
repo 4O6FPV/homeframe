@@ -1,0 +1,34 @@
+# Voice sentences for Homeframe's messages (docs/MESSAGES.md, "By voice").
+# Copy this file to /config/custom_sentences/en/ in Home Assistant, then restart
+# Home Assistant (or reload Assist). Assist and voice satellites then answer:
+#   "tell Sam dinner's ready"
+#   "let Sam know the package is here"
+#   "remind Sam to take out the trash"
+#   "tell Sam on their phone I'm running late"
+#   "tell everyone dinner's ready"
+# Homeframe takes the words apart itself, against the household's names, and
+# answers what to say ("Okay, I'll tell Sam."). Something that is not a message
+# ("tell me a joke") is answered "Sorry, I didn't understand that.": with an AI
+# conversation agent and "Prefer handling commands locally" on, delete the last
+# sentence ("tell {words}") so those still reach the agent, and say
+# "tell Sam that ..." or "tell Sam to ..." instead.
+language: "en"
+intents:
+  HomeframeSendMessage:
+    data:
+      - sentences:
+          - "tell {who} (that|to) {message}"
+          - "let {who} know [that] {message}"
+          - "remind {who} (to|that|about) {message}"
+          - "ask {who} (to|if|whether) {message}"
+          - "(send|leave|write) [a] (message|note|text) (to|for) {who} (saying|that) {message}"
+          - "(send|leave|write) [a] (message|note|text) (to|for) {words}"
+          - "(text|message) {words}"
+          - "tell {words}"
+lists:
+  who:
+    wildcard: true
+  message:
+    wildcard: true
+  words:
+    wildcard: true

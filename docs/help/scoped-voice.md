@@ -2,7 +2,9 @@
 
 A tablet with the **Kid** or **Guest** profile keeps its wake word, but its voice
 assistant only does what that profile allows: by default, lights in the room the
-tablet is in, timers, the weather, the time, and adding a song to the queue. It
+tablet is in, timers, the weather, the time, and adding a song to the queue; a
+Kid tablet may also send the household a message ("tell Sam dinner's ready",
+[messages by voice](../MESSAGES.md#by-voice)). It
 never touches the locks, the alarm, the garage or the doors. Ask for something
 else and it answers calmly, "That needs a grown-up" on a Kid tablet, "That's not
 available on this screen" on a Guest one, and the refusal is listed under
@@ -23,7 +25,8 @@ available on this screen" on a Guest one, and the refusal is listed under
 In Homeframe: **Rooms & people → Permissions → Profile options**. Kid and Guest
 each have a **Voice** section: the voice assistant on or off, a checkbox per
 category (lights, fans, blinds and heating in the room; timers; weather; the
-time; adding songs; shopping lists and notes), the scenes and scripts it may
+time; adding songs; shopping lists and notes; messages to the household), the
+scenes and scripts it may
 run, and, for Kid, whether a grown-up's voice gets full access. Save, and it
 applies to the next thing anyone says.
 

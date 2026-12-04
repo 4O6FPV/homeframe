@@ -416,6 +416,18 @@
           "name": "Silent",
           "description": "No chime on the screens it shows on. A phone notification still makes its own sound."
         },
+        "sender": {
+          "name": "From",
+          "description": "Who it is from, in words. Set it (or Satellite, or Dry run) when a voice assistant sends the message: unset, it is the speaker Home Assistant knows, else the satellite's room. Person can then also be everyone (everyone at home)."
+        },
+        "satellite": {
+          "name": "Satellite",
+          "description": "The voice satellite that heard it. A satellite in a room with a Kid or Guest screen may message the household only when that profile allows it."
+        },
+        "dry_run": {
+          "name": "Dry run",
+          "description": "Check everything and answer what would be sent, without sending it."
+        },
         "config_entry_id": {
           "name": "Homeframe server",
           "description": "Only needed with more than one Homeframe server."

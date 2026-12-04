@@ -22,8 +22,8 @@ The rules, in order:
 5. Things to switch (lights, fans, covers, climate): only in the screen's own
    room, and only the categories allowed. A request Homeframe can't place in a
    room is refused.
-6. Timers, weather, the time, lists and music: by category; music also by the
-   screen's music level and a Kid's TV and music hours.
+6. Timers, weather, the time, lists, messages and music: by category; music
+   also by the screen's music level and a Kid's TV and music hours.
 7. Anything else, including an intent Homeframe has never heard of: refused.
 """
 
@@ -63,6 +63,8 @@ INTENT_CATEGORIES: dict[str, str] = {
     # Homeframe's own: one song to the end of the room's queue (the scoped
     # agent hears "add <song> to the queue" itself).
     "HomeframeQueueSong": "music",
+    # A voice message to one of the household (#70, voice/message.py).
+    "HomeframeSendMessage": "messages",
 }
 #: Intents that act on named things: each target is checked.
 TARGET_INTENTS: frozenset[str] = frozenset({

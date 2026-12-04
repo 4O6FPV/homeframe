@@ -5,7 +5,8 @@ And what the TVs used to be sent through `script.homeframe_command`: `tv_command
 answers with a sentence to speak (also the voice intent's, intent.py).
 `notify_person` is a message for a person or a room rather than a device:
 Homeframe picks the screen nearest them, their phone, or waits until they are
-home.
+home. With `sender`, `satellite` or `dry_run` (or `person: everyone`) it is a
+voice message (#70), as a house's own voice assistant sends one.
 An alert's phone notifications (`notify`) are remembered by key, so that when
 the alert is dismissed on a screen (Homeframe fires `homeframe_alert_dismissed`)
 they are taken off the phones too.
@@ -43,6 +44,7 @@ from .const import (
     ATTR_CONFIG_ENTRY_ID,
     ATTR_DATA,
     ATTR_DELIVER,
+    ATTR_DRY_RUN,
     ATTR_HOURS,
     ATTR_KEY,
     ATTR_KIND,
@@ -56,6 +58,7 @@ from .const import (
     ATTR_SCREENS,
     ATTR_SEASONS,
     ATTR_SECONDS,
+    ATTR_SENDER,
     ATTR_SEVERITY,
     ATTR_SILENT,
     ATTR_TEXT,
@@ -67,6 +70,7 @@ from .const import (
     DISPLAY_KINDS,
     DOMAIN,
     EVENT_ALERT_DISMISSED,
+    EVERYONE,
     MEDIA_TYPES,
     SERVICE_ALERT,
     SERVICE_ANNOUNCE,
@@ -174,6 +178,13 @@ NOTIFY_PERSON_SCHEMA = vol.Schema(
         # Unset: the person's own default in Homeframe (docs/MESSAGES.md).
         vol.Optional(ATTR_DELIVER): vol.In(("auto", "phone", "both")),
         vol.Optional(ATTR_SILENT, default=False): cv.boolean,
+        # A voice message (#70): who it is from in words (else the speaker,
+        # else the satellite's room), the satellite that heard it (a Kid or
+        # Guest screen's room holds it to that profile), and a dry run that
+        # checks everything and sends nothing.
+        vol.Optional(ATTR_SENDER): vol.All(cv.string, vol.Length(max=128)),
+        vol.Optional(ATTR_SATELLITE): cv.string,
+        vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean,
     }
 )
 
@@ -231,6 +242,36 @@ async def request_media_for(
     if satellite:
         payload["satellite"] = satellite
     return await _send(entry, "request_media", payload)
+
+
+async def _voice_message(
+    hass: HomeAssistant, entry: Any, call: ServiceCall, payload: dict[str, Any]
+) -> ServiceResponse:
+    """notify_person as a voice message (#70): Homeframe notes the sender, holds
+    a Kid or Guest screen's room to its profile, and answers `speech` to say.
+    Refused: the answer (`ok` false, `speech`) with `response_variable`, else an
+    error with the reason."""
+    body: dict[str, Any] = {
+        "to": payload.get("person") or payload.get("room"),
+        "message": payload["message"],
+        "dry_run": call.data[ATTR_DRY_RUN],
+        "urgent": payload["urgent"],
+        "hours": payload["hours"],
+        "silent": bool(payload.get("silent")),
+    }
+    for key in (ATTR_DELIVER, ATTR_SENDER, ATTR_SATELLITE):
+        if call.data.get(key):
+            body[key] = call.data[key]
+    if speaker := person_for_user(hass, call.context.user_id):
+        body["person"] = speaker
+    result = await _send(entry, "voice_message", body)
+    if not result.get("ok") and not call.return_response:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="request_failed",
+            translation_placeholders={"error": str(result.get("speech") or "not sent")},
+        )
+    return result if call.return_response else None
 
 
 TV_COMMAND_SCHEMA = vol.Schema(
@@ -449,6 +490,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
             payload["deliver"] = call.data[ATTR_DELIVER]
         if call.data[ATTR_SILENT]:
             payload["silent"] = True
+        if (call.data.get(ATTR_SENDER) or call.data.get(ATTR_SATELLITE)
+                or call.data[ATTR_DRY_RUN] or person.casefold() == EVERYONE):
+            return await _voice_message(hass, entry, call, payload)
         result = await _send(entry, "notify_person", payload)
         return result if call.return_response else None
 

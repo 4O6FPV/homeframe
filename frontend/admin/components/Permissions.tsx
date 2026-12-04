@@ -27,9 +27,11 @@ import { ViewAsPanel } from './ViewAs';
 const RESTRICTED: ProfileId[] = ['kid', 'guest', 'simple'];
 
 /** The scoped voice's categories and defaults, for a server that sends none (#68). */
-const VOICE_CATEGORIES: VoiceCategory[] = ['lights', 'fans', 'covers', 'climate', 'timers', 'weather', 'time', 'music', 'lists'];
+const VOICE_CATEGORIES: VoiceCategory[] = [
+  'lights', 'fans', 'covers', 'climate', 'timers', 'weather', 'time', 'music', 'lists', 'messages',
+];
 const VOICE_DEFAULTS: Record<string, VoiceCategory[]> = {
-  kid: ['lights', 'timers', 'weather', 'time', 'music'],
+  kid: ['lights', 'timers', 'weather', 'time', 'music', 'messages'],
   guest: ['lights', 'timers', 'weather', 'time', 'music'],
 };
 

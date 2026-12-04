@@ -197,6 +197,35 @@ class ScopedVoice:
                 return key, policy
         return None
 
+    def screen_policy(self, body: dict[str, Any]) -> tuple[str | None, VoicePolicy | None]:
+        """The Kid or Guest policy a request from the house's own pipeline is
+        held to (a voice message, #70): the tablet's own, else the strictest Kid
+        or Guest screen in the satellite's room; (None, None) for the house's
+        own voice. Unlike `check`, a satellite Homeframe can't place is not held
+        to the Guest defaults: it was not routed through the scoped pipeline."""
+        panel_id = self._panel_for(body)
+        if panel_id is not None:
+            policy = self.policy(panel_id)
+            return (f"panel:{panel_id}", policy) if policy is not None else (None, None)
+        found = self._room_policy(body)
+        return found if found is not None else (None, None)
+
+    def adult_speaker(self, policy: VoicePolicy, body: dict[str, Any]) -> str | None:
+        return self._adult_speaker(policy, body)
+
+    def heard_speaker(self) -> str | None:
+        """Who the house's voice ID heard just now, if it is set up."""
+        permissions = self._permissions()
+        if permissions is None:
+            return None
+        try:
+            return self._voice_id(permissions.get().voice_speaker_entity)
+        except Exception:  # noqa: BLE001 - no voice ID is nobody known
+            return None
+
+    def write_down(self, caller: str, verdict: VoiceVerdict, intent: str, text: str) -> None:
+        self._write_down(caller, verdict, intent, text)
+
     def check(self, body: dict[str, Any]) -> dict[str, Any]:
         """May this satellite's voice do this? `{allow, scoped, profile, speech,
         category, why}`; `scoped` false is the house's own assistant."""

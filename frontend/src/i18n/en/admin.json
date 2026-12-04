@@ -1243,6 +1243,7 @@
   "admin.permissions.voice.category.time": "Time and date",
   "admin.permissions.voice.category.music": "Add songs to the queue (as the music allows)",
   "admin.permissions.voice.category.lists": "Shopping lists and notes",
+  "admin.permissions.voice.category.messages": "Messages to the household (“tell Sam dinner’s ready”)",
   "admin.permissions.voice.scenes": "Scenes and scripts it may run",
   "admin.permissions.voice.scenesHint": "Their entity ids from Home Assistant, separated by commas. Homeframe can’t see what a scene or script does, so list only ones you trust.",
   "admin.permissions.voice.adultVoice": "A grown-up’s voice gets full access",

@@ -69,8 +69,11 @@ DEFAULT_KINDS: dict[str, tuple[str, ...] | None] = {
 #: What a Kid or Guest tablet's voice assistant may do (#68,
 #: docs/PERMISSIONS.md "Voice"), by category, in the admin's words. Things to
 #: switch count only in the screen's own room; the rest has no room.
+#: "messages" is a voice message to one of the household ("tell Sam dinner's
+#: ready", #70, voice/message.py).
 VOICE_CATEGORIES: tuple[str, ...] = (
     "lights", "fans", "covers", "climate", "timers", "weather", "time", "music", "lists",
+    "messages",
 )
 #: The categories that switch things, and the domains behind each.
 VOICE_DOMAINS: dict[str, tuple[str, ...]] = {
@@ -79,9 +82,10 @@ VOICE_DOMAINS: dict[str, tuple[str, ...]] = {
     "covers": ("cover",),
     "climate": ("climate",),
 }
-#: Each profile's voice as it comes.
+#: Each profile's voice as it comes. A Kid is family, so a Kid tablet may
+#: message the household from the start; a Guest's may not until it is ticked.
 DEFAULT_VOICE: dict[str, tuple[str, ...]] = {
-    "kid": ("lights", "timers", "weather", "time", "music"),
+    "kid": ("lights", "timers", "weather", "time", "music", "messages"),
     "guest": ("lights", "timers", "weather", "time", "music"),
 }
 #: The profiles whose tablets get the scoped assistant.

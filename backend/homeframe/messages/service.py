@@ -221,13 +221,16 @@ class MessageService:
         sender: str = "",
         deliver: str | None = None,
         silent: bool = False,
+        dry_run: bool = False,
     ) -> Message:
         """Keep a new message and route it at once. Invalid: nobody or no room
         by that name, a room with no screens at all, or both or neither; a
         `deliver` that is not one of route.py's, or not for a person, or "phone"
         for a person with no phone.
 
-        `deliver` None is the person's own default (People → the person)."""
+        `deliver` None is the person's own default (People → the person).
+        `dry_run` checks all of that and answers the message it would send,
+        without keeping or routing it (a voice test, #70)."""
         words = (text or "").strip()
         if not words:
             raise Invalid("Write a message first.")
@@ -266,6 +269,8 @@ class MessageService:
             sent_at=now,
             expires_at=now + span * 3600,
         )
+        if dry_run:
+            return message
         self._messages[message.id] = message
         log.info("message_sent", id=message.id, to_kind=to_kind, urgent=message.urgent,
                  deliver=deliver or "default")

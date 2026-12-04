@@ -18,6 +18,7 @@ from .coordinator import HomeframeConfigEntry
 from .entity import server_identifier
 from .scoped_voice import (
     HOME_ASSISTANT_AGENT,
+    MESSAGE_START,
     NO_CHECK,
     NOT_UNDERSTOOD,
     QUEUE_SONG,
@@ -114,6 +115,15 @@ class ScopedVoiceAgent(conversation.ConversationEntity):
             except HomeframeError:
                 return NO_CHECK
             return str(answer.get("speech") or NO_CHECK)
+        if MESSAGE_START.match(user_input.text.strip()):
+            # "Tell Sam dinner's ready" (#70): Homeframe takes it apart and holds
+            # it to this screen's profile; not a message ("tell me a joke") goes on.
+            try:
+                answer = await client.voice_message({"text": user_input.text, **where})
+            except HomeframeError:
+                return NO_CHECK
+            if answer.get("handled"):
+                return str(answer.get("speech") or NO_CHECK)
         try:
             result = await async_recognize(self.hass, user_input)
         except ScopedVoiceUnavailable:

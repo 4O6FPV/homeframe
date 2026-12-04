@@ -5,7 +5,8 @@ package is here". Homeframe decides where it shows, holds it while there is
 nowhere good to show it, and takes it off every screen once somebody has seen
 it.
 
-Send one from the admin (**Household → Send a message**), from Home Assistant
+Send one from the admin (**Household → Send a message**), by voice ("tell Sam
+dinner's ready", [below](#by-voice)), from Home Assistant
 (the `homeframe.notify_person` action), or from anything that holds an
 integration API token (`POST /api/integration/v1/notify_person`), or an API key,
 its webhook or an AI assistant with the `screens` scope (the action
@@ -191,10 +192,73 @@ data:
 It answers with the message's `id` and where it went (`status`: `showing` or
 `waiting`, and `reason`) when called with `response_variable`.
 
+## By voice
+
+"Tell Sam dinner's ready" sends Sam a message the same way: the screen in
+their room with its chime, else their phone, quiet hours and privacy as
+above. The voice answers in a few words ("Okay, I'll tell Sam.").
+
+| Say | Sends |
+| --- | --- |
+| "tell Sam dinner's ready", "tell Sam that dinner's ready" | "Dinner's ready." to Sam |
+| "tell Sam to come downstairs" | "Come downstairs." |
+| "let Sam know the package is here" | "The package is here." |
+| "send a message to Sam saying ...", "message Sam ..." | the words after the name |
+| "remind Sam to take out the trash" | "Remember to take out the trash." |
+| "ask Sam to feed the dog" | "Can you feed the dog?" |
+| "tell Sam on their phone I'm running late", "text Sam ..." | to their phone only (**Their phone**) |
+| "tell Sam dinner's ready on their phone too" | their room and their phone (**Both**) |
+| "tell everyone dinner's ready" | each person at home, except whoever said it; "on their phones" reaches everyone, home or not |
+| "tell the kitchen pizza's here" | the kitchen's screens (a message to a room) |
+
+- **Names** are the household's (**Rooms & people**): a whole name, a first
+  name, or close to one, as speech-to-text spells it ("Alexa" finds Alex). A
+  name nobody has gets "I don't know anyone called Bob."; nothing is sent.
+- **Who it is from** shows on the message ("For Sam, from Alex"): the speaker
+  when Home Assistant knows them (a signed-in Assist, or the house's voice ID
+  under **Permissions → Scoped voice**), else the room the satellite is in.
+- **Not a message** ("tell me a joke", "let the dog out") is left alone.
+
+**Kid and Guest tablets.** A Kid or Guest tablet, or any satellite in a room
+with one, may message the household only when its profile's Voice section has
+**Messages to the household** ticked: on for Kid (family) as it comes, off for
+Guest until you tick it. Never a room, whatever is ticked. A refusal is
+answered as any other ("That needs a grown-up.") and written down
+([PERMISSIONS.md](PERMISSIONS.md#voice)).
+
+### Setting it up
+
+- **Assist and voice satellites:** copy
+  `custom_components/homeframe/sentences/en/homeframe_messages.yaml` (it ships
+  with the Homeframe integration) into Home Assistant's
+  `/config/custom_sentences/en/`, then restart Home Assistant. With an AI
+  conversation agent and **Prefer handling commands locally** on, delete the
+  file's last sentence (`tell {words}`), so "tell me a joke" still reaches the
+  agent, and say "tell Sam that ..." or "tell Sam to ..." instead.
+- **Kid and Guest tablets** need nothing: their scoped assistant hears
+  messages itself.
+- **Your own voice assistant** (one that parses for itself) calls
+  `homeframe.notify_person` with `satellite` (the satellite that heard it), and
+  `sender` when it knows the speaker; `person: everyone` is everyone at home.
+  `dry_run: true` checks everything and answers what would be sent, without
+  sending it: use it to test.
+
+```yaml
+action: homeframe.notify_person
+data:
+  person: Sam
+  message: Dinner's ready
+  satellite: assist_satellite.kitchen
+  sender: Alex            # optional; else the speaker, else the satellite's room
+  dry_run: false          # optional; true sends nothing
+response_variable: answer # answer.speech is what to say
+```
+
 ## What this is not
 
 - **Not an alert.** House alerts (`homeframe.alert` with `notify`) have their
   own phone notifications; a message is for one person, on the screens around
   them or on their phone.
 - **Not spoken.** Only a soft chime plays (see "A chime"); the words are
-  never read aloud. Use `homeframe.announce` to speak.
+  never read aloud, even for a message sent by voice. Use
+  `homeframe.announce` to speak.

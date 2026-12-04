@@ -192,8 +192,9 @@ for Home Assistant, which does only what that profile allows.
 | Add a song to the queue ("add Yellow Submarine to the queue") | yes, if its [music](#guest-music-queue-only) allows | yes (queue only) |
 | Fans, blinds and shades, heating and cooling in the room | no (you can allow it) | no (you can allow it) |
 | Shopping lists and notes | no (you can allow it) | no (you can allow it) |
+| Messages to the household ("tell Sam dinner's ready", [MESSAGES.md](MESSAGES.md#by-voice)) | yes | no (you can allow it) |
 | Scenes and scripts | only ones you list | only ones you list |
-| **Never**: locks, the alarm, garage doors, gates and doors; anything outside the room; announcements to other rooms; [requesting movies and shows](#requests-movies-and-shows); scripts and scenes you did not list; anything else | | |
+| **Never**: locks, the alarm, garage doors, gates and doors; anything outside the room; announcements to other rooms; a message to a room; [requesting movies and shows](#requests-movies-and-shows); scripts and scenes you did not list; anything else | | |
 
 A refused request gets a calm spoken answer: **"That needs a grown-up."** on a
 Kid tablet, **"That's not available on this screen."** on a Guest one. Nothing

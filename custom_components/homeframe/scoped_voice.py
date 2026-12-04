@@ -62,8 +62,16 @@ NO_TARGETS: frozenset[str] = frozenset({
     "HassStartTimer", "HassCancelTimer", "HassCancelAllTimers", "HassIncreaseTimer",
     "HassDecreaseTimer", "HassPauseTimer", "HassUnpauseTimer", "HassTimerStatus",
     "HassGetCurrentTime", "HassGetCurrentDate", "HassNevermind", "HassBroadcast",
-    "HomeframeRequestMedia",
+    "HomeframeRequestMedia", "HomeframeSendMessage",
 })
+#: The start of a voice message ("tell Sam ...", "let Sam know ...", "remind
+#: Sam to ..."): the scoped agent asks Homeframe (`/voice/message`), which says
+#: whether it was one, so no sentence file is needed on a Kid or Guest tablet.
+MESSAGE_START = re.compile(
+    r"^(?:(?:hey|ok|okay|please)[\s,]+)*(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:tell|let|send|write|leave|message|text|remind|ask)\s+\S",
+    re.IGNORECASE,
+)
 #: "Add <song> to the queue": heard by the scoped agent itself, so no sentence
 #: file needs copying into Home Assistant.
 QUEUE_SONG = re.compile(

@@ -35,6 +35,8 @@ SERVICE_REQUEST_MEDIA: Final = "request_media"
 
 # The voice intent `homeframe.request_media` answers (sentences/en/homeframe_media.yaml).
 INTENT_REQUEST_MEDIA: Final = "HomeframeRequestMedia"
+# "Tell Sam dinner's ready" (sentences/en/homeframe_messages.yaml, #70).
+INTENT_SEND_MESSAGE: Final = "HomeframeSendMessage"
 
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
 ATTR_KEY: Final = "key"
@@ -60,6 +62,10 @@ ATTR_DATA: Final = "data"
 ATTR_PERSON: Final = "person"
 ATTR_ROOM: Final = "room"
 ATTR_SATELLITE: Final = "satellite"
+ATTR_SENDER: Final = "sender"
+ATTR_DRY_RUN: Final = "dry_run"
+# `person: everyone` in notify_person: everyone at home (a voice message, #70).
+EVERYONE: Final = "everyone"
 ATTR_URGENT: Final = "urgent"
 ATTR_TYPE: Final = "type"
 ATTR_YEAR: Final = "year"

@@ -135,6 +135,12 @@ _writes = RateLimiter(max_events=WRITES_PER_MINUTE, window_seconds=60.0)
 _integration_writes = RateLimiter(max_events=WRITES_PER_MINUTE * 5, window_seconds=60.0)
 
 
+def integration_write_allowed(token_id: str) -> bool:
+    """One more change from Home Assistant's token, on the same allowance as its
+    actions (a voice message, api/integration.py, is not an action)."""
+    return _integration_writes.check(token_id)
+
+
 def validation_message(error: ValidationError) -> str:
     """Pydantic's errors as one line a person can act on."""
     parts = []

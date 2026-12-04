@@ -260,6 +260,20 @@ notify_person:
       default: false
       selector:
         boolean:
+    sender:
+      example: Alex
+      selector:
+        text:
+    satellite:
+      example: assist_satellite.kitchen
+      selector:
+        entity:
+          filter:
+            domain: assist_satellite
+    dry_run:
+      default: false
+      selector:
+        boolean:
     config_entry_id:
       selector:
         config_entry:

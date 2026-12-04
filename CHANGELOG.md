@@ -22,6 +22,20 @@ would notice adds a line here; the release moves them under a new version.
   or an alarm. Music Assistant finds the tablet at its own address, or the one
   set on the screen. AirPlay reaches it through Music Assistant's AirPlay
   Receiver plugin.
+- **Messages by voice (#70):** "tell Sam dinner's ready", "let Sam know the
+  package is here", "remind Sam to take out the trash", "tell Sam on their
+  phone I'm running late" and "tell everyone dinner's ready" send a message
+  through the same delivery as the admin's (the screen in their room with its
+  chime, else their phone; quiet hours; private by default), noted as from the
+  speaker when known, else the room, and answered aloud ("Okay, I'll tell
+  Sam."). Names are matched against the household, close spellings included.
+  The integration ships `sentences/en/homeframe_messages.yaml` and a
+  `HomeframeSendMessage` intent; Kid and Guest tablets' scoped assistant hears
+  messages itself. A new **Messages to the household** voice category is on
+  for Kid and off for Guest until ticked, and never reaches a room.
+  `homeframe.notify_person` takes `sender`, `satellite` and `dry_run` (and
+  `person: everyone`) for a house's own voice assistant, and the integration
+  API has `voice/message`.
 - **Scoped voice on Kid and Guest tablets (#68):** a Kid or Guest tablet keeps
   its wake word instead of having its voice assistant turned off. Its voice goes
   through the Homeframe integration's new scoped agent in Home Assistant, which

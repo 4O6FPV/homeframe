@@ -316,3 +316,12 @@ same token: `voice/report` (how it routed each tablet's satellite; with
 `device`, `person`; answers `allow`, `scoped`, `profile` and, when refused,
 `speech`) and `voice/queue_song` (`song`: one song to the end of the room's
 queue, answering `speech`).
+
+`voice/message` is a message by voice (#70, [MESSAGES.md](MESSAGES.md#by-voice)):
+the words as said (`text`: "tell Sam dinner's ready"), or already taken apart
+(`to`: a person, a room or `everyone`, and `message`), with `deliver`,
+`sender`, `urgent`, `hours`, `silent`, `dry_run`, and where it was said
+(`panel`, `esphome`, `satellite`, `device`, `area`, and `person` for the
+speaker). It answers `handled` (false: not a message, leave it to the
+assistant), `ok`, `speech` to say, and what was sent: `to` (names), `ids`,
+`message`, `deliver`, `sender`. A dry run checks everything and sends nothing.

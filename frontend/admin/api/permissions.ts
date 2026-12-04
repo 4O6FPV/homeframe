@@ -23,7 +23,8 @@ export interface Hours {
 }
 
 /** What a Kid or Guest tablet's voice assistant may do (#68). */
-export type VoiceCategory = 'lights' | 'fans' | 'covers' | 'climate' | 'timers' | 'weather' | 'time' | 'music' | 'lists';
+export type VoiceCategory =
+  | 'lights' | 'fans' | 'covers' | 'climate' | 'timers' | 'weather' | 'time' | 'music' | 'lists' | 'messages';
 
 /** A Kid or Guest profile's voice assistant (#68); unset fields keep the profile's own. */
 export interface VoiceOptions {

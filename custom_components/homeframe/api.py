@@ -105,6 +105,10 @@ class HomeframeClient:
     async def voice_queue_song(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", "/voice/queue_song", payload)
 
+    # "Tell Sam dinner's ready" (#70): the intent, the scoped agent, notify_person.
+    async def voice_message(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/voice/message", payload)
+
 
 def _detail(payload: Any) -> str | None:
     """FastAPI's error body: a string, or a list of validation errors."""

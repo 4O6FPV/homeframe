@@ -197,6 +197,10 @@ describe('Permissions', () => {
     expect(within(kid).getByRole('checkbox', { name: 'A grown-up’s voice gets full access' })).toBeTruthy();
     const guest = screen.getByRole('group', { name: 'Guest' });
     expect(ticked(guest, 'Lights in the room')).toBe(true);
+    // Messages by voice (#70): a Kid is family, a Guest is not until ticked.
+    const messages = 'Messages to the household (“tell Sam dinner’s ready”)';
+    expect(ticked(kid, messages)).toBe(true);
+    expect(ticked(guest, messages)).toBe(false);
     expect(within(guest).queryByRole('checkbox', { name: 'A grown-up’s voice gets full access' })).toBeNull();
     // Simple's voice is the house's own: no Voice section.
     expect(within(screen.getByRole('group', { name: 'Simple' })).queryByText(/Never by voice/)).toBeNull();
@@ -210,7 +214,8 @@ describe('Permissions', () => {
     await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
     const saved = mocked.savePermissions.mock.lastCall?.[0];
     expect(saved.options.kid.voice).toEqual({
-      allow: ['lights', 'timers', 'time', 'music', 'lists'], scenes: ['scene.bedtime', 'script.story'],
+      allow: ['lights', 'timers', 'time', 'music', 'messages', 'lists'],
+      scenes: ['scene.bedtime', 'script.story'],
     });
     expect(saved.options.guest.voice).toEqual({ enabled: false });
   });
