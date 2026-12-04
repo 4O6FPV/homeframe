@@ -140,7 +140,8 @@ export function installAttention(w) {
   /** The card's priority: what its lead is. */
   function priorityOf(lead) {
     if (lead.severity === 'critical' || lead.kind === 'timer') return LAYER.critical;
-    if (lead.popup) return LAYER.popup;
+    // The doorbell is a camera on the glass, as Home Assistant's camera popup is.
+    if (lead.popup || lead.kind === 'doorbell') return LAYER.popup;
     return LAYER.alert;
   }
 
@@ -429,8 +430,10 @@ export function installAttention(w) {
     w.paintQuiet(w.live.states);
     // A cook timer going off (backend cook/service.py) interrupts like a
     // critical alert without being one: the pasta needs you now, but it is not
-    // a smoke alarm and should not look like one.
-    const fresh = w.alerts.find((a) => (a.severity === 'critical' || a.kind === 'timer') && !raised.has(alertId(a)));
+    // a smoke alarm and should not look like one. So does the doorbell
+    // (backend moments/doorbell.py): somebody is at the door now.
+    const fresh = w.alerts.find((a) => (a.severity === 'critical' || a.kind === 'timer' || a.kind === 'doorbell')
+      && !raised.has(alertId(a)));
     if (fresh) {
       raised.add(alertId(fresh));
       openAttention();

@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from homeframe.core import arrange
 from homeframe.core.calendar_filter import shown
 from homeframe.core.locale import hour12 as clock_hour12
 from homeframe.core.locale import house_locale, weather_units
@@ -84,7 +85,14 @@ def window_config(ctx, board_id: str | None) -> dict[str, Any] | None:
     for page in board.pages:
         for widget in page.widgets:
             if widget.type == "window":
-                return dict(widget.config or {})
+                config = dict(widget.config or {})
+                if board.arrange is not None:
+                    # The board's arrangement (#121): its order, pins and hidden
+                    # tiles, as its walls draw them; the rules at draw time.
+                    config["tiles"] = arrange.apply(
+                        list(config.get("tiles") or []), board.arrange.model_dump(mode="json")
+                    )
+                return config
     return None
 
 
@@ -318,9 +326,14 @@ def doors_from(states: dict, locks: dict | None, locale: str = "en-US") -> list[
     return problems or [State(word(locale, "doors_locks"), word(locale, "all_secure"))]
 
 
-def states_from(states: dict, config: dict, locale: str = "en-US") -> list[State]:
+def states_from(
+    states: dict, config: dict, locale: str = "en-US", now: datetime | None = None
+) -> list[State]:
     out = doors_from(states, config.get("locks"), locale)
-    for tile in config.get("tiles") or []:
+    tiles = [t for t in config.get("tiles") or [] if isinstance(t, dict)]
+    # "Only show when..." (#121), decided as the walls decide it.
+    tiles = arrange.visible(tiles, states, now or datetime.now())
+    for tile in tiles:
         if isinstance(tile, dict):
             line = _tile_state(states, tile, locale)
             if line is not None:
@@ -514,7 +527,7 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         weather=weather_from(states, weather_id, got_forecast, locale),
         events=events_from(got_events, now, hour12, locale),
         people=people_from(states, (config.get("people") or {}).get("entities") or []),
-        states=states_from(states, config, locale),
+        states=states_from(states, config, locale, now),
         alerts=alerts,
         note=note,
         daily_note=daily,

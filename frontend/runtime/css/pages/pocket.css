@@ -69,6 +69,12 @@
 .hd-win.is-pocket .hd-win__tile { min-height: 6.6em; padding: .85em .95em; gap: .6em; }
 /* An odd one out takes the whole row: no hole beside the last tile. */
 .hd-win.is-pocket .hd-win__tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Sizes from the board's arrangement (#121): two to a row here whatever the
+   glass's way up, a large tile the whole row, a small one a shorter tile. */
+.hd-win.is-pocket .hd-win__tiles.is-sized > .hd-win__tile { grid-column: auto; }
+.hd-win.is-pocket .hd-win__tiles.is-sized > .hd-win__tile:last-child:nth-child(odd),
+.hd-win.is-pocket .hd-win__tiles.is-sized > .hd-win__tile--size-l { grid-column: 1 / -1; }
+.hd-win.is-pocket .hd-win__tiles.is-sized > .hd-win__tile--size-s { min-height: 5.2em; }
 /* The name is as wide as its tile, never wider: the tile's edge cut it mid-word
    with no ellipsis ("Bedroom Spea", #89). Two lines, then an ellipsis. */
 .hd-win.is-pocket .hd-win__tile-label { align-self: stretch; align-items: flex-start; max-width: 100%; line-height: 1.25; }

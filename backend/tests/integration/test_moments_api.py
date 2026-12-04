@@ -1,0 +1,201 @@
+"""Signature moments end to end (#142, moments/, docs/MOMENTS.md).
+
+The doorbell: the demo house's Home Assistant (demo/house.py) on the mock,
+connected for real; nobody writes an automation. The server finds the doorbell
+and the camera beside it, and a press reaches the kitchen's screen with the
+camera and a phone of somebody out, while the bedroom asleep stays quiet.
+
+Dinner's ready: tapped on the kitchen's screen, each person at home is told in
+the room they are in, nobody in the kitchen itself, and Got it clears it.
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from homeframe.messages import world
+from homeframe.messages.service import MessageService, messages_of
+from homeframe.models.panel import Room
+from homeframe.moments.doorbell import doorbell_of
+from homeframe.tv import pubsub
+from homeframe.where.model import Placement
+from tests.conftest import AdminClient, without_session
+from tests.doubles.boards import window_board
+from tests.doubles.mock_ha import VALID_TOKEN, threaded_mock_ha
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from demo import house as demo_house  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def tv_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOMEFRAME_TV_DATA", str(tmp_path / "tv"))
+    monkeypatch.setenv("HOMEFRAME_TV_BUNDLED", str(tmp_path / "bundled"))
+    (tmp_path / "bundled").mkdir()
+
+
+@pytest.fixture(autouse=True)
+def quiet_tvs(monkeypatch):
+    async def broadcast(message, rooms=None):
+        return []
+
+    monkeypatch.setattr(pubsub.hub, "broadcast", broadcast)
+
+
+def _wall(admin: AdminClient, app, panel_id: str, room: str) -> tuple[list[dict], str]:
+    if not admin.get("/api/dashboards").json()["dashboards"]:
+        admin.put("/api/dashboards/kitchen-window", json=window_board("kitchen-window"))
+        admin.post("/api/dashboards/kitchen-window/publish", params={"force": True})
+    created = admin.post("/api/panels", json={
+        "id": panel_id, "name": panel_id.replace("-", " ").title(), "room_id": room,
+        "dashboard_id": "kitchen-window",
+    })
+    assert created.status_code == 201, created.text
+    token = admin.post(f"/api/panels/{panel_id}/token").json()["token"]
+    seen: list[dict] = []
+    app.state.ctx.directives.subscribe(panel_id, seen.append, kind="browser")
+    return seen, token
+
+
+def _until(check, seconds: float = 8.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        found = check()
+        if found:
+            return found
+        time.sleep(0.05)
+    raise AssertionError("it did not happen in time")
+
+
+def _doorbell_alerts(seen: list[dict]) -> list[dict]:
+    for directive in reversed(seen):
+        if directive.get("type") == "alerts":
+            return [a for a in directive["alerts"] if a.get("kind") == "doorbell"]
+    return []
+
+
+# --- the doorbell, on the demo house -------------------------------------------------
+
+
+def test_the_demo_houses_doorbell_rings_where_people_are_awake(
+    admin_client: AdminClient, app, monkeypatch
+) -> None:
+    ctx = app.state.ctx
+    # The bedroom is asleep (sleep/: its bed sensors); the kitchen is not.
+    monkeypatch.setattr(world, "room_asleep", lambda _ctx, room: room == "bedroom")
+    with threaded_mock_ha(state=demo_house.build_demo_state()) as runner:
+        mock = runner.mock
+        mock.on_service_call = demo_house.react(mock)
+        connected = admin_client.post(
+            "/api/setup/ha", json={"base_url": mock.http_url, "token": VALID_TOKEN})
+        assert connected.status_code == 200, connected.text
+        moment = doorbell_of(ctx)
+        moment.house_says_within = 0
+        moment.house_late_within = 0
+
+        # Found on its own: the doorbell, and the camera in the hall beside it.
+        bells = _until(lambda: moment.bells)
+        assert [(b.entity_id, b.camera) for b in bells.values()] == [
+            ("event.front_door_doorbell", "front_door")]
+        status = admin_client.get("/api/moments").json()
+        assert status["doorbells"][0]["says"] == "Someone is at the front door"
+        assert status["settings"]["doorbell"] is True
+        assert status["doorbell_left_to_house"] is False
+
+        kitchen, _ = _wall(admin_client, app, "kitchen-wall", "kitchen")
+        _wall(admin_client, app, "bedroom-tab", "bedroom")
+        # Sam is out (the demo house says so) with a phone signed in as Sam.
+        created = admin_client.post("/api/users", json={
+            "id": "sam", "name": "Sam", "password": "a-viewer-password-that-is-long",
+            "person_entity_id": "person.sam"})
+        assert created.status_code == 201, created.text
+        _until(lambda: ctx.states.get("person.sam"))
+
+        # Somebody presses the doorbell.
+        runner.call(demo_house.ring_doorbell(mock))
+
+        [alert] = _until(lambda: _doorbell_alerts(kitchen))
+        assert alert["camera"] == "front_door"
+        assert alert["rooms"] == ["kitchen"]  # not the bedroom: it is asleep
+        assert alert["name"] == "Someone is at the front door"
+        phone = [m for m in messages_of(ctx).history() if m["to"] == "person.sam"]
+        assert phone and phone[0]["deliver"] == "phone"
+        assert phone[0]["text"] == "Someone is at the front door."
+
+        # Dismissed on the kitchen's screen: gone everywhere.
+        gone = admin_client.post(f"/api/alerts/house/{alert['key']}/dismiss")
+        assert gone.status_code == 200, gone.text
+        assert _until(lambda: _doorbell_alerts(kitchen) == [] or None) is True
+
+
+# --- dinner's ready -------------------------------------------------------------------
+
+
+@pytest.fixture
+def house(admin_client: AdminClient, app, monkeypatch):
+    ctx = app.state.ctx
+    for room_id, name in (("kitchen", "Kitchen"), ("office", "Office"), ("den", "Den")):
+        ctx.panels.save_room(Room(id=room_id, name=name))
+    family = [("person.alex", "Alex"), ("person.jamie", "Jamie"), ("person.sam", "Sam"),
+              ("person.robin", "Robin")]
+    monkeypatch.setattr(MessageService, "people", lambda self: family)
+    where = {"person.alex": "kitchen", "person.sam": "office", "person.jamie": "den",
+             "person.robin": "away"}
+    monkeypatch.setattr(ctx.where, "placement", lambda entity: Placement(room=where[entity]))
+    home = {"person.robin": False}
+    monkeypatch.setattr(world, "_home", lambda _ctx, entity: home.get(entity, True))
+    kitchen, kitchen_token = _wall(admin_client, app, "kitchen-wall", "kitchen")
+    office, _ = _wall(admin_client, app, "office-tab", "office")
+    den, _ = _wall(admin_client, app, "den-tab", "den")
+    return {"ctx": ctx, "kitchen": kitchen, "office": office, "den": den,
+            "kitchen_token": kitchen_token}
+
+
+def _pushed(seen: list[dict]) -> list[dict]:
+    lists = [d["messages"] for d in seen if d.get("type") == "messages"]
+    return lists[-1] if lists else []
+
+
+def test_dinners_ready_reaches_each_person_where_they_are(admin_client, house) -> None:
+    called = admin_client.post("/api/moments/dinner",
+                               headers={"X-Panel-Token": house["kitchen_token"]})
+    assert called.status_code == 200, called.text
+    body = called.json()
+    # Alex is in the kitchen already; Robin is out.
+    assert body["ok"] is True and body["said"] == "Told Jamie and Sam."
+    [to_sam] = _pushed(house["office"])
+    [to_jamie] = _pushed(house["den"])
+    assert to_sam["text"] == "Dinner's ready." and to_sam["from"] == "Kitchen"
+    assert to_jamie["for"] == "Jamie"
+    assert _pushed(house["kitchen"]) == []
+    # Seen by Sam: gone from Sam's room, still on Jamie's.
+    messages_of(house["ctx"]).tick()
+    office_token = admin_client.post("/api/panels/office-tab/token").json()["token"]
+    seen = admin_client.post(f"/api/messages/{to_sam['id']}/seen",
+                             headers={"X-Panel-Token": office_token})
+    assert seen.status_code == 200, seen.text
+    assert _pushed(house["office"]) == []
+    assert [m["id"] for m in _pushed(house["den"])] == [to_jamie["id"]]
+    # It does not wait for breakfast: an hour, then it goes.
+    message = next(m for m in messages_of(house["ctx"]).history() if m["id"] == to_jamie["id"])
+    assert message["expires_at"] - message["sent_at"] == pytest.approx(3600)
+
+
+def test_dinners_ready_can_be_switched_off_and_needs_someone_to_tell(admin_client, house):
+    settings = admin_client.get("/api/moments").json()["settings"]
+    assert settings["dinner"] is True
+    off = admin_client.put("/api/moments/settings", json={**settings, "dinner": False})
+    assert off.status_code == 200, off.text
+    called = admin_client.post("/api/moments/dinner",
+                               headers={"X-Panel-Token": house["kitchen_token"]}).json()
+    assert called == {"ok": False, "said": "Dinner's ready is switched off.", "to": [],
+                      "ids": [], "why": "off"}
+    with without_session(admin_client) as raw:
+        assert raw.post("/api/moments/dinner").status_code in (401, 403)
+    on = admin_client.put("/api/moments/settings",
+                          json={**settings, "dinner_text": "  Dinner   is on the table "})
+    assert on.json()["settings"]["dinner_text"] == "Dinner is on the table"

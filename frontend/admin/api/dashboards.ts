@@ -1,6 +1,6 @@
 /** Admin API: dashboards, device profiles and plugins. */
 
-import type { Dashboard, DeviceProfile } from '../types';
+import type { ArrangeContext, Dashboard, DeviceProfile } from '../types';
 import { ifRevision, request } from './http';
 
 export const dashboardsApi = {
@@ -50,6 +50,12 @@ export const dashboardsApi = {
     request<{ ok: boolean; version: number }>('POST', `/api/dashboards/${id}/rollback/${version}`),
   validate: (id: string) =>
     request<DashboardValidation>('GET', `/api/dashboards/${id}/validate`),
+  /** Arrange mode (#121): the people and the rooms' sensors a tile's rule can name. */
+  arrangeContext: (id: string) =>
+    request<ArrangeContext>('GET', `/api/dashboards/${id}/arrange`),
+  /** A copy of the board's draft, arrangement and all, as a new unpublished board. */
+  duplicateDashboard: (id: string, name?: string) =>
+    request<Dashboard>('POST', `/api/dashboards/${id}/duplicate`, name ? { name } : {}),
 };
 
 export const profilesApi = {

@@ -245,6 +245,7 @@ export function App() {
             setCurrent(null);
             void refreshBoards();
           }}
+          onOpen={(id) => void openBoard(id)}
         />
       </>
     );

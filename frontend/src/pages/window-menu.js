@@ -23,6 +23,7 @@ import { choresIo, choresSheet } from './window-chores.js';
 import { timersSheet } from './window-timers.js';
 import { t } from '../core/i18n.js';
 import { intercomSheet } from './window-intercom.js';
+import { callDinner } from './window-dinner.js';
 import { hasVolume, volumeSheet } from './window-volume.js';
 import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
 import { dayWeatherLine } from './window-day.js';
@@ -422,6 +423,7 @@ export function installMenu(w) {
       entry('Watch', 'mediaPlayer', () => w.openWatch(), 'watch'),
       // Only where this screen has a microphone to call with (the tablet app, a phone).
       getIntercom().canCall && entry('Intercom', 'phone', () => w.openBuilt(intercomSheet(w), { back: openHouse, route: 'intercom' }), 'intercom'),
+      shown('dinner') && w.live.api?.dinnerReady && housePeople().length > 1 && entry(t('dinner.menu'), 'food', () => callDinner(w), 'dinner'),
       volumeNow !== null && entry('Volume', 'volumeHigh', openVolume, 'volume'),
       shown('shopping') && shoppingList() && entry('Shopping list', 'checkboxMarked', openShopping, 'shopping'),
       shown('recipes') && entry('Recipes', 'list', () => w.openKept(recipesPage()), 'recipes'),

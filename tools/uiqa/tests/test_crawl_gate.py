@@ -20,6 +20,9 @@ class WhatItPresses(unittest.TestCase):
         self.assertIsNone(kind(ctl("hd-win__switch", "Kitchen")))
         self.assertIsNone(kind(ctl("hd-win__chip", "Relax", path="hd-win__chip<hd-win__chips")))
         self.assertEqual(kind(ctl("hd-win__chip", "Rooms", entry="rooms")), "nav")
+        # Dinner's ready messages the household and closes the menu: never pressed,
+        # in any language (the pseudo-locale's label too).
+        self.assertIsNone(kind(ctl("hd-win__chip", "[Ðíññéŕ'š ŕéáðý ~~~~]", entry="dinner")))
         self.assertEqual(kind(ctl("hd-win__chip", "Patio", camera="patio")), "swap")
         self.assertIsNone(kind(ctl("hd-win__row-open", "Front door lock")))
         self.assertEqual(kind(ctl("hd-win__pill", "Front door unlocked")), "nav")
@@ -278,12 +281,24 @@ class Invariants(unittest.TestCase):
         audit["dir"] = "rtl"
         self.assertEqual(gate.judge("kitchen", result), [])
 
+    def test_an_arranged_board_is_crawled_and_audited(self):
+        # #121: a board its household arranged (sizes, a pin, rules), on the
+        # kitchen's wall in English and Arabic and on a phone-sized glass, every
+        # time the board's code changes; with the accessibility audit.
+        fast = gate.SETS["fast"]["variants"]
+        self.assertIn(gate.ARRANGED, fast["kitchen"])
+        self.assertIn(gate.ARRANGED_RTL, fast["kitchen"])
+        self.assertIn(gate.ARRANGED, fast["pocket"])
+        self.assertIn("arranged", gate.A11Y_VARIANTS)
+        self.assertEqual(gate.ARRANGED_RTL["dir"], "rtl")
+        self.assertIn("arrange=1", gate.ARRANGED["query"])
+
     def test_a_rooms_board_on_a_phone_is_crawled_and_judged(self):
         # #89: the tablet app on a phone (412 x 915 CSS px), one board upright in the
         # fast set; upright and on its side, Larger text and Arabic in the full one,
         # with the bedside clock and the family calendar.
         self.assertIn("pocket", gate.SETS["fast"]["boards"])
-        self.assertEqual(gate.SETS["fast"]["variants"].get("pocket", gate.SETS["fast"]["variants"]["*"]), [gate.BASE])
+        self.assertEqual(gate.SETS["fast"]["variants"].get("pocket", gate.SETS["fast"]["variants"]["*"]), [gate.BASE, gate.ARRANGED])
         full = gate.SETS["full"]["variants"]
         for board in ("pocket", "pocket-land", "pocket-bedside", "pocket-family"):
             self.assertIn(board, gate.SETS["full"]["boards"])

@@ -258,6 +258,43 @@ export interface PresenceRule {
   dashboard_id: string;
 }
 
+/** "Only show when…" for one tile (#121, src/core/arrange.js). Every gate set must hold. */
+export interface TileWhen {
+  /** A time window, HH:MM in the screen's own time; `after` past `before` runs through midnight. */
+  after?: string | null;
+  before?: string | null;
+  /** home: one of `people` is home; room: one of `sensors` says someone is in `room`. */
+  presence?: 'home' | 'room' | null;
+  people?: string[];
+  sensors?: string[];
+  room?: string | null;
+  /** An entity's state, any case; `invert`: anything else. */
+  entity?: string | null;
+  state?: string | null;
+  invert?: boolean;
+}
+
+export type TileSize = 's' | 'm' | 'l';
+
+export interface TileArrange {
+  size?: TileSize | null;
+  pinned?: boolean;
+  hidden?: boolean;
+  when?: TileWhen | null;
+}
+
+/** A board's own arrangement of its generated tiles, by tile key (#121). */
+export interface Arrange {
+  order: string[];
+  tiles: Record<string, TileArrange>;
+}
+
+/** What a tile's rule can name for one board (`GET /api/dashboards/{id}/arrange`). */
+export interface ArrangeContext {
+  people: { entity_id: string; name: string }[];
+  rooms: { id: string; name: string; sensors: string[] }[];
+}
+
 export interface Dashboard {
   id: string;
   name: string;
@@ -306,6 +343,8 @@ export interface Dashboard {
   dock_players?: string[];
   /** Who sees this board instead of what — empty means everyone sees this one. */
   presence_rules?: PresenceRule[];
+  /** The household's arrangement of the window's tiles (#121); null: as generated. */
+  arrange?: Arrange | null;
   pages: Page[];
   version: number;
   /** Increments on every write; used for optimistic concurrency. */

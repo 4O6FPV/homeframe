@@ -428,6 +428,8 @@ export function createApi() {
      * answers the asker's own view of the call. */
     intercom: () => getJson('/api/intercom', {}, 10_000),
     intercomCall: (target, urgent = false) => postJson('/api/intercom/calls', { target, urgent }),
+    /* "Dinner's ready" (backend api/moments.py): everyone at home, where they are. */
+    dinnerReady: () => postJson('/api/moments/dinner', {}),
     intercomAction: (id, action) => postJson(`/api/intercom/calls/${encodeURIComponent(id)}/${action}`, {}),
     /** A walkie-talkie message from a phone's browser, as a WAV. */
     async intercomClip(id, wav) {

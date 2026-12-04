@@ -15,7 +15,9 @@ data class Alert(val key: String, val kind: String, val title: String, val messa
                  /** A Plex item to play on OK ("Continue X?"). */
                  val plex: Map<String, Any?>? = null,
                  /** Re-sent on reconnect: shown on the home screen, not popped over what's playing. */
-                 val resend: Boolean = false)
+                 val resend: Boolean = false,
+                 /** The doorbell (#142): its camera opens picture-in-picture over what's playing. */
+                 val pip: Boolean = false)
 
 /** A chip's button, left to right; the first one is under OK when the chip pops up. */
 data class ChipButton(val label: String, val does: Does, val index: Int = -1) {
@@ -53,8 +55,16 @@ object ChipLogic {
         return Alert((d["key"] as? String)?.takeIf { it.isNotEmpty() } ?: "$kind-$title", kind, title,
             d["message"] as? String ?: "", d["camera"] as? String ?: "",
             if (secs <= 0) Long.MAX_VALUE else now + secs * 1000, acts, shownAt = if (resend) 0L else now,
-            resend = resend)
+            resend = resend, pip = d["pip"] == true || d["pip"] == "true")
     }
+
+    /**
+     * Whether [a]'s camera opens by itself, picture-in-picture: the doorbell (`pip`) over a film
+     * or a show playing in another app, when this TV opens cameras that way. On the home screen,
+     * or with nothing playing, the chip with its picture is enough; a re-send never pops.
+     */
+    fun popsCamera(a: Alert, playing: Boolean, homeVisible: Boolean, mode: String): Boolean =
+        a.pip && a.camera.isNotEmpty() && !a.resend && playing && !homeVisible && mode == "pip"
 
     /**
      * The list after [a] arrives. A chip already up keeps its place and age (a re-send after a

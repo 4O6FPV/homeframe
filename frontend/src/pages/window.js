@@ -68,7 +68,7 @@
  *   face:       "bedside" — the bedside clock (window-bedside.js): the time very large,
  *               the next alarm on this screen under it, and the Alarms sheet; the
  *               clock goes deep red at night. Unset: the window's usual glance
- *   menu_hide:  ["recipes", "meals", "shopping", "chores", "timers"] — entries the More menu leaves out
+ *   menu_hide:  ["recipes", "meals", "shopping", "chores", "timers", "dinner"] — entries the More menu leaves out
  *               (window-menu.js): a bedroom has no use for the kitchen's
  *
  * Every entity the face reads is named in its config (locks, people, weather):
@@ -78,6 +78,7 @@
 import { settleChanges } from '../core/settle.js';
 import { rememberBootLook } from '../core/boot-look.js';
 import { everyMinute } from '../core/minute.js';
+import { arrangeConfig } from '../core/arrange.js';
 import { onAlerts } from '../core/alerts.js';
 import { onMessages } from '../core/messages.js';
 import { onNotes } from '../core/notes.js';
@@ -167,7 +168,9 @@ function createWindowFace(ctx) {
     const safe = guarded(c.callService);
     return new Proxy(c, { get: (target, key) => (key === 'callService' ? safe : Reflect.get(target, key)) });
   };
-  const config = ctx.config ?? {};
+  // The board's own arrangement of its tiles (#121, core/arrange.js): their
+  // order, pins, hidden ones, sizes and rules. No arrangement: this very config.
+  const config = arrangeConfig(ctx.config ?? {}, ctx.dashboard?.arrange);
   const timeNode = el('span');
   const ampmNode = el('small');
   const dateNode = el('div', { class: 'hd-win__date' });
@@ -438,6 +441,8 @@ function createWindowFace(ctx) {
     if (w.phone || (isResting() && restFace() !== 'window')) return;
     w.paintClock();
     w.paintAlarm();
+    // A tile shown only at some hours comes and goes on the minute (#121).
+    if (w.timedTiles) w.paintTiles(w.live.states);
   });
   const forecast = w.phone ? 0 : setInterval(w.refreshForecast, 30 * 60_000);
   const calendar = w.phone ? 0 : setInterval(() => { w.refreshEvents(); w.refreshBrief(); w.refreshTrip(); }, 10 * 60_000);

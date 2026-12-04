@@ -8,7 +8,7 @@
 - [Remote access](remote-access.md)
 
 ## Home Assistant
-- [Connecting Home Assistant](home-assistant.md) · [Rooms and areas](rooms-and-areas.md) · [People](people.md)
+- [Connecting Home Assistant](home-assistant.md) · [Rooms and areas](rooms-and-areas.md) · [Arranging a board](arranging-boards.md) · [People](people.md)
 - [The Homeframe integration](homeframe-integration.md) · [Your own scripts](your-own-scripts.md) · [Timers and helpers](home-assistant-helpers.md) · [AI assistants and the automation API](ai-assistants.md)
 - [Alerts on phones](phone-notifications.md) · [MQTT broker](mqtt.md)
 

@@ -817,6 +817,9 @@
 :root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(4n+2) { grid-column: span 3; }
 :root[data-th-window='theme'][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(4n+3) { grid-column: span 2; }
 
+/* A large tile from the board's arrangement (#121): two of the grid's cells. */
+:root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles.is-sized > .hd-win__tile--size-l { grid-column: span 2; }
+
 /* Upright (a tablet held so, a narrow bedside): the hero stacks, the strip wraps. */
 @media (orientation: portrait) {
   :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }

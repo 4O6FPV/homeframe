@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { applyArrange, arrangeConfig, decide, hasLayer, outsideTime, ruleEntities, tileKeys } from './arrange.js';
+
+/* The server's cases (backend/tests/unit/test_arrange.py reads the same file):
+ * a wall and the e-ink picture the server draws decide alike. */
+const CASES = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../backend/tests/fixtures/arrange_cases.json'), 'utf8'));
+
+const at = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return new Date(2026, 11, 2, h, m);
+};
+
+describe('arrange: the shared cases', () => {
+  it.each(CASES.keys)('keys tiles as the server does', (c) => {
+    expect(tileKeys(c.tiles)).toEqual(c.keys);
+  });
+  it.each(CASES.apply)('$name', (c) => {
+    const out = applyArrange(c.tiles, c.arrange);
+    expect(out.map((t) => t.label)).toEqual(c.labels);
+    if (c.sizes) expect(out.map((t) => t.size ?? null)).toEqual(c.sizes);
+    if (c.whens) expect(out.map((t) => t.when ?? null)).toEqual(c.whens);
+  });
+  it.each(CASES.decide)('$name', (c) => {
+    expect(decide(c.when, c.states, at(c.now))).toBe(c.decide);
+  });
+});
+
+describe('arrange: no layer is no change', () => {
+  it('hands back the very config', () => {
+    const config = { tiles: [{ kind: 'light', entity: 'light.a' }] };
+    expect(arrangeConfig(config, null)).toBe(config);
+    expect(arrangeConfig(config, { order: [], tiles: {} })).toBe(config);
+    expect(hasLayer(undefined)).toBe(false);
+  });
+  it('arranges a copy, never the board it was given', () => {
+    const config = { tiles: [{ kind: 'timer', entity: 'timer.t', label: 'T' }, { kind: 'light', entity: 'light.a', label: 'L' }] };
+    const out = arrangeConfig(config, { order: ['light'], tiles: {} });
+    expect(out.tiles.map((t) => t.label)).toEqual(['L', 'T']);
+    expect(config.tiles.map((t) => t.label)).toEqual(['T', 'L']);
+    expect('key' in config.tiles[0]).toBe(false);
+  });
+});
+
+describe('arrange: helpers', () => {
+  it('names every entity a rule reads', () => {
+    const layer = { tiles: {
+      a: { when: { entity: 'input_boolean.guests', state: 'on' } },
+      b: { when: { presence: 'home', people: ['person.alex'] } },
+      c: { when: { presence: 'room', sensors: ['binary_sensor.k'] } },
+    } };
+    expect(ruleEntities(layer).sort()).toEqual(['binary_sensor.k', 'input_boolean.guests', 'person.alex']);
+  });
+  it('says when a time window is closed', () => {
+    expect(outsideTime({ after: '18:00', before: '23:00' }, at('12:00'))).toBe(true);
+    expect(outsideTime({ after: '18:00', before: '23:00' }, at('19:00'))).toBe(false);
+    expect(outsideTime({ entity: 'x.y' }, at('12:00'))).toBe(false);
+  });
+});

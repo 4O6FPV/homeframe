@@ -11,11 +11,22 @@ import { ApiError, api, type DashboardValidation, type VersionSummary } from '..
 import { confirmDialog } from './ui/confirm';
 import { Button, Input, Segmented, Select, Status } from './ui/ad';
 import { since } from './PanelHealth';
-import { DevicePreview, StageStrip, type Stage } from './ui/DevicePreview';
+import { DevicePreview, StageStrip, type DeviceKind, type Stage } from './ui/DevicePreview';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useEditor } from '../state/useEditor';
-import type { Dashboard, DeviceProfile } from '../types';
+import type { ArrangeContext, Dashboard, DeviceProfile } from '../types';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
+import { BoardArrange } from './BoardArrange';
+
+/** Arrange mode's preview shapes (#121): the board's own screen, and the glasses
+ *  one board must also fit. Sizes in CSS px, as those screens report them. */
+type Shape = 'board' | 'tablet' | 'tv' | 'phone';
+const SHAPES: Record<Exclude<Shape, 'board'>, { kind: DeviceKind; width: number; height: number }> = {
+  tablet: { kind: 'tablet', width: 800, height: 1280 },
+  tv: { kind: 'tv', width: 1920, height: 1080 },
+  phone: { kind: 'phone', width: 412, height: 915 },
+};
 
 
 /**
@@ -40,10 +51,13 @@ export function BoardEditor({
   initial,
   profiles,
   onClose,
+  onOpen,
 }: {
   initial: Dashboard;
   profiles: DeviceProfile[];
   onClose: () => void;
+  /** Open another board in the editor (a copy just made). */
+  onOpen?: (id: string) => void;
 }) {
   const editor = useEditor(initial);
   // A reload or a closed tab asks; so does "← Boards" (the badge saying
@@ -64,6 +78,20 @@ export function BoardEditor({
   const [status, setStatus] = useState<{ tone: 'busy' | 'ok' | 'error'; message: string } | null>(null);
   const [validation, setValidation] = useState<DashboardValidation | null>(null);
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
+  /** Arrange mode (#121) or the board's settings. */
+  const [mode, setMode] = useState<'settings' | 'arrange'>('settings');
+  /** The glass Arrange mode previews on. */
+  const [shape, setShape] = useState<Shape>('board');
+  /** What a tile's rule can name, read when Arrange mode first opens. */
+  const [named, setNamed] = useState<ArrangeContext | null>(null);
+  useEffect(() => {
+    if (mode !== 'arrange' || named) return undefined;
+    let live = true;
+    api.arrangeContext(editor.dashboard.id)
+      .then((context) => { if (live) setNamed(context); })
+      .catch(() => { if (live) setNamed({ people: [], rooms: [] }); });
+    return () => { live = false; };
+  }, [mode, named, editor.dashboard.id]);
 
   const save = useCallback(async () => {
     // One save at a time: a second (⌘S twice, or ⌘S during Publish) would go
@@ -169,6 +197,28 @@ export function BoardEditor({
       setBusy(null);
     }
   }, [editor, busy]);
+
+  /** A copy of this board, arrangement and all, opened at once (unpublished). */
+  const duplicate = useCallback(async () => {
+    if (busy) return;
+    setBusy('save');
+    setStatus({ tone: 'busy', message: t('admin.arrange.duplicating') });
+    try {
+      // The copy is of the saved draft: what is on screen is saved first.
+      if (editor.dirty) {
+        const sent = editor.dashboard;
+        editor.markSaved(await api.saveDashboard(sent, sent.revision), sent);
+        setDraftSaved((n) => n + 1);
+      }
+      const copy = await api.duplicateDashboard(editor.dashboard.id);
+      setStatus({ tone: 'ok', message: t('admin.arrange.duplicated', { name: isolate(copy.name) }) });
+      onOpen?.(copy.id);
+    } catch (cause) {
+      setStatus({ tone: 'error', message: t('admin.arrange.duplicateFailed', { reason: (cause as Error).message }) });
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, editor, onOpen]);
 
   // Keyboard: undo/redo and save (FR-B-1).
   useEffect(() => {
@@ -347,12 +397,80 @@ export function BoardEditor({
           frame with the board as the screens show it now. */}
       <main className="hda-split px-lg pt-md pb-xl max-[1000px]:px-md" aria-label="Board">
         <div className="hda-split__main">
-          <p className={`hda-note ${NOTE}`}>
-            What the board shows (its tiles, scenes and speakers) is picked for its room under
-            Rooms → Tiles &amp; scenes. Everything else about this board is here.
-          </p>
-          <Appearance dashboard={editor.dashboard} onChange={(patch) => editor.setMeta(patch)} />
+          <div className="mb-sm flex flex-wrap items-center gap-xs">
+            <Segmented
+              label={t('admin.arrange.mode')}
+              value={mode}
+              options={[
+                { value: 'settings', label: t('admin.arrange.mode.settings') },
+                { value: 'arrange', label: t('admin.arrange.mode.arrange') },
+              ]}
+              onChange={setMode}
+            />
+            {mode === 'arrange' && (
+              <div className="ms-auto flex flex-wrap items-center gap-xs">
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  disabled={!editor.dashboard.arrange}
+                  onClick={() => {
+                    editor.setMeta({ arrange: null });
+                    setStatus({ tone: 'ok', message: t('admin.arrange.restored') });
+                    setTimeout(() => setStatus(null), 5000);
+                  }}
+                >
+                  {t('admin.arrange.restore')}
+                </Button>
+                <Button size="sm" variant="quiet" disabled={busy !== null} onClick={() => void duplicate()}>
+                  {t('admin.arrange.duplicate')}
+                </Button>
+              </div>
+            )}
+          </div>
+          {mode === 'arrange' ? (
+            <BoardArrange
+              dashboard={editor.dashboard}
+              context={named}
+              onChange={(arrange) => editor.setMeta({ arrange })}
+            />
+          ) : (
+            <>
+              <p className={`hda-note ${NOTE}`}>
+                What the board shows (its tiles, scenes and speakers) is picked for its room under
+                Rooms → Tiles &amp; scenes. Everything else about this board is here.
+              </p>
+              <Appearance dashboard={editor.dashboard} onChange={(patch) => editor.setMeta(patch)} />
+            </>
+          )}
         </div>
+        {mode === 'arrange' ? (
+          <aside className="hda-split__aside" aria-label={t('admin.arrange.preview')}>
+            <Segmented<Shape>
+              label={t('admin.arrange.shape')}
+              value={shape}
+              options={[
+                { value: 'board', label: t('admin.arrange.shape.board') },
+                { value: 'tablet', label: t('admin.arrange.shape.tablet') },
+                { value: 'tv', label: t('admin.arrange.shape.tv') },
+                { value: 'phone', label: t('admin.arrange.shape.phone') },
+              ]}
+              onChange={setShape}
+            />
+            <DevicePreview
+              key={`arrange-${shape}-${draftSaved}`}
+              boardId={editor.dashboard.id}
+              kind={shape === 'board' ? 'wall' : SHAPES[shape].kind}
+              width={shape === 'board' ? profile?.width : SHAPES[shape].width}
+              height={shape === 'board' ? profile?.height : SHAPES[shape].height}
+              stage={stage}
+              title={t('admin.arrange.previewTitle', { name: isolate(editor.dashboard.name) })}
+              query={{ draft: '1', arrange: 'draft' }}
+              arrange={editor.dashboard.arrange ?? null}
+            />
+            <StageStrip value={stage} onChange={setStage} label={t('admin.arrange.stage')} />
+            <p className="hda-apply">{t('admin.arrange.previewHint')}</p>
+          </aside>
+        ) : (
         <aside className="hda-split__aside" aria-label="Preview">
           <Segmented
             label="Show"
@@ -381,6 +499,7 @@ export function BoardEditor({
               : 'As the screens show it now. Publish to put your changes here and on the screens.'}
           </p>
         </aside>
+        )}
       </main>
     </div>
   );

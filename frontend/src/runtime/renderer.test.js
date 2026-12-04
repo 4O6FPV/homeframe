@@ -512,6 +512,18 @@ describe('a page change reconciles instead of demolishing', () => {
     expect(log).toContain('destroyed:light.a');
   });
 
+  it('rebuilds the window when the board\'s arrangement changed (#121)', () => {
+    const container = document.createElement('div');
+    const renderer = makeRenderer(container);
+    renderer.mount(twoPages(), PROFILE, {}, 'one');
+    const before = shown(container, 'w1');
+    renderer.mount({ ...twoPages(), arrange: { order: ['light'], tiles: {} } }, PROFILE, {}, 'one');
+    expect(shown(container, 'w1'), 'the window reads the arrangement as it renders').not.toBe(before);
+    const arranged = shown(container, 'w1');
+    renderer.mount({ ...twoPages(), arrange: { order: ['light'], tiles: {} }, revision: 3 }, PROFILE, {}, 'one');
+    expect(shown(container, 'w1'), 'the same arrangement keeps it').toBe(arranged);
+  });
+
   it('destroys everything when the renderer is torn down for real', () => {
     const container = document.createElement('div');
     const renderer = makeRenderer(container);

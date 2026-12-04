@@ -97,24 +97,34 @@ def state_of(ctx: AppContext, board_id: str | None) -> State:
         return "own"
     draft = ctx.dashboards.get_draft(board_id)
     published = ctx.dashboards.get_published(board_id)
-    if (
-        draft is None
-        or published is None
-        or draft.revision != made.get("draft_revision")
-        or published.version != made.get("published_version")
-        or _fingerprint(published) != made.get("fingerprint")
+    if draft is None or published is None or _fingerprint(published) != made.get("fingerprint"):
+        return "edited"
+    # Arranged since (#121): saved and published again, so the counters moved,
+    # but the board is what was made under its arrangement. It stays a starter,
+    # and bringing it up to date keeps the arrangement (compose_board carries
+    # the board's own settings, `arrange` with them).
+    if draft.revision != made.get("draft_revision") and _fingerprint(draft) != made.get(
+        "fingerprint"
     ):
+        return "edited"
+    if published.version != made.get("published_version") and not _arranged(published):
         return "edited"
     return "starter"
 
 
+def _arranged(board: Any) -> bool:
+    return getattr(board, "arrange", None) is not None
+
+
 def _fingerprint(board: Any) -> str:
     """What the board is, not how many times it was saved: a board deleted and
-    made again by hand to the same counters is not the starter that was made."""
+    made again by hand to the same counters is not the starter that was made.
+    Its arrangement (#121) is not what it is: a layer on top, kept when the
+    starter is made again."""
     import hashlib
     import json
 
-    body = board.model_dump(mode="json", exclude={"version", "revision", "updated_at"})
+    body = board.model_dump(mode="json", exclude={"version", "revision", "updated_at", "arrange"})
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 

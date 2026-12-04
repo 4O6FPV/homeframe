@@ -59,6 +59,8 @@
   "countdown.tomorrow": "غداً: {title}",
   "countdown.in": "{count, plural, zero {{title} بعد # يوم} one {{title} بعد يوم واحد} two {{title} بعد يومين} few {{title} بعد # أيام} many {{title} بعد # يوماً} other {{title} بعد # يوم}}",
   "timers.title": "المؤقتات",
+  "dinner.menu": "العشاء جاهز",
+  "dinner.sent": "تم الإرسال",
   "timers.start": "ابدأ مؤقتاً",
   "timers.none": "لا توجد مؤقتات قيد التشغيل",
   "timers.minutes": "{count} د",

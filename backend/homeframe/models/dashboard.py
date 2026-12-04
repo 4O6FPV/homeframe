@@ -465,6 +465,96 @@ class PresenceRule(BaseModel):
     dashboard_id: str = Field(pattern=ID_PATTERN)
 
 
+TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
+#: A tile's key in an arrangement (core/arrange.py `tile_keys`): `light`,
+#: `camera:front_door`, `media:media_player.kitchen#2`; a tile known only by
+#: its label (`page:Café`) keeps the label's letters. No control characters.
+TILE_KEY_PATTERN = r"^[^\x00-\x1f\x7f]{1,160}$"
+
+
+class TileWhen(BaseModel):
+    """"Only show when..." for one tile (#121). Every gate set must hold; an
+    absent gate does not constrain. Evaluated the same way on the screens
+    (frontend/src/core/arrange.js) and the server (core/arrange.py)."""
+
+    # A time window in the screen's own time, HH:MM. `after` past `before`
+    # runs through midnight (22:00 to 06:00).
+    after: str | None = Field(default=None, pattern=TIME_PATTERN)
+    before: str | None = Field(default=None, pattern=TIME_PATTERN)
+    # home: one of `people` is home. room: one of `sensors` says someone is in
+    # `room` (an occupancy binary_sensor on, or a person's room sensor naming it).
+    presence: Literal["home", "room"] | None = None
+    people: list[str] = Field(default_factory=list, max_length=16)
+    sensors: list[str] = Field(default_factory=list, max_length=16)
+    room: str | None = Field(default=None, max_length=64)
+    # An entity's state: `state` (any case) or, with `invert`, anything else.
+    entity: str | None = Field(default=None, max_length=255)
+    state: str | None = Field(default=None, max_length=255)
+    invert: bool = False
+
+    @field_validator("people")
+    @classmethod
+    def _people(cls, value: list[str]) -> list[str]:
+        for entity_id in value:
+            if not re.match(PERSON_ENTITY_PATTERN, entity_id):
+                raise ValueError(f"Not a person: {entity_id!r}")
+        return value
+
+    @field_validator("sensors")
+    @classmethod
+    def _sensors(cls, value: list[str]) -> list[str]:
+        for entity_id in value:
+            if not ENTITY_ID_RE.match(entity_id):
+                raise ValueError(f"Not an entity id: {entity_id!r}")
+        return value
+
+    @field_validator("entity")
+    @classmethod
+    def _entity(cls, value: str | None) -> str | None:
+        if value and not ENTITY_ID_RE.match(value):
+            raise ValueError(f"Not an entity id: {value!r}")
+        return value or None
+
+
+class TileArrange(BaseModel):
+    """One tile's place in an arrangement: its size, whether it leads, whether
+    it shows at all, and when."""
+
+    size: Literal["s", "m", "l"] | None = None
+    pinned: bool = False
+    hidden: bool = False
+    when: TileWhen | None = None
+
+
+class Arrange(BaseModel):
+    """A board's own arrangement of its generated tiles (#121, core/arrange.py).
+    Kept beside the tiles, so regenerating them never wipes it."""
+
+    # Tile keys in the household's order; a tile not listed follows, in the
+    # generated order.
+    order: list[str] = Field(default_factory=list, max_length=64)
+    tiles: dict[str, TileArrange] = Field(default_factory=dict, max_length=64)
+
+    @field_validator("order")
+    @classmethod
+    def _order(cls, value: list[str]) -> list[str]:
+        out: list[str] = []
+        for key in value:
+            if not re.fullmatch(TILE_KEY_PATTERN, key):
+                raise ValueError(f"Not a tile key: {key!r}")
+            if key not in out:
+                out.append(key)
+        return out
+
+    @field_validator("tiles")
+    @classmethod
+    def _keys(cls, value: dict[str, TileArrange]) -> dict[str, TileArrange]:
+        for key in value:
+            if not re.fullmatch(TILE_KEY_PATTERN, key):
+                raise ValueError(f"Not a tile key: {key!r}")
+        return value
+
+
 class Dashboard(BaseModel):
     id: str = Field(pattern=ID_PATTERN)
     name: str = Field(min_length=1, max_length=128)
@@ -606,6 +696,11 @@ class Dashboard(BaseModel):
     # serves as itself for everyone, which is every board that existed before
     # this field did — the backward-compatibility contract is the default.
     presence_rules: list[PresenceRule] = Field(default_factory=list, max_length=32)
+    # The household's arrangement of the window's generated tiles (#121,
+    # core/arrange.py): order, pins, hidden tiles, sizes and "only show when".
+    # Beside the pages, never in them, so regenerating the tiles keeps it; a
+    # record from before it (None) is drawn exactly as it always was.
+    arrange: Arrange | None = None
     pages: list[Page] = Field(default_factory=list, max_length=MAX_PAGES)
     version: int = Field(default=1, ge=1)
     # Increments on every write, where `version` increments only on publish.
@@ -740,6 +835,16 @@ def collect_entity_ids(dashboard: Dashboard, page_id: str | None = None) -> set[
 
             for condition in widget.visibility:
                 entity_ids.add(condition.entity_id)
+
+    # What the arrangement's "only show when" rules read (#121): a rule whose
+    # entity the panel never hears about would decide on nothing.
+    arrange = getattr(dashboard, "arrange", None)
+    if arrange is not None:
+        from homeframe.core.arrange import rule_entities
+
+        for entity_id in rule_entities(arrange.model_dump(mode="json")):
+            if ENTITY_ID_RE.match(entity_id):
+                entity_ids.add(entity_id)
 
     # A camera background is a live stream and needs its entity too (§6¾).
     for background in (dashboard.background, dashboard.background.night_variant):

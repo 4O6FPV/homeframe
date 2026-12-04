@@ -77,7 +77,8 @@ class TheGateReadsIt(unittest.TestCase):
 
     def test_the_variants_audited(self):
         self.assertEqual(set(gate.A11Y_VARIANTS), {gate.BASE["name"], gate.EDGE["name"], gate.STAGE["name"], gate.RTL["name"],
-                                                    gate.FAMILY_CALENDAR["name"], gate.FAMILY_MONTH["name"]})
+                                                    gate.FAMILY_CALENDAR["name"], gate.FAMILY_MONTH["name"],
+                                                gate.ARRANGED["name"]})
         # The family calendar (#57): its legend, toggles and side-by-side view, and its month (#81),
         # audited on the fast set.
         self.assertIn(gate.FAMILY_CALENDAR, gate.SETS["fast"]["variants"]["standalone"])

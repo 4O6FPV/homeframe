@@ -389,7 +389,8 @@ def check_sheets(ph: Phone) -> list[str]:
     fails += ph.leak(f"{ph.device} sheet house")
     entries = ph.ev("[...document.querySelectorAll('[data-entry]')].filter((e) => e.getBoundingClientRect().width && !e.closest('.is-parked, [hidden]')).map((e) => e.dataset.entry)")
     for key in entries:
-        if key in ("photo",):
+        # Not sheets: a photo picks a file; Dinner's ready sends and closes the menu.
+        if key in ("photo", "dinner"):
             continue
         ph.open("two")
         ph.ev("window.scrollTo(0, 240)")

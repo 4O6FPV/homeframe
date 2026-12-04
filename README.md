@@ -187,6 +187,12 @@ with Docker, paste a token from Homeframe's admin
 | **Presence** | Where is everyone: room presence from Bermuda, mmWave sensors, cameras and phones |
 | **Running it** | Pairing by code, network discovery, signed over-the-air updates with automatic rollback, backups, an activity log, every screen's health on one page |
 
+**On its own, with no automation to write:** the doorbell puts the door's
+camera on the screens of the rooms people are awake in and picture-in-picture
+on the TVs, and on the phones of whoever is out, while a sleeping room stays
+quiet; **Dinner's ready**, one tap on any screen, reaches each person where they
+are and clears once seen ([docs/MOMENTS.md](docs/MOMENTS.md)).
+
 The full list, with what each feature needs: [docs/FEATURES.md](docs/FEATURES.md).
 Install recipes by goal ("cameras on my TV", "a proper wall screen"):
 [docs/INSTALL-PATHS.md](docs/INSTALL-PATHS.md).

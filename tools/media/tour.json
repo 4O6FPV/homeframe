@@ -1,5 +1,5 @@
 {
-  "about": "The product tour tools/media/record.py films on the in-browser demo: scenes of steps, captions as data. Each scene's `setup` runs off camera; its `steps` are filmed. `gif` names the scene's own short loop for the README (docs/media/<gif>.webp). Captions stay short: they are read in two seconds, with no voice.",
+  "about": "The product tour tools/media/record.py films on the in-browser demo: scenes of steps, captions as data. Each scene's `setup` runs off camera; its `steps` are filmed. `gif` names the scene's own short loop for the README (docs/media/<gif>.webp). Captions stay short: they are read in two seconds, with no voice. `tour: false` films a scene's loop only, kept out of the tour video (the moments of docs/MOMENTS.md).",
   "viewport": [
     1280,
     720
@@ -535,6 +535,90 @@
         },
         {
           "wait": 0.3
+        }
+      ]
+    },
+    {
+      "name": "doorbell",
+      "gif": "moment-doorbell",
+      "tour": false,
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "kitchen",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        },
+        {
+          "wait": 0.8
+        }
+      ],
+      "steps": [
+        {
+          "caption": "The doorbell rings.",
+          "sub": "The door's camera where people are awake. No automation."
+        },
+        {
+          "wait": 1.6
+        },
+        {
+          "happen": "doorbell"
+        },
+        {
+          "wait": 3.6
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.4
+        }
+      ]
+    },
+    {
+      "name": "dinner",
+      "gif": "moment-dinner",
+      "tour": false,
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "kitchen",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        },
+        {
+          "wait": 0.8
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Dinner's ready.",
+          "sub": "One tap, and everyone at home hears it where they are."
+        },
+        {
+          "wait": 1.4
+        },
+        {
+          "tap": ".hd-win__more"
+        },
+        {
+          "wait": 1.2
+        },
+        {
+          "tap": "[data-entry=\"dinner\"]"
+        },
+        {
+          "wait": 2.8
+        },
+        {
+          "caption": null
+        },
+        {
+          "wait": 0.4
         }
       ]
     },

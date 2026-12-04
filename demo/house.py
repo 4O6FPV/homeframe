@@ -76,6 +76,11 @@ ENTITIES: list[tuple[str, str, str | None, str | None, str | None, str, dict[str
     ("cover.garage_door", "Garage Door", "hall", "garage", None, "closed",
      {"current_position": 0, "supported_features": 3}),
     ("binary_sensor.hall_motion", "Motion", "hall", "motion", None, "off", {}),
+    # The doorbell, and the camera beside it: Homeframe finds both on its own and
+    # rings the house when it is pressed (backend moments/doorbell.py).
+    ("event.front_door_doorbell", "Front Door Doorbell", "hall", "doorbell", None, "unknown",
+     {"event_types": ["ring"]}),
+    ("camera.front_door", "Front Door", "hall", None, None, "idle", {}),
     # Bedroom
     ("light.bedroom_bedside", "Bedside", "bedroom", None, None, "off",
      {"color_mode": None, "supported_color_modes": ["brightness"]}),
@@ -310,6 +315,18 @@ def _clock(seconds: int) -> str:
     return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
+#: The demo's own service (not Home Assistant's): somebody presses the doorbell.
+#: A real doorbell's `event` entity takes the time of the press as its state.
+RING_DOORBELL = ("demo", "ring_doorbell")
+DOORBELL = "event.front_door_doorbell"
+
+
+async def ring_doorbell(mock: MockHA) -> None:
+    current = mock.state.states.get(DOORBELL) or {"attributes": {}}
+    attrs = {**current["attributes"], "event_type": "ring"}
+    await mock.set_state(DOORBELL, datetime.now(UTC).isoformat(timespec="milliseconds"), attrs)
+
+
 def react(mock: MockHA):
     """A service-call hook for `mock`: the house answers what it was asked."""
     running: dict[str, asyncio.Task] = {}
@@ -355,6 +372,9 @@ def react(mock: MockHA):
             return
         if call.domain == "timer":
             await timer(call)
+            return
+        if (call.domain, call.service) == RING_DOORBELL:
+            await ring_doorbell(mock)
             return
         for entity_id in _targets(call):
             current = mock.state.states.get(entity_id)

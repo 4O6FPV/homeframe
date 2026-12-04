@@ -66,6 +66,8 @@
   "countdown.tomorrow": "Tomorrow: {title}",
   "countdown.in": "{title} in {count, plural, one {# day} other {# days}}",
   "timers.title": "Timers",
+  "dinner.menu": "Dinner's ready",
+  "dinner.sent": "Sent",
   "timers.start": "Start a timer",
   "timers.none": "No timers running",
   "timers.minutes": "{count} min",

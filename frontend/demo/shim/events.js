@@ -6,8 +6,8 @@
  * happens, so the screen answers it with its own parts (the attention card,
  * the timer's Stop, the note under the weather), never a picture of them:
  *
- *   doorbell  the house alert the doorbell raises, with the front door's camera
- *             (its card shows the camera)
+ *   doorbell  the doorbell pressed: the house alert the server raises on its own
+ *             (moments/doorbell.py), with the front door's camera on its card
  *   timer     a Timer tile's Home Assistant timer running out (alerts/ha_timers.py)
  *   reminder  a calendar reminder: the house alert (captured), else a held message
  *   note      a note for the kitchen: the note under the weather and the
@@ -50,7 +50,7 @@ export function eventFrames(name, { captured = null, notes = [], now = Date.now(
   if (Array.isArray(real) && real.length && name !== 'note') return real;
   switch (name) {
     case 'doorbell':
-      // The house alert Home Assistant's doorbell raises, with the front door's camera (as captured).
+      // The house alert the server raises when the doorbell is pressed, with the front door's camera (as captured).
       return [{ type: 'alerts', alerts: [houseAlert({
         key: 'doorbell', kind: 'doorbell', camera: DOOR_CAMERA, severity: 'warning',
         title: t('demo.event.doorbell.title'), message: t('demo.event.doorbell.message'),

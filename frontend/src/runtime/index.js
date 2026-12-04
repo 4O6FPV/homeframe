@@ -10,6 +10,7 @@
 
 import { previewPins } from './preview-pins.js';
 import { startThemePreview } from './preview-theme.js';
+import { arrangeRemount, startArrangePreview } from './preview-arrange.js';
 import { confirmDialog, withPinRetry } from '../core/actions.js';
 /* The bar's height, in the one place the runtime and the builder can both
  * read it: `index.js` boots a runtime the moment it is imported, so the
@@ -202,6 +203,8 @@ export function bootRuntime({
   const { renderer, notify, overlays, backgrounds, theme, screensaver, tier, reroute } = rt;
   // The admin's theme gallery and editor (never on a wall: no pin with a token).
   startThemePreview({ pins: previewPins(), theme, screensaver });
+  // Arrange mode's live preview (never on a wall: a draft pin needs an admin's session).
+  if (previewPins().arrange) startArrangePreview({ pins: previewPins(), apply: arrangeRemount(rt, pageId) });
 
   connection.connect();
 

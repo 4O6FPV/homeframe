@@ -1,0 +1,100 @@
+{
+  "about": "Arrange mode (#121): the same cases for the server (core/arrange.py, tests/unit/test_arrange.py) and the screens (frontend/src/core/arrange.js, arrange.test.js), so a wall and an e-ink display in one room never disagree. `now` is the screen's own clock, HH:MM. `decide` is true (shows), false (hidden) or null (undecided: the screen keeps what it showed; with nothing shown yet, it shows).",
+  "keys": [
+    {
+      "tiles": [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.kitchen_main", "entities": ["light.kitchen_main", "light.kitchen_under_cabinet"], "label": "Kitchen lights"},
+        {"kind": "media", "entity": "media_player.kitchen_speaker", "label": "Kitchen Speaker"},
+        {"kind": "cover", "entity": "cover.kitchen_left", "entities": ["cover.kitchen_left", "cover.kitchen_right"], "label": "Blinds"},
+        {"kind": "cover", "entity": "cover.garage", "label": "Garage"},
+        {"kind": "camera", "camera": "front_door", "label": "Front door"},
+        {"kind": "page", "page": "chores", "label": "Chores"},
+        {"kind": "media", "entity": "media_player.kitchen_speaker", "label": "Again"}
+      ],
+      "keys": ["timer:timer.oven", "light", "media:media_player.kitchen_speaker", "cover:group", "cover:cover.garage", "camera:front_door", "page:chores", "media:media_player.kitchen_speaker#2"]
+    }
+  ],
+  "apply": [
+    {
+      "name": "no layer: the tiles as they are",
+      "tiles": [{"kind": "timer", "entity": "timer.oven", "label": "Timer"}, {"kind": "light", "entity": "light.a", "label": "Lights"}],
+      "arrange": null,
+      "labels": ["Timer", "Lights"]
+    },
+    {
+      "name": "an empty layer: the tiles as they are",
+      "tiles": [{"kind": "timer", "entity": "timer.oven", "label": "Timer"}, {"kind": "light", "entity": "light.a", "label": "Lights"}],
+      "arrange": {"order": [], "tiles": {}},
+      "labels": ["Timer", "Lights"]
+    },
+    {
+      "name": "ordered, a new tile after, pinned first, hidden out",
+      "tiles": [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"},
+        {"kind": "media", "entity": "media_player.k", "label": "Speaker"},
+        {"kind": "climate", "entity": "climate.k", "label": "Heat"},
+        {"kind": "camera", "camera": "door", "label": "Door"}
+      ],
+      "arrange": {
+        "order": ["media:media_player.k", "light", "timer:timer.oven", "camera:door", "gone:tile"],
+        "tiles": {
+          "camera:door": {"pinned": true, "size": "l"},
+          "timer:timer.oven": {"hidden": true},
+          "light": {"size": "s"},
+          "gone:tile": {"size": "l"}
+        }
+      },
+      "labels": ["Door", "Speaker", "Lights", "Heat"],
+      "sizes": ["l", null, "s", null]
+    },
+    {
+      "name": "a rule rides on its tile",
+      "tiles": [{"kind": "light", "entity": "light.a", "label": "Lights"}],
+      "arrange": {"order": [], "tiles": {"light": {"when": {"after": "18:00", "before": "23:00"}}}},
+      "labels": ["Lights"],
+      "whens": [{"after": "18:00", "before": "23:00"}]
+    }
+  ],
+  "decide": [
+    {"name": "no rule", "when": null, "now": "12:00", "states": {}, "decide": true},
+    {"name": "inside a window", "when": {"after": "18:00", "before": "23:00"}, "now": "19:30", "states": {}, "decide": true},
+    {"name": "at its start", "when": {"after": "18:00", "before": "23:00"}, "now": "18:00", "states": {}, "decide": true},
+    {"name": "at its end", "when": {"after": "18:00", "before": "23:00"}, "now": "23:00", "states": {}, "decide": false},
+    {"name": "through midnight, late", "when": {"after": "22:00", "before": "06:00"}, "now": "23:59", "states": {}, "decide": true},
+    {"name": "through midnight, early", "when": {"after": "22:00", "before": "06:00"}, "now": "05:59", "states": {}, "decide": true},
+    {"name": "through midnight, midday", "when": {"after": "22:00", "before": "06:00"}, "now": "12:00", "states": {}, "decide": false},
+    {"name": "only after", "when": {"after": "07:00"}, "now": "06:59", "states": {}, "decide": false},
+    {"name": "only before", "when": {"before": "09:30"}, "now": "09:00", "states": {}, "decide": true},
+    {"name": "someone home", "when": {"presence": "home", "people": ["person.a", "person.b"]}, "now": "12:00",
+     "states": {"person.a": {"state": "not_home"}, "person.b": {"state": "home"}}, "decide": true},
+    {"name": "nobody home", "when": {"presence": "home", "people": ["person.a", "person.b"]}, "now": "12:00",
+     "states": {"person.a": {"state": "not_home"}, "person.b": {"state": "Work"}}, "decide": false},
+    {"name": "people unknown", "when": {"presence": "home", "people": ["person.a"]}, "now": "12:00",
+     "states": {"person.a": {"state": "unavailable"}}, "decide": null},
+    {"name": "someone in the room by its sensor", "when": {"presence": "room", "room": "kitchen", "sensors": ["binary_sensor.kitchen_occupancy"]}, "now": "12:00",
+     "states": {"binary_sensor.kitchen_occupancy": {"state": "on"}}, "decide": true},
+    {"name": "the room empty", "when": {"presence": "room", "room": "kitchen", "sensors": ["binary_sensor.kitchen_occupancy"]}, "now": "12:00",
+     "states": {"binary_sensor.kitchen_occupancy": {"state": "off"}}, "decide": false},
+    {"name": "a person's room sensor names the room", "when": {"presence": "room", "room": "living_room", "sensors": ["sensor.homeframe_alex_room"]}, "now": "12:00",
+     "states": {"sensor.homeframe_alex_room": {"state": "Living room"}}, "decide": true},
+    {"name": "a person's room sensor by its room_id", "when": {"presence": "room", "room": "den", "sensors": ["sensor.homeframe_alex_room"]}, "now": "12:00",
+     "states": {"sensor.homeframe_alex_room": {"state": "The cozy den", "attributes": {"room_id": "den"}}}, "decide": true},
+    {"name": "a person elsewhere", "when": {"presence": "room", "room": "kitchen", "sensors": ["sensor.homeframe_alex_room"]}, "now": "12:00",
+     "states": {"sensor.homeframe_alex_room": {"state": "Away"}}, "decide": false},
+    {"name": "an entity's state", "when": {"entity": "input_boolean.guests", "state": "on"}, "now": "12:00",
+     "states": {"input_boolean.guests": {"state": "on"}}, "decide": true},
+    {"name": "an entity's state, any case", "when": {"entity": "sensor.mode", "state": "Party"}, "now": "12:00",
+     "states": {"sensor.mode": {"state": "party"}}, "decide": true},
+    {"name": "an entity's state, inverted", "when": {"entity": "input_boolean.guests", "state": "on", "invert": true}, "now": "12:00",
+     "states": {"input_boolean.guests": {"state": "on"}}, "decide": false},
+    {"name": "an entity missing", "when": {"entity": "input_boolean.gone", "state": "on"}, "now": "12:00", "states": {}, "decide": null},
+    {"name": "every gate must hold", "when": {"after": "18:00", "before": "23:00", "entity": "input_boolean.guests", "state": "on"}, "now": "12:00",
+     "states": {"input_boolean.guests": {"state": "on"}}, "decide": false},
+    {"name": "a no wins over an undecided", "when": {"after": "18:00", "before": "23:00", "entity": "input_boolean.gone", "state": "on"}, "now": "12:00",
+     "states": {}, "decide": false},
+    {"name": "an undecided gate with the rest holding", "when": {"after": "06:00", "entity": "input_boolean.gone", "state": "on"}, "now": "12:00",
+     "states": {}, "decide": null}
+  ]
+}

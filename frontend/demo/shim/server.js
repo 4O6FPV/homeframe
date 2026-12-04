@@ -699,6 +699,9 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     ['POST', /^\/api\/auth\/(login|logout)$/, () => json({ ok: true, user: http['/api/auth/me']?.body?.user, csrf_token: 'demo' })],
     ['POST', /^\/api\/panels\/[^/]+\/heartbeat$/, () => json({ ok: true })],
     ['POST', /^\/api\/alerts\/house\/([^/]+)\/(dismiss|action)$/, (u, b, m) => dismissAlert(decodeURIComponent(m[1]))],
+    // "Dinner's ready" (backend moments/dinner.py): the demo house's two people
+    // at home are told; nothing leaves the page.
+    ['POST', /^\/api\/moments\/dinner$/, () => json({ ok: true, said: 'Told Alex and Jamie.', to: ['Alex', 'Jamie'], ids: [], why: null })],
     ['GET', /^\/api\/alerts\/live$/, () => json({ alerts: copy(liveAlerts) })],
     ['GET', /^\/api\/notes\/here$/, () => json({ notes: copy(notes) })],
     // The made-up front door camera (pictures.js paints its picture); no stream.

@@ -138,6 +138,19 @@
   font: inherit; color: inherit; cursor: pointer;
   background: var(--hd-win-glass-a72) center / cover no-repeat; border: 1px solid var(--hd-win-fg-a18);
 }
+/* A tile an arrangement's rule hides (#121, core/arrange.js): out of the row,
+   which closes up behind it. `hidden` alone loses to the tile's own display. */
+.hd-win__tile[hidden] { display: none; }
+/* Sizes from the board's arrangement (#121). Still a row that flows, never a
+   free grid: across, a small tile is half a medium one and a large one twice;
+   upright (below), two to a row with a large tile the whole width. A row with
+   no sizes keeps its equal tiles (no `is-sized`). */
+/* (A theme that lays the tiles out as a grid of its own, themes/window.css,
+   gives a large tile two of its cells instead.) */
+.hd-win__tiles.is-sized { grid-auto-columns: minmax(0, 1fr); }
+:where(:root:not([data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']))) .hd-win__tiles.is-sized > .hd-win__tile { grid-column: span 2; }
+:where(:root:not([data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']))) .hd-win__tiles.is-sized > .hd-win__tile--size-s { grid-column: span 1; }
+:where(:root:not([data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']))) .hd-win__tiles.is-sized > .hd-win__tile--size-l { grid-column: span 4; }
 .hd-win__tile:active { background-color: var(--hd-win-glass-press-a80); }
 .hd-win__tile:focus-visible { outline: 3px solid var(--hd-win-fg-a80); outline-offset: 2px; }
 .hd-win__tile-label { display: flex; align-items: center; gap: .5em; color: var(--hd-win-fg-a75); font-weight: 400; min-width: 0; }
@@ -148,6 +161,8 @@
      the tile's edge cut a song title mid-letter ("A long song titl", crawl). */
   max-width: 100%; min-width: 0; }
 .hd-win__tile-value small { font-size: .5em; color: var(--hd-win-fg-a72); margin-inline-start: .1em; }
+/* A small tile's value a size down, so it says as much in half the width (#121). */
+.hd-win__tile--size-s .hd-win__tile-value { font-size: calc(1.6em / var(--hd-text-scale, 1)); }
 .hd-win__tile-bar { position: absolute; inset-inline-start: 0; bottom: 0; height: .3em; width: 0; border-start-start-radius: 0; border-start-end-radius: 99px; border-end-end-radius: 99px; border-end-start-radius: 0; background: var(--hd-win-warm); }
 .hd-win__tile.is-on { background-image: linear-gradient(160deg, var(--hd-win-warm-a32), var(--hd-win-fg-a12)); }
 .hd-win__tile.is-on .hd-win__tile-label svg { color: var(--hd-win-warm); }
@@ -817,6 +832,8 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 /* Off the dock: a house remote, the tiles in a grid you can thumb. */
 .hd-win.is-handheld .hd-win__tiles { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); }
 .hd-win.is-handheld .hd-win__tile { min-height: calc(var(--hd-win-h) * .12); }
+.hd-win.is-handheld .hd-win__tiles.is-sized > .hd-win__tile { grid-column: auto; }
+.hd-win.is-handheld .hd-win__tiles.is-sized > .hd-win__tile--size-l { grid-column: 1 / -1; }
 
 /* Portrait (phones, a tablet held upright): the tiles in two columns under
    the time, sheets and the stage in one column. */
@@ -834,6 +851,9 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   .hd-win.hd-win--bedside .hd-win__time { font-size: min(calc(13.5em / var(--hd-text-scale, 1)), 30vh, var(--hd-win-clock-max)); }
   .hd-win__tiles { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
   .hd-win__tile { min-height: calc(var(--hd-win-h) * .12); }
+  .hd-win .hd-win__tiles.is-sized > .hd-win__tile { grid-column: auto; }
+  .hd-win .hd-win__tiles.is-sized > .hd-win__tile--size-s { min-height: calc(var(--hd-win-h) * .09); }
+  .hd-win .hd-win__tiles.is-sized > .hd-win__tile--size-l { grid-column: 1 / -1; min-height: calc(var(--hd-win-h) * .16); }
   .hd-win__sheet.is-split, .hd-win__sheet.is-split.is-three, .hd-win__stage.has-tv { grid-template-columns: 1fr; }
   /* Stacked, the last column is under the first, nowhere near the close: the
      drop that clears it was empty space. With the d-pad at the base remote's

@@ -377,6 +377,7 @@ export class DashboardRenderer {
     const target = (known ? pageId : null) ?? dashboard?.pages?.[0]?.id ?? null;
     const hostsKey = this._hostsKeyFor(dashboard, profile);
     const sameBoard = hostsKey !== null && hostsKey === this._hostsKey;
+    this._arrange = JSON.stringify(dashboard?.arrange ?? null);
     if (sameBoard) {
       const kept = this._hosts.get(target);
       if (kept && kept.surface.parentNode === this.container) {
@@ -702,7 +703,7 @@ export class DashboardRenderer {
         }),
       );
     }
-    this.mounted.set(instance.id, { instance, widget, element, entityIds, ctx, wrapper });
+    this.mounted.set(instance.id, { instance, widget, element, entityIds, ctx, wrapper, arrange: this._arrange });
 
     for (const entityId of entityIds) {
       if (!this.entityIndex.has(entityId)) this.entityIndex.set(entityId, new Set());
@@ -723,6 +724,9 @@ export class DashboardRenderer {
   _canReuse(prior, instance) {
     if (!prior || !prior.wrapper || !prior.element) return false;
     if (prior.instance.type !== instance.type) return false;
+    // The board's arrangement of its tiles (#121, core/arrange.js) is read at
+    // render time from the board, not the instance: a new one rebuilds.
+    if (prior.arrange !== this._arrange) return false;
     return this._renderIdentity(prior.instance) === this._renderIdentity(instance);
   }
 

@@ -231,7 +231,13 @@ FAMILY_CALENDAR = {"name": "family-calendar", "query": "photo=1&calendar=side"}
 # The same house's calendar as a month (#81, `?calendar=month`): a day a
 # button the height of its week, the bars over them, the months either side.
 FAMILY_MONTH = {"name": "family-month", "query": "photo=1&calendar=month"}
-A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar", "family-month")
+# A board its household arranged (#121, `?arrange=1`, crawl-harness.js
+# arrangedLayer): tiles reordered, one pinned and small, one large, one shown
+# by a rule that cannot say and one hidden by its hours. The sized row's
+# presses, fit and audit, on a wall, a phone-sized glass and the tablet upright.
+ARRANGED = {"name": "arranged", "query": "photo=1&arrange=1"}
+ARRANGED_RTL = {"name": "arranged-rtl", "query": "photo=1&arrange=1&locale=ar", "dir": "rtl"}
+A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar", "family-month", "arranged")
 MATRIX = [
     BASE,
     {"name": "night", "query": "night=1"},
@@ -243,20 +249,21 @@ MATRIX = [
 ]
 SETS = {
     "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket"], "depth": 2, "steps": 45, "trace": False,
-             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID, GUEST_MUSIC], "phone": [BASE, LARGE_TEXT, RTL],
+             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID, GUEST_MUSIC, ARRANGED, ARRANGED_RTL],
+                          "phone": [BASE, LARGE_TEXT, RTL],
                           "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR, FAMILY_MONTH],
-                          "frame": [BASE, ROTATED]},
+                          "frame": [BASE, ROTATED], "pocket": [BASE, ARRANGED]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
     "full": {"boards": list(PROFILES), "depth": 5, "steps": 400, "trace": True,
              # A phone has no media stage (window-playing.js): its board, day and edge.
              "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL],
                           "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL,
-                                      SCREEN_LANGUAGE, ROTATED, KID, GUEST_MUSIC],
+                                      SCREEN_LANGUAGE, ROTATED, KID, GUEST_MUSIC, ARRANGED, ARRANGED_RTL],
                           "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL, GUEST_MUSIC],
                           "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL],
                           "frame": [BASE, LARGE_TEXT, REDUCED, RTL, ROTATED],
-                          "pocket": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
+                          "pocket": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL, ARRANGED],
                           "pocket-land": [BASE, EDGE, LARGE_TEXT, RTL],
                           "pocket-bedside": [BASE, LARGE_TEXT, RTL],
                           "pocket-family": [BASE, FAMILY_CALENDAR, FAMILY_MONTH, LARGE_TEXT, RTL],

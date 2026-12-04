@@ -38,6 +38,37 @@ would notice adds a line here; the release moves them under a new version.
   the new recognizer, and the old one on earlier releases, and asks Homeframe
   about every reading Home Assistant might act on: a request runs only when all
   of them are allowed.
+- **Arrange mode (#121):** a board's tiles can now be arranged by hand under
+  Boards → a board → **Arrange tiles**. Drag a tile by its handle to reorder
+  it (or use the arrow keys on the handle, or its Move up and Move down
+  buttons), size it small, medium or large, pin it so it leads on every screen
+  (and in a phone's Quick tiles), hide it, and show it only at some hours,
+  when someone is home or in the room, or when an entity is in a state. The
+  preview beside it is the real board at the shape you pick (this screen, an
+  upright tablet, a TV or a phone) and changes as you do. Undo, redo, save,
+  publish and History work as for any other change; **Restore to generated**
+  undoes the arrangement and **Duplicate board** makes an unpublished copy.
+  The arrangement is stored beside the room's generated tiles, so changing the
+  room's tiles or bringing a starter board up to date keeps it, and a board
+  without one looks exactly as before. Rules decide the same way on the walls
+  and in the e-ink pictures, show a tile at once and hide it only after a
+  minute, and keep a tile as it was while Home Assistant cannot say. Still a
+  flow, not a free grid: every screen fits the tiles to its glass. See
+  [Arranging a board](docs/help/arranging-boards.md) and
+  [Boards](docs/BOARDS.md).
+
+- **What Homeframe does on its own (#142):** two moments that need no
+  automation. **The doorbell rings:** Homeframe finds Home Assistant's
+  doorbell and the camera beside it by itself; a press puts the door's camera
+  on the screens of every room someone is awake in, with a ding-dong, opens it
+  picture-in-picture on the TVs over what is playing, and sends "Someone is at
+  the front door." to the phones of whoever is out, while a room asleep stays
+  quiet and a Guest screen gets the words without the camera. A house whose
+  own automation already does it keeps its own, and Homeframe remembers to
+  leave it. **Dinner's ready:** one tap in any screen's menu tells everyone at
+  home where they are (the screen of their room, else their phone), clears for
+  each once seen, and goes by itself after an hour. Both are on by default and
+  switched under `PUT /api/moments/settings` ([MOMENTS.md](docs/MOMENTS.md)).
 - **A camera opens without stalling the page (#114):** the first open of a
   live camera on a phone ran one long main-thread task (400–700 ms under the
   crawl's load). A CDP trace showed no decoder, WebRTC or import in it: a new

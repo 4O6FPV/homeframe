@@ -16,7 +16,7 @@ admin page, the way a visitor would, and writes down what the server answered:
 - the e-ink board as the server's own renderer draws it (`eink`: PNGs beside
   OUT_JSON, in eink/);
 - what the kitchen's screen is sent when the house does something (`events`): a
-  doorbell, an oven timer running out, a reminder, a note for the kitchen.
+  doorbell pressed, an oven timer running out, a reminder, a note for the kitchen.
 
 The in-browser demo (frontend/demo/shim) replays it: no server, no Home
 Assistant, nothing leaves the visitor's browser. Re-run it when the server's
@@ -416,12 +416,12 @@ ALERT = {"domain": "script", "service": "house_alert"}
 #: name -> (the calls that raise it, the calls that clear it, seconds to listen)
 EVENTS = {
     "doorbell": (
-        [{**ALERT, "service_data": {
-            "key": "doorbell", "title": "Someone is at the front door", "message": "Doorbell",
-            "kind": "doorbell", "camera": "front_door", "severity": "warn", "rooms": ["all"],
-            "seconds": 120}}],
-        [{**ALERT, "service_data": {"key": "doorbell", "clear": True}}],
-        4,
+        # Somebody presses the demo house's doorbell (demo/house.py): the server
+        # finds the doorbell and its camera itself and rings the awake rooms
+        # (backend moments/doorbell.py); no automation raises anything.
+        [{"domain": "demo", "service": "ring_doorbell"}],
+        [{**ALERT, "service_data": {"key": "doorbell-front_door_doorbell", "clear": True}}],
+        5,
     ),
     "timer": (
         [{"domain": "timer", "service": "start", "target": {"entity_id": "timer.oven"},
@@ -467,9 +467,12 @@ def events(browser, rec: Recorder, tokens: dict[str, str]) -> dict[str, list]:
         except Exception as error:  # noqa: BLE001 - an event missing is a demo still
             print(f"capture: event {name}: {error}")
         frames, rec.tap = rec.tap, None
-        # Only what the house said, not the clock's and the states' chatter.
+        # Only what the house said, not the clock's and the states' chatter, nor
+        # the screen's own state (a doorbell wakes a resting screen; whether it
+        # rested when it rang is the timing of the server's screen tick).
         frames = [f for f in frames if f.get("type") not in ("state_changed", "states")
                   or name == "timer"]
+        frames = [f for f in frames if f.get("type") not in ("screensaver", "screen_power")]
         if frames:
             out[name] = frames
         try:

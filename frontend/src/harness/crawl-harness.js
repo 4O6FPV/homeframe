@@ -30,8 +30,26 @@ import { prefetchParts } from '../core/lazy.js';
 import THEMES from './themes.json';
 import { refusalWords } from '../core/access.js';
 import { setMusicAccess } from '../core/music-access.js';
+import { tileKeys } from '../core/arrange.js';
 
 const params = new URLSearchParams(globalThis.location.search);
+
+/* An arrangement a household might make (`?arrange=1`, #121): the row the other
+ * way round, the second tile pinned first and small, the first one large, a
+ * tile whose rule cannot say (it shows), and the last one shown only for a
+ * minute after midnight (hidden). The crawl judges the sized row, its presses
+ * and its fit like any other board. */
+function arrangedLayer(tiles) {
+  const keys = tileKeys(tiles);
+  if (keys.length < 2) return { order: [...keys].reverse(), tiles: {} };
+  const own = {
+    [keys[0]]: { size: 'l' },
+    [keys[1]]: { size: 's', pinned: true },
+  };
+  if (keys.length > 3) own[keys[2]] = { when: { entity: 'input_boolean.crawl_unknown', state: 'on' } };
+  if (keys.length > 4) own[keys[keys.length - 1]] = { when: { after: '00:00', before: '00:01' } };
+  return { order: [...keys].reverse(), tiles: own };
+}
 // `?locale=en-XA`: the pseudo-locale (core/i18n.js), for the crawl's pseudo run;
 // `?locale=ar`: a translated catalog, fetched before the board is drawn.
 if (params.get('locale')) await setLocale(params.get('locale'));
@@ -153,7 +171,8 @@ const ctx = {
   api: withTv(edge ? edgeApi(apiFor({ ...musicServer?.api, ...ownPhotos })) : apiFor({ ...musicServer?.api, ...(board.standalone ? standaloneApi() : {}), ...ownPhotos })),
   frigate: frigateFor(),
   panelId: null,
-  dashboard: scopedBoard(board.config.speakers?.entities ?? []),
+  // `?arrange=1`: the board as its household arranged it (#121, core/arrange.js).
+  dashboard: { ...scopedBoard(board.config.speakers?.entities ?? []), arrange: params.get('arrange') === '1' ? arrangedLayer(board.config.tiles ?? []) : null },
   // An activity clock whose idle comes at once: the menu's heavy pages are
   // built ahead and parked as on a wall left alone (window-open.js warmNext),
   // so a crawl opens them as a person does, not as a first-ever open.

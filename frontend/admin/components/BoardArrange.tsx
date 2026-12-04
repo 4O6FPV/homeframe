@@ -1,0 +1,498 @@
+/**
+ * Arrange mode (#121): a board's tiles, arranged by hand.
+ *
+ * Which tiles a room's board has is generated (Rooms → Tiles & scenes, the
+ * starter boards). How they sit is the household's: drag a tile to reorder it
+ * (or press its handle and use the arrow keys, or its Move up / Move down
+ * buttons), size it small, medium or large, pin it so it leads on every
+ * screen, hide it, and say when it shows ("Only show when…"). The result is the
+ * board's arrangement (`dashboard.arrange`, src/core/arrange.js), a layer kept
+ * beside the generated tiles, so regenerating them keeps it.
+ *
+ * Not a free-form grid, on purpose: the screens still flow the tiles to fit
+ * each glass, so one board works on a phone and on a wall. Every change here
+ * goes through the editor's one `commit` (undo, redo, save, publish, history),
+ * and the device frame beside it shows the arrangement live at the shape
+ * chosen (BoardEditor.tsx).
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Pin, PinOff } from 'lucide-react';
+
+import { hasLayer, tileKeys } from '../../src/core/arrange.js';
+import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
+import type { Arrange, ArrangeContext, Dashboard, TileArrange, TileSize, TileWhen } from '../types';
+import { EntityPicker } from './EntityPicker';
+import { HelpLink } from './help/HelpSheet';
+import { Button, Check, Input, Note, Segmented, Select } from './ui/ad';
+
+type Tile = Record<string, unknown> & { kind?: string; label?: string; entity?: string; camera?: string };
+type Row = { key: string; tile: Tile; own: TileArrange };
+
+/** The window's generated tiles, as the board has them. */
+export function windowTiles(dashboard: Dashboard): Tile[] {
+  for (const page of dashboard.pages ?? []) {
+    for (const widget of page.widgets ?? []) {
+      if (widget.type === 'window') {
+        const tiles = (widget.config as { tiles?: unknown } | undefined)?.tiles;
+        return Array.isArray(tiles) ? (tiles.filter((x) => x && typeof x === 'object') as Tile[]) : [];
+      }
+    }
+  }
+  return [];
+}
+
+/** Every tile in the order the screens draw them (pinned first), hidden ones in their place. */
+export function arrangedRows(tiles: Tile[], arrange: Arrange | null | undefined): Row[] {
+  const keys = tileKeys(tiles) as string[];
+  const per = arrange?.tiles ?? {};
+  const rank = new Map((arrange?.order ?? []).map((key, index) => [key, index]));
+  return keys
+    .map((key, index) => ({ key, tile: tiles[index]!, own: per[key] ?? {}, index }))
+    .sort((a, b) => (a.own.pinned ? 0 : 1) - (b.own.pinned ? 0 : 1)
+      || (rank.get(a.key) ?? rank.size + a.index) - (rank.get(b.key) ?? rank.size + b.index))
+    .map(({ key, tile, own }) => ({ key, tile, own }));
+}
+
+/** The layer with nothing set dropped: `null` when it says nothing at all. */
+function tidy(layer: Arrange, keys: string[]): Arrange | null {
+  const tiles: Record<string, TileArrange> = {};
+  for (const [key, own] of Object.entries(layer.tiles)) {
+    const kept: TileArrange = {};
+    if (own.size && own.size !== 'm') kept.size = own.size;
+    if (own.pinned) kept.pinned = true;
+    if (own.hidden) kept.hidden = true;
+    if (own.when && Object.keys(own.when).length) kept.when = own.when;
+    if (Object.keys(kept).length) tiles[key] = kept;
+  }
+  // The order only says something when it is not the generated one.
+  const order = layer.order.join('\n') === keys.join('\n') ? [] : layer.order;
+  const next = { order, tiles };
+  return hasLayer(next) ? next : null;
+}
+
+const KINDS = ['light', 'cover', 'media', 'climate', 'fan', 'timer', 'camera', 'scene', 'page'];
+const kindName = (kind: string | undefined) => t(`admin.arrange.kind.${KINDS.includes(kind ?? '') ? kind : 'entity'}`);
+
+/** "18:00–23:00 · someone is home · Guests is on": what a rule says, in a line. */
+export function ruleSummary(when: TileWhen | null | undefined, context: ArrangeContext | null): string {
+  if (!when) return '';
+  const parts: string[] = [];
+  if (when.after || when.before) {
+    parts.push(t('admin.arrange.rule.summary.time', { after: when.after || '00:00', before: when.before || '24:00' }));
+  }
+  if (when.presence === 'home') parts.push(t('admin.arrange.rule.summary.home'));
+  if (when.presence === 'room') {
+    const room = context?.rooms.find((r) => r.id === when.room)?.name ?? when.room ?? '';
+    parts.push(t('admin.arrange.rule.summary.room', { room }));
+  }
+  if (when.entity) {
+    parts.push(t(when.invert ? 'admin.arrange.rule.summary.entityNot' : 'admin.arrange.rule.summary.entity',
+      { entity: when.entity, state: when.state || t('admin.arrange.rule.summary.anyOn') }));
+  }
+  return parts.join(' · ');
+}
+
+export function BoardArrange({ dashboard, context, onChange }: {
+  dashboard: Dashboard;
+  /** What a rule can name (`GET /api/dashboards/{id}/arrange`); null while it loads. */
+  context: ArrangeContext | null;
+  /** The new arrangement, through the editor's commit: one undo step each. */
+  onChange: (arrange: Arrange | null) => void;
+}) {
+  const tiles = useMemo(() => windowTiles(dashboard), [dashboard]);
+  const keys = useMemo(() => tileKeys(tiles) as string[], [tiles]);
+  const layer: Arrange = useMemo(() => ({ order: dashboard.arrange?.order ?? [], tiles: dashboard.arrange?.tiles ?? {} }), [dashboard.arrange]);
+  const rows = useMemo(() => arrangedRows(tiles, layer), [tiles, layer]);
+  /** Settings kept for tiles the board does not have now (they apply again if the tile comes back). */
+  const dormant = Object.keys(layer.tiles).filter((key) => !keys.includes(key));
+  const [said, setSaid] = useState('');
+  const [opened, setOpened] = useState<string | null>(null);
+  /** A pointer drag under way: which tile, from where, to where, and how far it is pulled. */
+  const [drag, setDrag] = useState<{ key: string; from: number; to: number; dy: number; step: number; min: number; max: number } | null>(null);
+
+  const write = useCallback((order: string[], per: Record<string, TileArrange>) => {
+    onChange(tidy({ order, tiles: per }, keys));
+  }, [keys, onChange]);
+
+  const setOwn = (key: string, patch: Partial<TileArrange>) => {
+    const own = { ...(layer.tiles[key] ?? {}), ...patch };
+    const per = { ...layer.tiles, [key]: own };
+    // Pinned tiles lead: the order is written as the screens will draw it.
+    const order = arrangedRows(tiles, { order: rows.map((r) => r.key), tiles: per }).map((r) => r.key);
+    write(order, per);
+  };
+
+  /** Move a tile among the others of its group (pinned or not): `to` is its new place in the list. */
+  const moveTo = (key: string, to: number) => {
+    const from = rows.findIndex((r) => r.key === key);
+    if (from < 0 || to === from) return;
+    const pinned = Boolean(rows[from]!.own.pinned);
+    const group = rows.filter((r) => Boolean(r.own.pinned) === pinned);
+    const first = rows.indexOf(group[0]!);
+    const clamped = Math.max(first, Math.min(first + group.length - 1, to));
+    if (clamped === from) return;
+    const order = rows.map((r) => r.key);
+    order.splice(from, 1);
+    order.splice(clamped, 0, key);
+    write(order, layer.tiles);
+    const label = labelOf(rows[from]!.tile);
+    setSaid(t('admin.arrange.moved', { label, position: clamped + 1, count: rows.length }));
+  };
+
+  const groupBounds = (row: Row) => {
+    const group = rows.filter((r) => Boolean(r.own.pinned) === Boolean(row.own.pinned));
+    return [rows.indexOf(group[0]!), rows.indexOf(group[group.length - 1]!)] as const;
+  };
+
+  /* The rows a drag passes make room for it; nothing reorders until it is put
+   * down (one move, one undo step), so the handle keeps its pointer throughout. */
+  const shiftOf = (index: number) => {
+    if (!drag || index === drag.from) return 0;
+    if (drag.from < drag.to && index > drag.from && index <= drag.to) return -drag.step;
+    if (drag.to < drag.from && index >= drag.to && index < drag.from) return drag.step;
+    return 0;
+  };
+
+  if (!tiles.length) {
+    return <Note>{t('admin.arrange.empty')}</Note>;
+  }
+
+  return (
+    <section className="grid gap-sm" aria-labelledby="arrange-title">
+      <div className="grid gap-2xs">
+        <h3 id="arrange-title" className="m-0 text-md font-semibold">{t('admin.arrange.title')}</h3>
+        <p className="m-0 text-sm text-ink-2">
+          {t('admin.arrange.hint')} <HelpLink article="arranging-boards">{t('admin.arrange.help')}</HelpLink>
+        </p>
+      </div>
+      {/* What a move did, for a screen reader (a drag says nothing by itself). */}
+      <p className="sr-only" role="status" aria-live="polite">{said}</p>
+      <p className="sr-only" id="arrange-handle-hint">{t('admin.arrange.handleHint')}</p>
+      <ol className="m-0 grid list-none gap-2xs p-0" aria-label={t('admin.arrange.list')}>
+        {rows.map((row, index) => {
+          const [top, bottom] = groupBounds(row);
+          return (
+            <TileRow
+              key={row.key}
+              row={row}
+              index={index}
+              count={rows.length}
+              canUp={index > top}
+              canDown={index < bottom}
+              context={context}
+              ruleOpen={opened === row.key}
+              onRuleOpen={(open) => setOpened(open ? row.key : null)}
+              onMove={(to) => moveTo(row.key, to)}
+              dragged={drag?.key === row.key ? drag.dy : null}
+              shift={shiftOf(index)}
+              onDrag={(phase, dy = 0, step = 0) => {
+                if (phase === 'start') {
+                  const [min, max] = groupBounds(row);
+                  setDrag({ key: row.key, from: index, to: index, dy: 0, step: step || 1, min, max });
+                } else if (phase === 'move') {
+                  setDrag((d) => {
+                    if (!d) return d;
+                    const pulled = Math.max((d.min - d.from) * d.step - 8, Math.min((d.max - d.from) * d.step + 8, dy));
+                    return { ...d, dy: pulled, to: Math.max(d.min, Math.min(d.max, d.from + Math.round(pulled / d.step))) };
+                  });
+                } else {
+                  if (phase === 'drop' && drag && drag.key === row.key && drag.to !== drag.from) moveTo(row.key, drag.to);
+                  setDrag(null);
+                }
+              }}
+              onOwn={(patch) => {
+                setOwn(row.key, patch);
+                if (patch.pinned !== undefined) setSaid(t(patch.pinned ? 'admin.arrange.pinnedSaid' : 'admin.arrange.unpinnedSaid', { label: labelOf(row.tile) }));
+                if (patch.hidden !== undefined) setSaid(t(patch.hidden ? 'admin.arrange.hiddenSaid' : 'admin.arrange.shownSaid', { label: labelOf(row.tile) }));
+              }}
+              onAnnounce={setSaid}
+            />
+          );
+        })}
+      </ol>
+      {dormant.length > 0 && (
+        <Note>
+          <span className="flex flex-wrap items-center gap-xs">
+            {t('admin.arrange.dormant', { count: dormant.length })}
+            <Button size="tiny" variant="quiet" onClick={() => {
+              const per = Object.fromEntries(Object.entries(layer.tiles).filter(([key]) => keys.includes(key)));
+              write(layer.order.filter((key) => keys.includes(key)), per);
+            }}>
+              {t('admin.arrange.dormantForget')}
+            </Button>
+          </span>
+        </Note>
+      )}
+    </section>
+  );
+}
+
+const labelOf = (tile: Tile) => isolate(String(tile.label || tile.entity || tile.camera || tile.kind || ''));
+
+function TileRow({ row, index, count, canUp, canDown, context, ruleOpen, onRuleOpen, onMove, onOwn, onAnnounce, dragged, shift, onDrag }: {
+  row: Row;
+  index: number;
+  count: number;
+  canUp: boolean;
+  canDown: boolean;
+  context: ArrangeContext | null;
+  ruleOpen: boolean;
+  onRuleOpen: (open: boolean) => void;
+  onMove: (to: number) => void;
+  onOwn: (patch: Partial<TileArrange>) => void;
+  onAnnounce: (words: string) => void;
+  /** This row's pull while it is dragged, else null. */
+  dragged: number | null;
+  /** How far this row steps aside for a drag passing it. */
+  shift: number;
+  onDrag: (phase: 'start' | 'move' | 'drop' | 'cancel', dy?: number, step?: number) => void;
+}) {
+  const { tile, own } = row;
+  const label = labelOf(tile);
+  const size: TileSize = own.size ?? 'm';
+  const summary = ruleSummary(own.when, context);
+  const node = useRef<HTMLLIElement | null>(null);
+  const handle = useRef<HTMLButtonElement | null>(null);
+  /** Keyboard drag: the handle picked up, moved with the arrows, put down with Space. */
+  const [grabbed, setGrabbed] = useState(false);
+  const drag = useRef<{ y: number; pointer: number } | null>(null);
+
+  // The handle keeps the focus as the row moves (React keeps the node; the list reorders round it).
+  useEffect(() => { if (grabbed) handle.current?.focus(); });
+
+  const onHandleKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      const next = !grabbed;
+      setGrabbed(next);
+      onAnnounce(t(next ? 'admin.arrange.grabbed' : 'admin.arrange.dropped', { label, position: index + 1, count }));
+    } else if (grabbed && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      if (event.key === 'ArrowUp' ? canUp : canDown) onMove(index + (event.key === 'ArrowUp' ? -1 : 1));
+    } else if (grabbed && (event.key === 'Escape' || event.key === 'Tab')) {
+      setGrabbed(false);
+      onAnnounce(t('admin.arrange.dropped', { label, position: index + 1, count }));
+    }
+  };
+
+  /* A drag by the handle: the row follows the finger, the rows it passes step
+   * aside, and letting go puts it there (BoardArrange's `drag`). */
+  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || !node.current) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    drag.current = { y: event.clientY, pointer: event.pointerId };
+    // One step is this row and the gap after it: the distance to the next row's top.
+    const here = node.current.getBoundingClientRect();
+    const next = (node.current.nextElementSibling ?? node.current.previousElementSibling)?.getBoundingClientRect();
+    onDrag('start', 0, next ? Math.abs(next.top - here.top) : here.height);
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d || d.pointer !== event.pointerId) return;
+    onDrag('move', event.clientY - d.y);
+  };
+  const endDrag = (event: ReactPointerEvent<HTMLButtonElement>, phase: 'drop' | 'cancel') => {
+    if (drag.current?.pointer !== event.pointerId) return;
+    drag.current = null;
+    onDrag(phase);
+  };
+
+  const dragging = dragged !== null;
+  const offset = dragging ? dragged : shift;
+  return (
+    <li
+      ref={node}
+      className={[
+        'grid gap-xs rounded-md border border-rule bg-paper-2 px-sm py-xs',
+        own.hidden ? 'opacity-60' : '',
+        grabbed || dragging ? 'relative z-10 shadow-lg ring-2 ring-accent' : 'transition-transform duration-150 motion-reduce:transition-none',
+      ].join(' ')}
+      style={offset ? { transform: `translateY(${offset}px)` } : undefined}
+      data-key={row.key}
+    >
+      <div className="flex flex-wrap items-center gap-xs">
+        <button
+          ref={handle}
+          type="button"
+          className="hda-btn hda-btn--quiet hda-btn--tiny hda-btn--icon cursor-grab touch-none active:cursor-grabbing"
+          aria-label={t('admin.arrange.handle', { label })}
+          aria-pressed={grabbed}
+          aria-describedby="arrange-handle-hint"
+          onKeyDown={onHandleKey}
+          onBlur={() => grabbed && setGrabbed(false)}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={(event) => endDrag(event, 'drop')}
+          onPointerCancel={(event) => endDrag(event, 'cancel')}
+        >
+          <GripVertical aria-hidden="true" size={16} />
+        </button>
+        <span className="tabular-nums text-sm text-ink-2" aria-hidden="true">{index + 1}</span>
+        <div className="grid min-w-0 flex-[1_1_10rem]">
+          <bdi className="truncate font-semibold">{label}</bdi>
+          <span className="truncate text-sm text-ink-2">
+            {kindName(tile.kind)}
+            {own.pinned ? ` · ${t('admin.arrange.pinned')}` : ''}
+            {own.hidden ? ` · ${t('admin.arrange.hidden')}` : ''}
+            {summary ? ` · ${t('admin.arrange.onlyWhenShort')} ${summary}` : ''}
+          </span>
+        </div>
+        <Segmented<TileSize>
+          label={t('admin.arrange.size', { label })}
+          value={size}
+          options={[
+            { value: 's', label: <span title={t('admin.arrange.sizeS')}>{t('admin.arrange.sizeS.short')}</span> },
+            { value: 'm', label: <span title={t('admin.arrange.sizeM')}>{t('admin.arrange.sizeM.short')}</span> },
+            { value: 'l', label: <span title={t('admin.arrange.sizeL')}>{t('admin.arrange.sizeL.short')}</span> },
+          ]}
+          onChange={(next) => onOwn({ size: next })}
+        />
+        <Button
+          size="tiny"
+          variant="quiet"
+          icon
+          aria-pressed={Boolean(own.pinned)}
+          aria-label={t('admin.arrange.pin', { label })}
+          title={t(own.pinned ? 'admin.arrange.unpinTitle' : 'admin.arrange.pinTitle')}
+          onClick={() => onOwn({ pinned: !own.pinned })}
+        >
+          {own.pinned ? <Pin aria-hidden="true" size={16} /> : <PinOff aria-hidden="true" size={16} />}
+        </Button>
+        <Button
+          size="tiny"
+          variant="quiet"
+          icon
+          aria-pressed={Boolean(own.hidden)}
+          aria-label={t('admin.arrange.hide', { label })}
+          title={t(own.hidden ? 'admin.arrange.showTitle' : 'admin.arrange.hideTitle')}
+          onClick={() => onOwn({ hidden: !own.hidden })}
+        >
+          {own.hidden ? <EyeOff aria-hidden="true" size={16} /> : <Eye aria-hidden="true" size={16} />}
+        </Button>
+        <Button
+          size="tiny"
+          variant={own.when ? 'default' : 'quiet'}
+          aria-expanded={ruleOpen}
+          aria-controls={ruleOpen ? `arrange-rule-${row.key.replace(/[^A-Za-z0-9_-]+/g, '-')}` : undefined}
+          onClick={() => onRuleOpen(!ruleOpen)}
+        >
+          {t('admin.arrange.onlyWhen')}
+        </Button>
+        <Button size="tiny" variant="quiet" icon disabled={!canUp} aria-label={t('admin.arrange.up', { label })} title={t('admin.arrange.upTitle')} onClick={() => onMove(index - 1)}>
+          <ArrowUp aria-hidden="true" size={16} />
+        </Button>
+        <Button size="tiny" variant="quiet" icon disabled={!canDown} aria-label={t('admin.arrange.down', { label })} title={t('admin.arrange.downTitle')} onClick={() => onMove(index + 1)}>
+          <ArrowDown aria-hidden="true" size={16} />
+        </Button>
+      </div>
+      {ruleOpen && (
+        <div id={`arrange-rule-${row.key.replace(/[^A-Za-z0-9_-]+/g, '-')}`}>
+          <RuleEditor when={own.when ?? null} context={context} label={label} idBase={row.key} onChange={(when) => onOwn({ when })} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** "Only show when…": a time window, someone home or in the room, an entity's state. Every part set must hold. */
+export function RuleEditor({ when, context, label, idBase, onChange }: {
+  when: TileWhen | null;
+  context: ArrangeContext | null;
+  label: string;
+  /** Unique per tile, for the fields' ids. */
+  idBase: string;
+  onChange: (when: TileWhen | null) => void;
+}) {
+  const rule = when ?? {};
+  const set = (patch: Partial<TileWhen>) => {
+    const next: TileWhen = { ...rule, ...patch };
+    for (const [key, value] of Object.entries(next)) {
+      if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length) || value === false) {
+        delete (next as Record<string, unknown>)[key];
+      }
+    }
+    onChange(Object.keys(next).length ? next : null);
+  };
+  const timed = Boolean(rule.after || rule.before);
+  const rooms = context?.rooms ?? [];
+  const people = context?.people ?? [];
+  const presence = rule.presence ?? '';
+  const id = (part: string) => `arrange-${part}-${idBase.replace(/[^A-Za-z0-9_-]+/g, '-')}`;
+  return (
+    <fieldset className="m-0 grid gap-xs rounded-md border border-rule p-sm">
+      <legend className="px-2xs text-sm font-semibold">{t('admin.arrange.rule.legend', { label })}</legend>
+      <p className="m-0 text-sm text-ink-2">{t('admin.arrange.rule.hint')}</p>
+
+      <div className="flex flex-wrap items-center gap-xs">
+        <Check
+          label={t('admin.arrange.rule.between')}
+          checked={timed}
+          onChange={(event) => set(event.target.checked ? { after: '18:00', before: '23:00' } : { after: null, before: null })}
+        />
+        {timed && (
+          <>
+            <Input type="time" size="sm" className="w-32" aria-label={t('admin.arrange.rule.from')} value={rule.after ?? ''} onChange={(event) => set({ after: event.target.value || null })} />
+            <span aria-hidden="true">–</span>
+            <Input type="time" size="sm" className="w-32" aria-label={t('admin.arrange.rule.to')} value={rule.before ?? ''} onChange={(event) => set({ before: event.target.value || null })} />
+          </>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-xs">
+        <label className="text-sm" htmlFor={id('who')}>{t('admin.arrange.rule.who')}</label>
+        <Select
+          id={id('who')}
+          value={presence}
+          onChange={(event) => {
+            const value = event.target.value as '' | 'home' | 'room';
+            if (value === 'home') set({ presence: 'home', people: people.map((p) => p.entity_id), sensors: [], room: null });
+            else if (value === 'room') {
+              const room = rooms[0];
+              set({ presence: 'room', room: room?.id ?? null, sensors: room?.sensors ?? [], people: [] });
+            } else set({ presence: null, people: [], sensors: [], room: null });
+          }}
+        >
+          <option value="">{t('admin.arrange.rule.whoAny')}</option>
+          <option value="home" disabled={!people.length}>{t('admin.arrange.rule.whoHome')}</option>
+          <option value="room" disabled={!rooms.some((r) => r.sensors.length)}>{t('admin.arrange.rule.whoRoom')}</option>
+        </Select>
+        {presence === 'room' && rooms.length > 1 && (
+          <Select
+            aria-label={t('admin.arrange.rule.room')}
+            value={rule.room ?? ''}
+            onChange={(event) => {
+              const room = rooms.find((r) => r.id === event.target.value);
+              set({ room: room?.id ?? null, sensors: room?.sensors ?? [] });
+            }}
+          >
+            {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+          </Select>
+        )}
+        {presence === 'room' && !rooms.some((r) => r.sensors.length) && (
+          <span className="text-sm text-warn">{t('admin.arrange.rule.noSensors')}</span>
+        )}
+      </div>
+
+      <div className="grid gap-2xs">
+        <EntityPicker label={t('admin.arrange.rule.entity')} value={rule.entity ?? null} onChange={(entity) => set({ entity, ...(entity ? {} : { state: null, invert: false }) })} />
+        {rule.entity && (
+          <div className="flex flex-wrap items-center gap-xs">
+            <Select aria-label={t('admin.arrange.rule.compare')} value={rule.invert ? 'not' : 'is'} onChange={(event) => set({ invert: event.target.value === 'not' })}>
+              <option value="is">{t('admin.arrange.rule.is')}</option>
+              <option value="not">{t('admin.arrange.rule.isNot')}</option>
+            </Select>
+            <Input size="sm" className="w-40" aria-label={t('admin.arrange.rule.state')} placeholder={t('admin.arrange.rule.statePlaceholder')} value={rule.state ?? ''} onChange={(event) => set({ state: event.target.value || null })} />
+          </div>
+        )}
+      </div>
+
+      {when && (
+        <div>
+          <Button size="tiny" variant="quiet" onClick={() => onChange(null)}>{t('admin.arrange.rule.clear')}</Button>
+        </div>
+      )}
+    </fieldset>
+  );
+}

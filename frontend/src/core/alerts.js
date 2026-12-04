@@ -327,7 +327,9 @@ export async function actOnAlert(alert, ctx) {
 export function createCriticalWake(wake) {
   const seen = new Set();
   return (list) => {
-    const critical = (list ?? []).filter((a) => a?.severity === 'critical');
+    // The doorbell too (backend moments/doorbell.py): someone is at the door now,
+    // and the server sends it only to rooms that are awake.
+    const critical = (list ?? []).filter((a) => a?.severity === 'critical' || a?.kind === 'doorbell');
     const keys = new Set(critical.map((a) => a.rule_id ?? a.key ?? a.text));
     let fresh = false;
     for (const key of keys) {

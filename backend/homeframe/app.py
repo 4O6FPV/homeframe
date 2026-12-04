@@ -29,6 +29,7 @@ from homeframe.api import alerts as alerts_api
 from homeframe.api import android as android_api
 from homeframe.api import app_update as app_update_api
 from homeframe.api import appearance as appearance_api
+from homeframe.api import arrange as arrange_api
 from homeframe.api import automation as automation_api
 from homeframe.api import automation_keys as automation_keys_api
 from homeframe.api import backup as backup_api
@@ -57,6 +58,7 @@ from homeframe.api import mealie as mealie_api
 from homeframe.api import mealplan as mealplan_api
 from homeframe.api import media as media_api
 from homeframe.api import messages as messages_api
+from homeframe.api import moments as moments_api
 from homeframe.api import music as music_api
 from homeframe.api import packages as packages_api
 from homeframe.api import pages as pages_api
@@ -258,6 +260,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from homeframe.messages.service import messages_of
 
     await messages_of(ctx).start()
+    # The doorbell rings on the screens where people are, with no automation
+    # (moments/doorbell.py, #142).
+    from homeframe.moments.doorbell import doorbell_of
+
+    await doorbell_of(ctx).start()
     # The morning brief in shadow mode (brief/shadow.py): it decides and logs
     # what it would do, and never speaks or commands anything.
     from homeframe.brief.shadow import shadow_of
@@ -367,6 +374,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await cook_of(ctx).stop()
         await sleep_of(ctx).stop()
         await messages_of(ctx).stop()
+        from homeframe.moments.doorbell import doorbell_of
+
+        await doorbell_of(ctx).stop()
         await shadow_of(ctx).stop()
         await intercom_of(ctx).stop()
         if (voice := getattr(ctx, "_voice_listen", None)) is not None:
@@ -505,6 +515,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ha_api.router)
     app.include_router(ha_data.router)
     app.include_router(dashboards_api.router)
+    app.include_router(arrange_api.router)
     app.include_router(frigate_api.router)
     app.include_router(android_api.router)
     app.include_router(kiosk_api.router)
@@ -542,6 +553,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(rules_api.router)
     app.include_router(where_api.router)
     app.include_router(messages_api.router)
+    app.include_router(moments_api.router)
     app.include_router(brief_api.router)
     app.include_router(briefs_api.router)
     app.include_router(activity_api.router)

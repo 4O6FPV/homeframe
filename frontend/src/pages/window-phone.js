@@ -47,6 +47,7 @@ import { choreLine, choresIo } from './window-chores.js';
 import { createMiniPlayer } from './window-phone-player.js';
 import { locksSheet, setPointText } from './window-sheets.js';
 import { tileButton, tileValue } from './window-tiles.js';
+import { decide } from '../core/arrange.js';
 
 export const PHONE_SECTIONS = {
   home: ['status', 'today', 'chores', 'rooms', 'climate', 'quick', 'cameras', 'car'],
@@ -110,7 +111,8 @@ export function phoneCameras(config = {}) {
 export function quickTiles(config = {}) {
   if (Array.isArray(config.phone?.quick)) return config.phone.quick;
   const car = new Set(Object.values(config.car ?? {}).filter((v) => typeof v === 'string'));
-  return (config.tiles ?? []).filter((t) => !['light', 'climate', 'camera'].includes(t.kind)
+  // A tile the board's arrangement pinned (#121) leads here too, whatever its kind.
+  return (config.tiles ?? []).filter((t) => t.pinned || !['light', 'climate', 'camera'].includes(t.kind)
     && !(t.kind === 'entity' && car.has(t.entity))
     && !(t.kind === 'cover' && (t.entities ?? [t.entity]).every((id) => String(id).startsWith('cover.garage'))));
 }
@@ -398,6 +400,11 @@ export function installPhone(w, doc = globalThis.document) {
     const built = tiles.map((tile) => {
       const { node, value } = tileButton(tile, () => w.activate(tile), 'hd-ph__tile');
       painters.push((states) => {
+        // "Only show when..." (#121), as the wall decides it; undecided keeps what it showed.
+        if (tile.when) {
+          const said = decide(tile.when, states);
+          if (said !== null) node.hidden = !said;
+        }
         const v = tileValue(tile, states, { frigate: w.live.frigate, speakers: w.speakers() });
         const text = `${v.value}${v.unit ?? ''}`;
         if (value.textContent !== text) value.replaceChildren(el('span', { text: v.value }), ...(v.unit ? [el('small', { text: v.unit })] : []));

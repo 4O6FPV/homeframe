@@ -8,7 +8,7 @@ import { setSleepSound } from '../core/sleep-sound.js';
 import { setIntercomCall } from '../core/intercom.js';
 import { createCriticalWake, onAlerts, setAlerts } from '../core/alerts.js';
 import { offerAttention } from '../core/attention.js';
-import { createTimerChime } from '../core/chime.js';
+import { createDoorbellChime, createTimerChime } from '../core/chime.js';
 import { createMessageChime } from '../core/message-chime.js';
 import { setCook } from '../core/cook.js';
 import { setMusicMode } from '../core/music-mode.js';
@@ -51,6 +51,8 @@ export function wireDirectives(rt) {
   // A cook timer that goes off rings on every screen that shows its alert
   // (core/chime.js); the card itself is the window's attention card.
   onAlerts(createTimerChime());
+  // The doorbell (backend moments/doorbell.py) rings where its card shows.
+  onAlerts(createDoorbellChime());
   // A message's chime (backend messages/chime.py): the server says when, once
   // per message and screen; a page that may not sound yet plays it on its
   // first touch (core/message-chime.js).

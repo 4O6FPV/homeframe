@@ -62,6 +62,20 @@ describe('the attention card, the note, the greeting and the track chip on layer
     root._destroy();
   });
 
+  it('the doorbell interrupts with the door\'s camera, as a timer does (#142)', async () => {
+    const { root, alertsMod } = await mount();
+    alertsMod.setAlerts([{ rule_id: 'house:doorbell-front_door_doorbell', key: 'doorbell-front_door_doorbell',
+      name: 'Someone is at the front door', text: 'Someone is at the front door — Doorbell',
+      kind: 'doorbell', camera: 'front_door', severity: 'warning', seconds: 0, rooms: [] }]);
+    vi.advanceTimersByTime(400);
+    const overlay = root.querySelector('.hd-win__overlay.is-attention');
+    expect(overlay).not.toBeNull();
+    expect(layerOf(overlay).state).toBe('shown');
+    expect(overlay.textContent).toContain('Someone is at the front door');
+    expect(checkLayers()).toEqual([]);
+    root._destroy();
+  });
+
   it('a card closed goes through its layer: faded, removed, nothing transient left', async () => {
     const { root, alertsMod } = await mount();
     alertsMod.setAlerts([critical]);

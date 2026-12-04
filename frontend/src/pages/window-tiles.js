@@ -5,6 +5,7 @@
  */
 
 import { tileAllowed } from '../core/features.js';
+import { decide, hasTime, outsideTime } from '../core/arrange.js';
 import { levelViz } from './window-viz.js';
 import { el, NAME } from '../core/dom.js';
 import { decodeWithin } from '../core/picture-bg.js';
@@ -25,6 +26,13 @@ const TILE_ICON = {
 
 /** How long a speaker tile that was playing waits before it says the music stopped. */
 const MEDIA_GAP_MS = 12_000;
+
+/** How long a tile's "only show when..." must say no before the tile goes (#121).
+ *  Showing is at once; going waits, so a motion sensor blinking off between
+ *  two movements does not make the row jump. A closed time window is at once. */
+export const HIDE_HOLD_MS = 60_000;
+
+const SIZED = new Set(['s', 'l']);
 
 /** What a tile says, from live state. */
 export function tileValue(tile, states, ctx = {}) {
@@ -136,11 +144,48 @@ export function tileButton(tile, onClick, extraClass = null) {
 export function installTiles(w) {
   const { config, root, tilesNode } = w;
 
-  const buildTile = (tile) => tileButton(tile, () => w.activate(tile));
+  // A size the board's arrangement gave it (#121, core/arrange.js): small and
+  // large against the row's medium. A board with no sizes keeps the row as it was.
+  const buildTile = (tile) => {
+    const built = tileButton(tile, () => w.activate(tile), SIZED.has(tile.size) ? `hd-win__tile--size-${tile.size}` : null);
+    if (tile.when) Object.assign(built, { rule: tile.when, shown: null, noSince: null });
+    return built;
+  };
   // A tile whose feature the house switched off is not drawn (core/features.js).
   w.roomTiles = (config.tiles ?? []).filter(tileAllowed).slice(0, 6).map((tile) => buildTile(tile));
   w.handTiles = (config.handheld?.tiles ?? []).filter(tileAllowed).slice(0, 8).map((tile) => buildTile(tile));
   w.tiles = w.roomTiles;
+  tilesNode.classList.toggle('is-sized', w.roomTiles.some((t) => SIZED.has(t.tile.size)));
+  // A rule with a time window is decided again on the minute (pages/window.js).
+  w.timedTiles = [...w.roomTiles, ...w.handTiles].some((t) => hasTime(t.rule));
+  /* "Only show when..." (#121): decided before the first paint, from the
+   * states the face mounts with, so a tile a rule hides is never drawn and
+   * then taken away. Undecided (its entity missing or unavailable, as while
+   * Home Assistant restarts) keeps what the tile showed; first time, it shows. */
+  function applyRules(list, states, now = new Date()) {
+    let wait = Infinity;
+    for (const t of list) {
+      if (!t.rule) continue;
+      const said = decide(t.rule, states, now);
+      let show = said === null ? (t.shown ?? true) : said;
+      if (show || t.shown === null || outsideTime(t.rule, now)) t.noSince = null;
+      else if (t.shown) {
+        t.noSince ??= Date.now();
+        const left = HIDE_HOLD_MS - (Date.now() - t.noSince);
+        if (left > 0) {
+          show = true;
+          wait = Math.min(wait, left);
+        }
+      }
+      if (t.shown !== show) {
+        t.shown = show;
+        t.node.hidden = !show;
+      }
+    }
+    clearTimeout(w.ruleTimer);
+    if (wait !== Infinity) w.ruleTimer = setTimeout(() => paintTiles(w.live.states), wait + 50);
+  }
+  applyRules([...w.roomTiles, ...w.handTiles], w.live?.states ?? {});
 
 
   function paintHandheld(states) {
@@ -156,6 +201,7 @@ export function installTiles(w) {
   }
 
   function paintTiles(states) {
+    applyRules(w.tiles, states);
     for (const t of w.tiles) {
       const v = holdThroughGap(t, tileValue(t.tile, states, { frigate: w.live.frigate, speakers: w.speakers(), snapTick: w.snapTick }));
       t.ticking = Boolean(v.ticking);
@@ -286,6 +332,7 @@ export function installTiles(w) {
   globalThis.addEventListener?.(POWER_EVENT, onPower);
   w.stopPower = () => {
     clearTimeout(w.tileTick);
+    clearTimeout(w.ruleTimer);
     globalThis.removeEventListener?.(POWER_EVENT, onPower);
   };
 }

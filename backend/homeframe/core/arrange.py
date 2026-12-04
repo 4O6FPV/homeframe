@@ -1,0 +1,232 @@
+"""Arrange mode (#121): a board's own arrangement, kept on top of its generated tiles.
+
+A room's window board is generated (api/window.py `compose_board`, the starter
+boards of core/starter.py): which tiles it has comes from Home Assistant and the
+room's pick. How they sit is the household's: their order, which lead (pinned),
+which are hidden, each one's size (small, medium, large) and when it shows
+("only show when..."). That is a layer, `Dashboard.arrange`, stored beside the
+generated tiles and never inside them, so regenerating the tiles (a new light in
+the room, a starter board brought up to date) keeps it, and a board without one
+is drawn exactly as before.
+
+A layer names tiles by key (`tile_key`), not by position: the key survives a
+regeneration that reorders, relabels or adds tiles. A key the board no longer
+has is kept, dormant, and applies again if the tile comes back.
+
+The same rules run on the screens (frontend/src/core/arrange.js) and here, for
+the e-ink pictures the server draws (eink/data.py). Both are tested against the
+same cases (backend/tests/data/arrange_cases.json), so a wall and an e-ink
+display in one room never disagree about which tiles a rule shows.
+
+Undecided is its own answer: a rule whose entity is missing or unavailable
+neither shows nor hides its tile. A screen keeps what it showed (no flicker
+while Home Assistant restarts); with nothing shown yet, and here, the tile
+shows: a tile you did not expect is easier to notice than one that never comes.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping
+from datetime import datetime
+from typing import Any
+
+SIZES = ("s", "m", "l")
+UNSURE = ("unavailable", "unknown", "")
+_TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+# --- keys ---------------------------------------------------------------------
+
+
+def _base_key(tile: Mapping[str, Any]) -> str:
+    kind = str(tile.get("kind") or "entity")
+    if kind == "light":
+        # One lights tile per room, whichever light leads it (api/window.py `_matches`).
+        return "light"
+    if kind == "camera":
+        return f"camera:{tile.get('camera') or tile.get('label') or ''}"
+    entities = [e for e in (tile.get("entities") or []) if isinstance(e, str)]
+    if kind == "cover" and len(entities) > 1:
+        # The room's blinds together: their members may grow, the tile is the same.
+        return "cover:group"
+    ref = (
+        tile.get("entity")
+        or (entities[0] if entities else None)
+        or tile.get("page")
+        or tile.get("tv_room")
+        or tile.get("label")
+        or ""
+    )
+    return f"{kind}:{ref}"
+
+
+def tile_keys(tiles: Iterable[Mapping[str, Any]]) -> list[str]:
+    """Each tile's key, in order; a second tile with the same key gets `#2`."""
+    seen: dict[str, int] = {}
+    out = []
+    for tile in tiles:
+        base = _base_key(tile)
+        seen[base] = seen.get(base, 0) + 1
+        out.append(base if seen[base] == 1 else f"{base}#{seen[base]}")
+    return out
+
+
+def has_layer(arrange: Mapping[str, Any] | None) -> bool:
+    return bool(arrange) and bool(arrange.get("order") or arrange.get("tiles"))
+
+
+# --- the layer ----------------------------------------------------------------
+
+
+def apply(tiles: list[dict[str, Any]], arrange: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """The tiles as arranged: pinned first, then the rest, each group in the
+    layer's order (tiles the layer has not placed after, in generated order);
+    hidden ones out. Each tile carries its `key`, and `size`, `pinned` and
+    `when` where the layer sets them. No layer: the tiles as they are."""
+    tiles = [t for t in tiles if isinstance(t, dict)]
+    if not has_layer(arrange):
+        return tiles
+    assert arrange is not None
+    keys = tile_keys(tiles)
+    per = arrange.get("tiles") or {}
+    order = [k for k in arrange.get("order") or [] if isinstance(k, str)]
+    rank = {key: index for index, key in enumerate(order)}
+    keyed = []
+    for index, (key, tile) in enumerate(zip(keys, tiles, strict=True)):
+        own = per.get(key) or {}
+        if own.get("hidden"):
+            continue
+        out = {**tile, "key": key}
+        if own.get("size") in SIZES:
+            out["size"] = own["size"]
+        if own.get("pinned"):
+            out["pinned"] = True
+        if own.get("when"):
+            out["when"] = dict(own["when"])
+        keyed.append((0 if out.get("pinned") else 1, rank.get(key, len(rank) + index), out))
+    keyed.sort(key=lambda item: (item[0], item[1]))
+    return [out for _, _, out in keyed]
+
+
+def rule_entities(arrange: Mapping[str, Any] | None) -> set[str]:
+    """Every entity a rule of the layer reads (the board's subscription needs them)."""
+    out: set[str] = set()
+    for own in ((arrange or {}).get("tiles") or {}).values():
+        when = (own or {}).get("when") or {}
+        if isinstance(when.get("entity"), str):
+            out.add(when["entity"])
+        for entity_id in when.get("people") or []:
+            if isinstance(entity_id, str):
+                out.add(entity_id)
+        for entity_id in when.get("sensors") or []:
+            if isinstance(entity_id, str):
+                out.add(entity_id)
+    return out
+
+
+# --- rules --------------------------------------------------------------------
+
+
+def _minutes(text: Any) -> int | None:
+    match = _TIME.match(text) if isinstance(text, str) else None
+    return int(match.group(1)) * 60 + int(match.group(2)) if match else None
+
+
+def _time_gate(when: Mapping[str, Any], minute: int) -> bool | None:
+    after, before = _minutes(when.get("after")), _minutes(when.get("before"))
+    if after is None and before is None:
+        return None
+    if after is not None and before is not None:
+        if after == before:
+            return True
+        # 22:00 to 06:00 runs through midnight.
+        return after <= minute < before if after < before else minute >= after or minute < before
+    if after is not None:
+        return minute >= after
+    return minute < before  # type: ignore[operator]
+
+
+def _state(states: Mapping[str, Any], entity_id: Any) -> str | None:
+    found = states.get(entity_id) if isinstance(entity_id, str) else None
+    value = (found or {}).get("state") if isinstance(found, Mapping) else None
+    value = None if value is None else str(value)
+    return None if value is None or value in UNSURE else value
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[\s_-]+", "", text.lower())
+
+
+def _presence_gate(when: Mapping[str, Any], states: Mapping[str, Any]) -> bool | None:
+    presence = when.get("presence")
+    if presence == "home":
+        known = [s for s in (_state(states, p) for p in when.get("people") or []) if s is not None]
+        if not known:
+            return None
+        return any(s == "home" for s in known)
+    if presence == "room":
+        room = _norm(str(when.get("room") or ""))
+        known = []
+        for entity_id in when.get("sensors") or []:
+            value = _state(states, entity_id)
+            if value is None:
+                continue
+            if str(entity_id).startswith("binary_sensor."):
+                known.append(value == "on")
+            else:
+                # A person's room (sensor.homeframe_<person>_room): its state is the
+                # room's name, its `room_id` attribute the room's id.
+                attrs = (states.get(entity_id) or {}).get("attributes") or {}
+                said = {_norm(value), _norm(str(attrs.get("room_id") or ""))}
+                known.append(bool(room) and room in said)
+        if not known:
+            return None
+        return any(known)
+    return None
+
+
+def _entity_gate(when: Mapping[str, Any], states: Mapping[str, Any]) -> bool | None:
+    entity_id = when.get("entity")
+    if not entity_id:
+        return None
+    value = _state(states, entity_id)
+    if value is None:
+        return None
+    wanted = when.get("state")
+    if wanted is None or wanted == "":
+        matched = value not in ("off", "closed", "not_home", "idle", "standby", "locked")
+    else:
+        matched = value.lower() == str(wanted).lower()
+    return not matched if when.get("invert") else matched
+
+
+def decide(when: Mapping[str, Any] | None, states: Mapping[str, Any], now: datetime) -> bool | None:
+    """Whether a tile with this rule shows now: True, False, or None (undecided).
+
+    Every gate the rule sets must hold. A gate that cannot say (its entity
+    missing or unavailable) makes the answer undecided unless another gate
+    already says no."""
+    if not when:
+        return True
+    minute = now.hour * 60 + now.minute
+    has_time = _minutes(when.get("after")) is not None or _minutes(when.get("before")) is not None
+    gates: list[bool | None] = []
+    if has_time:
+        gates.append(_time_gate(when, minute))
+    if when.get("presence") in ("home", "room"):
+        gates.append(_presence_gate(when, states))
+    if when.get("entity"):
+        gates.append(_entity_gate(when, states))
+    if any(gate is False for gate in gates):
+        return False
+    if any(gate is None for gate in gates):
+        return None
+    return True
+
+
+def visible(
+    tiles: list[dict[str, Any]], states: Mapping[str, Any], now: datetime
+) -> list[dict[str, Any]]:
+    """The arranged tiles whose rule shows them now (undecided shows)."""
+    return [t for t in tiles if decide(t.get("when"), states, now) is not False]

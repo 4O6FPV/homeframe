@@ -1,0 +1,200 @@
+/**
+ * Arrange mode (#121): a board's own arrangement of its generated tiles.
+ *
+ * The server generates which tiles a room's window has (api/window.py, the
+ * starter boards); the household arranges them: their order, which lead
+ * (pinned), which are hidden, each one's size (small, medium, large) and when
+ * it shows ("only show when..."). The arrangement is `dashboard.arrange`, kept
+ * beside the tiles so regenerating them never wipes it. A board without one is
+ * drawn exactly as before: `arrangeConfig` hands back the very config it got.
+ *
+ * Tiles are named by key (`tileKeys`), not by place, so a regeneration that
+ * reorders or relabels them keeps the arrangement on the right tiles.
+ *
+ * The same rules run on the server for the e-ink pictures it draws
+ * (backend/homeframe/core/arrange.py); both are tested against one set of cases
+ * (backend/tests/fixtures/arrange_cases.json), so a wall and an e-ink display
+ * in one room never disagree about which tiles show.
+ *
+ * Plain functions, no DOM: the screens (pages/window-tiles.js) and the admin's
+ * Arrange mode (admin/components/BoardArrange.tsx) both use them.
+ */
+
+export const SIZES = ['s', 'm', 'l'];
+const UNSURE = new Set(['unavailable', 'unknown', '']);
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/* --- keys ---------------------------------------------------------------- */
+
+function baseKey(tile) {
+  const kind = String(tile?.kind || 'entity');
+  // One lights tile per room, whichever light leads it (api/window.py `_matches`).
+  if (kind === 'light') return 'light';
+  if (kind === 'camera') return `camera:${tile.camera || tile.label || ''}`;
+  const entities = (Array.isArray(tile.entities) ? tile.entities : []).filter((e) => typeof e === 'string');
+  // The room's blinds together: their members may grow, the tile is the same.
+  if (kind === 'cover' && entities.length > 1) return 'cover:group';
+  const ref = tile.entity || entities[0] || tile.page || tile.tv_room || tile.label || '';
+  return `${kind}:${ref}`;
+}
+
+/** Each tile's key, in order; a second tile with the same key gets `#2`. */
+export function tileKeys(tiles = []) {
+  const seen = new Map();
+  return tiles.map((tile) => {
+    const base = baseKey(tile ?? {});
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n === 1 ? base : `${base}#${n}`;
+  });
+}
+
+/** Whether a layer says anything. */
+export function hasLayer(arrange) {
+  return Boolean(arrange) && Boolean(arrange.order?.length || Object.keys(arrange.tiles ?? {}).length);
+}
+
+/* --- the layer ----------------------------------------------------------- */
+
+/**
+ * The tiles as arranged: pinned first, then the rest, each group in the
+ * layer's order (tiles the layer has not placed follow, in generated order);
+ * hidden ones out. Each carries its `key`, and `size`, `pinned` and `when`
+ * where the layer sets them. No layer: the same tiles, untouched.
+ */
+export function applyArrange(tiles = [], arrange = null) {
+  const list = (Array.isArray(tiles) ? tiles : []).filter((t) => t && typeof t === 'object');
+  if (!hasLayer(arrange)) return list;
+  const keys = tileKeys(list);
+  const per = arrange.tiles ?? {};
+  const order = (arrange.order ?? []).filter((k) => typeof k === 'string');
+  const rank = new Map(order.map((key, index) => [key, index]));
+  const placed = [];
+  list.forEach((tile, index) => {
+    const key = keys[index];
+    const own = per[key] ?? {};
+    if (own.hidden) return;
+    const out = { ...tile, key };
+    if (SIZES.includes(own.size)) out.size = own.size;
+    if (own.pinned) out.pinned = true;
+    if (own.when) out.when = { ...own.when };
+    placed.push({ group: out.pinned ? 0 : 1, rank: rank.get(key) ?? rank.size + index, out });
+  });
+  placed.sort((a, b) => a.group - b.group || a.rank - b.rank);
+  return placed.map((p) => p.out);
+}
+
+/** The window config with its tiles arranged; the very same config when there is no layer. */
+export function arrangeConfig(config = {}, arrange = null) {
+  if (!hasLayer(arrange)) return config;
+  return { ...config, tiles: applyArrange(config.tiles ?? [], arrange) };
+}
+
+/** Every entity a rule of the layer reads. */
+export function ruleEntities(arrange) {
+  const out = new Set();
+  for (const own of Object.values(arrange?.tiles ?? {})) {
+    const when = own?.when ?? {};
+    if (typeof when.entity === 'string' && when.entity) out.add(when.entity);
+    for (const id of [...(when.people ?? []), ...(when.sensors ?? [])]) if (typeof id === 'string') out.add(id);
+  }
+  return [...out];
+}
+
+/* --- rules --------------------------------------------------------------- */
+
+function minutes(text) {
+  const m = typeof text === 'string' ? TIME.exec(text) : null;
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+function timeGate(when, minute) {
+  const after = minutes(when.after);
+  const before = minutes(when.before);
+  if (after === null && before === null) return null;
+  if (after !== null && before !== null) {
+    if (after === before) return true;
+    // 22:00 to 06:00 runs through midnight.
+    return after < before ? after <= minute && minute < before : minute >= after || minute < before;
+  }
+  if (after !== null) return minute >= after;
+  return minute < before;
+}
+
+function stateOf(states, id) {
+  const found = typeof id === 'string' ? states?.[id] : null;
+  const value = found?.state;
+  if (value === undefined || value === null) return null;
+  const text = String(value);
+  return UNSURE.has(text) ? null : text;
+}
+
+const norm = (text) => String(text).toLowerCase().replace(/[\s_-]+/g, '');
+
+function presenceGate(when, states) {
+  if (when.presence === 'home') {
+    const known = (when.people ?? []).map((p) => stateOf(states, p)).filter((s) => s !== null);
+    if (!known.length) return null;
+    return known.some((s) => s === 'home');
+  }
+  if (when.presence === 'room') {
+    const room = norm(when.room ?? '');
+    const known = [];
+    for (const id of when.sensors ?? []) {
+      const value = stateOf(states, id);
+      if (value === null) continue;
+      if (String(id).startsWith('binary_sensor.')) known.push(value === 'on');
+      else {
+        // A person's room (sensor.homeframe_<person>_room): its state is the
+        // room's name, its `room_id` attribute the room's id.
+        const said = new Set([norm(value), norm(states[id]?.attributes?.room_id ?? '')]);
+        known.push(Boolean(room) && said.has(room));
+      }
+    }
+    if (!known.length) return null;
+    return known.some(Boolean);
+  }
+  return null;
+}
+
+const OFFISH = new Set(['off', 'closed', 'not_home', 'idle', 'standby', 'locked']);
+
+function entityGate(when, states) {
+  if (!when.entity) return null;
+  const value = stateOf(states, when.entity);
+  if (value === null) return null;
+  const wanted = when.state;
+  const matched = wanted === undefined || wanted === null || wanted === ''
+    ? !OFFISH.has(value)
+    : value.toLowerCase() === String(wanted).toLowerCase();
+  return when.invert ? !matched : matched;
+}
+
+/** Whether a rule's time gate says no now: a screen hides such a tile at once (no hold). */
+export function outsideTime(when, now = new Date()) {
+  if (!when) return false;
+  return timeGate(when, now.getHours() * 60 + now.getMinutes()) === false;
+}
+
+/** Whether the rule has a time window (a screen re-decides on the minute). */
+export function hasTime(when) {
+  return Boolean(when) && (minutes(when.after) !== null || minutes(when.before) !== null);
+}
+
+/**
+ * Whether a tile with this rule shows now: true, false, or null (undecided).
+ *
+ * Every gate the rule sets must hold. A gate that cannot say (its entity
+ * missing or unavailable) leaves the answer undecided unless another gate
+ * already says no. `now` is the screen's own clock.
+ */
+export function decide(when, states, now = new Date()) {
+  if (!when) return true;
+  const gates = [];
+  if (hasTime(when)) gates.push(timeGate(when, now.getHours() * 60 + now.getMinutes()));
+  if (when.presence === 'home' || when.presence === 'room') gates.push(presenceGate(when, states));
+  if (when.entity) gates.push(entityGate(when, states));
+  if (gates.some((g) => g === false)) return false;
+  if (gates.some((g) => g === null)) return null;
+  return true;
+}

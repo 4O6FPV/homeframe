@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CompiledTheme } from '../../api/themes';
+import type { Arrange } from '../../types';
 import { withBase } from '../../lib/base';
 
 export type DeviceKind = 'wall' | 'tablet' | 'tv' | 'phone' | 'browser' | 'eink';
@@ -33,7 +34,7 @@ const DEFAULT_SIZE: Record<DeviceKind, [number, number]> = {
   tablet: [1280, 800], phone: [393, 852], eink: [800, 480],
 };
 
-export function DevicePreview({ boardId, kind, width, height, stage = 'day', title, state, query, theme, draft }: {
+export function DevicePreview({ boardId, kind, width, height, stage = 'day', title, state, query, theme, draft, arrange }: {
   /** The board it shows; null draws the empty glass ("shows nothing yet"). */
   boardId: string | null;
   kind: DeviceKind;
@@ -52,6 +53,9 @@ export function DevicePreview({ boardId, kind, width, height, stage = 'day', tit
   theme?: string;
   /** The unsaved theme, compiled (`/api/themes/check`), for `theme="draft"`. */
   draft?: CompiledTheme | null;
+  /** Arrange mode's unsaved arrangement (#121), posted to a `?draft=1&arrange=draft`
+   *  frame as it changes (runtime/preview-arrange.js); null for none. */
+  arrange?: Arrange | null;
 }) {
   const themeDevice = kind === 'tv' || kind === 'phone' ? kind : 'wall';
   const pins = theme ? { theme, device: themeDevice } : null;
@@ -78,17 +82,25 @@ export function DevicePreview({ boardId, kind, width, height, stage = 'day', tit
       ...(theme === 'draft' && now.draft ? { theme: now.draft } : {}),
     });
   }, [post, theme]);
+  // The arrangement being edited, told to the frame when it can hear and on each change.
+  const arranging = arrange !== undefined;
+  const latestArrange = useRef(arrange);
+  latestArrange.current = arrange;
+  const tellArrange = useCallback(() => post({ arrange: latestArrange.current ?? null }), [post]);
   // The framed page says when it can hear; it is told the stage and the draft then and on each change.
   useEffect(() => {
-    if (!theme) return undefined;
+    if (!theme && !arranging) return undefined;
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== window.location.origin) return;
-      if ((event.data as { type?: string } | null)?.type === READY_MESSAGE) tell();
+      if ((event.data as { type?: string } | null)?.type !== READY_MESSAGE) return;
+      if (theme) tell();
+      if (arranging) tellArrange();
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [theme, tell]);
+  }, [theme, tell, arranging, tellArrange]);
   useEffect(() => { if (theme) tell(); }, [theme, stage, draft, tell]);
+  useEffect(() => { if (arranging) tellArrange(); }, [arranging, arrange, tellArrange]);
   const glass = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0.2);
   useEffect(() => {

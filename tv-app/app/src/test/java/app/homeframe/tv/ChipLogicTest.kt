@@ -26,6 +26,26 @@ class ChipLogicTest {
         assertEquals("Locking…", ChipLogic.workingLabel(act))
     }
 
+    @Test fun theDoorbellOpensItsCameraOverAFilmOnly() {
+        val bell = ChipLogic.parse(mapOf("key" to "doorbell-front_door", "kind" to "doorbell",
+            "title" to "Someone is at the front door", "camera" to "front_door", "pip" to true), now = 0L)
+        assertTrue(bell.pip)
+        assertTrue(ChipLogic.popsCamera(bell, playing = true, homeVisible = false, mode = "pip"))
+        // On the home screen, nothing playing, or a TV set to pause and go full screen: the chip.
+        assertFalse(ChipLogic.popsCamera(bell, playing = true, homeVisible = true, mode = "pip"))
+        assertFalse(ChipLogic.popsCamera(bell, playing = false, homeVisible = false, mode = "pip"))
+        assertFalse(ChipLogic.popsCamera(bell, playing = true, homeVisible = false, mode = "pause"))
+        // Any other camera alert waits for OK; a re-send after a reconnect never pops.
+        val motion = ChipLogic.parse(mapOf("key" to "camera-drive", "camera" to "drive"), now = 0L)
+        assertFalse(ChipLogic.popsCamera(motion, playing = true, homeVisible = false, mode = "pip"))
+        val again = ChipLogic.parse(mapOf("key" to "doorbell-front_door", "camera" to "front_door",
+            "pip" to true, "resend" to true), now = 0L)
+        assertFalse(ChipLogic.popsCamera(again, playing = true, homeVisible = false, mode = "pip"))
+        // A doorbell with no camera (a Guest TV) is the chip alone.
+        val words = ChipLogic.parse(mapOf("key" to "doorbell-front_door-words", "pip" to true), now = 0L)
+        assertFalse(ChipLogic.popsCamera(words, playing = true, homeVisible = false, mode = "pip"))
+    }
+
     @Test fun aChipWithoutKeyOrSecondsGetsTheOldDefaults() {
         val a = ChipLogic.parse(mapOf("kind" to "timer", "title" to "Tea"), now = 0L)
         assertEquals("timer-Tea", a.key)

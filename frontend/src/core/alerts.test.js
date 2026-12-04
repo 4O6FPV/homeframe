@@ -433,4 +433,12 @@ describe('a critical alert wakes the glass', () => {
     listen([{ rule_id: 'smoke', severity: 'critical' }]);
     expect(wake).toHaveBeenCalledTimes(2);
   });
+
+  it('wakes for the doorbell too (#142)', async () => {
+    const { createCriticalWake } = await import('./alerts.js');
+    const wake = vi.fn();
+    const listen = createCriticalWake(wake);
+    listen([{ rule_id: 'house:doorbell-front_door_doorbell', key: 'doorbell-front_door_doorbell', kind: 'doorbell', severity: 'warning' }]);
+    expect(wake).toHaveBeenCalledTimes(1);
+  });
 });

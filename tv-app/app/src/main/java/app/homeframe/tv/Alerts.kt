@@ -70,6 +70,10 @@ object Alerts {
         if (list.value === before) return
         working.value = working.value - a.key
         if (a.until != Long.MAX_VALUE) main.postDelayed({ expire() }, a.until - System.currentTimeMillis() + 50)
+        if (ChipLogic.popsCamera(a, MediaControl.playing(ctx) != null, Repo.homeVisible.value,
+                Repo.bundle.value.config.camera_alert_mode)) {
+            CameraPip.show(ctx, a.camera)       // the doorbell: the door over the film, and the chip
+        }
         if (!Repo.homeVisible.value && !a.resend) AlertOverlay.offer(ctx, a)
         main.postDelayed({ AlertOverlay.refresh(ctx) }, OVERLAY_MS + 300)     // drop it from the overlay
     }

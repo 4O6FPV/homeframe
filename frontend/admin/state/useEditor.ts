@@ -107,6 +107,7 @@ export function useEditor(initial: Dashboard) {
         | 'calendar_hidden'
         | 'dock_players'
         | 'presence_rules'
+        | 'arrange'
       >
     >) => {
       commit((draft) => Object.assign(draft, patch));

@@ -11,6 +11,8 @@
  *                         (runtime/preview-theme.js)
  *   ?device=wall|tv|phone the device class the theme adapts to, with ?theme
  *   ?rest=1               show the resting face, with ?theme
+ *   ?arrange=draft        with ?draft=1: Arrange mode's unsaved arrangement, posted by
+ *                         the board editor that framed it (runtime/preview-arrange.js)
  *   ?as=kid|guest|simple|panel:<id>   Preview as (docs/PERMISSIONS.md): the board
  *                         as that profile or screen may use it (an admin's session only)
  *
@@ -26,7 +28,7 @@ const AS = /^(kid|guest|simple|visitors|(panel|tv):[a-z0-9][a-z0-9_-]{0,63})$/;
 
 export function previewPins(search = typeof window !== 'undefined' ? window.location.search : '') {
   const params = new URLSearchParams(search);
-  if (params.get('token')) return { morning: false, person: null, draft: false, theme: null, device: null, rest: false, as: null };
+  if (params.get('token')) return { morning: false, person: null, draft: false, theme: null, device: null, rest: false, as: null, arrange: false };
   const person = params.get('person');
   const theme = params.get('theme');
   const device = params.get('device');
@@ -39,5 +41,7 @@ export function previewPins(search = typeof window !== 'undefined' ? window.loca
     device: themed && DEVICES.includes(device) ? device : null,
     rest: themed && params.get('rest') === '1',
     as: AS.test(params.get('as') ?? '') ? params.get('as') : null,
+    // Arrange mode's live preview (runtime/preview-arrange.js), on a draft load only.
+    arrange: params.get('draft') === '1' && params.get('arrange') === 'draft',
   };
 }

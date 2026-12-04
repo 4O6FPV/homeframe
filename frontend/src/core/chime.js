@@ -15,15 +15,27 @@
  */
 
 const TIMER_KIND = 'timer';
+/** The doorbell (backend moments/doorbell.py): a ding-dong where it shows. */
+const DOORBELL_KIND = 'doorbell';
 /** An alert older than this went off before the screen heard of it: a reload
  * does not ring for a timer that finished ten minutes ago. */
 const FRESH_SECONDS = 30;
 
 /** Ring for timer alerts not rung for before. `play` is the sound (swappable for tests). */
 export function createTimerChime(play = playChime) {
+  return createAlertChime(TIMER_KIND, play);
+}
+
+/** Ding-dong for a doorbell alert not rung for before, on the screens it shows on
+ *  (the server sends it only to rooms that are awake). */
+export function createDoorbellChime(play = playDoorbell) {
+  return createAlertChime(DOORBELL_KIND, play);
+}
+
+function createAlertChime(kind, play) {
   const rung = new Set();
   return (alerts) => {
-    const timers = (alerts ?? []).filter((a) => a?.kind === TIMER_KIND && a.key);
+    const timers = (alerts ?? []).filter((a) => a?.kind === kind && a.key);
     const fresh = timers.filter((a) => !rung.has(a.key) && (Number(a.seconds) || 0) < FRESH_SECONDS);
     // Forget what has gone, so a set that is long gone cannot grow forever.
     const live = new Set(timers.map((a) => a.key));
@@ -36,16 +48,25 @@ export function createTimerChime(play = playChime) {
 
 let audio = null;
 
+/** A rising third and back: a kitchen timer, not an alarm. */
 export function playChime() {
+  playNotes([659.25, 830.61, 659.25], 0.28);
+}
+
+/** A falling third, held: the doorbell's ding-dong. */
+export function playDoorbell() {
+  playNotes([659.25, 523.25], 0.45);
+}
+
+function playNotes(notes, step) {
   try {
     const Context = window.AudioContext ?? window.webkitAudioContext;
     if (!Context) return;
     audio ??= new Context();
     audio.resume?.();
     const start = audio.currentTime + 0.05;
-    // A rising third and back: a kitchen timer, not an alarm.
-    [659.25, 830.61, 659.25].forEach((frequency, index) => {
-      const at = start + index * 0.28;
+    notes.forEach((frequency, index) => {
+      const at = start + index * step;
       const tone = audio.createOscillator();
       const gain = audio.createGain();
       tone.type = 'sine';

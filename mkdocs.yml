@@ -109,6 +109,7 @@ nav:
       - Without Home Assistant: STANDALONE.md
       - Connecting Home Assistant: help/home-assistant.md
       - Rooms and areas: help/rooms-and-areas.md
+      - Arranging a board: help/arranging-boards.md
       - People: help/people.md
       - All help articles: help/index.md
   - Install paths:
@@ -171,8 +172,10 @@ nav:
           - Frames: help/frames.md
           - ESPHome: help/esphome.md
   - Features:
+      - What Homeframe does on its own: MOMENTS.md
       - Features and what they need: FEATURES.md
       - Use cases: USE-CASES.md
+      - Boards: BOARDS.md
       - The day:
           - Weather: help/weather.md
           - Calendars: help/calendars.md

@@ -90,6 +90,9 @@ class HouseAlert:
     action_script: str = ""
     action_data: dict[str, Any] | None = None
     action_confirm: bool = True
+    # Alerts raised together for one thing (a doorbell's camera card and its
+    # words-only card for a Guest screen): dismissed on one screen, all go.
+    group: str = ""
 
     @property
     def has_action(self) -> bool:
@@ -190,6 +193,9 @@ class HouseContracts:
         # Keys whose action ran (or is running), and when: a repeat tap is not a
         # second run (`ACTION_REPEAT_SECONDS`).
         self._actioned: dict[str, float] = {}
+        # When a camera was last put on the screens (`display`): the doorbell
+        # moment leaves a press to the house's own automation that did so.
+        self.camera_shown_at = 0.0
 
     # --- lifecycle ----------------------------------------------------------
 
@@ -249,6 +255,7 @@ class HouseContracts:
         seconds: int = 0,
         severity: str = "info",
         tvs: bool = True,
+        group: str = "",
     ) -> HouseAlert:
         """An alert from this server: the walls through the alert list, as a
         Home Assistant one would be, and the TVs of those rooms as a chip —
@@ -257,6 +264,7 @@ class HouseContracts:
         data = {"title": title, "message": message, "kind": kind, "camera": camera,
                 "rooms": list(rooms) or ["all"], "seconds": seconds, "severity": severity}
         alert = self._hold(key.strip()[:120], data, local=True)
+        alert.group = group[:120]
         log.info("house_alert_raised_here", key=alert.key, rooms=alert.rooms, kind=alert.kind)
         self._push()
         if not tvs:
@@ -386,8 +394,12 @@ class HouseContracts:
         if alert is None:
             return False
         log.info("house_alert_dismissed", key=key, caller=caller)
+        siblings = [k for k, a in self.alerts.items() if alert.group and a.group == alert.group]
+        for sibling in siblings:
+            self.alerts.pop(sibling, None)
         self._push()
-        self.send_tvs({"action": "clear_alert", "data": {"key": key}}, None)
+        for gone in (key, *siblings):
+            self.send_tvs({"action": "clear_alert", "data": {"key": gone}}, None)
         if alert.local:
             # Ours: Home Assistant never heard of it.
             return True
@@ -471,6 +483,8 @@ class HouseContracts:
         text = " — ".join(
             p for p in (str(data.get("title") or ""), str(data.get("message") or "")) if p
         )[:300]
+        if what == "camera" and camera:
+            self.camera_shown_at = self._clock()
         for panel in panels:
             if what == "camera" and camera:
                 self._ctx.directives.popup(

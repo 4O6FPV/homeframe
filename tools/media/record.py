@@ -365,7 +365,9 @@ def main() -> int:
             encode_loop(clip, args.out / f"{scene['gif']}.webp")
     if not only:
         hero = args.out / "homeframe-tour.mp4"
-        encode_hero([c for _, c in clips], hero, work, args.music, (1280, 720))
+        # A scene with `tour: false` is its loop alone (a moment, docs/MOMENTS.md).
+        encode_hero([c for scene, c in clips if scene.get("tour", True)], hero, work, args.music,
+                    (1280, 720))
         ffmpeg("-ss", "6", "-i", str(hero), "-frames:v", "1", str(args.out / "homeframe-tour.png"))
     if not args.keep:
         shutil.rmtree(work, ignore_errors=True)

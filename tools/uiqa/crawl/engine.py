@@ -84,6 +84,9 @@ STILL = r"""(() => {
 # Where nothing is open: the board, or the room's media stage over it.
 ROOTS = ("board", "stage")
 DENY = re.compile(r"\b(unlock|lock|locks|garage|alarm|good ?night|announce|disarm|arm)\b", re.I)
+# Menu entries never pressed, by their `data-entry` (any language): "dinner"
+# tells the household and closes the menu, with no page to go back from.
+DENY_ENTRIES = ("dinner",)
 # A phone's music mode has its own head: its close (a chevron) goes back to where it was opened.
 BACKS = ("hd-recipe__back", "hd-detail__back", "hd-win__back", "hd-mm__close")
 CLOSES = ("hd-win__close", "hd-detail__close")
@@ -104,6 +107,8 @@ def kind(k: dict) -> str | None:
     cls, lab = k["cls"], k["label"]
     first = cls.split(" ")[0]
     if DENY.search(lab) and first != "hd-win__pill":
+        return None
+    if k.get("entry") in DENY_ENTRIES:
         return None
     if first in NAV_CLASSES:
         return "nav"
@@ -445,6 +450,13 @@ class Crawl:
         k = self.find(BACKS)
         if not k or (parent_key in ROOTS and self.find(CLOSES)):
             k = self.find(CLOSES) or k
+        if not k and not self.scroll:
+            # A sheet scrolled down to its last control has its Close (at the
+            # top of the sheet) out of sight: up first, as a person would (the
+            # house menu on a wall in larger text, once it grew a row).
+            self.ev(BACK_TO_TOP)
+            time.sleep(0.3)
+            k = self.find(BACKS) or self.find(CLOSES)
         if k:
             info = self.press(k, "back", after=1.0, still=True)
             return k["cls"].split(" ")[0], info, self.sig() == parent_key
