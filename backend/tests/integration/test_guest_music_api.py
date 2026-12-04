@@ -359,6 +359,49 @@ def test_a_guest_tv_is_told_its_music_in_its_config(party, monkeypatch) -> None:
     assert len(pushed) == before
 
 
+def test_switching_a_tv_to_kid_sends_it_through_the_server_at_once(party, monkeypatch) -> None:
+    """#113: a TV on "direct" would call Home Assistant past the profile check.
+    Made Kid, it is sent its config at once, with the server transport and
+    `ha_direct` false (the app erases its token); made Adult again, it is back
+    on the transport its admin chose."""
+    import asyncio
+
+    from homeframe.tv import tv_api, tvs
+
+    admin, _token, _music = party
+    tv_store.x(
+        "insert into tvs (id, room, name, token_hash, config, created) values (?,?,?,?,?,?)",
+        "tv-den", "kitchen", "Den TV", token_hash("tv-secret"),
+        json.dumps({"ha_transport": "direct"}), time.time(),
+    )
+    ctx = admin.raw.app.state.ctx
+    monkeypatch.setattr(tv_api, "permissions", ctx.permissions)
+    monkeypatch.setattr(tv_api, "appearance", ctx.appearance)
+    monkeypatch.setattr(tv_api, "screensavers", ctx.screensavers)
+    pushed: list[dict] = []
+
+    async def push(tv_id: str) -> bool:
+        row = tv_store.q("select * from tvs where id = ?", tv_id)[0]
+        pushed.append((await tv_api.bundle_for(row))["config"])
+        return True
+
+    monkeypatch.setattr(tvs, "push_config", push)
+    tv = tv_store.q("select * from tvs where id = ?", "tv-den")[0]
+    cfg = asyncio.run(tv_api.bundle_for(tv))["config"]
+    assert (cfg["ha_transport"], cfg["ha_direct"]) == ("direct", True)
+
+    assign(admin, screens={"tv:tv-den": {"profile": "kid"}})
+    assert len(pushed) == 1
+    assert (pushed[0]["ha_transport"], pushed[0]["ha_direct"]) == ("proxy", False)
+
+    assign(admin, screens={"tv:tv-den": {"profile": "adult"}})
+    assert len(pushed) == 2
+    assert (pushed[1]["ha_transport"], pushed[1]["ha_direct"]) == ("direct", True)
+    # What is stored is the admin's choice: only what is sent is forced.
+    stored = json.loads(tv_store.q("select config from tvs where id = ?", "tv-den")[0]["config"])
+    assert stored["ha_transport"] == "direct"
+
+
 def test_a_bare_tv_app_has_full_music(monkeypatch) -> None:
     from homeframe.tv import tv_api
 

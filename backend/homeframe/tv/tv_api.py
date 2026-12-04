@@ -293,6 +293,8 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
     from homeframe.tv import access as tv_access
 
     cfg = tv_access.shape_config(permissions, tv, cfg)
+    # ... and through this server to Home Assistant, never its own token (#113).
+    cfg = tv_access.guard_transport(permissions, tv, cfg)
     # The house's own words: its sleep entity (Setup → Look → Night) and its camera names.
     if appearance is not None:
         look = appearance.get()

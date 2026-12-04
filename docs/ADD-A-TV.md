@@ -25,7 +25,8 @@ Works with: NVIDIA Shield and other Android TV boxes, and Google TV
    **TVs** section shows *This server, as the TVs reach it* — normally
    `http://<server's IP>:8520`. Save it if it is not saved yet. (The guide
    saves the suggested one for you when it can.) Optionally add a Home Assistant
-   token there so a TV can still reach Home Assistant if the server is down.
+   token there so a TV can still reach Home Assistant if the server is down
+   (see [How a TV reaches Home Assistant](#how-a-tv-reaches-home-assistant)).
 
 ## The guide
 
@@ -125,6 +126,25 @@ The TV answers every command, and the server logs the answer:
 | `tv_command_fallback` | No answer the second time either. The server hands the command to the app over ADB (`am broadcast`). The app runs it under the same rules, so a film somebody is watching is still left alone. |
 
 Only TV apps from 0.20 on answer. The server doesn't wait for older ones.
+
+## How a TV reaches Home Assistant
+
+Each TV's **Home Assistant connection** (in its settings) is one of two:
+
+- **Through this server** (`ha_transport: "proxy"`): the TV asks the server over
+  its own connection, and the server calls Home Assistant for it, checking the
+  TV's profile on every call.
+- **Direct, with the TV's own token** (`ha_transport: "direct"`): the TV talks
+  to Home Assistant itself with the token from **Settings → Network & sign-in →
+  TVs**. A TV set to go through the server also falls back to this when the
+  server has been away for a minute.
+
+A TV whose profile restricts anything (Kid, Guest, Simple) always goes through
+the server, whatever this setting says: a direct call would skip the profile
+check. It is handed no Home Assistant token when it is paired or installed, it
+erases one it already holds, and it never falls back to direct. Switching a TV's
+profile sends it the change at once; back on Adult, its own setting applies
+again. See [Who may do what](PERMISSIONS.md#what-the-screen-shows).
 
 ## If it goes wrong
 

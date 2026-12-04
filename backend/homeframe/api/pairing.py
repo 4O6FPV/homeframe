@@ -472,8 +472,14 @@ async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any],
     # What the ADB deploy hands the TV app beside its key (tv/adb.py provision): this
     # server's address on the TVs' network, Home Assistant's address and the token
     # for the TV's direct fallback, and the proof a server it finds must give. An
-    # empty hub_url means "the address you paired at, on the TV port".
+    # empty hub_url means "the address you paired at, on the TV port". A TV whose
+    # profile restricts anything gets no Home Assistant token: it goes through the
+    # server, where its profile is checked (#113, tv/access.py).
+    from homeframe.tv import access as tv_access
+
     connection = tvs._connection
+    ha_token = tv_access.ha_token_for(
+        getattr(ctx, "permissions", None), tv_id, connection.ha_token() if connection else "")
     return (
         {"id": tv_id, "name": name, "new": new},
         {
@@ -483,7 +489,7 @@ async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any],
             "token": token,
             "hub_url": connection.hub_url() if connection else "",
             "ha_url": connection.ha_url() if connection else "",
-            "ha_token": connection.ha_token() if connection else "",
+            "ha_token": ha_token,
             "discovery_secret": discovery_secret(ctx.secrets),
         },
     )

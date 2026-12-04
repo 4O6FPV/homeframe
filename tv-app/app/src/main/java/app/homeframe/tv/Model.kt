@@ -109,6 +109,11 @@ data class TvConfig(
     val camera_alert_mode: String = "pip",
     /** How this TV reaches Home Assistant: "direct" (its own token) or "proxy" (through the hub's socket). */
     val ha_transport: String = "direct",
+    /**
+     * False on a TV whose profile restricts anything (Kid, Guest, Simple; #113): it reaches Home
+     * Assistant only through the hub, never falls back to direct, and erases its own token.
+     */
+    val ha_direct: Boolean = true,
     val alerts: Boolean = true,
     /** Text size multiplier (1.0 normal, 1.12 large, 1.24 larger) for TVs watched from further away. */
     val text_scale: Float = 1f,

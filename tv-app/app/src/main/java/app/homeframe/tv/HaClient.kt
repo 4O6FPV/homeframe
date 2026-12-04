@@ -26,7 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * Two ways to reach HA, chosen per TV in the admin (`ha_transport`): "direct", with the
  * TV's own token, or "proxy", over the hub socket (ha_subscribe / ha_call / ha_calendar;
  * the hub answers ha_states in subscribe_entities' shape and ha_result). In proxy mode a
- * hub gone for a minute falls back to direct until it is back.
+ * hub gone for a minute falls back to direct until it is back, except on a TV whose profile
+ * restricts anything (`ha_direct` false, #113): that one is always through the hub, and has
+ * no token of its own ([HaTransport]).
  */
 class HaClient(private val scope: CoroutineScope) {
     private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS)
@@ -49,9 +51,22 @@ class HaClient(private val scope: CoroutineScope) {
             Repo.hubConnected.collectLatest { up -> if (up) hubUsable.value = true else { delay(60_000); hubUsable.value = false } }
         }
         scope.launch {
-            // No Home Assistant address of its own (a TV paired by code with a server that did
-            // not hand one over): Home Assistant through the hub, whatever the config says.
-            combine(Repo.bundle.map { it.config.ha_transport == "proxy" || Prefs.haUrl.isEmpty() }, hubUsable) { proxy, hub -> proxy && hub }
+            // A Kid or Guest TV erases the Home Assistant token it was given (#113): its calls
+            // go through the hub, where its profile is checked. Before the transport is chosen.
+            Repo.bundle.map { it.config.ha_direct }.distinctUntilChanged().collect { direct ->
+                if (!HaTransport.keepsToken(direct) && Prefs.haToken.isNotEmpty()) {
+                    Log.i(TAG, "this TV's profile is restricted: its Home Assistant token is erased")
+                    Prefs.haToken = ""
+                }
+            }
+        }
+        scope.launch {
+            // No Home Assistant address or token of its own (a TV paired by code with a server
+            // that did not hand one over, a restricted TV): through the hub, whatever the config
+            // says; a restricted TV even with the hub gone (#113).
+            combine(Repo.bundle, hubUsable) { b, hub ->
+                HaTransport.proxy(b.config.ha_transport, b.config.ha_direct, Prefs.haUrl, Prefs.haToken, hub)
+            }
                 .distinctUntilChanged()
                 .collectLatest { proxy -> if (proxy) proxyLoop() else connectLoop() }
         }
@@ -293,6 +308,12 @@ class HaClient(private val scope: CoroutineScope) {
         val r = withTimeoutOrNull(20_000) { d.await() } ?: run { pending.remove(id); return null }
         val ok = r["ok"]?.jsonPrimitive?.booleanOrNull == true
         if (!ok) Log.w(TAG, "hub refused ${body["domain"]}.${body["service"]}: ${r["error"]}")
+        // refused by the server's check (a Kid or Guest TV's profile, #113): said on screen, as
+        // a refused one-press button is (TvActions.onResult)
+        HaTransport.refusal(r)?.let { words ->
+            Repo.command(Command("", "show_alert", mapOf("key" to "call-refused", "kind" to "info", "seconds" to 6,
+                "title" to "That didn't work", "message" to words)))
+        }
         return buildJsonObject {
             put("success", ok)
             put("result", buildJsonObject { r["response"]?.let { put("response", it) } })

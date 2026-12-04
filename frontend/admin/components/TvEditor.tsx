@@ -894,7 +894,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
               checked={cfg.voice_search === true}
               onChange={(event) => set('voice_search', event.target.checked)}
             />
-            <Field label="Home Assistant connection" hint="Through this server: the TV needs no Home Assistant token, and it falls back to its own if the server is gone for a minute.">
+            <Field label="Home Assistant connection" hint="Through this server: the TV needs no Home Assistant token, and it falls back to its own if the server is gone for a minute. A Kid, Guest or Simple TV always goes through this server and gets no token.">
               <Select value={cfg.ha_transport ?? 'direct'} onChange={(event) => set('ha_transport', event.target.value as 'direct' | 'proxy')}>
                 <option value="direct">Direct, with the TV's own token</option>
                 <option value="proxy">Through this server</option>

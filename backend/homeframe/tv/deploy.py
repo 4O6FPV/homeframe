@@ -128,6 +128,12 @@ async def _deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
     # rename, still the newest uploaded) the old one, updated in place as before.
     package = apk_info.package(apk) or adb.PACKAGE
     ha_url, ha_token = tvs._connection.ha_url(), tvs._connection.ha_token()
+    # A TV whose profile restricts anything is handed no Home Assistant token (#113):
+    # it goes through this server, where its profile is checked (tv/access.py).
+    from homeframe.tv import access as tv_access
+    from homeframe.tv import tv_api
+
+    ha_token = tv_access.ha_token_for(tv_api.permissions, tv_id, ha_token)
     try:
         adb.first_backup(tv["room"])
         have = await migrate.installed(target)

@@ -196,3 +196,39 @@ def _action_ok(policies: list[Policy], facts: Any, act: Any) -> bool:
         return False
     refs = entity_refs(act.get("data") or {}, {})
     return check_call(policies, domain, verb, refs, facts=facts, now=None) is None
+
+
+# --- How a restricted TV reaches Home Assistant (#113) ------------------------
+#
+# A TV on "direct" calls Home Assistant with its own token, so nothing of the
+# above would be enforced: the server's check (permissions/) only sees the calls
+# that come through it. A TV whose profile restricts anything (Kid, Guest,
+# Simple, or an Adult one with its music narrowed) therefore always goes
+# through the server: its config says `ha_transport` "proxy" whatever the admin
+# chose, and `ha_direct` false, which tells the app to erase any Home Assistant
+# token it holds and never fall back to a direct connection. It is handed no
+# token either (pairing, the ADB deploy: `ha_token_for`).
+
+
+def restricted(permissions: Any, tv_id: str) -> bool:
+    """Whether this TV's profile restricts anything. A record that cannot be
+    read counts as restricted: the TV then only loses its direct fallback."""
+    if permissions is None:
+        return False
+    try:
+        return bool(permissions.policies_for(f"tv:{tv_id}"))
+    except Exception:  # noqa: BLE001 - fail closed: through the server
+        log.exception("tv_transport_policies_failed", tv=tv_id)
+        return True
+
+
+def guard_transport(permissions: Any, tv: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
+    """The config as sent: a restricted TV through the server, with no token."""
+    if not restricted(permissions, str(tv.get("id") or "")):
+        return {**cfg, "ha_direct": True}
+    return {**cfg, "ha_transport": "proxy", "ha_direct": False}
+
+
+def ha_token_for(permissions: Any, tv_id: str, token: str) -> str:
+    """The Home Assistant token to hand this TV: none for a restricted one."""
+    return "" if restricted(permissions, tv_id) else token

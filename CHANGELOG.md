@@ -80,6 +80,14 @@ would notice adds a line here; the release moves them under a new version.
   the alarm and the garage as status only, and the lights, heating and speakers
   it may not switch drawn without their controls. Saving a TV's profile sends it
   its config at once.
+- **Fixed: a Kid or Guest TV always goes through the server (#113):** a TV
+  set to reach Home Assistant "direct" used its own token, so its calls skipped
+  the profile check. A TV whose profile restricts anything (Kid, Guest, Simple)
+  is now always sent the server connection whatever its setting says, is handed
+  no Home Assistant token when paired or installed, erases one it holds, and no
+  longer falls back to direct when the server is away. Changing a TV's profile
+  sends it the change at once, and a refused call on the TV shows its words on
+  screen ("Ask an adult").
 - **A tablet as a speaker (#85):** a screen's new Speaker section has "Use as
   a speaker" (off by default). The tablet then becomes a Music Assistant player
   that plays in sync with the house's other speakers (Sendspin, Music

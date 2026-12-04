@@ -173,7 +173,30 @@ TV is served what it may use the way a wall is served its board (#66):
 
 Saving a TV's profile sends it its config at once. Hours are left out, as on the
 walls: outside TV time a control says so when pressed. A refusal from a
-one-press button or a chip still shows its words.
+one-press button, a chip or any other control still shows its words on the
+screen (**Ask an adult**, **Not available on this screen**).
+
+**A restricted TV always goes through the server** (#113). A TV can reach Home
+Assistant two ways: through this server, or "direct" with a Home Assistant
+token of its own. A direct call never passes the server's check, so a TV whose
+profile restricts anything (Kid, Guest, Simple, or an Adult TV given less of the
+music) is never allowed it:
+
+- its config is sent with `ha_transport: "proxy"` whatever its **Home Assistant
+  connection** setting says, and `ha_direct: false`; the setting itself is kept,
+  and applies again when the TV is Adult again;
+- with `ha_direct: false` the app erases any Home Assistant token it holds, and
+  does not fall back to direct when the server is away (it has no Home Assistant
+  until the server is back, rather than an unchecked one);
+- pairing it again or installing the app over ADB hands it no Home Assistant
+  token;
+- a change of profile sends it its config at once, so switching a TV to Kid
+  takes its direct path away straight away.
+
+The TVs share one Home Assistant token (**Settings → Network & sign-in → TVs**).
+The app erasing its copy is the revocation; if you think a restricted TV's token
+was copied off the box, make a new token in Home Assistant, delete the old one
+and save the new one there.
 
 ## Guest music (queue only)
 
@@ -437,7 +460,7 @@ These are the defaults for now; the owner may revisit them.
 | A Guest past its last day | Can do **nothing** until an admin changes its profile; it does not become Adult |
 | Scripts and scenes on Kid and Guest | Only the ones an admin approved, and only while each one's check against Home Assistant says it touches no lock, alarm, garage door or door |
 | Kid and Guest tablets' voice | **Scoped**: lights in the room, timers, weather, the time, adding songs; a grown-up's voice off |
-| Homeframe for TV | Enforced on the server, and served only what it may use (#66) |
+| Homeframe for TV | Enforced on the server, and served only what it may use (#66); a restricted TV always goes through the server, with no Home Assistant token (#113) |
 | What a profile can see | Unchanged beyond Guest's cameras |
 | "Screen settings" | The tablet's volume levels only |
 | Admin and Adult on a screen | The same |
