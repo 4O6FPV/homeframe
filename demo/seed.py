@@ -45,6 +45,17 @@ PI_REPORT = {"agent_version": "", "ota": True, "os_updates": 0, "fps": 59, "hard
     "arch": "aarch64"}}
 
 
+#: Each demo Pi's vitals for the Device health page (#123): one on Wi-Fi, one
+#: on a cable with its card filling up, so the page and Diagnose have
+#: something to say.
+PI_VITALS = {
+    "kitchen": {"wifi_rssi_dbm": -54, "network": "wifi", "temp_c": 52.4,
+                "uptime_s": 4 * 86400 + 7200, "disk_free_mb": 21_250.0, "page_painting": True},
+    "living-room": {"network": "ethernet", "temp_c": 61.8, "uptime_s": 26 * 3600,
+                    "disk_free_mb": 760.0, "page_painting": True},
+}
+
+
 def demo_headers() -> dict[str, str]:
     """The seeder's pass through a read-only demo (core/demo.py), when there is one."""
     key = os.environ.get("HOMEFRAME_DEMO_SEED_KEY", "")
@@ -268,6 +279,7 @@ def beat(base: str, tokens: dict[str, str]) -> None:
                 continue
             headers = {"X-Panel-Token": token, **demo_headers()}
             if kind == "pi":
-                dev.post("/api/agent/report", json=report, headers=headers)
+                dev.post("/api/agent/report", json={**report, **PI_VITALS.get(panel_id, {})},
+                         headers=headers)
             dev.post(f"/api/panels/{panel_id}/heartbeat", json={"screen_state": "on"},
                      headers=headers)

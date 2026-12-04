@@ -174,6 +174,18 @@ each optional on the wire, so an older endpoint keeps working unchanged:
   compositor), `rotate_ok`, `rotate_why_not` and `touch_follows`. A screen
   with no agent turns its page instead: hello's `rotation`, and a
   `{"type": "page_rotation", "transform": …}` directive to the browser.
+- **The agent's `POST /api/agent/report` may carry the device's vitals**
+  (#123, for the admin's Device health page): `wifi_rssi_dbm` (int dBm),
+  `network` (`wifi` | `ethernet`), `temp_c` (the processor's °C) and
+  `uptime_s` (seconds since boot), from the Pi agent (`vitals.py`) and the
+  tablet app. A value out of range (Android's -127 dBm "no signal", a
+  sensor's 255 °C) or a network word the server does not know is stored as
+  `null`, never a refused report; none is carried forward to a report that
+  omits it. The TV app's heartbeat carries the same four and
+  `storage_free_mb`, kept in the TV's `state`. The agent also takes a
+  `{"type": "restart_browser"}` directive (Device health's Restart): it
+  restarts the kiosk browser as its watchdog does (agent 0.6.0 on; the server
+  refuses Restart for an older agent, which would ignore it).
 - **The agent's `POST /api/agent/report` may carry two more optional
   fields**: `page_painting` (bool | null — the kiosk probe's verdict on
   whether the page's main thread answers a `Runtime.evaluate`; a wedged

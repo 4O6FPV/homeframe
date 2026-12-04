@@ -39,6 +39,24 @@ would notice adds a line here; the release moves them under a new version.
   only, so the wall and the phone show the same. A Kid's phone follows the
   Kid profile: it adds to lists but not to calendars, and isn't told what's
   open.
+- **Device health (#123):** **Screens → Device health** shows every screen on
+  one page, trouble first, under a summary line ("8 screens, 1 needs
+  attention."): its status in words, when it was last seen, its board and
+  whether it's actually drawing, its app or agent version and when it last
+  updated, its Wi-Fi signal, battery, temperature, storage left and how long
+  it has been running (where it reports them), its last problem and its
+  restarts this week. **Diagnose** checks a screen there and then (can
+  Homeframe reach it, is it drawing, does its board load, is Home Assistant
+  connected, is there room on it, is an update waiting) and says what it
+  found in plain words with what to do. Beside it: **Restart** (a Pi's
+  browser, the tablet app over the network, a TV's app), **Refresh**,
+  **Update** and **Report a problem**. Raspberry Pi screens, the tablet app
+  and the TV app now report their Wi-Fi signal, temperature (Pi and TV),
+  storage left (tablet and TV) and uptime. The TVs' morning check-in moved
+  under it. The Raspberry Pi screen software is now 0.6.0: Restart needs it,
+  and a Pi on an older version says **Update this screen first** (update it
+  under Settings → System → Raspberry Pi screens, or from Device health).
+  [Help](docs/help/device-health.md).
 - **Screens keep working when the server or the network drops (#134):** a
   wall or Pi screen now rings its alarms at their time even with the Homeframe
   server away, from the last alarms it heard (also after its browser

@@ -491,6 +491,7 @@ class AgentService : LifecycleService() {
             mediaVolume = MediaVolume.percent(this),
             callVolume = MediaVolume.callPercent(this),
             intercom = VoiceSatellite.permitted(this),
+            vitals = Vitals.read(this),
             restarts = RestartLog.counts(this),
             lastRestart = RestartLog.last(this),
         )

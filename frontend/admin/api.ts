@@ -27,6 +27,7 @@ import { einkApi } from './api/eink';
 import { alarmsApi } from './api/alarms';
 import { musicModeApi } from './api/music';
 import { statusApi } from './api/status';
+import { deviceHealthApi } from './api/health';
 import { featuresApi } from './api/features';
 import { briefsApi } from './api/briefs';
 import { activityApi } from './api/activity';
@@ -77,6 +78,7 @@ export const api = {
   ...alarmsApi,
   ...musicModeApi,
   ...statusApi,
+  ...deviceHealthApi,
   ...featuresApi,
   ...briefsApi,
   ...activityApi,
@@ -122,6 +124,10 @@ export type {
   MusicRoomSetting,
 } from './api/music';
 export type { ActivityItem } from './api/activity';
+export type {
+  CheckId, CheckResult, DeviceHealthFleet, Diagnosis, HealthCheck, HealthError, HealthRestarts, HealthSoftware,
+  HealthSource, HealthVitals, RestartHow, ScreenHealth,
+} from './api/health';
 export type { AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope } from './api/automationKeys';
 export type {
   Assignment, DoorThing, Grant, GrantCapability, Hours, Matrix, MatrixCapability, MatrixCell, MatrixRow, MusicLevel,

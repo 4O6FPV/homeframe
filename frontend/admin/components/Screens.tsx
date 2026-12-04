@@ -4,7 +4,8 @@
  * One list with the same columns for every kind of screen (room, status, what
  * it shows, its screensaver) and each kind's own actions on its row, then the
  * errands around them as tabs: adding a screen, the TV app's updates and
- * icons, messages to the screens, health and device profiles. A tab lives
+ * icons, messages to the screens, device health (Diagnose, the TVs'
+ * check-in) and device profiles. A tab lives
  * after the section in the hash — `#/screens/health`, `#/screens/tv/office`
  * for one TV's page — so a reload or a bookmark lands back where it was.
  */
@@ -14,6 +15,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DashboardSummary } from '../api';
 import { tvHub, type TvInfo } from '../tvhub';
 import { Eink } from './Eink';
+import { isOn, useFeatures } from './features/useFeatures';
+import { DeviceHealthPage } from './health/DeviceHealthPage';
 import { ScreenList } from './Panels';
 import { AddScreen } from './screen/AddScreen';
 import { ScreenPage } from './screen/ScreenPage';
@@ -51,6 +54,20 @@ export function TvApp() {
   );
 }
 
+/**
+ * Device health (#123): every screen's health and Diagnose, then the TVs'
+ * morning check-in and their last day, where the TV app is on.
+ */
+function Health() {
+  const catalog = useFeatures();
+  return (
+    <>
+      <DeviceHealthPage />
+      {isOn(catalog, 'tv_app') ? <TvHealth /> : null}
+    </>
+  );
+}
+
 /** The Screens section's pages; the tab strip above is the shell's. */
 export function Screens({ dashboards, tab, route, go, onProfilesChanged }: {
   dashboards: DashboardSummary[];
@@ -64,7 +81,7 @@ export function Screens({ dashboards, tab, route, go, onProfilesChanged }: {
   if (page === 'tv' && arg) return <TvEditor id={arg} onBack={() => go('')} />;
   if (page === 'panel' && arg) return <ScreenPage id={arg} tab={route[2]} dashboards={dashboards} go={go} />;
   return tab === 'add' ? <AddScreen arg={arg} />
-    : tab === 'health' ? <TvHealth />
+    : tab === 'health' ? <Health />
     : tab === 'eink' ? <Eink dashboards={dashboards} focus={arg} />
     : <ScreenList dashboards={dashboards} />;
 }

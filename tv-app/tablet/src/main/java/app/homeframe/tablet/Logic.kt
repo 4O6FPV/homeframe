@@ -501,6 +501,8 @@ data class DeviceState(
     val lastCrash: String? = null,
     /** How this app was installed: `play` updates from Google Play, never over ADB. */
     val distribution: String? = null,
+    /** Wi-Fi, storage and uptime for the admin's Device health page ([Vitals], #123). */
+    val vitals: Vitals? = null,
     /** Restarts since the app was installed, by kind ([RestartKind]); only kinds that happened. */
     val restarts: Map<String, Int>? = null,
     /** The last of them ([RestartLog]). */
@@ -539,6 +541,7 @@ data class DeviceState(
         crashes?.let { put("crashes", it.coerceAtLeast(0)) }
         lastCrash?.takeIf { it.isNotBlank() }?.let { put("last_crash", CrashText.trim(it)) }
         distribution?.let { put("distribution", it) }
+        vitals?.putInto(this)
         restarts?.let { counts ->
             val known = RestartKind.ALL.mapNotNull { k -> counts[k]?.takeIf { it > 0 }?.let { k to it } }
             if (known.isNotEmpty()) put("restarts", buildJsonObject { known.forEach { (k, n) -> put(k, n) } })

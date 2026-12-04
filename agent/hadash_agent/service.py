@@ -25,7 +25,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from hadash_agent import __version__, screen_cycle
+from hadash_agent import __version__, screen_cycle, vitals
 from hadash_agent.adopt import hardware
 from hadash_agent.backlight import BacklightController, discover
 from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
@@ -507,6 +507,9 @@ class ScreenAgent:
             # journal, this agent's state) with nothing saying why; the server
             # says "disk full" for it (resilience drill 2026-11-30).
             disk_free_mb=disk_free_mb(),
+            # Wi-Fi signal, temperature and uptime for the admin's Device
+            # health page (#123): a few small kernel files, read each report.
+            **self._vitals(),
             # Every restart this screen made on its own, as running totals
             # since install, and the last one with its reason (restarts.py):
             # the server warns when a total grows, so a wall that keeps
@@ -537,6 +540,13 @@ class ScreenAgent:
             # very next tick rather than waiting out the poll interval.
             self._pending_touch = True
         self._check_revoked()
+
+    def _vitals(self) -> dict:
+        try:
+            return vitals.report()
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("vitals_report_failed", error=str(exc))
+            return {}
 
     def _display_fields(self) -> dict:
         try:
@@ -652,6 +662,11 @@ class ScreenAgent:
         elif kind == "reload":
             ok = self.kiosk.reload()
             log.info("directive_reload", ok=ok)
+        elif kind == "restart_browser":
+            # The admin's Restart on Device health (#123): the kiosk browser
+            # stopped and started again, as the watchdog does for a hung one.
+            ok = self.kiosk.restart()
+            log.warning("directive_restart_browser", ok=ok)
         elif kind == "screenshot":
             # The admin asked to see the glass. Off the directive thread's
             # critical path is not needed: one capture is ~100 ms on a Pi 5.

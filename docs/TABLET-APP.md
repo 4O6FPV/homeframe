@@ -49,7 +49,10 @@ The Pi agent's protocol, unchanged, with the panel's device token in the
   `light_lux` and `glass_brightness` (while the kiosk is in front); and the
   motion sensor's `motion` and `motion_source` (below); and `media_volume` and
   `call_volume`, its media and call streams (0..100); and presence's
-  `presence` or `presence_paused` (below). The reply carries
+  `presence` or `presence_paused` (below); and for the admin's Device health
+  page (#123, [help](help/device-health.md)), `wifi_rssi_dbm` (dBm, left out
+  without Wi-Fi), `network` (`wifi` | `ethernet`), `disk_free_mb` (the app's
+  storage) and `uptime_s` (seconds since the tablet started). The reply carries
   `camera_presence` to a camera in `away`.
 - `POST /api/agent/motion`: the motion sensor changed, sent at once.
   `screen_state` is the Pi's `on` / `off` / `screensaver`; `page_painting`

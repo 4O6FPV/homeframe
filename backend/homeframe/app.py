@@ -39,6 +39,7 @@ from homeframe.api import chores as chores_api
 from homeframe.api import cook as cook_api
 from homeframe.api import dashboards as dashboards_api
 from homeframe.api import dependency_status as dependency_status_api
+from homeframe.api import device_health as device_health_api
 from homeframe.api import features as features_api
 from homeframe.api import frames as frames_api
 from homeframe.api import frigate as frigate_api
@@ -573,6 +574,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(activity_api.router)
     app.include_router(updates_api.router)
     app.include_router(problem_report_api.router)
+    app.include_router(device_health_api.router)
     app.include_router(admin_events_api.router)
     app.include_router(trips_api.router)
     app.include_router(standalone_api.router)

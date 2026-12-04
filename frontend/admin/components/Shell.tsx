@@ -80,7 +80,7 @@ export const SECTIONS: [Section, ...Section[]] = [
       { value: '', get label() { return t('admin.nav.screens.tab.main.label'); } },
       { value: 'add', get label() { return t('admin.nav.screens.tab.add.label'); } },
       { value: 'eink', get label() { return t('admin.nav.screens.tab.eink.label'); }, feature: 'eink_displays' },
-      { value: 'health', get label() { return t('admin.nav.screens.tab.health.label'); }, feature: 'tv_app' },
+      { value: 'health', get label() { return t('admin.nav.screens.tab.health.label'); } },
     ] },
   { id: 'rooms', get label() { return t('admin.nav.rooms.label'); }, icon: DoorOpen,
     get hint() { return t('admin.nav.rooms.hint'); } },

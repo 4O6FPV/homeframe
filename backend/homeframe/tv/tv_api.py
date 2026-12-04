@@ -44,6 +44,7 @@ from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import tv_block
 from homeframe.frigate.config import camera_label
 from homeframe.models.appearance import Appearance
+from homeframe.models.panel import sane_vital
 from homeframe.models.screensaver import Screensaver
 from homeframe.overseerr.client import OverseerrError
 from homeframe.pictures import library
@@ -176,6 +177,13 @@ cameras_sent: dict[str, list[str]] = {}
 morning_brief: Any = None
 # How long a config push waits for the brief before going without it.
 BRIEF_SECONDS = 5.0
+
+
+def _free_mb(value: Any) -> float | None:
+    """A TV's free storage in MB, or None when it did not say a usable number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value < 1e8:
+        return None
+    return round(float(value), 1)
 
 
 async def brief_for(tv: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any] | None:
@@ -433,6 +441,13 @@ async def tv_socket(ws: WebSocket) -> None:
                 prev = json.loads(
                     db.q("select state from tvs where id = ?", tv["id"])[0]["state"] or "{}"
                 )
+                was = str(tv.get("app_version") or "")
+                now_on = str(msg.get("version") or "")
+                if was and now_on and was != now_on:
+                    # Whatever updated it (a deploy, Google Play, a hand install):
+                    # the Device health page's "last updated" (#123).
+                    health.log_event(tv["id"], "version", f"{was} → {now_on}")
+                    tv["app_version"] = now_on
                 if (msg.get("crashes") or 0) > (prev.get("crashes") or 0):
                     health.log_event(tv["id"], "crash", (msg.get("last_crash") or "")[:400])
                     # Kept for a problem report, and said in Activity (system/crashes.py).
@@ -481,6 +496,13 @@ async def tv_socket(ws: WebSocket) -> None:
                                 "keyboard",
                             )
                         }
+                        # The TV's vitals for the Device health page (#123), each
+                        # checked like a panel's (models/panel.py `sane_vital`).
+                        | {
+                            k: sane_vital(k, msg.get(k))
+                            for k in ("wifi_rssi_dbm", "network", "temp_c", "uptime_s")
+                        }
+                        | {"storage_free_mb": _free_mb(msg.get("storage_free_mb"))}
                     ),
                     tv["id"],
                 )

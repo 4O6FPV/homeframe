@@ -158,6 +158,23 @@ class PanelHealth(BaseModel):
     # cannot write its state, and nothing said so (resilience drill
     # 2026-11-30). `None`: not said.
     disk_free_mb: float | None = None
+    # The device's own vitals for the Device health page (#123), each a
+    # reading of this report, never carried forward: a reading from an hour
+    # ago presented as now is the lie this record avoids. `None`: not said
+    # (an older agent or app, a device that cannot read it).
+    #
+    # The Wi-Fi signal in dBm (-30 is next to the access point, -80 is barely
+    # holding on), and how the device is on the network: `wifi` or
+    # `ethernet` (a wired screen has no signal to report, which is not a
+    # fault).
+    wifi_rssi_dbm: int | None = Field(default=None, ge=-127, le=0)
+    network: Literal["wifi", "ethernet"] | None = None
+    # The processor's temperature (a Pi's SoC, a TV's thermal zone); a
+    # tablet's battery temperature is `AndroidHealth.battery_temp_c`.
+    temp_c: float | None = Field(default=None, ge=-40, le=150)
+    # Seconds since the device started: a screen that keeps rebooting shows
+    # a short uptime long before anyone notices the reboots.
+    uptime_s: int | None = Field(default=None, ge=0)
     # How the agent dims and darkens this display (agent backlight.py):
     # `bl_power` and `brightness` are a real backlight; `dpms` can only power
     # the output down (an HDMI monitor), so a dim level is the page's to draw
@@ -172,6 +189,32 @@ class PanelHealth(BaseModel):
     rotate_ok: bool | None = None
     rotate_why_not: str | None = Field(default=None, max_length=64)
     touch_follows: bool | None = None
+
+
+#: What a device's vitals may be (#123); a reading outside them is a driver's
+#: placeholder (Android's -127 dBm "no signal", a sensor's 255 °C), not news.
+VITAL_RANGES: dict[str, tuple[float, float]] = {
+    "wifi_rssi_dbm": (-126, -1),
+    "temp_c": (-40, 150),
+    "uptime_s": (0, 10 * 365 * 86400),
+}
+NETWORKS = ("wifi", "ethernet")
+
+
+def sane_vital(name: str, value: Any) -> Any:
+    """A device's reading as the server keeps it, or `None` when it is unusable.
+
+    Used where the reports arrive (the agent report, the TV heartbeat) so a
+    newer device's odd value is "not said" and never a refused report.
+    """
+    if name == "network":
+        return value if value in NETWORKS else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    low, high = VITAL_RANGES[name]
+    if not low <= value <= high:  # NaN compares false, so it is never in range
+        return None
+    return round(float(value), 1) if name == "temp_c" else int(value)
 
 
 class FullyDeviceHealth(BaseModel):

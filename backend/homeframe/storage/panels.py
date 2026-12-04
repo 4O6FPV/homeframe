@@ -61,6 +61,14 @@ def _display_of(display: dict | None, before: PanelHealth) -> dict:
     return {name: display.get(name) for name in _DISPLAY_FIELDS}
 
 
+_VITALS = ("wifi_rssi_dbm", "network", "temp_c", "uptime_s")
+
+
+def _vitals_of(vitals: dict | None) -> dict:
+    """The vitals a report carried, by `PanelHealth`'s names."""
+    return {name: (vitals or {}).get(name) for name in _VITALS}
+
+
 class PanelStore:
     def __init__(self, store: JsonStore) -> None:
         self._panels = store.collection(
@@ -231,6 +239,7 @@ class PanelStore:
         last_restart: LastRestart | None = None,
         safe_mode: bool | None = None,
         disk_free_mb: float | None = None,
+        vitals: dict | None = None,
         backlight: str | None = None,
         display: dict | None = None,
         browser_ua: str | None = None,
@@ -305,6 +314,10 @@ class PanelStore:
                     # Carried forward: the mechanism is found once at the
                     # agent's start and does not change between reports.
                     backlight=(backlight or panel.health.backlight or None),
+                    # The device's vitals (#123): this report's readings only,
+                    # never carried forward, so a silent sensor reads as
+                    # "not said" rather than as the last value it gave.
+                    **_vitals_of(vitals),
                     # Which way up (agent display.py): carried forward as a
                     # whole when a report says nothing of it (an older agent).
                     **_display_of(display, panel.health),

@@ -137,6 +137,7 @@ nav:
       - Tested hardware: HARDWARE.md
       - Hardware guide: help/hardware-guide.md
       - Add a screen: ADD-A-SCREEN.md
+      - Device health: help/device-health.md
       - Turning a screen: help/screen-rotation.md
       - Raspberry Pi:
           - Raspberry Pi wall screens: help/raspberry-pi.md

@@ -206,6 +206,8 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
                 put("foreground", listOf(a["app"], a["title"]).filter { !it.isNullOrBlank() }.joinToString(" · "))
             }
             if (hello) put("last_crash", Watchdog.lastCrash(ctx).take(1500))
+            // Wi-Fi, storage, temperature and uptime for the admin's Device health page (#123).
+            runCatching { Vitals.read(ctx) }.getOrNull()?.putInto(this)
         }
         ws?.send(body.toString())
     }

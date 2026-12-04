@@ -787,6 +787,21 @@ async def make_home(
         return {"ok": True}
 
 
+async def restart_app(ctx: AppContext, panel_id: str) -> dict[str, Any]:
+    """Device health's Restart (#123): the app stopped and started again over
+    ADB, for a tablet whose app has stopped answering or whose page is stuck.
+    The tablet itself is not restarted, and its settings stay as they are."""
+    async with _lock(panel_id):
+        target = await _target(ctx, _panel(ctx, panel_id), None, None)
+        try:
+            await adb.shell(target, f"am force-stop {PACKAGE}")
+            await adb.shell(target, f"am start -n {KIOSK_ACTIVITY}")
+        except adb.AdbError as exc:
+            raise Conflict(str(exc)) from exc
+    ctx.events.record(panel_id, "app_restarted")
+    return {"ok": True}
+
+
 async def webview_debugging(
     ctx: AppContext,
     panel_id: str,

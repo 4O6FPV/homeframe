@@ -36,6 +36,7 @@ from homeframe.models.panel import (
     LastRestart,
     Panel,
     clean_restarts,
+    sane_vital,
     status_text,
     utcnow_iso,
 )
@@ -406,6 +407,15 @@ class AgentReport(BaseModel):
     safe_mode: bool | None = None
     # Free space on the root filesystem, MB (newer agents; models/panel.py).
     disk_free_mb: float | None = Field(default=None, ge=0)
+    # The device's vitals for the Device health page (#123; models/panel.py
+    # `PanelHealth`): the Wi-Fi signal and how it is on the network, the
+    # processor's temperature, and how long since it started. Sent by the Pi
+    # agent (vitals.py) and the tablet app; a reading out of range is "not
+    # said", never a refused heartbeat (`_sane_vitals`).
+    wifi_rssi_dbm: int | None = None
+    network: Literal["wifi", "ethernet"] | None = None
+    temp_c: float | None = None
+    uptime_s: int | None = None
     # Which way up (agent >= 0.5.0, display.py): the compositor's transform
     # as read back, whether the agent can turn it, why not, and whether touch
     # turns with it. All absent from an older agent.
@@ -466,6 +476,13 @@ class AgentReport(BaseModel):
     # stack trace (newer apps): kept on the server (system/crashes.py).
     crashes: int | None = Field(default=None, ge=0, le=1_000_000)
     last_crash: str | None = None
+
+    @field_validator("wifi_rssi_dbm", "temp_c", "uptime_s", "network", mode="before")
+    @classmethod
+    def _sane_vitals(cls, value: Any, info: Any) -> Any:
+        # A reading the server cannot use (a driver's 0 or +20 dBm, a sensor's
+        # 255 °C, a word it does not know) is not said; the report still counts.
+        return sane_vital(info.field_name, value)
 
     # Every restart the screen made on its own, as running totals since it
     # was installed, by kind (models/panel.py `RESTART_KINDS`), and the last
@@ -651,6 +668,12 @@ async def agent_report(
             last_restart=body.last_restart,
             safe_mode=body.safe_mode,
             disk_free_mb=body.disk_free_mb,
+            vitals={
+                "wifi_rssi_dbm": body.wifi_rssi_dbm,
+                "network": body.network,
+                "temp_c": body.temp_c,
+                "uptime_s": body.uptime_s,
+            },
             backlight=body.mechanism,
             display=(
                 {
@@ -679,6 +702,7 @@ async def agent_report(
     if body.safe_mode is not None and bool(body.safe_mode) != bool(panel.health.safe_mode):
         ctx.events.record(panel.id, "safe_mode", on=bool(body.safe_mode))
     _note_crashes(ctx, panel, body)
+    _note_version(ctx, panel, body)
     _note_restarts(ctx, panel, body)
     if body.page_painting is not None and body.page_painting != panel.health.page_painting:
         ctx.events.record(panel.id, "page_painting", ok=body.page_painting)
@@ -868,6 +892,15 @@ async def agent_report(
         "sleep_sound": _sleep_sound(ctx, updated),
         **software,
     }
+
+
+def _note_version(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
+    """A screen that came back on another version: kept in its history, so
+    the Device health page can say when it last updated (#123) whether the
+    update came over the air, from the admin's install, or from Google Play."""
+    before, after = panel.health.agent_version, body.agent_version
+    if before and after and before != after:
+        ctx.events.record(panel.id, "version", before=before, after=after)
 
 
 def _note_restarts(ctx: AppContext, panel: Panel, body: AgentReport) -> None:

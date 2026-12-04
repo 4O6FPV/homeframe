@@ -168,7 +168,7 @@ Screens         #/screens               one table: panels + TVs; row drawers: Se
                 #/screens/messages      announce; TV notes
                 #/screens/tv-app        TV app updates, APK upload, app icons
                 #/screens/seasons       Plex address+token, Overseerr (again), "on the TVs" preview, seasons list
-                #/screens/health        TV morning check-in, last 24 h
+                #/screens/health        Device health (#123): every screen, Diagnose; the TVs' check-in
                 #/screens/profiles      device profiles (px, grid, bands, tier, touch floor)
                 #/screens/eink          e-ink list, add TRMNL, add ESPHome, config YAML, preview
 Boards          #/boards                board list (+ "View as panel"), who sees what; editor (no URL)

@@ -534,6 +534,38 @@ def test_the_report_says_how_much_disk_is_free(tmp_path, sysfs, monkeypatch) -> 
     assert server.reports[-1]["disk_free_mb"] is None
 
 
+def test_the_report_carries_the_vitals(tmp_path, sysfs, monkeypatch) -> None:
+    """Wi-Fi, temperature and uptime for the Device health page (#123); a
+    reading that fails costs the report nothing."""
+    import hadash_agent.service as service_module
+
+    agent, server, _clock = build(tmp_path, sysfs)
+    monkeypatch.setattr(
+        service_module.vitals, "report",
+        lambda: {"wifi_rssi_dbm": -61, "network": "wifi", "temp_c": 48.2, "uptime_s": 900},
+    )
+    agent.report()
+    sent = server.reports[-1]
+    assert (sent["wifi_rssi_dbm"], sent["network"], sent["temp_c"], sent["uptime_s"]) == (
+        -61, "wifi", 48.2, 900,
+    )
+
+    def broken():
+        raise RuntimeError("sysfs went away")
+
+    monkeypatch.setattr(service_module.vitals, "report", broken)
+    agent.report()
+    assert "wifi_rssi_dbm" not in server.reports[-1]
+    assert server.reports[-1]["agent_version"]
+
+
+def test_restart_browser_restarts_the_kiosk(tmp_path, sysfs) -> None:
+    """Device health's Restart (#123): the browser, as the watchdog does."""
+    agent, _server, _clock = build(tmp_path, sysfs)
+    agent.on_directive({"type": "restart_browser"})
+    assert agent.kiosk.restarts == 1
+
+
 def test_the_agent_knows_every_mode_the_server_can_emit() -> None:
     """PAGE_MODES mirrors the backend's ScreenMode minus the two backlight
     modes; a mode added on one side without the other is the ambient bug
