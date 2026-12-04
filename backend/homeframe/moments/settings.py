@@ -39,6 +39,24 @@ class MomentSettings(BaseModel):
     #: "Dinner's ready" in each screen's menu.
     dinner: bool = True
     dinner_text: str = Field(default=DINNER_TEXT, min_length=1, max_length=120)
+    # --- a guest arrives ---------------------------------------------------------
+    #: The guest room's lights come on when its Guest profile starts, or when the
+    #: guest comes into the room, in the evening (moments/guest.py). Opt-in.
+    guest_lights: bool = False
+    #: The Wi-Fi card on a Guest screen, when the Wi-Fi is set (its name and
+    #: password live in the secret store, `wifi_*`).
+    guest_wifi: bool = True
+    # --- morning ---------------------------------------------------------------------
+    #: A bedroom's screen wakes with its people's day at their usual time or
+    #: when they get up, alarm or not (moments/morning.py).
+    morning_wake: bool = True
+    #: The kitchen's screen shows the brief of everyone at home in the morning.
+    morning_kitchen: bool = True
+    #: The house's kitchen, by room id. Empty: the room named Kitchen, if any.
+    kitchen_room: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9_-]*$")
+    #: In the morning while it is dark out, the lights of each room you walk into
+    #: on your way to the kitchen come on. Opt-in.
+    morning_lights: bool = False
 
     @field_validator("doorbell_entities")
     @classmethod
@@ -92,24 +110,119 @@ def save(ctx: Any, settings: MomentSettings) -> MomentSettings:
     return settings
 
 
-# --- what the doorbell learned about the house ---------------------------------------
+# --- what the moments learned about the house ----------------------------------------
 
 LEARNED_ID = "learned"
+
+
+def learned(ctx: Any) -> dict[str, Any]:
+    """Everything learned: `house_rings_doorbell` (a time), `lights_left_to_house`
+    ({room: time}), `woke` ({room: [minutes after midnight, ...]})."""
+    try:
+        return dict(_collection(ctx).get(LEARNED_ID))
+    except (RecordNotFound, StorageError, AttributeError):
+        return {}
+
+
+def _learn(ctx: Any, **changes: Any) -> None:
+    record = learned(ctx)
+    record.pop("id", None)
+    record.update(changes)
+    try:
+        _collection(ctx).put(LEARNED_ID, record)
+    except (StorageError, AttributeError) as exc:
+        log.error("moments_learned_unsaved", error=str(exc)[:200])
 
 
 def house_rings_doorbell(ctx: Any) -> float | None:
     """When the house's own automation was found ringing its screens for the
     doorbell (moments/doorbell.py), or None: from then on it is left to it."""
-    try:
-        value = _collection(ctx).get(LEARNED_ID).get("house_rings_doorbell")
-    except (RecordNotFound, StorageError, AttributeError):
-        return None
+    value = learned(ctx).get("house_rings_doorbell")
     return float(value) if isinstance(value, int | float) else None
 
 
 def note_house_rings_doorbell(ctx: Any, when: float | None) -> None:
     """Remember (a time) or forget (None) that the house rings its own doorbell."""
-    try:
-        _collection(ctx).put(LEARNED_ID, {"house_rings_doorbell": when})
-    except (StorageError, AttributeError) as exc:
-        log.error("moments_learned_unsaved", error=str(exc)[:200])
+    _learn(ctx, house_rings_doorbell=when)
+
+
+def lights_left_to_house(ctx: Any) -> dict[str, float]:
+    """Rooms whose lights the house's own automations look after in the morning
+    (moments/morning.py): Homeframe does not touch them."""
+    value = learned(ctx).get("lights_left_to_house")
+    return {str(k): float(v) for k, v in value.items()} if isinstance(value, dict) else {}
+
+
+def note_lights_left_to_house(ctx: Any, room: str, when: float | None) -> None:
+    """Leave `room`'s lights to the house (a time), or take them back (None)."""
+    rooms = lights_left_to_house(ctx)
+    if when is None:
+        rooms.pop(room, None)
+    else:
+        rooms[room] = when
+    _learn(ctx, lights_left_to_house=rooms)
+
+
+def wake_times(ctx: Any) -> dict[str, list[int]]:
+    """Per room, the minutes after midnight somebody got up there, latest last."""
+    value = learned(ctx).get("woke")
+    if not isinstance(value, dict):
+        return {}
+    return {str(k): [int(m) for m in v if isinstance(m, int | float)]
+            for k, v in value.items() if isinstance(v, list)}
+
+
+def note_wake_time(ctx: Any, room: str, minute: int, *, keep: int = 14) -> None:
+    times = wake_times(ctx)
+    times[room] = (times.get(room, []) + [int(minute)])[-keep:]
+    _learn(ctx, woke=times)
+
+
+# --- the guests' Wi-Fi (the secret store) ------------------------------------------------
+
+WIFI_KEYS = ("wifi_ssid", "wifi_password", "wifi_security")
+SECURITY = ("WPA", "WEP", "nopass")
+
+
+def wifi(ctx: Any) -> dict[str, str] | None:
+    """The guests' Wi-Fi: {ssid, password, security}, or None when not set."""
+    secrets = getattr(ctx, "secrets", None)
+    if secrets is None:
+        return None
+    ssid = secrets.get("wifi_ssid") or ""
+    if not ssid:
+        return None
+    security = secrets.get("wifi_security") or "WPA"
+    return {"ssid": ssid, "password": secrets.get("wifi_password") or "",
+            "security": security if security in SECURITY else "WPA"}
+
+
+def set_wifi(ctx: Any, ssid: str, password: str | None, security: str) -> None:
+    """Keep the guests' Wi-Fi; `password` None keeps the one kept; an empty
+    `ssid` forgets it all."""
+    secrets = ctx.secrets
+    if not ssid:
+        for key in WIFI_KEYS:
+            if secrets.has(key):
+                secrets.delete(key)
+        return
+    secrets.set("wifi_ssid", ssid)
+    secrets.set("wifi_security", security if security in SECURITY else "WPA")
+    if password is not None:
+        if password:
+            secrets.set("wifi_password", password)
+        elif secrets.has("wifi_password"):
+            secrets.delete("wifi_password")
+
+
+def _escape(value: str) -> str:
+    return "".join("\\" + c if c in '\\;,:"' else c for c in value)
+
+
+def wifi_qr_text(details: dict[str, str]) -> str:
+    """What a phone's camera reads to join: `WIFI:T:WPA;S:<name>;P:<password>;;`."""
+    security = details.get("security") or "WPA"
+    parts = [f"T:{security}", f"S:{_escape(details['ssid'])}"]
+    if security != "nopass" and details.get("password"):
+        parts.append(f"P:{_escape(details['password'])}")
+    return "WIFI:" + ";".join(parts) + ";;"

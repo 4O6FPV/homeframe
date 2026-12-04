@@ -122,8 +122,9 @@ def test_the_demo_houses_doorbell_rings_where_people_are_awake(
         assert alert["camera"] == "front_door"
         assert alert["rooms"] == ["kitchen"]  # not the bedroom: it is asleep
         assert alert["name"] == "Someone is at the front door"
-        phone = [m for m in messages_of(ctx).history() if m["to"] == "person.sam"]
-        assert phone and phone[0]["deliver"] == "phone"
+        # The phones are sent after the screens: waited for.
+        phone = _until(lambda: [m for m in messages_of(ctx).history() if m["to"] == "person.sam"])
+        assert phone[0]["deliver"] == "phone"
         assert phone[0]["text"] == "Someone is at the front door."
 
         # Dismissed on the kitchen's screen: gone everywhere.
@@ -199,3 +200,96 @@ def test_dinners_ready_can_be_switched_off_and_needs_someone_to_tell(admin_clien
     on = admin_client.put("/api/moments/settings",
                           json={**settings, "dinner_text": "  Dinner   is on the table "})
     assert on.json()["settings"]["dinner_text"] == "Dinner is on the table"
+
+
+# --- a Guest screen, the guests' Wi-Fi, taking things back ------------------------------
+
+
+def _assign(client: AdminClient, **body) -> None:
+    current = client.get("/api/permissions").json()["config"]
+    response = client.put("/api/permissions", json={**current, **body})
+    assert response.status_code == 200, response.text
+
+
+def test_a_guest_screen_gets_the_doorbells_words_without_the_camera(
+    admin_client: AdminClient, app, monkeypatch
+) -> None:
+    from homeframe.moments.doorbell import Doorbell
+
+    ctx = app.state.ctx
+    for room_id, name in (("kitchen", "Kitchen"), ("guest_room", "Guest room")):
+        ctx.panels.save_room(Room(id=room_id, name=name))
+    monkeypatch.setattr(world, "household", lambda _ctx: [])
+    kitchen, _ = _wall(admin_client, app, "kitchen-wall", "kitchen")
+    guest, _ = _wall(admin_client, app, "guest-tab", "guest_room")
+    _assign(admin_client, screens={"panel:guest-tab": {"profile": "guest"}})
+    decided = doorbell_of(ctx).ring(
+        Doorbell("event.front_door_doorbell", "Front Door Doorbell", "hall", "front_door"))
+    assert decided.camera_rooms == ("kitchen",)
+    assert decided.plain_rooms == ("guest_room",)
+    alerts = {a["key"]: a for a in _until(lambda: _doorbell_alerts(guest))}
+    assert alerts["doorbell-front_door_doorbell"]["rooms"] == ["kitchen"]
+    words = alerts["doorbell-front_door_doorbell-words"]
+    assert words["rooms"] == ["guest_room"] and words["camera"] is None
+    # Dismissed on one screen, both cards go.
+    gone = admin_client.post("/api/alerts/house/doorbell-front_door_doorbell-words/dismiss")
+    assert gone.status_code == 200, gone.text
+    assert _until(lambda: _doorbell_alerts(kitchen) == [] or None) is True
+
+
+def test_a_guest_screen_may_not_call_the_household_to_dinner(admin_client, house) -> None:
+    _assign(admin_client, screens={"panel:kitchen-wall": {"profile": "guest"}})
+    called = admin_client.post("/api/moments/dinner",
+                               headers={"X-Panel-Token": house["kitchen_token"]}).json()
+    assert called["ok"] is False and called["why"] == "profile"
+    assert _pushed(house["office"]) == []
+
+
+def test_the_guests_wifi_card_reaches_guest_screens_only(admin_client, app) -> None:
+    ctx = app.state.ctx
+    ctx.panels.save_room(Room(id="guest_room", name="Guest room"))
+    ctx.panels.save_room(Room(id="kitchen", name="Kitchen"))
+    _, guest_token = _wall(admin_client, app, "guest-tab", "guest_room")
+    _, kitchen_token = _wall(admin_client, app, "kitchen-wall", "kitchen")
+    short = admin_client.put("/api/moments/wifi", json={"ssid": "Guest", "password": "short"})
+    assert short.status_code == 422
+    saved = admin_client.put("/api/moments/wifi",
+                             json={"ssid": "Guest", "password": "welcome-in", "security": "WPA"})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["wifi"] == {"ssid": "Guest", "security": "WPA", "has_password": True}
+    assert "welcome-in" not in saved.text
+    assert ctx.secrets.get("wifi_password") == "welcome-in"
+    # Not a Guest screen yet: no card.
+    assert admin_client.get("/api/moments/wifi",
+                            headers={"X-Panel-Token": guest_token}).status_code == 404
+    _assign(admin_client, screens={"panel:guest-tab": {"profile": "guest"}})
+    card = admin_client.get("/api/moments/wifi", headers={"X-Panel-Token": guest_token})
+    assert card.status_code == 200, card.text
+    assert card.json()["wifi"] == {"ssid": "Guest", "password": "welcome-in", "security": "WPA",
+                                   "qr": "WIFI:T:WPA;S:Guest;P:welcome-in;;"}
+    assert admin_client.get("/api/moments/wifi",
+                            headers={"X-Panel-Token": kitchen_token}).status_code == 404
+    # Switched off, or forgotten: no card.
+    settings = admin_client.get("/api/moments").json()["settings"]
+    admin_client.put("/api/moments/settings", json={**settings, "guest_wifi": False})
+    assert admin_client.get("/api/moments/wifi",
+                            headers={"X-Panel-Token": guest_token}).status_code == 404
+    forgot = admin_client.put("/api/moments/wifi", json={"ssid": ""})
+    assert forgot.json()["wifi"] is None and ctx.secrets.get("wifi_password") is None
+
+
+def test_what_was_left_to_the_house_is_taken_back(admin_client, app) -> None:
+    from homeframe.moments import settings as moment_settings
+
+    ctx = app.state.ctx
+    ctx.panels.save_room(Room(id="hall", name="Hall"))
+    moment_settings.note_house_rings_doorbell(ctx, 1000.0)
+    moment_settings.note_lights_left_to_house(ctx, "hall", 1000.0)
+    status = admin_client.get("/api/moments").json()
+    assert status["doorbell_left_to_house"] is True
+    assert status["lights_left_to_house"] == [{"room": "hall", "name": "Hall"}]
+    back = admin_client.post("/api/moments/doorbell/take-back").json()
+    assert back["doorbell_left_to_house"] is False
+    assert back["lights_left_to_house"] == [{"room": "hall", "name": "Hall"}]
+    back = admin_client.post("/api/moments/lights/hall/take-back").json()
+    assert back["lights_left_to_house"] == []

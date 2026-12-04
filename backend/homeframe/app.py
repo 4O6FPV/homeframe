@@ -265,6 +265,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from homeframe.moments.doorbell import doorbell_of
 
     await doorbell_of(ctx).start()
+    # A guest's evening lights, and the morning: waking, the kitchen, the lights
+    # on the way (moments/guest.py, moments/morning.py).
+    from homeframe.moments.guest import guest_of
+    from homeframe.moments.morning import morning_of
+
+    await guest_of(ctx).start()
+    await morning_of(ctx).start()
     # The morning brief in shadow mode (brief/shadow.py): it decides and logs
     # what it would do, and never speaks or commands anything.
     from homeframe.brief.shadow import shadow_of
@@ -377,6 +384,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from homeframe.moments.doorbell import doorbell_of
 
         await doorbell_of(ctx).stop()
+        from homeframe.moments.guest import guest_of
+        from homeframe.moments.morning import morning_of
+
+        await guest_of(ctx).stop()
+        await morning_of(ctx).stop()
         await shadow_of(ctx).stop()
         await intercom_of(ctx).stop()
         if (voice := getattr(ctx, "_voice_listen", None)) is not None:

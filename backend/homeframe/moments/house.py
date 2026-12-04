@@ -1,0 +1,110 @@
+"""What the guest and morning moments read of the house, and their one action.
+
+Everything here is found from Homeframe's own rooms and Home Assistant's
+registry: a room's lights are the `light` entities in its area, its motion is
+the area's motion, occupancy and presence sensors. Nothing names a house.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from datetime import datetime
+from typing import Any
+
+from homeframe.core.logging import get_logger
+
+log = get_logger(__name__)
+
+SUN = "sun.sun"
+MOTION_CLASSES = frozenset({"motion", "occupancy", "presence"})
+_ON = frozenset({"on", "home", "detected"})
+
+
+def _entities(ctx: Any) -> list[Any]:
+    snapshot = getattr(getattr(ctx, "registry", None), "snapshot", None)
+    return list((getattr(snapshot, "entities", None) or {}).values())
+
+
+def room_lights(ctx: Any, room: str | None) -> list[str]:
+    """The lights in `room`'s area (none hidden or disabled)."""
+    if not room:
+        return []
+    return sorted(e.entity_id for e in _entities(ctx)
+                  if e.domain == "light" and e.area_id == room
+                  and not e.disabled and not getattr(e, "hidden", False))
+
+
+def room_motion(ctx: Any, room: str | None) -> list[str]:
+    """The motion, occupancy and presence sensors in `room`'s area."""
+    if not room:
+        return []
+    return sorted(e.entity_id for e in _entities(ctx)
+                  if e.domain == "binary_sensor" and e.area_id == room and not e.disabled
+                  and (e.device_class or "") in MOTION_CLASSES)
+
+
+def state_of(ctx: Any, entity_id: str) -> dict[str, Any] | None:
+    states = getattr(ctx, "states", None)
+    try:
+        return states.get(entity_id) if states is not None else None
+    except Exception:  # noqa: BLE001 - an unreadable state is unknown
+        return None
+
+
+def any_on(ctx: Any, entity_ids: Iterable[str]) -> bool:
+    return any(str((state_of(ctx, e) or {}).get("state") or "").lower() in _ON for e in entity_ids)
+
+
+def is_dark(ctx: Any) -> bool | None:
+    """Is it dark out: the sun below the horizon (Home Assistant's `sun.sun`).
+    None when the house has no sun to ask."""
+    state = state_of(ctx, SUN)
+    if state is None:
+        return None
+    value = str(state.get("state") or "")
+    if value == "below_horizon":
+        return True
+    if value == "above_horizon":
+        return False
+    return None
+
+
+def changed_at(state: dict[str, Any] | None) -> float | None:
+    """When a state last changed, in seconds since the epoch."""
+    stamp = (state or {}).get("last_changed")
+    if not stamp:
+        return None
+    try:
+        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+async def lights_on(ctx: Any, lights: list[str], *, caller: str, brightness: int = 60) -> bool:
+    """Turn `lights` on at `brightness`%. True when Home Assistant did it."""
+    services = getattr(ctx, "services", None)
+    if services is None or not lights:
+        return False
+    try:
+        result = await services.call(
+            "light", "turn_on", service_data={"brightness_pct": brightness},
+            target={"entity_id": lights}, caller=caller,
+        )
+    except Exception as exc:  # noqa: BLE001 - refused before Home Assistant (a limit, a profile)
+        log.info("moment_lights_refused", caller=caller, error=str(exc)[:200])
+        return False
+    ok = bool(getattr(result, "ok", False))
+    if not ok:
+        log.info("moment_lights_failed", caller=caller, error=getattr(result, "error", ""))
+    return ok
+
+
+def kitchen(ctx: Any, chosen: str = "") -> str | None:
+    """The house's kitchen: the room chosen, else the one called Kitchen."""
+    rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
+    if chosen:
+        return chosen if chosen in rooms else None
+    for room_id, name in sorted(rooms.items()):
+        if "kitchen" in room_id.lower() or "kitchen" in str(name).lower():
+            return room_id
+    return None

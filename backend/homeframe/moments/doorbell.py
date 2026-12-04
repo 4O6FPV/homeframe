@@ -324,7 +324,7 @@ def gather(ctx: Any) -> tuple[list[ScreenView], list[TvView], list[PersonView]]:
 
     screens = [
         ScreenView(panel.id, panel.room_id, world._panel_quiet(ctx, panel),  # noqa: SLF001
-                   _cameras_allowed(ctx, panel.id))
+                   _cameras_allowed(ctx, f"panel:{panel.id}"))
         for panel in ctx.panels.list()
         if ctx.directives.has_browser(panel.id) and getattr(panel, "use", "room") != "personal"
     ]

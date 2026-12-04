@@ -26,6 +26,7 @@ import { HouseAppearance } from './HouseAppearance';
 import { ThemeEditor } from './themes/ThemeEditor';
 import { ThemeGallery } from './themes/ThemeGallery';
 import { Ignored } from './Ignored';
+import { Moments } from './Moments';
 import { MusicMode } from './MusicMode';
 import { NetworkAndSignIn, TvLink } from './Network';
 import { ProxySignInSection } from './ProxySignIn';
@@ -145,6 +146,7 @@ export function SettingsSection({
       if (tab === 'activity') return <><Activity /><MessageHistory /></>;
       if (tab === 'sources') return <StandaloneSources />;
       if (tab === 'integrations') return <ApiAndAssistants />;
+      if (tab === 'moments') return <Moments />;
       if (tab === 'advanced') {
         // What a household does not need day to day: kept, folded out of the way.
         return <><Ignored /><Profiles onChanged={onProfilesChanged} /><AuditTrail /></>;

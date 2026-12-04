@@ -385,6 +385,7 @@ painted frame with Chrome's screencast, and writes into `docs/media/`:
 | `homeframe-tour.png` | Its poster frame |
 | `wall.webp`, `day-night.webp`, `themes.webp`, `music.webp`, `phone.webp`, `living.webp`, `bedside.webp`, `eink.webp`, `admin.webp`, `setup.webp` | Each scene as a short looping animated WebP, under 3 MB |
 | `social-card.png` | 1280×640, for the repository's social preview (Settings → Social preview) |
+| `moment-doorbell.webp`, `moment-dinner.webp` | The doorbell and Dinner's ready ([MOMENTS.md](MOMENTS.md)), filmed with `--only doorbell,dinner`: loops only, kept out of the tour video (`tour: false`) |
 
 The tour's scenes, steps and captions are data (`tour.json`): edit the words
 there. The clock is fixed and the page's randomness seeded, so every run films

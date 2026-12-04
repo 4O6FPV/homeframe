@@ -1,0 +1,52 @@
+/** Admin API: what Homeframe does on its own (backend api/moments.py, docs/MOMENTS.md). */
+
+import { request } from './http';
+
+export interface MomentSettings {
+  doorbell: boolean;
+  doorbell_entities: string[];
+  /** A doorbell's camera by its entity id; '' for the words alone. */
+  doorbell_cameras: Record<string, string>;
+  doorbell_phones: boolean;
+  dinner: boolean;
+  dinner_text: string;
+  guest_lights: boolean;
+  guest_wifi: boolean;
+  morning_wake: boolean;
+  morning_kitchen: boolean;
+  kitchen_room: string;
+  morning_lights: boolean;
+}
+
+export interface FoundDoorbell {
+  entity_id: string;
+  name: string;
+  area: string | null;
+  camera: string | null;
+  says: string;
+}
+
+export interface MomentsOverview {
+  settings: MomentSettings;
+  doorbells: FoundDoorbell[];
+  doorbell_left_to_house: boolean;
+  lights_left_to_house: { room: string; name: string }[];
+  wifi: { ssid: string; security: WifiSecurity; has_password: boolean } | null;
+  rooms: { id: string; name: string }[];
+  /** The kitchen in use: the room chosen, else the one called Kitchen. */
+  kitchen: string | null;
+  cameras: string[];
+}
+
+export type WifiSecurity = 'WPA' | 'WEP' | 'nopass';
+
+export const momentsApi = {
+  moments: () => request<MomentsOverview>('GET', '/api/moments'),
+  saveMoments: (settings: MomentSettings) => request<MomentsOverview>('PUT', '/api/moments/settings', settings),
+  takeDoorbellBack: () => request<MomentsOverview>('POST', '/api/moments/doorbell/take-back'),
+  takeLightsBack: (room: string) =>
+    request<MomentsOverview>('POST', `/api/moments/lights/${encodeURIComponent(room)}/take-back`),
+  /** `password` undefined keeps the one kept; '' removes it. An empty `ssid` forgets it all. */
+  saveWifi: (body: { ssid: string; password?: string; security: WifiSecurity }) =>
+    request<MomentsOverview>('PUT', '/api/moments/wifi', body),
+};

@@ -57,6 +57,17 @@ would notice adds a line here; the release moves them under a new version.
   [Arranging a board](docs/help/arranging-boards.md) and
   [Boards](docs/BOARDS.md).
 
+- **A guest arrives, morning, and a page for it all (#142):** **Settings → On
+  its own** in the admin shows and switches every moment, names the doorbells
+  and their cameras, and says what it left to your Home Assistant
+  automations, with **Take it back**. A Guest screen's menu has the guests'
+  Wi-Fi as a card with a code to join (kept in the encrypted secret store),
+  and the guest room's lights can come on in the evening. In the morning a
+  bedroom's screen wakes when you get up or at your usual time, alarm or not,
+  the kitchen shows everyone's brief, and, if you turn it on, the lights follow
+  you to the kitchen while it is dark, leaving any room your own automations
+  light. A Guest screen no longer shows the doorbell's camera or calls the
+  household to dinner (they were checked against the wrong screen key).
 - **What Homeframe does on its own (#142):** two moments that need no
   automation. **The doorbell rings:** Homeframe finds Home Assistant's
   doorbell and the camera beside it by itself; a press puts the door's camera

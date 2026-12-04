@@ -191,7 +191,11 @@ with Docker, paste a token from Homeframe's admin
 camera on the screens of the rooms people are awake in and picture-in-picture
 on the TVs, and on the phones of whoever is out, while a sleeping room stays
 quiet; **Dinner's ready**, one tap on any screen, reaches each person where they
-are and clears once seen ([docs/MOMENTS.md](docs/MOMENTS.md)).
+are and clears once seen; a guest's screen has the Wi-Fi as a code to join; and
+in the morning your bedroom's screen wakes with your day while the kitchen shows
+everyone's ([docs/MOMENTS.md](docs/MOMENTS.md)).
+
+<img src="docs/media/moment-doorbell.webp" alt="The doorbell rings: the front door's camera on the kitchen's screen" width="49%"> <img src="docs/media/moment-dinner.webp" alt="Dinner's ready: one tap, and the screen says who heard" width="49%">
 
 The full list, with what each feature needs: [docs/FEATURES.md](docs/FEATURES.md).
 Install recipes by goal ("cameras on my TV", "a proper wall screen"):

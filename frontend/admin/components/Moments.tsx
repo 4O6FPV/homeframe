@@ -1,0 +1,210 @@
+/**
+ * Settings → **On its own**: what Homeframe does with no automation to write
+ * (backend moments/, docs/MOMENTS.md). The doorbell (which doorbells, their
+ * camera, the phones), Dinner's ready (its words), a guest's arrival (the
+ * evening lights, the Wi-Fi card and its details, kept in the secret store)
+ * and the morning (waking, the kitchen's briefs, the lights on the way).
+ *
+ * Where Homeframe found the house's own automation doing the same and stepped
+ * aside (the doorbell, a room's morning lights), it says so here, why, and
+ * offers to take it back.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+
+import { api } from '../api';
+import type { ApiError, MomentSettings, MomentsOverview, WifiSecurity } from '../api';
+import { t } from '../../src/core/i18n.js';
+import { useAction } from './action';
+import { Section } from './Shell';
+import { Button, Check, Field, FieldGroup, Input, Note, Select, Status } from './ui/ad';
+
+export function Moments() {
+  const [overview, setOverview] = useState<MomentsOverview | null>(null);
+  const [form, setForm] = useState<MomentSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const save = useAction();
+  const back = useAction();
+
+  const took = useCallback((body: MomentsOverview) => {
+    setOverview(body);
+    setForm(body.settings);
+  }, []);
+
+  useEffect(() => {
+    Promise.resolve().then(() => api.moments()).then((body) => {
+      took(body);
+      setError(null);
+    }).catch((cause: ApiError) => setError(cause.message));
+  }, [took]);
+
+  if (error) {
+    return <Section id="moments" title={t('admin.moments.title')}><Status status={{ tone: 'error', message: error }} /></Section>;
+  }
+  if (!overview || !form) return null;
+
+  const set = <K extends keyof MomentSettings>(key: K, value: MomentSettings[K]) => setForm({ ...form, [key]: value });
+  const submit = () => {
+    void save.run(t('admin.moments.saving'), async () => {
+      took(await api.saveMoments(form));
+      return t('admin.moments.saved');
+    });
+  };
+  const takeDoorbell = () => {
+    void back.run(t('admin.moments.saving'), async () => {
+      took(await api.takeDoorbellBack());
+      return t('admin.moments.doorbell.takenBack');
+    });
+  };
+  const takeLights = (room: string) => {
+    void back.run(t('admin.moments.saving'), async () => {
+      took(await api.takeLightsBack(room));
+      return t('admin.moments.lights.takenBack');
+    });
+  };
+
+  // Every doorbell found, and any the admin named that is not among them.
+  const bells = overview.doorbells;
+  const only = new Set(form.doorbell_entities);
+  const toggleBell = (entity: string, on: boolean) => {
+    const all = bells.map((b) => b.entity_id);
+    // Nothing named means every one; naming one narrows to those ticked.
+    const current = only.size ? [...only] : all;
+    const next = on ? [...new Set([...current, entity])] : current.filter((e) => e !== entity);
+    set('doorbell_entities', next.length === all.length && all.every((e) => next.includes(e)) ? [] : next);
+  };
+
+  return (
+    <>
+      <Section id="moments" title={t('admin.moments.title')} hint={t('admin.moments.hint')}>
+        <FieldGroup legend={t('admin.moments.doorbell.title')}>
+        <Check label={t('admin.moments.doorbell.on')} checked={form.doorbell}
+          onChange={(event) => set('doorbell', event.target.checked)} />
+        {overview.doorbell_left_to_house ? (
+          <Note tone="accent">
+            <p>{t('admin.moments.doorbell.left')}</p>
+            <Button onClick={takeDoorbell} disabled={back.busy}>{t('admin.moments.takeBack')}</Button>
+          </Note>
+        ) : null}
+        {bells.length ? bells.map((bell) => (
+          <div key={bell.entity_id} className="hda-moments__bell">
+            <Check label={`${bell.name} · ${bell.says}`} checked={!only.size || only.has(bell.entity_id)}
+              onChange={(event) => toggleBell(bell.entity_id, event.target.checked)} />
+            <Field label={t('admin.moments.doorbell.camera')} htmlFor={`moments-camera-${bell.entity_id}`}>
+              <Select id={`moments-camera-${bell.entity_id}`}
+                value={form.doorbell_cameras[bell.entity_id] ?? '@found'}
+                onChange={(event) => {
+                  const cameras = { ...form.doorbell_cameras };
+                  if (event.target.value === '@found') delete cameras[bell.entity_id];
+                  else cameras[bell.entity_id] = event.target.value;
+                  set('doorbell_cameras', cameras);
+                }}>
+                <option value="@found">{bell.camera
+                  ? t('admin.moments.doorbell.found', { camera: bell.camera })
+                  : t('admin.moments.doorbell.foundNone')}</option>
+                {overview.cameras.map((camera) => <option key={camera} value={camera}>{camera}</option>)}
+                <option value="">{t('admin.moments.doorbell.noCamera')}</option>
+              </Select>
+            </Field>
+          </div>
+        )) : <p>{t('admin.moments.doorbell.none')}</p>}
+        <Check label={t('admin.moments.doorbell.phones')} checked={form.doorbell_phones}
+          onChange={(event) => set('doorbell_phones', event.target.checked)} />
+
+        </FieldGroup>
+        <FieldGroup legend={t('admin.moments.dinner.title')}>
+        <Check label={t('admin.moments.dinner.on')} checked={form.dinner}
+          onChange={(event) => set('dinner', event.target.checked)} />
+        <Field label={t('admin.moments.dinner.text')} htmlFor="moments-dinner-text">
+          <Input id="moments-dinner-text" maxLength={120} value={form.dinner_text}
+            onChange={(event) => set('dinner_text', event.target.value)} />
+        </Field>
+
+        </FieldGroup>
+        <FieldGroup legend={t('admin.moments.guest.title')}>
+        <Check label={t('admin.moments.guest.lights')} checked={form.guest_lights}
+          onChange={(event) => set('guest_lights', event.target.checked)} />
+        <Check label={t('admin.moments.guest.wifi')} checked={form.guest_wifi}
+          onChange={(event) => set('guest_wifi', event.target.checked)} />
+
+        </FieldGroup>
+        <FieldGroup legend={t('admin.moments.morning.title')}>
+        <Check label={t('admin.moments.morning.wake')} checked={form.morning_wake}
+          onChange={(event) => set('morning_wake', event.target.checked)} />
+        <Check label={t('admin.moments.morning.kitchen')} checked={form.morning_kitchen}
+          onChange={(event) => set('morning_kitchen', event.target.checked)} />
+        <Field label={t('admin.moments.morning.kitchenRoom')} htmlFor="moments-kitchen">
+          <Select id="moments-kitchen" value={form.kitchen_room} onChange={(event) => set('kitchen_room', event.target.value)}>
+            <option value="">{overview.kitchen && !form.kitchen_room
+              ? t('admin.moments.morning.kitchenFound', { room: overview.rooms.find((r) => r.id === overview.kitchen)?.name ?? overview.kitchen })
+              : t('admin.moments.morning.kitchenAuto')}</option>
+            {overview.rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+          </Select>
+        </Field>
+        <Check label={t('admin.moments.morning.lights')} checked={form.morning_lights}
+          onChange={(event) => set('morning_lights', event.target.checked)} />
+        {overview.lights_left_to_house.map((room) => (
+          <Note key={room.room} tone="accent">
+            <p>{t('admin.moments.lights.left', { room: room.name })}</p>
+            <Button onClick={() => takeLights(room.room)} disabled={back.busy}>{t('admin.moments.takeBack')}</Button>
+          </Note>
+        ))}
+        </FieldGroup>
+        {back.status ? <Status status={back.status} /> : null}
+
+        <div className="hda-row">
+          <Button variant="primary" onClick={submit} disabled={save.busy}>{t('admin.moments.save')}</Button>
+          {save.status ? <Status status={save.status} className="hda-grow" /> : null}
+        </div>
+      </Section>
+      <GuestWifi overview={overview} onSaved={took} />
+    </>
+  );
+}
+
+/** The guests' Wi-Fi: its name and password go to the secret store; the
+ *  password is never sent back, so the field is empty and says so. */
+function GuestWifi({ overview, onSaved }: { overview: MomentsOverview; onSaved: (body: MomentsOverview) => void }) {
+  const [ssid, setSsid] = useState(overview.wifi?.ssid ?? '');
+  const [password, setPassword] = useState('');
+  const [security, setSecurity] = useState<WifiSecurity>(overview.wifi?.security ?? 'WPA');
+  const { status, run, busy } = useAction();
+  const saveIt = (forget = false) => {
+    void run(t('admin.moments.saving'), async () => {
+      const body = forget
+        ? { ssid: '', security }
+        : { ssid: ssid.trim(), security, ...(password || security === 'nopass' ? { password: security === 'nopass' ? '' : password } : {}) };
+      const saved = await api.saveWifi(body);
+      setPassword('');
+      if (forget) setSsid('');
+      onSaved(saved);
+      return forget ? t('admin.moments.wifi.forgotten') : t('admin.moments.wifi.saved');
+    });
+  };
+  return (
+    <Section id="guest-wifi" title={t('admin.moments.wifi.title')} hint={t('admin.moments.wifi.hint')}>
+      <Field label={t('admin.moments.wifi.ssid')} htmlFor="guest-wifi-ssid">
+        <Input id="guest-wifi-ssid" maxLength={32} value={ssid} onChange={(event) => setSsid(event.target.value)} />
+      </Field>
+      <Field label={t('admin.moments.wifi.security')} htmlFor="guest-wifi-security">
+        <Select id="guest-wifi-security" value={security} onChange={(event) => setSecurity(event.target.value as WifiSecurity)}>
+          <option value="WPA">{t('admin.moments.wifi.wpa')}</option>
+          <option value="WEP">{t('admin.moments.wifi.wep')}</option>
+          <option value="nopass">{t('admin.moments.wifi.open')}</option>
+        </Select>
+      </Field>
+      {security !== 'nopass' ? (
+        <Field label={t('admin.moments.wifi.password')} htmlFor="guest-wifi-password"
+          hint={overview.wifi?.has_password ? t('admin.moments.wifi.passwordKept') : undefined}>
+          <Input id="guest-wifi-password" type="password" autoComplete="new-password" maxLength={63}
+            value={password} onChange={(event) => setPassword(event.target.value)} />
+        </Field>
+      ) : null}
+      <div className="hda-row">
+        <Button variant="primary" onClick={() => saveIt(false)} disabled={busy || !ssid.trim()}>{t('admin.moments.wifi.save')}</Button>
+        {overview.wifi ? <Button onClick={() => saveIt(true)} disabled={busy}>{t('admin.moments.wifi.forget')}</Button> : null}
+        {status ? <Status status={status} className="hda-grow" /> : null}
+      </div>
+    </Section>
+  );
+}

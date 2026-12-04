@@ -57,7 +57,7 @@ def _refused(ctx: Any, panel_id: str | None) -> str | None:
     if permissions is None:
         return None
     try:
-        policy = permissions.voice_policy(panel_id)
+        policy = permissions.voice_policy(f"panel:{panel_id}")
     except Exception:  # noqa: BLE001 - an unreadable profile is a refusal
         return "That needs a grown-up."
     if policy is None:

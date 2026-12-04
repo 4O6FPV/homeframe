@@ -430,6 +430,8 @@ export function createApi() {
     intercomCall: (target, urgent = false) => postJson('/api/intercom/calls', { target, urgent }),
     /* "Dinner's ready" (backend api/moments.py): everyone at home, where they are. */
     dinnerReady: () => postJson('/api/moments/dinner', {}),
+    /* A Guest screen's Wi-Fi card (backend api/moments.py). */
+    wifi: () => getJson('/api/moments/wifi', {}, 10_000),
     intercomAction: (id, action) => postJson(`/api/intercom/calls/${encodeURIComponent(id)}/${action}`, {}),
     /** A walkie-talkie message from a phone's browser, as a WAV. */
     async intercomClip(id, wav) {

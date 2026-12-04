@@ -1139,3 +1139,12 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
    The clock dial and a tile's ring or gauge exist in every window and are
    drawn only where a theme asks (themes/window.css). */
 .hd-win__dial, .hd-win__viz { display: none; }
+
+/* The guests' Wi-Fi card (pages/window-wifi.js): the code beside the words, a
+   phone's camera reads it at arm's length; the code stays black on white in
+   every theme, as a scanner needs. */
+.hd-wifi { display: flex; flex-wrap: wrap; align-items: center; gap: 1.4em; }
+.hd-wifi__code { width: min(16em, 70vw); height: auto; flex: none; border-radius: .6em; background: #fff; }
+.hd-wifi__words { display: grid; gap: .3em; min-width: 0; }
+.hd-wifi__name, .hd-wifi__password { margin: 0 0 .6em; font-size: 1.6em; overflow-wrap: anywhere; }
+.hd-wifi__note { margin: 0; flex-basis: 100%; opacity: .75; }

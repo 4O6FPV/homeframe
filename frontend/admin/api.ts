@@ -31,6 +31,7 @@ import { featuresApi } from './api/features';
 import { briefsApi } from './api/briefs';
 import { activityApi } from './api/activity';
 import { messagesApi } from './api/messages';
+import { momentsApi } from './api/moments';
 import { themesApi } from './api/themes';
 import { packagesApi } from './api/packages';
 import { galleryApi } from './api/gallery';
@@ -80,6 +81,7 @@ export const api = {
   ...briefsApi,
   ...activityApi,
   ...messagesApi,
+  ...momentsApi,
   ...themesApi,
   ...packagesApi,
   ...galleryApi,
@@ -125,6 +127,7 @@ export type {
   Assignment, Hours, MusicLevel, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId,
   ProfileOptions, SceneStatus, SceneWhy, VoiceCategory, VoiceOptions, VoiceTablet, VoiceView,
 } from './api/permissions';
+export type { FoundDoorbell, MomentSettings, MomentsOverview, WifiSecurity } from './api/moments';
 export type { MessageDeliver, MessagePrivacy, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {

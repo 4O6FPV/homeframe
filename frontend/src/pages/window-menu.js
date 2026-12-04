@@ -24,6 +24,8 @@ import { timersSheet } from './window-timers.js';
 import { t } from '../core/i18n.js';
 import { intercomSheet } from './window-intercom.js';
 import { callDinner } from './window-dinner.js';
+import { wifiSheet } from './window-wifi.js';
+import { hasWifiCard } from '../core/wifi-card.js';
 import { hasVolume, volumeSheet } from './window-volume.js';
 import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
 import { dayWeatherLine } from './window-day.js';
@@ -397,6 +399,8 @@ export function installMenu(w) {
       if (hasVolume(reply)) volumeNow = reply.levels ?? {};
     }, () => {});
   }
+  const openWifi = () => w.openBuilt(wifiSheet(w), { back: openHouse, route: 'wifi' });
+
   const openVolume = () => w.openBuilt(
     volumeSheet(w, { levels: volumeNow, onChange: (l) => { volumeNow = l; } }), { back: openHouse, route: 'volume' });
 
@@ -410,6 +414,8 @@ export function installMenu(w) {
       return [w.live, { preferRooms: [name].filter(Boolean) }];
     };
     return [
+      // A Guest screen's Wi-Fi card, first: it is what a guest looks for (backend moments/guest.py).
+      hasWifiCard() && entry(t('wifi.title'), 'wifi', openWifi, 'wifi'),
       // A phone's own: a photo from its camera roll onto the screens (window-photo.js).
       w.canSendPhoto?.() && entry('Send a photo', 'camera', () => w.openSendPhoto(openHouse), 'photo'),
       houseCameras().length && entry('Cameras', 'camera', openCameraGrid),
@@ -498,6 +504,7 @@ export function installMenu(w) {
     timers: () => openTimers(),
     climate: () => w.openClimate(),
     rooms: () => openRooms(),
+    wifi: () => hasWifiCard() && openWifi(),
   };
   function openPath(path) {
     const parts = String(path ?? '').split('/').map((p) => p.trim()).filter(Boolean);

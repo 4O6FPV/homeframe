@@ -99,7 +99,16 @@ class HelloMixin:
 
     def _access(self) -> dict | None:
         permissions = getattr(self._ctx, "permissions", None)
-        return permissions.hello(self._policies()) if permissions is not None else None
+        access = permissions.hello(self._policies()) if permissions is not None else None
+        if access and access.get("profile") == "guest" and self._panel_id:
+            # A Guest screen with the guests' Wi-Fi set has its card (moments/guest.py).
+            from homeframe.moments.guest import wifi_for_screen
+
+            try:
+                access = {**access, "wifi": wifi_for_screen(self._ctx, self._panel_id) is not None}
+            except Exception:  # noqa: BLE001 - no card is no card
+                log.debug("hello_wifi_unknown", panel=self._panel_id)
+        return access
 
     def _home_after_s(self) -> int | None:
         """Seconds without a touch before this screen goes back to its home

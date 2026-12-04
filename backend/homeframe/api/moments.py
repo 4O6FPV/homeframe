@@ -1,33 +1,78 @@
 """Signature moments (moments/, docs/MOMENTS.md).
 
-  GET  /api/moments            admin: the settings, and the doorbells found with their cameras
-  PUT  /api/moments/settings   admin: change them
-  POST /api/moments/dinner     a screen or a signed-in phone: "Dinner's ready", to everyone home
+  GET  /api/moments                        admin: the settings, the doorbells found with their
+                                           cameras, what is left to Home Assistant, the
+                                           guests' Wi-Fi (never its password), the rooms
+  PUT  /api/moments/settings               admin: change them
+  POST /api/moments/doorbell/take-back     admin: Homeframe rings the doorbell again
+  POST /api/moments/lights/{room}/take-back
+                                           admin: the morning lights may light that room again
+  PUT  /api/moments/wifi                   admin: the guests' Wi-Fi (the secret store)
+  GET  /api/moments/wifi                   a Guest screen: its Wi-Fi card (404 elsewhere)
+  POST /api/moments/dinner                 a screen or a signed-in phone: "Dinner's ready"
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import current_panel, get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
+from homeframe.core.logging import get_logger
+from homeframe.moments import house
 from homeframe.moments import settings as moment_settings
 from homeframe.moments.dinner import call_dinner
 from homeframe.moments.doorbell import doorbell_of
+from homeframe.moments.guest import wifi_for_screen
 from homeframe.moments.settings import MomentSettings
 
 router = APIRouter(prefix="/api/moments", tags=["moments"])
+log = get_logger(__name__)
+
+
+class WifiBody(BaseModel):
+    #: Empty: forget the guests' Wi-Fi.
+    ssid: str = Field(default="", max_length=32)
+    #: None keeps the one kept; empty removes it (an open network).
+    password: str | None = Field(default=None, max_length=63)
+    security: Literal["WPA", "WEP", "nopass"] = "WPA"
+
+
+def _cameras(ctx: AppContext) -> list[str]:
+    names: set[str] = set()
+    frigate = getattr(ctx, "frigate", None)
+    try:
+        names |= {c.name for c in (frigate.cached_cameras() or []) if c.enabled}
+    except Exception as exc:  # noqa: BLE001 - no Frigate: Home Assistant's cameras alone
+        log.debug("moments_frigate_cameras_unknown", error=str(exc)[:200])
+    snapshot = getattr(getattr(ctx, "registry", None), "snapshot", None)
+    for entity in (getattr(snapshot, "entities", None) or {}).values():
+        if entity.domain == "camera" and not entity.disabled:
+            names.add(entity.entity_id.split(".", 1)[1])
+    return sorted(names)
 
 
 def _overview(ctx: AppContext) -> dict[str, Any]:
+    settings = moment_settings.load(ctx)
+    rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
+    wifi = moment_settings.wifi(ctx)
+    left = moment_settings.lights_left_to_house(ctx)
     return {
-        "settings": moment_settings.load(ctx).model_dump(mode="json"),
+        "settings": settings.model_dump(mode="json"),
         "doorbells": doorbell_of(ctx).status(),
         # The house's own automation rings its doorbell: left to it (docs/MOMENTS.md).
         "doorbell_left_to_house": moment_settings.house_rings_doorbell(ctx) is not None,
+        "lights_left_to_house": [{"room": room, "name": rooms.get(room, room)}
+                                 for room in sorted(left)],
+        "wifi": ({"ssid": wifi["ssid"], "security": wifi["security"],
+                  "has_password": bool(wifi["password"])} if wifi else None),
+        "rooms": [{"id": i, "name": n} for i, n in sorted(rooms.items(), key=lambda p: p[1])],
+        "kitchen": house.kitchen(ctx, settings.kitchen_room),
+        "cameras": _cameras(ctx),
     }
 
 
@@ -46,15 +91,64 @@ async def save_settings(
     admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
     moment_settings.save(ctx, body)
-    if body.doorbell:
-        # Saved with the doorbell on: Homeframe rings it again, even where it
-        # had left it to the house's own automation.
-        moment_settings.note_house_rings_doorbell(ctx, None)
     await doorbell_of(ctx).refresh()
     ctx.audit.record(actor=admin.id, action="moments.settings", target=None,
-                     detail={"doorbell": body.doorbell, "dinner": body.dinner},
+                     detail={"doorbell": body.doorbell, "dinner": body.dinner,
+                             "guest_lights": body.guest_lights,
+                             "morning_lights": body.morning_lights},
                      request=request, outcome="ok")
     return _overview(ctx)
+
+
+@router.post("/doorbell/take-back")
+def take_doorbell_back(
+    request: Request, ctx: AppContext = Depends(get_context), admin: User = Depends(require_admin)
+) -> dict[str, Any]:
+    """Homeframe rings the doorbell again, where it had left it to the house's own
+    automation (remove that automation first, or both will ring)."""
+    moment_settings.note_house_rings_doorbell(ctx, None)
+    ctx.audit.record(actor=admin.id, action="moments.doorbell.take_back", request=request)
+    return _overview(ctx)
+
+
+@router.post("/lights/{room}/take-back")
+def take_lights_back(
+    room: str, request: Request, ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    moment_settings.note_lights_left_to_house(ctx, room[:64], None)
+    ctx.audit.record(actor=admin.id, action="moments.lights.take_back", target=room[:64],
+                     request=request)
+    return _overview(ctx)
+
+
+@router.put("/wifi")
+def save_wifi(
+    body: WifiBody, request: Request, ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    ssid = body.ssid.strip()
+    if body.security == "WPA" and body.password is not None and 0 < len(body.password) < 8:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "A WPA password is at least 8 characters.")
+    moment_settings.set_wifi(ctx, ssid, body.password, body.security)
+    # The name only: the password never reaches the audit trail.
+    ctx.audit.record(actor=admin.id, action="moments.wifi", target=ssid or None, request=request)
+    return _overview(ctx)
+
+
+@router.get("/wifi")
+def wifi_here(
+    ctx: AppContext = Depends(get_context),
+    _viewer: Any = Depends(require_viewer),
+    panel: Any = Depends(current_panel),
+) -> dict[str, Any]:
+    """A Guest screen's Wi-Fi card: the name, the password and the text its
+    code carries. Any other screen (or nothing set) is a 404."""
+    found = wifi_for_screen(ctx, panel.id) if panel is not None else None
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No Wi-Fi card here")
+    return {"wifi": found}
 
 
 @router.post("/dinner")

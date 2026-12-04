@@ -110,7 +110,12 @@ class BriefService:
     ) -> dict[str, Any]:
         rooms = self._rooms()
         subjects = []
-        for subject in assemble.subjects_for_screen(room, viewer=viewer, rooms=rooms):
+        shared = self._everyone_here(room, viewer)
+        if shared is not None:
+            # The kitchen in the morning: everyone at home's (moments/, #142).
+            subjects = shared
+        for subject in ([] if shared is not None else
+                        assemble.subjects_for_screen(room, viewer=viewer, rooms=rooms)):
             record = self._record(subject)
             if assemble.may_show(
                 subject,
@@ -125,6 +130,30 @@ class BriefService:
         if subjects:
             return await self.for_people(subjects, calendars=calendars, weather=weather)
         return await self.for_house(calendars=calendars, weather=weather)
+
+    def _everyone_here(self, room: str | None, viewer: str | None) -> list[str] | None:
+        """The kitchen's screen in the morning shows everyone at home's brief
+        (docs/MOMENTS.md, "Morning"): the household's shared room, chosen
+        under the moments' settings. None anywhere else, or when it is off."""
+        if not room or viewer:
+            return None
+        try:
+            from homeframe.messages import world
+            from homeframe.moments import house
+            from homeframe.moments import settings as moment_settings
+            from homeframe.moments.morning import is_morning
+
+            settings = moment_settings.load(self._ctx)
+            if not settings.morning_kitchen or not is_morning(self._now()):
+                return None
+            if room != house.kitchen(self._ctx, settings.kitchen_room):
+                return None
+            home = [entity for entity, _name in world.household(self._ctx)
+                    if world._home(self._ctx, entity) is not False]  # noqa: SLF001
+        except Exception:  # noqa: BLE001 - the room's own rule, as before
+            log.debug("brief_kitchen_unknown")
+            return None
+        return home or None
 
     # --- the briefs ---------------------------------------------------------------
 
