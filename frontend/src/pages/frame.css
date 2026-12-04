@@ -58,6 +58,21 @@
 }
 .hd-frame__slide[data-fit='fill'] .hd-frame__photo { object-fit: contain; }
 
+/* A video clip (#83): over its poster, shown only once it is playing, so a
+   clip that loads slowly or not at all leaves the poster, never black. */
+.hd-frame__clip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  pointer-events: none;
+}
+.hd-frame__slide[data-fit='fill'] .hd-frame__clip { object-fit: contain; }
+.hd-frame__clip.is-playing { opacity: 1; }
+
 /* Two portraits side by side, each filling its half, a thin seam between. */
 .hd-frame__photo--second { display: none; }
 .hd-frame__slide[data-pair='1'] .hd-frame__photo { width: calc(50% - 3px); }

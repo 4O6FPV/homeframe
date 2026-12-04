@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from homeframe.pictures.rotation import ScreensaverOrder, person_ids
 from homeframe.pictures.shape import FitToScreen
 
 SCREENSAVER_COLLECTION = "screensavers"
@@ -44,8 +45,19 @@ class Screensaver(BaseModel):
     # photos show every one (`all`), the ones whose shape fits each wall first
     # (`prefer`), or only those (`only`). TVs draw their own slideshow.
     fit_to_screen: FitToScreen = "all"
+    # The walls' order (#83): a fixed shuffle, or by when each was taken.
+    order: ScreensaverOrder = "shuffle"
+    # Short Immich clips among the photos on the walls (muted; TVs show photos).
+    videos: bool = False
+    # Immich people whose photos never show on a screen resting on this (TVs too).
+    leave_out: list[str] = Field(default_factory=list, max_length=32)
     style: Style = "window"
     show_clock: bool = True
     show_weather: bool = True
     show_next_event: bool = True
     schema_version: int = SCREENSAVER_SCHEMA_VERSION
+
+    @field_validator("leave_out")
+    @classmethod
+    def _people(cls, ids: list[str]) -> list[str]:
+        return person_ids(ids)

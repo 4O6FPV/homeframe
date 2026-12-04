@@ -106,6 +106,57 @@ describe('PhotoFrame', () => {
     expect(faded.getAttribute('src')).toBe('/api/photos/ph_a/file?v=1');
   });
 
+  describe('video clips (#83)', () => {
+    const clipAlbum = () => ({
+      photos: [
+        { id: 'v_a', url: '/api/wallpapers/img/v/a?size=hd', video: '/api/wallpapers/video/a', seconds: 6 },
+        ...album('ph_b'),
+      ],
+      interval_seconds: 10,
+    });
+    let restore;
+    beforeEach(() => {
+      const proto = HTMLMediaElement.prototype;
+      const was = { canPlayType: proto.canPlayType, play: proto.play, pause: proto.pause, load: proto.load };
+      proto.canPlayType = () => 'probably';
+      proto.play = () => Promise.resolve();
+      proto.pause = () => {};
+      proto.load = () => {};
+      restore = () => Object.assign(proto, was);
+    });
+    afterEach(() => restore());
+
+    it('plays a clip over its poster and moves on when it ends, not at the photo pace', async () => {
+      frame = new PhotoFrame({ api: makeApi(clipAlbum()) });
+      const root = frame.render();
+      await settle();
+      const shown = () => root.querySelector('.hd-photoframe__img.is-shown').getAttribute('src');
+      const clip = root.querySelector('video.hd-photoframe__clip');
+      expect(shown()).toBe('/api/wallpapers/img/v/a?size=hd');
+      expect(clip.getAttribute('src')).toBe('/api/wallpapers/video/a');
+      expect(clip.muted).toBe(true);
+      clip.dispatchEvent(new Event('playing'));
+      expect(clip.classList.contains('is-playing')).toBe(true);
+      // The photo pace passes: the clip is still playing, so it stays.
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settle();
+      expect(shown()).toBe('/api/wallpapers/img/v/a?size=hd');
+      clip.dispatchEvent(new Event('ended'));
+      await settle();
+      expect(shown()).toBe('/api/photos/ph_b/file?v=1');
+      expect(clip.hasAttribute('src')).toBe(false);
+    });
+
+    it('a screen too weak for video shows only the photos', async () => {
+      document.documentElement.dataset.tier = 'low';
+      frame = new PhotoFrame({ api: makeApi(clipAlbum()) });
+      const root = frame.render();
+      await settle();
+      expect(root.querySelector('.hd-photoframe__img.is-shown').getAttribute('src')).toBe('/api/photos/ph_b/file?v=1');
+      expect(root.querySelector('video.hd-photoframe__clip').hasAttribute('src')).toBe(false);
+    });
+  });
+
   it('walks the album in manifest order, wrapping', async () => {
     frame = new PhotoFrame({ api: makeApi(album('ph_a', 'ph_b')) });
     const root = frame.render();

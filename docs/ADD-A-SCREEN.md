@@ -54,6 +54,14 @@ scanned it shows up beside the code, ready to set up. The app asks for the
 camera only when Scan a code is tapped, uses it only while scanning, and never
 once it is set up.
 
+**No app on the phone yet?** **Download the app** on Add a screen is a link
+and a QR code to the Homeframe app this server holds (`/app/homeframe.apk`,
+the tablet build uploaded in the tablet guide). Scan it with the phone's
+camera and install the file. It needs no sign-in on the house's own network
+(the trusted networks, as for a pairing code) and a signed-in account from
+outside it. Someone's personal app then keeps itself up to date from the
+server (docs/TABLET-APP.md, "Updates without ADB").
+
 The screen opens its board straight away. Its key never appears on either
 screen, in an address or in a log: the server hands it to the waiting screen
 over the screen's own connection. A code works once; wrong codes are limited

@@ -168,3 +168,165 @@ span.hd-callegend__item { cursor: default; }
 .hd-win__agenda-legend .hd-callegend { --cal-dim: var(--hd-win-fg-a62); }
 .hd-win__agenda-legend .hd-callegend { font-size: 1em; }
 .hd-win__agenda-modes { display: flex; gap: .4em; }
+
+/* --- the month (#81) ---------------------------------------------------------- */
+/*
+ * A row a week; a day is a button the height of its week (the touch target,
+ * never a bar), its number at the top and "+2" beside it when more events
+ * than bars are on it. The bars sit over the days in the same grid, so an
+ * event of several days is one bar across them and the columns mirror on a
+ * right-to-left board. Gridlines and today's ring are in the ink, not a hue:
+ * the month reads in any theme and without color. A bar's color is its
+ * person's (`--lane-colour`); a shared one is the quiet wash with every
+ * person's color down its edge and their initials at its end.
+ */
+.hd-calmonth { --cal-dim: var(--hd-text-dim); --cal-line: color-mix(in srgb, currentColor 13%, transparent); }
+.hd-win__agenda .hd-calmonth { --cal-dim: var(--hd-win-fg-a62); }
+.hd-cal .hd-calmonth { flex: 1; min-block-size: 0; overflow: hidden; font-size: calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+
+.hd-calmonth__view { display: flex; flex-direction: column; gap: .6em; }
+.hd-calmonth__head { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
+.hd-calmonth__title-month { margin: 0; margin-inline-end: auto; font-size: 1.2em; font-weight: 700; }
+
+.hd-calmonth { display: flex; flex-direction: column; }
+.hd-calmonth__weekdays,
+.hd-calmonth__week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.hd-calmonth__weekdays {
+  padding-block-end: .35em;
+  font-size: .75em;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--cal-dim);
+}
+.hd-calmonth__weekdays > span { padding-inline: .5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-calmonth__week {
+  grid-template-rows: 2em repeat(var(--rows, 3), 1.7em);
+  row-gap: .2em;
+  padding-block-end: .35em;
+  border-block-start: 1px solid var(--cal-line);
+}
+.hd-cal .hd-calmonth__week { grid-template-rows: 1.7em repeat(var(--rows, 3), 1.45em); row-gap: .12em; padding-block-end: .15em; }
+.hd-calmonth__week.is-bare { grid-template-rows: auto; }
+.hd-cal .hd-calmonth__day { padding: .1em .25em; }
+.hd-cal .hd-calmonth__num { min-inline-size: 1.5em; block-size: 1.5em; }
+.hd-cal .hd-calmonth__weekdays { padding-block-end: .2em; }
+
+.hd-calmonth__day {
+  grid-row: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .2em;
+  min-inline-size: 0;
+  margin: 0;
+  margin-block-end: -.35em;
+  padding: .25em .3em;
+  border: 0;
+  border-inline-start: 1px solid var(--cal-line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.hd-calmonth__day:first-child { border-inline-start: 0; }
+button.hd-calmonth__day { cursor: pointer; }
+button.hd-calmonth__day:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+@media (hover: hover) {
+  button.hd-calmonth__day:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
+}
+.hd-calmonth__day.is-today { background: color-mix(in srgb, currentColor 8%, transparent); }
+.hd-calmonth__num {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.75em;
+  block-size: 1.75em;
+  padding-inline: .2em;
+  border-radius: 999px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.hd-calmonth__day.is-past .hd-calmonth__num,
+.hd-calmonth__day.is-out .hd-calmonth__num { color: var(--cal-dim); font-weight: 500; }
+/* Today: the number in a ring of the ink, bold. */
+.hd-calmonth__day.is-today .hd-calmonth__num { box-shadow: inset 0 0 0 .14em currentColor; color: inherit; font-weight: 800; }
+/* The day in words, for a screen reader: not on the glass (clipped by its
+   clip path, not by overflow: it is not text cut short). */
+.hd-calmonth__said {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Its own box holds the words in (no sideways scroll from them). */
+button.hd-calmonth__day { position: relative; overflow: hidden; }
+.hd-calmonth__more {
+  padding-block-start: .3em;
+  padding-inline-end: .2em;
+  font-size: .8em;
+  font-weight: 700;
+  color: var(--cal-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.hd-calmonth__bar {
+  position: relative;
+  /* Taps go to the day under the bar. */
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  min-inline-size: 0;
+  margin-inline: .25em;
+  padding-inline: 0 .4em;
+  border-radius: .35em;
+  overflow: hidden;
+  font-size: .85em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.hd-calmonth__bar.is-long { background: color-mix(in srgb, var(--lane-colour, currentColor) 34%, transparent); font-weight: 650; }
+.hd-calmonth__bar.is-timed { background: color-mix(in srgb, var(--lane-colour, currentColor) 13%, transparent); }
+.hd-calmonth__bar.is-shared { background: color-mix(in srgb, currentColor 11%, transparent); }
+/* Carried on past the week's edge: square there, and flush to it. */
+.hd-calmonth__bar.goes-back { margin-inline-start: 0; border-start-start-radius: 0; border-end-start-radius: 0; }
+.hd-calmonth__bar.goes-on { margin-inline-end: 0; border-start-end-radius: 0; border-end-end-radius: 0; }
+.hd-calmonth__edge {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  inline-size: .3em;
+  overflow: hidden;
+}
+.hd-calmonth__edge > span { flex: 1; background: var(--lane-colour, currentColor); }
+.hd-calmonth__time { flex: none; color: var(--cal-dim); font-variant-numeric: tabular-nums; }
+.hd-calmonth__title { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.hd-calmonth__who { flex: none; display: flex; margin-inline-start: auto; padding-inline-start: .2em; }
+/* An initial in a ring of its person's color: the ink stays the ink, so it reads on any color. */
+.hd-calmonth__who > span {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.35em;
+  block-size: 1.35em;
+  border: .13em solid var(--lane-colour, currentColor);
+  border-radius: 50%;
+  font-size: .78em;
+  font-weight: 800;
+  line-height: 1;
+}
+.hd-calmonth__who > span + span { margin-inline-start: .1em; }
+/* A narrow month (a phone-sized tablet): a day's number and its "+2" still side by side. */
+.hd-win__agenda .hd-calmonth { container-type: inline-size; }
+@container (max-width: 560px) {
+  .hd-calmonth__day { padding-inline: .1em; gap: 0; }
+  .hd-calmonth__num { min-inline-size: 1.45em; padding-inline: 0; }
+  .hd-calmonth__more { padding-inline-end: 0; letter-spacing: -.02em; }
+  .hd-calmonth__weekdays > span { padding-inline: .1em; }
+  /* A day is a finger wide: a bar keeps its title (its colors still say whose; the day's sheet says when). */
+  .hd-calmonth__time,
+  .hd-calmonth__who { display: none; }
+}

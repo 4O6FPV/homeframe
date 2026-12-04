@@ -27,6 +27,7 @@ from homeframe.api import agent as agent_api
 from homeframe.api import alarms as alarms_api
 from homeframe.api import alerts as alerts_api
 from homeframe.api import android as android_api
+from homeframe.api import app_update as app_update_api
 from homeframe.api import appearance as appearance_api
 from homeframe.api import automation as automation_api
 from homeframe.api import automation_keys as automation_keys_api
@@ -566,6 +567,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(mcp_api.router)
     app.include_router(backup_api.router)
     app.include_router(agent_api.router)
+    app.include_router(app_update_api.router)
     app.include_router(panel_ws.router)
     app.include_router(runtime.router)
     app.include_router(admin_api.router)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -39,6 +39,20 @@ def test_events_are_said_the_way_a_person_reads_them() -> None:
         Event("Mon 8:15 am", "Later"),
     ]
     assert events_from(raw[1:2], NOW, hour12=False) == [Event("Today 15:30", "Swim")]
+
+
+def test_an_event_on_two_peoples_calendars_is_one_line() -> None:
+    # #81: the same dinner from both calendars, one of them writing it in UTC.
+    start = datetime(2026, 10, 31, 18, 0).astimezone()
+    end = start + timedelta(hours=2)
+    raw = [
+        {"summary": "Dinner", "start": start.isoformat(), "end": end.isoformat()},
+        {"summary": "dinner ", "start": start.astimezone(UTC).isoformat(),
+         "end": end.astimezone(UTC).isoformat()},
+        {"summary": "Bins", "start": "2026-11-01", "end": "2026-11-02"},
+        {"summary": "Bins", "start": "2026-11-01", "end": "2026-11-02"},
+    ]
+    assert [e.title for e in events_from(raw, NOW, hour12=True)] == ["Dinner", "Bins"]
 
 
 def test_events_in_another_zone_are_shown_in_local_time() -> None:

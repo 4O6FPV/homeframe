@@ -77,8 +77,9 @@ set in the admin ringing on a locked tablet; Snooze; Dismiss.
 ## Not needed (left out of the play builds)
 
 Accessibility API, `QUERY_ALL_PACKAGES`, `USE_EXACT_ALARM`,
-`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `REQUEST_INSTALL_PACKAGES` (never
-used), device admin.
+`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `REQUEST_INSTALL_PACKAGES` (the
+direct tablet build's self-update only, #111: the Play builds have neither the
+permission nor the code, so no form), device admin.
 
 ## Prominent disclosure (tablet, in the app)
 

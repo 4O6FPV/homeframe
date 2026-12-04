@@ -494,17 +494,26 @@ class PersonalSettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::box.isInitialized) render()
+        if (::box.isInitialized) {
+            render()
+            // The app's own update (#111): the direct build's; the Play build's does nothing.
+            SelfUpdate.resumed(this)
+        }
     }
+
+    override fun onPause() { SelfUpdate.paused(); super.onPause() }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
+    /** Drawn again: something it shows changed while it is open ([SelfUpdate]). */
+    internal fun refresh() { if (::box.isInitialized && !isFinishing && !isDestroyed) render() }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun text(t: String, sp: Float, color: Int = PersonalActivity.SUB, bold: Boolean = false) = TextView(this).apply {
+    internal fun text(t: String, sp: Float, color: Int = PersonalActivity.SUB, bold: Boolean = false) = TextView(this).apply {
         text = t; textSize = sp; setTextColor(color); setPadding(0, dp(6), 0, dp(6)); if (bold) typeface = Typeface.DEFAULT_BOLD
     }
-    private fun heading(t: String) = text(t, 20f, PersonalActivity.TEXT, bold = true).apply { setPadding(0, dp(24), 0, dp(4)) }
-    private fun button(t: String, go: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { go() } }
+    internal fun heading(t: String) = text(t, 20f, PersonalActivity.TEXT, bold = true).apply { setPadding(0, dp(24), 0, dp(4)) }
+    internal fun button(t: String, go: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { go() } }
 
     private fun render() {
         box.removeAllViews()
@@ -536,6 +545,8 @@ class PersonalSettingsActivity : Activity() {
         box.addView(button("Notification settings") {
             runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
         })
+
+        SelfUpdate.settings(this, box)
 
         box.addView(heading(getString(R.string.licences_title)))
         box.addView(button(getString(R.string.licences_title)) { showLicences() })
@@ -639,6 +650,8 @@ class PersonalJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         scope.launch {
             runCatching { Personal.poll(applicationContext) }
+            // A new version of the app on the server, said quietly once (#111; direct build only).
+            runCatching { SelfUpdate.afterPoll(applicationContext) }
             // A follow-up sets the next one while the app was used recently enough.
             if (params.jobId == FOLLOW_UP_ID) followUp(applicationContext)
             jobFinished(params, false)

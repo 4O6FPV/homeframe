@@ -185,20 +185,40 @@ export function laneEvents(events, lanes) {
   for (const raw of events ?? []) {
     const lane = index.get(raw?.entity_id);
     if (!lane) continue;
-    const start = raw.start?.dateTime ?? raw.start?.date ?? raw.start ?? '';
-    const end = raw.end?.dateTime ?? raw.end?.date ?? raw.end ?? '';
-    const key = `${String(raw.summary ?? '').trim().toLowerCase()}\u0000${start}\u0000${end}`;
+    const key = `${String(raw.summary ?? '').trim().toLowerCase()}\u0000${instant(raw.start)}\u0000${instant(raw.end)}`;
     const same = byKey.get(key);
     if (same && !same.calendars.includes(raw.entity_id) && (!raw.uid || !same.raw.uid || raw.uid === same.raw.uid)) {
       same.calendars.push(raw.entity_id);
+      same.copies.push(raw);
       if (!same.lanes.includes(lane)) same.lanes.push(lane);
       continue;
     }
-    const entry = { raw, lanes: [lane], calendars: [raw.entity_id] };
+    const entry = { raw, lanes: [lane], calendars: [raw.entity_id], copies: [raw] };
     byKey.set(key, entry);
     out.push(entry);
   }
   return out;
+}
+
+/* A start or end as one moment, however the calendar wrote it: Google's
+ * "18:00-05:00" and CalDAV's "23:00Z" are the same dinner. A bare date stays
+ * a date (an all-day event is a day, not a moment). */
+function instant(value) {
+  const said = value?.dateTime ?? value?.date ?? value ?? '';
+  if (typeof said !== 'string' || !said || BARE_DATE.test(said)) return String(said);
+  const at = new Date(said).getTime();
+  return Number.isNaN(at) ? said : String(at);
+}
+
+/**
+ * The events as a list shows them (#81): an event on several calendars once,
+ * each the first copy's fields with `hfLanes` (whose it is, in the lanes'
+ * order) and `hfCopies` (every calendar's own copy: the one a row edits is
+ * one of these, on a calendar it may change).
+ */
+export function mergeShared(events, lanes) {
+  const order = (a, b) => lanes.indexOf(a) - lanes.indexOf(b);
+  return laneEvents(events, lanes).map((entry) => ({ ...entry.raw, hfLanes: entry.lanes.sort(order), hfCopies: entry.copies }));
 }
 
 /** Whether any of an event's calendars is shown. */
@@ -390,6 +410,10 @@ export function tileFamily(ctx, events, { people, view, width, days, onOpen }) {
     laneOf: laneIndex(lanes),
     sideBySide,
     grid: () => lanesSideBySide(laneEvents(events, lanes), lanes, hidden, { now: new Date(), days, onOpen }),
+    // The list's events, a shared one once (#81).
+    merge: (shown) => mergeShared(shown, lanes),
+    // This month, `rows` bars a week; a day opens with `onDay(day, items)`.
+    month: ({ rows, onDay }) => monthGrid(laneEvents(events, lanes), lanes, hidden, { month: new Date(), rows, onDay }),
     legend: laneLegend(lanes, hidden, (lane) => toggleLane(ctx.dashboard, lane)),
     hidden,
   };
@@ -409,24 +433,31 @@ function lanesFor(calendars, events, people, states = {}, nameOf = (id) => frien
 
 /**
  * The full calendar's family parts (pages/window-house.js): its lanes, the
- * legend with List or Side by side when `mode` is given ({ current, pick }; a
- * phone has no choice), and a `body` in place of the list when there is one:
- * people side by side (today and tomorrow), or the word that every calendar
- * is hidden. An event opens (`edit(event, rights)`) only where it can be
- * aimed at (its uid) and changed or deleted, as the list's rows do.
+ * legend with List, Side by side (several people) and Month when `mode` is
+ * given ({ current, pick }; a phone has no choice), `merge` for the list (a
+ * shared event once), and a `body` in place of the list when there is one:
+ * the month (`month`: { month, go, rows, onDay }, monthView), people side by
+ * side (today and tomorrow), or the word that every calendar is hidden. An
+ * event opens (`edit(event, rights)`) only where it can be aimed at (its uid)
+ * and changed or deleted, as the list's rows do.
  */
-export function sheetFamily({ calendars, events, people, nameOf, board, mode, editable, edit }) {
+export function sheetFamily({ calendars, events, people, nameOf, board, mode, editable, edit, month = null }) {
   const hidden = hiddenCalendars(board);
   const onToggle = (lane) => toggleLane(board, lane);
   const lanes = lanesFor(calendars, events, people, {}, nameOf);
   const many = lanes.length > 1;
   const side = many && mode?.current === 'people';
+  const allHidden = many && lanes.every((lane) => laneHidden(lane, hidden));
   return {
     many,
     hidden,
     laneOf: laneIndex(lanes),
-    legend: many ? sheetLegend(lanes, hidden, onToggle, mode) : [],
-    body: side
+    // The list's events, a shared one once (#81).
+    merge: (shown) => mergeShared(shown, lanes),
+    legend: many || mode ? sheetLegend(lanes, hidden, onToggle, mode, many) : [],
+    body: month && mode?.current === 'month' && !allHidden
+      ? monthView(laneEvents(events, lanes), lanes, hidden, month)
+      : side
       ? lanesSideBySide(laneEvents(events, lanes), lanes, hidden, {
         days: 2,
         onOpen: ({ raw }, probe) => {
@@ -436,26 +467,250 @@ export function sheetFamily({ calendars, events, people, nameOf, board, mode, ed
           return opens;
         },
       })
-      : many && lanes.every((lane) => laneHidden(lane, hidden))
+      : allHidden
         ? el('p', { class: 'hd-win__empty', text: t('calendar.allHidden') })
         : null,
   };
 }
 
-function sheetLegend(lanes, hidden, onToggle, mode) {
+function sheetLegend(lanes, hidden, onToggle, mode, many) {
+  // Side by side kept from a board of several people is the list here.
+  const current = mode?.current === 'people' && !many ? 'list' : mode?.current;
   const choice = (name, text) => {
-    const button = chip(text, () => mode.pick(name), { solid: mode.current === name });
-    button.setAttribute('aria-pressed', mode.current === name ? 'true' : 'false');
+    const button = chip(text, () => mode.pick(name), { solid: current === name });
+    button.setAttribute('aria-pressed', current === name ? 'true' : 'false');
     return button;
   };
   const modes = mode
     ? el('div', {
       class: 'hd-win__agenda-modes',
       attrs: { role: 'group', 'aria-label': t('calendar.view.label') },
-      children: [choice('list', t('calendar.view.list')), choice('people', t('calendar.view.people'))],
+      // Side by side is for several people; a month is for any calendar.
+      children: [choice('list', t('calendar.view.list')), many ? choice('people', t('calendar.view.people')) : null,
+        choice('month', t('calendar.view.month'))].filter(Boolean),
     })
     : null;
   return [laneLegend(lanes, hidden, onToggle), modes].filter(Boolean);
+}
+
+// --- the month (#81) ------------------------------------------------------
+//
+// A wall calendar's month: a row a week, each day's number, and the events as
+// bars in their person's color. An event of several days is one bar across
+// them (cut at the week's edge, its corners squared where it carries on); an
+// event shared by several people is one bar with each of their colors and
+// initials. Each day is the touch target, never a bar (a bar is a few pixels
+// tall from across a kitchen): a tap opens the day, every event of it.
+
+/** The day a week starts on where this screen's language is spoken (0 Sunday … 6 Saturday). */
+export function weekStartDay(locale = formatLocale()) {
+  try {
+    const said = new Intl.Locale(locale);
+    const info = said.getWeekInfo?.() ?? said.weekInfo;
+    if (info?.firstDay) return info.firstDay % 7;
+  } catch {
+    // An unknown tag: the US week.
+  }
+  return 0;
+}
+
+/** The weeks a month shows: whole weeks, from the one with the 1st to the one with its last day. */
+export function monthWeeks(month, firstDay = weekStartDay()) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
+  let day = new Date(first);
+  day.setDate(day.getDate() - ((first.getDay() - firstDay + 7) % 7));
+  const weeks = [];
+  while (day <= last) {
+    const week = [];
+    for (let i = 0; i < 7; i += 1, day = nextDay(day)) week.push(day);
+    weeks.push(week);
+  }
+  return weeks;
+}
+
+/** The range a month view reads: its first shown day to the day after its last. */
+export function monthRange(month, firstDay = weekStartDay()) {
+  const weeks = monthWeeks(month, firstDay);
+  return { start: weeks[0][0], end: nextDay(weeks.at(-1)[6]) };
+}
+
+/** Whether an event is on `day`: an all-day one on each day it covers; a timed
+ * one on the day it starts, and only one of a day or more (a trip, a conference)
+ * on every day until it ends: a late dinner that runs past midnight is that
+ * evening's, not a bar across two days. */
+function onDay(span, day) {
+  if (span.allDay) return span.start < nextDay(day) && span.end > day;
+  const first = midnight(span.start);
+  if (day.getTime() === first.getTime()) return true;
+  return span.end - span.start >= DAY_MS && day > first && day < span.end;
+}
+
+/**
+ * One week's bars: [{ ...entry, lanes (those showing), span, from, to, slot,
+ * before, after }], `from`/`to` the week's columns it covers, `slot` its row
+ * (the first free one: longer events first, so a long weekend keeps its row
+ * across the days it covers), `before`/`after` whether it carries on past the
+ * week's edge.
+ */
+export function weekBars(entries, week, hidden = new Set()) {
+  const out = [];
+  for (const entry of entries) {
+    if (!eventShown(entry, hidden)) continue;
+    const span = spanOf(entry.raw);
+    if (Number.isNaN(span.start.getTime())) continue;
+    const cols = week.map((day, i) => (onDay(span, day) ? i : -1)).filter((i) => i >= 0);
+    if (!cols.length) continue;
+    const before = new Date(week[0]);
+    before.setDate(before.getDate() - 1);
+    out.push({
+      ...entry,
+      lanes: entry.lanes.filter((lane) => !laneHidden(lane, hidden)),
+      span,
+      from: cols[0],
+      to: cols.at(-1),
+      before: onDay(span, before),
+      after: onDay(span, nextDay(week[6])),
+    });
+  }
+  const long = (item) => item.to - item.from + Number(item.before || item.after);
+  out.sort((a, b) => (a.from - b.from) || (long(b) - long(a))
+    || (Number(b.span.allDay) - Number(a.span.allDay)) || (a.span.start - b.span.start));
+  const taken = [];
+  for (const item of out) {
+    let slot = 0;
+    while (taken[slot]?.some((used, i) => used && i >= item.from && i <= item.to)) slot += 1;
+    taken[slot] ??= Array(7).fill(false);
+    for (let i = item.from; i <= item.to; i += 1) taken[slot][i] = true;
+    item.slot = slot;
+  }
+  return out;
+}
+
+/** A lane's initial, for the marks on a shared bar: the first letter (or emoji) of its name. */
+const initial = (name) => Array.from(String(name ?? '').trim())[0]?.toLocaleUpperCase(formatLocale()) ?? '';
+
+/** An event in words, for a day's label: "Cabin weekend, all day, Alex and Sam". */
+function eventWords(item, many) {
+  const summary = String(item.raw.summary ?? '').trim() || t('calendar.busy');
+  const who = many || item.lanes.length > 1 ? item.lanes.map((lane) => isolate(lane.name)).join(', ') : '';
+  return [isolate(summary), laneWhen(item.span), who].filter(Boolean).join(', ');
+}
+
+/** One bar: its colors' edge, the time when it has one, the title, and whose when shared. */
+function monthBar(item) {
+  const shared = item.lanes.length > 1;
+  const long = item.span.allDay || item.from !== item.to || item.before || item.after;
+  const summary = String(item.raw.summary ?? '').trim() || t('calendar.busy');
+  return el('span', {
+    class: ['hd-calmonth__bar', long ? 'is-long' : 'is-timed', shared ? 'is-shared' : null,
+      item.before ? 'goes-back' : null, item.after ? 'goes-on' : null],
+    style: { gridColumn: `${item.from + 1} / span ${item.to - item.from + 1}`, gridRow: String(item.slot + 2), '--lane-colour': item.lanes[0]?.colour ?? '' },
+    attrs: { 'aria-hidden': 'true' },
+    children: [
+      el('span', {
+        class: 'hd-calmonth__edge',
+        children: item.lanes.map((lane) => el('span', { style: { '--lane-colour': lane.colour } })),
+      }),
+      long ? null : el('span', { class: 'hd-calmonth__time', text: formatTime(item.span.start) }),
+      el('span', { class: 'hd-calmonth__title', text: summary, attrs: { ...NAME } }),
+      shared
+        ? el('span', {
+          class: 'hd-calmonth__who',
+          children: item.lanes.map((lane) => el('span', { text: initial(lane.name), style: { '--lane-colour': lane.colour } })),
+        })
+        : null,
+    ].filter(Boolean),
+  });
+}
+
+/**
+ * The month: a weekday header, then a row a week. `rows` is how many bars a
+ * week shows; a day with more says "+2" by its number. `onDay(day, items)`
+ * makes each day a button that opens it (items: its events, in order).
+ */
+export function monthGrid(entries, lanes, hidden, { month, now = new Date(), rows = 3, firstDay = weekStartDay(), onDay: open = null } = {}) {
+  const weeks = monthWeeks(month, firstDay);
+  const today = midnight(now).getTime();
+  const many = lanes.length > 1;
+  const head = el('div', {
+    class: 'hd-calmonth__weekdays',
+    attrs: { 'aria-hidden': 'true' },
+    children: weeks[0].map((day) => el('span', { text: day.toLocaleDateString(formatLocale(), { weekday: 'short' }) })),
+  });
+  const body = weeks.map((week) => {
+    const bars = weekBars(entries, week, hidden);
+    const cells = week.map((day, i) => {
+      const items = bars.filter((item) => item.from <= i && item.to >= i);
+      const more = items.filter((item) => item.slot >= rows).length;
+      const name = day.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'long', day: 'numeric' });
+      const said = [t('calendar.month.day', { day: name, count: items.length }), ...items.map((item) => eventWords(item, many))].join('; ');
+      const ordered = [...items].sort((a, b) => (Number(b.span.allDay) - Number(a.span.allDay)) || (a.span.start - b.span.start));
+      return el(open ? 'button' : 'div', {
+        class: ['hd-calmonth__day',
+          day.getTime() === today ? 'is-today' : null,
+          day.getMonth() !== month.getMonth() ? 'is-out' : null,
+          day.getTime() < today ? 'is-past' : null],
+        style: { gridColumn: String(i + 1) },
+        // A button is named by what it shows and then the day in words (WCAG
+        // 2.5.3: the "4" and "+2" a person sees are in the name said aloud).
+        attrs: open
+          ? { type: 'button', 'data-control': '', ...(day.getTime() === today ? { 'aria-current': 'date' } : {}) }
+          : { role: 'group', 'aria-label': said },
+        children: [
+          el('span', { class: 'hd-calmonth__num', text: day.toLocaleDateString(formatLocale(), { day: 'numeric' }) }),
+          more ? el('span', { class: 'hd-calmonth__more', text: t('calendar.month.more', { count: more }) }) : null,
+          open ? el('span', { class: 'hd-calmonth__said', text: said }) : null,
+        ].filter(Boolean),
+        on: open
+          ? {
+            click: (native) => {
+              native.stopPropagation();
+              open(day, ordered);
+            },
+          }
+          : {},
+      });
+    });
+    return el('div', {
+      // No bars at all (a short tile): the numbers, and each day's count.
+      class: ['hd-calmonth__week', rows > 0 ? null : 'is-bare'],
+      style: { '--rows': String(Math.max(1, rows)) },
+      children: [...cells, ...bars.filter((item) => item.slot < rows).map(monthBar)],
+    });
+  });
+  return el('div', {
+    class: 'hd-calmonth',
+    attrs: { role: 'group', 'aria-label': month.toLocaleDateString(formatLocale(), { month: 'long', year: 'numeric' }) },
+    children: [head, ...body],
+  });
+}
+
+/**
+ * The month with its title and the way to the months either side: "‹ December
+ * 2026 ›" and This month, buttons a finger wide (`go(month)` draws that month).
+ */
+export function monthView(entries, lanes, hidden, { month, go, ...options }) {
+  const step = (by) => new Date(month.getFullYear(), month.getMonth() + by, 1);
+  const now = options.now ?? new Date();
+  const current = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
+  // The sheet's own chips (pages/window-parts.js); the arrows point back and on in either direction of reading.
+  const go_ = (to) => () => go(to);
+  return el('div', {
+    class: 'hd-calmonth__view',
+    children: [
+      el('div', {
+        class: 'hd-calmonth__head',
+        children: [
+          el('h4', { class: 'hd-calmonth__title-month', text: month.toLocaleDateString(formatLocale(), { month: 'long', year: 'numeric' }) }),
+          current ? null : chip(t('calendar.month.now'), go_(new Date(now.getFullYear(), now.getMonth(), 1))),
+          chip('', go_(step(-1)), { iconName: 'chevronLeft', label: t('calendar.month.previous') }),
+          chip('', go_(step(1)), { iconName: 'chevronRight', label: t('calendar.month.next') }),
+        ].filter(Boolean),
+      }),
+      monthGrid(entries, lanes, hidden, { month, ...options }),
+    ],
+  });
 }
 
 // --- what this screen is showing ------------------------------------------

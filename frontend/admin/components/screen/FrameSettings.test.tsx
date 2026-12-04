@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   deleteFrame: vi.fn(),
   frameCommand: vi.fn(),
   listAlbums: vi.fn(),
+  immichPeople: vi.fn(),
   confirmDialog: vi.fn(),
 }));
 
@@ -26,7 +27,7 @@ vi.mock('../../api', async (importOriginal) => {
 });
 vi.mock('../../tvhub', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../tvhub')>();
-  return { ...real, tvHub: { ...real.tvHub, listAlbums: mocks.listAlbums } };
+  return { ...real, tvHub: { ...real.tvHub, listAlbums: mocks.listAlbums, immichPeople: mocks.immichPeople } };
 });
 vi.mock('../ui/confirm', () => ({ confirmDialog: mocks.confirmDialog }));
 // "Best for this screen" has its own test (BestForScreen.test.tsx).
@@ -45,7 +46,7 @@ registerCatalog('en', adminWords);
 
 const DEFAULTS: FrameSettings = {
   albums: [], interval_seconds: null, transition: 'crossfade', order: 'shuffle', pair_portraits: true, fit: 'auto',
-  fit_to_screen: 'prefer',
+  fit_to_screen: 'prefer', videos: false, leave_out: [],
   extras: { time: true, date: false, weather: false, next_event: false, caption: false, caption_place: false },
   corner: 'bottom_left', weather: null, calendars: [], brightness: 100,
   dim_start: null, dim_end: null, dim_level: 40,
@@ -65,6 +66,7 @@ beforeEach(() => {
     { id: 'trips', name: 'Trips', kind: 'upload', count: 3, images: [] },
     { id: 'favorites', name: 'Favorites', kind: 'immich_favorites', count: 12, images: [] },
   ]);
+  mocks.immichPeople.mockResolvedValue([{ id: 'person-alex', name: 'Alex' }, { id: 'person-sam', name: 'Sam' }]);
   mocks.confirmDialog.mockResolvedValue(true);
 });
 
@@ -126,6 +128,31 @@ describe('a screen’s Frame section', () => {
     await waitFor(() => expect(mocks.putFrame).toHaveBeenCalledWith('hall', sent));
     expect(await screen.findByText('Hall saved. The Frame reloads with it in a moment.')).toBeTruthy();
     expect(onChanged).toHaveBeenCalledWith({ ...HALL, frame: sent });
+  });
+
+  it('saves date order, videos and the people left out (#83)', async () => {
+    mocks.putFrame.mockImplementation(async (_id: string, settings: FrameSettings) => ({ ...HALL, frame: settings }));
+    render(<FrameSection panel={{ ...HALL, frame: { ...DEFAULTS, leave_out: ['person-gone'] } } as PanelInfo} onChanged={vi.fn()} />);
+    fireEvent.change(screen.getByRole('combobox', { name: /^Order/ }), { target: { value: 'newest' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Include videos' }));
+    // Somebody Immich no longer has is still listed, so they can be let back in.
+    expect(await screen.findByRole('checkbox', { name: 'Someone no longer in Immich' })).toBeTruthy();
+    const add = await screen.findByRole('combobox', { name: 'Add a person…' });
+    expect([...(add as HTMLSelectElement).options].map((option) => option.text)).toEqual(['Add a person…', 'Alex', 'Sam']);
+    fireEvent.change(add, { target: { value: 'person-sam' } });
+    expect(screen.getByRole('checkbox', { name: 'Sam' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Someone no longer in Immich' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.putFrame).toHaveBeenCalledWith('hall', {
+      ...DEFAULTS, order: 'newest', videos: true, leave_out: ['person-sam'],
+    }));
+  });
+
+  it('says when Immich has nobody to leave out', async () => {
+    mocks.immichPeople.mockResolvedValue([]);
+    render(<FrameSection panel={HALL_FRAME} onChanged={vi.fn()} />);
+    expect(await screen.findByText(/Immich has no named people to choose from/)).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Add a person…' })).toBeNull();
   });
 
   it('says when the page draws the dimming and when the house has no night to follow', async () => {

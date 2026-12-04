@@ -26,8 +26,9 @@ import { EntityListPicker, EntityPicker } from '../EntityPicker';
 import { Button, Check, Field, FieldGroup, FIELD_FLOW, Input, Note, Segmented, Select, Status } from '../ui/ad';
 import { confirmDialog } from '../ui/confirm';
 import { BestForScreen } from './BestForScreen';
+import { LeaveOutPeople } from './LeaveOutPeople';
 import {
-  corners, fits, fitsToScreen, intervals, intervalWords, nights, presence, presenceWords, settingsToSave, transitions, withCurrent,
+  corners, fits, fitsToScreen, intervals, intervalWords, nights, orders, presence, presenceWords, settingsToSave, transitions, withCurrent,
 } from './frameChoices';
 
 export function FrameSection({ panel, onChanged }: {
@@ -174,12 +175,20 @@ function FrameForm({ panel, settings, onChanged }: {
           </Field>
           <Field label={t('admin.frame.order.label')}>
             <Select value={draft.order} onChange={(event) => set({ order: event.target.value as FrameSettings['order'] })}>
-              <option value="shuffle">{t('admin.frame.order.shuffle')}</option>
-              <option value="album">{t('admin.frame.order.album')}</option>
+              {orders().map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </Select>
           </Field>
           <Check label={t('admin.frame.pair')} checked={draft.pair_portraits} onChange={(event) => set({ pair_portraits: event.target.checked })} />
         </div>
+        <Field label={t('admin.frame.videos.label')} hint={t('admin.frame.videos.hint')} as="div">
+          <Check label={t('admin.frame.videos.include')} checked={draft.videos ?? false} onChange={(event) => set({ videos: event.target.checked })} />
+        </Field>
+        <LeaveOutPeople
+          label={t('admin.frame.leaveOut.label')}
+          hint={t('admin.frame.leaveOut.hint')}
+          value={draft.leave_out ?? []}
+          onChange={(ids) => set({ leave_out: ids })}
+        />
         <Field label={t('admin.frame.fitScreen.label')} hint={t('admin.frame.fitScreen.hint')}>
           <Select value={draft.fit_to_screen} onChange={(event) => set({ fit_to_screen: event.target.value as FrameSettings['fit_to_screen'] })}>
             {fitsToScreen().map(([value, label]) => <option key={value} value={value}>{label}</option>)}

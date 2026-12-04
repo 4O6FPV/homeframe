@@ -19,6 +19,14 @@ export const transitions = (): Array<[FrameTransition, string]> => [
   ['shuffle', t('admin.frame.transition.shuffle')],
 ];
 
+/** The order the photos go in (#55; newest and oldest #83). */
+export const orders = (): Array<[FrameSettings['order'], string]> => [
+  ['shuffle', t('admin.frame.order.shuffle')],
+  ['album', t('admin.frame.order.album')],
+  ['newest', t('admin.frame.order.newest')],
+  ['oldest', t('admin.frame.order.oldest')],
+];
+
 export const fits = (): Array<[FrameFit, string]> => [
   ['auto', t('admin.frame.fit.auto')],
   ['blur', t('admin.frame.fit.blur')],

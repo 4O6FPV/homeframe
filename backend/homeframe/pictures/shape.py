@@ -94,11 +94,35 @@ def from_immich(asset: dict[str, Any]) -> dict[str, Any] | None:
         people=sum(1 for p in people if isinstance(p, dict) and p.get("name"))
         if isinstance(people, list) else None,
         taken=str(asset.get("localDateTime") or asset.get("fileCreatedAt") or "")[:19] or None,
+        # A video clip's length (#83): the Frame plays it through, then moves on.
+        seconds=clip_seconds(asset.get("duration")) if asset.get("type") == "VIDEO" else None,
     )
 
 
+def clip_seconds(duration: Any) -> float | None:
+    """A clip's length in seconds, as Immich says it: milliseconds (a number,
+    Immich 3.x) or "0:00:07.250000" (hours:minutes:seconds, older servers)."""
+    if isinstance(duration, bool):
+        return None
+    if isinstance(duration, (int, float)):
+        total = float(duration) / 1000
+    else:
+        text = str(duration or "").strip()
+        parts = text.split(":")
+        try:
+            if len(parts) == 3:
+                total = int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+            elif text.isdigit():
+                total = int(text) / 1000
+            else:
+                return None
+        except ValueError:
+            return None
+    return round(total, 1) if total > 0 else None
+
+
 def make(width: int, height: int, *, favorite: bool = False, people: int | None = None,
-         taken: str | None = None) -> dict[str, Any]:
+         taken: str | None = None, seconds: float | None = None) -> dict[str, Any]:
     shape: dict[str, Any] = {"w": int(width), "h": int(height),
                              "mp": round(width * height / 1_000_000, 1)}
     if favorite:
@@ -107,6 +131,8 @@ def make(width: int, height: int, *, favorite: bool = False, people: int | None 
         shape["people"] = int(people)
     if taken:
         shape["taken"] = taken
+    if seconds:
+        shape["dur"] = seconds
     return shape
 
 

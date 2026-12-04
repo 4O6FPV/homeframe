@@ -196,6 +196,7 @@ export type {
   DeviceOwnerCheck,
   PairWaiting,
   PairInvite,
+  TabletBuild,
   ScreenWaiting,
   OneLine,
   PiSupport,

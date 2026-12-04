@@ -22,6 +22,8 @@ Give each person their calendars and a color under People. The calendar then:
 
 - shows a legend: each person's color beside their name. Calendars nobody owns, or that two people share, are under **Family**. With nobody set up, the legend names each calendar instead.
 - has **Side by side** in the full calendar: one column per person for today and tomorrow, and an event two people share drawn once across both columns. A phone keeps the list. A calendar tile can show it too (its view **people**).
+- has **Month** in the full calendar (with one calendar too): a week per row, each event a bar in its person's color, an event of several days one bar across them, and an event people share one bar with each of their colors and initials. Tap a day to see all of it; the arrows go to the months either side, and **This month** comes back. A calendar tile's view **month** shows the same bars.
+- shows an event that is on several people's calendars once, in the list and on e-ink displays too, naming everyone it belongs to. Homeframe treats two events as the same when they have the same title, start and end (and the same ID, when both calendars give one).
 - lets anyone tap a name in the legend to hide or show that person's events on that screen. This is only for a while: when the screen next rests, it goes back to the board's choice. To hide a calendar from the start (a work calendar on the kitchen wall), add it under Boards → the board → This room → **Calendars hidden at first**.
 
 ## How Homeframe finds it

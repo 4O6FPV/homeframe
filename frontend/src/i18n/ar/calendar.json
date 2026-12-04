@@ -10,5 +10,12 @@
   "calendar.allHidden": "كل التقويمات مخفية: اضغط اسمًا لإظهاره",
   "calendar.view.list": "قائمة",
   "calendar.view.people": "جنبًا إلى جنب",
-  "calendar.view.label": "طريقة عرض التقويم"
+  "calendar.view.label": "طريقة عرض التقويم",
+  "calendar.view.month": "شهر",
+  "calendar.month.previous": "الشهر السابق",
+  "calendar.month.next": "الشهر التالي",
+  "calendar.month.now": "هذا الشهر",
+  "calendar.month.more": "{count, plural, other {+#}}",
+  "calendar.month.day": "{day}: {count, plural, =0 {لا شيء} one {حدث واحد} two {حدثان} few {# أحداث} many {# حدثًا} other {# حدث}}",
+  "calendar.month.nothing": "لا شيء في هذا اليوم"
 }

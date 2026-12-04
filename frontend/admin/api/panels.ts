@@ -258,7 +258,7 @@ export const tabletApi = {
   // The panel's token goes to the tablet over ADB on `provisionTablet` and
   // never comes back on any of these.
   getPanel: (id: string) => request<PanelInfo>('GET', `/api/panels/${encodeURIComponent(id)}`),
-  tabletApks: () => request<{ apks: string[]; newest: string | null }>('GET', '/api/panels/android/apk'),
+  tabletApks: () => request<{ apks: string[]; newest: string | null; newest_build?: TabletBuild | null }>('GET', '/api/panels/android/apk'),
   uploadTabletApk: (file: File) => {
     const form = new FormData();
     form.append('file', file);
@@ -365,6 +365,15 @@ export const pairingApi = {
   /** A one-time invite for the QR code on Add a screen (#108): `<origin>/pair?invite=<token>`. */
   pairInvite: () => request<PairInvite>('POST', '/api/pair/invite'),
 };
+
+/** The tablet app build the server holds (#111): "Download the app" and the app's own update. */
+export interface TabletBuild {
+  package: string;
+  version_code: number;
+  version_name: string;
+  size: number;
+  sha256: string;
+}
 
 /** What the admin's QR code carries besides the address (#108). */
 export interface PairInvite {
@@ -658,6 +667,12 @@ export interface ScreensaverBody {
   effect: 'crossfade' | 'crossfade_pan' | 'slide';
   /** "Fit to this screen" for the walls resting on it (backend pictures/shape.py). */
   fit_to_screen: 'all' | 'prefer' | 'only';
+  /** The walls' order (#83): shuffled, or by when each was taken. */
+  order: 'shuffle' | 'newest' | 'oldest';
+  /** Short Immich clips among the photos on the walls (#83). */
+  videos: boolean;
+  /** Immich person ids whose photos never show on a screen resting on it (#83). */
+  leave_out: string[];
   style: 'window' | 'frame';
   show_clock: boolean;
   show_weather: boolean;

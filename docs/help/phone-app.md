@@ -11,7 +11,7 @@ It is not a replacement for the Home Assistant app: it reads no location and no 
 ## What to install, and where
 
 1. In Homeframe, give the person an account under **Rooms & people → Accounts**, with a home board (and an away board if you like).
-2. Install the Homeframe app on the phone. On its first screen, choose **As my personal app** (a phone offers it first).
+2. Install the Homeframe app on the phone. To get it from your own server, open **Screens → Add a screen → Download the app** and scan its QR code with the phone's camera (or open the link on the phone), then install the file. Android asks you to allow installs from the browser the first time. On its first screen, choose **As my personal app** (a phone offers it first).
 3. The app finds your server and shows a code. In the Homeframe admin, open **Screens → Add a screen → Enter the code on the screen**, type it, choose **Someone's own app** and whose it is, and pair.
 4. Allow notifications if you want messages to you as notifications.
 
@@ -27,6 +27,14 @@ The app is then listed under that person in **Accounts**.
 - **Tile**: pull down quick settings, edit, and add **Goodnight**. Choose the scene or script it runs in the app's settings (long-press the app icon → **Settings**). It never runs anything that locks a door, opens the garage or sets the alarm.
 
 No camera, microphone, kiosk lock or always-on screen: those are for a room's screen.
+
+## Updates
+
+The app updates itself from your Homeframe server. Every few hours it asks the server whether it has a newer version of the app. When it does, you get one quiet notification, and the app's **Settings** (long-press the app icon → **Settings**) show **Update available** under **App updates**. Nothing installs until you tap **Install update** there. The app downloads the update from your server, checks that it is signed with the same key as the app you have, and hands it to Android, which asks you to confirm.
+
+The first time, Android asks you to allow installs from Homeframe ("Install unknown apps"). Settings tells you first, then opens the right page. Turn on **Allow from this source** and come back: the update carries on.
+
+The server offers the newest Homeframe app it holds, the one a room's tablets get. An app installed from Google Play is updated by Play instead and never asks your server.
 
 The person's permissions profile follows them onto their phone: a Kid's app can do what a Kid may, and no more.
 
@@ -48,11 +56,14 @@ access_control:
         - "^/api/agent/personal$"
         - "^/api/messages/[a-f0-9]{12}/seen$"
         - "^/api/messages/[a-f0-9]{12}/opened"
+        - "^/api/agent/app-update(/apk)?$"
       policy: "bypass"
     # ... then your existing rules for home.example.com (two_factor)
 ```
 
-Trade-off: anyone on the internet can reach those two addresses (as on your home network today). Without the app's key they get "not signed in" and learn nothing. The board itself stays behind your sign-in. Details: [Proxy sign-in](../PROXY-SIGN-IN.md#the-phone-app-away-from-home).
+The last line lets the app check for and download its own updates away from home (see Updates); leave it out to update only at home or while signed in.
+
+Trade-off: anyone on the internet can reach those addresses (as on your home network today). Without the app's key they get "not signed in" and learn nothing. The board itself stays behind your sign-in. Details: [Proxy sign-in](../PROXY-SIGN-IN.md#the-phone-app-away-from-home).
 
 ## Switching
 
@@ -68,3 +79,5 @@ Nothing pairs again.
 - **The app says it can't reach the server**: on your home network, check the server is up. Away from home, it needs a public address under **Settings → Network → Names this server answers to** and [Remote access](remote-access.md) to it. Open the app once on your home network after adding the name, so it learns it.
 - **"Away from home: sign in to your house once here"**: your proxy's sign-in has ended. Sign in on the page the board shows, or add the bypass rule above.
 - **Tapping a notification opens the board but the message stays**: the app could not reach the server at that moment. Tap **Got it** on the board.
+- **"Your Homeframe server has no app update to offer"**: nobody has uploaded the tablet app to the server yet (the tablet guide under **Add a screen → Tablet** has the upload).
+- **"This update is not signed with the same key as the app installed now"**: the app on the phone came from somewhere else (for example a build of your own). Uninstall it and install the server's from **Download the app**, then pair again.

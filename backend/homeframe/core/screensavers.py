@@ -96,4 +96,7 @@ def tv_block(profile: Screensaver, current: dict[str, Any] | None) -> dict[str, 
         "show_weather": profile.show_weather,
         "show_next_event": profile.show_next_event,
         "memories": profile.memories,
+        # Immich people whose photos it never shows (#83): left out here, by
+        # the server, before the TV gets its list (tv/tv_api.py).
+        "leave_out": list(getattr(profile, "leave_out", []) or []),
     }

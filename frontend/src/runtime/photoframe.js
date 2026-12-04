@@ -25,6 +25,11 @@
  *   (a Pi Zero, or anyone asking for reduced motion) shows still photos with
  *   plain cross-fades, which is a photo frame, not a degraded one.
  *
+ * Short video clips (#83, the screensaver's "Include videos"; core/clips.js)
+ * come in the manifest with a poster: the poster is shown like any photo,
+ * then the clip plays over it, muted, once, and the rotation moves on when
+ * it ends. A weak screen leaves the clips out.
+ *
  * The manifest is polled gently. The server's ETag makes an unchanged album
  * cost a revalidation round trip, and the browser's HTTP cache handles the
  * If-None-Match dance on its own — the code here just asks again every so
@@ -33,6 +38,7 @@
 
 import { everyMinute } from '../core/minute.js';
 import { onAlerts, sinceText, visibleAlerts } from '../core/alerts.js';
+import { canPlayClips, playable, playClip } from '../core/clips.js';
 import { el, setText } from '../core/dom.js';
 import { decodeWithin } from '../core/picture-bg.js';
 import { formatTime } from '../core/format.js';
@@ -82,6 +88,11 @@ export class PhotoFrame {
     this._kenburns = 0;
     /** Guards overlapping advances: a slow decode must not race the timer. */
     this._advancing = false;
+    /** The clip playing (#83): its stop function, a token for a stale end. */
+    this._stopClip = null;
+    this._clipToken = 0;
+    this._clipPlaying = false;
+    this._clips = false;
   }
 
   /** Build the layer. The caller mounts and owns it. */
@@ -90,6 +101,9 @@ export class PhotoFrame {
       el('img', { class: 'hd-photoframe__img', attrs: { alt: '', decoding: 'async' } }),
       el('img', { class: 'hd-photoframe__img', attrs: { alt: '', decoding: 'async' } }),
     ];
+    // A clip plays here, over the poster in the front buffer (#83).
+    const clip = el('video', { class: 'hd-photoframe__clip', attrs: { muted: '', playsinline: '', preload: 'auto', 'aria-hidden': 'true' } });
+    this._clips = canPlayClips({ doc: this._doc });
     const time = el('div', { class: 'hd-photoframe__time' });
     const date = el('div', { class: 'hd-photoframe__date' });
     const clock = el('div', { class: 'hd-photoframe__clock', children: [time, date] });
@@ -106,9 +120,9 @@ export class PhotoFrame {
 
     this._root = el('div', {
       class: 'hd-photoframe',
-      children: [...buffers, scrim, clock, alerts],
+      children: [...buffers, clip, scrim, clock, alerts],
     });
-    this._refs = { buffers, time, date, clock, scrim, alerts };
+    this._refs = { buffers, clip, time, date, clock, scrim, alerts };
 
     this._paintClock();
     this._paintAlerts();
@@ -136,6 +150,7 @@ export class PhotoFrame {
 
   destroy() {
     this._destroyed = true;
+    this._endClip();
     // A subscription that outlives its face repaints a detached node forever.
     this._offAlerts?.();
     this._offAlerts = null;
@@ -181,7 +196,7 @@ export class PhotoFrame {
     // empty" — keep rotating what we have rather than blanking the wall
     // because the backend restarted.
     if (Array.isArray(photos)) {
-      this._photos = photos.filter((photo) => photo?.url);
+      this._photos = playable(photos.filter((photo) => photo?.url), this._clips);
       this._root?.classList.toggle('hd-photoframe--empty', this._photos.length === 0);
     }
   }
@@ -190,7 +205,8 @@ export class PhotoFrame {
    * Show the next photo: decode it into the hidden buffer, then cross-fade.
    */
   async _advance() {
-    if (this._destroyed || this._advancing || !this._refs) return;
+    // A clip moves the rotation on itself when it ends (_startClip).
+    if (this._destroyed || this._advancing || this._clipPlaying || !this._refs) return;
     const count = this._photos.length;
     if (count === 0) return;
     // One photo: it is already up, and re-fading a picture into itself reads
@@ -203,10 +219,12 @@ export class PhotoFrame {
       // trying successive entries so one broken file skips rather than stalls.
       for (let attempt = 0; attempt < count; attempt += 1) {
         const nextIndex = (this._index + 1 + attempt) % count;
-        const url = this._photos[nextIndex]?.url;
+        const entry = this._photos[nextIndex];
+        const url = entry?.url;
         if (!url) continue;
-        if (await this._show(url, this._photos[nextIndex]?.focus)) {
+        if (await this._show(url, entry?.focus)) {
           this._index = nextIndex;
+          if (entry.video && this._clips) this._startClip(entry);
           return;
         }
       }
@@ -215,6 +233,26 @@ export class PhotoFrame {
     } finally {
       this._advancing = false;
     }
+  }
+
+  /** Play `entry`'s clip over the poster just shown; on when it ends. */
+  _startClip(entry) {
+    const token = ++this._clipToken;
+    this._clipPlaying = true;
+    this._stopClip = playClip(this._refs.clip, entry, (played) => {
+      if (token !== this._clipToken || this._destroyed) return;
+      this._clipPlaying = false;
+      // One that would not play leaves its poster up until the next tick.
+      if (played) this._advance();
+    });
+  }
+
+  _endClip() {
+    const stop = this._stopClip;
+    this._stopClip = null;
+    this._clipToken += 1;
+    this._clipPlaying = false;
+    stop?.();
   }
 
   /** Load `url` into the back buffer and swap. True when it made it up.
@@ -254,6 +292,8 @@ export class PhotoFrame {
       back.classList.add(this._kenburns % 2 ? 'is-kb-b' : 'is-kb-a');
       this._kenburns += 1;
     }
+    // The clip over the photo leaving goes with it.
+    this._endClip();
     back.classList.add('is-shown');
     front.classList.remove('is-shown');
     this._front = 1 - this._front;

@@ -30,8 +30,13 @@ export interface FrameSettings {
   /** Seconds a photo shows; null: the screensaver's pace. */
   interval_seconds: number | null;
   transition: FrameTransition;
-  /** shuffle: a new order every round; album: the album's own order. */
-  order: 'shuffle' | 'album';
+  /** shuffle: a new order every round; album: the album's own order;
+   *  newest / oldest: by when each was taken (#83). */
+  order: 'shuffle' | 'album' | 'newest' | 'oldest';
+  /** Short Immich clips among the photos, muted (#83). */
+  videos: boolean;
+  /** Immich person ids whose photos and clips never show here (#83). */
+  leave_out: string[];
   /** Two portraits side by side on a landscape screen. */
   pair_portraits: boolean;
   fit: FrameFit;

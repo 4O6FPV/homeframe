@@ -5,7 +5,8 @@
  * pairing code; Adopt goes to #/screens/add/adopt, which asks for that code),
  * what is waiting on the network (the Homeframe app, the TV app or a browser
  * showing a code, with it: "Set it up" goes to #/screens/add/code with the code
- * filled in, #108), the QR code the Homeframe app scans, then "Or
+ * filled in, #108), the QR code the Homeframe app scans, "Download the app"
+ * (its first install, #111), then "Or
  * choose the device" (Raspberry Pi, mini PC, tablet, TV, then phone, e-ink,
  * any browser), then "Or
  * type the code shown on the screen". #/screens/add/<kind> is that kind's own
@@ -34,6 +35,7 @@ import { TokenReveal, type Issued } from '../TokenReveal';
 import { AddTv } from '../TvSetup';
 import { Button, Check, Field, Input, Status } from '../ui/ad';
 import { DevicePreview, type DeviceKind } from '../ui/DevicePreview';
+import { GetTheApp } from './GetTheApp';
 import { PairQr } from './PairQr';
 import { useWaiting, WaitingToBeSetUp } from './Waiting';
 import { isolate } from '../../../src/core/format.js';
@@ -89,6 +91,7 @@ export function AddScreen({ arg }: { arg?: string }) {
         />
         <FoundOnNetwork waiting={waiting} onSetUp={setUp} />
         <PairQr waiting={waiting} onSetUp={setUp} />
+        <GetTheApp />
         <Section id="add-kinds" title="Or choose the device">
           <ul className="hda-kinds">
             {KINDS.map((entry) => (

@@ -560,6 +560,9 @@ describe('the morning brief', () => {
       { summary: 'Tomorrow thing', start: { dateTime: '2026-10-29T08:00:00' }, end: { dateTime: '2026-10-29T09:00:00' } },
     ];
     expect(todayLines(events, now)).toEqual(['8 AM · Sam working', '3:30 PM · Vet']);
+    // The vet on both grown-ups' calendars, one of them in UTC: said once (#81).
+    const shared = [...events, { ...events[1], summary: 'Vet ', start: { dateTime: new Date('2026-10-28T15:30:00').toISOString() } }];
+    expect(todayLines(shared, now)).toEqual(['8 AM · Sam working', '3:30 PM · Vet']);
     const sensor = { state: '7:29 AM', attributes: { friendly_name: 'Sam Leave By' } };
     expect(leaveByLine('sensor.sam_leave_by', sensor, new Date('2026-10-28T06:30:00')))
       .toBe('Sam leaves by 7:29 AM');

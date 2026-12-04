@@ -37,7 +37,7 @@ from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.screen_url import screen_base
 from homeframe.models.panel import ESPHOME_NAME, SENDSPIN_URL, VOLUME_KINDS, WAKE_WORD
-from homeframe.panels import android, tablet_camera
+from homeframe.panels import android, app_update, tablet_camera
 
 router = APIRouter(prefix="/api/panels", tags=["android"])
 
@@ -127,7 +127,14 @@ class Queue(BaseModel):
 
 @router.get("/android/apk")
 def list_apks(_admin: User = Depends(require_admin)) -> dict[str, Any]:
-    return {"apks": android.apks(), "newest": android.newest()}
+    """`newest_build`: the newest one's version when it is the tablet app's, the
+    build "Download the app" and the app's own update offer (#111)."""
+    build = app_update.newest()
+    return {
+        "apks": android.apks(),
+        "newest": android.newest(),
+        "newest_build": build.offer() if build else None,
+    }
 
 
 @router.post("/android/apk")

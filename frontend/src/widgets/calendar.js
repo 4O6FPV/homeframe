@@ -194,7 +194,8 @@ export default {
        * `toDateString` and the card said "Nothing today" with three events
        * visible under it. */
       const today = new Date().toDateString();
-      const valid = shownEvents().map(normaliseEvent).filter((event) => event.valid);
+      // A shared event counted once (#81): the list's events, once the lanes are in.
+      const valid = (state.shown ?? shownEvents()).map(normaliseEvent).filter((event) => event.valid);
       const count = valid.filter((event) => event.start.toDateString() === today).length;
       /* One sentence for an empty range, not two.
        *
@@ -220,13 +221,14 @@ export default {
 
     const paint = () => {
       if (state.destroyed) return;
-      paintCount();
       /* The legend and the lanes arrive the first time a tile of several
-       * calendars is drawn (an on-demand chunk, NFR-2): the placeholder rows
-       * until then, so the face does not draw once without them and again
-       * with. A chunk that cannot be fetched leaves the plain calendar. */
+       * calendars, or a month, is drawn (an on-demand chunk, NFR-2): the
+       * placeholder rows until then, so the face does not draw once without
+       * them and again with. A chunk that cannot be fetched leaves the plain
+       * calendar (a month is then the agenda). */
       const family = familyView();
-      const awaiting = !family && !state.familyFailed && normaliseEntities(live().config).length > 1;
+      const awaiting = !family && !state.familyFailed
+        && (normaliseEntities(live().config).length > 1 || state.view === 'month');
       if (awaiting) {
         loadFamilyView().then(paint, () => {
           state.familyFailed = true;
@@ -246,8 +248,13 @@ export default {
       });
       state.lanes = parts?.lanes ?? [];
       state.laneOf = parts?.laneOf ?? null;
-      state.shown = shownEvents();
+      // What this screen hides left out, then an event on several calendars once (#81).
+      state.shown = parts ? parts.merge(shownEvents()) : shownEvents();
+      state.month = parts && state.view === 'month'
+        ? (rows = 3) => parts.month({ rows, onDay: (day, items) => showDayDetail(day, items, state.lanes) })
+        : null;
       sideBySide = Boolean(parts?.sideBySide);
+      paintCount();
       // Filtered: `replaceChildren(null, …)` renders a text node saying
       // "null", which is exactly what the desk card displayed the first time
       // a board turned the switcher off.
@@ -277,6 +284,13 @@ export default {
           parts?.legend,
         ].filter(Boolean),
       );
+      /* The month's bars: as many a week as the tile has room for, down to
+       * none on a short tile (each day's "+3" then says what is on it). */
+      for (let rows = 3; state.month && rows > 0; rows -= 1) {
+        const grid = body.querySelector('.hd-calmonth');
+        if (!grid || grid.scrollHeight <= grid.clientHeight + 1) break;
+        grid.replaceWith(state.month(rows - 1));
+      }
       // A whole new set of rows to measure. Without this the fit pass is still
       // holding the plan it built for the events that were on screen five
       // minutes ago.
@@ -403,9 +417,10 @@ function rangeFor(view, anchor, days) {
     end.setTime(start.getTime());
     end.setDate(end.getDate() + 7);
   } else if (view === 'month') {
-    start.setDate(1);
-    end.setTime(start.getTime());
-    end.setMonth(end.getMonth() + 1);
+    // The month and a week either side: its first and last weeks are whole
+    // whatever day a week starts on (widgets/calendar-people.js monthWeeks).
+    start.setDate(1 - 7);
+    end.setTime(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1 + 7).getTime());
   } else {
     end.setDate(end.getDate() + Math.max(1, days));
   }
@@ -431,6 +446,8 @@ export function normaliseEvent(raw) {
     location: raw.location ?? '',
     entityId: raw.entity_id ?? '',
     colour: typeof raw.colour === 'string' && HEX.test(raw.colour) ? raw.colour : '',
+    // Whose, when the event is on several people's calendars (#81: mergeShared).
+    lanes: Array.isArray(raw.hfLanes) ? raw.hfLanes : null,
     allDay,
     start,
     end,
@@ -531,7 +548,8 @@ function waitingAgenda() {
 }
 
 function buildView(state, overflowLine) {
-  if (state.view === 'month') return buildMonth(state);
+  // The month is the family view's (widgets/calendar-people.js monthGrid).
+  if (state.month) return state.month();
   return buildAgenda(state, overflowLine);
 }
 
@@ -606,10 +624,11 @@ function buildAgenda(state, overflowLine) {
  */
 function buildEventRow(event, state = {}) {
   // Its lane's color (a person's, when the calendar is theirs) and, where
-  // there is more than one lane, its name: said, not only shown.
-  const lane = state.laneOf?.get(event.entityId);
-  const colour = lane?.colour ?? colourFor(event.entityId, event.colour);
-  const who = (state.lanes?.length ?? 0) > 1 && lane ? isolate(lane.name) : null;
+  // there is more than one lane, its name: said, not only shown. An event on
+  // several people's calendars is one row with each of their colors (#81).
+  const lanes = event.lanes ?? [state.laneOf?.get(event.entityId)].filter(Boolean);
+  const colour = lanes[0]?.colour ?? colourFor(event.entityId, event.colour);
+  const who = (state.lanes?.length ?? 0) > 1 && lanes.length ? lanes.map((lane) => isolate(lane.name)).join(', ') : null;
   const when = event.allDay
     ? 'All day'
     : [formatTime(event.start), event.end && event.end > event.start ? formatTime(event.end) : null]
@@ -624,7 +643,12 @@ function buildEventRow(event, state = {}) {
     // A row is a button — it opens the event — so the keyboard reaches it.
     attrs: { role: 'button', tabindex: '0', 'aria-label': [`${isolate(event.summary)}, ${when}`, isolate(event.location), who].filter(Boolean).join(' · ') },
     children: [
-      el('span', { class: 'hd-cal__event-rail' }),
+      ...(lanes.length > 1
+        ? [el('span', {
+          class: 'hd-cal__event-rails',
+          children: lanes.map((lane) => el('span', { class: 'hd-cal__event-rail', style: { '--event-colour': lane.colour } })),
+        })]
+        : [el('span', { class: 'hd-cal__event-rail' })]),
       el('span', {
         class: 'hd-cal__event-main',
         children: [
@@ -632,7 +656,7 @@ function buildEventRow(event, state = {}) {
           wordGap(),
           el('span', {
             class: 'hd-cal__event-when',
-            text: [when, isolate(event.location)].filter(Boolean).join(' · '),
+            text: [when, isolate(event.location), lanes.length > 1 ? who : null].filter(Boolean).join(' · '),
           }),
         ],
       }),
@@ -648,71 +672,52 @@ function buildEventRow(event, state = {}) {
   });
 }
 
-function buildMonth(state) {
-  const groups = groupByDay(state.shown ?? state.events);
-  const anchor = new Date(state.anchor);
-  anchor.setDate(1);
-
-  const firstWeekday = anchor.getDay();
-  const daysInMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
-  const today = new Date().toDateString();
-
-  const cells = [];
-  // Leading blanks so the 1st lands under the right weekday.
-  for (let index = 0; index < firstWeekday; index += 1) {
-    cells.push(el('div', { class: 'hd-cal__cell is-empty' }));
-  }
-  for (let day = 1; day <= daysInMonth; day += 1) {
-    const date = new Date(anchor.getFullYear(), anchor.getMonth(), day);
-    const events = groups.get(date.toDateString()) ?? [];
-    cells.push(
-      el('div', {
-        class: ['hd-cal__cell', date.toDateString() === today ? 'is-today' : null],
-        children: [
-          el('span', { class: 'hd-cal__cell-day', text: String(day) }),
-          el('div', {
-            class: 'hd-cal__cell-events',
-            children: events.slice(0, 3).map((event) =>
-              el('span', {
-                class: 'hd-cal__dot',
-                style: { '--event-colour': state.laneOf?.get(event.entityId)?.colour ?? colourFor(event.entityId, event.colour) },
-                attrs: { title: event.summary },
-                on: {
-                  click: (native) => {
-                    native.stopPropagation();
-                    showEventDetail(event);
-                  },
-                },
-              }),
-            ),
-          }),
-          events.length > 3
-            ? el('span', { class: 'hd-cal__more', text: `+${events.length - 3}` })
-            : null,
-        ],
-      }),
-    );
-  }
-
-  return el('div', {
-    class: 'hd-cal__month',
-    children: [
-      el('div', {
-        class: 'hd-cal__weekdays',
-        children: ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((label, index) =>
-          el('span', { text: label, attrs: { 'aria-label': WEEKDAYS[index] } }),
-        ),
-      }),
-      el('div', { class: 'hd-cal__grid', children: cells }),
-    ],
-  });
-}
-
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
 // --- detail ----------------------------------------------------------------
 
 function showEventDetail(event) {
+  showOverlay([
+    el('h3', { class: 'hd-cal__detail-title', text: event.summary, attrs: { ...NAME } }),
+    el('p', {
+      class: 'hd-cal__detail-when',
+      text: event.allDay
+        ? `All day · ${formatDayHeading(event.start)}`
+        : `${formatDayHeading(event.start)} · ${formatTime(event.start)} – ${formatTime(event.end)}`,
+    }),
+    event.location
+      ? el('p', { class: 'hd-cal__detail-location', text: event.location, attrs: { ...NAME } })
+      : null,
+    // Description text is calendar-sourced and therefore untrusted; it
+    // goes in as a text node (FR-SEC-6).
+    event.description
+      ? el('p', { class: 'hd-cal__detail-description', text: event.description, attrs: { ...NAME } })
+      : null,
+  ]);
+}
+
+/* A day of the month (#81), tapped: its events, a row each (whose, where the
+ * tile has several `lanes`), each opening its event in place of the day. */
+function showDayDetail(day, items, lanes = []) {
+  const close = showOverlay([
+    el('h3', { class: 'hd-cal__detail-title', text: formatDayHeading(day) }),
+    items.length
+      ? el('ul', {
+        class: 'hd-cal__events',
+        attrs: { role: 'group' },
+        children: items.map(({ raw, lanes: whose }) => {
+          const row = buildEventRow(normaliseEvent({ ...raw, hfLanes: whose }), { lanes });
+          row.addEventListener('click', () => close(), { capture: true });
+          row.addEventListener('keydown', (native) => {
+            if (native.key === 'Enter' || native.key === ' ') close();
+          }, { capture: true });
+          return row;
+        }),
+      })
+      : el('p', { class: 'hd-cal__empty', text: t('calendar.month.nothing') }),
+  ]);
+}
+
+/** The calendar's dialog over the board: these children, then Close. Returns its close. */
+function showOverlay(children) {
   const overlay = el('div', {
     class: 'hd-overlay',
     on: {
@@ -725,21 +730,7 @@ function showEventDetail(event) {
         class: 'hd-cal__detail',
         attrs: { role: 'dialog', 'aria-modal': 'true' },
         children: [
-          el('h3', { class: 'hd-cal__detail-title', text: event.summary, attrs: { ...NAME } }),
-          el('p', {
-            class: 'hd-cal__detail-when',
-            text: event.allDay
-              ? `All day · ${formatDayHeading(event.start)}`
-              : `${formatDayHeading(event.start)} · ${formatTime(event.start)} – ${formatTime(event.end)}`,
-          }),
-          event.location
-            ? el('p', { class: 'hd-cal__detail-location', text: event.location, attrs: { ...NAME } })
-            : null,
-          // Description text is calendar-sourced and therefore untrusted; it
-          // goes in as a text node (FR-SEC-6).
-          event.description
-            ? el('p', { class: 'hd-cal__detail-description', text: event.description, attrs: { ...NAME } })
-            : null,
+          ...children,
           el('button', {
             class: ['hd-btn', 'hd-btn--primary'],
             attrs: { type: 'button' },
@@ -767,6 +758,7 @@ function showEventDetail(event) {
   document.addEventListener('keydown', onKeyDown);
   overlay._close = close;
   document.body.appendChild(overlay);
+  return close;
 }
 
 // --- formatting ------------------------------------------------------------
@@ -784,4 +776,4 @@ function formatDayHeading(date) {
   return date.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
-export { colourFor, groupByDay, rangeFor, showEventDetail as _showEventDetail };
+export { colourFor, groupByDay, rangeFor, showEventDetail as _showEventDetail, showDayDetail as _showDayDetail };

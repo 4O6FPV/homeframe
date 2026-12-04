@@ -150,7 +150,7 @@ BOARDS['pocket-family'] = { ...BOARDS.standalone, held: 'tablet' };
 /* The household as /api/people answers it in a house without Home Assistant:
  * people kept by Homeframe alone (no entity id), each with a color and the
  * calendars that are theirs (People in the admin). */
-const STANDALONE_PEOPLE = [
+export const STANDALONE_PEOPLE = [
   { id: 'local_alex', entity_id: '', name: 'Alex', colour: '#4f8ef7', calendars: ['calendar.homeframe_alex'], local: true },
   { id: 'local_sam', entity_id: '', name: 'Sam', colour: '#d9822b', calendars: ['calendar.homeframe_sam'], local: true },
   { id: 'local_mia', entity_id: '', name: 'Mia', colour: '#2f9e6a', calendars: ['calendar.homeframe_school'], kid: true, local: true },
@@ -359,6 +359,9 @@ export function edgeApi(api) {
 export function standaloneApi() {
   const at = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
   const day = (days) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
+  // The next Friday (today, when it is one): a long weekend from there runs
+  // across the week's edge, so the month view draws one bar in two weeks (#81).
+  const friday = (5 - new Date().getDay() + 7) % 7;
   const events = [
     { summary: 'Swim lessons', start: at(2), end: at(3), location: 'Community pool', entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
     { summary: 'Parents evening', start: at(5), end: at(6), entity_id: 'calendar.homeframe_school', colour: '#e8796b' },
@@ -368,6 +371,14 @@ export function standaloneApi() {
     // On both grown-ups' calendars: one event, across their columns.
     { summary: 'Dinner with friends', start: at(8), end: at(10), entity_id: 'calendar.homeframe_alex', colour: '#4f8ef7' },
     { summary: 'Dinner with friends', start: at(8), end: at(10), entity_id: 'calendar.homeframe_sam', colour: '#d9822b' },
+    // The rest of the month (#81): a long weekend both grown-ups share, the
+    // school's week, practice, and what has been.
+    { summary: 'Cabin weekend', start: day(friday), end: day(friday + 4), entity_id: 'calendar.homeframe_alex', colour: '#4f8ef7' },
+    { summary: 'Cabin weekend', start: day(friday), end: day(friday + 4), entity_id: 'calendar.homeframe_sam', colour: '#d9822b' },
+    { summary: 'Book fair', start: day(friday + 5), end: day(friday + 8), entity_id: 'calendar.homeframe_school', colour: '#e8796b' },
+    { summary: 'Soccer practice', start: at(24 * (friday + 6) + 4), end: at(24 * (friday + 6) + 5), entity_id: 'calendar.homeframe_school', colour: '#e8796b' },
+    { summary: 'Piano recital', start: at(-24 * 4 + 6), end: at(-24 * 4 + 7), entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
+    { summary: 'Recycling day', start: day(-2), end: day(-1), entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
   ];
   return {
     getCalendarEvents: async () => events,

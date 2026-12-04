@@ -21,6 +21,7 @@ are its callers.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from homeframe.core.logging import get_logger
@@ -190,6 +191,32 @@ def unmake(ctx: Any, panel_id: str) -> Panel:
 
 
 # --- the photos --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PhotoOptions:
+    """How a screen walks its photos beyond which albums (#83)."""
+
+    order: str = "shuffle"
+    videos: bool = False
+    leave_out: tuple[str, ...] = ()
+
+
+def photo_options(ctx: Any, panel: Any) -> PhotoOptions:
+    """A Frame's order, "Include videos" and people left out; a resting
+    wall's from its screensaver. A Frame showing its screensaver's photos
+    (no albums of its own) leaves out the screensaver's people as well as
+    its own: leaving somebody out is never undone by falling back."""
+    profile = ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
+    settings = getattr(panel, "frame", None)
+    if settings is None:
+        return PhotoOptions(getattr(profile, "order", "shuffle"),
+                            bool(getattr(profile, "videos", False)),
+                            tuple(getattr(profile, "leave_out", ()) or ()))
+    people = list(settings.leave_out)
+    if not settings.albums:
+        people += list(getattr(profile, "leave_out", ()) or ())
+    return PhotoOptions(settings.order, bool(settings.videos), tuple(dict.fromkeys(people)))
 
 
 def photo_source(ctx: Any, panel: Any) -> tuple[list[str], int]:
@@ -392,7 +419,8 @@ async def suggestions(ctx: Any, panel: Any, *, scope: str = "albums",
     from homeframe.pictures import library, shape
 
     albums, _seconds = photo_source(ctx, panel)
-    showing = await library.album_items(albums)
+    showing = await library.leave_out(await library.album_items(albums),
+                                       photo_options(ctx, panel).leave_out)
     if scope == "library":
         pool = [f"i/{asset}" for asset in await library.immich_search({})]
     else:

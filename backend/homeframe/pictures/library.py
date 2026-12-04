@@ -274,32 +274,271 @@ async def _search_pages(
     c: httpx.AsyncClient, headers: dict[str, str], filters: dict[str, Any]
 ) -> list[str]:
     """Photo ids from Immich's metadata search, a page at a time."""
-    out: list[str] = []
+    try:
+        items = await _search_items(c, headers, {**filters, "type": "IMAGE"})
+    except ImmichRefused:
+        return []
+    _note_shapes(items)
+    return [a["id"] for a in items]
+
+
+async def _search_items(
+    c: httpx.AsyncClient, headers: dict[str, str], filters: dict[str, Any], *,
+    most: int = SEARCH_MOST, details: bool = True,
+) -> list[dict[str, Any]]:
+    """Assets from Immich's metadata search, a page at a time. Raises
+    `ImmichRefused` when Immich answers but not with a page."""
+    out: list[dict[str, Any]] = []
     page: int | str | None = 1
-    while page and len(out) < SEARCH_MOST:
+    while page and len(out) < most:
         # With each photo's EXIF and people: its shape for "Fit to this screen"
         # (pictures/shape.py), in the same answer (a fifth more bytes, no more calls).
-        body = {**filters, "type": "IMAGE", "size": 1000, "page": int(page),
-                "withExif": True, "withPeople": True}
+        body = {**filters, "size": 1000, "page": int(page),
+                "withExif": details, "withPeople": details}
         r = await c.post(f"{immich_url()}/api/search/metadata", headers=headers, json=body)
         if r.status_code != 200:
+            if not out:
+                raise ImmichRefused(r.status_code)
             break
         assets = r.json().get("assets") or {}
-        items = [a for a in assets.get("items") or [] if isinstance(a, dict) and a.get("id")]
-        _note_shapes(items)
-        out += [a["id"] for a in items]
+        out += [a for a in assets.get("items") or [] if isinstance(a, dict) and a.get("id")]
         page = assets.get("nextPage")
-    return out[:SEARCH_MOST]
+    return out[:most]
 
 
-def _note_shapes(assets: list[dict[str, Any]]) -> None:
+class ImmichRefused(Exception):
+    """Immich answered a search with something other than a page of results."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"it answered {status}")
+        self.status = status
+
+
+def _note_shapes(assets: list[dict[str, Any]], kind: str = "i") -> None:
     """Keep each Immich photo's shape (pictures/shape.py), read from the answer in hand."""
     from homeframe.pictures import shape
 
     try:
-        shape.remember(cache_dir(), ((f"i/{a['id']}", shape.from_immich(a)) for a in assets))
+        shape.remember(cache_dir(), ((f"{kind}/{a['id']}", shape.from_immich(a)) for a in assets))
     except Exception:  # noqa: BLE001 - the photos still show; only their shape is unknown
         log.info("immich_shapes_not_kept")
+
+
+# --- video clips (#83) ---------------------------------------------------------------
+
+#: The longest clip a Frame or a screensaver plays: a photo frame shows a
+#: moment, not a film. Longer clips are left out; the page stops any clip
+#: here too (pages/frame-clips.js CLIP_MOST_SECONDS).
+CLIP_MOST_SECONDS = 30
+#: The largest transcoded clip fetched from Immich, and the most the clips
+#: kept in the picture cache take together (the oldest go first).
+CLIP_MOST_BYTES = 200 * 1024 * 1024
+CLIP_CACHE_BYTES = 1024 * 1024 * 1024
+
+
+def clip_ids(items: list[dict[str, Any]]) -> list[str]:
+    """The ids of the clips short enough to play (`CLIP_MOST_SECONDS`)."""
+    from homeframe.pictures import shape
+
+    out = []
+    for item in items:
+        if item.get("type") != "VIDEO":
+            continue
+        seconds = shape.clip_seconds(item.get("duration"))
+        if seconds and seconds <= CLIP_MOST_SECONDS:
+            out.append(item["id"])
+    return out
+
+
+async def immich_clips(filters: dict[str, Any]) -> list[str]:
+    """The short video clips Immich finds for `filters` (an album, the
+    favorites, a person): `v/<id>` refs' ids. Empty when Immich is off or down."""
+    if not (immich_url() and _immich_key()):
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            items = await _search_items(c, {"x-api-key": _immich_key()},
+                                        {**filters, "type": "VIDEO"})
+    except ImmichRefused as exc:
+        log.info("immich_clips_refused", status=exc.status)
+        return []
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        _immich_down(_why(exc))
+        return []
+    _note_shapes(items, "v")
+    return clip_ids(items)
+
+
+def _clip_files() -> list[tuple[float, int, str]]:
+    found = []
+    try:
+        names = os.listdir(cache_dir())
+    except OSError:
+        return []
+    for name in names:
+        if name.startswith("clip-") and not name.endswith(".tmp"):
+            path = os.path.join(cache_dir(), name)
+            try:
+                stat = os.stat(path)
+            except OSError:
+                continue
+            found.append((stat.st_mtime, stat.st_size, path))
+    return sorted(found)
+
+
+def _trim_clips(keep: str) -> None:
+    """The oldest clips out of the cache until they fit `CLIP_CACHE_BYTES`."""
+    files = _clip_files()
+    total = sum(size for _, size, _ in files)
+    for _, size, path in files:
+        if total <= CLIP_CACHE_BYTES:
+            break
+        if path == keep:
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            continue
+        total -= size
+
+
+_CLIP_TYPES = {"video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov"}
+
+
+def _cached_clip(asset_id: str) -> str | None:
+    for ext in _CLIP_TYPES.values():
+        try:
+            path = inside(cache_dir(), f"clip-{os.path.basename(asset_id)}{ext}")
+        except PathEscape:
+            return None
+        if os.path.exists(path):
+            return path
+    return None
+
+
+async def immich_clip(asset_id: str) -> str | None:
+    """Path of a cached copy of an Immich video clip as Immich plays it back:
+    its transcoded rendition (`/video/playback`, H.264 by Immich's default
+    policy), never the original file. Fetched once, kept in the picture cache
+    (`CLIP_CACHE_BYTES` in all); None when Immich will not send it."""
+    lock = _clip_locks.setdefault(asset_id, asyncio.Lock())
+    async with lock:
+        # One download however many screens ask for it at once.
+        return await _fetch_clip(asset_id)
+
+
+_clip_locks: dict[str, asyncio.Lock] = {}
+
+
+async def _fetch_clip(asset_id: str) -> str | None:
+    cached = _cached_clip(asset_id)
+    if cached:
+        try:
+            os.utime(cached)  # recently shown: the last to be trimmed
+        except OSError:
+            pass
+        return cached
+    if not (immich_url() and _immich_key()):
+        return None
+    try:
+        out_base = inside(cache_dir(), f"clip-{os.path.basename(asset_id)}")
+    except PathEscape:
+        return None
+    os.makedirs(cache_dir(), exist_ok=True)
+    tmp = f"{out_base}.{uuid.uuid4().hex[:6]}.tmp"
+    out: str | None = None
+    try:
+        async with httpx.AsyncClient(timeout=120) as c:
+            async with c.stream("GET", f"{immich_url()}/api/assets/{asset_id}/video/playback",
+                                headers={"x-api-key": _immich_key()}) as r:
+                if r.status_code != 200:
+                    if r.status_code in (401, 403) or r.status_code >= 500:
+                        _immich_down(f"it answered {r.status_code}")
+                    return None
+                kind = r.headers.get("content-type", "").split(";")[0].strip().lower()
+                if kind not in _CLIP_TYPES:
+                    log.info("immich_clip_not_playable", kind=kind)
+                    return None
+                size = 0
+                with open(tmp, "wb") as fh:
+                    async for chunk in r.aiter_bytes():
+                        size += len(chunk)
+                        if size > CLIP_MOST_BYTES:
+                            log.info("immich_clip_too_large")
+                            return None
+                        fh.write(chunk)
+        out = out_base + _CLIP_TYPES[kind]
+        os.replace(tmp, out)
+    except httpx.HTTPError as exc:
+        _immich_down(_why(exc))
+        return None
+    finally:
+        if out is None and os.path.exists(tmp):
+            os.remove(tmp)
+    await asyncio.to_thread(_trim_clips, out)
+    return out
+
+
+# --- people left out (#83) -----------------------------------------------------------
+
+#: How long a person's photos, as Immich found them, are trusted: a photo of
+#: them tagged since is left out within this long.
+PEOPLE_FRESH_SECONDS = 10 * 60
+#: The most of one person's photos read: far more than a rotation walks, so
+#: nobody is let through because they are in too many.
+PEOPLE_MOST = 50_000
+# person id -> (read at, asset ids)
+_people_photos: dict[str, tuple[float, frozenset[str]]] = {}
+
+
+async def _photos_of(c: httpx.AsyncClient, person_id: str) -> frozenset[str] | None:
+    """Every asset Immich has of this person (photos and clips): its person
+    search filter, read again when stale. None when Immich did not say and
+    nothing was read before."""
+    cached = _people_photos.get(person_id)
+    if cached and time.time() - cached[0] < PEOPLE_FRESH_SECONDS:
+        return cached[1]
+    try:
+        items = await _search_items(c, {"x-api-key": _immich_key()},
+                                    {"personIds": [person_id]}, most=PEOPLE_MOST,
+                                    details=False)
+    except (ImmichRefused, httpx.HTTPError, ValueError, KeyError, TypeError,
+            AttributeError) as exc:
+        log.info("immich_person_unread", why=str(exc) or _why(exc))
+        return cached[1] if cached else None
+    found = frozenset(str(a["id"]) for a in items)
+    _people_photos[person_id] = (time.time(), found)
+    return found
+
+
+async def leave_out(refs: list[str], person_ids: list[str] | tuple[str, ...]) -> list[str]:
+    """`refs` without the Immich photos and clips of these people.
+
+    Kept on the safe side: when Immich cannot say whose photos are whose (it
+    is down, or refuses the search) and has never said, every Immich photo
+    and clip is left out, not shown unchecked. Uploads, bundled and linked
+    pictures are not Immich's to judge and stay."""
+    people = [p for p in dict.fromkeys(person_ids) if p]
+    if not people or not any(ref[:2] in ("i/", "v/") for ref in refs):
+        return list(refs)
+    hidden: set[str] = set()
+    unknown = not (immich_url() and _immich_key())
+    if not unknown:
+        try:
+            async with httpx.AsyncClient(timeout=30) as c:
+                for person in people:
+                    found = await _photos_of(c, person)
+                    if found is None:
+                        unknown = True
+                        break
+                    hidden |= found
+        except httpx.HTTPError as exc:
+            log.info("immich_people_unread", why=_why(exc))
+            unknown = True
+    if unknown:
+        log.info("people_left_out_unchecked", people=len(people))
+        return [ref for ref in refs if ref[:2] not in ("i/", "v/")]
+    return [ref for ref in refs if ref[:2] not in ("i/", "v/") or ref[2:] not in hidden]
 
 
 async def immich_search(filters: dict[str, Any]) -> list[str]:
@@ -563,8 +802,12 @@ async def immich_memories() -> list[tuple[str, str]]:
     return out
 
 
-async def album_items(album_ids: list[str]) -> list[str]:
-    """Image refs for a TV: "u/<id>" uploads, "i/<asset>" Immich, "b/<file>" bundled."""
+async def album_items(album_ids: list[str], *, videos: bool = False) -> list[str]:
+    """Image refs for a TV: "u/<id>" uploads, "i/<asset>" Immich, "b/<file>" bundled.
+
+    With `videos` (a Frame's or a screensaver's "Include videos", #83), an
+    Immich album, the favorites and a person's photos bring their short
+    clips too, as "v/<asset>" (pictures/library.py `immich_clip`)."""
     out: list[str] = []
     came_up_empty = False
     for aid in album_ids:
@@ -578,6 +821,9 @@ async def album_items(album_ids: list[str]) -> list[str]:
             found = await immich_assets(album["immich_album_id"])
             came_up_empty = came_up_empty or not found
             out += [f"i/{a}" for a in found]
+            if videos:
+                out += [f"v/{a}" for a in await immich_clips(
+                    {"albumIds": [album["immich_album_id"]]})]
         elif album["kind"] in ("immich_favorites", "immich_person"):
             # Followed live like an album: a new favorite, or a new photo of
             # this person, is on the screens at the next poll.
@@ -586,6 +832,8 @@ async def album_items(album_ids: list[str]) -> list[str]:
             found = await immich_search(filters)
             came_up_empty = came_up_empty or not found
             out += [f"i/{a}" for a in found]
+            if videos:
+                out += [f"v/{a}" for a in await immich_clips(filters)]
         elif album["kind"] in ("icloud", "links"):
             # Read from a link (pictures/remote.py): an iCloud shared album, picture links.
             from homeframe.pictures import remote
@@ -668,7 +916,8 @@ async def image_path(kind: str, ref: str, size: str) -> str | None:
     """The file to serve for a picture ref ("u" upload, "b" bundled, "i" Immich,
     fetched and cached), or None when there is none. One answer for the walls,
     the TVs and the admin. `size` "sd" is the hd picture at SD_WIDTH."""
-    if kind == "i":
+    if kind in ("i", "v"):
+        # A clip's picture is its poster: Immich's preview of the video.
         path = await immich_image(os.path.basename(ref))
     elif kind == "r":
         from homeframe.pictures import remote

@@ -189,7 +189,7 @@ async def photo_info(
     if isinstance(who, Panel) and (settings is None or not settings.extras.caption):
         # A screen that does not show captions has no business asking.
         return {"taken": None, "place": None}
-    info = await library.immich_photo_info(ref) if kind == "i" else None
+    info = await library.immich_photo_info(ref) if kind in ("i", "v") else None
     info = dict(info or {"taken": None, "place": None})
     if settings is not None and not settings.extras.caption_place:
         info["place"] = None

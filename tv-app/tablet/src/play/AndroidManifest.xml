@@ -16,6 +16,8 @@
         tools:remove="android:maxSdkVersion" />
     <!-- A restricted permission on Play; the setup screen opens the battery settings instead. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+    <!-- Play updates the app: no self-update (#111), so never this, whatever a library asks. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
 
     <application>
         <!-- As in main; stated here too so lint, reading this file, sees the service's types -->

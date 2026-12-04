@@ -100,12 +100,10 @@ describe('the fetch window', () => {
     expect(new Date(end).getDate()).toBe(19);
   });
 
-  it('covers a whole calendar month in month view', () => {
+  it('covers a whole calendar month in month view, and a week either side for its first and last weeks', () => {
     const { start, end } = rangeFor('month', NOW, 7);
-    expect(new Date(start).getDate()).toBe(1);
-    expect(new Date(start).getMonth()).toBe(6);
-    expect(new Date(end).getDate()).toBe(1);
-    expect(new Date(end).getMonth()).toBe(7);
+    expect(new Date(start)).toEqual(new Date(2026, 5, 24));
+    expect(new Date(end)).toEqual(new Date(2026, 7, 8));
   });
 
   it('never asks for a zero-length window', () => {
@@ -338,58 +336,122 @@ describe('the agenda', () => {
   });
 });
 
-describe('the month grid', () => {
-  const monthCtx = (events = []) =>
-    makeCtx(events, { config: { entities: ['calendar.work'], view: 'month' } });
+describe('the month (#81)', () => {
+  const monthCtx = (events = [], entities = ['calendar.work']) =>
+    makeCtx(events, { config: { entities, view: 'month' } });
+  const days = (root) => [...root.querySelectorAll('.hd-calmonth__day')];
+  const num = (cell) => cell.querySelector('.hd-calmonth__num').textContent;
 
-  it('lands the 1st under the right weekday', async () => {
-    // 1 July 2026 is a Wednesday, so three blanks come first.
+  it('whole weeks: the 1st under its weekday, the days either side of the month quieter', async () => {
+    // 1 July 2026 is a Wednesday: the first week starts on Sunday 28 June.
     const root = await render(monthCtx());
-    const cells = [...root.querySelectorAll('.hd-cal__cell')];
-    expect(cells.filter((cell) => cell.classList.contains('is-empty'))).toHaveLength(3);
-    expect(cells[3].querySelector('.hd-cal__cell-day').textContent).toBe('1');
+    const cells = days(root);
+    expect(cells).toHaveLength(35);
+    expect(num(cells[0])).toBe('28');
+    expect(cells[0].classList.contains('is-out')).toBe(true);
+    expect(num(cells[3])).toBe('1');
+    expect(cells[3].classList.contains('is-out')).toBe(false);
+    expect(num(cells.at(-1))).toBe('1');
   });
 
-  it('draws every day of the month and no more', async () => {
+  it('marks today, for the eye and for a screen reader', async () => {
     const root = await render(monthCtx());
-    const days = [...root.querySelectorAll('.hd-cal__cell:not(.is-empty)')];
-    expect(days).toHaveLength(31);
-    expect(days.at(-1).querySelector('.hd-cal__cell-day').textContent).toBe('31');
-  });
-
-  it('marks today', async () => {
-    const root = await render(monthCtx());
-    const today = root.querySelectorAll('.hd-cal__cell.is-today');
+    const today = root.querySelectorAll('.hd-calmonth__day.is-today');
     expect(today).toHaveLength(1);
-    expect(today[0].querySelector('.hd-cal__cell-day').textContent).toBe('15');
+    expect(num(today[0])).toBe('15');
+    expect(today[0].getAttribute('aria-current')).toBe('date');
   });
 
-  it('shows a dot per event, capped at three with a count for the rest', async () => {
-    // A cell is about 100px wide. Eight dots would be a smear; "+5" is a fact.
-    const root = await render(
-      monthCtx(Array.from({ length: 8 }, (_, index) =>
-        event({ start: `2026-07-15T0${index}:00:00`, summary: `E${index}` }))),
-    );
-    const cell = root.querySelector('.hd-cal__cell.is-today');
-    expect(cell.querySelectorAll('.hd-cal__dot')).toHaveLength(3);
-    expect(cell.querySelector('.hd-cal__more').textContent).toBe('+5');
+  it('an event of several days is one bar across them', async () => {
+    const root = await render(monthCtx([event({ start: '2026-07-15', end: '2026-07-18', summary: 'Camp' })]));
+    const bars = [...root.querySelectorAll('.hd-calmonth__bar')];
+    expect(bars).toHaveLength(1);
+    expect(bars[0].textContent).toBe('Camp');
+    expect(bars[0].classList.contains('is-long')).toBe(true);
+    // Wednesday to Friday: the week's fourth column, three wide.
+    expect(bars[0].style.gridColumn).toBe('4 / span 3');
   });
 
-  it('shows no count when three or fewer fit', async () => {
-    const root = await render(monthCtx([event(), event({ start: '2026-07-15T11:00:00' })]));
-    const cell = root.querySelector('.hd-cal__cell.is-today');
-    expect(cell.querySelectorAll('.hd-cal__dot')).toHaveLength(2);
-    expect(cell.querySelector('.hd-cal__more')).toBeNull();
+  it('a bar that runs past the end of a week carries on in the next, squared where it is cut', async () => {
+    const root = await render(monthCtx([event({ start: '2026-07-17', end: '2026-07-21', summary: 'Long weekend' })]));
+    const [friday, monday] = root.querySelectorAll('.hd-calmonth__bar');
+    expect(friday.classList.contains('goes-on')).toBe(true);
+    expect(friday.style.gridColumn).toBe('6 / span 2');
+    expect(monday.classList.contains('goes-back')).toBe(true);
+    expect(monday.style.gridColumn).toBe('1 / span 2');
   });
 
-  it('labels the weekday header for a screen reader', async () => {
-    const root = await render(monthCtx());
-    const labels = [...root.querySelectorAll('.hd-cal__weekdays span')]
-      .map((span) => span.getAttribute('aria-label'));
-    // "S M T W T F S" is unreadable aloud, and two of the letters are the same.
-    expect(labels).toEqual([
-      'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
-    ]);
+  it('a timed event says its time; a day with more than fits says how many more', async () => {
+    const root = await render(monthCtx(Array.from({ length: 8 }, (_, index) =>
+      event({ start: `2026-07-15T0${index}:00:00`, end: `2026-07-15T0${index}:30:00`, summary: `E${index}` }))));
+    const today = root.querySelector('.hd-calmonth__day.is-today');
+    // Three bars before the tile is laid out (jsdom has no layout), "+5" for the rest.
+    expect(root.querySelectorAll('.hd-calmonth__bar')).toHaveLength(3);
+    expect(root.querySelector('.hd-calmonth__bar .hd-calmonth__time').textContent).toBe('12:00 AM');
+    expect(today.querySelector('.hd-calmonth__more').textContent).toBe('+5');
+    // Every one of them is said, though, not only drawn.
+    expect(today.querySelector('.hd-calmonth__said').textContent).toMatch(/^Wednesday, July 15: 8 events; E0/);
+    // Named by what it shows first (WCAG 2.5.3), then in words.
+    expect(today.hasAttribute('aria-label')).toBe(false);
+    expect(today.textContent).toMatch(/^15\+5Wednesday/);
+  });
+
+  it('an event two people share is one bar, in both their colors and with both their initials', async () => {
+    _resetPeople();
+    await loadPeople(async () => ({
+      ok: true,
+      json: async () => ({ people: [
+        { id: 'a', name: 'Alex', colour: '#112233', calendars: ['calendar.alex'] },
+        { id: 's', name: 'Sam', colour: '#445566', calendars: ['calendar.sam'] },
+      ] }),
+    }));
+    const dinner = { summary: 'Dinner', start: '2026-07-16T18:00:00-04:00', end: '2026-07-16T20:00:00-04:00' };
+    const root = await render(monthCtx([
+      { ...dinner, entity_id: 'calendar.alex' },
+      // The same dinner, written in UTC by the other calendar.
+      { ...dinner, start: '2026-07-16T22:00:00Z', end: '2026-07-17T00:00:00Z', entity_id: 'calendar.sam' },
+    ], ['calendar.alex', 'calendar.sam']));
+    const bars = root.querySelectorAll('.hd-calmonth__bar');
+    expect(bars).toHaveLength(1);
+    expect(bars[0].classList.contains('is-shared')).toBe(true);
+    expect(bars[0].querySelectorAll('.hd-calmonth__edge > span')).toHaveLength(2);
+    expect(bars[0].querySelector('.hd-calmonth__who').textContent).toBe('AS');
+    _resetPeople();
+  });
+
+  it('a day is the button, not a bar: it opens that day, and an event opens from there', async () => {
+    const root = await render(monthCtx([event()]));
+    expect(root.querySelector('.hd-calmonth__bar').getAttribute('aria-hidden')).toBe('true');
+    root.querySelector('.hd-calmonth__day.is-today').click();
+    const dialog = document.querySelector('.hd-cal__detail');
+    expect(dialog.querySelector('.hd-cal__detail-title').textContent).toBe('Today');
+    dialog.querySelector('.hd-cal__event').click();
+    expect(document.querySelectorAll('.hd-overlay')).toHaveLength(1);
+    expect(document.querySelector('.hd-cal__detail-title').textContent).toBe('Standup');
+  });
+});
+
+describe('a shared event in the agenda (#81)', () => {
+  it('is one row naming both people, a rail in each one\'s color', async () => {
+    _resetPeople();
+    await loadPeople(async () => ({
+      ok: true,
+      json: async () => ({ people: [
+        { id: 'a', name: 'Alex', colour: '#112233', calendars: ['calendar.alex'] },
+        { id: 's', name: 'Sam', colour: '#445566', calendars: ['calendar.sam'] },
+      ] }),
+    }));
+    const root = await render(makeCtx([
+      event({ entity_id: 'calendar.alex', summary: 'Dinner' }),
+      event({ entity_id: 'calendar.sam', summary: 'Dinner' }),
+    ], { config: { entities: ['calendar.alex', 'calendar.sam'], view: 'agenda' } }));
+    const rows = root.querySelectorAll('.hd-cal__event');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].querySelectorAll('.hd-cal__event-rail')).toHaveLength(2);
+    expect(rows[0].getAttribute('aria-label')).toContain('Alex, Sam');
+    // Counted once.
+    expect(root.querySelector('.hd-tile__value').textContent).toBe('1 today');
+    _resetPeople();
   });
 });
 
@@ -432,8 +494,8 @@ describe('the view switcher', () => {
     // A month view showing a week of events would be a calendar that lies
     // about how busy the month is.
     const [, start, end] = ctx.api.getCalendarEvents.mock.calls[0];
-    expect(new Date(start).getDate()).toBe(1);
-    expect(new Date(end) - new Date(start)).toBeGreaterThan(27 * 86400000);
+    expect(new Date(start) <= new Date(2026, 6, 1)).toBe(true);
+    expect(new Date(end) >= new Date(2026, 7, 1)).toBe(true);
   });
 
   it('can be turned off explicitly too', async () => {
@@ -503,13 +565,6 @@ describe('event detail', () => {
     removed.mockRestore();
   });
 
-  it('opens from a dot in the month grid too', async () => {
-    const root = await render(makeCtx([event()], {
-      config: { entities: ['calendar.work'], view: 'month' },
-    }));
-    root.querySelector('.hd-cal__dot').click();
-    expect(detail().textContent).toContain('Standup');
-  });
 
   it('shows a whole-day event as "All day" rather than midnight to midnight', () => {
     showEventDetail(

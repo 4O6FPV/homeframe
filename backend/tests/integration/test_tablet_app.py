@@ -199,7 +199,7 @@ def test_tablet_apks_are_their_own_store(admin_client: AdminClient) -> None:
     name = saved.json()["apk"]
     assert name.startswith("homeframe-tablet-")
     listed = admin_client.get("/api/panels/android/apk").json()
-    assert listed == {"apks": [name], "newest": name}
+    assert listed == {"apks": [name], "newest": name, "newest_build": None}, "not a real APK"
     assert deploy._apks() == [], "never mixed with the TV builds"
     assert os.path.dirname(android.apk_dir()).endswith("tablet")
 

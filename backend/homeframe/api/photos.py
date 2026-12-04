@@ -28,7 +28,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.errors import Invalid
 from homeframe.core.screensavers import manifest_refs
 from homeframe.models.panel import Panel
-from homeframe.pictures import focus, library, send, shape, tone
+from homeframe.pictures import focus, library, rotation, send, shape, tone
 
 router = APIRouter(prefix="/api/photos", tags=["photos"])
 
@@ -53,7 +53,10 @@ async def manifest(
     panel = _user if isinstance(_user, Panel) else None
     # A Frame's own albums and pace where it set them (core/frames.py).
     albums, interval = frames.photo_source(ctx, panel)
-    refs = await library.album_items(albums)
+    # Its order, short clips and the people it leaves out (#83).
+    options = frames.photo_options(ctx, panel)
+    refs = await library.album_items(albums, videos=options.videos)
+    refs = await library.leave_out(refs, options.leave_out)
     # Each photo's shape (pictures/shape.py, #83): the screen pairs portraits
     # without decoding them, and "Fit to this screen" keeps to the ones that fit.
     shapes = await asyncio.to_thread(shape.shapes_for, library.cache_dir(), refs)
@@ -63,7 +66,11 @@ async def manifest(
     size, _source = frames.screen_size(ctx, panel, (w, h) if w and h else None)
     if mode != "all":
         refs = shape.choose(refs, shapes, mode, size, pair=pair)
-    entries = photo_of_the_day(with_focus(with_aspect(manifest_refs(refs), shapes)), date.today())
+    entries = with_clips(with_focus(with_aspect(manifest_refs(refs), shapes)), shapes)
+    if options.order in rotation.BY_DATE:
+        entries = rotation.by_date(entries, shapes, newest=options.order == "newest")
+    else:
+        entries = photo_of_the_day(entries, date.today())
     fingerprint = hashlib.sha256(
         ("|".join(f"{e['id']}{e.get('focus', '')}{'t' if 'tone' in e else ''}{e.get('aspect', '')}"
                   for e in entries)
@@ -94,6 +101,22 @@ def with_aspect(entries: list[dict[str, Any]], shapes: dict[str, Any]) -> list[d
         ratio = shape.aspect(shapes.get(entry["id"].replace("_", "/", 1)))
         if ratio:
             entry["aspect"] = ratio
+    return entries
+
+
+def with_clips(entries: list[dict[str, Any]], shapes: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each video clip's entry with where it plays and for how long (#83).
+
+    Its `url` stays a picture, Immich's preview of the clip: the poster a
+    screen shows while the clip loads, and in its place on a screen that
+    plays no clips. `video` is the transcoded clip (api/wallpapers.py)."""
+    for entry in entries:
+        if entry["id"].startswith("v_"):
+            asset = entry["id"][2:]
+            entry["video"] = f"/api/wallpapers/video/{asset}"
+            seconds = (shapes.get(f"v/{asset}") or {}).get("dur")
+            if seconds:
+                entry["seconds"] = seconds
     return entries
 
 

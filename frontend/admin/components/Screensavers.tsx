@@ -19,6 +19,14 @@ import { useAction } from './action';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 import { fitsToScreen } from './screen/frameChoices';
+import { LeaveOutPeople } from './screen/LeaveOutPeople';
+
+/** The walls' order (#83). */
+const orders = (): Array<[ScreensaverBody['order'], string]> => [
+  ['shuffle', t('admin.screensaver.order.shuffle')],
+  ['newest', t('admin.screensaver.order.newest')],
+  ['oldest', t('admin.screensaver.order.oldest')],
+];
 
 const START_AFTER = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 120];
 const INTERVALS: Array<[number, string]> = [
@@ -35,7 +43,7 @@ const EFFECTS: Array<[ScreensaverBody['effect'], string]> = [
 
 const BLANK: ScreensaverBody = {
   name: '', enabled: true, albums: [], memories: false, start_after_minutes: 10, interval_seconds: 30,
-  effect: 'crossfade_pan', fit_to_screen: 'all', style: 'window', show_clock: true, show_weather: true, show_next_event: true,
+  effect: 'crossfade_pan', fit_to_screen: 'all', order: 'shuffle', videos: false, leave_out: [], style: 'window', show_clock: true, show_weather: true, show_next_event: true,
 };
 
 function bodyOf(p: Screensaver): ScreensaverBody {
@@ -43,6 +51,7 @@ function bodyOf(p: Screensaver): ScreensaverBody {
     name: p.name, enabled: p.enabled, albums: p.albums, memories: p.memories,
     start_after_minutes: p.start_after_minutes, interval_seconds: p.interval_seconds, effect: p.effect,
     fit_to_screen: p.fit_to_screen ?? 'all',
+    order: p.order ?? 'shuffle', videos: p.videos ?? false, leave_out: p.leave_out ?? [],
     style: p.style, show_clock: p.show_clock, show_weather: p.show_weather, show_next_event: p.show_next_event,
   };
 }
@@ -117,6 +126,20 @@ function ProfileForm({ initial, albums, albumsError, onSave, saveLabel, onCancel
           {fitsToScreen().map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </Select>
       </Field>
+      <Field label={t('admin.screensaver.order.label')}>
+        <Select value={draft.order} onChange={(e) => set({ order: e.target.value as ScreensaverBody['order'] })}>
+          {orders().map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </Select>
+      </Field>
+      <Field label={t('admin.screensaver.videos.label')} hint={t('admin.screensaver.videos.hint')} as="div">
+        <Check label={t('admin.screensaver.videos.include')} checked={draft.videos} onChange={(e) => set({ videos: e.target.checked })} />
+      </Field>
+      <LeaveOutPeople
+        label={t('admin.screensaver.leaveOut.label')}
+        hint={t('admin.screensaver.leaveOut.hint')}
+        value={draft.leave_out}
+        onChange={(ids) => set({ leave_out: ids })}
+      />
       <div className="hda-fields hda-fields--pair">
         <Field label="Transition (TVs)">
           <Select value={draft.effect} onChange={(e) => set({ effect: e.target.value as ScreensaverBody['effect'] })}>

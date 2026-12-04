@@ -228,7 +228,10 @@ GUEST_MUSIC = {"name": "guest-music", "query": "photo=1&access=guest&mm=two"}
 # standalone): its legend, toggles and a column a person, crawled and audited.
 # The standalone board's own variant crawls it as a list.
 FAMILY_CALENDAR = {"name": "family-calendar", "query": "photo=1&calendar=side"}
-A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar")
+# The same house's calendar as a month (#81, `?calendar=month`): a day a
+# button the height of its week, the bars over them, the months either side.
+FAMILY_MONTH = {"name": "family-month", "query": "photo=1&calendar=month"}
+A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar", "family-month")
 MATRIX = [
     BASE,
     {"name": "night", "query": "night=1"},
@@ -241,7 +244,7 @@ MATRIX = [
 SETS = {
     "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket"], "depth": 2, "steps": 45, "trace": False,
              "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID, GUEST_MUSIC], "phone": [BASE, LARGE_TEXT, RTL],
-                          "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR],
+                          "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR, FAMILY_MONTH],
                           "frame": [BASE, ROTATED]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
@@ -256,8 +259,8 @@ SETS = {
                           "pocket": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL],
                           "pocket-land": [BASE, EDGE, LARGE_TEXT, RTL],
                           "pocket-bedside": [BASE, LARGE_TEXT, RTL],
-                          "pocket-family": [BASE, FAMILY_CALENDAR, LARGE_TEXT, RTL],
-                          "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR]},
+                          "pocket-family": [BASE, FAMILY_CALENDAR, FAMILY_MONTH, LARGE_TEXT, RTL],
+                          "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR, FAMILY_MONTH]},
              "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
                                        and k not in SEQ.NATIVE_SEQUENCES],
                            "phone": SEQ.PHONE_FAST}},

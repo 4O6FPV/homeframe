@@ -55,3 +55,23 @@ describe('two portraits side by side (#55)', () => {
     expect(await partnerFor(p('a', 0.75), far, 16 / 9, aspect)).toBeNull();
   });
 });
+
+describe('date order and clips (#83)', () => {
+  it('walks the server’s order by date, never shuffling it', () => {
+    for (const order of ['newest', 'oldest']) {
+      const round = new Round({ order, random: seq(0.9, 0.1) });
+      round.load(list('new', 'mid', 'old'));
+      const shown = [];
+      for (let i = 0; i < 3; i += 1) { const [n] = round.upcoming(); shown.push(n.id); round.mark(n); }
+      expect(shown).toEqual(['new', 'mid', 'old']);
+    }
+  });
+
+  it('never pairs a clip with a portrait', async () => {
+    const aspectOf = async () => 0.75;
+    const clip = { id: 'v_a', video: '/v/a' };
+    expect(await partnerFor(clip, list('p1'), 16 / 9, aspectOf)).toBeNull();
+    const [p1] = list('p1');
+    expect(await partnerFor(p1, [{ id: 'v_b', video: '/v/b' }, { id: 'p2' }], 16 / 9, aspectOf)).toEqual({ id: 'p2' });
+  });
+});

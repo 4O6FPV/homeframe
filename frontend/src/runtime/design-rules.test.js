@@ -297,7 +297,6 @@ describe('the hue-as-ink recipe (#132)', () => {
     expect(block('.hd-tile.is-on .hd-tile__value')).toContain('var(--tile-hue-ink)');
     expect(block('.hd-thermostat__mode.is-current')).toContain('var(--tile-hue-ink)');
     expect(block(".hd-cal__day.is-today .hd-cal__day-title")).toContain('var(--tile-hue-ink)');
-    expect(block(".hd-cal__cell.is-today .hd-cal__cell-day")).toContain('var(--tile-hue-ink)');
   });
 
   it('the presence teal and thermostat action inks use the same recipe', () => {

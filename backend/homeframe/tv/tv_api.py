@@ -333,6 +333,10 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         mems = await library.immich_memories()
         captions = dict(mems)
         saver = mix_memories([r for r, _ in mems], saver)
+    # The people this screensaver leaves out (#83), memories included.
+    saver = await library.leave_out(saver, cfg.get("screensaver", {}).get("leave_out") or [])
+    kept = set(saver)
+    captions = {ref: words for ref, words in captions.items() if ref in kept}
     return {
         "type": "config",
         "tv": {"id": tv["id"], "room": tv["room"], "name": tv["name"]},

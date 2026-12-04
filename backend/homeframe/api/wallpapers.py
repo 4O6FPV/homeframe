@@ -23,6 +23,7 @@ router = APIRouter(prefix="/api/wallpapers", tags=["wallpapers"])
 
 _ALBUM = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _REF = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_ASSET = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 
 
 @router.get("")
@@ -49,4 +50,20 @@ async def photo(
     if not path:
         raise HTTPException(404)
     # Content-addressed by ref: a photo never changes under its id.
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=604800, immutable"})
+
+
+@router.get("/video/{asset}")
+async def clip(
+    asset: str,
+    _who: object = Depends(require_viewer),
+):
+    """A short Immich video clip for a Frame or a screensaver (#83): Immich's
+    transcoded playback, kept in the picture cache (pictures/library.py
+    `immich_clip`), with byte ranges so a screen's player can seek."""
+    if not _ASSET.match(asset):
+        raise HTTPException(404)
+    path = await library.immich_clip(asset)
+    if not path:
+        raise HTTPException(404)
     return FileResponse(path, headers={"Cache-Control": "public, max-age=604800, immutable"})

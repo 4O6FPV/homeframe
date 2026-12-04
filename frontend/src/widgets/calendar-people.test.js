@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { familyView, loadFamilyView } from '../core/calendar-owners.js';
 import { setLocale, t } from '../core/i18n.js';
 import {
-  FAMILY, calendarLanes, laneDays, laneEvents, laneLegend, lanesSideBySide, spanOf, styled,
+  FAMILY, calendarLanes, laneDays, laneEvents, laneLegend, lanesSideBySide, mergeShared, monthGrid, monthRange,
+  monthWeeks, spanOf, styled, weekBars, weekStartDay,
 } from './calendar-people.js';
 
 const NOW = new Date(2026, 6, 15, 10, 30); // Wednesday, 10:30 here
@@ -130,6 +131,83 @@ describe('the side-by-side view', () => {
   it('with every lane hidden it says so, and how to bring them back', () => {
     const view = lanesSideBySide([], lanes, new Set(['calendar.alex', 'calendar.sam', 'calendar.house']), { now: NOW });
     expect(view.textContent).toBe('Every calendar is hidden: tap a name to show it');
+  });
+});
+
+describe('a shared event in a list (#81)', () => {
+  it('is one entry naming everyone whose it is, whichever way each calendar wrote its time', () => {
+    const merged = mergeShared([
+      { summary: 'Dinner', start: '2026-07-15T18:00:00-04:00', end: '2026-07-15T20:00:00-04:00', uid: 'x', entity_id: 'calendar.sam' },
+      { summary: 'dinner ', start: '2026-07-15T22:00:00Z', end: '2026-07-16T00:00:00Z', uid: 'x', entity_id: 'calendar.alex' },
+      { summary: 'Dentist', start: iso(15, 9), end: iso(15, 10), entity_id: 'calendar.alex' },
+    ], lanes);
+    expect(merged.map((e) => e.summary)).toEqual(['Dinner', 'Dentist']);
+    // In the legend's order, and every calendar's own copy kept (an edit is aimed at one).
+    expect(merged[0].hfLanes.map((l) => l.name)).toEqual(['Alex', 'Sam']);
+    expect(merged[0].hfCopies.map((c) => c.entity_id)).toEqual(['calendar.sam', 'calendar.alex']);
+  });
+
+  it('two different events with the same title and time stay two (their uids differ)', () => {
+    const merged = mergeShared([
+      { summary: 'Practice', start: iso(15, 9), end: iso(15, 10), uid: 'a', entity_id: 'calendar.alex' },
+      { summary: 'Practice', start: iso(15, 9), end: iso(15, 10), uid: 'b', entity_id: 'calendar.sam' },
+    ], lanes);
+    expect(merged).toHaveLength(2);
+  });
+});
+
+describe('the month (#81)', () => {
+  const july = new Date(2026, 6, 1);
+
+  it('whole weeks from the one with the 1st to the one with the last day, starting where the language starts them', () => {
+    expect(weekStartDay('xx-invalid-')).toBe(0);
+    const sunday = monthWeeks(july, 0);
+    expect(sunday).toHaveLength(5);
+    expect(sunday[0][0]).toEqual(new Date(2026, 5, 28));
+    expect(sunday.at(-1)[6]).toEqual(new Date(2026, 7, 1));
+    const monday = monthWeeks(july, 1);
+    expect(monday[0][0]).toEqual(new Date(2026, 5, 29));
+    expect(monthRange(july, 0)).toEqual({ start: new Date(2026, 5, 28), end: new Date(2026, 7, 2) });
+  });
+
+  it('a week\'s bars: the longest first in the first free row, a shared event once, cut at the week\'s edge', () => {
+    const week = monthWeeks(july, 0)[2]; // 12-18 July
+    const bars = weekBars(laneEvents(EVENTS, lanes), week);
+    const at = (summary) => bars.find((b) => b.raw.summary === summary);
+    expect(at('Grandma visiting')).toMatchObject({ from: 3, to: 4, slot: 0, before: false, after: false });
+    expect(at('Dentist')).toMatchObject({ from: 3, to: 3, slot: 1 });
+    expect(at('Dinner').lanes.map((l) => l.name)).toEqual(['Alex', 'Sam']);
+    expect(bars.filter((b) => b.raw.summary === 'Dinner')).toHaveLength(1);
+    // Swim, on Thursday: the first row free that day (Grandma's is not; Dentist's, on Wednesday, is).
+    expect(at('Swim')).toMatchObject({ from: 4, slot: 1 });
+    const long = weekBars(laneEvents([{ summary: 'Trip', start: '2026-07-17', end: '2026-07-21', entity_id: 'calendar.alex' }], lanes), week);
+    expect(long[0]).toMatchObject({ from: 5, to: 6, before: false, after: true });
+  });
+
+  it('a timed event of a day or more is a bar across its days; a late one past midnight stays on its evening', () => {
+    const week = monthWeeks(july, 0)[2];
+    const late = weekBars(laneEvents([{ summary: 'Night shift', start: iso(15, 22), end: iso(16, 6), entity_id: 'calendar.sam' }], lanes), week);
+    expect(late[0]).toMatchObject({ from: 3, to: 3 });
+    const trip = weekBars(laneEvents([{ summary: 'Conference', start: iso(15, 9), end: iso(17, 0), entity_id: 'calendar.sam' }], lanes), week);
+    // Ending at midnight, it ends the day before.
+    expect(trip[0]).toMatchObject({ from: 3, to: 4 });
+  });
+
+  it('a hidden person\'s events leave the month; a shared one keeps the other\'s color', () => {
+    const grid = monthGrid(laneEvents(EVENTS, lanes), lanes, new Set(['calendar.alex']), { month: july, now: NOW, firstDay: 0 });
+    const titles = [...grid.querySelectorAll('.hd-calmonth__title')].map((n) => n.textContent);
+    expect(titles).not.toContain('Dentist');
+    const dinner = [...grid.querySelectorAll('.hd-calmonth__bar')].find((b) => b.textContent.includes('Dinner'));
+    expect(dinner.classList.contains('is-shared')).toBe(false);
+    expect(dinner.style.getPropertyValue('--lane-colour')).toBe('#445566');
+  });
+
+  it('without a way to open a day, the days are groups that still say what is on them', () => {
+    const grid = monthGrid(laneEvents(EVENTS, lanes), lanes, new Set(), { month: july, now: NOW, firstDay: 0 });
+    expect(grid.querySelector('button')).toBeNull();
+    const today = grid.querySelector('.hd-calmonth__day.is-today');
+    expect(today.getAttribute('role')).toBe('group');
+    expect(today.getAttribute('aria-label')).toContain('Dinner, 6:00 PM – 8:00 PM, Alex, Sam');
   });
 });
 

@@ -16,6 +16,7 @@ vi.mock('../../api', async (importOriginal) => {
 vi.mock('../FoundOnNetwork', () => ({ FoundOnNetwork: () => <p>found on the network</p> }));
 vi.mock('./Waiting', () => ({ WaitingToBeSetUp: () => <p>waiting to be set up</p>, useWaiting: () => [] }));
 vi.mock('./PairQr', () => ({ PairQr: () => <p>the QR code</p> }));
+vi.mock('./GetTheApp', () => ({ GetTheApp: () => <p>download the app</p> }));
 vi.mock('../PairByCode', () => ({ PairByCode: () => <p>type the code</p> }));
 vi.mock('../pi/PiPaths', () => ({ AddPi: () => <p>the Pi guide</p> }));
 vi.mock('../pc/PcPaths', () => ({ AddPc: () => <p>the mini PC guide</p> }));
@@ -45,6 +46,7 @@ describe('one Add a screen flow', () => {
     ]);
     expect(screen.getByText('type the code')).toBeTruthy();
     expect(screen.getByText('the QR code')).toBeTruthy();
+    expect(screen.getByText('download the app')).toBeTruthy();
     // Only the chooser: no guide is open yet.
     expect(screen.queryByText('the Pi guide')).toBeNull();
   });

@@ -32,6 +32,29 @@ in Immich is on the Frame at its next look (every fifteen minutes).
 With no album checked, a Frame shows its screensaver's photos (**Design →
 Screensavers**), the same ones the walls rest on.
 
+### Video clips
+
+**Include videos** (off by default) adds the short video clips from the same
+Immich albums, favorites or person: up to 30 seconds each (longer clips are
+left out). A clip plays muted, once, over its first frame, and the Frame moves
+on when it ends rather than at the photo pace. Homeframe plays Immich's own
+playback copy of each clip (the one Immich transcodes for its web app), never
+the original file, and keeps it so the next time round is quick. A screen too
+slow for video (a Raspberry Pi 3 or older, a screen that stepped down to its
+simplest look, a browser asked to save data or to reduce motion) shows only
+the photos.
+
+### Leaving people out
+
+**Leave these people out** lists the people you have named in Immich. Photos
+and clips Immich has tagged with anyone you pick never show on this Frame,
+whatever album they are in. Homeframe asks Immich for each person's photos
+(its person search) and checks again every ten minutes, so a photo tagged
+later drops out soon after. If Immich cannot say whose photos are whose (it is
+down, or refuses the search), the Frame shows none of its Immich photos rather
+than show them unchecked; your uploads and other pictures stay. A Frame
+showing its screensaver's photos also leaves out the screensaver's people.
+
 ## Photos that fit the screen
 
 A landscape photo on a portrait Frame (or a portrait one on a landscape wall)
@@ -55,7 +78,10 @@ time. The screen's size is the one it reports; until it has, a landscape
 1080p screen is assumed.
 
 A screensaver has the same choice (**Design → Screensavers → Fit to each
-screen**), judged for each wall resting on it.
+screen**), judged for each wall resting on it. It also has **Order** (shuffled,
+newest first or oldest first), **Include videos** for the walls and tablets
+(TVs show its photos only) and **Leave these people out**, which TVs resting
+on it follow too.
 
 ### Best for this screen
 
@@ -76,8 +102,10 @@ in Immich (nothing else there is changed), and a Homeframe album keeps a copy.
   the last), or shuffle. With reduced motion (the device's own setting, or a
   slower screen) every one is a plain fade.
 - **Order**: shuffled (the default: a new order every time round the album,
-  so a long album never comes back in the same sequence), or the album's own
-  order.
+  so a long album never comes back in the same sequence), the album's own
+  order, **newest first** or **oldest first**. By date uses when each photo
+  was taken in Immich, and the day an upload was added; pictures with no date
+  (the built-in scenes, pictures from a link) come last.
 - **Two portraits side by side** (on by default): on a landscape screen, two
   portrait photos share the glass, each filling its half, rather than one
   portrait over a blurred fill. The screen knows each photo's shape from the

@@ -10,5 +10,12 @@
   "calendar.allHidden": "Every calendar is hidden: tap a name to show it",
   "calendar.view.list": "List",
   "calendar.view.people": "Side by side",
-  "calendar.view.label": "How the calendar is shown"
+  "calendar.view.label": "How the calendar is shown",
+  "calendar.view.month": "Month",
+  "calendar.month.previous": "Previous month",
+  "calendar.month.next": "Next month",
+  "calendar.month.now": "This month",
+  "calendar.month.more": "{count, plural, other {+#}}",
+  "calendar.month.day": "{day}: {count, plural, =0 {nothing on} one {# event} other {# events}}",
+  "calendar.month.nothing": "Nothing on this day"
 }

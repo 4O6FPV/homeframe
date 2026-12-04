@@ -67,8 +67,18 @@ export function nextEventLine(events = [], now = new Date()) {
 }
 
 /** The next `count` things, today or tomorrow, in words. */
+/* An event on several people's calendars once (#81): the same title at the
+ * same moment, however each calendar wrote its time. */
+function once(events) {
+  const seen = new Set();
+  return events.filter((event) => {
+    const key = `${String(event.summary ?? '').trim().toLowerCase()}|${new Date(event.start?.dateTime ?? event.start?.date ?? event.start).getTime()}`;
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
 export function nextEventLines(events = [], now = new Date(), count = 1) {
-  const upcoming = events
+  const upcoming = once(events)
     .map((event) => ({ event, start: new Date(event.start?.dateTime ?? event.start?.date ?? event.start) }))
     .filter(({ event, start }) => {
       const end = new Date(event.end?.dateTime ?? event.end?.date ?? event.end ?? start);
@@ -156,7 +166,7 @@ export function todayLines(events = [], now = new Date(), count = 2) {
   const startOf = (event) => (event.start?.date && !event.start?.dateTime
     ? new Date(`${event.start.date}T00:00:00`)
     : new Date(event.start?.dateTime ?? event.start?.date ?? event.start));
-  return events
+  return once(events)
     .map((event) => ({ event, start: startOf(event) }))
     .filter(({ event, start }) => {
       const end = new Date(event.end?.dateTime ?? event.end?.date ?? event.end ?? start);

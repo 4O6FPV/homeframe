@@ -174,6 +174,7 @@ ways through:
        - "^/api/agent/personal$"
        - "^/api/messages/[a-f0-9]{12}/seen$"
        - "^/api/messages/[a-f0-9]{12}/opened"
+       - "^/api/agent/app-update(/apk)?$"
      policy: "bypass"
    ```
 
@@ -182,6 +183,10 @@ ways through:
    their phone"). It answers only to a key made for that one message, and a
    tap on the notification itself (a GET) only goes on to the board, which
    stays behind the sign-in.
+
+   The fourth is the app's own update (#111, docs/TABLET-APP.md "Updates
+   without ADB"): the check for a newer version and its download, both only
+   to a device token. Leave it out and the app updates at home only.
 
    `/api/agent/personal` is the check for messages (what the app shows as a
    notification, and the next event for its widget); `/api/messages/<id>/seen`

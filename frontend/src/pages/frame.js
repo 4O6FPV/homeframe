@@ -15,7 +15,8 @@
  *   brightness        the day level, where the page dims
  *   page_dims         no backlight to set: the page draws dims itself
  *   paused            a pause from the admin or Home Assistant
- *   order             shuffle (a new order each round) | album (#55)
+ *   order             shuffle (a new order each round) | album (#55) |
+ *                     newest | oldest (the server's order by date, #83)
  *   pair_portraits    two portraits side by side on a wide screen (#55)
  *
  * What it shares with the resting photo frame (runtime/photoframe.js): the
@@ -23,6 +24,11 @@
  * and every move is opacity or transform, so a Pi 4 composites it without
  * painting. Reduced motion (the browser's setting or a low tier) turns every
  * transition into a plain fade and the slow pan off.
+ *
+ * A short video clip (#83, the Frame's "Include videos"; core/clips.js) shows
+ * like a photo: its poster is decoded and changed to, then the clip plays
+ * over it, muted, once, and the Frame moves on when it ends rather than at
+ * the photo pace. A weak screen leaves the clips out.
  *
  * Nothing on it is pressed: no buttons, no focus ring, no cursor
  * (`hd-display-only` on the document). The screen's night, presence and
@@ -32,6 +38,7 @@
 // The Frame's own stylesheet, fetched with it and never by another screen: not
 // in runtime.css, so the screens' start-up budget does not carry it (NFR-2).
 import frameCssUrl from './frame.css?url';
+import { canPlayClips, playable, playClip } from '../core/clips.js';
 import { el } from '../core/dom.js';
 import { onFrameDirective } from '../core/frame-bus.js';
 import { t } from '../core/i18n.js';
@@ -60,9 +67,11 @@ function slide() {
   const photo = el('img', { class: 'hd-frame__photo', attrs: { alt: '', decoding: 'async', 'aria-hidden': 'true' } });
   // The second of two portraits side by side (frame-order.js partnerFor).
   const second = el('img', { class: ['hd-frame__photo', 'hd-frame__photo--second'], attrs: { alt: '', decoding: 'async', 'aria-hidden': 'true' } });
+  // A clip plays here, over its poster (`photo`), once it is playing.
+  const clip = el('video', { class: 'hd-frame__clip', attrs: { muted: '', playsinline: '', preload: 'auto', 'aria-hidden': 'true' } });
   const scrim = el('div', { class: 'hd-frame__scrim' });
-  const root = el('div', { class: 'hd-frame__slide', children: [fill, photo, second, scrim] });
-  return { root, fill, photo, second, scrim };
+  const root = el('div', { class: 'hd-frame__slide', children: [fill, photo, second, clip, scrim] });
+  return { root, fill, photo, second, clip, scrim };
 }
 
 let styles = null;
@@ -131,6 +140,12 @@ export function createFrameFace(ctx) {
     drift: 0,
     timers: [],
     dwell: null,
+    /** The clip on the glass: its stop function, and a token so a clip that
+     *  ends after the Frame moved on (a "next" from the admin) is ignored. */
+    stopClip: null,
+    clipToken: 0,
+    clipPlaying: false,
+    clips: canPlayClips({ doc }),
   };
 
   const later = (fn, ms) => {
@@ -146,7 +161,8 @@ export function createFrameFace(ctx) {
 
   const schedule = () => {
     clearTimeout(w.dwell);
-    if (w.paused || w.destroyed) return;
+    // A clip moves the Frame on itself when it ends (startClip).
+    if (w.paused || w.destroyed || w.clipPlaying) return;
     w.dwell = setTimeout(() => {
       // Resting (the night's black face, presence off): no point turning
       // photos nobody can see. Looked at again at the next dwell.
@@ -162,7 +178,7 @@ export function createFrameFace(ctx) {
     if (seconds > 0) w.interval = Math.max(5, seconds) * 1000;
     // null is "could not reach the server": keep turning what we have.
     if (Array.isArray(body?.photos)) {
-      w.photos = body.photos.filter((photo) => photo?.url);
+      w.photos = playable(body.photos.filter((photo) => photo?.url), w.clips);
       round.load(w.photos);
       root.classList.toggle('is-empty', w.photos.length === 0);
     }
@@ -171,8 +187,35 @@ export function createFrameFace(ctx) {
   async function captionFor(entry) {
     if (!extras.caption) return '';
     const [kind, ref] = refOf(entry);
-    if (kind !== 'i') return '';
+    if (kind !== 'i' && kind !== 'v') return '';
     return captionText(await api?.getPhotoInfo?.(kind, ref));
+  }
+
+  /** Play the clip of `entry` on `slide` (the one just shown); the Frame
+   *  moves on when it ends. One that will not play leaves its poster up for
+   *  the photo pace. */
+  function startClip(entry, slide) {
+    const token = ++w.clipToken;
+    w.clipPlaying = true;
+    w.stopClip = playClip(slide.clip, entry, (played) => {
+      if (token !== w.clipToken || w.destroyed) return;
+      w.clipPlaying = false;
+      if (w.paused) return;
+      if (!played) { schedule(); return; }
+      // The clip holds its last frame while the next one comes.
+      clearTimeout(w.dwell);
+      if (isResting()) schedule();
+      else advance(1);
+    });
+  }
+
+  /** The clip on the glass, unloaded (once the change away from it is done). */
+  function endClip() {
+    const stop = w.stopClip;
+    w.stopClip = null;
+    w.clipToken += 1;
+    w.clipPlaying = false;
+    return stop ?? (() => {});
   }
 
   /** Decode `entry` into the back slide and change to it. */
@@ -205,13 +248,15 @@ export function createFrameFace(ctx) {
     back.scrim.style.setProperty('--hd-frame-scrim-strength', String(ink.strength));
     const caption = await captionFor(entry);
     if (w.destroyed) return false;
+    const stopLeaving = endClip();
 
     const motion = motionProfile(doc).transforms;
     const name = transitionFor(config.transition ?? 'crossfade', { motion, last: w.lastTransition });
     w.lastTransition = name;
     root.dataset.transition = name;
     root.style.setProperty('--hd-frame-dwell', `${Math.round((w.interval + CHANGE_MS[name]) / 1000)}s`);
-    if (name === 'kenburns') {
+    // A clip does not pan: it would jump from the moving poster to the still clip.
+    if (name === 'kenburns' && !entry.video) {
       // A class removed and added in one frame does not restart its animation:
       // the read between makes the browser take the removal (photoframe.js).
       void back.root.offsetWidth;
@@ -243,8 +288,10 @@ export function createFrameFace(ctx) {
     later(() => {
       front.root.classList.remove('is-leaving', 'is-veiled', 'is-kb-a', 'is-kb-b');
       back.root.classList.remove('is-entering');
+      stopLeaving();
     }, CHANGE_MS[name] + 50);
     w.front = 1 - w.front;
+    if (entry.video && !partner) startClip(entry, back);
     return true;
   }
 
@@ -315,8 +362,13 @@ export function createFrameFace(ctx) {
       paintDim();
     } else if (directive.type === 'frame') {
       const { action } = directive;
-      if (action === 'pause') { w.paused = true; clearTimeout(w.dwell); }
-      else if (action === 'resume') { w.paused = false; schedule(); }
+      const playing = slides[w.front].clip;
+      if (action === 'pause') { w.paused = true; clearTimeout(w.dwell); if (w.clipPlaying) playing.pause?.(); }
+      else if (action === 'resume') {
+        w.paused = false;
+        if (w.clipPlaying) playing.play?.()?.catch?.(() => {});
+        else schedule();
+      }
       else if (action === 'next') advance(1);
       else if (action === 'previous') advance(-1);
       else if (action === 'photos') loadPhotos().then(() => { round.restart(); w.index = -1; advance(1); });
@@ -345,6 +397,7 @@ export function createFrameFace(ctx) {
       clearInterval(drift);
       clearTimeout(w.dwell);
       for (const id of w.timers) clearTimeout(id);
+      endClip()();
       doc?.documentElement?.classList.remove('hd-display-only');
     },
   };

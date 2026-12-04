@@ -74,6 +74,65 @@ describe('the Frame', () => {
     expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/b?size=hd');
   });
 
+  describe('video clips (#83)', () => {
+    let restore;
+    beforeEach(() => {
+      const proto = HTMLMediaElement.prototype;
+      const was = { canPlayType: proto.canPlayType, play: proto.play, pause: proto.pause, load: proto.load };
+      proto.canPlayType = () => 'probably';
+      proto.play = vi.fn(() => Promise.resolve());
+      proto.pause = vi.fn();
+      proto.load = () => {};
+      restore = () => Object.assign(proto, was);
+    });
+    afterEach(() => restore());
+    const withClip = () => [
+      { id: 'v_a', url: '/api/wallpapers/img/v/a?size=hd', video: '/api/wallpapers/video/a', seconds: 6 },
+      ...photos('u_b'),
+    ];
+
+    it('plays a clip muted over its poster, and moves on when it ends', async () => {
+      const api = makeApi(withClip());
+      face = createFrameFace({ config: { order: 'album', extras: { caption: true } }, api });
+      await settle();
+      expect(shownSrc(face.root)).toBe('/api/wallpapers/img/v/a?size=hd');
+      const clip = face.root.querySelector('.hd-frame__slide.is-shown .hd-frame__clip');
+      expect(clip.getAttribute('src')).toBe('/api/wallpapers/video/a');
+      expect(clip.muted).toBe(true);
+      // A clip's caption is Immich's, like a photo's.
+      expect(api.getPhotoInfo).toHaveBeenCalledWith('v', 'a');
+      clip.dispatchEvent(new Event('playing'));
+      // The photo pace (10 s) does not cut it short.
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settle();
+      expect(shownSrc(face.root)).toBe('/api/wallpapers/img/v/a?size=hd');
+      clip.dispatchEvent(new Event('ended'));
+      await settle();
+      expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/b?size=hd');
+      // Unloaded once the change away from it is done.
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(clip.hasAttribute('src')).toBe(false);
+    });
+
+    it('pauses and resumes a playing clip with the Frame', async () => {
+      face = createFrameFace({ config: { order: 'album' }, api: makeApi(withClip()) });
+      await settle();
+      const clip = face.root.querySelector('.hd-frame__slide.is-shown .hd-frame__clip');
+      clip.dispatchEvent(new Event('playing'));
+      sendToFrame({ type: 'frame', action: 'pause' });
+      expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+      sendToFrame({ type: 'frame', action: 'resume' });
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves clips out on a weak screen', async () => {
+      document.documentElement.dataset.tier = 'low';
+      face = createFrameFace({ config: { order: 'album' }, api: makeApi(withClip()) });
+      await settle();
+      expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/b?size=hd');
+    });
+  });
+
   it('is display only: no cursor, nothing to press', async () => {
     face = createFrameFace({ config: {}, api: makeApi(photos('u_a')) });
     expect(document.documentElement.classList.contains('hd-display-only')).toBe(true);

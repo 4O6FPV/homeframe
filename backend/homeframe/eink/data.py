@@ -164,10 +164,17 @@ def events_from(raw: list[dict], now: datetime, hour12: bool,
     """Upcoming events, soonest first, said the way a person reads a fridge."""
     rows: list[tuple[datetime, Event]] = []
     today = now.date()
+    # An event on several people's calendars is one line (#81): the same title
+    # at the same moments, however each calendar wrote its time zone.
+    seen: set[tuple] = set()
     for event in raw:
         title = str(event.get("summary") or "").strip() or word(locale, "busy")
         moment, day = _parse_start(event.get("start"))
         end_moment, end_day = _parse_start(event.get("end"))
+        same = (title.casefold(), moment or day, end_moment or end_day)
+        if same in seen:
+            continue
+        seen.add(same)
         if moment is not None:
             if end_moment is not None and end_moment <= now:
                 continue

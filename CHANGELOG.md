@@ -10,6 +10,39 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The phone app updates itself (#111):** the Homeframe app as someone's
+  personal app (a phone, or any device the server has no ADB to) asks the
+  server every few hours for a newer build, says so once with a quiet
+  notification, and shows **Update available** under **App updates** in its
+  Settings. **Install update** downloads it with the app's own key, checks its
+  SHA-256 and that it is signed with the same key as the installed app, and
+  hands it to Android's package installer, which asks the person to confirm
+  (and, the first time, to allow installs from Homeframe). A room's tablet is
+  still updated by the server over ADB and never asks. The Google Play build
+  has none of this and no install permission: Play updates it. **Add a
+  screen** has a new **Download the app** link and QR code for a first
+  install, open without a sign-in on the house's own network.
+- **Frames: video clips, leaving people out, date order (#83):** a Frame and
+  a screensaver can **Include videos** (off by default): the short clips (up
+  to 30 seconds) in their Immich albums play muted among the photos, from
+  Immich's transcoded playback copy, never the original, and the Frame moves on
+  when a clip ends. Screens too slow for video (the low tier, 1 GB of memory or
+  less, saving data, reduced motion) show only the photos. **Leave these
+  people out** picks Immich people whose photos and clips never show there,
+  through Immich's person search; if Immich cannot say, no Immich photos show
+  rather than unchecked ones. A screensaver's choice applies to the TVs
+  resting on it too. **Order** gains newest first and oldest first, by when
+  each photo was taken.
+- **Family calendar: a month of bars, and shared events once (#81):** the
+  full calendar has a **Month** view next to List and Side by side, with one
+  calendar too. Each event is a bar in its person's color, an event of
+  several days is one bar across them (and carries on into the next week),
+  and an event people share is one bar with each of their colors and
+  initials. A day is the touch target: a tap opens all of it, and a day with
+  more than fits says "+2". The arrows step through months. In the list, on
+  e-ink displays and in the glance's next events, an event on several
+  people's calendars is one row naming everyone, not one row per calendar.
+  A calendar tile's month view draws the same bars instead of dots.
 - **A tablet as a speaker (#85):** a screen's new Speaker section has "Use as
   a speaker" (off by default). The tablet then becomes a Music Assistant player
   that plays in sync with the house's other speakers (Sendspin, Music

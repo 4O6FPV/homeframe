@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The direct build (the server's ADB install, the GitHub release): merged over
+     src/main/AndroidManifest.xml. The Play build has none of this: Play updates it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The app's own update from the server (#111, SelfUpdate.kt): someone's personal
+         app, which the server has no ADB to, installs a newer build through Android's
+         package installer, after the person taps Install update and confirms. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- The package installer's answer to that session; only our own PendingIntent reaches it. -->
+        <receiver android:name=".UpdateStatusReceiver" android:exported="false" />
+    </application>
+</manifest>

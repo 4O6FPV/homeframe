@@ -88,7 +88,9 @@ Two levels; the setup guide says which one a tablet has and why.
    uses lock task mode: no status bar, no recents, no home, no keyguard, and
    it is pinned as the home app. Screen-off is a real `lockNow`. Silent
    self-updates through `PackageInstaller` are not built yet (a seam,
-   `Lockdown.selfUpdate`); until then updates go over ADB like a TV's.
+   `Lockdown.selfUpdate`); until then a room's tablet is updated over ADB
+   like a TV. (Someone's personal app updates itself with the person's
+   confirmation: "Updates without ADB" below.)
 2. **Home app** (works on any tablet). The app is the default home screen,
    immersive full-screen, and brings itself back if anything else comes to
    the front. The status bar can still be pulled down. Screen-off dims to
@@ -212,8 +214,54 @@ Updates use the TV update path with their own state: the tablet's APKs are a
 store of their own (`<data>/tablet/apk`, newest by upload time, never mixed
 with the TV's), and **update when idle** installs the newest when nobody has
 touched the tablet for five minutes and its screen is resting. A device-owner
-tablet will later be able to update itself.
+tablet will later be able to update itself silently.
 `tv-app/scripts/build-tablet.sh` builds a signed release into that store.
+
+### Updates without ADB (#111)
+
+A phone, or a tablet used as someone's personal app, is not reachable over
+ADB, so the server cannot push to it. The app (the direct build only) asks
+the server instead, with its own device key, and installs through Android's
+package installer:
+
+- **Asking.** `GET /api/agent/app-update` answers with the store's newest
+  tablet build: `{"kind": "tablet", "build": {"package", "version_code",
+  "version_name", "size", "sha256", "download"}}`, or `"build": null` when
+  the store holds none. Only a build whose own manifest says
+  `app.homeframe.tablet` is offered (a TV build in the wrong store never is);
+  the version is read from the APK (`tv/apk_info.py`), and size and SHA-256
+  once per file (`panels/app_update.py`). A device that is not the tablet app
+  gets 404, an app from Google Play 409. Whether the build is newer than what
+  is installed is the app's to say (its version code).
+- **When.** As someone's personal app only: the closed app's poll
+  (`PersonalJob`) asks at most every six hours, and a new version is said
+  once, as a quiet notification ("App updates" channel, low importance, no
+  sound) that opens Settings. Opening the app's **Settings** asks again
+  (**App updates**: the version installed, then **Install update** when the
+  server has a newer one). Nothing installs until the person taps it. A
+  room's screen never asks and never shows it: the server updates it over
+  ADB as before.
+- **Installing.** The app downloads `GET /api/agent/app-update/apk` with its
+  key (only from the server that answered: a download address on another
+  host is refused), stops if it grows past the size it was told, checks the
+  SHA-256, then reads the downloaded APK: it must be `app.homeframe.tablet`,
+  the offered version, newer than the installed one, and signed with the
+  same certificate as the installed app (or a rotated key whose lineage
+  names it). Only then is it written to a `PackageInstaller` session.
+  Android asks the person to confirm, and the first time asks them to allow
+  installs from Homeframe ("Install unknown apps",
+  `REQUEST_INSTALL_PACKAGES`): Settings says so first and opens Android's
+  page for it, and the update carries on when they come back allowed.
+- **The Play build** has none of this: no code (`src/play`'s `SelfUpdate` is
+  empty) and no `REQUEST_INSTALL_PACKAGES` (the permission is declared in
+  `src/direct/AndroidManifest.xml` only, and removed in the Play overlay).
+  Play updates it.
+
+**First install.** The admin's **Add a screen** has **Download the app**: a
+link and a QR code to `/app/homeframe.apk`, the same build. It needs no
+sign-in from the house's own network (the trusted networks under Settings →
+Network, the rule pairing by code follows) and a signed-in account from
+outside it.
 
 As built on the server (`backend/homeframe/panels/android.py`, routes under
 `/api/panels/{id}/android/…`):

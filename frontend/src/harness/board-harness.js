@@ -17,6 +17,9 @@
  *   ?tier=low|standard|high the render tier (low: the Pi 3B swaps, core/world.js)
  *   ?scheme=light|dark      the no-theme palette (default light, as a wall by day)
  *   ?layout=<preset>        force a layout preset (otherwise the theme's)
+ *   ?calendar=month|agenda  the calendar tile as the family calendar (four
+ *                           calendars, three people: crawl-fixtures.js
+ *                           standalone) in that view (#81)
  *
  * No server and no Home Assistant: services are recorded, never sent
  * (window.__crawlCalls). Pictures are the crawl's drawn stills (/__still/*).
@@ -24,7 +27,8 @@
 import { registerBuiltinWidgets } from '../runtime/index.js';
 import { resolve } from '../widgets/registry.js';
 import { wearWorld } from '../core/world.js';
-import { apiFor, frigateFor, houseStates } from './crawl-fixtures.js';
+import { apiFor, frigateFor, houseStates, standaloneApi, STANDALONE_PEOPLE } from './crawl-fixtures.js';
+import { loadPeople } from '../core/people.js';
 import THEMES from './themes.json';
 
 const params = new URLSearchParams(globalThis.location.search);
@@ -74,9 +78,11 @@ put('climate.main', 'heat', { friendly_name: 'Heating', temperature: 70, current
 
 const day = (offset) => { const d = new Date(now); d.setDate(d.getDate() + offset); return d; };
 const at = (h, m) => { const d = new Date(now); d.setHours(h, m, 0, 0); return d.toISOString(); };
+const familyCalendar = ['month', 'agenda'].includes(params.get('calendar')) ? params.get('calendar') : null;
+if (familyCalendar) await loadPeople(async () => ({ ok: true, json: async () => ({ people: STANDALONE_PEOPLE }) }));
 const api = apiFor({
   getTodoItems: async () => ['Coffee beans', 'Oat milk', 'Lemons'].map((summary, i) => ({ summary, status: 'needs_action', uid: String(i) })),
-  getCalendarEvents: async () => [
+  getCalendarEvents: familyCalendar ? standaloneApi().getCalendarEvents : async () => [
     { summary: 'School run', start: at(8, 15), end: at(8, 45), entity_id: 'calendar.family' },
     { summary: 'Dentist, Sam', start: at(14, 30), end: at(15, 15), entity_id: 'calendar.family' },
   ],
@@ -96,7 +102,9 @@ const TILES = [
   { id: 'lights', type: 'entity-group', in: ALL, config: { name: 'Kitchen lights', entity_ids: ['light.kitchen_main', 'light.kitchen_counter'] } },
   { id: 'camera', type: 'camera', in: ALL, config: { camera: 'front', live: false, name: 'Front door' } },
   { id: 'weather', type: 'weather', in: ALL, config: { entity_id: 'weather.home', forecast: 'daily' } },
-  { id: 'calendar', type: 'calendar', in: 'grid dense roomy hero phone', config: { entities: ['calendar.family'], name: 'Calendar' } },
+  { id: 'calendar', type: 'calendar', in: 'grid dense roomy hero phone', config: familyCalendar
+    ? { entities: ['calendar.homeframe_family', 'calendar.homeframe_school', 'calendar.homeframe_alex', 'calendar.homeframe_sam'], view: familyCalendar, name: 'Calendar' }
+    : { entities: ['calendar.family'], name: 'Calendar' } },
   { id: 'timer', type: 'timer', in: 'grid dense phone', config: { entity_id: 'timer.kitchen', name: 'Timer' } },
   { id: 'people', type: 'people', in: 'grid dense roomy phone', config: { entity_ids: ['person.alex', 'person.sam'], name: 'People' } },
   { id: 'shopping', type: 'todo', in: 'grid dense roomy phone', config: { entity_id: 'todo.shopping', name: 'Shopping list' } },

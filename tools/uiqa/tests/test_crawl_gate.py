@@ -291,6 +291,7 @@ class Invariants(unittest.TestCase):
             self.assertIn(gate.RTL, full[board])
             self.assertTrue(gate.PROFILES[board]["cut"])
         self.assertIn(gate.FAMILY_CALENDAR, full["pocket-family"])
+        self.assertIn(gate.FAMILY_MONTH, full["pocket-family"])
         self.assertLess(gate.PROFILES["pocket"]["w"], gate.PROFILES["pocket"]["h"])
         self.assertGreater(gate.PROFILES["pocket-land"]["w"], gate.PROFILES["pocket-land"]["h"])
         # Text cut by its box ("Bedroom Spea"): a failure on a phone, a warning elsewhere.

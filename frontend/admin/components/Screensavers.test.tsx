@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   createScreensaver: vi.fn(),
   deleteScreensaver: vi.fn(),
   listAlbums: vi.fn(),
+  immichPeople: vi.fn(),
   confirmDialog: vi.fn(),
 }));
 
@@ -25,7 +26,7 @@ vi.mock('../api', async (importOriginal) => {
 });
 vi.mock('../tvhub', async (importOriginal) => {
   const real = await importOriginal<typeof import('../tvhub')>();
-  return { ...real, tvHub: { ...real.tvHub, listAlbums: mocks.listAlbums } };
+  return { ...real, tvHub: { ...real.tvHub, listAlbums: mocks.listAlbums, immichPeople: mocks.immichPeople } };
 });
 vi.mock('./ui/confirm', () => ({ confirmDialog: mocks.confirmDialog }));
 
@@ -40,6 +41,7 @@ const WALLS = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listScreensavers.mockResolvedValue([WALLS]);
+  mocks.immichPeople.mockResolvedValue([{ id: 'person-alex', name: 'Alex' }]);
   mocks.listAlbums.mockResolvedValue([
     { id: 'family', name: 'Family photos', kind: 'upload', count: 57, images: [] },
     { id: 'trips', name: 'Trips', kind: 'upload', count: 12, images: [] },
@@ -47,6 +49,19 @@ beforeEach(() => {
 });
 
 describe('Screensavers', () => {
+  it('saves its order, videos and the people it leaves out (#83)', async () => {
+    mocks.updateScreensaver.mockResolvedValue(WALLS);
+    render(<Screensavers />);
+    await screen.findByText(/Used by Kitchen, Office TV/);
+    fireEvent.change(screen.getByLabelText('Order'), { target: { value: 'oldest' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Include videos (walls and tablets)' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Add a person…' }), { target: { value: 'person-alex' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updateScreensaver).toHaveBeenCalledTimes(1));
+    const [, body] = mocks.updateScreensaver.mock.calls[0] as [string, Record<string, unknown>];
+    expect(body).toMatchObject({ order: 'oldest', videos: true, leave_out: ['person-alex'] });
+  });
+
   it('says which screens use a profile, and saves a change to its photos and timing', async () => {
     mocks.updateScreensaver.mockResolvedValue(WALLS);
     render(<Screensavers />);

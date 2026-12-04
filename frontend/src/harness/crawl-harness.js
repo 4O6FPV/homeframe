@@ -177,8 +177,10 @@ const ctx = {
   navigate: () => {},
   onStates: (fn) => listeners.add(fn),
 };
-// `?calendar=side`: the full calendar opens side by side (the family variant).
+// `?calendar=side`: the full calendar opens side by side (the family variant);
+// `?calendar=month`: as a month (#81).
 if (params.get('calendar') === 'side') setCalendarMode('people');
+if (params.get('calendar') === 'month') setCalendarMode('month');
 // The household /api/people would answer (a board's `people`), there before the board is drawn.
 if (board.people) await loadPeople(async () => ({ ok: true, json: async () => ({ people: board.people() }) }));
 // A Frame board draws the frame widget; every other board is a window.

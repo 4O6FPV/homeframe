@@ -5,7 +5,8 @@
  * A round is every photo once. In `shuffle` order each round is a fresh
  * random order (never starting with the photo just shown), so a long album
  * does not come back in the same sequence every time round; in `album` order
- * it is the server's order (pictures picked for the day first, api/photos.py).
+ * it is the server's order (pictures picked for the day first, api/photos.py),
+ * and in `newest` or `oldest` the server's order by date (#83).
  * A photo shown as the second of a pair counts as shown.
  */
 
@@ -22,7 +23,7 @@ export function shuffled(list, random = Math.random, avoid = null) {
 
 export class Round {
   constructor({ order = 'shuffle', random = Math.random } = {}) {
-    this.shuffle = order !== 'album';
+    this.shuffle = order === 'shuffle';
     this.random = random;
     this.photos = [];
     this.used = new Set();
@@ -76,9 +77,11 @@ export const LOOKAHEAD = 6;
  */
 export async function partnerFor(entry, rest, screenAspect, aspectOf) {
   if (!(screenAspect >= WIDE)) return null;
+  // A video clip plays alone (#83): never one of a pair.
+  if (entry?.video) return null;
   if (!((await aspectOf(entry)) < PORTRAIT)) return null;
   for (const other of rest.slice(0, LOOKAHEAD)) {
-    if ((await aspectOf(other)) < PORTRAIT) return other;
+    if (!other?.video && (await aspectOf(other)) < PORTRAIT) return other;
   }
   return null;
 }

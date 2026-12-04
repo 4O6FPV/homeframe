@@ -22,6 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from homeframe.ha.entity_ids import validate_entity_ids
+from homeframe.pictures.rotation import FrameOrder, person_ids
 from homeframe.pictures.shape import FitToScreen
 
 #: The board every Frame loads (core/frames.py makes and publishes it).
@@ -74,8 +75,14 @@ class FrameSettings(BaseModel):
     interval_seconds: int | None = Field(default=None, ge=5, le=86_400)
     transition: Transition = "crossfade"
     # `shuffle`: a fresh random order every round, so a long album does not
-    # come back in the same sequence; `album`: the album's own order (#55).
-    order: Literal["shuffle", "album"] = "shuffle"
+    # come back in the same sequence; `album`: the album's own order (#55);
+    # `newest` / `oldest`: by when each photo was taken (#83).
+    order: FrameOrder = "shuffle"
+    # Short video clips from Immich among the photos, muted (#83). Off unless
+    # chosen: a clip moves where a photo frame is still, and costs more.
+    videos: bool = False
+    # Immich people whose photos and clips this Frame never shows (#83).
+    leave_out: list[str] = Field(default_factory=list, max_length=32)
     # Two portrait photos side by side on a landscape screen, rather than one
     # over its blurred fill (#55).
     pair_portraits: bool = True
@@ -126,6 +133,11 @@ class FrameSettings(BaseModel):
             if not re.fullmatch(ALBUM_ID, album):
                 raise ValueError(f"{album!r} is not an album id")
         return list(dict.fromkeys(albums))
+
+    @field_validator("leave_out")
+    @classmethod
+    def _people(cls, ids: list[str]) -> list[str]:
+        return person_ids(ids)
 
     @field_validator("calendars", "wake_on")
     @classmethod
