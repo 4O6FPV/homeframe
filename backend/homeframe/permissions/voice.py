@@ -18,7 +18,8 @@ The rules, in order:
    rooms (`HassBroadcast`), asking Seerr for a movie or show (#103).
 3. The hard rule: a lock, the alarm, a garage door, a gate or a door is refused,
    always (policy.py `is_sensitive`, the same test the taps get).
-4. Scenes and scripts only when the admin listed that one.
+4. Scenes and scripts only when the admin approved that one and its check
+   against Home Assistant said it touches no lock (#65, permissions/scenes.py).
 5. Things to switch (lights, fans, covers, climate): only in the screen's own
    room, and only the categories allowed. A request Homeframe can't place in a
    room is refused.

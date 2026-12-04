@@ -65,6 +65,14 @@ class Permissions:
         self._lock = threading.Lock()
         self._cached: PermissionsConfig | None = None
         self._quiet: dict[tuple[str, str, str], float] = {}
+        from homeframe.permissions.scenes import SceneGuard
+
+        #: The approved scenes and scripts, each checked against Home Assistant (#65).
+        self.scenes = SceneGuard(ctx)
+
+    @property
+    def ctx(self) -> Any:
+        return self._ctx
 
     # --- the record --------------------------------------------------------
 
@@ -149,14 +157,16 @@ class Permissions:
     def _policy(self, assignment: Assignment, here: str | None) -> Policy | None:
         config = self.get()
         ended = assignment.expires is not None and assignment.expires < _today()
+        options = config.options.get(assignment.profile)
         return policy_for(
             assignment.profile,
-            config.options.get(assignment.profile),
+            options,
             here=here,
             ended=ended,
             simple_locks=config.simple_locks,
             music=assignment.music,
             play_next=assignment.play_next,
+            scenes=self.scenes.allowed(options.scenes) if options is not None else (),
         )
 
     def screen_assignment(self, key: str) -> Assignment:
@@ -443,7 +453,8 @@ class Permissions:
             profile=policy.profile,
             allow=frozenset(voice.categories(policy.profile)),
             room=room,
-            scenes=frozenset(voice.scenes),
+            # The profile's approved list, as far as its checks allow (#65).
+            scenes=policy.scenes,
             enabled=voice.enabled,
             ended=policy.ended,
             music=policy.music,

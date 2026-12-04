@@ -7,7 +7,10 @@
  * Nothing changes until something here does: every screen and person is Adult
  * until given another profile. The hard rule is not an option here because it
  * is not an option anywhere: Kid and Guest are never offered locks, the alarm,
- * the garage, scripts or scenes, and the server refuses a record that asks.
+ * the garage, nor scripts and scenes as a kind, and the server refuses a record
+ * that asks. Particular scenes and scripts can be approved for Kid and Guest
+ * (#65): one list per profile, for taps and voice, each checked against Home
+ * Assistant and shown refused, with why, when it touches a lock or a door.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -15,7 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   api, ApiError,
   type Assignment, type DashboardSummary, type Hours, type MusicLevel, type PermissionScreen, type PermissionsConfig,
-  type PermissionsView, type ProfileId, type ProfileOptions, type VoiceCategory, type VoiceOptions,
+  type PermissionsView, type ProfileId, type ProfileOptions, type SceneStatus, type VoiceCategory, type VoiceOptions,
 } from '../api';
 import { isolate } from '../../src/core/format.js';
 import { formatLocale, t } from '../../src/core/i18n.js';
@@ -262,7 +265,8 @@ function HoursEditor({ hours, onChange, id }: { hours: Hours[]; onChange: (next:
 
 /**
  * A Kid or Guest profile's voice assistant (#68): on or off, what it may do by
- * category, the scenes and scripts it may run, and (Kid) a grown-up's voice.
+ * category, and (Kid) a grown-up's voice. The scenes and scripts it may run are
+ * the profile's approved list (ScenesEditor, #65).
  * What it never does is said, not offered.
  */
 function VoiceEditor({ view, voice, profile, onChange }: {
@@ -272,7 +276,6 @@ function VoiceEditor({ view, voice, profile, onChange }: {
   const defaults = view.voice?.defaults?.[profile] ?? VOICE_DEFAULTS[profile] ?? [];
   const allow = voice.allow ?? defaults;
   const enabled = voice.enabled ?? true;
-  const [scenes, setScenes] = useState((voice.scenes ?? []).join(', '));
   const id = `permissions-${profile}-voice`;
   const name = profileName(profile);
   return (
@@ -290,13 +293,7 @@ function VoiceEditor({ view, voice, profile, onChange }: {
                 allow: event.target.checked ? [...allow, category] : allow.filter((c) => c !== category),
               })} />
           ))}
-          <Field label={t('admin.permissions.voice.scenes')} hint={t('admin.permissions.voice.scenesHint')}>
-            <Input id={`${id}-scenes`} size="sm" value={scenes}
-              onChange={(event) => {
-                setScenes(event.target.value);
-                onChange({ ...voice, scenes: sceneIds(event.target.value) });
-              }} />
-          </Field>
+          <p className="text-sm text-ink-2">{t('admin.permissions.voice.scenes')}</p>
           {profile === 'kid' ? (
             <>
               <Check id={`${id}-adult`} label={t('admin.permissions.voice.adultVoice')}
@@ -308,6 +305,56 @@ function VoiceEditor({ view, voice, profile, onChange }: {
           <p className="text-sm text-ink-2">{t('admin.permissions.voice.never')}</p>
         </>
       ) : <p className="text-sm text-ink-2">{t('admin.permissions.voice.offHint')}</p>}
+    </FieldGroup>
+  );
+}
+
+/** An approved scene's or script's last check, in words (#65). */
+function sceneVerdict(status: SceneStatus | undefined): { tone: 'ok' | 'alert'; text: string } {
+  if (!status) return { tone: 'alert', text: t('admin.permissions.scenes.unsaved') };
+  if (status.ok) return { tone: 'ok', text: t('admin.permissions.scenes.ok') };
+  const touches = status.touches
+    ? (status.touches_name && status.touches_name !== status.touches
+      ? `${status.touches_name} (${status.touches})` : status.touches)
+    : '';
+  const why = t(`admin.permissions.scenes.why.${status.why ?? 'offline'}`, { touches });
+  const via = status.via.length ? ` ${t('admin.permissions.scenes.via', { via: status.via.join(' → ') })}` : '';
+  return { tone: 'alert', text: `${why}${via}` };
+}
+
+/**
+ * The scenes and scripts an admin approved for Kid or Guest (#65): one list,
+ * for the screens' taps and the scoped voice. Each one's last check against
+ * Home Assistant is said under it.
+ */
+function ScenesEditor({ view, scenes, profile, onChange }: {
+  view: PermissionsView; scenes: string[]; profile: ProfileId; onChange: (next: string[]) => void;
+}) {
+  const [text, setText] = useState(scenes.join(', '));
+  const id = `permissions-${profile}-scenes`;
+  return (
+    <FieldGroup legend={t('admin.permissions.scenes.legend')} hint={t('admin.permissions.scenes.hint')}>
+      <Field label={t('admin.permissions.scenes.label')} hint={t('admin.permissions.scenes.idsHint')}>
+        <Input id={id} size="sm" value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            onChange(sceneIds(event.target.value));
+          }} />
+      </Field>
+      {scenes.length ? (
+        <ul className="m-0 grid list-none gap-xs p-0" aria-label={t('admin.permissions.scenes.checks', { profile: profileName(profile) })}>
+          {scenes.map((scene) => {
+            const status = view.scenes?.[scene];
+            const verdict = sceneVerdict(status);
+            return (
+              <li key={scene} className="grid" data-scene={scene}>
+                <span dir="auto">{status?.name && status.name !== scene ? `${status.name} · ${scene}` : scene}</span>
+                <span className={`text-sm ${verdict.tone === 'ok' ? 'text-ink-2' : 'text-alert'}`}>{verdict.text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </FieldGroup>
   );
 }
@@ -360,8 +407,13 @@ function Options({ view, draft, setDraft, profile }: {
         <HoursEditor id={`${id}-hours`} hours={options.media_hours ?? []} onChange={(media_hours) => set({ media_hours })} />
       ) : null}
       {profile === 'kid' || profile === 'guest' ? (
-        <VoiceEditor view={view} voice={options.voice ?? {}} profile={profile}
-          onChange={(voice) => set({ voice })} />
+        <>
+          <ScenesEditor view={view} profile={profile}
+            scenes={[...new Set([...(options.scenes ?? []), ...(options.voice?.scenes ?? [])])]}
+            onChange={(scenes) => set({ scenes, ...(options.voice?.scenes?.length ? { voice: { ...options.voice, scenes: [] } } : {}) })} />
+          <VoiceEditor view={view} voice={options.voice ?? {}} profile={profile}
+            onChange={(voice) => set({ voice })} />
+        </>
       ) : null}
       {profile === 'simple' ? (
         <>

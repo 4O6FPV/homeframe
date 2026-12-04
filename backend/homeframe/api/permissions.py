@@ -3,7 +3,12 @@
   GET /api/permissions    the record, the catalogs, the screens, people and
                           rooms to assign, and the last refusals
   PUT /api/permissions    save the record (refused when another admin saved
-                          since this copy was read: 409)
+                          since this copy was read: 409; refused when a newly
+                          approved scene or script touches a lock: 422, #65)
+
+The answer's `scenes` is each approved scene's and script's last check against
+Home Assistant (permissions/scenes.py): `ok`, and `why`, `touches` and `via`
+when it is refused.
 """
 
 from __future__ import annotations
@@ -116,6 +121,8 @@ def _body(ctx: AppContext) -> dict[str, Any]:
         "screens": _screens(ctx),
         "people": _people(ctx),
         "rooms": _rooms(ctx),
+        # Each approved scene and script, as last checked (#65).
+        "scenes": permissions.scenes.status(),
         "refusals": [
             {"at": entry.get("at"), "sentence": entry.get("sentence"),
              "profile": (entry.get("detail") or {}).get("profile")}
@@ -125,11 +132,12 @@ def _body(ctx: AppContext) -> dict[str, Any]:
     }
 
 
-def _tv_music(ctx: AppContext) -> dict[str, tuple[str, bool]]:
-    """Each TV's music level and play_next (#106): what its config says."""
+def _tv_music(ctx: AppContext) -> dict[str, Any]:
+    """What each TV's config says of its profile: its music level and
+    play_next (#106), and the policies behind what it may switch (#66)."""
     from homeframe.tv import store as tv_store
 
-    out: dict[str, tuple[str, bool]] = {}
+    out: dict[str, Any] = {}
     try:
         rows = tv_store.q("select id from tvs")
     except Exception as exc:  # noqa: BLE001 - no TV store: no TV to tell
@@ -137,7 +145,8 @@ def _tv_music(ctx: AppContext) -> dict[str, tuple[str, bool]]:
         return out
     for row in rows:
         said = ctx.permissions.music_access(f"tv:{row['id']}")
-        out[row["id"]] = (said["level"], bool(said["play_next"]))
+        out[row["id"]] = (said["level"], bool(said["play_next"]),
+                          ctx.permissions.policies_for(f"tv:{row['id']}"))
     return out
 
 
@@ -150,6 +159,43 @@ async def _push_tvs(tv_ids: list[str]) -> None:
             await tvs.push_config(tv_id)
         except Exception as exc:  # noqa: BLE001 - a TV's push must not fail the save
             log.warning("permissions: TV %s config push failed: %s", tv_id, exc)
+
+
+def _refuse_unsafe_scenes(ctx: AppContext, config: PermissionsConfig) -> None:
+    """Check every approved scene and script against Home Assistant now, and
+    refuse the save when one an admin is approving touches a lock, the alarm,
+    a garage door, a gate or a door (#65): refused, not saved, so nobody
+    believes a kid's screen was given the front door. One that can't be read
+    yet (Home Assistant away) is saved and stays refused until it can be."""
+    guard = ctx.permissions.scenes
+    before = {(profile, scene) for profile, options in ctx.permissions.get().options.items()
+              for scene in options.scenes}
+    wanted = {(profile, scene) for profile, options in config.options.items()
+              for scene in options.scenes}
+    if not wanted:
+        return
+    import anyio.from_thread
+
+    results = anyio.from_thread.run(guard.inspect, {scene for _profile, scene in wanted})
+    for profile, scene in sorted(wanted - before):
+        result = results.get(scene)
+        if result is not None and result.why == "sensitive":
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail=_unsafe_words(ctx, profile, result))
+
+
+def _unsafe_words(ctx: AppContext, profile: str, result: Any) -> str:
+    def name(entity_id: str) -> str:
+        fact = ctx.permissions.facts(entity_id)
+        return fact.name if fact is not None and fact.name else entity_id
+
+    touches = result.touches or ""
+    what = f"{name(touches)} ({touches})" if "." in touches and name(touches) != touches \
+        else touches or "a lock, the alarm, a garage door or a door"
+    through = f" through {', '.join(result.via)}" if result.via else ""
+    return (f"“{name(result.entity_id)}” can’t be approved for {profile.title()}: it reaches "
+            f"{what}{through}. Kid and Guest screens never control locks, the alarm, "
+            "garage doors, gates or doors.")
 
 
 @router.get("")
@@ -179,6 +225,7 @@ def put_permissions(
         message = str(first.get("msg") or "That is not a valid setting").removeprefix(
             "Value error, ")
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=message) from None
+    _refuse_unsafe_scenes(ctx, config)
     try:
         saved = ctx.permissions.save(
             config, revision=revision if isinstance(revision, int) else None)
@@ -193,8 +240,8 @@ def put_permissions(
     for panel_id in sorted(set(held_before) | set(held_after)):
         if held_before.get(panel_id) != held_after.get(panel_id):
             ctx.directives.send(panel_id, {"type": "agent_config"})
-    # A TV whose music changed (a Guest TV, #106) is sent its config at once,
-    # so it stops drawing the controls it may no longer use.
+    # A TV whose music or profile changed (a Guest TV, #106, #66) is sent its
+    # config at once, so it stops drawing the controls it may no longer use.
     music_after = _tv_music(ctx)
     changed = sorted(i for i in music_after if music_before.get(i) != music_after[i])
     if changed:

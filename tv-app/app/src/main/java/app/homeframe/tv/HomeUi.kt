@@ -625,11 +625,14 @@ fun AtHome(cfg: TvConfig, look: Look, states: Map<String, EntityState>, guest: B
 @Composable
 fun QuickControls(cfg: TvConfig, look: Look, states: Map<String, EntityState>) {
     Spacer(Modifier.height(20.dp))
+    val access = Repo.bundle.collectAsState().value.access
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
         items(cfg.quick_controls) { id ->
             val s = states[id]
             val on = s?.state in listOf("on", "open", "playing", "unlocked")
-            Surface(onClick = { HubService.instance?.ha?.press(id) },
+            // a Kid or Guest TV (#66): a lock or a door it may not switch is its status, not a button
+            val may = access.maySwitch(id)
+            Surface(onClick = { HubService.instance?.ha?.press(id) }, enabled = may,
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
                 colors = ClickableSurfaceDefaults.colors(containerColor = look.surface.copy(alpha = if (on) .3f else .1f),
                     focusedContainerColor = look.surface.copy(alpha = .4f)),

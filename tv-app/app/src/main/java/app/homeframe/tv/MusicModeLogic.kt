@@ -38,12 +38,19 @@ import kotlinx.serialization.json.putJsonArray
 )
 
 /**
- * The music this TV may use (#106; the walls' `access`, #67), from its config: [music] is
+ * What this TV may use (the walls' `access`, #67), from its config. The music (#106): [music] is
  * "full", "queue" (a guest: see what plays and the queue, add songs, nothing else) or "none";
- * [play_next] is "queue"'s one option. The server refuses the rest whatever is drawn: this is
- * so the TV doesn't draw what it may not do.
+ * [play_next] is "queue"'s one option. What it may switch (#66): [profile] (null: Adult, as
+ * before), [doors] "status" (locks, the alarm and the garage as status only) or "full",
+ * [blocked] (the things in its config and its room the profile may never switch), [ask] (the
+ * words a refusal uses) and [ended]. The server refuses the rest whatever is drawn: this is so
+ * the TV doesn't draw what it may not do. An older hub sends only the music: everything is drawn.
  */
-@Serializable data class MusicAccess(val music: String = "full", val play_next: Boolean = true) {
+@Serializable data class MusicAccess(
+    val music: String = "full", val play_next: Boolean = true,
+    val profile: String? = null, val doors: String = "full", val blocked: List<String> = emptyList(),
+    val ask: String = "", val ended: Boolean = false,
+) {
     /** An unknown level (a newer hub) is full, as the walls read it. */
     val level: String get() = if (music in LEVELS) music else "full"
     /** Transport, volume, rooms, the queue's own options, End: the hosts'. */
@@ -51,7 +58,30 @@ import kotlinx.serialization.json.putJsonArray
     /** Adds songs to the queue (a guest). */
     val canAdd: Boolean get() = level == "queue"
     val playNext: Boolean get() = full || play_next
-    companion object { val LEVELS = setOf("full", "queue", "none") }
+    /** Locks, the alarm, the garage and doors as status only (a Kid or Guest TV, #66). */
+    val doorsStatus: Boolean get() = profile != null && doors != "full"
+    /** Whether the TV may offer to switch [entityId]: one the server did not say it may never
+     *  switch, and while doors are status only, not a lock, the alarm or the garage. */
+    fun maySwitch(entityId: String): Boolean {
+        if (profile != null && ended) return false
+        if (entityId in blocked) return false
+        if (doorsStatus && (entityId.substringBefore('.') in DOOR_DOMAINS || "garage" in entityId)) return false
+        return true
+    }
+    /** Whether an alert chip's button may be offered: its service's domain and every entity it names. */
+    fun mayRun(service: String, data: Map<String, Any?>): Boolean {
+        if (profile == null) return true
+        if (ended) return false
+        val domain = service.substringBefore('.')
+        if (doorsStatus && (domain in DOOR_DOMAINS || "garage" in service)) return false
+        val ids = when (val e = data["entity_id"]) { is String -> e.split(',').map { it.trim() }; is List<*> -> e.mapNotNull { it as? String }; else -> emptyList() }
+        return ids.all(::maySwitch)
+    }
+    companion object {
+        val LEVELS = setOf("full", "queue", "none")
+        /** Never switched from a Kid or Guest TV; a garage door is judged by its name too. */
+        val DOOR_DOMAINS = setOf("lock", "alarm_control_panel")
+    }
 }
 
 /** A window of the queue: [index] is the playing item's place in [items] (null/-1 outside it). */

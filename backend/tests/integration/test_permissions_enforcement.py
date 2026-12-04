@@ -65,6 +65,8 @@ PROFILES = ["kid", "guest"]
 @pytest.fixture
 def ha() -> MockHA:
     with threaded_mock_ha() as runner:
+        # So a test can change the house as Home Assistant would (`runner.call`).
+        runner.mock.runner = runner  # type: ignore[attr-defined]
         yield runner.mock
 
 
@@ -534,3 +536,72 @@ def test_only_an_admin_reads_or_changes_permissions(house) -> None:
 def test_service_call_error_is_the_base_of_a_refusal() -> None:
     """Every route that already catches ServiceCallError catches a refusal."""
     assert issubclass(NotPermitted, ServiceCallError)
+
+
+# --- approved scenes and scripts (#65) ------------------------------------------
+
+
+def _approve(client: AdminClient, *scenes: str):
+    current = client.get("/api/permissions").json()["config"]
+    return client.put("/api/permissions", json={
+        **current, "screens": {"panel:kitchen": {"profile": "kid"}},
+        "options": {"kid": {"scenes": list(scenes)}}})
+
+
+@pytest.mark.adversarial
+def test_a_script_that_unlocks_a_door_cannot_be_approved(house, ha) -> None:
+    admin, _ = house
+    ha.state.script_configs["script.bedtime"] = {"sequence": [
+        {"action": "light.turn_off", "target": {"entity_id": "light.kitchen_main"}},
+        {"action": "script.turn_on", "target": {"entity_id": "script.lock_up"}}]}
+    ha.state.script_configs["script.lock_up"] = {"sequence": [
+        {"action": "lock.unlock", "target": {"entity_id": "lock.front_door"}}]}
+    refused = _approve(admin, "script.bedtime")
+    assert refused.status_code == 422, refused.text
+    words = refused.json()["detail"]
+    assert "Front Door Lock" in words and "script.lock_up" in words
+    assert admin.get("/api/permissions").json()["config"]["options"] == {}
+
+
+@pytest.mark.adversarial
+def test_an_approved_scene_runs_from_a_kid_screen_until_home_assistant_changes_it(
+        house, ha) -> None:
+    admin, token = house
+    ha.runner.call(ha.set_state("scene.movie_night", "scening",
+                                {"entity_id": ["light.kitchen_main"]}))
+    time.sleep(0.3)
+    saved = _approve(admin, "scene.movie_night")
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["scenes"]["scene.movie_night"]["ok"] is True
+    assert saved.json()["config"]["options"]["kid"]["scenes"] == ["scene.movie_night"]
+
+    def tap(msg_id: int) -> dict:
+        with without_session(admin) as anon, anon.websocket_connect(
+                f"/ws/panel?dashboard_id=kitchen&token={token}") as ws:
+            hello = hello_of(ws)
+            tiles = [t.get("entity") for page in hello["dashboard"]["pages"]
+                     for w in page.get("widgets") or []
+                     for t in (w.get("config") or {}).get("tiles") or []]
+            return {"result": call(ws, "scene", "turn_on", {"entity_id": "scene.movie_night"},
+                                   {}, msg_id), "tiles": tiles}
+
+    first = tap(1)
+    assert first["result"]["success"] is True, first
+    assert "scene.movie_night" in first["tiles"]
+    assert "script.open_garage" not in first["tiles"]
+    assert [c.domain for c in ha.service_calls] == ["scene"]
+
+    # Somebody adds the front door to the scene in Home Assistant: the next
+    # check (a reload, a registry change, or here a save) refuses it.
+    unsafe = ["light.kitchen_main", "lock.front_door"]
+    ha.runner.call(ha.set_state("scene.movie_night", "scening", {"entity_id": unsafe}))
+    again = _approve(admin, "scene.movie_night")
+    assert again.status_code == 200, again.text
+    status = again.json()["scenes"]["scene.movie_night"]
+    assert (status["ok"], status["why"], status["touches"]) == (False, "sensitive",
+                                                                "lock.front_door")
+    second = tap(2)
+    assert second["result"]["success"] is False
+    assert second["result"]["code"] == "not_permitted"
+    assert "scene.movie_night" not in second["tiles"]
+    assert len(ha.service_calls) == 1

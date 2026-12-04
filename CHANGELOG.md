@@ -61,6 +61,25 @@ would notice adds a line here; the release moves them under a new version.
   e-ink displays and in the glance's next events, an event on several
   people's calendars is one row naming everyone, not one row per calendar.
   A calendar tile's month view draws the same bars instead of dots.
+- **Approved scenes and scripts for Kid and Guest (#65):** an admin can list
+  the scenes and scripts a Kid or Guest profile may run ("Movie night",
+  "Bedtime lights"), one list per profile for its screens' taps and its scoped
+  voice (a list saved under Voice before moves there). Homeframe reads each one
+  in Home Assistant, through the scripts, scenes and automations it runs in
+  turn, and refuses it while anything it does touches a lock, the alarm, a
+  garage door, a gate or a door, or when it can't read it (a template, a
+  blueprint). It checks when the list is saved (approving a script that
+  unlocks a door is refused, with why) and again whenever Home Assistant
+  reloads its scripts, scenes or automations or its registries change. The
+  Permissions page says under each one whether it is allowed, and why not.
+- **The TV app draws only what a Kid or Guest TV may use (#66):** as the wall
+  screens are served their boards, a Kid or Guest TV is sent its config without
+  the quick controls and one-press buttons its profile could never use (no
+  "Lock up", no button for a scene nobody approved), its alert chips without
+  the buttons it may not press ("Lock it"), and `access` saying the rest: locks,
+  the alarm and the garage as status only, and the lights, heating and speakers
+  it may not switch drawn without their controls. Saving a TV's profile sends it
+  its config at once.
 - **A tablet as a speaker (#85):** a screen's new Speaker section has "Use as
   a speaker" (off by default). The tablet then becomes a Music Assistant player
   that plays in sync with the house's other speakers (Sendspin, Music

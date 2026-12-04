@@ -60,7 +60,7 @@ object Alerts {
     private val putAway = mutableSetOf<String>()
     private val main = Handler(Looper.getMainLooper())
 
-    fun fromCommand(d: Map<String, Any?>): Alert = ChipLogic.parse(d)
+    fun fromCommand(d: Map<String, Any?>): Alert = ChipLogic.parse(d, access = Repo.bundle.value.access)
 
     fun show(ctx: Context, a: Alert) {
         if (!Repo.bundle.value.config.alerts) return

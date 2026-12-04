@@ -46,10 +46,54 @@ A thing counts as a lock, alarm, garage or door when it is:
   `button.front_gate`), because openers are often relays;
 - anything whose id says garage.
 
-Scripts, scenes and automations are not offered to Kid and Guest at all:
-Homeframe cannot see what a script does, and "Movie night" could unlock a door.
-Neither are calls aimed at an area, a device, a label or `all` rather than at
-named things, because Homeframe cannot check what such a call would reach.
+Scripts, scenes and automations are not offered to Kid and Guest as a kind:
+"Movie night" could unlock a door. Only the ones an admin approves by name can
+run, and Homeframe reads each of those in Home Assistant and refuses it while it
+touches any of the above ([Approved scenes and scripts](#approved-scenes-and-scripts)).
+Calls aimed at an area, a device, a label or `all` rather than at named things
+are refused too, because Homeframe cannot check what such a call would reach.
+
+## Approved scenes and scripts
+
+A Kid or Guest profile can be given particular scenes and scripts, under
+**Rooms & people → Permissions → Profile options → Approved scenes and
+scripts** (entity ids, `scene.movie_night, script.bedtime_story`). It is one
+list per profile: the profile's screens may tap them, and its scoped voice may
+run them ([Voice](#voice)). No other scene or script runs for that profile.
+
+The hard rule still holds. Homeframe reads what each approved one does in Home
+Assistant, the same way its script and scene editors do, and refuses it while
+anything it would do touches a lock, the alarm, a garage door, a gate or a
+door, by the same test the taps get ([The hard rule](#the-hard-rule)):
+
+- **a script:** every step of its sequence, through `choose`, `if`, `repeat`,
+  `parallel` and `sequence`; each service call's targets, where an area, a
+  device or a floor stands for every entity of that kind in it; device actions
+  (a lock's "unlock"); a call that names nothing, by its name
+  (`rest_command.open_garage`); and the scripts, scenes and automations it runs
+  or triggers in turn, to any depth;
+- **a scene:** every entity it sets;
+- **an automation** a script triggers or turns on: its actions, the same way.
+
+What Homeframe can't read is refused, not guessed: a target or a service worked
+out by a template, a label as a target, a blueprint script, a scene whose
+entities Home Assistant doesn't list (some integrations' scenes), or a step of
+a kind it doesn't know. Firing an event is not followed: an automation that
+listens for it is its own configuration, as a sentence trigger is for the voice.
+
+**When it checks:**
+
+- when you save the list: approving one that touches a lock is refused, and the
+  page says what it reaches and through which scripts;
+- whenever Home Assistant reloads its scripts, scenes or automations (saving
+  one in its editor does), its registries change (a cover's device class, a
+  rename), it reconnects, and every half hour.
+
+Until a check has said yes (Homeframe just started, Home Assistant away), the
+scene or script does not run. One that a later check refuses stops running at
+once, is drawn off the profile's boards, and the refusal is written to the
+audit trail. Under each approved one the Permissions page says **Allowed**, or
+why not.
 
 ## Screens and people together
 
@@ -114,8 +158,22 @@ guest would see it, with your session, and refuses what they would be refused,
 so you can try it before you hand it over. It checks the board's own controls;
 the music, TV and camera routes are checked on the real screen.
 
-**Homeframe for TV** is checked the same way on the server; the TV app does not
-hide anything yet, and shows the refusal's words when a control is refused.
+**Homeframe for TV** is checked the same way on the server, and a Kid or Guest
+TV is served what it may use the way a wall is served its board (#66):
+
+- its config comes without the quick controls and one-press buttons its profile
+  could never use (no **Lock up** or **Close the garage**, no Goodnight countdown
+  a Kid's kinds don't cover, no button for a scene nobody approved);
+- its alert chips come without the buttons it may not press: it is told the
+  front door is unlocked, without **Lock it**;
+- its config's `access` says the rest (`profile`, `doors: "status"`, `blocked`,
+  `ask`, `ended`), and the app draws locks, the alarm and the garage as status
+  only, and the lights, the heating and the quick controls it may never switch
+  without their controls.
+
+Saving a TV's profile sends it its config at once. Hours are left out, as on the
+walls: outside TV time a control says so when pressed. A refusal from a
+one-press button or a chip still shows its words.
 
 ## Guest music (queue only)
 
@@ -193,7 +251,7 @@ for Home Assistant, which does only what that profile allows.
 | Fans, blinds and shades, heating and cooling in the room | no (you can allow it) | no (you can allow it) |
 | Shopping lists and notes | no (you can allow it) | no (you can allow it) |
 | Messages to the household ("tell Sam dinner's ready", [MESSAGES.md](MESSAGES.md#by-voice)) | yes | no (you can allow it) |
-| Scenes and scripts | only ones you list | only ones you list |
+| Scenes and scripts | only [approved ones](#approved-scenes-and-scripts) | only approved ones |
 | **Never**: locks, the alarm, garage doors, gates and doors; anything outside the room; announcements to other rooms; a message to a room; [requesting movies and shows](#requests-movies-and-shows); scripts and scenes you did not list; anything else | | |
 
 A refused request gets a calm spoken answer: **"That needs a grown-up."** on a
@@ -214,8 +272,8 @@ have a **Voice** section:
 - **Voice assistant on**: off, that profile's tablets have no voice assistant
   at all (and it can't be turned on at the tablet).
 - A checkbox per category, ticked as in the table above until you change them.
-- **Scenes and scripts it may run**: entity ids (`scene.bedtime`). Homeframe
-  can't see what a scene or script does, so list only ones you trust.
+- Scenes and scripts: the profile's [approved list](#approved-scenes-and-scripts),
+  the same one its screens use (a list saved here before moves there).
 - **A grown-up's voice gets full access** (Kid only, off unless you turn it
   on; see below).
 
@@ -340,9 +398,10 @@ For **Kid**, **Guest** and **Simple** you can change:
   screen is in.
 - **TV and music hours** (Kid): one or more windows, such as 7:00–8:00 and
   16:00–19:30 on school days. None set means any time.
+- **Approved scenes and scripts** (Kid and Guest): the ones it may run, from
+  its screens and by voice ([Approved scenes and scripts](#approved-scenes-and-scripts)).
 - **Voice** (Kid and Guest): on or off, what the scoped assistant may do by
-  category, the scenes and scripts it may run, and (Kid) a grown-up's voice
-  ([Voice](#voice)).
+  category, and (Kid) a grown-up's voice ([Voice](#voice)).
 
 Admin and Adult have no options: they are what Homeframe always did.
 
@@ -357,8 +416,8 @@ One record, `permissions`, in the configuration store (and in backups):
               "panel:living": {"profile": "adult", "music": "queue", "play_next": true}},
   "people":  {"person_sam": {"profile": "kid"}},
   "options": {"kid": {"kinds": ["lights", "media", "lists"], "media_hours": [{"start": "16:00", "end": "19:30"}],
-                       "voice": {"allow": ["lights", "timers", "weather", "time"], "scenes": ["scene.bedtime"],
-                                 "adult_voice": true}},
+                       "scenes": ["scene.bedtime", "script.movie_night"],
+                       "voice": {"allow": ["lights", "timers", "weather", "time"], "adult_voice": true}},
               "guest": {"voice": {"enabled": false}}},
   "guest_queue_limit": 3,
   "guest_badges": false,
@@ -376,9 +435,9 @@ These are the defaults for now; the owner may revisit them.
 | --- | --- |
 | Visitors on your Wi-Fi (the guest board, not signed in) | **Adult**, as before, until you give them a profile |
 | A Guest past its last day | Can do **nothing** until an admin changes its profile; it does not become Adult |
-| Scripts and scenes on Kid and Guest | **Blocked** on the screens. By voice, only the ones listed in the profile's Voice section |
+| Scripts and scenes on Kid and Guest | Only the ones an admin approved, and only while each one's check against Home Assistant says it touches no lock, alarm, garage door or door |
 | Kid and Guest tablets' voice | **Scoped**: lights in the room, timers, weather, the time, adding songs; a grown-up's voice off |
-| Homeframe for TV | Enforced on the server; hiding the TV's controls is a follow-up |
+| Homeframe for TV | Enforced on the server, and served only what it may use (#66) |
 | What a profile can see | Unchanged beyond Guest's cameras |
 | "Screen settings" | The tablet's volume levels only |
 | Admin and Adult on a screen | The same |

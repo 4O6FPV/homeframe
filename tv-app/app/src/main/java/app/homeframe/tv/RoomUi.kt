@@ -136,7 +136,7 @@ fun QuickActions(cfg: TvConfig, look: Look, states: Map<String, EntityState>, mo
         horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
         // the demo house's way out, on Home where a reviewer looks first (Demo.kt)
         val actions = if (Demo.labelled) cfg.quick_actions + QuickAction("Leave demo", Demo.LEAVE_ACTION, "") else cfg.quick_actions
-        val shown = actions.filter { buttonVisible(it.action, states, now, cfg.entities) || done == it.action }
+        val shown = actions.filter { buttonVisible(it.action, states, now, cfg.entities, Repo.bundle.value.access) || done == it.action }
         // keyed by action and place: a remembered key never names a different button
         items(shown.size, key = { "${shown[it].action}#$it" }) { i ->
             val qa = shown[i]
@@ -303,7 +303,9 @@ fun ClimateChip(cfg: TvConfig, look: Look, states: Map<String, EntityState>) {
     val setA by androidx.compose.animation.core.animateFloatAsState((set ?: 0.0).toFloat(), tween(900), label = "set")
     val action = (c.attrs["hvac_action"] as? String)?.replace('_', ' ') ?: c.state
     val name = c.name.replace(" Thermostat", "")
-    Surface(onClick = { open = true }, modifier = Modifier.homeFocus("climate"), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+    // a Kid or Guest TV that may not change the heating (#66): the reading, not a menu
+    val may = Repo.bundle.collectAsState().value.access.maySwitch(c.id)
+    Surface(onClick = { open = true }, enabled = may, modifier = Modifier.homeFocus("climate"), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(containerColor = look.glassFill, focusedContainerColor = look.text.copy(alpha = .9f),
             contentColor = look.sub, focusedContentColor = look.onInk),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f * PRESSED)) {
@@ -313,7 +315,7 @@ fun ClimateChip(cfg: TvConfig, look: Look, states: Map<String, EntityState>) {
             append("  ·  $action")
         }, Modifier.padding(14.dp, 6.dp), fontFamily = LocalLook.current.font, fontSize = androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp))
     }
-    if (open) {
+    if (open && may) {
         val modes = (c.attrs["hvac_modes"] as? List<*>)?.map { it.toString() }.orEmpty()
         val items = buildList {
             if (set != null && c.state != "off") {
@@ -466,9 +468,11 @@ private fun BrightnessSlider(l: EntityState, actual: Int, look: Look) {
  * (breakfast 5:00-12:00, dinner 16:00-24:00; fed = entities.pets_fed since it began). A button
  * whose entity the house has not set (config.entities) does not show.
  */
-fun buttonVisible(action: String, states: Map<String, EntityState>, now: Long, e: HouseEntities): Boolean = when (action) {
-    "lock_up" -> e.front_lock.isNotBlank() && states[e.front_lock]?.state.let { it == null || it != "locked" }
-    "garage_close" -> e.garage_door.isNotBlank() && states[e.garage_door]?.state.let { it == null || it == "open" || it == "opening" }
+fun buttonVisible(action: String, states: Map<String, EntityState>, now: Long, e: HouseEntities,
+                  access: MusicAccess = MusicAccess()): Boolean = when (action) {
+    // a Kid or Guest TV (#66): the doors are status only (the server leaves these off its config too)
+    "lock_up" -> access.maySwitch(e.front_lock) && e.front_lock.isNotBlank() && states[e.front_lock]?.state.let { it == null || it != "locked" }
+    "garage_close" -> access.maySwitch(e.garage_door) && e.garage_door.isNotBlank() && states[e.garage_door]?.state.let { it == null || it == "open" || it == "opening" }
     // evening buttons: from 7 PM to 3 AM, or while their countdown is running (so it can be canceled)
     "bedtime" -> eveningNow(now) || states[e.bedtime.timer]?.state == "active"
     "bedroom_lights_off_30" -> eveningNow(now) || states[e.bedtime.lights_off_timer]?.state == "active"

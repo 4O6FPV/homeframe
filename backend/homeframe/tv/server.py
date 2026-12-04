@@ -133,6 +133,11 @@ def bind(ctx: Any) -> None:
 
     tv_api.seerr = requests_of(ctx)
     tv_api.permissions = getattr(ctx, "permissions", None)
+    if tv_api.permissions is not None:
+        from homeframe.tv import access as tv_access
+
+        hub.shape = lambda tv_id, message: tv_access.shape_command(
+            tv_api.permissions, tv_id, message)
     tv_api.plex_feeds = ctx.plex_feeds
     tv_api.plex_rows = getattr(ctx, "plex_rows", None)
     tv_api.panel_display = ctx.house.display

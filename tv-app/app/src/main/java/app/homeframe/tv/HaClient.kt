@@ -332,6 +332,8 @@ class HaClient(private val scope: CoroutineScope) {
     }
 
     fun press(entityId: String) {
+        // a Kid or Guest TV (#66): what its profile may never switch is status only
+        if (!Repo.bundle.value.access.maySwitch(entityId)) return
         val domain = entityId.substringBefore('.')
         val state = Repo.state(entityId)?.state
         val (svcDomain, service) = when (domain) {
@@ -500,6 +502,13 @@ fun subscribedEntities(c: TvConfig, room: String, lights: List<String> = emptyLi
 /** This TV room's lights, from HA's room-lights map sensor (entities.room_lights_map; main light first). */
 @Suppress("UNCHECKED_CAST")
 fun roomLights(room: String = Prefs.room): List<String> {
+    // a Kid or Guest TV (#66): only the lights its profile may switch
+    val access = Repo.bundle.value.access
+    return roomLightsAll(room).filter(access::maySwitch)
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun roomLightsAll(room: String): List<String> {
     val cfg = Repo.bundle.value.config
     cfg.room_lights.takeIf { it.isNotEmpty() }?.let { return it }
     val map = cfg.entities.room_lights_map.ifBlank { return emptyList() }

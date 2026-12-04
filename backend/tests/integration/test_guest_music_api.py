@@ -340,11 +340,16 @@ def test_a_guest_tv_is_told_its_music_in_its_config(party, monkeypatch) -> None:
 
     monkeypatch.setattr(tvs, "push_config", push)
     tv = tv_store.q("select * from tvs where id = ?", "tv-den")[0]
-    assert asyncio.run(tv_api.bundle_for(tv))["access"] == {"music": "full", "play_next": True}
+    assert asyncio.run(tv_api.bundle_for(tv))["access"] == {
+        "music": "full", "play_next": True, "profile": None, "doors": "full", "blocked": [],
+        "ask": "", "ended": False}
 
     assign(admin, screens={"tv:tv-den": {"profile": "guest", "play_next": True}})
     assert pushed == ["tv-den"]
-    assert asyncio.run(tv_api.bundle_for(tv))["access"] == {"music": "queue", "play_next": True}
+    said = asyncio.run(tv_api.bundle_for(tv))["access"]
+    assert (said["music"], said["play_next"]) == ("queue", True)
+    # What it may switch, as a wall is served it (#66).
+    assert (said["profile"], said["doors"], said["ask"]) == ("guest", "status", "not_here")
 
     assign(admin, screens={"tv:tv-den": {"profile": "guest", "music": "none"}})
     assert asyncio.run(tv_api.bundle_for(tv))["access"]["music"] == "none"
@@ -358,4 +363,6 @@ def test_a_bare_tv_app_has_full_music(monkeypatch) -> None:
     from homeframe.tv import tv_api
 
     monkeypatch.setattr(tv_api, "permissions", None)
-    assert tv_api.access_for({"id": "any"}) == {"music": "full", "play_next": True}
+    assert tv_api.access_for({"id": "any"}) == {
+        "music": "full", "play_next": True, "profile": None, "doors": "full", "blocked": [],
+        "ask": "", "ended": False}

@@ -244,15 +244,20 @@ def mix_memories(memories: list[str], albums: list[str]) -> list[str]:
     return mixed
 
 
-def access_for(tv: dict[str, Any]) -> dict[str, Any]:
-    """The music this TV may use (#106), as a wall's hello says it (#67):
-    `music` full, queue or none, and `play_next` (queue only's one option).
-    The server refuses the rest whatever the TV draws; this is so it doesn't
-    draw transport, volume and speakers a Guest TV can't use."""
+def access_for(tv: dict[str, Any], cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What this TV may use, as a wall's hello says it: the music (#106, #67),
+    `music` full, queue or none, and `play_next` (queue only's one option);
+    and what it may switch (#66, tv/access.py): `profile`, `doors` "status"
+    or "full", `blocked` (things it may never switch) and `ask`. The server
+    refuses the rest whatever the TV draws; this is so it doesn't draw it."""
+    from homeframe.tv import access
+
     if permissions is None:
-        return {"music": "full", "play_next": True}
+        return {"music": "full", "play_next": True, **access.OPEN}
     said = permissions.music_access(f"tv:{tv['id']}")
-    return {"music": said["level"], "play_next": bool(said["play_next"])}
+    ctx = getattr(permissions, "ctx", None)
+    return {"music": said["level"], "play_next": bool(said["play_next"]),
+            **access.access_for(permissions, ctx, tv, cfg or {})}
 
 
 def world_for(tv: dict[str, Any]) -> dict[str, Any] | None:
@@ -284,6 +289,10 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         found = plex_rows.tv_entities(found)
     cfg["entities"] = config.effective_entities(cfg.get("entities"), found)
     cfg = config.effective_settings(cfg, defaults.found_settings(tv["room"]))
+    # A Kid or Guest TV (#66): without the quick controls and buttons it may never use.
+    from homeframe.tv import access as tv_access
+
+    cfg = tv_access.shape_config(permissions, tv, cfg)
     # The house's own words: its sleep entity (Setup → Look → Night) and its camera names.
     if appearance is not None:
         look = appearance.get()
@@ -375,7 +384,7 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         "seerr": seerr.for_tv(tv["id"]) if seerr is not None
         else {"search": False, "request": False, "why": ""},
         # The music it may use (#106): a Guest TV sees what plays and the queue, and adds songs.
-        "access": access_for(tv),
+        "access": access_for(tv, cfg),
         # Its sleep timer (tv/actions.py), and what the other TVs are doing (tv/activity.py).
         "sleep_timer_ends": tv_actions.sleep_ends(tv["id"]) if tv_actions is not None else 0,
         "tv_activity": activity.others(tv["id"]),

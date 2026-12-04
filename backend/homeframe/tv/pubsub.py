@@ -45,6 +45,9 @@ class Hub:
         # Run for each TV a broadcast command was for, sent or not (tv/acks.py waits for
         # the TV's answer to it).
         self.after_command: Callable[[str, dict[str, Any], bool], None] | None = None
+        # Each message as this TV may use it (tv/access.py `shape_command`: a Kid
+        # or Guest TV's alert chips without the buttons it may not press, #66).
+        self.shape: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None
 
     async def attach(self, tv_id: str, ws: WebSocket) -> None:
         async with self.lock:
@@ -86,6 +89,11 @@ class Hub:
         ws = self.sockets.get(tv_id)
         if ws is None:
             return False
+        if self.shape is not None:
+            try:
+                message = self.shape(tv_id, message)
+            except Exception:  # noqa: BLE001 - the message goes as it was
+                log.exception("tv_shape_failed", tv=tv_id)
         try:
             await ws.send_json({**message, "sent": time.time()})
             self._note(tv_id, message)

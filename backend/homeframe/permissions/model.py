@@ -6,7 +6,8 @@ every screen and every person is Adult, which is what Homeframe did before
 profiles existed: nothing changes until an admin chooses something.
 
 The hard rule lives in the shapes as well as in the check (policy.py): the
-options of a Kid or Guest profile cannot name locks, scenes or scripts, and
+options of a Kid or Guest profile cannot name locks, nor scenes and scripts as
+a kind (only ones an admin approved by name, each checked, #65), and
 there is no field anywhere that loosens locks, the alarm, garage doors or doors
 for them. A record that asks for it is refused when it is saved, and the check
 does not read it even if one were stored by hand.
@@ -129,6 +130,17 @@ class Hours(BaseModel):
         return self
 
 
+def _scene_ids(values: list[str]) -> list[str]:
+    out: list[str] = []
+    for value in values:
+        value = value.strip().lower()
+        if not _SCENE.match(value):
+            raise ValueError(f"{value!r} is not a scene or a script")
+        if value not in out:
+            out.append(value)
+    return out
+
+
 class VoiceOptions(BaseModel):
     """A Kid or Guest profile's voice assistant (#68): on or off, and what it
     may do. Unset fields keep the profile's own."""
@@ -137,8 +149,9 @@ class VoiceOptions(BaseModel):
     enabled: bool = True
     #: What it may do, by category (VOICE_CATEGORIES). None: the profile's default.
     allow: list[str] | None = Field(default=None, max_length=len(VOICE_CATEGORIES))
-    #: Scenes and scripts it may run, by entity id. None by default: Homeframe
-    #: cannot see inside one, so each is the admin's own choice.
+    #: Read from records saved before #65 only: the approved scenes and scripts
+    #: are the profile's own list now (`Options.scenes`), for taps and voice
+    #: alike, and a record's list here is moved there when it is read.
     scenes: list[str] = Field(default_factory=list, max_length=32)
     #: Kid only: a grown-up the house's voice ID recognizes gets full access
     #: on this screen. Off unless chosen.
@@ -157,14 +170,7 @@ class VoiceOptions(BaseModel):
     @field_validator("scenes")
     @classmethod
     def _scenes(cls, values: list[str]) -> list[str]:
-        out: list[str] = []
-        for value in values:
-            value = value.strip().lower()
-            if not _SCENE.match(value):
-                raise ValueError(f"{value!r} is not a scene or a script")
-            if value not in out:
-                out.append(value)
-        return out
+        return _scene_ids(values)
 
     def categories(self, profile: str) -> tuple[str, ...]:
         """What this profile's voice may do: the choice, else the default."""
@@ -190,6 +196,27 @@ class Options(BaseModel):
     music: MusicLevel | None = None
     #: The voice assistant on this profile's tablets (#68): Kid and Guest only.
     voice: VoiceOptions | None = None
+    #: Scenes and scripts an admin approved for this profile (#65), by entity
+    #: id: Kid and Guest only, run from the screens and by voice alike. Each is
+    #: also checked against Home Assistant (permissions/scenes.py) and refused
+    #: while anything it does touches a lock, the alarm, a garage door or a door.
+    scenes: list[str] = Field(default_factory=list, max_length=32)
+
+    @field_validator("scenes")
+    @classmethod
+    def _scenes(cls, values: list[str]) -> list[str]:
+        return _scene_ids(values)
+
+    @model_validator(mode="after")
+    def _voice_scenes_are_the_profiles(self) -> Options:
+        """A record saved before #65 kept the list under voice: it is this one."""
+        if self.voice is not None and self.voice.scenes:
+            merged = _scene_ids([*self.scenes, *self.voice.scenes])
+            if len(merged) > 32:
+                raise ValueError("at most 32 scenes and scripts")
+            self.scenes = merged
+            self.voice.scenes = []
+        return self
 
     @field_validator("kinds")
     @classmethod
@@ -293,6 +320,8 @@ class PermissionsConfig(BaseModel):
                     raise ValueError(
                         f"{profile.title()} can never have {' or '.join(sorted(forbidden))}"
                     )
+            if options.scenes and profile not in NEVER_SENSITIVE:
+                raise ValueError("Approved scenes and scripts are for Kid and Guest")
             if options.media_hours and profile != "kid":
                 raise ValueError("TV and music hours are a Kid option")
             if options.voice is not None:

@@ -32,7 +32,7 @@ export interface VoiceOptions {
   enabled?: boolean;
   /** The categories allowed; unset: the profile's defaults. */
   allow?: VoiceCategory[] | null;
-  /** Scenes and scripts it may run, by entity id. */
+  /** Before #65 only: the approved list is the profile's own now (`ProfileOptions.scenes`). */
   scenes?: string[];
   /** Kid only: a grown-up the house's voice ID knows gets full access. */
   adult_voice?: boolean;
@@ -46,6 +46,24 @@ export interface ProfileOptions {
   music?: MusicLevel | null;
   /** Kid and Guest only (#68). */
   voice?: VoiceOptions | null;
+  /** Kid and Guest only (#65): scenes and scripts an admin approved, for taps and voice. */
+  scenes?: string[];
+}
+
+/** Why an approved scene or script is refused (#65; backend permissions/scenes.py WHY). */
+export type SceneWhy = 'sensitive' | 'template' | 'target' | 'unreadable' | 'blueprint' | 'missing' | 'offline' | 'deep';
+
+/** An approved scene's or script's last check against Home Assistant (#65). */
+export interface SceneStatus {
+  ok: boolean;
+  why: SceneWhy | null;
+  /** The entity that made it refused. */
+  touches: string | null;
+  touches_name?: string;
+  /** The scripts, scenes and automations between it and that entity. */
+  via: string[];
+  checked_at: number | null;
+  name: string;
 }
 
 export interface PermissionsConfig {
@@ -124,6 +142,8 @@ export interface PermissionsView {
   rooms: { id: string; name: string }[];
   refusals: { at: string | null; sentence: string; profile: string | null }[];
   today: string;
+  /** Each approved scene and script, as last checked; absent from a server before #65. */
+  scenes?: Record<string, SceneStatus>;
 }
 
 export const permissionsApi = {

@@ -36,7 +36,7 @@ object ChipLogic {
     const val REMOTE_IDLE_MS = 1_500L
 
     @Suppress("UNCHECKED_CAST")
-    fun parse(d: Map<String, Any?>, now: Long = System.currentTimeMillis()): Alert {
+    fun parse(d: Map<String, Any?>, now: Long = System.currentTimeMillis(), access: MusicAccess = MusicAccess()): Alert {
         val secs = (d["seconds"] as? Number)?.toLong() ?: (d["seconds"] as? String)?.toLongOrNull() ?: 60L
         val acts = (d["actions"] as? List<*>).orEmpty().mapNotNull { a ->
             val m = a as? Map<String, Any?> ?: return@mapNotNull null
@@ -44,6 +44,9 @@ object ChipLogic {
                 (m["data"] as? Map<String, Any?>).orEmpty(), m["resolves"] == true || m["resolves"] == "true",
                 m["working"] as? String ?: "")
         }
+            // a Kid or Guest TV (#66): the server sends only the buttons it may press; the house's
+            // own command sensor may not, so the TV leaves the rest off as well
+            .filter { access.mayRun(it.service, it.data) }
         val title = d["title"] as? String ?: ""
         val kind = d["kind"] as? String ?: "info"
         val resend = d["resend"] == true || d["resend"] == "true"

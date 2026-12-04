@@ -100,10 +100,34 @@ def test_the_satellite_is_found_by_its_panel_name_or_room(admin_client, app, hou
                  esphome="homeframe-playroom")["profile"] == "kid"
 
 
-def test_the_admins_choices_apply(admin_client, house) -> None:
+class _Scenes:
+    """Home Assistant's definitions, for the approved list's check (#65)."""
+
+    async def script(self, entity_id):
+        return None
+
+    async def automation(self, entity_id):
+        return None
+
+    async def scene(self, entity_id):
+        return {"scene.bedtime": ["light.playroom"]}.get(entity_id)
+
+    def fact(self, entity_id):
+        return HOUSE.get(entity_id)
+
+    def expand(self, kind, ident, domain):
+        return None
+
+
+def test_the_admins_choices_apply(app, admin_client, house, monkeypatch) -> None:
+    monkeypatch.setattr(app.state.ctx.permissions.scenes, "_source", _Scenes)
     current = admin_client.get("/api/permissions").json()["config"]
+    # A list saved under voice before #65 is the profile's list now (taps and voice).
     assign(admin_client, "kid", options={**current["options"], "kid": {"voice": {
         "allow": ["time"], "scenes": ["scene.bedtime"]}}})
+    saved = admin_client.get("/api/permissions").json()
+    assert saved["config"]["options"]["kid"]["scenes"] == ["scene.bedtime"]
+    assert saved["scenes"]["scene.bedtime"]["ok"] is True
     assert check(admin_client, house, "HassGetCurrentTime")["allow"] is True
     assert check(admin_client, house, "HassTurnOn", "light.playroom")["why"] == "kind"
     assert check(admin_client, house, "HassTurnOn", "scene.bedtime")["allow"] is True

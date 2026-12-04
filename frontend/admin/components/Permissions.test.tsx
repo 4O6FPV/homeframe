@@ -207,16 +207,11 @@ describe('Permissions', () => {
 
     fireEvent.click(within(kid).getByRole('checkbox', { name: 'Weather' }));
     fireEvent.click(within(kid).getByRole('checkbox', { name: 'Shopping lists and notes' }));
-    fireEvent.change(within(kid).getByRole('textbox', { name: /Scenes and scripts it may run/ }),
-      { target: { value: 'scene.Bedtime, script.story' } });
     fireEvent.click(within(guest).getByRole('checkbox', { name: 'Voice assistant on for Guest' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
     const saved = mocked.savePermissions.mock.lastCall?.[0];
-    expect(saved.options.kid.voice).toEqual({
-      allow: ['lights', 'timers', 'time', 'music', 'messages', 'lists'],
-      scenes: ['scene.bedtime', 'script.story'],
-    });
+    expect(saved.options.kid.voice).toEqual({ allow: ['lights', 'timers', 'time', 'music', 'messages', 'lists'] });
     expect(saved.options.guest.voice).toEqual({ enabled: false });
   });
 
@@ -246,5 +241,40 @@ describe('Permissions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
     expect(mocked.savePermissions.mock.lastCall?.[0].voice_speaker_entity).toBe('input_text.voice_last_speaker');
+  });
+
+  it('takes one list of approved scenes and scripts per profile, for taps and voice, and says each check (#65)', async () => {
+    mocked.getPermissions.mockResolvedValue({
+      ...view({ options: { kid: { scenes: ['scene.cozy', 'script.movie_night'] }, guest: { voice: { scenes: ['scene.old'] } } } }),
+      scenes: {
+        'scene.cozy': { ok: true, why: null, touches: null, via: [], checked_at: 1, name: 'Cozy' },
+        'script.movie_night': {
+          ok: false, why: 'sensitive', touches: 'lock.front_door', touches_name: 'Front door',
+          via: ['script.lock_up'], checked_at: 1, name: 'Movie night',
+        },
+      },
+    });
+    render(<Permissions />);
+    const checks = await screen.findByRole('list', { name: 'How Kid’s scenes and scripts were checked' });
+    expect(within(checks).getByText('Allowed: it touches no lock, alarm, garage door or door')).toBeTruthy();
+    expect(within(checks).getByText(/Refused: it reaches Front door \(lock\.front_door\).*through script\.lock_up/)).toBeTruthy();
+    // A list saved under voice before #65 shows as the profile's own.
+    const guest = screen.getByRole('group', { name: 'Guest' });
+    expect((within(guest).getByRole('textbox', { name: /^Scenes and scripts/ }) as HTMLInputElement).value).toBe('scene.old');
+    // Simple has no approved list: its kinds say scenes.
+    expect(within(screen.getByRole('group', { name: 'Simple' })).queryByRole('textbox', { name: /^Scenes and scripts/ })).toBeNull();
+
+    const kid = screen.getByRole('group', { name: 'Kid' });
+    fireEvent.change(within(kid).getByRole('textbox', { name: /^Scenes and scripts/ }),
+      { target: { value: 'scene.Cozy, script.story' } });
+    expect(within(kid).getByText('Checked when you save')).toBeTruthy();
+    fireEvent.change(within(guest).getByRole('textbox', { name: /^Scenes and scripts/ }),
+      { target: { value: 'scene.old, scene.new' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
+    const saved = mocked.savePermissions.mock.lastCall?.[0];
+    expect(saved.options.kid.scenes).toEqual(['scene.cozy', 'script.story']);
+    expect(saved.options.guest.scenes).toEqual(['scene.old', 'scene.new']);
+    expect(saved.options.guest.voice.scenes).toEqual([]);
   });
 });

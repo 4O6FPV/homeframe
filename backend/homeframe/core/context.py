@@ -466,6 +466,10 @@ class AppContext:
             context, store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
         )
         services.gate = context.permissions.gate
+        # Each approved scene and script is checked as Home Assistant connects
+        # and whenever its registries change (#65, permissions/scenes.py).
+        ha.on_connect(context.permissions.scenes.schedule)
+        registry.on_change(context.permissions.scenes.schedule)
         # After the context for the same reason as the Fully bridge below:
         # the MQTT screen commands route through the scheduler's applied-target
         # cache, and the scheduler was only just created.
@@ -687,6 +691,9 @@ class AppContext:
         # client re-issues it on every connect. This was never called from
         # anywhere, and the registry resynced only on reconnects.
         await self.registry.watch()
+        # The scenes and scripts approved for Kid and Guest (#65): checked again
+        # when Home Assistant reloads them, and every half hour.
+        await self.permissions.scenes.start()
         await self.engine.start(self.rules.list())
         self.camera_rules.set_rules(self.rules.list())
         # And the per-panel screen schedule, which is a separate scheduler and
@@ -785,6 +792,7 @@ class AppContext:
             return "full"
 
     async def stop_ha(self) -> None:
+        await self.permissions.scenes.stop()
         await self.ha.stop()
 
     async def start_mqtt(self) -> None:

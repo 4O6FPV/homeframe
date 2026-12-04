@@ -108,6 +108,9 @@ class Policy:
     music: str = "full"
     #: With "queue": may put a song next, not only at the end.
     play_next: bool = False
+    #: Kid and Guest: the scenes and scripts an admin approved whose last
+    #: check against Home Assistant said they stay clear of locks (#65).
+    scenes: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -133,6 +136,7 @@ def policy_for(
     simple_locks: bool = False,
     music: str | None = None,
     play_next: bool = False,
+    scenes: Iterable[str] = (),
 ) -> Policy | None:
     """The policy for `profile` on a screen in room `here` (None for a phone).
 
@@ -179,7 +183,34 @@ def policy_for(
         ended=ended,
         music=level,
         play_next=play_next,
+        scenes=frozenset(scenes) if profile in NEVER_SENSITIVE else frozenset(),
     )
+
+
+#: What a screen may do with an approved scene or script (#65): run it, and
+#: stop a script it started.
+SCENE_VERBS: dict[str, frozenset[str]] = {
+    "scene": frozenset({"turn_on"}),
+    "script": frozenset({"turn_on", "toggle", "turn_off"}),
+}
+
+
+def _approved_run(policy: Policy, domain: str, service: str, refs: set[str]) -> bool:
+    """Whether this call only runs scenes and scripts this policy was given."""
+    if not policy.scenes:
+        return False
+    if domain == "script" and service not in SCENE_VERBS["script"] and service != "reload":
+        # `script.movie_night` called as a service: that script, its data its fields.
+        return f"script.{service}" in policy.scenes
+    if domain in SCENE_VERBS and service in SCENE_VERBS[domain]:
+        runs = refs
+    elif domain == "homeassistant" and service in ("turn_on", "turn_off", "toggle"):
+        runs = refs
+        if any(ref.partition(".")[0] not in SCENE_VERBS for ref in runs):
+            return False
+    else:
+        return False
+    return bool(runs) and runs <= policy.scenes
 
 
 def is_sensitive(entity_id: str, fact: Fact | None) -> bool:
@@ -290,6 +321,10 @@ def _check_one(
     # could reach anything in it, so only named things are checked and allowed.
     if other_targets:
         return _reason(policy, "target")
+    if _approved_run(policy, domain, service, refs):
+        # Approved by an admin and checked against Home Assistant (#65): the
+        # profile's kinds and rooms are about switching things, not this.
+        return None
     domains = {_domain_of(ref, facts) for ref in refs}
     if not (domain == "homeassistant" and service in GENERIC_VERBS):
         domains.add(domain)
@@ -381,4 +416,5 @@ def blocked(policies: Iterable[Policy], entity_id: str, facts: Facts) -> bool:
     if not policies or _domain_of(entity_id, facts) in READ_ONLY_DOMAINS:
         return False
     domain = _domain_of(entity_id, facts)
-    return check_call(policies, domain, "toggle", {entity_id}, facts=facts, now=None) is not None
+    verb = "turn_on" if domain in SCENE_VERBS else "toggle"
+    return check_call(policies, domain, verb, {entity_id}, facts=facts, now=None) is not None

@@ -65,6 +65,10 @@ class MockHAState:
     services: dict[str, dict[str, Any]] = field(default_factory=dict)
     # What `auth/current_user` says of the token's user.
     user_is_admin: bool = True
+    # `script/config` and `automation/config` (the editors' reads): entity id ->
+    # the definition as Home Assistant keeps it. Absent: `not_found`.
+    script_configs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    automation_configs: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 class MockHA:
@@ -360,6 +364,8 @@ class MockHA:
             "media_player/browse_media": self._cmd_browse_media,
             "calendar/event/update": self._cmd_calendar_event,
             "calendar/event/delete": self._cmd_calendar_event,
+            "script/config": self._cmd_script_config,
+            "automation/config": self._cmd_automation_config,
         }
 
     # --- result helpers ----------------------------------------------------
@@ -565,6 +571,21 @@ class MockHA:
             if entity_id in self.statistics
         }
         await self._result_ok(connection, message.get("id"), result)
+
+    async def _cmd_script_config(self, connection: ServerConnection, message: dict) -> None:
+        await self._config_answer(connection, message, self.state.script_configs)
+
+    async def _cmd_automation_config(self, connection: ServerConnection, message: dict) -> None:
+        await self._config_answer(connection, message, self.state.automation_configs)
+
+    async def _config_answer(self, connection: ServerConnection, message: dict,
+                             configs: dict[str, dict[str, Any]]) -> None:
+        config = configs.get(str(message.get("entity_id")))
+        if config is None:
+            await self._result_error(connection, message.get("id"), "not_found",
+                                     "Entity not found")
+            return
+        await self._result_ok(connection, message.get("id"), {"config": config})
 
     async def _cmd_energy_prefs(self, connection: ServerConnection, message: dict) -> None:
         """`energy/get_prefs` — an unconfigured house is an *error* answer,

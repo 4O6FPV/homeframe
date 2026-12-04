@@ -25,10 +25,12 @@ available on this screen" on a Guest one, and the refusal is listed under
 In Homeframe: **Rooms & people → Permissions → Profile options**. Kid and Guest
 each have a **Voice** section: the voice assistant on or off, a checkbox per
 category (lights, fans, blinds and heating in the room; timers; weather; the
-time; adding songs; shopping lists and notes; messages to the household), the
-scenes and scripts it may
-run, and, for Kid, whether a grown-up's voice gets full access. Save, and it
-applies to the next thing anyone says.
+time; adding songs; shopping lists and notes; messages to the household), and, for Kid, whether a
+grown-up's voice gets full access. The scenes and scripts it may run are the
+profile's **Approved scenes and scripts**, the same list its screens use;
+Homeframe refuses any of them that touches a lock, the alarm, a garage door or a
+door ([PERMISSIONS.md](../PERMISSIONS.md#approved-scenes-and-scripts)). Save, and
+it applies to the next thing anyone says.
 
 ## How it gets there
 
