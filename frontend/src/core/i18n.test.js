@@ -204,10 +204,26 @@ describe('right to left', () => {
   it("leaves a surface with none of the language's words in English, left to right", async () => {
     setSurface('admin');
     try {
-      await setLocale('ar');
+      // Hebrew is right to left and has no admin catalog yet.
+      await setLocale('he');
       expect(document.documentElement.getAttribute('dir')).toBe('ltr');
       expect(document.documentElement.getAttribute('lang')).toBe('en');
       expect(isRtl()).toBe(false);
+    } finally {
+      setSurface('screens');
+    }
+    // The screens do have Arabic words, so they mirror as soon as it is said.
+    await setLocale('ar');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+  });
+
+  it('mirrors the admin once its words are translated', async () => {
+    setSurface('admin');
+    try {
+      await setLocale('ar');
+      expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+      expect(document.documentElement.getAttribute('lang')).toBe('ar');
+      expect(isRtl()).toBe(true);
     } finally {
       setSurface('screens');
     }

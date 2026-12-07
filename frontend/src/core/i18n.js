@@ -308,7 +308,8 @@ function markDocument() {
     if (root.getAttribute('dir') !== dir) root.setAttribute('dir', dir);
     // A board laid out right to left still says in English what no catalog
     // holds yet: each such sentence isolated left to right (core/dom.js
-    // pageText). Not the admin: React keeps its own text.
+    // pageText). Not the admin: React keeps its own text, and the admin
+    // isolates it at its own boundary (admin/hooks/usePageTextIsolation.ts).
     watchPageText(dir === 'rtl' && surface === 'screens');
   } catch {
     /* a page with no document (a worker, a test) */

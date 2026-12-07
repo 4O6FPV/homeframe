@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Arabic admin (#74):** the admin speaks Arabic, right to left, beside the
+  screens. A house that speaks Arabic sets up its screens in Arabic; messages
+  English added since are said in English until a later pass.
+- **Admin in a right-to-left language:** an English sentence the admin still
+  says itself, rather than from a catalog, now reads in its own direction
+  inside the mirrored page: its numbers and full stops stay where they belong,
+  so the PIN field says "4 to 12 digits" instead of "to 12 digits 4".
 - **Calendar on your phone: a year of all-day events, and your choice of
   calendars (#172, #174):** birthdays, holidays and other all-day events are
   on the calendar link about 13 months ahead, so a yearly birthday shows next
