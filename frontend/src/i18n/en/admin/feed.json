@@ -23,5 +23,14 @@
   "admin.feed.said.off": "Calendar links are off. No link works until you turn them on again.",
   "admin.feed.said.removed": "Link removed.",
   "admin.feed.said.copied": "Link copied.",
-  "admin.feed.said.nocopy": "This browser would not copy it. Select the link and copy it by hand."
+  "admin.feed.said.nocopy": "This browser would not copy it. Select the link and copy it by hand.",
+  "admin.feed.calendars.title": "Calendars on the whole household’s link",
+  "admin.feed.calendars.hint.default": "The calendars your screens show. Change the ticks to choose them yourself. A person’s link has these and that person’s own calendars.",
+  "admin.feed.calendars.hint.chosen": "The calendars you chose. A person’s link has these and that person’s own calendars.",
+  "admin.feed.calendars.own": "{calendar} ({name}’s own)",
+  "admin.feed.calendars.reset": "Use what the screens show",
+  "admin.feed.calendars.gone": "{calendar} (no longer exists)",
+  "admin.feed.calendars.gone.note": "A calendar on this link no longer exists, so the link leaves it out. Untick it to tidy up.",
+  "admin.feed.said.calendars": "Saved. The household’s link has {count, plural, one {# calendar} other {# calendars}}.",
+  "admin.feed.said.calendars.reset": "The household’s link has what the screens show again."
 }

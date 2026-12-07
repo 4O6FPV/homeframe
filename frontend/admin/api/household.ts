@@ -38,6 +38,13 @@ export interface CalendarFeedStatus {
   house: boolean;
   /** The ids of the people who have a link of their own. */
   people: string[];
+  /** The household link's calendars as an admin chose them (#174); `null`: no choice
+   *  made, so `default_calendars`. Absent on a server from before the choice. */
+  calendars?: string[] | null;
+  /** What the household link shares with no choice made: what the screens show. */
+  default_calendars?: string[];
+  /** Every calendar that can be chosen; `owner` names whose own calendar it is. */
+  choices?: Array<{ id: string; name: string; owner: string | null; /** It no longer exists: left out of the link. */ gone?: boolean }>;
 }
 
 export const calendarFeedApi = {
@@ -48,6 +55,9 @@ export const calendarFeedApi = {
     request<CalendarFeedStatus & { path: string }>('POST', '/api/calendar-feed/link', { person }),
   removeCalendarFeedLink: (person: string | null) =>
     request<CalendarFeedStatus>('DELETE', `/api/calendar-feed/link${person ? `?person=${encodeURIComponent(person)}` : ''}`),
+  /** Which calendars the household's link shares; `null` goes back to what the screens show. */
+  setCalendarFeedCalendars: (calendars: string[] | null) =>
+    request<CalendarFeedStatus>('PUT', '/api/calendar-feed/calendars', { calendars }),
 };
 
 export const peopleApi = {

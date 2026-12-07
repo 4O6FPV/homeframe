@@ -17,7 +17,7 @@ import { useServerOrigin } from '../lib/serverOrigin';
 import { copyText } from '../lib/utils';
 import { HelpLink } from './help/HelpSheet';
 import { Section } from './Shell';
-import { Button, Note, Status, Switch } from './ui/ad';
+import { Button, Check, FieldGroup, Note, Status, Switch } from './ui/ad';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 
@@ -79,6 +79,23 @@ export function CalendarFeed() {
     setSaid({ tone: 'ok', message: t('admin.feed.said.removed') });
   });
 
+  // The household link's calendars (#174): the admin's choice, else what the screens show.
+  const choices = feed.choices ?? [];
+  const chosen = feed.calendars ?? null;
+  const shared = new Set(chosen ?? feed.default_calendars ?? []);
+
+  const share = (calendar: string, on: boolean) => run(async () => {
+    const next = choices.map((choice) => choice.id)
+      .filter((id) => (id === calendar ? on : shared.has(id)));
+    setFeed(await api.setCalendarFeedCalendars(next));
+    setSaid({ tone: 'ok', message: t('admin.feed.said.calendars', { count: next.length }) });
+  });
+
+  const followScreens = () => run(async () => {
+    setFeed(await api.setCalendarFeedCalendars(null));
+    setSaid({ tone: 'ok', message: t('admin.feed.said.calendars.reset') });
+  });
+
   const copy = async () => {
     const ok = shown ? await copyText(shown.url) : false;
     setSaid(ok ? { tone: 'ok', message: t('admin.feed.said.copied') } : { tone: 'error', message: t('admin.feed.said.nocopy') });
@@ -122,6 +139,42 @@ export function CalendarFeed() {
               </div>
             ))}
           </div>
+          {choices.length > 0 && (
+            <FieldGroup
+              legend={t('admin.feed.calendars.title')}
+              hint={t(chosen === null ? 'admin.feed.calendars.hint.default' : 'admin.feed.calendars.hint.chosen')}
+            >
+              <div className="grid gap-xs">
+                {choices.map((choice) => (
+                  <Check
+                    key={choice.id}
+                    checked={shared.has(choice.id)}
+                    disabled={busy}
+                    onChange={(event) => void share(choice.id, event.target.checked)}
+                    label={(
+                      <span dir="auto">
+                        {choice.gone
+                          ? t('admin.feed.calendars.gone', { calendar: isolate(choice.name) })
+                          : choice.owner
+                          ? t('admin.feed.calendars.own', { calendar: isolate(choice.name), name: isolate(choice.owner) })
+                          : choice.name}
+                      </span>
+                    )}
+                  />
+                ))}
+              </div>
+              {choices.some((choice) => choice.gone && shared.has(choice.id)) && (
+                <Note tone="alert">{t('admin.feed.calendars.gone.note')}</Note>
+              )}
+              {chosen !== null && (
+                <div className="hda-row">
+                  <Button size="sm" variant="quiet" disabled={busy} onClick={() => void followScreens()}>
+                    {t('admin.feed.calendars.reset')}
+                  </Button>
+                </div>
+              )}
+            </FieldGroup>
+          )}
           {shown && (
             <div className="hda-surface grid gap-sm" role="region" aria-label={t('admin.feed.link.label')}>
               <p className="m-0 max-w-(--measure) text-sm text-ink-2">

@@ -5,6 +5,8 @@
   POST   /api/calendar-feed/link          the admin: make or reset a link; the
                                           only answer that ever holds it
   DELETE /api/calendar-feed/link          the admin: remove a link
+  PUT    /api/calendar-feed/calendars     the admin: which calendars the
+                                          household's link shares (#174)
   GET    /api/calendar-feed/{token}.ics   anyone holding the link: the calendar
 
 The last one takes no session: a phone's calendar app cannot sign in. The link
@@ -14,18 +16,20 @@ and each client address is held to `READS_PER_MINUTE`.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import _client_ip, get_context, require_admin
 from homeframe.auth.users import User
-from homeframe.core.calendar_feed import CACHE_SECONDS, feed_of
+from homeframe.core.calendar_feed import CACHE_SECONDS, MAX_CALENDARS, feed_of
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.core.ratelimit import RateLimiter
+from homeframe.models.dashboard import CALENDAR_ENTITY_PATTERN
 from homeframe.models.person import PERSON_ID_PATTERN
+from homeframe.panels import quick
 
 log = get_logger(__name__)
 
@@ -46,6 +50,39 @@ class LinkRequest(BaseModel):
     person: str | None = Field(default=None, pattern=PERSON_ID_PATTERN)
 
 
+class CalendarChoice(BaseModel):
+    #: The household link's calendars; none goes back to what the screens show.
+    calendars: list[Annotated[str, Field(pattern=CALENDAR_ENTITY_PATTERN)]] | None = Field(
+        default=None, max_length=MAX_CALENDARS
+    )
+
+
+def _status(ctx: AppContext) -> dict[str, Any]:
+    """The feed's state, and the calendars an admin can choose from: every
+    calendar the house has, each with whose own it is (so nobody's private
+    calendar is shared with the household by accident)."""
+    state = feed_of(ctx).status()
+    owner: dict[str, str] = {}
+    for person in ctx.people.list():
+        for calendar in person.own_calendars:
+            owner.setdefault(calendar, person.display_name or person.id)
+    names = {
+        e.entity_id: e.name or ""
+        for e in quick._entities(ctx, "calendar")  # noqa: SLF001
+    }
+    # One that is shared but no longer listed is still offered, to be unticked.
+    for calendar in (*state["default_calendars"], *(state["calendars"] or [])):
+        names.setdefault(calendar, "")
+    gone = set(state["gone"])
+    choices = [
+        {"id": calendar, "name": quick._name(None, calendar, name),  # noqa: SLF001
+         "owner": owner.get(calendar), "gone": calendar in gone}
+        for calendar, name in names.items()
+    ]
+    choices.sort(key=lambda c: (c["owner"] is not None, c["name"].casefold()))
+    return {**state, "choices": choices}
+
+
 def _path(token: str) -> str:
     return f"/api/calendar-feed/{token}.ics"
 
@@ -61,7 +98,24 @@ def read_feed(
     ctx: AppContext = Depends(get_context),
     _admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
-    return feed_of(ctx).status()
+    return _status(ctx)
+
+
+@router.put("/calendars")
+def choose_calendars(
+    body: CalendarChoice,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """Which calendars the household's link shares. A person's link is not
+    changed by it: theirs still adds only their own."""
+    feed_of(ctx).set_calendars(body.calendars)
+    ctx.audit.record(
+        actor=admin.id, action="calendar_feed.calendars",
+        detail={"calendars": body.calendars}, request=request,
+    )
+    return _status(ctx)
 
 
 @router.put("")
@@ -77,7 +131,7 @@ def switch_feed(
         actor=admin.id, action="calendar_feed.switch", detail={"enabled": body.enabled},
         request=request,
     )
-    return feed.status()
+    return _status(ctx)
 
 
 @router.post("/link")
@@ -95,7 +149,7 @@ def make_link(
         request=request,
     )
     # The only time the link is ever sent.
-    return {**feed.status(), "path": _path(token)}
+    return {**_status(ctx), "path": _path(token)}
 
 
 @router.delete("/link")
@@ -111,7 +165,7 @@ def remove_link(
         actor=admin.id, action="calendar_feed.unlink", target=person or "house",
         request=request,
     )
-    return feed.status()
+    return _status(ctx)
 
 
 @router.get("/{token}.ics")

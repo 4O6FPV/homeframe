@@ -14,6 +14,7 @@ vi.mock('../api', () => ({
     setCalendarFeed: vi.fn(),
     newCalendarFeedLink: vi.fn(),
     removeCalendarFeedLink: vi.fn(),
+    setCalendarFeedCalendars: vi.fn(),
     listPeople: vi.fn(),
   },
 }));
@@ -103,6 +104,60 @@ describe('CalendarFeed', () => {
     fireEvent.click(within(house).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(mocked.removeCalendarFeedLink).toHaveBeenCalledWith(null));
     expect(await within(house).findByRole('button', { name: 'Make a link' })).toBeTruthy();
+  });
+
+  it('lets an admin choose the household link’s calendars, and go back', async () => {
+    const choices = [
+      { id: 'calendar.family', name: 'Family', owner: null },
+      { id: 'calendar.school', name: 'School', owner: null },
+      { id: 'calendar.alex', name: 'Alex work', owner: 'Alex' },
+    ];
+    const following = { ...ON, calendars: null, default_calendars: ['calendar.family'], choices };
+    mocked.calendarFeed?.mockResolvedValue(following);
+    mocked.setCalendarFeedCalendars?.mockResolvedValueOnce(
+      { ...following, calendars: ['calendar.family', 'calendar.school'] },
+    ).mockResolvedValueOnce(following);
+    render(<CalendarFeed />);
+    const group = await screen.findByRole('group', { name: 'Calendars on the whole household’s link' });
+    const box = (name: string | RegExp) => within(group).getByRole('checkbox', { name }) as HTMLInputElement;
+    // What the screens show is ticked; someone's own calendar says whose, and is not.
+    expect(box('Family').checked).toBe(true);
+    expect(box('School').checked).toBe(false);
+    expect(box(/Alex work.*Alex.*own/).checked).toBe(false);
+    expect(within(group).queryByRole('button', { name: 'Use what the screens show' })).toBeNull();
+
+    fireEvent.click(box('School'));
+    await waitFor(() => expect(mocked.setCalendarFeedCalendars)
+      .toHaveBeenCalledWith(['calendar.family', 'calendar.school']));
+    expect(await screen.findByText('Saved. The household’s link has 2 calendars.')).toBeTruthy();
+    await waitFor(() => expect(box('School').checked).toBe(true));
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Use what the screens show' }));
+    await waitFor(() => expect(mocked.setCalendarFeedCalendars).toHaveBeenLastCalledWith(null));
+    await waitFor(() => expect(box('School').checked).toBe(false));
+  });
+
+  it('says which chosen calendar no longer exists', async () => {
+    mocked.calendarFeed?.mockResolvedValue({
+      ...ON, calendars: ['calendar.family', 'calendar.old'], default_calendars: ['calendar.family'],
+      gone: ['calendar.old'],
+      choices: [
+        { id: 'calendar.family', name: 'Family', owner: null, gone: false },
+        { id: 'calendar.old', name: 'Old', owner: null, gone: true },
+      ],
+    });
+    render(<CalendarFeed />);
+    const group = await screen.findByRole('group', { name: 'Calendars on the whole household’s link' });
+    const old = within(group).getByRole('checkbox', { name: /Old.*no longer exists/ }) as HTMLInputElement;
+    expect(old.checked).toBe(true);
+    expect(within(group).getByText(/no longer exists, so the link leaves it out/)).toBeTruthy();
+  });
+
+  it('offers no calendars to choose on a server from before the choice', async () => {
+    mocked.calendarFeed?.mockResolvedValue(ON);
+    render(<CalendarFeed />);
+    await screen.findByRole('list', { name: 'Calendar links' });
+    expect(screen.queryByRole('group')).toBeNull();
   });
 
   it('shows nothing on a server without the feed', async () => {

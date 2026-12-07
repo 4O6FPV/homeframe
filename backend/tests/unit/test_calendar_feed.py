@@ -206,3 +206,42 @@ def test_every_word_the_feed_says_has_an_arabic() -> None:
     said = [key for key in WORDS["en"] if key.startswith("feed_")]
     assert len(said) == 5
     assert all(WORDS["ar"].get(key) for key in said)
+
+
+# --- calendars only on a calendar tile (#174) ------------------------------------
+
+
+def test_a_calendar_tiles_calendars_count_unless_they_are_one_persons_own() -> None:
+    def tile(entities: list) -> SimpleNamespace:
+        return SimpleNamespace(type="calendar", config={"entities": entities})
+
+    kitchen = SimpleNamespace(
+        id="kitchen",
+        pages=[SimpleNamespace(widgets=[
+            tile(["calendar.school", "calendar.family", "light.kitchen", 7]),
+            SimpleNamespace(type="clock", config={}),
+        ])],
+        ambient=SimpleNamespace(calendars=["calendar.family"], weather=None),
+    )
+    # A board in one person's room, with their own calendar on a tile.
+    study = SimpleNamespace(
+        id="study", pages=[SimpleNamespace(widgets=[tile(["calendar.sam_work", "calendar.alex"])])],
+        ambient=None,
+    )
+    boards = {"kitchen": kitchen, "study": study}
+
+    def person(calendars: list[str], everywhere: bool):
+        return SimpleNamespace(
+            own_calendars=calendars, brief=SimpleNamespace(everywhere=everywhere)
+        )
+
+    ctx = SimpleNamespace(
+        dashboards=SimpleNamespace(
+            list_published=lambda: list(boards.values()), get_published=boards.get
+        ),
+        people=SimpleNamespace(list=lambda: [
+            person(["calendar.alex"], True), person(["calendar.sam_work"], False),
+        ]),
+    )
+    # The tile's school calendar is in; Sam's work calendar, on a tile only, is not.
+    assert house_calendars(ctx) == ["calendar.family", "calendar.alex", "calendar.school"]

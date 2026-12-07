@@ -10,6 +10,14 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Calendar on your phone: a year of all-day events, and your choice of
+  calendars (#172, #174):** birthdays, holidays and other all-day events are
+  on the calendar link about 13 months ahead, so a yearly birthday shows next
+  year too; timed events stay at 12 weeks.
+  - Under **People → Calendar on your phone** an admin can tick which
+    calendars the whole household's link has. Until you do, it has what the
+    screens show, which now counts calendars that are only on a calendar tile
+    (never one person's own).
 - **Tablet alarms keep ringing however long the server is away (#151):** the
   tablet app used to keep only the next two days of rings, so a tablet offline
   for longer went quiet. The server now also sends each alarm as it is set

@@ -41,10 +41,30 @@ whose it is; a person's feed has only their own, and those that go round a
 rotation they are in whose turn is not settled yet. A sensor's chore has no
 day, so it is not here.
 
-**Repeats come expanded.** Home Assistant answers `calendar.get_events` with
-each occurrence in the window, never the rule, so the feed lists occurrences:
-`PAST_DAYS` back and `AHEAD_DAYS` ahead (together the 90 days the calendar API
-allows a read). Timed events are written in UTC, all-day events as dates. An
+**Which calendars the household's link shares (#174)** is the admin's to
+choose (`FeedSettings.calendars`). Until they do it is `house_calendars`: the
+above, and the calendars of each published board's calendar tiles, except a
+tile's calendar that is one person's own (it is on that person's link; only
+the admin's choice puts it on the household's).
+
+**A calendar that is gone** (deleted or disabled in Home Assistant, a calendar
+link removed) is left out of the read, so the rest of the feed goes on, and
+the admin is shown it is gone. "Gone" is only ever said from the entity
+registry while it is known to be current (`CalendarFeed.gone`): Home Assistant
+connected and its registry read, or a house with no Home Assistant. Otherwise
+nothing is dropped and the read decides: a calendar that is there but will not
+answer fails the read, which is a 503 and never a calendar without its events.
+
+**Repeats come expanded, a year ahead for all-day events (#172).** Home
+Assistant answers `calendar.get_events` with each occurrence in the window,
+never the rule, its exceptions or an id that ties the occurrences together, so
+a correct RRULE cannot be written and the feed lists occurrences. Everything
+is read `PAST_DAYS` back and `AHEAD_DAYS` ahead. Beyond that, to `FAR_DAYS`,
+only all-day events are kept (birthdays, holidays, trips: what is planned a
+year out), at most `FAR_EVENTS` of them, from a second read that is kept for
+`FAR_CACHE_SECONDS`: a year of a calendar is asked of Home Assistant (and of
+whatever CalDAV server is behind it) a few times a day, not every five minutes.
+Timed events are written in UTC, all-day events as dates. An
 event has no id of its own in that answer, so its UID is a digest of its
 title, start and end: stable while it does not change, and the same event on
 two people's calendars comes out once. A chore's UID is a digest of its id and
@@ -100,6 +120,15 @@ AHEAD_DAYS = 83
 MEAL_DAYS = 14
 #: A calendar app polls every few minutes to hours; one read serves them all.
 CACHE_SECONDS = 300
+#: All-day events this far ahead: next year's birthday is on it the day after
+#: this year's.
+FAR_DAYS = 400
+#: The year's read is kept this long; the near one is read every CACHE_SECONDS.
+FAR_CACHE_SECONDS = 6 * 3600
+#: The most all-day events kept from beyond AHEAD_DAYS, soonest first.
+FAR_EVENTS = 400
+#: The most calendars an admin can choose for the household's link.
+MAX_CALENDARS = 32
 #: Chores this far ahead: a daily chore for twelve weeks would bury the events.
 CHORE_DAYS = 14
 #: The feature chores are part of (features/registry.yaml).
@@ -118,6 +147,9 @@ class FeedSettings(BaseModel):
     house: str | None = None
     #: Each person's link's digest, by person id.
     people: dict[str, str] = Field(default_factory=dict)
+    #: The calendars the household's link shares, as an admin chose them
+    #: (#174); None until one does: `house_calendars`.
+    calendars: list[str] | None = None
 
 
 class FeedStore:
@@ -140,15 +172,38 @@ class FeedStore:
         return settings
 
 
+def tile_calendars(board: Any) -> list[str]:
+    """The calendars of a board's calendar tiles (frontend widgets/calendar.js)."""
+    found: list[str] = []
+    for page in getattr(board, "pages", None) or []:
+        for widget in getattr(page, "widgets", None) or []:
+            if getattr(widget, "type", None) != "calendar":
+                continue
+            entities = (getattr(widget, "config", None) or {}).get("entities") or []
+            found.extend(
+                e for e in entities if isinstance(e, str) and e.startswith("calendar.")
+            )
+    return found
+
+
 def house_calendars(ctx: Any) -> list[str]:
-    """The calendars the household already sees: every published board's, and
-    those of people who share their day on every screen."""
+    """The calendars the household already sees: every published board's, those
+    of people who share their day on every screen, and those on the boards'
+    calendar tiles (#174) that are nobody's own. A tile on one person's board
+    may show their own calendar; that is theirs, not the household's, until an
+    admin chooses it."""
     wanted: list[str] = []
+    tiles: list[str] = []
     for board in ctx.dashboards.list_published():
         wanted.extend(board_sources(ctx.dashboards, board.id)[0])
+        tiles.extend(tile_calendars(board))
+    private: set[str] = set()
     for person in ctx.people.list():
         if person.brief.everywhere:
             wanted.extend(person.own_calendars)
+        else:
+            private.update(person.own_calendars)
+    wanted.extend(c for c in tiles if c not in private)
     return list(dict.fromkeys(wanted))
 
 
@@ -284,8 +339,12 @@ class CalendarFeed:
         self._fetch: Fetch = fetch or self._ha_events
         self._now: Callable[[], datetime] = lambda: datetime.now().astimezone()
         self._calendars: Callable[[], list[str]] = lambda: house_calendars(ctx)
+        self._sure: Callable[[], bool] = self._registry_current
         #: By whose feed it is: when it lapses, the language it was said in, the file.
         self._cache: dict[str, tuple[float, str, bytes]] = {}
+        #: The year's all-day events, by whose feed: when they lapse, the
+        #: calendars they were read from, the events.
+        self._far: dict[str, tuple[float, tuple[str, ...], list[dict[str, Any]]]] = {}
 
     # --- the links ----------------------------------------------------------
 
@@ -297,7 +356,62 @@ class CalendarFeed:
             "enabled": self.enabled(),
             "house": settings.house is not None,
             "people": sorted(pid for pid in settings.people if pid in known),
+            # What the household's link shares: the admin's choice (None: none
+            # made), and what it is without one.
+            "calendars": settings.calendars,
+            "default_calendars": self._calendars(),
+            # Those of the household link's that no longer exist: left out of
+            # the link, and said so beside the choice.
+            "gone": self.gone(self.shared()),
         }
+
+    def _registry_current(self) -> bool:
+        """Whether a calendar missing from the entity registry is really gone:
+        Home Assistant is connected and its registry has been read, or the
+        house has no Home Assistant and the registry is Homeframe's own."""
+        ctx = self._ctx
+        try:
+            if ctx.registry.is_synced and ctx.ha.is_connected:
+                return True
+            return ctx.mode() == "standalone"
+        except Exception:  # noqa: BLE001 - not knowing is "not sure"
+            return False
+
+    def gone(self, calendars: list[str]) -> list[str]:
+        """Those of `calendars` that no longer exist (or are disabled). None
+        when that cannot be known just now: then the read says."""
+        if not calendars or not self._sure():
+            return []
+        registry = self._ctx.registry
+        out = []
+        for calendar in calendars:
+            info = registry.get_entity(calendar)
+            if info is None or getattr(info, "disabled", False):
+                out.append(calendar)
+        return out
+
+    def shared(self) -> list[str]:
+        """The calendars the household's link shares: the admin's choice, else
+        what the house already sees."""
+        chosen = self.store.get().calendars
+        return list(chosen) if chosen is not None else self._calendars()
+
+    def set_calendars(self, calendars: list[str] | None) -> None:
+        """Choose the household link's calendars; None goes back to what the
+        house already sees."""
+        settings = self.store.get()
+        settings.calendars = None if calendars is None else list(dict.fromkeys(calendars))
+        self.store.save(settings)
+        self._forget()
+
+    def _forget(self, key: str | None = None) -> None:
+        """Drop what is kept for one feed, or for all."""
+        if key is None:
+            self._cache.clear()
+            self._far.clear()
+        else:
+            self._cache.pop(key, None)
+            self._far.pop(key, None)
 
     def enabled(self) -> bool:
         """Whether the links answer: the feature's switch. A house that turned
@@ -316,7 +430,7 @@ class CalendarFeed:
         # The switches' record has to exist before one of them is set.
         self._gates.migrate(self._ctx, registry.load())
         self._gates.set(feature, enabled)
-        self._cache.clear()
+        self._forget()
 
     def new_link(self, person_id: str | None) -> str:
         """Make (or reset) the household's link, or one person's. Returns the
@@ -328,7 +442,7 @@ class CalendarFeed:
         else:
             settings.people[person_id] = hash_token(token)
         self.store.save(settings)
-        self._cache.pop(person_id or HOUSE, None)
+        self._forget(person_id or HOUSE)
         return token
 
     def remove_link(self, person_id: str | None) -> None:
@@ -338,7 +452,7 @@ class CalendarFeed:
         else:
             settings.people.pop(person_id, None)
         self.store.save(settings)
-        self._cache.pop(person_id or HOUSE, None)
+        self._forget(person_id or HOUSE)
 
     def whose(self, token: str) -> str | None:
         """`HOUSE`, a person's id, or None: no such link (or the feed is off).
@@ -365,13 +479,17 @@ class CalendarFeed:
             return None
         locale = house_locale(self._ctx.appearance.get())
         name = phrase(locale, "feed_calendar")
-        calendars = self._calendars()
+        calendars = self.shared()
         if key != HOUSE:
             person = self._ctx.people.get(key)
             if person is None:
                 return None  # forgotten since the link was made
             name = person.display_name or name
             calendars = list(dict.fromkeys([*calendars, *person.own_calendars]))
+        # One that no longer exists would fail every read; one that is only
+        # not answering is still read, and its failure is the feed's.
+        missing = set(self.gone(calendars))
+        calendars = [calendar for calendar in calendars if calendar not in missing]
         held = self._cache.get(key)
         if held is not None and held[0] > time.monotonic() and held[1] == locale:
             return held[2]
@@ -382,6 +500,7 @@ class CalendarFeed:
             events = await self._fetch(
                 calendars, day - timedelta(days=PAST_DAYS), day + timedelta(days=AHEAD_DAYS)
             )
+            events.extend(await self._far_events(key, calendars, day))
         hide = list(self._ctx.appearance.get().calendar_hide)
         events = [event for event in events if shown(event, hide)]
         # The hidden words are for events: the family calendar shows a
@@ -395,10 +514,29 @@ class CalendarFeed:
                   events=len(events))
         return body
 
+    async def _far_events(
+        self, key: str, calendars: list[str], day: datetime
+    ) -> list[dict[str, Any]]:
+        """The all-day events from `AHEAD_DAYS` to `FAR_DAYS` ahead, read at
+        most every `FAR_CACHE_SECONDS`. A failed read raises, as the near one
+        does: next year's birthday must not come and go on the phone."""
+        held = self._far.get(key)
+        if held is not None and held[0] > time.monotonic() and held[1] == tuple(calendars):
+            return held[2]
+        read = await self._fetch(
+            calendars, day + timedelta(days=AHEAD_DAYS), day + timedelta(days=FAR_DAYS)
+        )
+        # A date, not a moment: `calendar.get_events` writes an all-day event so.
+        whole = [e for e in read if len(str(e.get("start") or "")) == 10]
+        whole.sort(key=lambda e: str(e.get("start")))
+        whole = whole[:FAR_EVENTS]
+        self._far[key] = (time.monotonic() + FAR_CACHE_SECONDS, tuple(calendars), whole)
+        return whole
+
     def _shifts(self, key: str, today: date, locale: str) -> list[dict[str, Any]]:
         """The shift rotations this feed's reader sees on the family calendar:
         their own, and anyone's whose own calendar is among the household's."""
-        house = set(self._calendars())
+        house = set(self.shared())
         first, last = today - timedelta(days=PAST_DAYS), today + timedelta(days=AHEAD_DAYS)
         out: list[dict[str, Any]] = []
         for person in self._ctx.people.list():

@@ -25,6 +25,13 @@ EVENTS = {
                       "end": "2026-11-07"}],
     "calendar.tot": [{"summary": "Swim class", "start": "2026-11-07T10:00:00-08:00",
                       "end": "2026-11-07T10:45:00-08:00"}],
+    # Beyond the twelve weeks (#172): a birthday and a dentist, ten months on.
+    "calendar.birthdays": [
+        {"summary": "Grandma's birthday", "start": "2026-11-01", "end": "2026-11-02"},
+        {"summary": "Grandma's birthday", "start": "2027-11-01", "end": "2027-11-02"},
+        {"summary": "Checkup", "start": "2027-09-01T09:00:00-07:00",
+         "end": "2027-09-01T10:00:00-07:00"},
+    ],
 }
 
 
@@ -39,6 +46,8 @@ class Feed:
         self.client = admin_client
         self.ctx = admin_client.raw.app.state.ctx
         self.reads: list[list[str]] = []
+        #: The reads of the year beyond the twelve weeks (#172).
+        self.far_reads: list[list[str]] = []
         self.fails: Exception | None = None
         for name in ("alex", "mia"):
             self.ctx.people.save(Person(
@@ -54,8 +63,10 @@ class Feed:
         async def fetch(calendars, start, end):
             if self.fails:
                 raise self.fails
-            self.reads.append(list(calendars))
-            return [{**e, "calendar": c} for c in calendars for e in EVENTS.get(c, [])]
+            (self.far_reads if (end - start).days > 100 else self.reads).append(list(calendars))
+            first, last = start.date().isoformat(), end.date().isoformat()
+            return [{**e, "calendar": c} for c in calendars for e in EVENTS.get(c, [])
+                    if first <= e["start"][:10] < last]
 
         service._fetch = fetch
         service._calendars = lambda: ["calendar.family"]
@@ -86,7 +97,9 @@ def feed(admin_client: AdminClient) -> Feed:
 
 def test_the_feed_is_off_until_an_admin_turns_it_on(feed: Feed) -> None:
     assert feed.client.get("/api/calendar-feed").json() == {
-        "enabled": False, "house": False, "people": []}
+        "enabled": False, "house": False, "people": [], "calendars": None,
+        "default_calendars": ["calendar.family"], "gone": [],
+        "choices": [{"id": "calendar.family", "name": "Family", "owner": None, "gone": False}]}
     path = feed.link()
     with without_session(feed.client) as anonymous:
         assert anonymous.get(path).status_code == 404
@@ -435,3 +448,184 @@ def test_the_feed_follows_the_houses_language_at_once(feed: Feed) -> None:
 
     _language(feed, "en-US")
     assert "Chore for Alex: Bins out" in feed.titles(house)
+
+
+# --- a year ahead for all-day events (#172) --------------------------------------
+
+
+def test_next_years_birthday_is_on_the_feed_and_a_far_appointment_is_not(feed: Feed) -> None:
+    feed.service._calendars = lambda: ["calendar.birthdays"]
+    feed.on()
+    path = feed.link()
+    with without_session(feed.client) as anonymous:
+        events = Calendar.from_ical(anonymous.get(path).content).walk("VEVENT")
+    # This year's (yesterday) and next year's, each once; the appointment ten
+    # months out is past the twelve weeks timed events are read for.
+    assert sorted((str(e["summary"]), e["dtstart"].dt.isoformat()) for e in events) == [
+        ("Grandma's birthday", "2026-11-01"), ("Grandma's birthday", "2027-11-01")]
+    assert len({str(e["uid"]) for e in events}) == 2
+
+
+def test_the_year_is_read_far_less_often_than_the_weeks(feed: Feed) -> None:
+    feed.service._calendars = lambda: ["calendar.birthdays"]
+    feed.on()
+    path = feed.link()
+    feed.titles(path)
+    # Past the five minutes: the weeks are read again, the year is not.
+    feed.service._cache.clear()
+    assert feed.titles(path) == ["Grandma's birthday", "Grandma's birthday"]
+    assert (len(feed.reads), len(feed.far_reads)) == (2, 1)
+    # A reset link starts afresh.
+    feed.service._cache.clear()
+    feed.titles(feed.link())
+    assert (len(feed.reads), len(feed.far_reads)) == (3, 2)
+
+
+def test_a_failed_read_of_the_year_is_not_a_calendar_without_it(feed: Feed) -> None:
+    feed.on()
+    path = feed.link()
+    near = feed.service._fetch
+
+    async def fetch(calendars, start, end):
+        if (end - start).days > 100:
+            raise RuntimeError("down")
+        return await near(calendars, start, end)
+
+    feed.service._fetch = fetch
+    with without_session(feed.client) as anonymous:
+        assert anonymous.get(path).status_code == 503
+
+
+# --- which calendars the household link shares (#174) ----------------------------
+
+
+def _choose(feed: Feed, calendars: list[str] | None) -> dict:
+    saved = feed.client.put("/api/calendar-feed/calendars", json={"calendars": calendars})
+    assert saved.status_code == 200, saved.text
+    return saved.json()
+
+
+def test_an_admin_chooses_the_household_links_calendars(feed: Feed) -> None:
+    feed.on()
+    house, tot = feed.link(), feed.link("person_tot")
+    assert feed.titles(house) == ["Night shift", "Soccer practice"]
+    state = _choose(feed, ["calendar.mia"])
+    assert state["calendars"] == ["calendar.mia"]
+    assert state["default_calendars"] == ["calendar.family"]
+    # At once, not after the five minutes; a person's link: that and their own.
+    assert feed.titles(house) == ["Surprise party planning"]
+    assert feed.titles(tot) == ["Surprise party planning", "Swim class"]
+    # Nothing chosen is a household link with no calendars, not the default.
+    _choose(feed, [])
+    assert feed.titles(house) == []
+    assert feed.titles(tot) == ["Swim class"]
+    # Back to what the screens show.
+    assert _choose(feed, None)["calendars"] is None
+    assert feed.titles(house) == ["Night shift", "Soccer practice"]
+
+
+def test_the_choices_say_whose_own_calendar_each_is(feed: Feed) -> None:
+    state = _choose(feed, ["calendar.alex"])
+    assert state["choices"] == [
+        {"id": "calendar.family", "name": "Family", "owner": None, "gone": False},
+        {"id": "calendar.alex", "name": "Alex", "owner": "Alex", "gone": False},
+    ]
+
+
+def test_choosing_calendars_is_for_admins_and_takes_only_calendars(feed: Feed) -> None:
+    assert feed.client.put(
+        "/api/calendar-feed/calendars", json={"calendars": ["light.kitchen"]}).status_code == 422
+    assert feed.client.put(
+        "/api/calendar-feed/calendars",
+        json={"calendars": [f"calendar.c{i}" for i in range(40)]}).status_code == 422
+    with without_session(feed.client) as anonymous:
+        assert anonymous.put(
+            "/api/calendar-feed/calendars", json={"calendars": []}).status_code in (401, 403)
+
+
+# --- a calendar that is gone, and one that will not answer -----------------------
+
+
+def _house_has(feed: Feed, *calendars: str, current: bool = True) -> None:
+    """The entity registry holds exactly these calendars, and is (or is not)
+    known to be current. The fake Home Assistant fails a read of any other,
+    as the real one does for an entity it does not have."""
+    from homeframe.ha.registry import build_snapshot
+
+    feed.ctx.registry._snapshot = build_snapshot(
+        [{"entity_id": c, "platform": "local_calendar"} for c in calendars], [], [])
+    feed.service._sure = lambda: current
+    inner = feed.service._fetch
+
+    async def fetch(wanted, start, end):
+        if not set(wanted) <= set(calendars):
+            raise RuntimeError("Referenced entities not found")
+        return await inner(wanted, start, end)
+
+    feed.service._fetch = fetch
+
+
+def _status_of(feed: Feed, path: str) -> int:
+    with without_session(feed.client) as anonymous:
+        return anonymous.get(path).status_code
+
+
+def test_a_chosen_calendar_that_no_longer_exists_is_left_out_and_shown_as_gone(feed: Feed) -> None:
+    feed.on()
+    path = feed.link()
+    _choose(feed, ["calendar.family", "calendar.mia"])
+    _house_has(feed, "calendar.family")
+    # The rest of the link goes on; the one that is gone is not asked for.
+    assert feed.titles(path) == ["Night shift", "Soccer practice"]
+    assert feed.reads[-1] == ["calendar.family"]
+    state = feed.client.get("/api/calendar-feed").json()
+    assert state["gone"] == ["calendar.mia"]
+    assert {c["id"]: c["gone"] for c in state["choices"]} == {
+        "calendar.family": False, "calendar.mia": True}
+    # The choice is kept as made: it is the admin's to untick.
+    assert state["calendars"] == ["calendar.family", "calendar.mia"]
+
+
+def test_a_default_calendar_that_no_longer_exists_is_left_out_too(feed: Feed) -> None:
+    feed.service._calendars = lambda: ["calendar.family", "calendar.school"]
+    feed.on()
+    path = feed.link()
+    _house_has(feed, "calendar.family")
+    assert feed.titles(path) == ["Night shift", "Soccer practice"]
+    assert feed.client.get("/api/calendar-feed").json()["gone"] == ["calendar.school"]
+
+
+def test_a_persons_own_calendar_that_no_longer_exists_is_left_out(feed: Feed) -> None:
+    feed.on()
+    path = feed.link("person_alex")
+    _house_has(feed, "calendar.family")
+    assert feed.titles(path) == ["Night shift", "Soccer practice"]
+    assert feed.reads[-1] == ["calendar.family"]
+
+
+def test_a_calendar_that_exists_and_will_not_answer_is_still_a_503(feed: Feed) -> None:
+    from homeframe.ha.errors import HANotConnected
+
+    feed.on()
+    house, alex = feed.link(), feed.link("person_alex")
+    _choose(feed, ["calendar.family", "calendar.mia"])
+    _house_has(feed, "calendar.family", "calendar.mia", "calendar.alex")
+    feed.fails = HANotConnected("calendar.mia is unavailable")
+    # Never the rest without it: a phone would drop that calendar's events.
+    assert _status_of(feed, house) == 503
+    assert _status_of(feed, alex) == 503
+    assert feed.client.get("/api/calendar-feed").json()["gone"] == []
+    feed.fails = None
+    assert feed.titles(house) == ["Night shift", "Soccer practice", "Surprise party planning"]
+
+
+def test_nothing_is_called_gone_while_the_registry_may_be_out_of_date(feed: Feed) -> None:
+    # Home Assistant is away, or its registry is not read yet: a calendar it
+    # does not list may only be late. It is still asked for, and the read's
+    # failure is a 503, not a link quietly without it.
+    feed.on()
+    path = feed.link()
+    _choose(feed, ["calendar.family", "calendar.mia"])
+    _house_has(feed, "calendar.family", current=False)
+    assert _status_of(feed, path) == 503
+    assert feed.client.get("/api/calendar-feed").json()["gone"] == []
