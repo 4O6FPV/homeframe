@@ -192,6 +192,57 @@ def test_config_and_heartbeat_carry_this_panels_alarms(house) -> None:
     assert config["alarms"] == report["alarms"]
 
 
+def _replies(admin, token) -> tuple[dict, dict]:
+    with without_session(admin) as anon:
+        config = anon.get("/api/agent/config", headers={"X-Panel-Token": token})
+        report = anon.post("/api/agent/report", json={}, headers={"X-Panel-Token": token})
+    assert config.status_code == 200 and report.status_code == 200
+    return config.json(), report.json()
+
+
+def test_an_error_building_the_alarms_leaves_the_devices_alarms_alone(house, monkeypatch) -> None:
+    """#186: the reply used to carry an empty block then, which a tablet took for
+    "you have no alarms". A device keeps what it has for a key that is not there."""
+    admin, token, service, _clock = house
+    admin.post("/api/alarms", json={"time": "06:30", "days": [0, 1, 2, 3, 4, 5, 6],
+                                    "panels": ["bedroom"]})
+
+    def broken(_panel_id):
+        raise RuntimeError("no alarms today")
+
+    monkeypatch.setattr(service, "agent_block", broken)
+    for reply in _replies(admin, token):
+        assert "alarms" not in reply
+        assert "sleep_sound" in reply  # the rest of the reply is as ever
+    # Mended, the same alarms are served again.
+    monkeypatch.undo()
+    for reply in _replies(admin, token):
+        assert len(reply["alarms"]["upcoming"]) == 2
+
+
+def test_an_error_reading_the_sleep_sound_does_not_stop_it(house, monkeypatch) -> None:
+    admin, token, service, _clock = house
+
+    def broken(_panel_id):
+        raise RuntimeError("no rain today")
+
+    monkeypatch.setattr(service.sleep, "device_block", broken)
+    for reply in _replies(admin, token):
+        assert "sleep_sound" not in reply and "alarms" in reply
+
+
+def test_a_house_with_no_alarms_still_says_so(house) -> None:
+    """Deleting every alarm must clear them on the device: an empty block, not no block."""
+    admin, token, _service, _clock = house
+    created = admin.post("/api/alarms", json={"time": "06:30", "panels": ["bedroom"]}).json()
+    assert len(_replies(admin, token)[0]["alarms"]["upcoming"]) == 1
+    assert admin.delete(f"/api/alarms/{created['alarms'][0]['id']}").status_code == 200
+    for reply in _replies(admin, token):
+        assert (reply["alarms"]["upcoming"], reply["alarms"]["ringing"]) == ([], [])
+        assert reply["alarms"]["rules"] == []
+        assert reply["sleep_sound"]["playing"] is False
+
+
 def test_the_device_routes_answer_a_ringing_alarm(house) -> None:
     admin, token, service, clock = house
     alarm_id = ring(admin, service, clock)

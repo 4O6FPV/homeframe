@@ -223,10 +223,10 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # On-device person/dog counting (sleep/service.py), to a tablet only.
         **({"presence": _presence(ctx, panel)} if panel.platform == "android" else {}),
         # This panel's alarms for the next 48 h (alarms/service.py), so the
-        # tablet's native fallback can ring when the page cannot.
-        "alarms": _alarms(ctx, panel),
-        # What it plays through the night, if anything (alarms/sleep_sounds.py).
-        "sleep_sound": _sleep_sound(ctx, panel),
+        # tablet's native fallback can ring when the page cannot; and what it
+        # plays through the night, if anything (alarms/sleep_sounds.py). Each
+        # is left out when it could not be worked out (`_kept_when_unknown`).
+        **_kept_when_unknown(alarms=_alarms(ctx, panel), sleep_sound=_sleep_sound(ctx, panel)),
     }
 
 
@@ -238,17 +238,36 @@ def _rotation(panel: Panel) -> dict:
     return {"rotation": panel.rotation}
 
 
-def _sleep_sound(ctx: AppContext, panel: Panel) -> dict:
+def _kept_when_unknown(**blocks: dict | None) -> dict:
+    """The blocks that could be worked out; one that could not (None) is left
+    out of the reply altogether.
+
+    A device keeps what it last heard for a key a reply does not carry: the
+    tablet app merges a reply over its config key by key (every version of it,
+    `AgentConfig.merge`), and the Pi's agent only rewrites its offline alarms
+    from a block that is there (agent offline.py). So leaving the key out says
+    "no change". Sending an empty block instead said "you have no alarms" (or
+    "stop the sleep sound"), and a single error on the server took a tablet's
+    alarms away until the next good reply, or for good if the server went away
+    right after (#186). A house that really has none still sends its empty
+    block, which clears them.
+    """
+    return {key: block for key, block in blocks.items() if block is not None}
+
+
+def _sleep_sound(ctx: AppContext, panel: Panel) -> dict | None:
+    """What it plays through the night; None when that could not be worked out,
+    so a sound that is playing is not stopped over an error (`_kept_when_unknown`)."""
     from homeframe.alarms.service import alarms_of
 
     try:
         return alarms_of(ctx).sleep.device_block(panel.id)
     except Exception:  # noqa: BLE001 - never fail a heartbeat over the rain
         log.exception("agent_sleep_sound_failed", panel=panel.id)
-        return {"playing": False}
+        return None
 
 
-def _alarms(ctx: AppContext, panel: Panel) -> dict:
+def _alarms(ctx: AppContext, panel: Panel) -> dict | None:
     """`{"revision", "upcoming": [...], "ringing": [...]}`, in the config and every heartbeat reply,
     with each alarm's rule (`zone`, `covered_ms`, `rules`: alarms/agent_view.py) for a
     tablet that stays offline past the 48 hours `upcoming` covers.
@@ -256,6 +275,9 @@ def _alarms(ctx: AppContext, panel: Panel) -> dict:
     In both because the tablet schedules its native fallback from whichever it
     heard last: a snooze pressed on the wall reaches the nightstand within one
     heartbeat even if its socket was down when the push went out.
+
+    None when the block could not be built: the reply then carries no `alarms`
+    at all and the device keeps the ones it has (`_kept_when_unknown`, #186).
     """
     from homeframe.alarms.service import alarms_of
 
@@ -263,7 +285,7 @@ def _alarms(ctx: AppContext, panel: Panel) -> dict:
         return alarms_of(ctx).agent_block(panel.id)
     except Exception:  # noqa: BLE001 - alarms must never fail a heartbeat
         log.exception("agent_alarms_failed", panel=panel.id)
-        return {"revision": 0, "upcoming": [], "ringing": []}
+        return None
 
 
 def _presence(ctx: AppContext, panel: Panel) -> dict:
@@ -890,8 +912,8 @@ async def agent_report(
         # (panels/tablet_presence.py).
         **_camera_presence(ctx, updated),
         **({"presence": _presence(ctx, updated)} if updated.platform == "android" else {}),
-        "alarms": _alarms(ctx, updated),
-        "sleep_sound": _sleep_sound(ctx, updated),
+        **_kept_when_unknown(alarms=_alarms(ctx, updated),
+                             sleep_sound=_sleep_sound(ctx, updated)),
         **software,
     }
 
@@ -997,9 +1019,11 @@ def _os_policy_for(book, body: AgentReport) -> dict:
     return policy.model_dump()
 
 
-def _restart_ok(alarms: dict) -> bool:
+def _restart_ok(alarms: dict | None) -> bool:
     """Not while an alarm rings or is due within the hour (one with no time is
-    not due)."""
+    not due), and not when the alarms could not be read: a restart can wait."""
+    if alarms is None:
+        return False
     if alarms.get("ringing"):
         return False
     soon = int(time.time() * 1000) + 3600 * 1000

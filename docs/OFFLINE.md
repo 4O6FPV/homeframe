@@ -40,6 +40,10 @@ What the tablet cannot know by itself:
   to ring is worse than one that rings in an empty room.
 - **The time, if its own clock is wrong.** The tablet rings by its own clock.
 
+A server that answers but cannot work out the alarms at that moment leaves
+them out of its answer, and the tablet (and a Pi kiosk) keeps the alarms it
+has. Only an answer that says there are none clears them.
+
 This needs the tablet app and a server from the same release or later. With an
 older server, or an older app, the tablet keeps the next two days of rings as
 before. A wall screen in a browser and a Pi kiosk ring from the last alarms

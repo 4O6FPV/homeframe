@@ -28,6 +28,35 @@ class AlarmsTest {
         assertEquals(AlarmsConfig(5, emptyList()), c.merge(obj("""{"alarms":{"revision":5,"upcoming":[]}}""")).alarms)
     }
 
+    /**
+     * #186: a server that cannot work out the alarms (or the sleep sound) leaves the key
+     * out of its reply. The tablet keeps what it had; only a block that is there, however
+     * empty, changes anything.
+     */
+    @Test fun a_reply_without_the_alarms_keeps_them_and_an_empty_block_clears_them() {
+        val had = AgentConfig().merge(obj("""{"alarms":{"revision":4,"ringing":["a"],"upcoming":[
+            {"id":"a","at":$t0,"label":"Work"}],"zone":"UTC","rules":[{"id":"a","time":"06:30","days":[0]}]},
+            "sleep_sound":{"playing":true,"sound":"rain-light","volume":35}}"""))
+        assertEquals(listOf(ring("a", t0, "Work")), had.alarms!!.upcoming)
+        for (reply in listOf("""{"ok":true}""", """{"alarms":null,"sleep_sound":null}""", """{"alarms":"error","sleep_sound":[]}""")) {
+            val after = had.merge(obj(reply))
+            assertEquals(had.alarms, after.alarms)
+            assertEquals(had.sleepSound, after.sleepSound)
+            // Nothing for the scheduler to take out, and the ring going on is not ended.
+            val plan = AlarmPlan.diff(had.alarms!!.upcoming, AlarmRules.expected(after.alarms, t0, t0).filter { it.at == t0 })
+            assertEquals(emptyList<String>(), plan.cancel)
+            assertFalse(AlarmPolicy.serverEnded("a", obj(reply)))
+        }
+        // Every alarm deleted: the server says so with an empty block, even at revision 0.
+        val cleared = had.merge(obj("""{"alarms":{"revision":0,"upcoming":[],"ringing":[],"zone":"UTC","rules":[]},
+            "sleep_sound":{"playing":false}}"""))
+        assertEquals(AlarmsConfig(0, emptyList(), emptyList(), emptyList(), "UTC"), cleared.alarms)
+        assertEquals(emptyList<AlarmRing>(), AlarmRules.expected(cleared.alarms, t0, t0))
+        assertEquals(listOf("a@$t0"), AlarmPlan.diff(had.alarms!!.upcoming, emptyList()).cancel)
+        assertFalse(cleared.sleepSound!!.playing)
+        assertTrue(AlarmPolicy.serverEnded("a", obj("""{"alarms":{"revision":0,"upcoming":[],"ringing":[]}}""")))
+    }
+
     @Test fun bad_rings_are_dropped_and_fields_clamped() {
         val c = AlarmsConfig.from(obj("""{"revision":1,"upcoming":[
             {"id":"","at":$t0}, {"id":"x"}, {"id":"y","at":-5}, "junk",

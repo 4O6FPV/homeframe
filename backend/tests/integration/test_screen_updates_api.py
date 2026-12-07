@@ -359,6 +359,8 @@ def test_a_tablet_is_not_a_pi(admin_client: AdminClient) -> None:
 def test_restart_is_not_safe_near_an_alarm() -> None:
     assert _restart_ok({"ringing": False, "upcoming": []})
     assert not _restart_ok({"ringing": True})
+    # The alarms could not be read (#186): not the moment to restart.
+    assert not _restart_ok(None)
     # An alarm with no time is not one that is due.
     assert _restart_ok({"upcoming": [{"label": "someday"}]})
 

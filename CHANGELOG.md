@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A server error no longer clears a tablet's alarms (#186):** when the server
+  could not work out a screen's alarms for one heartbeat, it answered as if
+  there were none, and the tablet app dropped the alarms it had kept for when
+  the server is away. The server now leaves the alarms out of that answer, and
+  the tablet app and the Pi kiosk keep what they have; the same for a sleep
+  sound that is playing. Deleting every alarm still clears them. Only the
+  server needs updating: tablet apps already installed keep their alarms too.
 - **Home Assistant not answering, the last places (#185):** the car's sheet
   and the buttons inside classic tiles gray with the reason; a classic doors
   tile says "Unknown" instead of "All secure"; Watch says that playing on a TV
