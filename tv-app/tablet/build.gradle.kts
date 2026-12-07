@@ -133,7 +133,7 @@ dependencies {
     implementation("com.google.mediapipe:tasks-vision:0.10.35")
     // "Scan a code" on the setup screen (#108, QrScan.kt): ZXing's QR decoder, Apache-2.0,
     // pure Java, on the device; no Google Play services.
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.5.4")
     // The Home Assistant voice satellite (voice/, docs/TABLET-APP.md), ported from Ava
     // (third_party/ava): the ESPHome API's messages, the wake word front end (JNI),
     // LiteRT for the wake word models, Media3 for replies and announcements.
@@ -144,7 +144,7 @@ dependencies {
     // The tablet as a speaker (speaker/, docs/TABLET-APP.md): Sendspin's Noise handshake
     // needs X25519, which Android's own providers lack below API 31; Tink's (Apache-2.0),
     // the version the TV app already ships.
-    implementation("com.google.crypto.tink:tink-android:1.8.0")
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

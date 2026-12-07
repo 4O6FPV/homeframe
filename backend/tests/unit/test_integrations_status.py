@@ -52,7 +52,7 @@ def test_words_shown_carry_no_key_no_path_and_no_login():
     said = clean(f"GET http://alex:pw@immich.example.com:2283/api/x?key={KEY} failed with {KEY}",
                  (KEY,))
     assert KEY not in said and "pw" not in said and "/api" not in said
-    assert "immich.example.com:2283" in said
+    assert said == "GET immich.example.com:2283 failed with …"
     assert host_of("http://alex:pw@192.0.2.10:32400/library?X-Plex-Token=t") == "192.0.2.10:32400"
     assert host_of("") == "" and host_of("not a url at all") == ""
 

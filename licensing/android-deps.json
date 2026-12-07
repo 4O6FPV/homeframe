@@ -1049,7 +1049,7 @@
   "name": "com.google.crypto.tink:tink-android",
   "shipped": true,
   "url": "http://github.com/tink-crypto/tink-java",
-  "version": "1.8.0",
+  "version": "1.24.0",
   "where": "TV app (APK), tablet app (APK)"
  },
  {
@@ -1193,7 +1193,7 @@
   "name": "com.google.zxing:core",
   "shipped": true,
   "url": "https://github.com/zxing/zxing",
-  "version": "3.5.3",
+  "version": "3.5.4",
   "where": "tablet app (APK)"
  },
  {

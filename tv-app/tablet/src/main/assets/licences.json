@@ -335,7 +335,7 @@
     },
     {
      "name": "com.google.crypto.tink:tink-android",
-     "version": "1.8.0",
+     "version": "1.24.0",
      "licence": "Apache-2.0",
      "copyright": "",
      "url": "http://github.com/tink-crypto/tink-java"
@@ -440,7 +440,7 @@
     },
     {
      "name": "com.google.zxing:core",
-     "version": "3.5.3",
+     "version": "3.5.4",
      "licence": "Apache-2.0",
      "copyright": "",
      "url": "https://github.com/zxing/zxing"
