@@ -134,4 +134,4 @@ Numbers and dates are Intl's for the chosen tag. For bare `ar`, current browsers
 3. Optionally, do the same for `admin.json`. It is large, and fine as a pull request of its own.
 4. Add the tag to `CATALOGS` in `backend/homeframe/core/languages.py` (a test holds it the same as the catalog folders). The languages manifest (each language, its direction and how much of English it covers) is made from the catalogs whenever the frontend is built or tested (`frontend/tools/i18n-languages.js`), so there is no file to regenerate; `node tools/i18n-languages.js` in `frontend/` prints it. The admin's language pickers then list it, with its coverage while it is partial. Try it with `?locale=<locale>` on a screen's address.
 5. For the Android apps, copy each `strings.xml` to `values-<lang>/strings.xml` and translate.
-6. Run the i18n tests (`npx vitest run src/core/i18n.test.js` in `frontend/`), add a line under "Unreleased" in `CHANGELOG.md`, and open a pull request.
+6. Run the i18n tests (`npx vitest run src/core/i18n.test.js` in `frontend/`), add a changelog fragment (`changelog.d/<short-name>.md`, see `changelog.d/README.md`), and open a pull request.

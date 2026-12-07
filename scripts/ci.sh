@@ -8,7 +8,7 @@
 #   scripts/ci.sh --plan          print what would run and why; run nothing
 #   scripts/ci.sh --keep-going    run every chosen step even after one is red
 #   scripts/ci.sh --preflight     the cheap checks only (lint, types, secrets, check-private,
-#                                 the targeted unit tests), in a minute or two: before a
+#                                 the tools' and the targeted unit tests), in minutes: before a
 #                                 full run; never a green record for the deploy gate
 #   scripts/ci.sh --no-reuse      diff against the base as asked, and run every step the
 #                                 plan names, whatever earlier green runs passed (CI_REUSE=0)
@@ -415,7 +415,6 @@ else
   if [ "$PREFLIGHT" -eq 1 ]; then
     CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""
-    CI_TOOLS_SUITES=()
     [ "$CI_BACKEND_MODE" = full ] && CI_BACKEND_MODE=none   # the full suite is not cheap: the run's job
     [ "$CI_AGENT_MODE" = full ] && CI_AGENT_MODE=none
     CI_FE_MODE=none                                          # vitest is the whole suite: the run's job
@@ -1065,6 +1064,10 @@ last_step_ok() { case "${STEPS_JSON[${#STEPS_JSON[@]}-1]:-}" in *'"status":"ok"'
 # times). Needs git, so it runs on this host.
 owner_files() { bash scripts/set-owner.sh --check-listed; }
 
+# The changelog fragments (changelog.d/, scripts/changelog.py): each well formed,
+# so the assembly into CHANGELOG.md never stops on one.
+changelog_check() { python3 scripts/changelog.py check; }
+
 # Secret-like strings (gitleaks, the version and .gitleaks.toml GitHub's job and
 # publish-public.sh use) in this run's changed files; with --full, every tracked
 # file. publish-public.sh found them only at the publish before.
@@ -1105,6 +1108,11 @@ run_steps() {
   # Cheap and deterministic first: types, then secrets, before any suite.
   [ -n "$CI_FE_TSC" ] && step tsc node_in npx tsc --noEmit
   step secrets secrets_scan
+  # The workflow lint and the tools' unit tests (stdlib, about 80 s): seconds
+  # to a minute, so before the suites and long before a crawl (a red `tools`
+  # came after 30 minutes of crawls before).
+  [ -n "${CI_ACTIONLINT:-}" ] && step actionlint actionlint_run
+  [ "${#CI_TOOLS_SUITES[@]}" -gt 0 ] && step tools tools_run "${CI_TOOLS_SUITES[@]}"
 
   case "$CI_BACKEND_MODE" in
     full) step pytest-backend pytest_in backend ;;
@@ -1175,11 +1183,9 @@ run_steps() {
   # The device images' build files (image/, and the workflows image/tests reads):
   # their checks, no build. In the backend's venv (it has pytest).
   [ "${CI_IMAGE_MODE:-none}" != none ] && step image-tests pytest_in image tests
-  [ -n "${CI_ACTIONLINT:-}" ] && step actionlint actionlint_run
 
-  [ "${#CI_TOOLS_SUITES[@]}" -gt 0 ] && step tools tools_run "${CI_TOOLS_SUITES[@]}"
   # THIRD_PARTY_NOTICES.md as GitHub's licences job writes it (npm and pip too,
-  # which the licences suite above cannot see): a lockfile bump without the
+  # which the licences suite (step tools) cannot see): a lockfile bump without the
   # notices regenerated is red here, not after publishing.
   case " ${CI_TOOLS_SUITES[*]:-} " in *" licences "*) step notices notices_check ;; esac
 
@@ -1211,6 +1217,7 @@ fi
 step check-private privacy
 step us-spelling spelling
 step owner-files owner_files
+step changelog changelog_check
 
 RUNNER_JSON='null'
 if [ "$MODE" = local ]; then

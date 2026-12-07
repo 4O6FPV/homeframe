@@ -19,10 +19,12 @@
 #   1. <new-dir> must not exist, or be an empty directory;
 #   2. `git archive <ref>` is unpacked there (only tracked files: no .env, no
 #      data, no build output) and `git init` makes it a repository;
-#   3. the placeholders are filled, if --owner/--repo were given;
-#   4. scripts/check-private.sh runs over that tree, and must say "clean": a
+#   3. changelog fragments still in changelog.d/ are folded into CHANGELOG.md
+#      (scripts/changelog.py assemble), so the published changelog is complete;
+#   4. the placeholders are filled, if --owner/--repo were given;
+#   5. scripts/check-private.sh runs over that tree, and must say "clean": a
 #      hit, or no deny-list to check against ("skipped"), stops here;
-#   5. one commit. No remote is added; pushing is a separate, deliberate step.
+#   6. one commit. No remote is added; pushing is a separate, deliberate step.
 # On a refusal the new directory is left as it is, uncommitted, to look at.
 
 set -euo pipefail
@@ -70,6 +72,10 @@ mkdir -p "$dest"
 echo "make-public-history: exporting $ref (${sha:0:12}) to $dest"
 git -C "$src" archive --format=tar "$sha" | tar -x -C "$dest"
 git -C "$dest" init -q -b main
+
+if [ -f "$dest/scripts/changelog.py" ]; then
+  python3 "$dest/scripts/changelog.py" assemble
+fi
 
 if [ -n "$owner" ]; then
   "$dest/scripts/set-owner.sh" "$owner" "$repo"

@@ -31,6 +31,13 @@ git remote add origin git@github.com:<owner>/<repo>.git
 git push origin main
 ```
 
+Changes are written as changelog fragments (`changelog.d/<name>.md`,
+[CONTRIBUTING.md](../CONTRIBUTING.md)) so that branches never conflict in
+`CHANGELOG.md`. `scripts/changelog.py assemble` folds them into the
+**Unreleased** section: the maintainer runs it after merging a batch of
+branches and before a release, and `make-public-history.sh` runs it in the
+exported tree, so the published `CHANGELOG.md` is complete either way.
+
 The script refuses, and commits nothing, when the new directory already has
 something in it, or when `scripts/check-private.sh` finds a private word in
 the exported tree — or cannot run because there is no deny-list (a "skipped"
@@ -102,7 +109,9 @@ smallest version that fixes the advisory, and say so when closing.
    - `custom_components/homeframe/manifest.json` (`version`: HACS offers the
      GitHub release by its tag, and Home Assistant reads the manifest)
    - `addon/config.yaml` (`version`: the Supervisor pulls `<image>:<version>`)
-2. Add a `## [X.Y.Z]` section to `CHANGELOG.md`. It becomes the release's
+2. Run `scripts/changelog.py assemble`: it folds the changelog fragments
+   (`changelog.d/*.md`, one per change) into **Unreleased** and deletes them.
+   Then add a `## [X.Y.Z]` section to `CHANGELOG.md`. It becomes the release's
    notes, and the release refuses a tag without one. A release that fixes a
    security problem lists those fixes under a `### Security` heading: the
    admin marks it, and an install set to "Install security fixes" with the
@@ -375,6 +384,8 @@ from `main` when CI on that commit is green.
 **Before the tag**
 
 - [ ] `main` is green in CI, including the private-words and secret-scan jobs.
+- [ ] `scripts/changelog.py assemble` has run (`scripts/changelog.py check
+      --assembled` passes: no fragment is left in `changelog.d/`).
 - [ ] Everything under **Unreleased** in `CHANGELOG.md` is moved to a new
       `## [X.Y.Z]` section. Breaking changes come first, under **Breaking**,
       each with what to do ([VERSIONING.md](VERSIONING.md)).

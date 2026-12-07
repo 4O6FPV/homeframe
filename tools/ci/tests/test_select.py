@@ -82,9 +82,10 @@ class BundleBudgetTests(unittest.TestCase):
         self.assertIn('[ "${CI_BUNDLE_BUDGET:-}" = 1 ] && step bundle-budget bundle_budget', script)
         self.assertIn("node_in node scripts/check-bundle-budget.mjs", script)
         self.assertIn("step owner-files owner_files", script)
+        self.assertIn("step changelog changelog_check", script)
 
     def test_set_owner_and_ci_select_changes_run_the_ci_suite(self) -> None:
-        for path in ("scripts/ci.sh", "scripts/ci_select.py", "scripts/set-owner.sh"):
+        for path in ("scripts/ci.sh", "scripts/ci_select.py", "scripts/set-owner.sh", "scripts/changelog.py"):
             with self.subTest(path=path):
                 self.assertIn("ci", plan_for(path)["tools_suites"])
 

@@ -43,12 +43,12 @@ container uses. If neither is there, it uses `HEAD~1`.
 | what shapes the server's answers to the demo house: the API routes (`backend/homeframe/api/`), the models, `*/model.py`, `*/models.py`, `*/admin.py`, `panels/`, `alerts/`, the lockfile, the mock Home Assistant, `demo/`, the capture and the drift check, the committed fixtures | the demo drift check (step `demo-drift`, below) |
 | what decides how a screen behaves with its server or Home Assistant away (#134): the runtime's `boot-*` and `alarm-ring` modules, `core/connection.js`, `core/alarms.js`, `core/health.js`, `runtime/main.js`, the service worker, the alarms service, `demo/run.py`, the check and its script | step `outage`: `scripts/uiqa-outage.sh` starts the demo image with its outage control (`HOMEFRAME_DEMO_CONTROL_PORT`) and drives a bedside screen in Chromium while the real server process is stopped and started again, then the demo house's Home Assistant (`tools/uiqa/crawl/outage.py`, checks OUT-1 to OUT-3): a calm "Reconnecting…" within 8 s, no error page, blank glass or reload, the clock keeps time, an alarm rings at its time with the server down, its Dismiss reaches the server once it is back, and the Home Assistant notice comes and goes. About four minutes |
 | what goes into the screens' runtime bundle: `frontend/src`, `frontend/runtime` (not tests or docs), `vite.config.js` and what it loads (`scripts/legacy-css.mjs`, `tools/i18n-languages.js`), `package.json`, the lockfile, the budget script | step `bundle-budget`: `frontend/scripts/check-bundle-budget.mjs`, the check the deploy's Docker build runs (start-up bundle within 292 KB gzipped, under NFR-2's 300, no framework in it, the on-demand and old-browser caps). It reuses the runtime that this run's `admin-crawl` or `demo-drift` step built, else it builds the runtime first. Before this step a deploy failed on the budget (issue 76) |
-| anything | `scripts/check-private.sh`, on every run, `scripts/us_spelling.py check` on the changed files (step `us-spelling`): a British spelling in their words, comments or docs is red ([TRANSLATING.md](TRANSLATING.md#us-english-and-british-english)), and `scripts/set-owner.sh --check-listed` (step `owner-files`): every file with a publish-time placeholder (the owner and repository words `set-owner.sh` fills) is in its `FILES` or `EXCLUDE`, or the publish would stop on it (it did three times) |
+| anything | `scripts/check-private.sh`, on every run, `scripts/us_spelling.py check` on the changed files (step `us-spelling`): a British spelling in their words, comments or docs is red ([TRANSLATING.md](TRANSLATING.md#us-english-and-british-english)), and `scripts/set-owner.sh --check-listed` (step `owner-files`): every file with a publish-time placeholder (the owner and repository words `set-owner.sh` fills) is in its `FILES` or `EXCLUDE`, or the publish would stop on it (it did three times), and `scripts/changelog.py check` (step `changelog`): every changelog fragment in `changelog.d/` is well formed, so folding them into `CHANGELOG.md` never stops on one |
 
 **Escalation to the full suite.** A change to a shared file runs that area's
 full suite. The list is `ESCALATE` in `scripts/ci_select.py`:
 
-- backend: `settings.py`, `context.py`, `app.py`, `homeframe/models/*` (the
+- backend: `settings.py`, `context.py`, `app.py`, `api/routers.py`, `homeframe/models/*` (the
   shared schemas), `conftest.py`, the test doubles, `pyproject.toml` and
   `requirements.lock`
 - frontend: `package.json`, the lockfile, the vite, vitest, tsconfig and eslint
@@ -134,16 +134,18 @@ lint, types, the crawls whose inputs changed. `scripts/ci.sh --full` is the
 never deploys.
 
 **Fail fast.** The deploy gate runs the cheap, deterministic checks first
-(check-private, us-spelling, owner-files, ruff, eslint, `tsc`, and `secrets`:
+(check-private, us-spelling, owner-files, changelog, ruff, eslint, `tsc`, `secrets`:
 gitleaks with `.gitleaks.toml` over the changed files, as GitHub's job and
-`publish-public.sh` run it), then the suites, then the crawls and the apps,
-and stops at the first red step. `--keep-going` holds only for `--full` (the
+`publish-public.sh` run it, then `actionlint` and `tools`: the tools' stdlib
+unit tests, about 80 s), then the suites, then the crawls and the apps, and
+stops at the first red step. `tools` ran after the crawls before, so a red one
+was said 30 minutes late. `--keep-going` holds only for `--full` (the
 nightly run, the publish gate) or with `CI_KEEP_GOING=1`: a release on
 2026-12-05 failed ruff in 2 s and ran on for an hour before saying red.
 
 **Preflight.** `scripts/ci.sh --preflight` runs only the cheap part: the
-checks above plus the targeted pytest files (not a full suite, not vitest,
-no crawl, no app), in a minute or two, before a full run. Its record is
+checks above (`tools` included) plus the targeted pytest files (not a full
+suite, not vitest, no crawl, no app), in a few minutes, before a full run. Its record is
 `runs/<sha>.preflight.json` with its logs in `logs/<sha>-preflight/`, never
 green for the deploy gate, and it never touches a real run's record or logs.
 
@@ -158,8 +160,8 @@ ancestor of HEAD and nearer (fewer changed files): then it diffs against that
 commit (`scripts/ci_reuse.py base`). The record's `base` stays the oldest
 commit whose changes are covered, so the deploy gate in `homelab.sh` reads it
 unchanged; `diff_base` says what the run diffed against, `reused_from` which
-record. An identical tree diffs to nothing: only check-private, us-spelling
-and owner-files run, here, in seconds, no lane taken, and the line names the
+record. An identical tree diffs to nothing: only check-private, us-spelling,
+owner-files and changelog run, here, in seconds, no lane taken, and the line names the
 earlier run's logs. This is as sound as targeted selection itself: a test no
 file of diff(green, HEAD) selects sees the inputs it passed on. A record is
 only used when it is green on a clean tree, at most `CI_REUSE_MAX_AGE_H` (72)

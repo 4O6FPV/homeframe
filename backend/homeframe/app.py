@@ -18,83 +18,16 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from homeframe import __version__, eink
-from homeframe.api import access as access_api
-from homeframe.api import activity as activity_api
 from homeframe.api import admin as admin_api
-from homeframe.api import admin_events as admin_events_api
-from homeframe.api import admin_test as admin_test_api
 from homeframe.api import agent as agent_api
-from homeframe.api import alarms as alarms_api
-from homeframe.api import alerts as alerts_api
-from homeframe.api import android as android_api
 from homeframe.api import app_update as app_update_api
-from homeframe.api import appearance as appearance_api
-from homeframe.api import arrange as arrange_api
 from homeframe.api import automation as automation_api
 from homeframe.api import automation_keys as automation_keys_api
 from homeframe.api import backup as backup_api
-from homeframe.api import brief as brief_api
-from homeframe.api import briefs as briefs_api
-from homeframe.api import chores as chores_api
-from homeframe.api import connections as connections_api
-from homeframe.api import cook as cook_api
-from homeframe.api import dashboards as dashboards_api
-from homeframe.api import dependency_status as dependency_status_api
-from homeframe.api import device_health as device_health_api
-from homeframe.api import features as features_api
-from homeframe.api import frames as frames_api
-from homeframe.api import frigate as frigate_api
-from homeframe.api import gallery as gallery_api
-from homeframe.api import groups as groups_api
-from homeframe.api import ha as ha_api
-from homeframe.api import ha_data, health, panel_ws, runtime, setup
-from homeframe.api import ha_hooks as ha_hooks_api
-from homeframe.api import ignored as ignored_api
-from homeframe.api import inbox as inbox_api
-from homeframe.api import inbox_phone as inbox_phone_api
-from homeframe.api import inbox_settings as inbox_settings_api
 from homeframe.api import integration as integration_api
-from homeframe.api import integrations as integrations_api
-from homeframe.api import intercom as intercom_api
-from homeframe.api import kiosk as kiosk_api
-from homeframe.api import limits as limits_api
-from homeframe.api import login as login_api
 from homeframe.api import mcp as mcp_api
-from homeframe.api import mealie as mealie_api
-from homeframe.api import mealplan as mealplan_api
-from homeframe.api import media as media_api
-from homeframe.api import messages as messages_api
-from homeframe.api import moments as moments_api
-from homeframe.api import music as music_api
-from homeframe.api import oidc as oidc_api
-from homeframe.api import packages as packages_api
 from homeframe.api import pages as pages_api
-from homeframe.api import pairing as pairing_api
-from homeframe.api import panels as panels_api
-from homeframe.api import people as people_api
-from homeframe.api import permissions as permissions_api
-from homeframe.api import photos as photos_api
-from homeframe.api import pictures as pictures_api
-from homeframe.api import problem_report as problem_report_api
-from homeframe.api import provision as provision_api
-from homeframe.api import provision_guide as provision_guide_api
-from homeframe.api import proxy_signin as proxy_signin_api
-from homeframe.api import rules as rules_api
-from homeframe.api import screen_updates as screen_updates_api
-from homeframe.api import screensavers as screensavers_api
-from homeframe.api import sleep as sleep_api
-from homeframe.api import standalone as standalone_api
-from homeframe.api import starter as starter_api
-from homeframe.api import status as status_api
-from homeframe.api import themes as themes_api
-from homeframe.api import trips as trips_api
-from homeframe.api import tv_remote as tv_remote_api
-from homeframe.api import updates as updates_api
-from homeframe.api import users as users_api
-from homeframe.api import voice as voice_api
-from homeframe.api import wallpapers as wallpapers_api
-from homeframe.api import where as where_api
-from homeframe.api import window as window_api
+from homeframe.api import panel_ws, routers, runtime
 from homeframe.api.revision import STALE_MESSAGE
 from homeframe.auth import router as auth_router
 from homeframe.auth.ingress import IngressMiddleware
@@ -529,77 +462,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def _refused(_request: Request, exc: ServiceError) -> JSONResponse:
         return JSONResponse({"detail": exc.detail}, status_code=exc.status)
 
-    app.include_router(health.router)
-    app.include_router(dependency_status_api.router)
-    app.include_router(status_api.router)
-    app.include_router(features_api.router)
-    app.include_router(admin_test_api.router)
+    # Sign-in first, then every feature router: api/routers.py lists them, one a
+    # line. The routers below it stay here, in this order.
     app.include_router(auth_router.router)
-    app.include_router(setup.router)
-    app.include_router(proxy_signin_api.router)
-    app.include_router(oidc_api.router)
-    app.include_router(ha_api.router)
-    app.include_router(ha_data.router)
-    app.include_router(dashboards_api.router)
-    app.include_router(arrange_api.router)
-    app.include_router(frigate_api.router)
-    app.include_router(android_api.router)
-    app.include_router(kiosk_api.router)
-    app.include_router(panels_api.router)
-    app.include_router(pairing_api.router)
-    app.include_router(alerts_api.router)
-    app.include_router(pictures_api.router)
-    app.include_router(screensavers_api.router)
-    app.include_router(wallpapers_api.router)
-    app.include_router(tv_remote_api.router)
-    app.include_router(window_api.router)
-    app.include_router(starter_api.router)
-    app.include_router(packages_api.router)
-    app.include_router(gallery_api.router)
-    app.include_router(login_api.router)
-    app.include_router(music_api.router)
-    app.include_router(mealie_api.router)
-    app.include_router(mealplan_api.router)
-    app.include_router(cook_api.router)
-    app.include_router(alarms_api.router)
-    app.include_router(sleep_api.router)
-    app.include_router(media_api.router)
-    app.include_router(provision_api.router)
-    app.include_router(provision_guide_api.router)
-    app.include_router(screen_updates_api.router)
-    app.include_router(people_api.router)
-    app.include_router(photos_api.router)
-    app.include_router(frames_api.router)
-    app.include_router(groups_api.router)
-    app.include_router(limits_api.router)
-    app.include_router(ignored_api.router)
-    app.include_router(appearance_api.router)
-    app.include_router(themes_api.router)
-    app.include_router(ha_hooks_api.router)
-    app.include_router(rules_api.router)
-    app.include_router(where_api.router)
-    app.include_router(messages_api.router)
-    app.include_router(moments_api.router)
-    app.include_router(inbox_api.router)
-    app.include_router(inbox_settings_api.router)
-    app.include_router(inbox_phone_api.router)
-    app.include_router(integrations_api.router)
-    app.include_router(brief_api.router)
-    app.include_router(briefs_api.router)
-    app.include_router(activity_api.router)
-    app.include_router(updates_api.router)
-    app.include_router(problem_report_api.router)
-    app.include_router(device_health_api.router)
-    app.include_router(admin_events_api.router)
-    app.include_router(trips_api.router)
-    app.include_router(standalone_api.router)
-    app.include_router(connections_api.router)
-    app.include_router(chores_api.router)
-    app.include_router(intercom_api.router)
-    app.include_router(voice_api.router)
-    app.include_router(users_api.router)
-    app.include_router(access_api.router)
-    app.include_router(permissions_api.router)
+    routers.include_all(app)
     # Home Assistant's Homeframe integration: its tokens and its versioned API.
     app.include_router(integration_api.router)
     app.include_router(integration_api.v1)

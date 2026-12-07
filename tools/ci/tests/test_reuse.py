@@ -280,9 +280,15 @@ class FailFastAndPreflightTests(unittest.TestCase):
 
     def test_cheap_steps_come_before_any_suite(self) -> None:
         order = [self.script.index(s) for s in ("step ruff ruff_run", "step eslint node_in", "step tsc node_in",
-                                                "step secrets secrets_scan", "step pytest-backend pytest_in",
-                                                "step vitest vitest_run", "step uiqa-crawl env")]
+                                                "step secrets secrets_scan", "step actionlint actionlint_run",
+                                                "step tools tools_run", "step pytest-backend pytest_in",
+                                                "step vitest vitest_run", "step uiqa-crawl env",
+                                                "step admin-crawl admin_crawl", "step android-tv android")]
         self.assertEqual(order, sorted(order))
+
+    def test_a_preflight_runs_the_tools_tests(self) -> None:
+        start = self.script.index('if [ "$PREFLIGHT" -eq 1 ]; then\n    CI_UIQA_MODE=none')
+        self.assertNotIn("CI_TOOLS_SUITES=()", self.script[start:self.script.index("\n  fi\n", start)])
 
     def test_a_preflight_is_never_a_deploy_gate_record(self) -> None:
         self.assertIn('os.environ["PREFLIGHT"] != "1"', self.script)

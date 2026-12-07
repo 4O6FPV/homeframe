@@ -57,6 +57,7 @@ class LaneTests(unittest.TestCase):
         shutil.copy(REPO / "scripts/ci_reuse.py", repo / "scripts/ci_reuse.py")    # the nearest green tree, input keys
         shutil.copy(REPO / "scripts/ci_flaky.py", repo / "scripts/ci_flaky.py")    # a failed step's retry
         shutil.copy(REPO / "scripts/set-owner.sh", repo / "scripts/set-owner.sh")   # the owner-files step
+        shutil.copy(REPO / "scripts/changelog.py", repo / "scripts/changelog.py")   # the changelog step
         (repo / "scripts/check-private.sh").write_text("#!/bin/sh\nexit 0\n")
         (repo / "scripts/check-private.sh").chmod(0o755)
         # ci.sh hashes what the crawls and the demo are made of: one file each.

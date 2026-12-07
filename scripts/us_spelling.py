@@ -597,6 +597,7 @@ EXEMPT = (
     "NOTICE",
     "licensing/*",
     "CHANGELOG.md",
+    "changelog.d/*",
     "*OFL.txt",
     # The license tooling reads and writes `licence` fields (licences.json) and makes
     # THIRD_PARTY_NOTICES.md, which keeps its own words.

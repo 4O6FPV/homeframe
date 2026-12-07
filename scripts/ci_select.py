@@ -93,6 +93,7 @@ ESCALATE: list[tuple[str, tuple[str, ...], str]] = [
     ("backend/homeframe/core/settings.py", ("backend",), "settings.py"),
     ("backend/homeframe/core/context.py", ("backend",), "the app context every route shares"),
     ("backend/homeframe/app.py", ("backend",), "the app factory every integration test builds"),
+    ("backend/homeframe/api/routers.py", ("backend",), "the routers the app factory includes"),
     ("backend/homeframe/models/*", ("backend",), "shared schema (pydantic models)"),
     ("backend/tests/conftest.py", ("backend",), "conftest"),
     ("backend/tests/doubles/*", ("backend",), "shared test doubles"),
@@ -468,7 +469,7 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
         if is_licence_trigger(path):
             plan.tools.add("licences")   # third-party licenses: inventory and policy (docs/LICENSING.md)
         if path in ("scripts/ci.sh", "scripts/ci_select.py", "scripts/ci_reuse.py", "scripts/ci_flaky.py",
-                    "scripts/ci-nightly.sh", "scripts/set-owner.sh"):
+                    "scripts/ci-nightly.sh", "scripts/set-owner.sh", "scripts/changelog.py"):
             plan.tools.add("ci")         # its lanes, locks and plan; set-owner's list check (tools/ci/tests)
         if is_bundle_trigger(path):
             plan.bundle.append(path)
@@ -797,7 +798,7 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    f"file(s) that go into it: {', '.join(sorted(plan.bundle)[:3])})")
     else:
         data["bundle_budget"] = ""
-    why.append("check-private, us-spelling, set-owner's placeholder list: always")
+    why.append("check-private, us-spelling, set-owner's placeholder list, the changelog fragments: always")
     for u in plan.untested:
         why.append(f"not tested: {u}")
     for n in plan.notes:

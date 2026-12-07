@@ -195,8 +195,11 @@ pull requests:
 One change per commit, with a message that says what changed and why. Run the
 checks above before opening a pull request; CI runs them again. The pull
 request template has a short checklist: tests, nothing private, plain words,
-docs, and a CHANGELOG line under **Unreleased** for anything a user would
-notice.
+docs, and a changelog fragment for anything a user would notice: one small
+file, `changelog.d/<short-name>.md`, holding the line (the format is in
+[changelog.d/README.md](changelog.d/README.md)). Do not edit `CHANGELOG.md`
+itself: every pull request adding a line at its top conflicted with every
+other; the fragments are folded into it for you.
 
 By contributing you agree that your contribution is licensed under the
 project's license ([LICENSE](LICENSE)), the same terms everyone else uses it
