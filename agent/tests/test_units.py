@@ -441,3 +441,31 @@ def test_a_rerun_never_upgrades_what_the_pi_already_has() -> None:
         before = base[: base.index(call)]
         assert before.rstrip().splitlines()[-1].count("--no-upgrade") == 1
     assert base.count("--no-upgrade") >= 2
+
+
+# --- seatd: the kiosk's seat (#189) -------------------------------------------
+
+
+def test_the_kiosk_unit_asks_for_seatd_itself() -> None:
+    """A Pi was found with the kiosk running and seatd inactive: nothing but
+    seatd's own enablement started it. The kiosk now pulls it in and waits for
+    it; Wants, so a seatd that fails cannot take the kiosk's restarts with it."""
+    unit = directives("hadash-kiosk.service")
+    assert "Wants=seatd.service" in unit
+    assert "After=seatd.service" in unit
+    assert not any(d.startswith(("Requires=", "BindsTo=")) for d in unit)
+    # The cycle the unit's own comment warns about stays closed.
+    assert not any(d.startswith("After=") and "hadash-agent" in d for d in unit)
+
+
+def test_install_enables_starts_and_checks_seatd() -> None:
+    script = (AGENT_DIR / "install.sh").read_text()
+    lines = [line.strip() for line in script.splitlines()]
+    assert "systemctl unmask seatd.service >/dev/null 2>&1 || true" in lines
+    assert "enable_now seatd" in lines
+    assert "seatd_check() {" in lines and "seatd_check" in lines
+    # Not on a Pi installed beside its desktop (no seatd there), not in an
+    # image build (nothing is running), and before the kiosk is enabled.
+    assert 'if [[ "$KIOSK_MODE" != "desktop" && "$IMAGE" -eq 0 ]]; then\n  seatd_check\nfi' in script
+    assert script.index("\n  seatd_check\n") < script.index("systemctl enable hadash-kiosk.service")
+    assert "WARNING: seatd is not running" in script

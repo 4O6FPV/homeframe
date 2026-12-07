@@ -50,6 +50,8 @@ exec docker run --rm --cpus="$CPUS" --cpu-shares=512 --platform linux/amd64 \
     check "display dir hadash"            "[[ \"\$(st /var/lib/hadash-agent/display)\" == hadash:hadash* ]]"
     check "labwc copy for touch"          "cmp -s /etc/hadash-kiosk/labwc/rc.xml /var/lib/hadash-agent/display/labwc/rc.xml"
     check "kanshi drop-in"                "test -f /etc/systemd/system/hadash-kiosk.service.d/32-rotate-screen.conf"
+    check "doctor installed and runs"     "hadash-doctor > /tmp/doctor.log 2>&1 && grep -q \"== What stands out ==\" /tmp/doctor.log"
+    check "no desktop here: none replaced" "test ! -e /var/backups/hadash-desktop && test ! -e /usr/local/sbin/hadash-restore-desktop"
     check "no turn unless asked"          "test ! -e /var/lib/hadash-agent/display/kanshi"
     exit $fail
   '

@@ -1,0 +1,4 @@
+#!/bin/sh
+# sudo hadash-doctor: what a report about a blank screen needs, in one go, with
+# addresses, names and keys left out (hadash_agent/doctor.py). Changes nothing.
+exec /opt/hadash-agent/venv/bin/python -m hadash_agent.doctor "$@"

@@ -8,6 +8,13 @@ Description=hadash kiosk browser (Chromium, Wayland via cage)
 # worked because systemd happened to pick the other victim.
 After=systemd-user-sessions.service
 Wants=hadash-agent.service
+# seatd gives the compositor its seat: the display and the touchscreen. The
+# kiosk asks for it itself rather than trusting that it is enabled: a Pi was
+# found with the kiosk running and seatd inactive, drawing nowhere (#189).
+# Wants, not Requires: a seatd that fails must not take the kiosk's own
+# restarts with it.
+Wants=seatd.service
+After=seatd.service
 
 [Service]
 Type=simple

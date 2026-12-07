@@ -87,6 +87,9 @@ class DeviceRequest(BaseModel):
     secret: str = Field(min_length=1, max_length=128)
     #: A Pi: whether its kiosk is showing the code (adopt.py).
     shown: bool | None = None
+    #: A Pi whose browser has the code and whose screen still cannot show it:
+    #: why, as the agent's short reason (onscreen.py, #189).
+    why_not: str | None = Field(default=None, max_length=64)
 
 
 class LookupRequest(BaseModel):
@@ -178,7 +181,9 @@ def start(
 async def wait(
     body: DeviceRequest, request: Request, ctx: AppContext = Depends(get_context)
 ) -> JSONResponse:
-    result = await ctx.pairing.wait(body.pair_id, body.secret, shown=body.shown)
+    result = await ctx.pairing.wait(
+        body.pair_id, body.secret, shown=body.shown, why_not=body.why_not
+    )
     if result["status"] != "paired":
         return _no_store(JSONResponse(result))
     if result.get("kind") == "browser":

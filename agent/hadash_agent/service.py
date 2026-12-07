@@ -42,6 +42,7 @@ from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
 from hadash_agent.logging import get_logger, set_level
 from hadash_agent.offline import OfflinePage
+from hadash_agent.onscreen import Watch
 from hadash_agent.policy import AWAKE, ScreenPolicy, load_cached, save_cached
 from hadash_agent.restarts import RestartLedger
 from hadash_agent.safemode import RecoveryLedger, with_safe_flags
@@ -225,6 +226,9 @@ class ScreenAgent:
         # Which way up the picture is (display.py): the admin's Rotation,
         # kept on the glass, in kanshi's config and in touch's calibration.
         self.rotation = rotation or Rotation(config.cache_dir, monotonic=monotonic)
+        # Running, but can it be seen (onscreen.py, #189): a desktop that has
+        # the display, seatd not running, a desktop set to start at boot.
+        self.onscreen = Watch(monotonic=monotonic)
         # Set when the backlight comes back on: the picture's way up is read
         # back at once rather than at the next half-minute check.
         self._woke = False
@@ -519,6 +523,10 @@ class ScreenAgent:
             # Which way up the picture is, and whether it can be turned and
             # touch with it (display.py), for the admin's Rotation row.
             **self._display_fields(),
+            # The browser is up, and something says it cannot be on the glass
+            # (onscreen.py): the reason, in the `rotate_ok` / `rotate_why_not`
+            # shape. Nothing is said while the browser is not answering.
+            **self._screen_fields(),
             **self.software.report_fields(),
         )
         if reply:
@@ -546,6 +554,16 @@ class ScreenAgent:
             return vitals.report()
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("vitals_report_failed", error=str(exc))
+            return {}
+
+    def _screen_fields(self) -> dict:
+        try:
+            if not self.kiosk.is_alive():
+                return {}
+            reason = self.onscreen.check()
+            return {"screen_shown": reason is None, "screen_why_not": reason}
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("screen_report_failed", error=str(exc))
             return {}
 
     def _display_fields(self) -> dict:

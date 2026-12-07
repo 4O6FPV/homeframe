@@ -1975,3 +1975,43 @@ def test_a_server_down_at_boot_puts_the_offline_page_up(tmp_path, sysfs) -> None
     agent.tick()
     assert shown == [True]
     assert agent.kiosk.navigated == []
+
+
+# --- running, but can it be seen (onscreen.py, #189) --------------------------
+
+
+def test_the_report_says_when_the_kiosk_cannot_be_on_the_screen(tmp_path, sysfs) -> None:
+    """A desktop session has the display: the browser answers, every other
+    field is green, and the report carries the reason."""
+    from hadash_agent.onscreen import Watch
+
+    root = tmp_path / "pi"
+    sessions = root / "run/systemd/sessions"
+    sessions.mkdir(parents=True)
+    (root / "run/seatd.sock").write_text("")
+    (sessions / "2").write_text(
+        "UID=1000\nUSER=sam\nSTATE=active\nSEAT=seat0\nTYPE=wayland\nCLASS=user\n"
+    )
+    agent, server, clock = build(tmp_path, sysfs)
+    agent.onscreen = Watch(root=root, monotonic=clock.monotonic, uid=999, kiosk=True)
+    agent.sync()
+    agent.report()
+    assert server.reports[-1]["screen_shown"] is True, "seen once is not said yet"
+    clock.advance(31)
+    agent.report()
+    assert server.reports[-1]["screen_shown"] is False
+    assert server.reports[-1]["screen_why_not"] == "desktop-session:user"
+    # The desktop is gone (replaced, restarted): the report says so.
+    (sessions / "2").unlink()
+    clock.advance(31)
+    agent.report()
+    assert server.reports[-1]["screen_shown"] is True
+    assert server.reports[-1]["screen_why_not"] is None
+
+
+def test_nothing_is_said_about_the_screen_while_the_browser_is_down(tmp_path, sysfs) -> None:
+    agent, server, _clock = build(tmp_path, sysfs)
+    agent.kiosk.alive = False
+    agent.sync()
+    agent.report()
+    assert "screen_shown" not in server.reports[-1]

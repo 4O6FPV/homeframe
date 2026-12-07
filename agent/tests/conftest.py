@@ -191,3 +191,14 @@ def _tests_run_on_an_x_less_headless_box(request, monkeypatch):
     monkeypatch.setattr(
         "hadash_agent.backlight.wayland_compositor", lambda proc=None: None
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_test_reads_this_machines_sessions(tmp_path_factory, monkeypatch):
+    """Pin the on-screen check (onscreen.py) to an empty root: its default
+    reads the host's logind sessions and display connectors, so a dev machine
+    with a desktop would report "a desktop has the display" in every agent
+    test. Tests of the check hand it their own root."""
+    monkeypatch.setattr(
+        "hadash_agent.onscreen.ROOT", tmp_path_factory.mktemp("no-machine")
+    )

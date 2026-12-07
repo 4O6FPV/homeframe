@@ -154,6 +154,9 @@ class Pending:
     #: A Pi says on each wait whether its kiosk is showing the code yet; None
     #: until it says (and for devices that draw the code themselves).
     shown: bool | None = None
+    #: ...and when it is not, though its browser has it: the agent's short
+    #: reason (a desktop has the display, seatd is not running; #189).
+    why_not: str | None = None
     #: A screen from an image: its setup key's nonce and commitment
     #: (panels/setupkey.py). Adopting it needs the key typed from its screen.
     setup_nonce: str | None = None
@@ -320,6 +323,7 @@ class PairingBook:
         timeout: float = WAIT_SECONDS,
         *,
         shown: bool | None = None,
+        why_not: str | None = None,
     ) -> dict[str, Any]:
         """Hold the device's request until it is paired, its code expires, or a while passes.
 
@@ -331,6 +335,14 @@ class PairingBook:
             return {"status": "expired"}
         if shown is not None:
             pending.shown = shown
+            reason = (why_not or None) if not shown else None
+            if reason and reason != pending.why_not:
+                log.warning(
+                    "pair_code_not_on_screen", label=pending.label, reason=reason,
+                    hint="the Pi's browser has the code and its screen cannot show it; "
+                         "on the Pi: sudo hadash-doctor",
+                )
+            pending.why_not = reason
         if not pending.claimed:
             remaining = pending.expires - self._clock()
             if remaining <= 0:
@@ -450,6 +462,7 @@ class PairingBook:
                     **pending.public(now),
                     "waiting_s": max(0, round(now - pending.created)),
                     "shown": pending.shown,
+                    **({"why_not": pending.why_not} if pending.why_not else {}),
                     **(
                         {"code": shown(pending.code)}
                         if pending.kind in CODE_LISTED_KINDS

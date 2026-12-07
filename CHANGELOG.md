@@ -10,6 +10,23 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A Pi that already runs the Raspberry Pi OS desktop (#189):** the one line
+  from Add a screen used to install Homeframe beside the desktop, and the
+  screen showed only a text cursor and never its code. The installer now sees
+  a desktop that starts at boot before it changes anything: with the pairing
+  line it turns the desktop off at boot (nothing is removed; `sudo
+  hadash-restore-desktop` puts it back), says so, and restarts; where that is
+  not plainly right (somebody's own kiosk, several accounts, an install by
+  hand) it stops and names `--replace-desktop` and `--desktop-user`.
+  - The kiosk now starts seatd itself, and the installer checks that seatd is
+    enabled and running and says so loudly when it is not.
+  - `sudo hadash-doctor` on the Pi prints everything a report about a blank
+    screen needs in one go, with addresses, names and keys left out, and says
+    what stands out.
+  - The screen agent notices when its browser is running where it cannot be
+    seen (a desktop session has the display, seatd is not running, a desktop
+    is set to start at boot), logs why, and tells the server.
+  - greetd, gdm and sddm are turned off and restored like lightdm.
 - **A server error no longer clears a tablet's alarms (#186):** when the server
   could not work out a screen's alarms for one heartbeat, it answered as if
   there were none, and the tablet app dropped the alarms it had kept for when

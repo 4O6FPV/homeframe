@@ -75,12 +75,23 @@ def _adopt(config: AgentConfig) -> bool:
 
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
+        # The browser taking the code's page is not the code on the glass: a
+        # Pi whose desktop has the display loads it where nobody can see
+        # (onscreen.py, #189). The server is told, and one line is logged.
+        from functools import partial
+
+        from hadash_agent.onscreen import Watch
+
+        watch = Watch()
+        adoption = partial(Adoption, not_on_screen=watch.check)
         if config.server_url:
-            delivered = Adoption(config.server_url, show=kiosk.navigate, notify=sd_notify).run(
+            delivered = adoption(config.server_url, show=kiosk.navigate, notify=sd_notify).run(
                 stop=lambda: stopping["now"]
             )
         else:
-            delivered = _adopt_found(config, kiosk, sd_notify, lambda: stopping["now"])
+            delivered = _adopt_found(
+                config, kiosk, sd_notify, lambda: stopping["now"], adoption
+            )
         if not delivered:
             return False
         paired = save_paired(config.cache_dir, delivered)
@@ -100,7 +111,7 @@ def _adopt(config: AgentConfig) -> bool:
     return True
 
 
-def _adopt_found(config: AgentConfig, kiosk, notify, stop) -> dict | None:
+def _adopt_found(config: AgentConfig, kiosk, notify, stop, adoption=None) -> dict | None:
     """A screen from a Homeframe image: get online, find the server, show the
     code and a setup key on the agent's own page, and keep the adoption (and
     ask root to pin the key) only when the server proves it saw the setup key
@@ -116,7 +127,7 @@ def _adopt_found(config: AgentConfig, kiosk, notify, stop) -> dict | None:
             show=kiosk.navigate,
             notify=notify,
             stop=stop,
-            adoption=Adoption,
+            adoption=adoption or Adoption,
             state=state,
             wifi=setup.WifiDesk(state),
         )

@@ -189,6 +189,23 @@ def test_a_pi_says_whether_its_screen_shows_the_code() -> None:
     assert book.waiting()[0]["shown"] is True
 
 
+def test_a_pi_says_why_its_screen_cannot_show_the_code() -> None:
+    """The browser has the code and a desktop has the display (#189): the Pi
+    says "not shown" and why, and the reason goes when the cause does."""
+    book = PairingBook()
+    pending, secret = book.start("agent", "Raspberry Pi 4", "192.0.2.7")
+    asyncio.run(book.wait(pending.id, secret, timeout=0, shown=True))
+    assert "why_not" not in book.waiting()[0]
+    asyncio.run(
+        book.wait(pending.id, secret, timeout=0, shown=False, why_not="desktop-session:user")
+    )
+    row = book.waiting()[0]
+    assert row["shown"] is False and row["why_not"] == "desktop-session:user"
+    # A reason only goes with "not shown".
+    asyncio.run(book.wait(pending.id, secret, timeout=0, shown=True, why_not="no-output"))
+    assert book.waiting()[0]["shown"] is True and "why_not" not in book.waiting()[0]
+
+
 # --- versions and updates -------------------------------------------------------------
 
 

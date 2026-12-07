@@ -76,6 +76,12 @@ Usage: install.sh --panel <panel-id> [--url <homeframe-server-url>] [--kiosk-url
   --restore-desktop
                 put back the desktop --replace-desktop turned off, and stop
                 Homeframe's kiosk starting at boot.
+
+  A Pi that starts the Raspberry Pi OS desktop at boot cannot also show
+  Homeframe's own kiosk: the desktop owns the screen. With --pair the desktop
+  is turned off at boot for you (as --replace-desktop, and undone the same
+  way: sudo hadash-restore-desktop). Otherwise pick --replace-desktop or
+  --desktop-user; the install stops and says so.
   --rotate      0, 90, 180 or 270: turn the picture (and touch) clockwise for a
                 screen mounted on its side; flipped, flipped-90, flipped-180
                 or flipped-270 mirror it left to right first. Omitted,
@@ -198,6 +204,75 @@ enable_now() {
 FRESH=0
 [[ -f /etc/systemd/system/hadash-kiosk.service ]] || FRESH=1
 
+# A desktop that starts at boot, read before anything is changed (#189,
+# lib/desktop.sh says what is looked at). Homeframe's own kiosk beside a
+# running desktop is "installed fine, the screen shows a text cursor": the
+# desktop's session owns the display and the touch input. So, never that:
+#
+#   - the pairing line on the stock desktop takes the reversible
+#     --replace-desktop route for the desktop's user, and says so;
+#   - anywhere that is not plainly right (somebody's own kiosk in that
+#     desktop, no telling whose desktop it is, not pairing), it stops here,
+#     before anything changed, and names the two flags.
+#
+# A Pi with no desktop at boot, one given a flag, and one whose kiosk is not
+# being turned on by this run are not touched by any of it.
+# shellcheck source=lib/desktop.sh
+. "$SOURCE_DIR/lib/desktop.sh"
+DESKTOP_TAKEN=0
+if [[ "$IMAGE" -eq 0 ]]; then
+  KIOSK_WAS_ENABLED=0
+  if systemctl is-enabled hadash-kiosk.service >/dev/null 2>&1; then KIOSK_WAS_ENABLED=1; fi
+  KIOSK_ENABLING=0
+  if [[ -n "$PANEL_URL" ]]; then KIOSK_ENABLING=1; fi
+  DESKTOP_DECISION="$(hadash_desktop_decide "$PAIR" "$KIOSK_MODE" "${REPLACE_DESKTOP:-}" \
+    "$KIOSK_ENABLING" "$KIOSK_WAS_ENABLED")"
+  case "$DESKTOP_DECISION" in
+    proceed) ;;
+    "replace "*)
+      REPLACE_DESKTOP="${DESKTOP_DECISION#replace }"
+      DESKTOP_TAKEN=1
+      echo "This Pi starts a desktop at boot (${REPLACE_DESKTOP}'s). A desktop and a Homeframe screen"
+      echo "cannot share one display, so the desktop is turned off at boot. Nothing is"
+      echo "removed, and this puts it back:  sudo hadash-restore-desktop"
+      ;;
+    warn)
+      echo "WARNING: this Pi starts a desktop at boot, and Homeframe's own kiosk as well." >&2
+      echo "         Only one of them can have the screen. If it shows a text cursor or the" >&2
+      echo "         desktop, run this again with --replace-desktop <user>." >&2
+      ;;
+    *)
+      {
+        echo "This Pi starts a desktop at boot, and a desktop and Homeframe's own kiosk"
+        echo "cannot share one display. Nothing was changed."
+        case "$DESKTOP_DECISION" in
+          "stop-beside "*)
+            echo "It is set up to run Homeframe beside its desktop (as ${DESKTOP_DECISION#stop-beside })."
+            ;;
+          stop-kiosk)
+            echo "The desktop starts a browser of its own, which may be somebody's working kiosk:"
+            hadash_kiosk_signs "" || true
+            ;;
+          stop-user)
+            echo "More than one person has an account here, so it is not clear whose desktop it is."
+            ;;
+        esac
+        echo "Run it again with one of:"
+        echo "  --replace-desktop <user>   make this Pi a Homeframe screen only. The desktop is"
+        echo "                             turned off at boot and kept; sudo hadash-restore-desktop"
+        echo "                             puts it back."
+        echo "  --desktop-user <user>      keep the desktop and its own browser; Homeframe's agent"
+        echo "                             runs beside them."
+        if [[ "$PAIR" -eq 1 ]]; then
+          echo "With the one line from the admin, add the flag at its end, before the semicolon:"
+          echo "  ... --pair --replace-desktop <user>; rm -f \"\$f\""
+        fi
+      } >&2
+      exit 4
+      ;;
+  esac
+fi
+
 # Progress markers. Every `==> word` line is read by the admin's install
 # guide (provision/stages.py) and shown as a step ticked off, so the first
 # word of each is a contract: rename one there too, and never print a
@@ -250,6 +325,9 @@ else
   # chromium on Pi OS is the VA-API build.
   "${APT[@]}" install -y --no-upgrade --no-install-recommends \
     python3 python3-venv python3-pip chromium cage seatd
+  # seatd, at boot and now. Unmasked first: a masked unit enables without a
+  # word and never starts. Checked again once the units are in (seatd_check).
+  systemctl unmask seatd.service >/dev/null 2>&1 || true
   enable_now seatd
   # A new Pi gets labwc as well, so its screen can really switch off (cage
   # cannot; see the units step) and be turned for a sideways mount. Only a
@@ -421,6 +499,9 @@ else
   "$PREFIX/venv/bin/pip" install --quiet --upgrade pip
   "$PREFIX/venv/bin/pip" install --quiet "$SOURCE_DIR"
 fi
+# One command for "the screen shows nothing": what a bug report needs, with
+# tokens, addresses and names left out (hadash_agent/doctor.py). Read-only.
+install -m 0755 "$SOURCE_DIR/kiosk/hadash-doctor" /usr/local/sbin/hadash-doctor
 # The version the admin's Updates table and hadash-update compare against.
 sed -n 's/^__version__ = "\(.*\)"/\1/p' "$SOURCE_DIR/hadash_agent/__init__.py" > "$PREFIX/venv/VERSION"
 
@@ -583,8 +664,6 @@ fi
 # A Pi that starts a desktop at boot, made a screen only (lib/desktop.sh):
 # turned off at boot before our own kiosk is set to start, copies kept.
 if [[ -n "${REPLACE_DESKTOP:-}" && "$IMAGE" -eq 0 ]]; then
-  # shellcheck source=lib/desktop.sh
-  . "$SOURCE_DIR/lib/desktop.sh"
   echo "    turning off ${REPLACE_DESKTOP}'s desktop at boot"
   hadash_replace_desktop "$REPLACE_DESKTOP"
   # The way back stays on the Pi, whatever happens to this copy of the source.
@@ -788,15 +867,9 @@ echo "    ordering: After=$ORDER_AFTER, WantedBy=$WANTED_BY (mode: $KIOSK_MODE)"
 # installer is not a reasonable thing to do to them; telling them exactly which
 # files to turn off is. Returns 0 when it found something.
 report_competing_kiosks() {
-  local found=0 f h uid homes=()
+  local found=0 unit
 
-  while IFS=: read -r _ _ uid _ _ h _; do
-    [[ "$uid" -ge 1000 && "$uid" -lt 65534 && -d "$h" ]] && homes+=("$h")
-  done < /etc/passwd
-  [[ -d "$AGENT_HOME" ]] && homes+=("$AGENT_HOME")
-
-  local unit
-  for unit in lightdm.service gdm.service gdm3.service sddm.service; do
+  for unit in lightdm.service greetd.service gdm.service gdm3.service sddm.service; do
     if systemctl is-enabled "$unit" >/dev/null 2>&1; then
       echo "    competing: $unit — display manager, enabled"
       found=1
@@ -812,39 +885,8 @@ report_competing_kiosks() {
     found=1
   fi
 
-  for h in "${homes[@]}"; do
-    for f in "$h"/.config/systemd/user/*.service; do
-      [[ -f "$f" ]] || continue
-      if grep -qiE 'chrom|firefox|epiphany|kiosk' "$f"; then
-        echo "    competing: $f — user unit"
-        found=1
-      fi
-    done
-
-    for f in "$h"/.config/autostart/*.desktop; do
-      [[ -f "$f" ]] || continue
-      if grep -qiE '^Exec=.*(chrom|firefox|epiphany|kiosk)' "$f"; then
-        echo "    competing: $f — autostart entry"
-        found=1
-      fi
-    done
-
-    for f in "$h"/.xinitrc "$h"/.xsession "$h"/.bash_profile "$h"/.profile; do
-      [[ -f "$f" ]] || continue
-      if grep -qiE 'chrom|firefox|epiphany|startx' "$f"; then
-        echo "    competing: $f — session script"
-        found=1
-      fi
-    done
-  done
-
-  for f in /etc/xdg/autostart/*.desktop; do
-    [[ -f "$f" ]] || continue
-    if grep -qiE '^Exec=.*(chrom|firefox|epiphany|kiosk)' "$f"; then
-      echo "    competing: $f — system-wide autostart entry"
-      found=1
-    fi
-  done
+  # People's homes and the kiosk user's own (lib/desktop.sh).
+  if hadash_kiosk_signs "$AGENT_HOME"; then found=1; fi
 
   [[ "$found" -eq 1 ]]
 }
@@ -904,6 +946,31 @@ else
   fi
 fi
 
+# seatd must be enabled and running before the kiosk is relied on (#189): a
+# Pi was found with the kiosk up and seatd inactive, so the compositor had no
+# display and no touch. Started here if it is not, and said loudly if it will
+# not start: "installed fine" over a kiosk that cannot draw is the failure.
+seatd_check() {
+  if ! systemctl is-enabled --quiet seatd.service 2>/dev/null; then
+    systemctl enable seatd.service >/dev/null 2>&1 || true
+  fi
+  if ! systemctl is-active --quiet seatd.service; then
+    systemctl start seatd.service >/dev/null 2>&1 || true
+  fi
+  if systemctl is-enabled --quiet seatd.service 2>/dev/null \
+     && systemctl is-active --quiet seatd.service; then
+    echo "    seatd: enabled and running"
+    return 0
+  fi
+  echo "WARNING: seatd is not running, so the kiosk cannot take the display." >&2
+  echo "         Try: sudo systemctl enable --now seatd   then: sudo hadash-doctor" >&2
+  systemctl status seatd.service --no-pager -n 5 >&2 2>/dev/null || true
+  return 0
+}
+if [[ "$KIOSK_MODE" != "desktop" && "$IMAGE" -eq 0 ]]; then
+  seatd_check
+fi
+
 # An existing kiosk setup is left running unless we are explicitly given a URL
 # to take over with. Disabling someone's working panel because they ran an
 # installer is not a reasonable thing to do to them.
@@ -945,7 +1012,12 @@ fi
 if [[ "$PAIR" -eq 1 ]]; then
   systemctl daemon-reload
   systemctl enable --now hadash-agent.service
-  if [[ "$FRESH" -eq 1 ]]; then
+  # ...and so does a Pi whose desktop was just turned off at boot: it is still
+  # running, and holds the screen until the restart.
+  if [[ "$FRESH" -eq 1 || "$DESKTOP_TAKEN" -eq 1 ]]; then
+    if [[ "$DESKTOP_TAKEN" -eq 1 ]]; then
+      echo "The desktop was turned off at boot. To put it back: sudo hadash-restore-desktop"
+    fi
     echo "Restarting in 10 seconds; then the screen shows a pairing code."
     systemd-run --on-active=10 --unit=hadash-first-restart systemctl reboot >/dev/null
   else

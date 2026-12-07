@@ -81,6 +81,10 @@ _animating_warned: set[str] = set()
 # and warned of a regressed gate that was not (2026-10-29). A gate that has
 # regressed animates on every one.
 _animating_streak: dict[str, int] = {}
+# Screens whose agent says the kiosk runs where it cannot be seen (#189), and
+# why: one log line and one event when the reason appears or changes, none per
+# heartbeat. In memory, like the sets above.
+_screen_not_shown: dict[str, str] = {}
 ANIMATING_HEARTBEATS = 2
 
 
@@ -447,6 +451,13 @@ class AgentReport(BaseModel):
     rotate_ok: bool | None = None
     rotate_why_not: str | None = Field(default=None, max_length=64)
     touch_follows: bool | None = None
+    # Running, but can it be seen (agent onscreen.py, #189): False when the
+    # browser is up and something says it cannot be on the glass (a desktop
+    # session has the display, seatd is not running, a desktop is set to
+    # start at boot), and which. Absent from an older agent and while the
+    # browser is not answering.
+    screen_shown: bool | None = None
+    screen_why_not: str | None = Field(default=None, max_length=64)
     # The Homeframe tablet app (docs/TABLET-APP.md) speaks this protocol and
     # says so: `platform` "android", and the rungs only a tablet has. A Pi
     # agent sends none of these, and `None` is read as a Pi.
@@ -730,6 +741,7 @@ async def agent_report(
     _note_restarts(ctx, panel, body)
     if body.page_painting is not None and body.page_painting != panel.health.page_painting:
         ctx.events.record(panel.id, "page_painting", ok=body.page_painting)
+    _note_screen_shown(ctx, panel.id, body)
     was_low = panel.health.disk_free_mb is not None and panel.health.disk_free_mb < DISK_LOW_MB
     if body.disk_free_mb is not None and body.disk_free_mb < DISK_LOW_MB and not was_low:
         # Once, on the way down: the kiosk's profile and the agent's state need
@@ -916,6 +928,28 @@ async def agent_report(
                              sleep_sound=_sleep_sound(ctx, updated)),
         **software,
     }
+
+
+def _note_screen_shown(ctx: AppContext, panel_id: str, body: AgentReport) -> None:
+    """Once when a screen says its kiosk cannot be seen, and once when it can
+    again: a Pi in that state says so on every heartbeat."""
+    if body.screen_shown is None:
+        return
+    before = _screen_not_shown.get(panel_id)
+    if body.screen_shown:
+        if before is not None:
+            del _screen_not_shown[panel_id]
+            ctx.events.record(panel_id, "screen_not_shown", ok=True)
+        return
+    reason = body.screen_why_not or "unknown"
+    if reason == before:
+        return
+    _screen_not_shown[panel_id] = reason
+    log.warning(
+        "screen_not_shown", panel=panel_id, reason=reason,
+        hint="the kiosk is running where it cannot be seen; on the Pi: sudo hadash-doctor",
+    )
+    ctx.events.record(panel_id, "screen_not_shown", ok=False, reason=reason)
 
 
 def _note_version(ctx: AppContext, panel: Panel, body: AgentReport) -> None:

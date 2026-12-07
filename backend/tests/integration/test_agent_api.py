@@ -881,6 +881,36 @@ def test_the_glass_check_lands_in_panel_health(provisioned) -> None:
     assert health["screensaver_shown"] == "night"
 
 
+def test_a_kiosk_that_cannot_be_seen_is_noted_once(provisioned, monkeypatch) -> None:
+    """The agent says its browser is up where nobody can see it (#189) on
+    every heartbeat; the server keeps one event for it, and one when it ends."""
+    monkeypatch.setattr("homeframe.api.agent._screen_not_shown", {})
+    client, token = provisioned
+
+    def report(body: dict) -> None:
+        with without_session(client) as anon:
+            response = anon.post("/api/agent/report", json=body,
+                                 headers={"X-Panel-Token": token})
+        assert response.status_code == 200
+
+    def noted() -> list[dict]:
+        events = client.get("/api/panels/kitchen/events").json()["events"]
+        return [e for e in events if e["kind"] == "screen_not_shown"]
+
+    report({"screen_shown": True, "screen_why_not": None})
+    assert noted() == []
+    for _ in range(3):
+        report({"screen_shown": False, "screen_why_not": "desktop-session:user"})
+    assert len(noted()) == 1
+    assert any(e.get("reason") == "desktop-session:user" and e.get("ok") is False
+               for e in noted())
+    # An older agent says nothing: that is not "shown again".
+    report({"fps": 60})
+    assert len(noted()) == 1
+    report({"screen_shown": True})
+    assert len(noted()) == 2
+
+
 def test_the_glass_check_is_not_carried_forward(provisioned) -> None:
     # Unlike cdp_ok, a missing verdict means the probe could not run this
     # tick — and a stale "painting" from before a freeze is exactly the lie

@@ -28,7 +28,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from hadash_agent import hwinfo
+from hadash_agent import hwinfo, onscreen
 from hadash_agent.logging import get_logger
 
 log = get_logger(__name__)
@@ -208,7 +208,13 @@ class Adoption:
         code_page: Callable[[dict[str, Any]], str] | None = None,
         start_body: Callable[[], dict[str, Any]] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        not_on_screen: Callable[[], str | None] | None = None,
     ) -> None:
+        # Why a code the browser took still cannot be read off the glass
+        # (onscreen.py: a desktop has the display, seatd is not running),
+        # or None. The server is told "not shown", and why.
+        self._not_on_screen = not_on_screen
+        self._why_not: str | None = None
         self.server_url = server_url.rstrip("/")
         self._show = show
         self._notify = notify
@@ -292,7 +298,14 @@ class Adoption:
                 else:
                     log.warning("adopt_code_not_shown")
                     self._notify("STATUS=Waiting for the browser to show the pairing code")
-            body = {"pair_id": started["pair_id"], "secret": started["secret"], "shown": shown}
+            why_not = self._screen_reason() if shown else None
+            body = {
+                "pair_id": started["pair_id"],
+                "secret": started["secret"],
+                "shown": shown and not why_not,
+            }
+            if why_not:
+                body["why_not"] = why_not
             answer = self._post(f"{self.server_url}/api/pair/wait", body, 35)
             if answer is None:
                 misses += 1
@@ -323,6 +336,23 @@ class Adoption:
             if state != "waiting":
                 return None
         return None
+
+    def _screen_reason(self) -> str | None:
+        if self._not_on_screen is None:
+            return None
+        try:
+            why_not = self._not_on_screen()
+        except Exception as exc:  # noqa: BLE001 - the pairing goes on without it
+            log.debug("screen_check_failed", error=str(exc))
+            return self._why_not
+        if why_not != self._why_not:
+            self._why_not = why_not
+            self._notify(
+                "STATUS=The pairing code is not on the screen: " + onscreen.explain(why_not)
+                if why_not
+                else "STATUS=Showing a pairing code"
+            )
+        return why_not
 
     def cancel(self) -> None:
         """Give the code up (the person said this is not their Homeframe)."""
