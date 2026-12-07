@@ -25,6 +25,30 @@ let connected = true;
 let known = false;
 const listeners = new Set();
 
+/**
+ * How long Home Assistant must have been silent before a screen says so: a
+ * restart of Home Assistant takes a few seconds, and a notice (or a board of
+ * grayed controls) for each one would be noise. One number for the pill
+ * (runtime/boot-status.js) and for the controls (`haAway`), so they change
+ * together.
+ */
+export const HOUSE_AFTER_MS = 20 * 1000;
+
+/* "Away" is "not connected" that has lasted HOUSE_AFTER_MS. Not a second
+ * detector: the same report from the server, held back by the same grace the
+ * pill has, so a blip grays nothing. Back is at once. */
+let away = false;
+let awayTimer = null;
+const awayListeners = new Set();
+
+function setAway(value) {
+  clearTimeout(awayTimer);
+  awayTimer = null;
+  if (away === value) return;
+  away = value;
+  for (const listener of [...awayListeners]) listener(away);
+}
+
 /** Whether Home Assistant is reachable, as last reported by the server. */
 export function haConnected() {
   return connected;
@@ -44,8 +68,45 @@ export function setHaConnected(value) {
   if (!first && next === connected) return false;
   connected = next;
   if (first && next) return false;
+  if (connected) setAway(false);
+  else if (!away && awayTimer === null) awayTimer = setTimeout(() => setAway(true), HOUSE_AFTER_MS);
   for (const listener of listeners) listener(connected);
   return true;
+}
+
+/**
+ * Whether Home Assistant has been unreachable long enough to say so: what a
+ * control that needs it shows before anybody presses it (#151).
+ */
+export function haAway() {
+  return away;
+}
+
+/** Told when `haAway()` changes. Returns its own unsubscribe. */
+export function onHaAway(listener) {
+  awayListeners.add(listener);
+  return () => awayListeners.delete(listener);
+}
+
+/**
+ * The entities Homeframe answers for itself, with or without Home Assistant:
+ * its own calendars, lists and weather. The server's list, mirrored
+ * (backend/homeframe/ha/local.py `is_local`).
+ */
+const LOCAL_PREFIXES = ['calendar.homeframe_', 'todo.homeframe_'];
+const LOCAL_WEATHER = 'weather.homeframe';
+
+export function isLocalEntity(id) {
+  return typeof id === 'string' && (id === LOCAL_WEATHER || LOCAL_PREFIXES.some((prefix) => id.startsWith(prefix)));
+}
+
+/**
+ * Whether anything in a list of entity ids is Home Assistant's: the one test
+ * for "this control needs Home Assistant". No ids, or only Homeframe's own,
+ * means it does not.
+ */
+export function needsHouse(ids) {
+  return [].concat(ids ?? []).some((id) => typeof id === 'string' && id !== '' && !isLocalEntity(id));
 }
 
 /** Told when the answer changes. Returns its own unsubscribe. */
@@ -59,4 +120,8 @@ export function _resetHealth() {
   connected = true;
   known = false;
   listeners.clear();
+  clearTimeout(awayTimer);
+  awayTimer = null;
+  away = false;
+  awayListeners.clear();
 }

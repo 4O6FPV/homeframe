@@ -55,6 +55,62 @@
       "arrange": {"order": [], "tiles": {"light": {"when": {"after": "18:00", "before": "23:00"}}}},
       "labels": ["Lights"],
       "whens": [{"after": "18:00", "before": "23:00"}]
+    },
+    {
+      "name": "a copy sits right after its tile, with its own size and rule",
+      "tiles": [
+        {"kind": "camera", "camera": "front_door", "label": "Front door"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"}
+      ],
+      "arrange": {
+        "order": [],
+        "tiles": {"camera:front_door": {"size": "s"}, "camera:front_door~2": {"size": "l", "when": {"after": "21:00", "before": "06:00"}}},
+        "copies": {"camera:front_door~2": "camera:front_door"}
+      },
+      "labels": ["Front door", "Front door", "Lights"],
+      "keys": ["camera:front_door", "camera:front_door~2", "light"],
+      "copy_ofs": [null, "camera:front_door", null],
+      "sizes": ["s", "l", null],
+      "whens": [null, {"after": "21:00", "before": "06:00"}, null]
+    },
+    {
+      "name": "copies alone are a layer; several follow their tile in the order of their keys",
+      "tiles": [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"}
+      ],
+      "arrange": {"copies": {"timer:timer.oven~3": "timer:timer.oven", "timer:timer.oven~2": "timer:timer.oven"}},
+      "labels": ["Timer", "Timer", "Timer", "Lights"],
+      "keys": ["timer:timer.oven", "timer:timer.oven~2", "timer:timer.oven~3", "light"]
+    },
+    {
+      "name": "a copy is ordered and pinned by its own key, and stays when its tile is hidden",
+      "tiles": [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"},
+        {"kind": "fan", "entity": "fan.f", "label": "Fan"}
+      ],
+      "arrange": {
+        "order": ["fan:fan.f", "light~2", "timer:timer.oven"],
+        "tiles": {"light": {"hidden": true}, "timer:timer.oven~2": {"pinned": true}},
+        "copies": {"light~2": "light", "timer:timer.oven~2": "timer:timer.oven"}
+      },
+      "labels": ["Timer", "Fan", "Lights", "Timer"],
+      "keys": ["timer:timer.oven~2", "fan:fan.f", "light~2", "timer:timer.oven"]
+    },
+    {
+      "name": "a hidden copy leaves its tile; a copy of a tile the board lost is dormant; a copy never takes a generated tile's key",
+      "tiles": [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"}
+      ],
+      "arrange": {
+        "order": [],
+        "tiles": {"light~2": {"hidden": true}, "fan:fan.gone~2": {"size": "l"}},
+        "copies": {"light~2": "light", "fan:fan.gone~2": "fan:fan.gone", "light": "timer:timer.oven"}
+      },
+      "labels": ["Timer", "Lights"],
+      "keys": ["timer:timer.oven", "light"]
     }
   ],
   "decide": [

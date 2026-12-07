@@ -5,6 +5,7 @@
   "window.note.thingFailed": "{what} لم يتغيّر: حاول مرة أخرى",
   "window.note.houseSlow": "المنزل لم يردّ: حاول مرة أخرى",
   "window.note.failed": "لم تتم العملية",
+  "house.away": "Home Assistant غير متاح الآن",
   "glance.allSecure": "كل شيء مؤمَّن",
   "glance.open": "{name} مفتوح",
   "glance.unlocked": "{name} غير مقفل",

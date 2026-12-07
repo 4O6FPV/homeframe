@@ -91,6 +91,7 @@ import { createTile } from '../widgets/base.js';
 import { loadPeople, onPeopleLoaded } from '../core/people.js';
 import { pressFeedback } from './window-parts.js';
 import { idsOf } from './window-common.js';
+import { awayWords } from './window-away.js';
 import { isNightFor, previewNight } from './window-day.js';
 import { installAttention } from './window-attention.js';
 import { installMessages } from './window-messages.js';
@@ -145,6 +146,9 @@ function createWindowFace(ctx) {
       const slow = code === 'timeout' || code === 'ha_error' || /timed out/i.test(String(error?.message ?? ''));
       // A profile's refusal is calm, not a warning: "Ask an adult" (core/access.js).
       if (code === 'not_permitted') return w.showNote(error.message, 'info');
+      // Home Assistant is away: the words its grayed tiles carry (window-away.js),
+      // for a control that is not a tile (a sheet's switch, a dock's button).
+      if (code === 'not_connected') return w.showNote(awayWords(), 'info');
       w.showNote(code === 'rate_limited' ? t('window.note.rateLimited')
         : code === 'not_allowed' ? t('window.note.notAllowed')
           : what ? t(slow ? 'window.note.thingSlow' : 'window.note.thingFailed', { what })

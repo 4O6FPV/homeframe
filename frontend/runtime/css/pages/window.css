@@ -183,6 +183,17 @@
   background: var(--hd-win-attention-a92); color: var(--hd-win-attention-ink); font-size: .85em; white-space: nowrap;
 }
 .hd-win__camcell > .hd-win__stale { position: absolute; top: .6em; inset-inline-start: .6em; }
+/* Home Assistant away (#151, pages/window-away.js): a tile that needs it is
+   greyed before anybody presses it. The reason is words on the tile and the
+   edge goes dashed, so it is not color alone (TXT-7); the hue goes, the inks
+   stay the label's own, so the words keep their contrast (TXT-1). No
+   transition: it changes once, after the pill's wait, and back at once. */
+.hd-win__away { display: block; font-size: .85em; line-height: 1.2; color: var(--hd-win-fg-a75); }
+.hd-win__away[hidden] { display: none; }
+.hd-win__tile.is-house-away { cursor: not-allowed; border-style: dashed; filter: grayscale(1); }
+.hd-win__tile.is-house-away .hd-win__tile-value { color: var(--hd-win-fg-a75); }
+/* The low tier pays for no filter: the words and the dashed edge say it. */
+:root[data-tier='low'] .hd-win__tile.is-house-away { filter: none; }
 /* A newer still cross-fades over the one shown (core/snapshot.js paintStill):
    a layer over the node's own background and under its content, opacity only. */
 .hd-win__tile--camera, .hd-win__camcell { isolation: isolate; }

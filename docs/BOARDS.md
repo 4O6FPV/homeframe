@@ -30,7 +30,7 @@ So one board works on a phone and on a wall.
 
 ## Arranged by the household (#121)
 
-Arrange mode (Boards → a board → **Arrange tiles**, `frontend/admin/components/BoardArrange.tsx`) lets a household reorder, size (S, M, L), pin and hide tiles, and give a tile a rule for when it shows. The help article is [Arranging a board](help/arranging-boards.md).
+Arrange mode (Boards → a board → **Arrange tiles**, `frontend/admin/components/BoardArrange.tsx`) lets a household reorder, size (S, M, L), pin and hide tiles, give a tile a rule for when it shows, and duplicate a tile (the copy is the same tile drawn again under its own key, `arrange.copies`, with its own size, pin, place and rule). The help article is [Arranging a board](help/arranging-boards.md).
 
 ### The layer
 

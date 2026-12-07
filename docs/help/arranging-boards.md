@@ -1,6 +1,6 @@
 # Arranging a board
 
-Put a room's tiles in your own order, make some bigger or smaller, pin the ones that matter, hide the ones you never use, and show a tile only when it is useful, like the porch camera after dark or the guest room's lights when guests are staying.
+Put a room's tiles in your own order, make some bigger or smaller, pin the ones that matter, hide the ones you never use, show a tile only when it is useful, like the porch camera after dark or the guest room's lights when guests are staying, and show a tile twice, like the front door camera small all day and large at night.
 
 ## Where
 
@@ -14,15 +14,24 @@ Boards → open a board → **Arrange tiles**. Which tiles a room has comes from
 - **Hide.** The tile stays on the board and keeps its settings, but no screen shows it.
 - **Only show when…** Any of: between two times (22:00 to 06:00 runs through midnight), someone is home, someone is in this room (the room's presence sensors or a person's room from Where is everyone), and an entity's state, like `input_boolean.guests` is `on`. Every part you set must hold.
 
+- **Duplicate.** Shows the tile a second time, right after the first. The copy starts with the same size, pin and rule, and from then on its size, pin, place and rule are its own: keep the front door camera small all day, and give its copy size L and "only show when" 21:00 to 06:00. A copy always shows what its tile shows, live, because it is the same tile drawn again. **Remove** (on a copy only) takes the copy away and leaves the tile as it was. A board can have up to 8 copies.
+
 The preview beside the list is the real board at the shape you choose: this screen, an upright tablet, a TV or a phone. It changes as you do. Save and publish as with any other change to the board; Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) and the board's History work the same way.
 
-**Restore to generated** puts the board back to the room's order and sizes, with no pins, hidden tiles or rules. **Duplicate board** makes an unpublished copy, arrangement and all, to try a variant or to give another screen.
+**Restore to generated** puts the board back to the room's order and sizes, with no pins, hidden tiles, rules or copies. **Duplicate board** makes an unpublished copy, arrangement and all, to try a variant or to give another screen.
 
 ## How rules behave on the screens
 
 - A tile shows as soon as its rule holds, and goes a minute after it stops holding, so a motion sensor that blinks off for a few seconds does not make the row jump. A time window opens and closes on the minute.
 - While Home Assistant cannot say (a sensor unavailable while it restarts), the tile stays as it was. A new rule whose entity a screen does not know yet shows its tile.
 - A screen decides by its own clock. The e-ink displays decide the same way when the server draws their picture.
+
+## How copies behave
+
+- A copy and its tile are independent in everything Arrange mode sets. Hiding the tile does not hide its copy, so you can hide the original and keep only a copy with a rule.
+- A board's own tiles come from its room and cannot be removed here, only hidden. If the room stops having a tile (Rooms → the room → **Tiles & scenes**), its copies go with it. Their settings are kept, and they come back if the tile does; Arrange mode lists them and can forget them.
+- A copy counts as a tile: a wall's row holds six, so a copy can push the last tile off the row. On a phone, a copied camera is still listed once among the cameras.
+- **Duplicate board** takes copies along, like the rest of the arrangement. A board shared as a file does not carry its arrangement, so it does not carry copies.
 
 ## Why it is not a free-form grid
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { applyArrange, arrangeConfig, decide, hasLayer, outsideTime, ruleEntities, tileKeys } from './arrange.js';
+import { MAX_COPIES, applyArrange, arrangeConfig, copyKey, decide, expandTiles, hasLayer, outsideTime, ruleEntities, tileKeys } from './arrange.js';
 
 /* The server's cases (backend/tests/unit/test_arrange.py reads the same file):
  * a wall and the e-ink picture the server draws decide alike. */
@@ -22,6 +22,8 @@ describe('arrange: the shared cases', () => {
     expect(out.map((t) => t.label)).toEqual(c.labels);
     if (c.sizes) expect(out.map((t) => t.size ?? null)).toEqual(c.sizes);
     if (c.whens) expect(out.map((t) => t.when ?? null)).toEqual(c.whens);
+    if (c.keys) expect(out.map((t) => t.key)).toEqual(c.keys);
+    if (c.copy_ofs) expect(out.map((t) => t.copy_of ?? null)).toEqual(c.copy_ofs);
   });
   it.each(CASES.decide)('$name', (c) => {
     expect(decide(c.when, c.states, at(c.now))).toBe(c.decide);
@@ -41,6 +43,34 @@ describe('arrange: no layer is no change', () => {
     expect(out.tiles.map((t) => t.label)).toEqual(['L', 'T']);
     expect(config.tiles.map((t) => t.label)).toEqual(['T', 'L']);
     expect('key' in config.tiles[0]).toBe(false);
+  });
+});
+
+describe('arrange: a tile shown twice (#149)', () => {
+  const tiles = [{ kind: 'camera', camera: 'front_door', label: 'Front door' }, { kind: 'light', entity: 'light.a', label: 'Lights' }];
+  it('is its tile again under its own key, never written on the board', () => {
+    const layer = { copies: { 'camera:front_door~2': 'camera:front_door' } };
+    expect(hasLayer(layer)).toBe(true);
+    expect(expandTiles(tiles, layer).map((x) => [x.key, x.copyOf])).toEqual([
+      ['camera:front_door', null], ['camera:front_door~2', 'camera:front_door'], ['light', null],
+    ]);
+    const [first, second] = arrangeConfig({ tiles }, layer).tiles;
+    expect(second).toEqual({ ...tiles[0], key: 'camera:front_door~2', copy_of: 'camera:front_door' });
+    expect('copy_of' in first).toBe(false);
+    expect('key' in tiles[0]).toBe(false);
+  });
+  it('without copies expands to the tiles and their keys', () => {
+    expect(expandTiles(tiles, null).map((x) => x.key)).toEqual(tileKeys(tiles));
+    expect(expandTiles(tiles, { order: ['light'], tiles: {} }).every((x) => x.copyOf === null)).toBe(true);
+  });
+  it('names a new copy with the first key that is free', () => {
+    expect(copyKey('light', ['light'])).toBe('light~2');
+    expect(copyKey('light', ['light', 'light~2', 'light~4'])).toBe('light~3');
+    expect(MAX_COPIES).toBe(8);
+  });
+  it('reads a copy\'s rule entities like any tile\'s', () => {
+    const layer = { tiles: { 'light~2': { when: { entity: 'input_boolean.guests', state: 'on' } } }, copies: { 'light~2': 'light' } };
+    expect(ruleEntities(layer)).toEqual(['input_boolean.guests']);
   });
 });
 

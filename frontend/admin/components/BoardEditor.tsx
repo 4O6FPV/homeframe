@@ -34,7 +34,13 @@ const SHAPES: Record<Exclude<Shape, 'board'>, { kind: DeviceKind; width: number;
  * laptop fits them) — identity, how you are looking at the board (the zone that
  * scrolls), and the verbs.
  */
-const BAR = 'flex min-h-15 flex-nowrap items-center gap-sm border-b border-rule bg-paper-2 px-lg py-xs max-[1000px]:px-md [&_.hda-btn]:whitespace-nowrap [&_.hda-btn--icon]:w-[34px] [&_.hda-select]:min-h-[34px] [&_.hda-select]:w-auto [&_.hda-select]:max-w-[18ch] [&_.hda-select]:text-sm max-[1400px]:[&_.hda-select]:max-w-[14ch] [&_.hda-segmented]:p-0.5 [&_.hda-segmented>button]:min-h-7 [&_.hda-segmented>button]:px-2.5';
+const BAR = 'flex min-h-15 flex-nowrap items-center gap-sm border-b border-rule bg-paper-2 px-lg py-xs max-[1000px]:px-md [&_.hda-btn]:whitespace-nowrap [&_.hda-btn--icon]:w-[34px] [&_.hda-select]:min-h-[34px] [&_.hda-select]:w-auto [&_.hda-select]:max-w-[30ch] [&_.hda-select]:min-w-[9ch] [&_.hda-select]:overflow-hidden [&_.hda-select]:text-ellipsis [&_.hda-select]:whitespace-nowrap [&_.hda-select]:text-sm [&_.hda-segmented]:p-0.5 [&_.hda-segmented>button]:min-h-7 [&_.hda-segmented>button]:px-2.5';
+
+/** The board name's width in `ch`: its own length (and the field's padding), within reason. */
+export const nameWidth = (name: string) => Math.max(12, Math.min(40, [...name].length + 4));
+const themeLabel = (name: string) => (THEMES as Record<string, { label: string }>)[name]?.label ?? name;
+const profileTitle = (profile: DeviceProfile | undefined) =>
+  (profile ? t('admin.board.screenSizeTitle', { name: profile.name, width: String(profile.width), height: String(profile.height) }) : 'Screen size');
 
 /** A note in the frame — validate's verdict, the history, what the board is: one line and a list. */
 const NOTE = 'mx-lg mt-xs mb-0 max-w-none items-start justify-between max-[1000px]:mx-md';
@@ -250,33 +256,40 @@ export function BoardEditor({
           what am I doing. The row never wraps: Publish — the one irreversible
           action here — stays at the end, beside nothing unrelated to it. */}
       <header className={BAR}>
-        {/* The lead shrinks only to its own content — never under the controls beside it. */}
+        {/* The lead shrinks only to its own content — never under the controls beside it.
+            The name is as wide as it is long (#149: a fixed 9rem cut "Living room
+            window" off on a laptop); past its cap, or squeezed, it ends in an
+            ellipsis and its title says the whole of it. */}
         <div className="flex flex-[0_1_auto] items-center gap-xs">
           <Button
             variant="quiet"
             size="sm"
+            className="flex-none"
             onClick={() => void leave(onClose)}
           >
             <span className="hda-flip-rtl" aria-hidden="true">←</span> Boards
           </Button>
 
           <Input
-            className="hda-input--title min-h-[34px] w-48 max-w-72 min-w-28 flex-[1_1_12rem] max-[1400px]:w-36 max-[1400px]:basis-36"
+            className="hda-input--title min-h-[34px] max-w-[22rem] min-w-28 flex-[0_1_auto] text-ellipsis"
+            style={{ width: `${nameWidth(editor.dashboard.name)}ch` }}
             aria-label="Board name"
+            title={editor.dashboard.name}
             value={editor.dashboard.name}
             onChange={(event) => editor.setMeta({ name: event.target.value })}
           />
         </div>
 
-        {/* The zone that gives: it scrolls (its children keep their size), with a fade
-            at the trailing edge that lands on empty space when there is room and on
-            the cut-off control when there is not. */}
-        <div className="flex min-w-0 flex-[1_1_auto] items-center gap-xs overflow-x-auto px-xs [scrollbar-width:none] [mask-image:linear-gradient(to_right,currentColor_calc(100%-22px),transparent)] [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
+        {/* How the board is looked at. Each choice is as wide as its words and
+            gives before anything is cut: squeezed, it ends in an ellipsis (its title
+            says the choice whole). Only under a laptop's width does the zone scroll,
+            with a fade at the trailing edge on the control that is cut off. */}
+        <div className="flex min-w-0 flex-[1_1_auto] items-center gap-xs overflow-x-auto px-xs [scrollbar-width:none] max-[1100px]:[mask-image:linear-gradient(to_right,currentColor_calc(100%-22px),transparent)] [&::-webkit-scrollbar]:hidden [&>*]:flex-[0_1_auto]">
           <Select
             value={editor.dashboard.profile_id}
             onChange={(event) => editor.setMeta({ profile_id: event.target.value })}
             aria-label="Screen size"
-            title="Screen size"
+            title={profileTitle(profiles.find((candidate) => candidate.id === editor.dashboard.profile_id))}
           >
             {profiles.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
@@ -288,22 +301,28 @@ export function BoardEditor({
           {/* NFR-9: a dashboard is what a room's panel shows, so its theme *is*
               the per-room theme. `auto` follows the clock. */}
           <Select
-            className="max-w-[12ch]!"
             value={editor.dashboard.theme ?? 'auto'}
             onChange={(event) => editor.setMeta({ theme: event.target.value })}
             aria-label="Theme"
-            title="Theme"
+            title={t('admin.board.themeTitle', { name: themeLabel(editor.dashboard.theme ?? 'auto') })}
           >
             {THEME_NAMES.map((name) => (
               <option key={name} value={name}>
-                {(THEMES as Record<string, { label: string }>)[name]?.label ?? name}
+                {themeLabel(name)}
               </option>
             ))}
           </Select>
         </div>
 
-        <div className="ms-auto flex flex-none items-center gap-xs">
-          {status ? <Status status={status} className="min-h-0 whitespace-nowrap" /> : null}
+        {/* The verbs keep their size; what the editor says gives first (it ends in
+            an ellipsis, and its title says it whole), so a long message never
+            squeezes the name or the theme. */}
+        <div className="ms-auto flex flex-[0_1000_auto] items-center gap-xs [&>.hda-btn]:flex-none">
+          {status ? (
+            <span className="min-w-[8ch] flex-[0_1_auto] overflow-hidden" title={status.message}>
+              <Status status={status} className="min-h-0 truncate" />
+            </span>
+          ) : null}
           {editor.dirty && !status ? <span className="text-sm whitespace-nowrap text-ink-2">Unsaved</span> : null}
 
           {/* Icons, because the verbs are on the keyboard (Ctrl+Z) and the bar

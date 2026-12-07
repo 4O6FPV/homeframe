@@ -156,6 +156,112 @@ describe('Arrange mode', () => {
   });
 });
 
+describe('Duplicate a tile (#149)', () => {
+  const COPY = { 'light~2': 'light' };
+
+  it('puts a copy right after the tile, under its own key, and says so', () => {
+    const spy = vi.fn();
+    render(<Harness spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate Lights' }));
+    expect(order()).toEqual(['timer:timer.oven', 'light', 'light~2', 'media:media_player.k']);
+    expect(spy).toHaveBeenLastCalledWith({ order: [], tiles: {}, copies: COPY });
+    expect(screen.getByRole('status').textContent).toBe('Made Lights (copy), at position 3 of 4. Its size and rule are its own.');
+    // Every control of the copy says it is the copy; the tile's own keep its name.
+    for (const name of ['Move Lights (copy)', 'Pin Lights (copy)', 'Hide Lights (copy)', 'Move Lights (copy) up', 'Duplicate Lights (copy)', 'Remove Lights (copy)']) {
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.getByRole('button', { name: 'Pin Lights' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove Lights' })).toBeNull();
+  });
+
+  it('is reached and pressed with the keyboard like the tile\'s other buttons', () => {
+    render(<Harness spy={() => undefined} />);
+    const button = screen.getByRole('button', { name: 'Duplicate Speaker' }) as HTMLButtonElement;
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.tabIndex).toBe(0);
+    expect(button.disabled).toBe(false);
+  });
+
+  it('sizes and rules the copy on its own: the tile is not touched', () => {
+    const spy = vi.fn();
+    render(<Harness spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate Lights' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Size of Lights (copy)' })).getByRole('button', { name: 'L' }));
+    expect(spy).toHaveBeenLastCalledWith({ order: [], tiles: { 'light~2': { size: 'l' } }, copies: COPY });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Size of Lights' })).getByRole('button', { name: 'S' }));
+    expect((spy.mock.lastCall?.[0] as Arrange).tiles).toEqual({ light: { size: 's' }, 'light~2': { size: 'l' } });
+    // The copy's rule: the third "Only show when…" in the list.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Only show when…' })[2]!);
+    fireEvent.click(screen.getByLabelText('Between'));
+    const last = spy.mock.lastCall?.[0] as Arrange;
+    expect(last.tiles['light~2']).toEqual({ size: 'l', when: { after: '18:00', before: '23:00' } });
+    expect(last.tiles.light).toEqual({ size: 's' });
+    expect(last.copies).toEqual(COPY);
+  });
+
+  it('starts the copy from the tile\'s size, pin and rule, shown even when the tile is hidden', () => {
+    const spy = vi.fn();
+    const own = { size: 's' as const, hidden: true, when: { after: '21:00', before: '06:00' } };
+    render(<Harness start={{ order: [], tiles: { light: own } }} spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate Lights' }));
+    const last = spy.mock.lastCall?.[0] as Arrange;
+    expect(last.tiles['light~2']).toEqual({ size: 's', when: { after: '21:00', before: '06:00' } });
+    expect(last.tiles.light).toEqual(own);
+  });
+
+  it('copies the tile itself when a copy is duplicated', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: [], tiles: {}, copies: COPY }} spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate Lights (copy)' }));
+    expect((spy.mock.lastCall?.[0] as Arrange).copies).toEqual({ 'light~2': 'light', 'light~3': 'light' });
+    expect(order()).toEqual(['timer:timer.oven', 'light', 'light~2', 'light~3', 'media:media_player.k']);
+    expect(screen.getByRole('button', { name: 'Remove Lights (copy 2)' })).toBeTruthy();
+  });
+
+  it('removes a copy and leaves the tile as it was', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: [], tiles: { light: { size: 's' }, 'light~2': { size: 'l' } }, copies: COPY }} spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Lights (copy)' }));
+    expect(spy).toHaveBeenLastCalledWith({ order: [], tiles: { light: { size: 's' } } });
+    expect(order()).toEqual(['timer:timer.oven', 'light', 'media:media_player.k']);
+    expect(screen.getByRole('status').textContent).toBe('Removed Lights (copy).');
+  });
+
+  it('hides the tile and leaves its copy showing', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: [], tiles: {}, copies: COPY }} spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Lights' }));
+    expect(spy).toHaveBeenLastCalledWith({ order: [], tiles: { light: { hidden: true } }, copies: COPY });
+    expect(screen.getByRole('button', { name: 'Hide Lights (copy)' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('moves a copy on its own', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: [], tiles: {}, copies: COPY }} spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Lights (copy) down' }));
+    expect(order()).toEqual(['timer:timer.oven', 'light', 'media:media_player.k', 'light~2']);
+    expect((spy.mock.lastCall?.[0] as Arrange).copies).toEqual(COPY);
+  });
+
+  it('stops at as many copies as a board may have', () => {
+    const copies = Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`light~${n}`, 'light']));
+    render(<Harness start={{ order: [], tiles: {}, copies }} spy={() => undefined} />);
+    const buttons = screen.getAllByRole('button', { name: /^Duplicate / }) as HTMLButtonElement[];
+    expect(buttons).toHaveLength(11);
+    expect(buttons.every((button) => button.disabled)).toBe(true);
+    expect(buttons[0]!.title).toBe('A board can show 8 copies. Remove one to make another.');
+  });
+
+  it('keeps a copy of a tile the board no longer has, until asked to forget it', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: [], tiles: {}, copies: { 'fan:fan.gone~2': 'fan:fan.gone' } }} spy={spy} />);
+    expect(order()).toEqual(['timer:timer.oven', 'light', 'media:media_player.k']);
+    expect(screen.getByText(/Settings for 1 tile this board no longer has/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget them' }));
+    expect(spy).toHaveBeenLastCalledWith(null);
+  });
+});
+
 describe('Arrange mode helpers', () => {
   it('reads the window tiles and orders them as the screens do', () => {
     const tiles = windowTiles(board());

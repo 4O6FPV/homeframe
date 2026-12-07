@@ -5,7 +5,7 @@
 
 import { ConnectionState } from '../core/connection.js';
 import { formatTime } from '../core/format.js';
-import { haConnected, onHaConnected, setHaConnected } from '../core/health.js';
+import { HOUSE_AFTER_MS, haConnected, onHaConnected, setHaConnected } from '../core/health.js';
 
 /** Subscribes the status pill to the connection, from the boot's shared `rt` (runtime/index.js). */
 export function wireStatus(rt) {
@@ -84,9 +84,9 @@ export function wireStatus(rt) {
    * tiles keep their last values and a tap answers "isn't answering", and
    * nothing on a window board said why (only the classic status strip did;
    * every board is a window now). The same pill, quiet, once it has lasted
-   * HOUSE_AFTER_MS (a restart of Home Assistant takes a few seconds), saying
+   * HOUSE_AFTER_MS (a restart of Home Assistant takes a few seconds; the
+   * controls that need it gray after the same wait, core/health.js), saying
    * since when. */
-  const HOUSE_AFTER_MS = 20 * 1000;
   let houseDownSince = null;
   let houseTimer = null;
   const paintHouse = () => {

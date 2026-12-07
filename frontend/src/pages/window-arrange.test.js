@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetSurfaceManager } from '../core/surface-manager.js';
 import { pinClock } from '../../test-clock.js';
 import { HIDE_HOLD_MS } from './window-tiles.js';
-import { quickTiles } from './window-phone.js';
+import { phoneCameras, quickTiles } from './window-phone.js';
 
 /* Arrange mode on the glass (#121, core/arrange.js): the board's arrangement
  * orders, pins, hides and sizes the window's tiles, and its "only show when..."
@@ -105,5 +105,56 @@ describe('a phone', () => {
     const config = { tiles: [{ kind: 'light', label: 'Lights', pinned: true }, { kind: 'fan', label: 'Fan' }] };
     expect(quickTiles(config).map((t) => t.label)).toEqual(['Lights', 'Fan']);
     expect(quickTiles({ tiles: [{ kind: 'light', label: 'Lights' }] })).toEqual([]);
+  });
+});
+
+describe('a tile shown twice (#149)', () => {
+  const fans = (root) => tiles(root).filter((t) => /^Fan/.test(t.textContent));
+
+  it('draws the copy beside its tile, with its own size, and keeps both up to date', async () => {
+    const { root, face } = await mount({
+      order: [],
+      tiles: { 'fan:fan.f': { size: 's' }, 'fan:fan.f~2': { size: 'l' } },
+      copies: { 'fan:fan.f~2': 'fan:fan.f' },
+    });
+    expect(shown(root)).toEqual(['Timer', 'Lights', 'Speaker', 'Fan', 'Fan']);
+    const [fan, copy] = fans(root);
+    expect(fan.classList.contains('hd-win__tile--size-s')).toBe(true);
+    expect(copy.classList.contains('hd-win__tile--size-l')).toBe(true);
+    expect(fan.classList.contains('is-on') || copy.classList.contains('is-on')).toBe(false);
+    // The same data, live, on both.
+    face.update({ ...STATES, 'fan.f': { state: 'on', attributes: {} } });
+    expect(fan.classList.contains('is-on')).toBe(true);
+    expect(copy.classList.contains('is-on')).toBe(true);
+    expect(copy.textContent).toBe(fan.textContent);
+  });
+
+  it('gives the copy its own rule: the tile stays while the copy comes and goes', async () => {
+    const when = { entity: 'input_boolean.guests', state: 'on' };
+    const { root, face } = await mount({ tiles: { 'fan:fan.f~2': { when } }, copies: { 'fan:fan.f~2': 'fan:fan.f' } });
+    expect(shown(root)).toEqual(['Timer', 'Lights', 'Speaker', 'Fan']);
+    face.update({ ...STATES, 'input_boolean.guests': { state: 'on', attributes: {} } });
+    expect(shown(root)).toEqual(['Timer', 'Lights', 'Speaker', 'Fan', 'Fan']);
+  });
+
+  it('keeps the copy when its tile is hidden', async () => {
+    const { root } = await mount({ tiles: { 'fan:fan.f': { hidden: true }, 'fan:fan.f~2': { size: 'l' } }, copies: { 'fan:fan.f~2': 'fan:fan.f' } });
+    expect(fans(root)).toHaveLength(1);
+    expect(fans(root)[0].classList.contains('hd-win__tile--size-l')).toBe(true);
+  });
+
+  it('keeps the tile when its copy is hidden', async () => {
+    const { root } = await mount({ tiles: { 'fan:fan.f~2': { hidden: true } }, copies: { 'fan:fan.f~2': 'fan:fan.f' } });
+    expect(fans(root)).toHaveLength(1);
+    expect(fans(root)[0].className).not.toMatch(/size-/);
+  });
+
+  it('shows a copied camera once among a phone\'s cameras', () => {
+    const config = { tiles: [
+      { kind: 'camera', camera: 'front_door', label: 'Front door', key: 'camera:front_door' },
+      { kind: 'camera', camera: 'front_door', label: 'Front door', key: 'camera:front_door~2', copy_of: 'camera:front_door' },
+      { kind: 'camera', camera: 'yard', label: 'Yard', key: 'camera:yard' },
+    ] };
+    expect(phoneCameras(config)).toEqual([{ camera: 'front_door', label: 'Front door' }, { camera: 'yard', label: 'Yard' }]);
   });
 });

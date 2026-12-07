@@ -19,8 +19,9 @@ Two kinds of check:
 - **Gates** fail at once and are never baselined: an uncaught page error, a
   screen whose verdict is wrong for its kind (a browser that checked in must be
   Working), counts that disagree between the band, Home and /api/status, a
-  feature problem on the seeded (healthy) house, and a fresh Home without its
-  "Add your first screen" action.
+  feature problem on the seeded (healthy) house, a fresh Home without its
+  "Add your first screen" action, and the board editor's bar at a laptop's
+  widths (1280 and 1366) cutting off the board name or the theme.
 - **Ratchet rules** (§10.4's [auto] items) are compared with baseline.json: the
   admin as it was when the crawl arrived has debts the phases pay off, so a
   known violation is listed, a NEW one fails, and one that is gone is reported
@@ -456,6 +457,88 @@ def gates(page: Page, state: str) -> list[str]:
     row = page.locator("tr", has_text="Hall screen").first
     if row.count() == 0 or "Working" not in row.inner_text():
         failures.append("health: the Screens list does not say the browser screen is Working")
+    if state == "seeded":
+        try:
+            failures += editor_bar_gates(page)
+        except Exception as error:  # noqa: BLE001 - a step that could not be done is a failure
+            failures.append(f"editor-bar: the walk stopped: {str(error).splitlines()[0][:200]}")
+    return failures
+
+
+#: A laptop's widths (#149): the board editor's bar is one row, and at these its
+#: board name and its theme were cut off.
+LAPTOP_WIDTHS = ((1280, 800), (1366, 768))
+
+# Runs in the board editor. Returns what is wrong with its bar, as sentences:
+# the board name and the theme are on the page, inside every box that clips
+# them and clear of a fading edge; each shows its words whole, or ends them in
+# an ellipsis and says them in its title; no two controls of the bar overlap.
+EDITOR_BAR_JS = r"""
+() => {
+  const out = [];
+  const name = document.querySelector('input[aria-label="Board name"]');
+  const theme = document.querySelector('select[aria-label="Theme"]');
+  const bar = name?.closest('header');
+  if (!bar || !name || !theme) return ['the bar, its board name or its theme is not there'];
+  const W = document.documentElement.clientWidth;
+  const measure = document.createElement('canvas').getContext('2d');
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  for (const [what, el, words] of [['the board name', name, name.value], ['the theme', theme, theme.selectedOptions[0]?.textContent ?? '']]) {
+    const r = el.getBoundingClientRect();
+    if (!shown(el)) { out.push(`${what} is not shown`); continue; }
+    if (r.left < -0.5 || r.right > W + 0.5) out.push(`${what} is past the edge of the page`);
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      const box = p.getBoundingClientRect();
+      if (cs.overflowX !== 'visible' && (r.left < box.left - 0.5 || r.right > box.right + 0.5)) out.push(`${what} is cut off by the box it is in`);
+      const mask = cs.maskImage || cs.webkitMaskImage;
+      if (mask && mask !== 'none' && r.right > box.right - 22) out.push(`${what} is under a fading edge`);
+    }
+    const cs = getComputedStyle(el);
+    measure.font = cs.font;
+    const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (measure.measureText(words).width > room + 1) {
+      if (cs.textOverflow !== 'ellipsis') out.push(`${what} is cut off with no ellipsis`);
+      if (!(el.getAttribute('title') || '').includes(words.trim())) out.push(`${what} is shortened and its title does not say it whole`);
+    }
+  }
+  const controls = [...bar.querySelectorAll('button, input, select')].filter(shown);
+  for (let i = 0; i < controls.length; i += 1) {
+    for (let j = i + 1; j < controls.length; j += 1) {
+      const a = controls[i].getBoundingClientRect();
+      const b = controls[j].getBoundingClientRect();
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+        const said = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24);
+        out.push(`"${said(controls[i])}" and "${said(controls[j])}" overlap`);
+      }
+    }
+  }
+  if (document.documentElement.scrollWidth > innerWidth + 1) out.push('the page is wider than the window');
+  return out;
+}
+"""
+
+
+def editor_bar_gates(page: Page) -> list[str]:
+    """The board editor's bar at a laptop's widths: the board name and the theme
+    are whole, or shortened with an ellipsis and a title; nothing overlaps."""
+    failures: list[str] = []
+    before = page.viewport_size
+    # Boards → the kitchen's board: its name is the way in (its Open button too).
+    open_route(page, "/design")
+    way_in = page.get_by_role("button", name="Kitchen board", exact=True)
+    if way_in.count() == 0:
+        way_in = page.get_by_role("button", name="Open", exact=True)
+    way_in.first.click(timeout=10000)
+    page.locator('input[aria-label="Board name"]').wait_for(timeout=10000)
+    for width, height in LAPTOP_WIDTHS:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(400)
+        for said in page.evaluate(EDITOR_BAR_JS):
+            failures.append(f"editor-bar: at {width} wide, {said}")
+        page.screenshot(path=str(OUT_DIR[0] / f"seeded-board-editor-{width}-light.png"))
+    if before:
+        page.set_viewport_size(before)
     return failures
 
 

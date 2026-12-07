@@ -12,6 +12,7 @@
   "window.note.thingFailed": "{what} did not change: try again",
   "window.note.houseSlow": "The house did not answer: try again",
   "window.note.failed": "That did not go through",
+  "house.away": "Home Assistant is away",
   "glance.allSecure": "All secure",
   "glance.open": "{name} open",
   "glance.unlocked": "{name} unlocked",

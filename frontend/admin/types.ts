@@ -287,6 +287,8 @@ export interface TileArrange {
 export interface Arrange {
   order: string[];
   tiles: Record<string, TileArrange>;
+  /** Tiles shown a second time (#149): a copy's own key → the key of the tile it shows again. */
+  copies?: Record<string, string>;
 }
 
 /** What a tile's rule can name for one board (`GET /api/dashboards/{id}/arrange`). */

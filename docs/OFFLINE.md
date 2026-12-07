@@ -21,9 +21,26 @@ things come back. This page says what each kind of screen does.
 
 Every screen stays connected to Homeframe. Tiles keep their last values, and
 after 20 seconds the screen says **Home Assistant isn't answering · as of
-2:04 PM**. A tap on a light or a switch is answered at once with the same
-words; nothing spins. Alarms, the clock, messages, timers and photos keep
-working, since Homeframe runs them. The TV app says "Home Assistant offline ·
+2:04 PM**.
+
+At the same moment, every tile that needs Home Assistant (lights, blinds,
+thermostats, scenes, speakers, and anything else that is a device of Home
+Assistant's) goes gray with a dashed edge and the words **Home Assistant is
+away** on it, so you can see it will not work before you press it. A screen
+reader hears the tile as unavailable, with the same words. Pressing a gray
+tile says "Home Assistant is away" and does nothing else; nothing spins. On a
+phone, the Security, Rooms, Climate and Lights cards do the same, with the
+words under the card's title. A control inside a sheet that was already open
+answers a press with the same words.
+
+Tiles that Homeframe serves itself are not grayed and keep working: a page
+tile, a camera Homeframe reads from Frigate, and Homeframe's own calendars,
+lists and weather. Alarms, the clock, messages, timers and photos keep
+working too, since Homeframe runs them.
+
+A restart of Home Assistant that takes less than 20 seconds grays nothing.
+When Home Assistant is back, the tiles return to normal by themselves, at
+once, with no reload. The TV app says "Home Assistant offline ·
 as of 2:04 PM". An e-ink picture is drawn with the time, alerts and notes, and
 the line "Home Assistant is not reachable".
 

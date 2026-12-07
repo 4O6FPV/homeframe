@@ -5,8 +5,10 @@
  * starter boards). How they sit is the household's: drag a tile to reorder it
  * (or press its handle and use the arrow keys, or its Move up / Move down
  * buttons), size it small, medium or large, pin it so it leads on every
- * screen, hide it, and say when it shows ("Only show when…"). The result is the
- * board's arrangement (`dashboard.arrange`, src/core/arrange.js), a layer kept
+ * screen, hide it, say when it shows ("Only show when…"), and show it a
+ * second time (Duplicate, #149: the same camera small all day and large after
+ * dark, each copy with its own size and rule). The result is the board's
+ * arrangement (`dashboard.arrange`, src/core/arrange.js), a layer kept
  * beside the generated tiles, so regenerating them keeps it.
  *
  * Not a free-form grid, on purpose: the screens still flow the tiles to fit
@@ -17,9 +19,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Pin, PinOff } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, GripVertical, Pin, PinOff, Trash2 } from 'lucide-react';
 
-import { hasLayer, tileKeys } from '../../src/core/arrange.js';
+import { MAX_COPIES, copyKey, expandTiles, hasLayer } from '../../src/core/arrange.js';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 import type { Arrange, ArrangeContext, Dashboard, TileArrange, TileSize, TileWhen } from '../types';
@@ -28,7 +30,9 @@ import { HelpLink } from './help/HelpSheet';
 import { Button, Check, Input, Note, Segmented, Select } from './ui/ad';
 
 type Tile = Record<string, unknown> & { kind?: string; label?: string; entity?: string; camera?: string };
-type Row = { key: string; tile: Tile; own: TileArrange };
+/** One row: a tile, or a copy of one (`copyOf` its tile's key, `nth` which copy of it). */
+type Row = { key: string; tile: Tile; own: TileArrange; copyOf: string | null; nth: number };
+type Expanded = { key: string; tile: Tile; copyOf: string | null };
 
 /** The window's generated tiles, as the board has them. */
 export function windowTiles(dashboard: Dashboard): Tile[] {
@@ -45,18 +49,25 @@ export function windowTiles(dashboard: Dashboard): Tile[] {
 
 /** Every tile in the order the screens draw them (pinned first), hidden ones in their place. */
 export function arrangedRows(tiles: Tile[], arrange: Arrange | null | undefined): Row[] {
-  const keys = tileKeys(tiles) as string[];
   const per = arrange?.tiles ?? {};
   const rank = new Map((arrange?.order ?? []).map((key, index) => [key, index]));
-  return keys
-    .map((key, index) => ({ key, tile: tiles[index]!, own: per[key] ?? {}, index }))
+  const seen = new Map<string, number>();
+  return (expandTiles(tiles, arrange) as Expanded[])
+    .map(({ key, tile, copyOf }, index) => {
+      if (copyOf !== null) seen.set(copyOf, (seen.get(copyOf) ?? 0) + 1);
+      return { key, tile, own: per[key] ?? {}, copyOf, nth: copyOf !== null ? seen.get(copyOf)! : 0, index };
+    })
     .sort((a, b) => (a.own.pinned ? 0 : 1) - (b.own.pinned ? 0 : 1)
       || (rank.get(a.key) ?? rank.size + a.index) - (rank.get(b.key) ?? rank.size + b.index))
-    .map(({ key, tile, own }) => ({ key, tile, own }));
+    .map(({ key, tile, own, copyOf, nth }) => ({ key, tile, own, copyOf, nth }));
 }
 
+/** The tiles' keys as the board has them, each copy right after its tile: the order when none is set. */
+const naturalKeys = (tiles: Tile[], copies: Record<string, string>) =>
+  (expandTiles(tiles, { copies }) as Expanded[]).map((item) => item.key);
+
 /** The layer with nothing set dropped: `null` when it says nothing at all. */
-function tidy(layer: Arrange, keys: string[]): Arrange | null {
+function tidy(layer: Required<Arrange>, generated: Tile[]): Arrange | null {
   const tiles: Record<string, TileArrange> = {};
   for (const [key, own] of Object.entries(layer.tiles)) {
     const kept: TileArrange = {};
@@ -67,8 +78,9 @@ function tidy(layer: Arrange, keys: string[]): Arrange | null {
     if (Object.keys(kept).length) tiles[key] = kept;
   }
   // The order only says something when it is not the generated one.
-  const order = layer.order.join('\n') === keys.join('\n') ? [] : layer.order;
-  const next = { order, tiles };
+  const order = layer.order.join('\n') === naturalKeys(generated, layer.copies).join('\n') ? [] : layer.order;
+  // No copies: the arrangement is written as it was before there were any.
+  const next: Arrange = Object.keys(layer.copies).length ? { order, tiles, copies: layer.copies } : { order, tiles };
   return hasLayer(next) ? next : null;
 }
 
@@ -102,26 +114,62 @@ export function BoardArrange({ dashboard, context, onChange }: {
   onChange: (arrange: Arrange | null) => void;
 }) {
   const tiles = useMemo(() => windowTiles(dashboard), [dashboard]);
-  const keys = useMemo(() => tileKeys(tiles) as string[], [tiles]);
-  const layer: Arrange = useMemo(() => ({ order: dashboard.arrange?.order ?? [], tiles: dashboard.arrange?.tiles ?? {} }), [dashboard.arrange]);
+  const layer: Required<Arrange> = useMemo(() => ({
+    order: dashboard.arrange?.order ?? [], tiles: dashboard.arrange?.tiles ?? {}, copies: dashboard.arrange?.copies ?? {},
+  }), [dashboard.arrange]);
   const rows = useMemo(() => arrangedRows(tiles, layer), [tiles, layer]);
-  /** Settings kept for tiles the board does not have now (they apply again if the tile comes back). */
-  const dormant = Object.keys(layer.tiles).filter((key) => !keys.includes(key));
+  /** Every key the board has now: its tiles and their copies. */
+  const keys = useMemo(() => rows.map((row) => row.key), [rows]);
+  /** Settings and copies kept for tiles the board does not have now (they apply again if the tile comes back). */
+  const dormant = [...new Set([...Object.keys(layer.tiles), ...Object.keys(layer.copies)])].filter((key) => !keys.includes(key));
+  const copiesLeft = MAX_COPIES - Object.keys(layer.copies).length;
   const [said, setSaid] = useState('');
   const [opened, setOpened] = useState<string | null>(null);
   /** A pointer drag under way: which tile, from where, to where, and how far it is pulled. */
   const [drag, setDrag] = useState<{ key: string; from: number; to: number; dy: number; step: number; min: number; max: number } | null>(null);
 
-  const write = useCallback((order: string[], per: Record<string, TileArrange>) => {
-    onChange(tidy({ order, tiles: per }, keys));
-  }, [keys, onChange]);
+  const write = useCallback((order: string[], per: Record<string, TileArrange>, copies: Record<string, string> = layer.copies) => {
+    onChange(tidy({ order, tiles: per, copies }, tiles));
+  }, [layer.copies, tiles, onChange]);
 
   const setOwn = (key: string, patch: Partial<TileArrange>) => {
     const own = { ...(layer.tiles[key] ?? {}), ...patch };
     const per = { ...layer.tiles, [key]: own };
     // Pinned tiles lead: the order is written as the screens will draw it.
-    const order = arrangedRows(tiles, { order: rows.map((r) => r.key), tiles: per }).map((r) => r.key);
+    const order = arrangedRows(tiles, { order: rows.map((r) => r.key), tiles: per, copies: layer.copies }).map((r) => r.key);
     write(order, per);
+  };
+
+  /** The tile again, right after this one, with this one's size, pin and rule to start from (#149). */
+  const duplicate = (row: Row) => {
+    if (copiesLeft <= 0) return;
+    const source = row.copyOf ?? row.key;
+    // Never a key that leftover settings still name: a new copy starts from this row, not from them.
+    const key = copyKey(source, [...keys, ...Object.keys(layer.copies), ...Object.keys(layer.tiles), ...layer.order]) as string;
+    const copies = { ...layer.copies, [key]: source };
+    // Shown, whatever this row is: a copy nobody can see is not what was asked for.
+    const own = { ...row.own };
+    delete own.hidden;
+    const per = Object.keys(own).length ? { ...layer.tiles, [key]: own } : layer.tiles;
+    const order = rows.map((r) => r.key);
+    order.splice(order.indexOf(row.key) + 1, 0, key);
+    write(order, per, copies);
+    setOpened(null);
+    const made = arrangedRows(tiles, { order, tiles: per, copies });
+    const at = made.findIndex((r) => r.key === key);
+    setSaid(t('admin.arrange.duplicatedSaid', { label: rowLabel(made[at]!), position: at + 1, count: made.length }));
+  };
+
+  /** Take a copy away: its tile, and the tile's other copies, stay as they are. */
+  const removeCopy = (row: Row) => {
+    if (row.copyOf === null) return;
+    const copies = { ...layer.copies };
+    delete copies[row.key];
+    const per = { ...layer.tiles };
+    delete per[row.key];
+    write(rows.map((r) => r.key).filter((key) => key !== row.key), per, copies);
+    if (opened === row.key) setOpened(null);
+    setSaid(t('admin.arrange.copyRemovedSaid', { label: rowLabel(row) }));
   };
 
   /** Move a tile among the others of its group (pinned or not): `to` is its new place in the list. */
@@ -137,7 +185,7 @@ export function BoardArrange({ dashboard, context, onChange }: {
     order.splice(from, 1);
     order.splice(clamped, 0, key);
     write(order, layer.tiles);
-    const label = labelOf(rows[from]!.tile);
+    const label = rowLabel(rows[from]!);
     setSaid(t('admin.arrange.moved', { label, position: clamped + 1, count: rows.length }));
   };
 
@@ -204,9 +252,12 @@ export function BoardArrange({ dashboard, context, onChange }: {
               }}
               onOwn={(patch) => {
                 setOwn(row.key, patch);
-                if (patch.pinned !== undefined) setSaid(t(patch.pinned ? 'admin.arrange.pinnedSaid' : 'admin.arrange.unpinnedSaid', { label: labelOf(row.tile) }));
-                if (patch.hidden !== undefined) setSaid(t(patch.hidden ? 'admin.arrange.hiddenSaid' : 'admin.arrange.shownSaid', { label: labelOf(row.tile) }));
+                if (patch.pinned !== undefined) setSaid(t(patch.pinned ? 'admin.arrange.pinnedSaid' : 'admin.arrange.unpinnedSaid', { label: rowLabel(row) }));
+                if (patch.hidden !== undefined) setSaid(t(patch.hidden ? 'admin.arrange.hiddenSaid' : 'admin.arrange.shownSaid', { label: rowLabel(row) }));
               }}
+              canDuplicate={copiesLeft > 0}
+              onDuplicate={() => duplicate(row)}
+              onRemoveCopy={() => removeCopy(row)}
               onAnnounce={setSaid}
             />
           );
@@ -218,7 +269,8 @@ export function BoardArrange({ dashboard, context, onChange }: {
             {t('admin.arrange.dormant', { count: dormant.length })}
             <Button size="tiny" variant="quiet" onClick={() => {
               const per = Object.fromEntries(Object.entries(layer.tiles).filter(([key]) => keys.includes(key)));
-              write(layer.order.filter((key) => keys.includes(key)), per);
+              const copies = Object.fromEntries(Object.entries(layer.copies).filter(([key]) => keys.includes(key)));
+              write(layer.order.filter((key) => keys.includes(key)), per, copies);
             }}>
               {t('admin.arrange.dormantForget')}
             </Button>
@@ -230,8 +282,14 @@ export function BoardArrange({ dashboard, context, onChange }: {
 }
 
 const labelOf = (tile: Tile) => isolate(String(tile.label || tile.entity || tile.camera || tile.kind || ''));
+/** A row's name where it must tell a copy from its tile (a control's label, what a move says): "Front door (copy)". */
+const rowLabel = (row: Row) => {
+  const label = labelOf(row.tile);
+  if (row.copyOf === null) return label;
+  return row.nth > 1 ? t('admin.arrange.copyLabelN', { label, n: row.nth }) : t('admin.arrange.copyLabel', { label });
+};
 
-function TileRow({ row, index, count, canUp, canDown, context, ruleOpen, onRuleOpen, onMove, onOwn, onAnnounce, dragged, shift, onDrag }: {
+function TileRow({ row, index, count, canUp, canDown, context, ruleOpen, onRuleOpen, onMove, onOwn, onAnnounce, dragged, shift, onDrag, canDuplicate, onDuplicate, onRemoveCopy }: {
   row: Row;
   index: number;
   count: number;
@@ -248,9 +306,16 @@ function TileRow({ row, index, count, canUp, canDown, context, ruleOpen, onRuleO
   /** How far this row steps aside for a drag passing it. */
   shift: number;
   onDrag: (phase: 'start' | 'move' | 'drop' | 'cancel', dy?: number, step?: number) => void;
+  /** Whether the board may show one more tile twice (MAX_COPIES). */
+  canDuplicate: boolean;
+  onDuplicate: () => void;
+  /** Only a copy can be removed: a board's own tiles come from its room. */
+  onRemoveCopy: () => void;
 }) {
   const { tile, own } = row;
-  const label = labelOf(tile);
+  const isCopy = row.copyOf !== null;
+  /** The controls' name for this row: a copy says it is one. */
+  const label = rowLabel(row);
   const size: TileSize = own.size ?? 'm';
   const summary = ruleSummary(own.when, context);
   const node = useRef<HTMLLIElement | null>(null);
@@ -331,9 +396,10 @@ function TileRow({ row, index, count, canUp, canDown, context, ruleOpen, onRuleO
         </button>
         <span className="tabular-nums text-sm text-ink-2" aria-hidden="true">{index + 1}</span>
         <div className="grid min-w-0 flex-[1_1_10rem]">
-          <bdi className="truncate font-semibold">{label}</bdi>
+          <bdi className="truncate font-semibold">{labelOf(tile)}</bdi>
           <span className="truncate text-sm text-ink-2">
             {kindName(tile.kind)}
+            {isCopy ? ` · ${row.nth > 1 ? t('admin.arrange.copyN', { n: row.nth }) : t('admin.arrange.copy')}` : ''}
             {own.pinned ? ` · ${t('admin.arrange.pinned')}` : ''}
             {own.hidden ? ` · ${t('admin.arrange.hidden')}` : ''}
             {summary ? ` · ${t('admin.arrange.onlyWhenShort')} ${summary}` : ''}
@@ -380,6 +446,22 @@ function TileRow({ row, index, count, canUp, canDown, context, ruleOpen, onRuleO
         >
           {t('admin.arrange.onlyWhen')}
         </Button>
+        <Button
+          size="tiny"
+          variant="quiet"
+          icon
+          disabled={!canDuplicate}
+          aria-label={t('admin.arrange.duplicateTile', { label })}
+          title={canDuplicate ? t('admin.arrange.duplicateTileTitle') : t('admin.arrange.duplicateTileFull', { count: MAX_COPIES })}
+          onClick={onDuplicate}
+        >
+          <Copy aria-hidden="true" size={16} />
+        </Button>
+        {isCopy && (
+          <Button size="tiny" variant="quiet" icon aria-label={t('admin.arrange.removeCopy', { label })} title={t('admin.arrange.removeCopyTitle')} onClick={onRemoveCopy}>
+            <Trash2 aria-hidden="true" size={16} />
+          </Button>
+        )}
         <Button size="tiny" variant="quiet" icon disabled={!canUp} aria-label={t('admin.arrange.up', { label })} title={t('admin.arrange.upTitle')} onClick={() => onMove(index - 1)}>
           <ArrowUp aria-hidden="true" size={16} />
         </Button>

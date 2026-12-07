@@ -70,6 +70,72 @@ def test_a_bad_arrangement_is_refused(admin_client: AdminClient) -> None:
     assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 422
 
 
+# --- a tile shown twice (#149) ------------------------------------------------------
+
+COPIES = {
+    "order": [],
+    "tiles": {
+        "camera:front_door": {"size": "s"},
+        "camera:front_door~2": {"size": "l", "when": {"after": "21:00", "before": "06:00"}},
+    },
+    "copies": {"camera:front_door~2": "camera:front_door"},
+}
+
+
+def test_a_copy_is_saved_published_and_read_back(admin_client: AdminClient, app) -> None:
+    saved = _save(admin_client, arrange=COPIES)
+    assert saved["arrange"]["copies"] == {"camera:front_door~2": "camera:front_door"}
+    _publish(admin_client)
+    published = app.state.ctx.dashboards.get_published("kitchen")
+    assert published.arrange is not None
+    assert published.arrange.copies == {"camera:front_door~2": "camera:front_door"}
+    assert published.arrange.tiles["camera:front_door~2"].size == "l"
+    assert published.arrange.tiles["camera:front_door"].size == "s"
+    # Read again, as the admin does after a reload.
+    again = admin_client.get("/api/dashboards/kitchen").json()
+    assert again["arrange"]["copies"] == COPIES["copies"]
+    # Without the copy, the original is what it was: the copy never touched it.
+    kept = {"order": [], "tiles": {"camera:front_door": {"size": "s"}}}
+    saved = _save(admin_client, arrange=kept)
+    assert "copies" not in saved["arrange"]
+    assert saved["arrange"]["tiles"]["camera:front_door"]["size"] == "s"
+
+
+def test_an_arrangement_without_copies_is_stored_without_the_field(
+    admin_client: AdminClient, app
+) -> None:
+    _save(admin_client, arrange=LAYER)
+    stored = app.state.ctx.dashboards.get_draft("kitchen").to_record()
+    assert set(stored["arrange"]) == {"order", "tiles"}
+
+
+def test_too_many_copies_and_a_copy_of_a_copy_are_refused(admin_client: AdminClient) -> None:
+    body = window_board("kitchen", tiles=TILES)
+    body["arrange"] = {"copies": {f"light~{n}": "light" for n in range(2, 11)}}
+    assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 422
+    body["arrange"] = {"copies": {"light~2": "light", "light~3": "light~2"}}
+    assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 422
+    body["arrange"] = {"copies": {f"light~{n}": "light" for n in range(2, 10)}}
+    assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 200
+
+
+def test_sharing_a_board_with_a_copy_gives_what_it_gave_before(admin_client: AdminClient) -> None:
+    """A shared board does not carry its arrangement: a copy changes nothing in it."""
+    _save(admin_client)
+    before = admin_client.post("/api/packages/export", json={"board": "kitchen"})
+    _save(admin_client, arrange=COPIES)
+    after = admin_client.post("/api/packages/export", json={"board": "kitchen"})
+    assert after.status_code == before.status_code
+    assert after.json() == before.json()
+
+
+def test_duplicating_the_board_takes_its_copies_along(admin_client: AdminClient) -> None:
+    _save(admin_client, arrange=COPIES)
+    made = admin_client.post("/api/dashboards/kitchen/duplicate")
+    assert made.status_code == 200, made.text
+    assert made.json()["arrange"]["copies"] == COPIES["copies"]
+
+
 def test_a_rules_dead_entity_is_flagged_by_validate(admin_client: AdminClient, app) -> None:
     layer = {"tiles": {"light": {"when": {"entity": "input_boolean.nowhere", "state": "on"}}}}
     _save(admin_client, arrange=layer)

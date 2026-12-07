@@ -13,6 +13,13 @@ A layer names tiles by key (`tile_key`), not by position: the key survives a
 regeneration that reorders, relabels or adds tiles. A key the board no longer
 has is kept, dormant, and applies again if the tile comes back.
 
+A tile can be shown twice (#149): the same camera small in the row all day and
+large after dark. The second one is a copy, `arrange.copies` (its own key -> the
+generated tile's key). It has its own place, size, pin and rule under its own
+key and no content of its own: it is the generated tile again, so it is always
+up to date with it, goes dormant when that tile leaves the board and comes back
+with it. Hiding the original does not hide its copies.
+
 The same rules run on the screens (frontend/src/core/arrange.js) and here, for
 the e-ink pictures the server draws (eink/data.py). Both are tested against the
 same cases (backend/tests/data/arrange_cases.json), so a wall and an e-ink
@@ -72,8 +79,34 @@ def tile_keys(tiles: Iterable[Mapping[str, Any]]) -> list[str]:
     return out
 
 
+def expand(
+    tiles: list[dict[str, Any]], arrange: Mapping[str, Any] | None
+) -> list[tuple[str, dict[str, Any], str | None]]:
+    """The board's tiles with the layer's copies (#149), as (key, tile, the key
+    it copies or None). A copy (`arrange.copies`: its own key -> a generated
+    tile's key) is that tile again under its own key, right after it; several
+    copies of one tile follow in the order of their keys. A copy whose tile the
+    board does not have is dormant, and one whose key a generated tile already
+    has is not drawn (the generated tile is that key)."""
+    keys = tile_keys(tiles)
+    taken = set(keys)
+    by_source: dict[str, list[str]] = {}
+    copies = (arrange or {}).get("copies") or {}
+    for copy in sorted(k for k in copies if isinstance(k, str)):
+        source = copies[copy]
+        if isinstance(source, str) and copy not in taken:
+            by_source.setdefault(source, []).append(copy)
+    out: list[tuple[str, dict[str, Any], str | None]] = []
+    for key, tile in zip(keys, tiles, strict=True):
+        out.append((key, tile, None))
+        out.extend((copy, tile, key) for copy in by_source.get(key, ()))
+    return out
+
+
 def has_layer(arrange: Mapping[str, Any] | None) -> bool:
-    return bool(arrange) and bool(arrange.get("order") or arrange.get("tiles"))
+    return bool(arrange) and bool(
+        arrange.get("order") or arrange.get("tiles") or arrange.get("copies")
+    )
 
 
 # --- the layer ----------------------------------------------------------------
@@ -83,21 +116,24 @@ def apply(tiles: list[dict[str, Any]], arrange: Mapping[str, Any] | None) -> lis
     """The tiles as arranged: pinned first, then the rest, each group in the
     layer's order (tiles the layer has not placed after, in generated order);
     hidden ones out. Each tile carries its `key`, and `size`, `pinned` and
-    `when` where the layer sets them. No layer: the tiles as they are."""
+    `when` where the layer sets them; a copy (`expand`) is a tile like any
+    other, and carries `copy_of`, its tile's key. No layer: the tiles as they
+    are."""
     tiles = [t for t in tiles if isinstance(t, dict)]
     if not has_layer(arrange):
         return tiles
     assert arrange is not None
-    keys = tile_keys(tiles)
     per = arrange.get("tiles") or {}
     order = [k for k in arrange.get("order") or [] if isinstance(k, str)]
     rank = {key: index for index, key in enumerate(order)}
     keyed = []
-    for index, (key, tile) in enumerate(zip(keys, tiles, strict=True)):
+    for index, (key, tile, copy_of) in enumerate(expand(tiles, arrange)):
         own = per.get(key) or {}
         if own.get("hidden"):
             continue
         out = {**tile, "key": key}
+        if copy_of is not None:
+            out["copy_of"] = copy_of
         if own.get("size") in SIZES:
             out["size"] = own["size"]
         if own.get("pinned"):

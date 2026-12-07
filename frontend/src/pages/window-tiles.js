@@ -18,6 +18,8 @@ import { glyph, idOf, isTvTile, snapshotFor } from './window-common.js';
 import { roomName, shareable } from './window-media.js';
 import { roomReadingOf, stateWords } from './window-parts.js';
 import { clockText, remainingSeconds, setPointText } from './window-sheets.js';
+import { onHaAway } from '../core/health.js';
+import { awayReason, awayWords, houseGate, tileNeedsHouse } from './window-away.js';
 
 const TILE_ICON = {
   light: 'light', cover: 'cover', media: 'music', climate: 'climate', fan: 'fan', scene: 'tune',
@@ -125,19 +127,31 @@ export function tileValue(tile, states, ctx = {}) {
   }
 }
 
-/** One tile: its icon and label, its value, its bar (a phone's Quick grid builds them too). */
-export function tileButton(tile, onClick, extraClass = null) {
+/** One tile: its icon and label, its value, its bar (a phone's Quick grid builds them too).
+ *  A tile that needs Home Assistant carries its reason line and its gate
+ *  (window-away.js): the caller paints `gate` with the tile, and `say` is where
+ *  a press on a grayed tile says why. */
+export function tileButton(tile, onClick, extraClass = null, say = null) {
   const iconName = tile.icon ?? (isTvTile(tile) ? 'mediaPlayer' : TILE_ICON[tile.kind] ?? TILE_ICON.entity);
   const label = el('div', { class: 'hd-win__tile-label', children: [glyph(iconName), el('span', { text: tile.label ?? '', attrs: { ...NAME } })] });
   const value = el('div', { class: 'hd-win__tile-value' });
   const bar = el('div', { class: 'hd-win__tile-bar' });
+  const why = awayReason();
+  let gate = null;
   const node = el('button', {
     class: ['hd-win__tile', `hd-win__tile--${tile.kind}`, extraClass],
     attrs: { type: 'button', 'data-control': '' },
-    children: [label, value, bar, levelViz()],
-    on: { click: onClick },
+    children: [label, value, why, bar, levelViz()],
+    on: {
+      click: (event) => {
+        // Grayed: the press is answered with the reason, and goes nowhere.
+        if (gate.blocked()) say?.(awayWords());
+        else onClick(event);
+      },
+    },
   });
-  return { tile, node, value, bar, label };
+  gate = houseGate(node, { reason: why, needs: tileNeedsHouse(tile), own: true });
+  return { tile, node, value, bar, label, gate };
 }
 
 /** The tiles part of a window face: `w` is the face's shared state (pages/window.js). */
@@ -147,7 +161,8 @@ export function installTiles(w) {
   // A size the board's arrangement gave it (#121, core/arrange.js): small and
   // large against the row's medium. A board with no sizes keeps the row as it was.
   const buildTile = (tile) => {
-    const built = tileButton(tile, () => w.activate(tile), SIZED.has(tile.size) ? `hd-win__tile--size-${tile.size}` : null);
+    const built = tileButton(tile, () => w.activate(tile), SIZED.has(tile.size) ? `hd-win__tile--size-${tile.size}` : null,
+      (text) => w.showNote?.(text, 'info'));
     if (tile.when) Object.assign(built, { rule: tile.when, shown: null, noSince: null });
     return built;
   };
@@ -203,6 +218,8 @@ export function installTiles(w) {
   function paintTiles(states) {
     applyRules(w.tiles, states);
     for (const t of w.tiles) {
+      // Home Assistant away: grayed, with why (window-away.js); back by itself.
+      t.gate.paint();
       const v = holdThroughGap(t, tileValue(t.tile, states, { frigate: w.live.frigate, speakers: w.speakers(), snapTick: w.snapTick }));
       t.ticking = Boolean(v.ticking);
       if (t.last !== `${v.value}|${v.unit ?? ''}`) {
@@ -330,7 +347,11 @@ export function installTiles(w) {
     paintTiles(w.live.states);
   };
   globalThis.addEventListener?.(POWER_EVENT, onPower);
+  // Home Assistant going away or coming back repaints now too: with it away
+  // there is no state batch to wait for.
+  const stopAway = onHaAway(() => paintTiles(w.live.states));
   w.stopPower = () => {
+    stopAway();
     clearTimeout(w.tileTick);
     clearTimeout(w.ruleTimer);
     globalThis.removeEventListener?.(POWER_EVENT, onPower);

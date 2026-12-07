@@ -38,6 +38,8 @@
 
 import { lockPageScroll, trackPageScroll } from '../core/scroll-lock.js';
 import { el, NAME, setText } from '../core/dom.js';
+import { onHaAway } from '../core/health.js';
+import { awayReason, houseGate } from './window-away.js';
 import { formatTime, friendlyName, isolate } from '../core/format.js';
 import { formatList, t } from '../core/i18n.js';
 import { glyph, idsOf, snapshotFor } from './window-common.js';
@@ -96,7 +98,9 @@ export function phoneLayout(config = {}) {
 
 /** The cameras a phone shows, in its order: the phone's own list, else the board's. */
 export function phoneCameras(config = {}) {
-  const all = config.cameras ?? (config.tiles ?? []).filter((t) => t.kind === 'camera')
+  // Each camera once: its copy in the room's row (#149, core/arrange.js) is not a second camera here.
+  const all = config.cameras ?? (config.tiles ?? [])
+    .filter((t, index, list) => t.kind === 'camera' && list.findIndex((o) => o.kind === 'camera' && o.camera === t.camera) === index)
     .map((t) => ({ camera: t.camera, label: t.label }));
   const wanted = config.phone?.cameras;
   if (!Array.isArray(wanted) || !wanted.length) return all.filter((c) => c?.camera);
@@ -192,6 +196,21 @@ export function installPhone(w, doc = globalThis.document) {
       ...children,
     ],
   });
+
+  /* A card whose controls are all Home Assistant's (the doors, the rooms'
+   * lights, the thermostats): grayed with the reason under its title while
+   * Home Assistant is away, and a press on it says the same (window-away.js). */
+  const sayAway = (text) => w.showNote?.(text, 'info');
+  const houseCard = (node) => {
+    if (!node) return node;
+    const why = awayReason();
+    why.classList.add('hd-ph__away');
+    const title = node.querySelector('.hd-ph__title');
+    node.insertBefore(why, title ? title.nextSibling : node.firstChild);
+    const gate = houseGate(node, { reason: why, say: sayAway });
+    painters.push(() => gate.paint());
+    return node;
+  };
 
   /* --- status: all secure or what needs you, who is home, the person's lines --- */
   function statusCard() {
@@ -316,7 +335,7 @@ export function installPhone(w, doc = globalThis.document) {
       painters.push((states) => setText(level, stateWords(states?.[alarm])));
     }
     painters.push((states) => built.paint(states));
-    return card('Security', 'shieldHome', children, 'hd-ph__security');
+    return houseCard(card('Security', 'shieldHome', children, 'hd-ph__security'));
   }
 
   /* --- rooms: lights and scenes by room ------------------------------------ */
@@ -361,7 +380,7 @@ export function installPhone(w, doc = globalThis.document) {
       painters.push(paint);
       return node;
     });
-    return card('Rooms', 'home', items, 'hd-ph__rooms');
+    return houseCard(card('Rooms', 'home', items, 'hd-ph__rooms'));
   }
 
   /* --- climate: each thermostat, its set point and what it is now --------- */
@@ -390,7 +409,7 @@ export function installPhone(w, doc = globalThis.document) {
       });
       return node;
     });
-    return card('Climate', 'climate', [el('div', { class: 'hd-ph__list', children: items })]);
+    return houseCard(card('Climate', 'climate', [el('div', { class: 'hd-ph__list', children: items })]));
   }
 
   /* --- quick: the board's other tiles, as the wall draws them ------------- */
@@ -398,8 +417,9 @@ export function installPhone(w, doc = globalThis.document) {
     const tiles = quickTiles(config);
     if (!tiles.length) return null;
     const built = tiles.map((tile) => {
-      const { node, value } = tileButton(tile, () => w.activate(tile), 'hd-ph__tile');
+      const { node, value, gate } = tileButton(tile, () => w.activate(tile), 'hd-ph__tile', sayAway);
       painters.push((states) => {
+        gate.paint();
         // "Only show when..." (#121), as the wall decides it; undecided keeps what it showed.
         if (tile.when) {
           const said = decide(tile.when, states);
@@ -471,7 +491,7 @@ export function installPhone(w, doc = globalThis.document) {
       off.hidden = !on.length;
     });
     const open = rowOpen([el('span', { class: 'hd-ph__climate-text', children: [name, level] })], () => w.openRooms?.(null), 'Lights by room');
-    return card('Lights', 'light', [row([open, off], ['hd-ph__lightsrow'])]);
+    return houseCard(card('Lights', 'light', [row([open, off], ['hd-ph__lightsrow'])]));
   }
 
   /* --- the car (a person's own board): one line, the rest a tap away ------ */
@@ -527,7 +547,11 @@ export function installPhone(w, doc = globalThis.document) {
     player.paint(states);
   }
 
+  // Home Assistant away or back: now, not on a state batch that will not come.
+  const stopAway = onHaAway(() => paintPhone(w.live.states));
+
   function releasePhone() {
+    stopAway();
     sheetWatch?.disconnect();
     releaseSheetHold?.();
     releaseSheetHold = null;

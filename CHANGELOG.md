@@ -15,6 +15,21 @@ would notice adds a line here; the release moves them under a new version.
   for the whole household or one person, read-only. Off until you turn it on
   under **People → Calendar on your phone**; a link can be reset, and the old
   one stops working at once. See docs/help/calendar-feed.md.
+- **Duplicate a tile (#149):** in Arrange mode a tile has a **Duplicate**
+  button. The copy sits next to the tile, shows the same thing live, and has
+  its own size, pin, place and "only show when" rule: the front door camera
+  small all day and large at night. Up to 8 copies a board; a copy can be
+  removed, and goes with its tile if the room stops having it.
+- **Board editor on a laptop (#149):** the board name and the theme are no
+  longer cut off at 1280 and 1366 wide. The name is as wide as it is long,
+  each choice shows its words, and anything squeezed ends in an ellipsis and
+  says the rest in its tooltip.
+- **Home Assistant away, seen before you press (#151):** when Home Assistant
+  has not answered for 20 seconds, every tile that needs it goes gray with the
+  words "Home Assistant is away" on it, and is marked unavailable for screen
+  readers. A press says the same words. Tiles Homeframe serves itself (pages,
+  its own lists and calendars, Frigate cameras) keep working, and the gray
+  tiles come back by themselves when Home Assistant does.
 - **Calendar on your phone: chores and shift rotations (#171, #170, #173):**
   the calendar link now carries shift rotations and the next two weeks of
   chores as all-day events. The whole household's link has everyone's chores

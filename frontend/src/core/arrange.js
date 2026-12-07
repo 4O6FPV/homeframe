@@ -11,6 +11,11 @@
  * Tiles are named by key (`tileKeys`), not by place, so a regeneration that
  * reorders or relabels them keeps the arrangement on the right tiles.
  *
+ * A tile can be shown twice (#149: the same camera small all day and large
+ * after dark). The second one is a copy, `arrange.copies` (its own key → the
+ * generated tile's key): its own place, size, pin and rule, and no content of
+ * its own, so it is always the generated tile as it is now.
+ *
  * The same rules run on the server for the e-ink pictures it draws
  * (backend/homeframe/core/arrange.py); both are tested against one set of cases
  * (backend/tests/fixtures/arrange_cases.json), so a wall and an e-ink display
@@ -49,9 +54,52 @@ export function tileKeys(tiles = []) {
   });
 }
 
+/** How many tiles one board may show a second time (the server's MAX_TILE_COPIES). */
+export const MAX_COPIES = 8;
+
+/**
+ * The board's tiles with the layer's copies (#149), as `{ key, tile, copyOf }`.
+ * A copy (`arrange.copies`: its own key → a generated tile's key) is that tile
+ * again under its own key, right after it; several copies of one tile follow
+ * in the order of their keys. A copy whose tile the board does not have is
+ * dormant, and one whose key a generated tile already has is not drawn.
+ *
+ * @param {object[]} [tiles]
+ * @param {{ copies?: Record<string, string> } | null} [arrange]
+ */
+export function expandTiles(tiles = [], arrange = null) {
+  const keys = tileKeys(tiles);
+  const taken = new Set(keys);
+  const bySource = new Map();
+  const copies = arrange?.copies ?? {};
+  for (const copy of Object.keys(copies).sort()) {
+    const source = copies[copy];
+    if (typeof source !== 'string' || taken.has(copy)) continue;
+    if (!bySource.has(source)) bySource.set(source, []);
+    bySource.get(source).push(copy);
+  }
+  const out = [];
+  tiles.forEach((tile, index) => {
+    const key = keys[index];
+    out.push({ key, tile, copyOf: null });
+    for (const copy of bySource.get(key) ?? []) out.push({ key: copy, tile, copyOf: key });
+  });
+  return out;
+}
+
+/** A key for a new copy of `source` that none of `taken` has: `camera:front_door~2`. */
+export function copyKey(source, taken = []) {
+  const used = new Set(taken);
+  for (let n = 2; ; n += 1) {
+    const key = `${source}~${n}`;
+    if (!used.has(key)) return key;
+  }
+}
+
 /** Whether a layer says anything. */
 export function hasLayer(arrange) {
-  return Boolean(arrange) && Boolean(arrange.order?.length || Object.keys(arrange.tiles ?? {}).length);
+  return Boolean(arrange) && Boolean(arrange.order?.length || Object.keys(arrange.tiles ?? {}).length
+    || Object.keys(arrange.copies ?? {}).length);
 }
 
 /* --- the layer ----------------------------------------------------------- */
@@ -60,21 +108,21 @@ export function hasLayer(arrange) {
  * The tiles as arranged: pinned first, then the rest, each group in the
  * layer's order (tiles the layer has not placed follow, in generated order);
  * hidden ones out. Each carries its `key`, and `size`, `pinned` and `when`
- * where the layer sets them. No layer: the same tiles, untouched.
+ * where the layer sets them; a copy (`expandTiles`) is a tile like any other,
+ * and carries `copy_of`, its tile's key. No layer: the same tiles, untouched.
  */
 export function applyArrange(tiles = [], arrange = null) {
   const list = (Array.isArray(tiles) ? tiles : []).filter((t) => t && typeof t === 'object');
   if (!hasLayer(arrange)) return list;
-  const keys = tileKeys(list);
   const per = arrange.tiles ?? {};
   const order = (arrange.order ?? []).filter((k) => typeof k === 'string');
   const rank = new Map(order.map((key, index) => [key, index]));
   const placed = [];
-  list.forEach((tile, index) => {
-    const key = keys[index];
+  expandTiles(list, arrange).forEach(({ key, tile, copyOf }, index) => {
     const own = per[key] ?? {};
     if (own.hidden) return;
     const out = { ...tile, key };
+    if (copyOf !== null) out.copy_of = copyOf;
     if (SIZES.includes(own.size)) out.size = own.size;
     if (own.pinned) out.pinned = true;
     if (own.when) out.when = { ...own.when };

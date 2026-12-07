@@ -470,6 +470,9 @@ TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 #: `camera:front_door`, `media:media_player.kitchen#2`; a tile known only by
 #: its label (`page:Café`) keeps the label's letters. No control characters.
 TILE_KEY_PATTERN = r"^[^\x00-\x1f\x7f]{1,160}$"
+#: How many tiles one board may show a second time (#149). The room's row
+#: holds six tiles, so this is already more than a wall can show at once.
+MAX_TILE_COPIES = 8
 
 
 class TileWhen(BaseModel):
@@ -534,6 +537,12 @@ class Arrange(BaseModel):
     # generated order.
     order: list[str] = Field(default_factory=list, max_length=64)
     tiles: dict[str, TileArrange] = Field(default_factory=dict, max_length=64)
+    # Tiles shown a second time (#149): a copy's own key -> the key of the
+    # generated tile it shows again. The copy is placed, sized, pinned, hidden
+    # and ruled under its own key, like any tile; it has no content of its own,
+    # so it goes when its tile leaves the board and comes back with it. Left out
+    # of the record while empty: a board without copies is stored as it was.
+    copies: dict[str, str] = Field(default_factory=dict, max_length=MAX_TILE_COPIES)
 
     @field_validator("order")
     @classmethod
@@ -552,6 +561,19 @@ class Arrange(BaseModel):
         for key in value:
             if not re.fullmatch(TILE_KEY_PATTERN, key):
                 raise ValueError(f"Not a tile key: {key!r}")
+        return value
+
+    @field_validator("copies")
+    @classmethod
+    def _copies(cls, value: dict[str, str]) -> dict[str, str]:
+        for copy, source in value.items():
+            for key in (copy, source):
+                if not re.fullmatch(TILE_KEY_PATTERN, key):
+                    raise ValueError(f"Not a tile key: {key!r}")
+            if copy == source:
+                raise ValueError(f"A copy cannot be its own tile: {copy!r}")
+            if source in value:
+                raise ValueError(f"A copy of a copy: {copy!r} (copy the tile itself)")
         return value
 
 
@@ -733,7 +755,12 @@ class Dashboard(BaseModel):
         return pages
 
     def to_record(self) -> dict[str, Any]:
-        return self.model_dump(mode="json")
+        record = self.model_dump(mode="json")
+        # No copies (#149): the arrangement is stored as it was before them.
+        layer = record.get("arrange")
+        if layer is not None and not layer.get("copies"):
+            layer.pop("copies", None)
+        return record
 
     @property
     def widget_count(self) -> int:
