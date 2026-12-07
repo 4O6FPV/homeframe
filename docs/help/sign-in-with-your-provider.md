@@ -1,0 +1,100 @@
+# Sign in with your own provider (OpenID Connect)
+
+If your house already runs a sign-in service such as Authentik, Authelia or Keycloak, people can use it to sign in to Homeframe: the admin on a computer, and a phone's browser or the phone app away from home.
+
+## What it adds
+
+A **Sign in with…** button on Homeframe's sign-in page. People sign in at your provider, with whatever second factor it asks for, and their groups there decide whether they are an admin, an adult or a kid here. Change someone's group at the provider and it takes effect the next time they sign in.
+
+## Do you need it?
+
+No. Homeframe's own usernames and passwords work on their own, and they keep working after you turn this on. They are the way in when your provider is down, so keep your admin password. Homeframe never needs a cloud account.
+
+This is different from [single sign-on through your proxy](single-sign-on.md), where the proxy signs people in before they reach Homeframe. You can use either, or both.
+
+## What to set up, and where
+
+1. In Homeframe, open Settings → Network & sign-in → **Sign in with your own provider**. Copy the **redirect address**. If people open Homeframe on more than one address (at home and away), register each one. The page shows both.
+2. At your provider, add Homeframe as an OpenID Connect app (a "client") with that redirect address. The examples below show how. Note the issuer address, the client ID and the client secret.
+3. Back in Homeframe, fill in **Issuer address**, **Client ID** and **Client secret**, and press **Test**. Homeframe reads your provider's settings and says what it found.
+4. Under **Groups and roles**, name the groups that are admins, adults and kids. Someone in none of them cannot sign in. In more than one, the highest role counts.
+5. Turn on **Offer this on the sign-in page** and save.
+
+The first time someone signs in, Homeframe makes them an account. To connect an account that already exists instead:
+
+- **Yours:** press **Link my account** while signed in. You sign in at your provider once, and that sign-in is connected to the account you are using.
+- **Someone else's:** under **Link by email**, pair their email at your provider with their Homeframe account. It links the first time they sign in, and only if your provider says the address is verified. Admin accounts are not linked this way.
+
+### Authentik
+
+1. Applications → Providers → **Create** → OAuth2/OpenID Provider.
+2. Client type **Confidential**. Under Redirect URIs, add Homeframe's redirect address (Strict).
+3. Choose a **Signing Key**. Without one, Authentik signs with the client secret, and Homeframe refuses those sign-ins.
+4. Create an Application that uses the provider.
+
+In Homeframe:
+
+| Setting | Value |
+| --- | --- |
+| Issuer address | `https://authentik.example.com/application/o/homeframe/` (the provider's *OpenID Configuration Issuer*) |
+| Scopes to ask for (Advanced) | `openid profile email` |
+| Claim that lists groups | `groups` |
+
+### Authelia
+
+In Authelia's `configuration.yml`:
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: 'homeframe'
+        client_name: 'Homeframe'
+        client_secret: '$pbkdf2-sha512$…'   # authelia crypto hash generate pbkdf2
+        authorization_policy: 'two_factor'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://homeframe.example.com/api/auth/oidc/callback'
+        scopes: ['openid', 'profile', 'email', 'groups']
+        token_endpoint_auth_method: 'client_secret_basic'
+```
+
+In Homeframe, type the secret itself (not its hash):
+
+| Setting | Value |
+| --- | --- |
+| Issuer address | `https://auth.example.com` |
+| Scopes to ask for (Advanced) | `openid profile email groups` |
+| Claim that lists groups | `groups` |
+
+### Keycloak
+
+1. Clients → **Create client** → OpenID Connect, Client ID `homeframe`.
+2. **Client authentication** on, and only **Standard flow** ticked.
+3. Valid redirect URIs: Homeframe's redirect address. The secret is on the **Credentials** tab.
+4. To send groups: the client's **Client scopes** → `homeframe-dedicated` → **Add mapper** → By configuration → **Group Membership**. Token Claim Name `groups`, **Full group path** off, **Add to ID token** on.
+
+In Homeframe:
+
+| Setting | Value |
+| --- | --- |
+| Issuer address | `https://keycloak.example.com/realms/home` (your realm's name) |
+| Scopes to ask for (Advanced) | `openid profile email` |
+| Claim that lists groups | `groups` |
+
+## How Homeframe finds it
+
+From the issuer address alone: Homeframe reads `/.well-known/openid-configuration` under it. **Test** shows whether that worked, whether your provider publishes signing keys, and whether it offers the scopes you ask for. The client ID and secret are only checked by your provider when somebody signs in.
+
+## Common problems
+
+- **"Could not reach your sign-in provider"**: the Homeframe server itself must be able to open the issuer address. From inside Docker, a name that works in your browser may not resolve.
+- **Your provider says the redirect address is wrong**: register the exact address shown in Homeframe, including `https` and any port, for every address people use.
+- **"That account may not use Homeframe"**: the person is in none of the groups you named, or the groups are not being sent. Check the claim name, and at Keycloak that Full group path is off (otherwise groups arrive as `/family`).
+- **"Your sign-in provider's answer could not be verified"**: often the clock on one of the two servers is wrong, or (Authentik) no signing key was chosen.
+- **"Sign in to this account with its Homeframe password"**: an admin account with a Homeframe password is only signed in by your provider while it lists that person in an admin group. The provider can never demote that account.
+- **A new person has no board**: choose **Board for new adults and kids**, or give them one under People.
+- **Away from home, behind a proxy with its own sign-in**: either let the proxy sign people in ([Single sign-on](single-sign-on.md)), or let it pass Homeframe through and use this. Both at once ask people to sign in twice only if the proxy is not set up to sign them in to Homeframe.
+
+How it is built and what it defends against: [docs/OIDC-SIGN-IN.md](../OIDC-SIGN-IN.md).

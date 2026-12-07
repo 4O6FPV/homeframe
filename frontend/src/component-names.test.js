@@ -42,6 +42,10 @@ const SHARED_SCAFFOLDING = new Set([
   // The window sheets' one empty-state line (window.css `.hd-win__empty`):
   // a sheet's empty words, styled once, written by the calendar and the rooms.
   'hd-win__empty',
+  // The window sheets' leading time column (window.css `.hd-win__agenda-time`):
+  // a calendar row's time and a forecast row's day, one column style. Both
+  // sheets were one module until the calendar's code went on demand.
+  'hd-win__agenda-time',
   'hd-tile',
   'hd-tile__icon',
   'hd-tile__header',

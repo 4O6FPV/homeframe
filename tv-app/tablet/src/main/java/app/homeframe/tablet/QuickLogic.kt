@@ -19,9 +19,9 @@ import java.time.temporal.ChronoUnit
  * the Android ones. The server is backend panels/quick.py and panels/inbox.py.
  */
 
-/** What can be added in two taps: an event, a list item, a meal. */
+/** What can be added in two taps: an event, a task (a to-do with a due date), a list item, a meal. */
 enum class QuickKind(val wire: String) {
-    EVENT("event"), TODO("todo"), MEAL("meal");
+    EVENT("event"), TASK("task"), TODO("todo"), MEAL("meal");
 
     companion object {
         /** From a shortcut's or the app's extra; a list item when it says nothing. */
@@ -38,6 +38,11 @@ data class QuickChoices(
     val calendar: String? = null,
     val lists: List<Choice> = emptyList(),
     val list: String? = null,
+    /** The lists a task can go to, those that keep a due date first ([Choice.night] unused). */
+    val taskLists: List<Choice> = emptyList(),
+    val taskList: String? = null,
+    /** Ids of [taskLists] that keep a due date. */
+    val dueLists: Set<String> = emptySet(),
     val meals: Boolean = false,
     val slots: List<String> = listOf("breakfast", "lunch", "dinner", "side"),
     val slot: String = "dinner",
@@ -45,16 +50,21 @@ data class QuickChoices(
     val inbox: Boolean = true,
     val showShort: Int = 60,
     val showLong: Int = 600,
+    val message: MessageChoices = MessageChoices(),
 ) {
     /** The kinds this person may add: a Kid's phone has no calendar to add to. */
     fun kinds(known: Boolean): List<QuickKind> = if (!known) QuickKind.entries.toList() else buildList {
         if (calendars.isNotEmpty()) add(QuickKind.EVENT)
+        if (taskLists.isNotEmpty()) add(QuickKind.TASK)
         if (lists.isNotEmpty()) add(QuickKind.TODO)
         if (meals) add(QuickKind.MEAL)
     }
 
     fun calendarName(id: String?): String? = calendars.firstOrNull { it.id == (id ?: calendar) }?.name
     fun listName(id: String?): String? = lists.firstOrNull { it.id == (id ?: list) }?.name
+    fun taskListName(id: String?): String? = taskLists.firstOrNull { it.id == (id ?: taskList) }?.name
+    /** Whether a task's due date reaches the list (one that keeps none adds the item alone). */
+    fun keepsDue(id: String?): Boolean = (id ?: taskList) in dueLists
 
     companion object {
         fun from(o: JsonObject): QuickChoices {
@@ -64,11 +74,15 @@ data class QuickChoices(
                 Choice(id, c.str("name") ?: id, c.str("room").orEmpty(), c.bool("online") != false, c.bool("night") == true)
             }
             val show = o.obj("show_seconds")
+            val tasks = (o["task_lists"] as? JsonArray).orEmpty().mapNotNull { runCatching { it.jsonObject }.getOrNull() }
             return QuickChoices(
                 calendars = choices("calendars"),
                 calendar = o.str("calendar"),
                 lists = choices("lists"),
                 list = o.str("list"),
+                taskLists = choices("task_lists"),
+                taskList = o.str("task_list"),
+                dueLists = tasks.filter { it.bool("due") == true }.mapNotNull { it.str("id") }.toSet(),
                 meals = o.bool("meals") == true,
                 slots = (o["slots"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.ifEmpty { listOf("breakfast", "lunch", "dinner", "side") },
                 slot = o.str("slot") ?: "dinner",
@@ -76,6 +90,7 @@ data class QuickChoices(
                 inbox = o.bool("inbox") != false,
                 showShort = show?.num("short")?.toInt() ?: 60,
                 showLong = show?.num("long")?.toInt() ?: 600,
+                message = MessageChoices.from(o.obj("message")),
             )
         }
     }
@@ -201,14 +216,170 @@ data class Household(val home: List<String>, val away: List<String>, val open: L
 }
 
 /** What a shared file is to Homeframe. */
-enum class ShareKind { PHOTO, PDF, OTHER;
+enum class ShareKind { PHOTO, PDF, TEXT, OTHER;
 
     companion object {
         fun of(mime: String?): ShareKind = when {
             mime == null -> OTHER
             mime.lowercase().startsWith("image/") -> PHOTO
             mime.lowercase() == "application/pdf" -> PDF
+            mime.lowercase().startsWith("text/") -> TEXT
             else -> OTHER
         }
+
+        /** Shared words worth keeping: the subject (when the app sent one) above the text, trimmed. */
+        fun words(subject: String?, text: String?, max: Int = 20_000): String {
+            val body = text.orEmpty().trim()
+            val head = subject.orEmpty().trim().takeIf { it.isNotEmpty() && !body.startsWith(it) }
+            return listOfNotNull(head, body.takeIf { it.isNotEmpty() }).joinToString("\n\n").take(max)
+        }
     }
+}
+
+
+/** Someone in the household a message can go to, as the server offers them. */
+data class MessagePerson(val id: String, val name: String, val phone: Boolean, val me: Boolean)
+
+/** A screen a message can be sent to by choice (#127): a wall, a tablet, a Frame or a TV. */
+data class MessageScreen(val id: String, val name: String, val room: String, val roomName: String, val online: Boolean) {
+    /** "Kitchen wall · Kitchen", or the name alone when the room says it already. */
+    val label: String get() = listOf(name, roomName).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+}
+
+/**
+ * What a message from this phone may do (backend panels/quick.py `_message_choices`):
+ * a Kid's phone sends to a person, never to a room, and does not choose the screens;
+ * a Guest's sends nothing.
+ */
+data class MessageChoices(
+    val send: Boolean = false,
+    val toRooms: Boolean = false,
+    val chooseScreens: Boolean = false,
+    val people: List<MessagePerson> = emptyList(),
+    val rooms: List<Choice> = emptyList(),
+    val screens: List<MessageScreen> = emptyList(),
+) {
+    /** The screens offered for a message to [to]: a room's own, or any for a person. */
+    fun screensFor(to: MessageTo?): List<MessageScreen> = when {
+        !chooseScreens || to == null -> emptyList()
+        to.room -> screens.filter { it.room == to.id }
+        else -> screens
+    }
+
+    companion object {
+        fun from(o: JsonObject?): MessageChoices {
+            o ?: return MessageChoices()
+            fun objects(key: String) = (o[key] as? JsonArray).orEmpty().mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+            return MessageChoices(
+                send = o.bool("send") == true,
+                toRooms = o.bool("to_rooms") == true,
+                chooseScreens = o.bool("choose_screens") == true,
+                people = objects("people").mapNotNull { p ->
+                    val id = p.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    MessagePerson(id, p.str("name") ?: id, p.bool("phone") == true, p.bool("me") == true)
+                },
+                rooms = objects("rooms").mapNotNull { r ->
+                    val id = r.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    Choice(id, r.str("name") ?: id)
+                },
+                screens = objects("screens").mapNotNull { x ->
+                    val id = x.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    MessageScreen(id, x.str("name") ?: id, x.str("room").orEmpty(), x.str("room_name").orEmpty(), x.bool("online") != false)
+                },
+            )
+        }
+    }
+}
+
+/** Who a message is for: a person (`person.*`) or a room. */
+data class MessageTo(val id: String, val name: String, val room: Boolean)
+
+/** Where a message to a person goes (backend messages/route.py `Deliver`). */
+enum class MessageWhere(val wire: String) { AUTO("auto"), PHONE("phone"), BOTH("both") }
+
+/** A message being written on the phone, and the action it becomes (`POST /api/agent/personal/do`). */
+data class MessageDraft(
+    val to: MessageTo? = null,
+    val text: String = "",
+    val where: MessageWhere = MessageWhere.AUTO,
+    val screens: List<String> = emptyList(),
+    val urgent: Boolean = false,
+) {
+    /** "Their phone" has no screens, and a room has no phone: what the choices allow. */
+    fun tidy(choices: MessageChoices): MessageDraft {
+        val offered = choices.screensFor(to).map { it.id }.toSet()
+        val how = if (to == null || to.room) MessageWhere.AUTO else where
+        val on = if (how == MessageWhere.PHONE) emptyList() else screens.filter { it in offered }
+        return copy(where = how, screens = on)
+    }
+
+    fun ready(): Boolean = to != null && text.isNotBlank()
+
+    fun body(): JsonObject = buildJsonObject {
+        put("kind", "message")
+        put("text", text.trim().take(300))
+        val t = to ?: return@buildJsonObject
+        if (t.room) put("room", t.id) else {
+            put("person", t.id)
+            if (where != MessageWhere.AUTO) put("deliver", where.wire)
+        }
+        if (screens.isNotEmpty()) put("screens", buildJsonArray { screens.forEach { add(JsonPrimitive(it)) } })
+        if (urgent) put("urgent", true)
+    }
+}
+
+/** An album "Show a photo from the library" picks from (#122): the house's picture library's. */
+data class PhotoAlbum(val id: String, val name: String, val kind: String)
+
+/** One photo of an album: its ref, and where its small picture is (a path on the server). */
+data class LibraryPhoto(val ref: String, val url: String, val taken: String)
+
+/** A page of an album, newest first. */
+data class PhotoPage(val photos: List<LibraryPhoto>, val total: Int, val offset: Int) {
+    val earlier: Boolean get() = offset > 0
+    val later: Boolean get() = offset + photos.size < total
+}
+
+/**
+ * A photo already in the house's library, shown on a screen now (#122; backend
+ * api/agent.py `agent_personal_photos`, `agent_personal_show`). Nothing is uploaded:
+ * the phone names the photo and the server shows its own copy.
+ */
+object LibraryPhotos {
+    /** One sheet of small pictures: what is decoded and held at once. */
+    const val PAGE = 30
+    const val NOTE_MAX = 140
+    private val ALBUM = Regex("^[a-z0-9][a-z0-9_-]{0,63}$")
+    private val REF = Regex("^[iubr]/[A-Za-z0-9._-]{1,128}$")
+
+    fun albums(o: JsonObject?): List<PhotoAlbum> = (o?.get("albums") as? JsonArray).orEmpty().mapNotNull { e ->
+        val a = e as? JsonObject ?: return@mapNotNull null
+        val id = a.str("id")?.takeIf { ALBUM.matches(it) } ?: return@mapNotNull null
+        PhotoAlbum(id, a.str("name")?.takeIf { it.isNotBlank() } ?: id, a.str("kind").orEmpty())
+    }
+
+    /** Only pictures the server's own picture route serves: never an address elsewhere. */
+    fun page(o: JsonObject?): PhotoPage {
+        val photos = (o?.get("photos") as? JsonArray).orEmpty().mapNotNull { e ->
+            val p = e as? JsonObject ?: return@mapNotNull null
+            val ref = p.str("ref")?.takeIf { REF.matches(it) } ?: return@mapNotNull null
+            val url = p.str("url")?.takeIf { it.startsWith("/api/wallpapers/img/") } ?: return@mapNotNull null
+            LibraryPhoto(ref, url, p.str("taken").orEmpty())
+        }
+        return PhotoPage(photos, maxOf(o?.num("total")?.toInt() ?: photos.size, photos.size), maxOf(o?.num("offset")?.toInt() ?: 0, 0))
+    }
+
+    /** `GET /api/agent/personal/photos/{album}`; null for an id that is not an album's. */
+    fun albumPath(album: String, offset: Int, limit: Int = PAGE): String? =
+        if (ALBUM.matches(album)) "/api/agent/personal/photos/$album?offset=${maxOf(offset, 0)}&limit=${limit.coerceIn(1, 120)}" else null
+
+    /** `POST /api/agent/personal/show`, as the server takes it. */
+    fun showBody(ref: String, album: String, screen: String, seconds: Int, note: String): JsonObject = buildJsonObject {
+        put("ref", ref); put("album", album); put("target", "screen:$screen")
+        put("seconds", seconds.coerceIn(10, 600)); put("note", note.trim().take(NOTE_MAX))
+    }
+
+    /** The screens it waits for because it is night there. */
+    fun held(answer: JsonObject?): List<String> =
+        (answer?.get("held") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
 }

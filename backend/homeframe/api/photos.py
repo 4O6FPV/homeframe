@@ -16,9 +16,10 @@ import hashlib
 import json
 import time
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
 from starlette.datastructures import UploadFile
 
 from homeframe.auth.deps import current_user, get_context, require_csrf, require_viewer
@@ -28,7 +29,8 @@ from homeframe.core.context import AppContext
 from homeframe.core.errors import Invalid
 from homeframe.core.screensavers import manifest_refs
 from homeframe.models.panel import Panel
-from homeframe.pictures import focus, library, rotation, send, shape, tone
+from homeframe.pictures import focus, library, rotation, send, shape, shown, tone
+from homeframe.pictures import rules as photo_rules
 
 router = APIRouter(prefix="/api/photos", tags=["photos"])
 
@@ -51,30 +53,41 @@ async def manifest(
     # The calling wall's screensaver photos (models/screensaver.py), from the
     # picture library; an admin previewing gets the default's.
     panel = _user if isinstance(_user, Panel) else None
-    # A Frame's own albums and pace where it set them (core/frames.py).
+    # Whose photos it shows (its own, its room's, "same as": core/frames.py
+    # `photo_plan`, #122), at its own pace.
     albums, interval = frames.photo_source(ctx, panel)
-    # Its order, short clips and the people it leaves out (#83).
+    # Its order, short clips, the people it leaves out (#83) and its photo
+    # rules (#122).
     options = frames.photo_options(ctx, panel)
     refs = await library.album_items(albums, videos=options.videos)
     refs = await library.leave_out(refs, options.leave_out)
     # Each photo's shape (pictures/shape.py, #83): the screen pairs portraits
     # without decoding them, and "Fit to this screen" keeps to the ones that fit.
     shapes = await asyncio.to_thread(shape.shapes_for, library.cache_dir(), refs)
+    # Favorites only, a minimum rating, archived photos left out (#122).
+    refs = photo_rules.keep(refs, shapes, options.rules)
     mode, pair = frames.fit_choice(ctx, panel)
     # Worked out (and what the screen said kept) whatever the mode: the
     # admin's suggestions judge by it too.
     size, _source = frames.screen_size(ctx, panel, (w, h) if w and h else None)
     if mode != "all":
         refs = shape.choose(refs, shapes, mode, size, pair=pair)
-    entries = with_clips(with_focus(with_aspect(manifest_refs(refs), shapes)), shapes)
-    if options.order in rotation.BY_DATE:
-        entries = rotation.by_date(entries, shapes, newest=options.order == "newest")
-    else:
-        entries = photo_of_the_day(entries, date.today())
+    entries = with_clips(with_focus(with_aspect(with_edits(manifest_refs(refs), shapes),
+                                                shapes)), shapes)
+    today = date.today()
+    birthdays: dict[str, str] = {}
+    if options.rules.birthdays and options.order not in rotation.BY_DATE:
+        birthdays = await library.immich_birthdays(today, options.leave_out)
+    entries, ordered, report = arrange(entries, shapes, options, today=today,
+                                       screen=panel.id if panel is not None else None,
+                                       birthdays=birthdays)
+    caption, _place = frames.caption_choice(ctx, panel) if panel is not None else (False, False)
     fingerprint = hashlib.sha256(
         ("|".join(f"{e['id']}{e.get('focus', '')}{'t' if 'tone' in e else ''}{e.get('aspect', '')}"
+                  f"{e['url'].partition('&e=')[2]}{_memory_mark(e)}"
                   for e in entries)
-         + f"@{interval}").encode()
+         + f"@{interval}{'o' if ordered else ''}{'r' if report else ''}{'c' if caption else ''}"
+         ).encode()
     ).hexdigest()[:32]
     etag = f'"album-{fingerprint}"'
     headers = {
@@ -87,12 +100,100 @@ async def manifest(
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
 
     body = {"photos": entries, "interval_seconds": interval,
-            "today": entries[0]["id"] if entries else None}
+            "today": entries[0]["id"] if entries else None,
+            # The screen walks this order as it is (no shuffle of its own),
+            # and says what it showed (`POST /api/photos/shown`): #122.
+            "ordered": ordered, "report": report,
+            # A resting wall's caption (its screensaver's; a Frame's is in
+            # its corner settings).
+            "caption": caption}
     return Response(
         content=json.dumps(body),
         media_type="application/json",
         headers=headers,
     )
+
+
+def _memory_mark(entry: dict[str, Any]) -> str:
+    memory = entry.get("memory")
+    return f"m{memory['kind']}{memory.get('year', '')}{memory.get('name', '')}" if memory else ""
+
+
+def arrange(entries: list[dict[str, Any]], shapes: dict[str, Any], options: frames.PhotoOptions,
+            *, today: date, screen: str | None, birthdays: dict[str, str] | None = None
+            ) -> tuple[list[dict[str, Any]], bool, bool]:
+    """The entries in the order this screen walks them, whether that order is
+    the server's to keep (the screen must not shuffle it), and whether the
+    screen should say what it shows.
+
+    By date when the screen asked for that. Otherwise the shuffle: weighted
+    toward recent photos, with today's memories first. Either way, with "No
+    repeats" the photos this screen has not shown this round come before the
+    ones it has (pictures/rules.py, pictures/shown.py). With none of those it
+    is the stable shuffle as before, starting from the photo of the day."""
+    rules = options.rules
+    by_date = options.order in rotation.BY_DATE
+    remember = bool(rules.no_repeats and screen)
+
+    def ordered_for(salt: str) -> tuple[list[dict[str, Any]], bool]:
+        if by_date:
+            return rotation.by_date(entries, shapes, newest=options.order == "newest"), True
+        if rules.favor_recent:
+            out, kept = photo_rules.favoring_recent(entries, shapes, today, salt), True
+        elif remember:
+            out, kept = photo_rules.shuffled(entries, salt), True
+        else:
+            out, kept = photo_of_the_day(entries, today), False
+        if rules.leads:
+            out = photo_rules.with_memories(out, shapes, rules, today, birthdays)
+            kept = kept or any("memory" in entry for entry in out)
+        return out, kept
+
+    if not remember:
+        # A new weighted order each day; the same all day, so the ETag holds.
+        return (*ordered_for(today.isoformat()), False)
+    who = str(screen)
+    out, _kept = ordered_for(f"{who}:{shown.round_of(who)}")
+    out, left = photo_rules.unshown_first(out, shown.seen(who))
+    if out and not left:
+        # Every photo has had its turn: the next round, in a new order.
+        out, _kept = ordered_for(f"{who}:{shown.new_round(who)}")
+    return out, True, True
+
+
+def with_edits(entries: list[dict[str, Any]], shapes: dict[str, Any]) -> list[dict[str, Any]]:
+    """A photo edited in Immich (#122) under an address that changes with the
+    edit, so no screen keeps showing the copy it cached before the crop."""
+    for entry in entries:
+        ref = entry["id"].replace("_", "/", 1)
+        entry["url"] = library.picture_url(ref, "hd", shapes.get(ref))
+    return entries
+
+
+class Shown(BaseModel):
+    ids: list[Annotated[str, Field(pattern=r"^[a-z]_[A-Za-z0-9._-]{1,128}$")]] = Field(
+        min_length=1, max_length=64)
+
+
+@router.post("/shown")
+def photos_shown(
+    body: Shown,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+) -> dict[str, Any]:
+    """A screen saying which photos it just showed, for "No repeats" (#122).
+
+    By its own device token and about itself only (no screen id is taken); a
+    screen whose rules do not ask for it is told so and nothing is kept."""
+    from homeframe.api.panels import _authenticate_panel
+
+    panel = _authenticate_panel(request, ctx)
+    if panel is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
+    if not frames.photo_options(ctx, panel).rules.no_repeats:
+        return {"ok": True, "kept": 0, "report": False}
+    kept = shown.mark(panel.id, [photo_id.replace("_", "/", 1) for photo_id in body.ids])
+    return {"ok": True, "kept": kept, "report": True}
 
 
 def with_aspect(entries: list[dict[str, Any]], shapes: dict[str, Any]) -> list[dict[str, Any]]:
@@ -304,3 +405,71 @@ async def send_photo(
         request=request,
     )
     return {"ok": True, "image": saved["ref"], "kept": bool(saved["kept_in"]), **out}
+
+
+# --- show this photo now (#122) ---------------------------------------------------
+
+
+def _everything(user: User) -> bool:
+    """An admin may pick from all of Immich; anybody else from the house's albums."""
+    return getattr(user, "role", None) == "admin"
+
+
+@router.get("/pick")
+async def pick_albums(_user: User = Depends(require_signed_in)) -> dict[str, Any]:
+    """The albums "Show this photo now" picks from: the picture library's."""
+    return {"albums": send.pick_albums(everything=_everything(_user))}
+
+
+@router.get("/pick/{album_id}")
+async def pick_photos(
+    album_id: str,
+    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: int = Query(default=60, ge=1, le=120),
+    _user: User = Depends(require_signed_in),
+) -> dict[str, Any]:
+    """One album's photos, newest first, a page at a time."""
+    try:
+        return await send.pick_photos(album_id, everything=_everything(_user),
+                                      offset=offset, limit=limit)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such album") from exc
+
+
+class ShowNow(BaseModel):
+    ref: str = Field(pattern=send.PICK_REF)
+    album: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    target: str = Field(default="everywhere", max_length=100)
+    caption: str = Field(default="", max_length=send.CAPTION_MAX)
+    seconds: int = Field(default=send.SECONDS_DEFAULT, ge=send.SECONDS_MIN, le=send.SECONDS_MAX)
+
+
+@router.post("/show")
+async def show_now(
+    body: ShowNow,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    user: User = Depends(require_signed_in),
+) -> dict[str, Any]:
+    """A photo already in the library (an upload, or one of Immich's), on a
+    screen, a room's screens or every screen, now: the same attention card a
+    photo sent from a phone gets (pictures/send.py). Nothing is copied or
+    changed; night is honored as for a sent photo."""
+    if not ctx.photo_sends.check(user.id):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "That is a lot of photos at once; wait a few minutes.",
+            headers={"Retry-After": str(ctx.photo_sends.retry_after(user.id))},
+        )
+    target = send.parse_target(body.target)
+    if not await send.can_show(body.ref, body.album, everything=_everything(user)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That photo is not in that album")
+    out = await send.show(ctx, body.ref, target=target, caption=body.caption,
+                          sender=user.name, seconds=body.seconds)
+    ctx.audit.record(
+        actor=user.id, action="photo.show", target=body.ref,
+        detail={"to": f"{target.kind}:{target.value}" if target.value else target.kind,
+                "walls": out["walls"], "tvs": out["tvs"], "held": out["held"]},
+        request=request,
+    )
+    return {"ok": True, "image": body.ref, **out}

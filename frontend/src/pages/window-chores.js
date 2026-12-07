@@ -12,6 +12,13 @@
  * what is late, what midnight rolled over. A tap shows at once (`is-pending`)
  * and the server's answer replaces it; a refusal puts the row back and says why.
  * No animation beyond a short fade of the tick, and none on the low tier.
+ *
+ * What the house adds (#145): a chore a sensor made (the dishwasher finished)
+ * is a row like any other; an away person's pressing chores are offered under
+ * "Up for grabs" to whoever is at home, and a tap claims one for the face that
+ * is chosen; a line says what finishing everything unlocks; and each pet has a
+ * "fed" row that says when and by whom, so nobody feeds the dog twice (a
+ * second feeding inside two hours is asked for twice).
  */
 
 import { el, NAME } from '../core/dom.js';
@@ -20,6 +27,7 @@ import { formatTime, firstChars, isolate } from '../core/format.js';
 import { avatarStyle } from '../core/people.js';
 import { chip, chips, faceCircle, label, rowLevel, rowName } from './window-parts.js';
 import { getJson, postJson } from '../runtime/api.js';
+import { t } from '../core/i18n.js';
 
 const REFRESH_MS = 60_000;
 
@@ -29,6 +37,9 @@ export const choresIo = {
   done: (choreId, done) => postJson(`/api/chores/${encodeURIComponent(choreId)}/done`, { done }),
   step: (routineId, index, done) =>
     postJson(`/api/chores/routines/${encodeURIComponent(routineId)}/steps/${index}`, { done }),
+  claim: (choreId, person) => postJson(`/api/chores/${encodeURIComponent(choreId)}/claim`, { person }),
+  fed: (petId, person, again = false) =>
+    postJson(`/api/chores/pets/${encodeURIComponent(petId)}/fed`, { ...(person ? { person } : {}), again }),
   redeem: (rewardId, person, pin = null) =>
     postJson(`/api/chores/rewards/${encodeURIComponent(rewardId)}/redeem`, { person, ...(pin ? { pin } : {}) }),
 };
@@ -45,11 +56,38 @@ export function windowWords(window = {}) {
   return '';
 }
 
+const clock = (iso) => formatTime(new Date(iso));
+
 /** What a chore's row says beside its name. */
 export function choreLine(chore) {
-  const when = chore.state === 'late' ? (chore.once ? 'Still to do' : 'Late') : windowWords(chore.window);
+  let when = chore.state === 'late' ? (chore.once ? 'Still to do' : 'Late') : windowWords(chore.window);
+  // A sensor's chore that fell due overnight: "by 8:00 AM tomorrow".
+  if (!when && chore.sensor && chore.due_at) when = t('chores.due.tomorrow', { time: clock(chore.due_at) });
   const points = chore.points ? `+${chore.points}` : '';
-  return [when, points].filter(Boolean).join(' · ');
+  return [when, chore.offered ? t('chores.offered') : '', points].filter(Boolean).join(' · ');
+}
+
+/** A feeding inside this long of the last one is asked for twice. */
+export const FED_RECENTLY_MS = 2 * 3600_000;
+
+/** "Fed at 7:12 AM by Sam", "Fed at 7:12 AM", or "Not fed yet today". */
+export function fedWords(pet) {
+  const last = pet.fed?.[pet.fed.length - 1];
+  if (!last) return t('chores.pets.notFed');
+  return last.by_name
+    ? t('chores.pets.fedBy', { time: clock(last.at), name: last.by_name })
+    : t('chores.pets.fed', { time: clock(last.at) });
+}
+
+/** What finishing everything unlocks, as the chart says it. */
+export function unlockWords(unlock) {
+  if (unlock.state === 'unlocked') {
+    if (!unlock.off_at) return t('chores.unlock.on', { name: unlock.name });
+    const [h, m] = unlock.off_at.split(':').map(Number);
+    return t('chores.unlock.onUntil', { name: unlock.name, time: formatTime(new Date(2000, 0, 1, h, m)) });
+  }
+  if (unlock.state === 'ended') return t('chores.unlock.ended', { name: unlock.name });
+  return t('chores.unlock.locked', { name: unlock.name });
 }
 
 const pointsWords = (n) => `${n} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
@@ -90,6 +128,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
   let view = null;
   let chosen = null;
   let asking = null; // { reward, digits } while the PIN pad is open
+  let armedPet = null; // the pet whose second "fed" tap is being waited for
   let gone = false;
   let timer = null;
 
@@ -140,7 +179,8 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
 
   function choreRow(chore) {
     const done = chore.state === 'done';
-    const level = Object.assign(rowLevel(), { textContent: done ? 'Done' : choreLine(chore) });
+    const doneWords = chore.for_name ? t('chores.done.for', { name: chore.for_name }) : 'Done';
+    const level = Object.assign(rowLevel(), { textContent: done ? doneWords : choreLine(chore) });
     const node = el('button', {
       class: ['hd-chores__item', done ? 'is-done' : null, chore.state === 'late' ? 'is-late' : null,
         chore.state === 'later' ? 'is-later' : null],
@@ -175,6 +215,61 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       class: ['hd-chores__routine', routine.done ? 'is-done' : null],
       children: [label(said ? `${isolate(routine.name)} · ${said}` : routine.name), el('div', { class: 'hd-chores__list', children: steps })],
     });
+  }
+
+  /** An away person's chore, offered to the face that is chosen: a tap claims it. */
+  function grabRow(grab, person) {
+    const said = [t('chores.grabs.from', { name: grab.from_name }), grab.points ? `+${grab.points}` : ''];
+    const level = Object.assign(rowLevel(), { textContent: said.filter(Boolean).join(' · ') });
+    const node = el('button', {
+      class: ['hd-chores__item', 'hd-chores__item--grab'],
+      attrs: { type: 'button', 'data-control': '', 'aria-pressed': 'false' },
+      children: [tick(), rowName(grab.name), level],
+    });
+    node.addEventListener('click', () => {
+      if (!fresh(`grab:${grab.id}`)) return;
+      node.classList.add('is-done');
+      void act(node, () => io.claim(grab.id, person.id), t('chores.notSaved')).then((ok) => {
+        if (ok && !gone) say(t('chores.grabs.claimed', { name: person.name, chore: grab.name }));
+      });
+    });
+    return node;
+  }
+
+  /** A pet's "fed" row: when and by whom; a tap records a feeding by the chosen face. */
+  function petRow(pet, person) {
+    const last = pet.fed?.[pet.fed.length - 1];
+    const level = Object.assign(rowLevel(), { textContent: fedWords(pet) });
+    const node = el('button', {
+      class: ['hd-chores__item', 'hd-chores__pet', last ? 'is-done' : null],
+      attrs: { type: 'button', 'data-control': '', 'aria-label': `${t('chores.pets.feed', { name: pet.name })}. ${fedWords(pet)}` },
+      children: [tick(), rowName(pet.name), level],
+    });
+    const feed = (again) => act(node, () => io.fed(pet.id, person?.id ?? null, again), t('chores.notSaved'));
+    node.addEventListener('click', () => {
+      if (!fresh(`pet:${pet.id}`)) return;
+      const recent = last && Date.now() - new Date(last.at).getTime() < FED_RECENTLY_MS;
+      if (!recent) return void feed(false);
+      // Fed a moment ago: say so, and feed again only on a second tap.
+      if (armedPet === pet.id) {
+        armedPet = null;
+        return void feed(true);
+      }
+      armedPet = pet.id;
+      level.textContent = t('chores.pets.again', { words: fedWords(pet) });
+      node.classList.add('is-armed');
+      setTimeout(() => {
+        if (armedPet !== pet.id) return;
+        armedPet = null;
+        if (!gone) draw();
+      }, 4000);
+    });
+    return node;
+  }
+
+  function petsBlock(person) {
+    if (!view.pets?.length) return [];
+    return [label(t('chores.pets.title')), el('div', { class: 'hd-chores__list', children: view.pets.map((pet) => petRow(pet, person)) })];
   }
 
   function rewardChips(person) {
@@ -267,7 +362,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     })));
     const person = view.people.find((p) => p.id === chosen);
     if (!person) {
-      body.replaceChildren(el('p', { class: 'hd-chores__empty', text: 'No chores yet. They are set up in the admin, under Rooms & people.' }));
+      body.replaceChildren(el('p', { class: 'hd-chores__empty', text: 'No chores yet. They are set up in the admin, under Rooms & people.' }), ...petsBlock(null));
       return;
     }
     if (asking) {
@@ -279,6 +374,12 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       : null;
     const allDone = person.chores.length > 0 && person.due === 0;
     const rewards = rewardChips(person);
+    const grabs = person.grabs?.length
+      ? el('div', { class: 'hd-chores__list', children: person.grabs.map((grab) => grabRow(grab, person)) })
+      : null;
+    const unlocks = (person.unlocks ?? []).map((unlock) => el('p', {
+      class: ['hd-chores__unlock', `is-${unlock.state}`], text: unlockWords(unlock),
+    }));
     body.replaceChildren(...[
       el('div', { class: 'hd-chores__total', children: [
         el('span', { class: 'hd-chores__points', text: String(person.points) }),
@@ -289,6 +390,10 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       chores,
       ...person.routines.map(routineBlock),
       !chores && !person.routines.length ? el('p', { class: 'hd-chores__empty', text: 'Nothing to do today' }) : null,
+      ...unlocks,
+      grabs ? label(t('chores.grabs.title')) : null,
+      grabs,
+      ...petsBlock(person),
       rewards ? label('Spend points') : null,
       rewards,
     ].filter(Boolean));

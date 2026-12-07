@@ -9,6 +9,13 @@ child cannot sit and guess it.
 
 Everything that writes the setup, adjusts a balance or adds a kid profile is
 admin-only.
+
+What the house adds (#145): a chore can name a `trigger` (a sensor makes it)
+and a `rotation` (whose turn); `unlocks` turn something on when a person's day
+is done, and the entity they name is checked here, when it is saved, against
+the permissions' own idea of what is sensitive (never a lock, the alarm or a
+garage door); an away person's chore can be claimed by somebody at home; and
+pets have a "fed" button. `/suggestions` finds the likely appliances.
 """
 
 from __future__ import annotations
@@ -18,8 +25,17 @@ from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.auth.users import User
+from homeframe.chores import house
 from homeframe.chores.household import LOCAL_PREFIX, adult_by_pin, household, is_adult
-from homeframe.chores.model import Chore, ChoreSetup, Reward, Routine, slug
+from homeframe.chores.model import (
+    Chore,
+    ChoreSetup,
+    Pet,
+    Reward,
+    Routine,
+    Unlock,
+    slug,
+)
 from homeframe.chores.publish import PersonChoreTopics
 from homeframe.chores.service import Actor, ChoreError, chores_of
 from homeframe.core.context import AppContext
@@ -83,6 +99,49 @@ def tick_step(routine_id: str, index: int, body: DoneBody, ctx: AppContext = Dep
               who=Depends(require_viewer)) -> dict:
     try:
         return chores_of(ctx).set_step(routine_id, index, body.done, _actor(ctx, who))
+    except ChoreError as error:
+        raise _refuse(error) from error
+
+
+class ClaimBody(BaseModel):
+    person: str = Field(min_length=1, max_length=100)
+
+
+@router.post("/{chore_id}/claim")
+def claim(chore_id: str, body: ClaimBody, ctx: AppContext = Depends(get_context),
+          who=Depends(require_viewer)) -> dict:
+    """Do an away person's chore that is up for grabs; `person` gets the points."""
+    try:
+        return chores_of(ctx).claim(chore_id, body.person, _actor(ctx, who))
+    except ChoreError as error:
+        raise _refuse(error) from error
+
+
+class FedBody(BaseModel):
+    person: str | None = Field(default=None, max_length=100)
+    # Said twice: it was fed a moment ago, and this is on purpose.
+    again: bool = False
+    undo: bool = False
+
+
+@router.post("/pets/{pet_id}/fed")
+def pet_fed(pet_id: str, body: FedBody, ctx: AppContext = Depends(get_context),
+            who=Depends(require_viewer)) -> dict:
+    """The "fed" button: who and when, so nobody feeds the dog twice."""
+    from homeframe.panels.personal import owner
+
+    person = body.person
+    account = owner(ctx, who) or who
+    if person is None and isinstance(account, User) and account.person_entity_id:
+        # Their own phone: it was them.
+        from homeframe.models.person import person_id_for
+
+        person = person_id_for(account.person_entity_id)
+        if not any(m.id == person for m in household(ctx)):
+            person = None
+    try:
+        return chores_of(ctx).feed(pet_id, person, _actor(ctx, who), again=body.again,
+                                   undo=body.undo)
     except ChoreError as error:
         raise _refuse(error) from error
 
@@ -193,8 +252,71 @@ def _same_id(path_id: str, body_id: str) -> None:
 def put_chore(item_id: str, body: Chore, ctx: AppContext = Depends(get_context),
               _admin: User = Depends(require_admin)) -> dict:
     _same_id(item_id, body.id)
-    _check_people(ctx, [body.assignee])
+    _check_people(ctx, [body.assignee, *body.rotation])
+    if body.pet and not any(p.id == body.pet for p in chores_of(ctx).store.setup().pets):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "No such pet. Add them under Pets first.")
     return _put(ctx, "chores", body)
+
+
+@router.put("/setup/unlocks/{item_id}")
+def put_unlock(item_id: str, body: Unlock, request: Request,
+               ctx: AppContext = Depends(get_context),
+               admin: User = Depends(require_admin)) -> dict:
+    """ "When all of today's chores are done, turn on …" for one person."""
+    _same_id(item_id, body.id)
+    _check_people(ctx, [body.person])
+    refusal = house.unlock_refusal(ctx, body.entity_id)
+    if refusal is not None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail={"error": refusal, "code": "not_a_reward"})
+    saved = _put(ctx, "unlocks", body)
+    ctx.audit.record(actor=admin.id, action="chores.unlock.set", target=body.entity_id,
+                     detail={"person": body.person, "off_at": body.off_at}, request=request)
+    return saved
+
+
+@router.put("/setup/pets/{item_id}")
+def put_pet(item_id: str, body: Pet, ctx: AppContext = Depends(get_context),
+            _admin: User = Depends(require_admin)) -> dict:
+    _same_id(item_id, body.id)
+    return _put(ctx, "pets", body)
+
+
+class OptionsBody(BaseModel):
+    offer_away: bool
+
+
+@router.put("/setup/options")
+def put_options(body: OptionsBody, ctx: AppContext = Depends(get_context),
+                _admin: User = Depends(require_admin)) -> dict:
+    service = chores_of(ctx)
+    setup = service.store.setup()
+    setup.offer_away = body.offer_away
+    service.save_setup(setup)
+    return {"offer_away": setup.offer_away}
+
+
+@router.get("/suggestions")
+async def suggestions(ctx: AppContext = Depends(get_context),
+                      _admin: User = Depends(require_admin)) -> dict:
+    """What the admin's forms offer: likely appliances for a chore's trigger
+    (with the states that mean "finished"), and what finishing chores may switch."""
+    states: dict[str, dict] = {}
+    if getattr(ctx.ha, "is_connected", False):
+        try:
+            found = await ctx.ha.send_command("get_states")
+            states = {s["entity_id"]: s for s in found or [] if isinstance(s, dict)
+                      and "entity_id" in s}
+        except Exception as exc:  # noqa: BLE001 - the names alone still suggest
+            log.info("chores_suggestions_no_states", error=str(exc))
+    switchable = []
+    for entity_id, info in ctx.registry.snapshot.entities.items():
+        if (entity_id.startswith(("switch.", "input_boolean.")) and not info.disabled
+                and house.unlock_refusal(ctx, entity_id) is None):
+            switchable.append({"entity_id": entity_id, "name": info.name or entity_id})
+    switchable.sort(key=lambda item: item["name"].lower())
+    return {"triggers": house.suggest_triggers(ctx, states), "unlockable": switchable[:500]}
 
 
 @router.put("/setup/routines/{item_id}")
@@ -216,8 +338,16 @@ def put_reward(item_id: str, body: Reward, ctx: AppContext = Depends(get_context
 @router.delete("/setup/{kind}/{item_id}")
 def delete_item(kind: str, item_id: str, ctx: AppContext = Depends(get_context),
                 _admin: User = Depends(require_admin)) -> dict:
-    if kind not in ("chores", "routines", "rewards"):
+    if kind not in ("chores", "routines", "rewards", "unlocks", "pets"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    if kind == "pets":
+        # A chore for a pet that is gone is an ordinary chore again.
+        service = chores_of(ctx)
+        setup = service.store.setup()
+        for chore in setup.chores:
+            if chore.pet == item_id:
+                chore.pet, chore.feeds = None, False
+        service.store.save_setup(setup)
     return _delete(ctx, kind, item_id)
 
 
@@ -279,7 +409,8 @@ def new_id(
 ) -> dict:
     """An unused id for a new chore, routine or reward named `name`."""
     setup: ChoreSetup = chores_of(ctx).store.setup()
-    used = {item.id for item in (*setup.chores, *setup.routines, *setup.rewards)}
+    used = {item.id for item in (*setup.chores, *setup.routines, *setup.rewards,
+                                 *setup.unlocks, *setup.pets)}
     base = slug(body.name)
     candidate, n = base, 2
     while candidate in used:

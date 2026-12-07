@@ -32,6 +32,11 @@ CalendarKind = Literal["ics", "caldav", "google", "microsoft"]
 #: A calendar read through a signed-in account (standalone/accounts.py), not a link.
 AccountProvider = Literal["google", "microsoft"]
 ACCOUNT_KINDS: tuple[str, ...] = ("google", "microsoft")
+#: A CalDAV account whose calendars and task lists are found for the household
+#: (standalone/caldav.py), not pasted one address at a time.
+DavProvider = Literal["icloud", "nextcloud", "caldav"]
+#: Where a list's items also live (standalone/tasks.py); "" is Homeframe alone.
+ListSource = Literal["", "todoist", "microsoft_todo", "caldav"]
 Units = Literal["metric", "imperial"]
 #: Where the forecast comes from (standalone/weather_providers.py).
 WeatherProviderId = Literal["open_meteo", "nws", "met_norway", "bright_sky", "openweathermap"]
@@ -90,10 +95,17 @@ class CalendarSource(BaseModel):
     on_screens: bool = True
     #: Its events count for the trip countdown.
     countdown: bool = False
-    #: Google or Microsoft 365 only: the account (CalendarAccount.id) and the
-    #: calendar's id in that account.
+    #: Nobody's, and not the household's either: a school's or a team's feed,
+    #: shown in its own name and color in the screens' legend rather than
+    #: under "Family" (#129). Only for a calendar with no person.
+    own_lane: bool = False
+    #: Google or Microsoft 365: the account (CalendarAccount.id) and the
+    #: calendar's id in that account. CalDAV found through an account
+    #: (DavAccount.id): the account whose user name and app password read it.
     account: str = Field(default="", max_length=40)
     remote_id: str = Field(default="", max_length=1024)
+    #: CalDAV only: events may be added, changed and deleted from Homeframe.
+    writable: bool = False
 
     @field_validator("id")
     @classmethod
@@ -137,6 +149,9 @@ class CalendarAccount(BaseModel):
     #: Microsoft only: "common", "organizations", "consumers" or a tenant id or domain.
     tenant: str = Field(default="common", max_length=100)
     connected_at: float = 0.0
+    #: Microsoft only: signed in for Microsoft To Do as well (its lists can be
+    #: read and changed); an account from before this signs in again for it.
+    tasks: bool = False
 
     @field_validator("id")
     @classmethod
@@ -144,6 +159,61 @@ class CalendarAccount(BaseModel):
         if not _SLUG_RE.match(value):
             raise ValueError("id must be lower-case letters, digits and _")
         return value
+
+
+class DavAccount(BaseModel):
+    """An Apple iCloud, Nextcloud or other CalDAV account: its calendars and
+    task lists are found from the server. The app password is a secret, in the
+    store."""
+
+    id: str
+    provider: DavProvider = "caldav"
+    label: str = Field(default="", max_length=200)
+    #: Where discovery starts (iCloud's own address, a Nextcloud's DAV path).
+    server: str = Field(max_length=2048)
+    username: str = Field(max_length=200)
+    connected_at: float = 0.0
+    #: Nextcloud only: the folder (in the user's files) that documents from the
+    #: household inbox are stored in; "" until the household names one.
+    folder: str = Field(default="", max_length=300)
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, value: str) -> str:
+        if not _SLUG_RE.match(value):
+            raise ValueError("id must be lower-case letters, digits and _")
+        return value
+
+
+class TodoistLink(BaseModel):
+    """Todoist is connected (its API token is a secret, in the store)."""
+
+    label: str = Field(default="", max_length=200)
+    connected_at: float = 0.0
+
+
+class PaperlessLink(BaseModel):
+    """A Paperless-ngx server the household inbox can file documents in and
+    read new documents from (its API token is a secret, in the store)."""
+
+    url: str = Field(max_length=2048)
+    #: Tags every document filed from Homeframe gets (names, made when missing).
+    tags: list[str] = Field(default_factory=list, max_length=10)
+    #: Documents with this tag are shown in the household inbox ("" for none).
+    inbox_tag: str = Field(default="", max_length=60)
+    connected_at: float = 0.0
+    #: The Paperless documents already copied into the inbox (their ids).
+    seen: list[int] = Field(default_factory=list)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, value: list[str]) -> list[str]:
+        out: list[str] = []
+        for tag in value:
+            text = str(tag).strip()[:60]
+            if text and text.lower() not in {t.lower() for t in out}:
+                out.append(text)
+        return out
 
 
 class WeatherSource(BaseModel):
@@ -177,15 +247,25 @@ class ListItem(BaseModel):
     by: str = ""
     added: float = 0.0
     done_at: float = 0.0
+    #: The item's id in the service the list is kept with ("" until it is there).
+    remote_id: str = Field(default="", max_length=512)
 
 
 class LocalList(BaseModel):
-    """A shopping or to-do list kept by Homeframe itself."""
+    """A shopping or to-do list kept by Homeframe itself, or one that is also
+    kept in a task manager (`source`): Homeframe then holds a copy of its items
+    and every change goes there first (standalone/tasks.py)."""
 
     id: str
     name: str = Field(default="List", max_length=60)
     kind: Literal["shopping", "todo"] = "todo"
     items: list[ListItem] = Field(default_factory=list)
+    source: ListSource = ""
+    #: microsoft_todo: the CalendarAccount; caldav: the DavAccount.
+    account: str = Field(default="", max_length=40)
+    #: The project (Todoist), list (Microsoft To Do) or collection address (CalDAV).
+    remote_id: str = Field(default="", max_length=2048)
+    synced_at: float = 0.0
 
     @field_validator("id")
     @classmethod
@@ -231,6 +311,12 @@ class StandaloneConfig(BaseModel):
     lists: list[LocalList] = Field(default_factory=list)
     countdowns: list[Countdown] = Field(default_factory=list)
     accounts: list[CalendarAccount] = Field(default_factory=list)
+    dav_accounts: list[DavAccount] = Field(default_factory=list)
+    todoist: TodoistLink | None = None
+    paperless: PaperlessLink | None = None
+
+    def dav_account(self, account_id: str) -> DavAccount | None:
+        return next((a for a in self.dav_accounts if a.id == account_id), None)
 
     def account(self, account_id: str) -> CalendarAccount | None:
         return next((a for a in self.accounts if a.id == account_id), None)

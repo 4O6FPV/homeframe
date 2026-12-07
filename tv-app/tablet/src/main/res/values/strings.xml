@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name" translatable="false">Homeframe</string>
     <!-- The offline face (KioskActivity.offlineFace): the server, Home Assistant or the Wi-Fi away -->
     <string name="reconnecting">Reconnecting to Homeframe…</string>
     <!-- The next alarm set on this tablet, which rings without the server: "Alarm 6:30 AM", "Alarm Sat 6:30 AM" -->
@@ -23,6 +24,7 @@
     <string name="exit_android_settings">Android settings</string>
     <string name="exit_personal">Use as my personal app</string>
     <string name="personal_settings">Settings</string>
+    <string name="personal_settings_back">Back to your board</string>
     <string name="personal_unreachable">Can\'t reach your Homeframe server. Trying again…</string>
     <string name="personal_sign_in">Away from home: sign in to your house once here, and the app keeps checking for your messages.</string>
     <string name="personal_notify_title">Messages for you</string>
@@ -36,6 +38,83 @@
     <string name="widget_next">Next</string>
     <string name="tile_label">Goodnight</string>
     <string name="shortcut_settings">Settings</string>
+    <string name="personal_channel_description">A message sent to you in Homeframe, when it comes to this phone.</string>
+    <!-- A message's notification: "From Alex" -->
+    <string name="personal_message_from">From %1$s</string>
+    <!-- The personal app's Settings (PersonalSettingsActivity). "Sam's personal app · homeframe.local:8080" -->
+    <string name="settings_whose">%1$s\'s personal app · %2$s</string>
+    <string name="settings_someones">Someone\'s personal app · %1$s</string>
+    <string name="settings_use">Use</string>
+    <string name="settings_use_detail">As my personal app: your own board, opened when you want it, notifications for your messages. As a screen for a room: always on, the room\'s board, alarms, night mode and the wake word.</string>
+    <string name="settings_use_room">Use as a screen for a room instead</string>
+    <string name="settings_room_title">Use as a screen for a room?</string>
+    <string name="settings_room_message">This device becomes a wall screen: always on, the room\'s board, kiosk lock and alarms. Pick its room in the Homeframe admin. You can switch back from the admin.</string>
+    <string name="settings_room_confirm">Use for a room</string>
+    <string name="settings_unreachable">Can\'t reach your Homeframe server. Try again in a moment.</string>
+    <string name="settings_shortcuts">Home screen shortcuts</string>
+    <string name="settings_shortcuts_detail">Put Add event, Add task, Add to list, Add meal or Send a message on your home screen as an icon of its own. Long-press the app icon for the same shortcuts.</string>
+    <string name="settings_shortcuts_add">Add a shortcut</string>
+    <string name="settings_shortcuts_pick">Add to your home screen</string>
+    <string name="settings_shortcuts_unsupported">Your home screen app doesn\'t take shortcuts. Long-press the Homeframe icon for Quick add instead.</string>
+    <string name="settings_tile">Quick settings tile</string>
+    <string name="settings_tile_runs">The tile runs: %1$s</string>
+    <string name="settings_tile_detail">Add the Homeframe tile to quick settings, then choose the scene or script it runs (for example Goodnight). Never a lock, the garage or the alarm.</string>
+    <string name="settings_tile_another">Choose another</string>
+    <string name="settings_tile_choose">Choose a scene or script</string>
+    <string name="settings_tile_none">No scene or script to choose. Make one in Home Assistant first.</string>
+    <string name="settings_tile_dialog">The tile runs</string>
+    <string name="settings_tile_now">The tile runs %1$s now.</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_on">Messages sent to you show here as notifications, about every 15 minutes while the app is closed.</string>
+    <string name="settings_notifications_off">Notifications are off, so messages to you show only when you open the app.</string>
+    <string name="settings_notifications_open">Notification settings</string>
+    <string name="settings_device">This device</string>
+    <string name="settings_unpair">Unpair</string>
+    <string name="settings_unpair_title">Unpair this device?</string>
+    <string name="settings_unpair_message">The app forgets your Homeframe server and asks for a new code. Remove it in the admin too, under Accounts.</string>
+    <!-- The quick-settings tile's subtitle (GoodnightTile) -->
+    <string name="tile_personal_only">Personal app only</string>
+    <string name="tile_choose">Choose in settings</string>
+    <string name="tile_running">Running…</string>
+    <string name="tile_done">Done</string>
+    <string name="tile_away">Server away</string>
+    <string name="tile_failed">Didn\'t run</string>
+    <!-- The app's own updates, in Settings (direct build only, SelfUpdate.kt, #111) -->
+    <string name="update_heading">App updates</string>
+    <string name="update_checking">Version %1$s. Checking for an update…</string>
+    <string name="update_none">Version %1$s. Your Homeframe server has no app update to offer.</string>
+    <string name="update_current">Version %1$s, the newest your Homeframe server has.</string>
+    <!-- "Update available: version 0.22.0 (31 MB). You have 0.21.0." -->
+    <string name="update_available">Update available: version %1$s (%2$s). You have %3$s.</string>
+    <string name="update_needs_permission">Android installs an update only from an app you allow. Open the setting, turn on Allow from this source for Homeframe, then come back here.</string>
+    <string name="update_downloading">Downloading version %1$s… %2$d%%</string>
+    <string name="update_installing">Installing version %1$s. Android asks you to confirm.</string>
+    <string name="update_install">Install update</string>
+    <string name="update_open_setting">Open the setting</string>
+    <string name="update_try_again">Try again</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_not_from_server">This app is not updated from your Homeframe server.</string>
+    <string name="update_key_refused_pair">Your Homeframe server did not accept this app\'s key. Pair it again.</string>
+    <string name="update_no_answer">Your Homeframe server did not answer (%1$d). Try again in a moment.</string>
+    <string name="update_setting_failed">Android\'s setting did not open. Allow installs from Homeframe in Android\'s Settings → Apps → Special app access.</string>
+    <string name="update_not_installed">The update did not install.</string>
+    <string name="update_download_stopped">The download stopped. Try again in a moment.</string>
+    <string name="update_err_address">The server\'s download address is not its own, so nothing was downloaded.</string>
+    <string name="update_err_key">Your Homeframe server did not accept this app\'s key.</string>
+    <string name="update_err_failed">The download failed (%1$d). Try again in a moment.</string>
+    <string name="update_err_empty">The download was empty.</string>
+    <string name="update_err_larger">The download is larger than the server said, so it was not installed.</string>
+    <string name="update_err_short">The download was cut short. Try again in a moment.</string>
+    <string name="update_err_mismatch">The download does not match the server\'s build, so it was not installed.</string>
+    <string name="update_err_unreadable">The download is not an app Android can read.</string>
+    <string name="update_err_not_newer">The download is not a newer Homeframe app, so it was not installed.</string>
+    <string name="update_err_key_differs">This update is not signed with the same key as the app installed now, so it was not installed.</string>
+    <string name="update_no_confirm">Android did not ask to confirm the update. Try again.</string>
+    <string name="update_finish_title">Finish updating Homeframe</string>
+    <string name="update_finish_text">Tap to confirm the update.</string>
+    <string name="update_channel_description">A new version of the Homeframe app on your Homeframe server.</string>
+    <string name="update_ready_title">Homeframe update available</string>
+    <string name="update_ready_text">Version %1$s is ready. Install it from the app\'s Settings.</string>
     <!-- A Kid or Guest screen's limited voice (#109), at the top of the PIN menu only -->
     <string name="voice_note_kid">Voice: kid-safe</string>
     <string name="voice_note_guest">Voice: guest</string>
@@ -47,11 +126,19 @@
     <string name="quick_open">Quick add</string>
     <string name="quick_kind_event">Event</string>
     <string name="quick_kind_todo">To-do</string>
+    <string name="quick_kind_task">Task</string>
+    <string name="quick_kind_message">Message</string>
     <string name="quick_kind_meal">Meal</string>
     <string name="quick_kinds">What to add</string>
     <string name="quick_hint_event">What\'s happening?</string>
     <string name="quick_hint_todo">Add an item</string>
     <string name="quick_hint_meal">What\'s the meal?</string>
+    <string name="quick_hint_task">What needs doing?</string>
+    <!-- A task's due date: "Due Today", "Due Dec 9, 2026" -->
+    <string name="quick_due">Due %1$s</string>
+    <string name="quick_no_due">No due date</string>
+    <string name="quick_change_due">Change the due date: %1$s</string>
+    <string name="quick_tasks_list">Tasks</string>
     <string name="quick_today">Today</string>
     <string name="quick_tomorrow">Tomorrow</string>
     <string name="quick_all_day">All day</string>
@@ -84,6 +171,9 @@
     <string name="shortcut_add_item_long">Add to a list</string>
     <string name="shortcut_add_meal">Add meal</string>
     <string name="shortcut_add_meal_long">Add a meal</string>
+    <string name="shortcut_add_task">Add task</string>
+    <string name="shortcut_add_task_long">Add a task</string>
+    <string name="shortcut_message">Send a message</string>
     <string name="shortcut_needs_personal">Only on your personal Homeframe app</string>
     <!-- The household inbox (#52, InboxReview.kt) -->
     <string name="inbox_title">Household inbox</string>
@@ -131,11 +221,28 @@
     <string name="share_held">It\'s night there, so it waits: %1$s</string>
     <string name="share_queued_inbox">No connection right now. It goes to the household inbox when you\'re back online.</string>
     <string name="share_offline_show">Can\'t reach your Homeframe server, so it can\'t show now. Send it to the inbox instead?</string>
-    <string name="share_unsupported">Only a photo or a PDF can be shared to Homeframe.</string>
+    <string name="share_unsupported">Only a photo, a PDF or text can be shared to Homeframe.</string>
+    <string name="share_text">Shared text</string>
+    <string name="share_text_preview">The text you\'re sharing: %1$s</string>
+    <string name="share_no_inbox">Your profile can\'t send to the household inbox.</string>
     <string name="share_too_large">That file is larger than 25 MB.</string>
     <string name="share_unreadable">Couldn\'t read that file.</string>
     <string name="share_failed">Couldn\'t share it: %1$s</string>
     <string name="share_no_screens">No screens to show it on yet.</string>
+    <string name="pick_open">Show a photo on a screen</string>
+    <string name="pick_title">Show a photo from the library</string>
+    <string name="pick_loading">One moment…</string>
+    <string name="pick_choose_album">Choose an album.</string>
+    <string name="pick_no_albums">No albums in the picture library yet.</string>
+    <string name="pick_no_photos">No photos in this album.</string>
+    <string name="pick_photo">A photo</string>
+    <string name="pick_photo_taken">A photo from %1$s</string>
+    <string name="pick_newer">Newer</string>
+    <string name="pick_older">Older</string>
+    <string name="pick_albums">Albums</string>
+    <string name="pick_back">Back</string>
+    <string name="pick_offline">Can\'t reach your Homeframe server, so it can\'t show now.</string>
+    <string name="pick_failed">Couldn\'t show it: %1$s</string>
     <string name="chores_widget_name">Your chores</string>
     <string name="chores_widget_description">Your chores today. Tick them off from the home screen.</string>
     <string name="chores_widget_title">Your chores today</string>
@@ -153,6 +260,34 @@
     <string name="outbox_channel">Things you added</string>
     <string name="outbox_channel_description">When something you added from your phone couldn\'t be added in Homeframe.</string>
     <string name="outbox_dropped">Couldn\'t add “%1$s”</string>
+    <string name="outbox_dropped_message">Couldn\'t send “%1$s”</string>
+    <!-- Send a message from the phone (#127, Message.kt) -->
+    <string name="message_title">Send a message</string>
+    <string name="message_to">To</string>
+    <string name="message_hint">Write a message</string>
+    <!-- Yourself among the people: "Sam (you)" -->
+    <string name="message_me">%1$s (you)</string>
+    <string name="message_where">Where</string>
+    <string name="message_where_auto">Where they are</string>
+    <string name="message_where_phone">Their phone</string>
+    <string name="message_where_both">Both</string>
+    <string name="message_no_phone">%1$s has no phone with Homeframe yet.</string>
+    <string name="message_screens">Screens</string>
+    <string name="message_screens_usual">Usual screens</string>
+    <string name="message_screens_choose">Show it on</string>
+    <string name="message_screens_done">Done</string>
+    <string name="message_change_screens">Change the screens: %1$s</string>
+    <string name="message_screen_closed">%1$s (closed now)</string>
+    <string name="message_urgent">Urgent: show it even on screens in their night</string>
+    <string name="message_send">Send</string>
+    <string name="message_sent">Sent to %1$s</string>
+    <string name="message_queued">No connection right now. It will be sent when you\'re back online.</string>
+    <string name="message_failed">Couldn\'t send it: %1$s</string>
+    <string name="message_pick_to">Choose who it\'s for.</string>
+    <string name="message_not_allowed">Your profile can\'t send messages from your phone.</string>
+    <string name="message_nobody">There\'s no one to send a message to yet.</string>
+    <string name="message_no_choices">Open Homeframe once while connected to your server, then you can send messages from here, even offline.</string>
+    <string name="message_not_personal">Messages are for your personal Homeframe app. Set it up first.</string>
     <plurals name="chores_widget_left">
         <item quantity="one">%1$d left</item>
         <item quantity="other">%1$d left</item>

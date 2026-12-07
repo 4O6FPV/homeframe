@@ -33,6 +33,18 @@ def _account_key(account_id: str, what: str) -> str:
     return f"standalone.account.{account_id}.{what}"
 
 
+def _dav_key(account_id: str) -> str:
+    return f"standalone.dav.{account_id}.password"
+
+
+#: A connected service's one secret (its API token), by service name.
+SERVICE_SECRETS = ("todoist", "paperless")
+
+
+def _service_key(service: str) -> str:
+    return f"standalone.service.{service}.token"
+
+
 #: What an account keeps in the secret store.
 ACCOUNT_SECRETS = ("refresh_token", "client_secret")
 
@@ -119,3 +131,25 @@ class StandaloneStore:
             key = _account_key(account_id, what)
             if self._secrets.has(key):
                 self._secrets.delete(key)
+
+    def dav_password(self, account_id: str) -> str:
+        return self._secrets.get(_dav_key(account_id)) or ""
+
+    def set_dav_password(self, account_id: str, password: str) -> None:
+        self._secrets.set(_dav_key(account_id), password)
+
+    def forget_dav(self, account_id: str) -> None:
+        if self._secrets.has(_dav_key(account_id)):
+            self._secrets.delete(_dav_key(account_id))
+
+    def service_token(self, service: str) -> str:
+        return self._secrets.get(_service_key(service)) or ""
+
+    def set_service_token(self, service: str, token: str) -> None:
+        if service not in SERVICE_SECRETS:
+            raise ValueError(service)
+        self._secrets.set(_service_key(service), token)
+
+    def forget_service(self, service: str) -> None:
+        if self._secrets.has(_service_key(service)):
+            self._secrets.delete(_service_key(service))

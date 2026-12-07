@@ -239,6 +239,22 @@ def test_someone_without_home_assistant_joins_the_household(admin_client: AdminC
     assert admin_client.post("/api/people", json={"name": " "}).status_code == 422
 
 
+def test_a_persons_shift_rotation_is_kept_and_cleared(admin_client: AdminClient) -> None:
+    """#129: a repeating work pattern, for the family calendar's light band."""
+    person = admin_client.post("/api/people", json={"name": "Robin"}).json()
+    rota = {"start": "2026-12-07",
+            "steps": [{"label": "Nights", "days": 4}, {"label": "Off", "days": 4}]}
+    saved = admin_client.patch(f"/api/people/{person['id']}", json={"rotation": rota})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["rotation"] == rota
+    listed = admin_client.get("/api/people").json()["people"]
+    assert next(p for p in listed if p["id"] == person["id"])["rotation"] == rota
+    bad = admin_client.patch(f"/api/people/{person['id']}",
+                             json={"rotation": {"start": "2026-12-07", "steps": []}})
+    assert bad.status_code == 422
+    cleared = admin_client.patch(f"/api/people/{person['id']}", json={"clear_rotation": True})
+    assert cleared.json()["rotation"] is None
+
 def test_a_persons_calendar_takes_their_colour(admin_client: AdminClient, offline: dict) -> None:
     person = admin_client.post("/api/people", json={"name": "Robin", "colour": "#aa3366"}).json()
     added = admin_client.post(

@@ -265,6 +265,13 @@ export function createApi() {
 
     /** Where a phone can send a photo (backend api/photos.py): rooms and screens. */
     photoTargets: () => getJson('/api/photos/send/targets'),
+    /** "Show this photo now" (#122): the house's albums, one album's photos, and the showing. */
+    photoPickAlbums: () => getJson('/api/photos/pick'),
+    photoPickPhotos: (album, offset = 0, limit = 30) =>
+      getJson(`/api/photos/pick/${encodeURIComponent(album)}?offset=${offset}&limit=${limit}`),
+    showPhoto: (body) => postJson('/api/photos/show', body),
+    /** A library picture's address under this install's base path. */
+    photoUrl: (path) => withBase(path),
     /**
      * Send a photo to the screens: `fields` are target, caption, keep. Over
      * XMLHttpRequest, not fetch, for the one thing fetch cannot say — how much
@@ -334,7 +341,29 @@ export function createApi() {
         const g = globalThis;
         const r = g.devicePixelRatio || 1;
         const body = await getJson(g.innerWidth ? `/api/photos/manifest?w=${Math.round(g.innerWidth * r)}&h=${Math.round(g.innerHeight * r)}` : '/api/photos/manifest');
-        return { photos: body?.photos ?? [], interval_seconds: body?.interval_seconds ?? 0 };
+        return {
+          photos: body?.photos ?? [],
+          interval_seconds: body?.interval_seconds ?? 0,
+          // The order is the server's to keep, it wants to hear what is
+          // shown, and a resting wall captions its photos (#122).
+          ordered: Boolean(body?.ordered),
+          report: Boolean(body?.report),
+          caption: Boolean(body?.caption),
+        };
+      } catch {
+        return null;
+      }
+    },
+
+    /** What this screen just showed, for "No repeats" (api/photos.py, #122). */
+    async reportPhotosShown(ids) {
+      try {
+        let answer = null;
+        // The server takes so many at a time (api/photos.py `Shown`).
+        for (let at = 0; at < ids.length; at += 60) {
+          answer = await postJson('/api/photos/shown', { ids: ids.slice(at, at + 60) });
+        }
+        return answer;
       } catch {
         return null;
       }
@@ -665,10 +694,13 @@ export function createApi() {
 
     /** `{entity_id, summary, all_day, start, end, description, location}`. */
     createCalendarEvent: (event) => postJson('/api/ha/calendar/event', event),
-    /** The same, with the event's `uid` (and `recurrence_id`: this occurrence only). */
+    /** The same, with the event's `uid` (and `recurrence_id`: this occurrence;
+     *  with `recurrence_range` "THISANDFUTURE", it and the following ones). */
     updateCalendarEvent: (event) => postJson('/api/ha/calendar/event/update', event),
-    deleteCalendarEvent: ({ entity_id, uid, recurrence_id = null }) =>
-      postJson('/api/ha/calendar/event/delete', { entity_id, uid, recurrence_id }),
+    /** One occurrence, it and the following ones (`recurrence_range`), or with
+     *  no `recurrence_id` the event and every repeat of it (#129). */
+    deleteCalendarEvent: ({ entity_id, uid, recurrence_id = null, recurrence_range = null }) =>
+      postJson('/api/ha/calendar/event/delete', { entity_id, uid, recurrence_id, ...(recurrence_range ? { recurrence_range } : {}) }),
 
     async getTodoItems(entityId) {
       const data = await getJson('/api/ha/todo', { entity_id: entityId });

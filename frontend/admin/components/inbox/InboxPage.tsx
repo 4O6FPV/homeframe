@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { t } from '../../../src/core/i18n.js';
+import { byoApi, type DocumentDestination } from '../../api/byo';
 import { inboxApi, type InboxChoices, type InboxItem } from '../../api/inbox';
 import { Section } from '../Shell';
 import { Button, Empty, Field, FileButton, Status, Textarea } from '../ui/ad';
@@ -49,6 +50,7 @@ export function InboxPage() {
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [reading, setReading] = useState(false);
   const [choices, setChoices] = useState<InboxChoices | null>(null);
+  const [destinations, setDestinations] = useState<DocumentDestination[]>([]);
   const [text, setText] = useState('');
   const [said, setSaid] = useState<{ tone: 'busy' | 'ok' | 'error'; message: string } | null>(null);
 
@@ -65,6 +67,7 @@ export function InboxPage() {
   useEffect(() => {
     load();
     inboxApi.choices().then(setChoices).catch(() => setChoices(null));
+    byoApi.documentDestinations().then((said) => setDestinations(said.destinations)).catch(() => setDestinations([]));
   }, [load]);
 
   const busy = busyReading(items ?? []);
@@ -111,13 +114,13 @@ export function InboxPage() {
       <Section title={t('admin.inbox.waitingTitle')}>
         {items && !pending.length ? <Empty nothingToDo>{t('admin.inbox.empty')}</Empty> : null}
         <ul className="m-0 flex list-none flex-col p-0" aria-label={t('admin.inbox.list')}>
-          {pending.map((item) => <InboxItemCard key={item.id} item={item} choices={choices} reading={reading} onChanged={load} />)}
+          {pending.map((item) => <InboxItemCard key={item.id} item={item} choices={choices} reading={reading} onChanged={load} destinations={destinations} />)}
         </ul>
       </Section>
       {finished.length ? (
         <Section title={t('admin.inbox.finished')}>
           <ul className="m-0 flex list-none flex-col p-0" aria-label={t('admin.inbox.finished')}>
-            {finished.map((item) => <InboxItemCard key={item.id} item={item} choices={choices} reading={reading} onChanged={load} />)}
+            {finished.map((item) => <InboxItemCard key={item.id} item={item} choices={choices} reading={reading} onChanged={load} destinations={destinations} />)}
           </ul>
         </Section>
       ) : null}

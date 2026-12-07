@@ -58,6 +58,15 @@
 .hd-chores__routine { display: grid; gap: .4em; }
 .hd-chores__routine.is-done > .hd-win__label { color: var(--hd-win-ok); }
 
+/* What the house adds (#145). Up for grabs: somebody else's chore, offered; its
+   dashed edge says it is not yours until you take it. */
+.hd-chores__item--grab { border-style: dashed; border-color: var(--hd-win-warm-a70); }
+/* A pet's "fed" row, asking for its second tap. */
+.hd-chores__pet.is-armed { background: var(--hd-win-warm-a25); border-color: var(--hd-win-warm-a70); }
+/* What finishing everything unlocks: one quiet line, lit once it is earned. */
+.hd-chores__unlock { margin: 0; color: var(--hd-win-fg-a62); }
+.hd-chores__unlock.is-unlocked { color: var(--hd-win-ok); }
+
 .hd-chores__reward.is-short { opacity: .5; }
 .hd-chores__reward.is-armed { background: var(--hd-win-warm-a25); border-color: var(--hd-win-warm-a70); }
 

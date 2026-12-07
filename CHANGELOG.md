@@ -10,6 +10,121 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The phone app sends messages, adds tasks and takes shared text (#127,
+  tablet app 0.22.0):** on someone's own Homeframe app, the **+** has
+  **Message**: to someone in the household or a room, where they are, on
+  their phone or both, and on the **screens you choose** (a wall, a tablet, a
+  Frame or a TV). The admin's **Send a message** can choose the screens too.
+  On a screen outside the person's room the words stay private by the
+  privacy setting. A Kid's phone messages people, not rooms, and doesn't
+  choose screens. Quick add adds a **task** (a to-do with a due date, on a
+  list that keeps one), and long-press the app icon now offers **Add task**.
+  **Settings → Home screen shortcuts** puts Add event, Add task, Add to list,
+  Add meal or Send a message on the home screen as an icon of its own.
+  **Share to Homeframe** takes text too (an email, a message, a link), to the
+  household inbox. Messages and shared text sent with no connection wait on
+  the phone and go once it's back. The app's Settings are now translatable,
+  in US English, with a British English variant.
+- **Bring your own services (#138):** Homeframe now works with the accounts a
+  family already has, with or without Home Assistant.
+  Everything is off until you connect it, and every app password and token is
+  kept in the encrypted store, never shown again and never logged.
+  - **Apple iCloud, Nextcloud and any CalDAV calendar, read and write.**
+    Settings → Calendars & weather → **Connect iCloud or CalDAV** signs in with
+    a user name and an app password (for iCloud an app-specific password; your
+    Apple password is never asked for). Homeframe finds the account's
+    calendars and you pick which to show. Events added, changed or deleted on
+    a phone, or on a wall whose board allows calendar edits, land in the
+    calendar they belong to and show at once. A change to a repeating event
+    applies to that day only, and a change made elsewhere a moment earlier is
+    never overwritten. An older CalDAV calendar added by its own address can
+    be allowed changes too (its **Edit** button).
+  - **Todoist, Microsoft To Do and Nextcloud Tasks, two-way.** Lists → **Link
+    to a task manager** keeps a Homeframe list (Shopping, To do, or a new one)
+    in a Todoist project (an API token), a Microsoft To Do list (the Microsoft
+    sign-in, with **Also my Microsoft To Do lists** ticked) or a CalDAV task
+    list. A change on a screen goes there first; a change there shows here
+    within about five minutes or with **Sync now**; items the list already had
+    are sent up once. A list Home Assistant already brings in is pointed out
+    instead of being linked twice.
+  - **Paperless-ngx and Nextcloud files for the household inbox.** Settings →
+    Calendars & weather → **Documents** connects Paperless-ngx (address, API
+    token, your tags). Each photo or PDF in the household inbox (Home and
+    Household → Inbox) then has **Store in Paperless-ngx**, which files it with
+    those tags and marks it done once nothing it proposes still waits; store
+    it before the inbox's retention setting deletes the original. Documents
+    carrying your inbox tag in Paperless-ngx are copied into the inbox, each
+    once, and read like anything else shared there. A Nextcloud account can
+    name a folder to store inbox documents in instead.
+  - **One place for each connection's health:** **Connected services** at the
+    top of Calendars & weather, `GET /api/connections`, and the status board
+    as `connection.<id>`.
+  - Help pages: icloud-calendar, caldav, nextcloud, todoist, microsoft-to-do,
+    paperless.
+- **Photo rules per room (#122):** Frames and screensavers gain rules for
+  which photos show and which come first. **Favorites only**, a minimum
+  **rating**, and photos archived in Immich left out. **No repeats**: each
+  screen remembers what it showed and does not show a photo again until every
+  one has had its turn, across reloads and every time a wall comes to rest.
+  **Favor recent photos**, **On this day** (photos from the screen's own
+  albums taken on this day in earlier years come first, saying so) and
+  **Birthdays** (on the birthday of somebody named in Immich, their photos
+  first). A **room** can have photos and rules of its own (Setup → Rooms →
+  Photos in this room) that every screen and TV in it shows, and a room or a
+  screen can simply be **the same as** another. **Show a photo now** puts a
+  photo from the house's albums on a chosen screen at once: from a screen's
+  page in the admin, from **Send a photo → From the library** on a phone, and
+  from **Quick add → Show a photo on a screen** in the phone app; nothing is
+  uploaded or copied. Photos cropped or turned in Immich's editor show as
+  edited, and a screensaver can caption its photos with the date and,
+  if you choose, the place. Nothing is ever written to Immich.
+  docs/help/frames.md, "Photo rules".
+- **Tablet voice hears you again on Home Assistant 2026.12 (tablet app
+  0.21.1):** Home Assistant 2026.12 started applying a satellite's own volume
+  setting to what it hears, and the tablet app never sent one, so every
+  request reached speech to text as silence and nothing happened after "Okay
+  Nabu". The app now asks for unity gain as a Voice PE does. A request that
+  hears no words shows "Sorry, I didn't catch that" on the screen instead of
+  ending without a sign, and the app's log notes how loud each request's audio
+  was, with a warning when it was all silence.
+- **Every change is tested on the current Home Assistant (#144):** the
+  integration's tests ran on Home Assistant 2026.2, ten months old, so a break
+  in a newer release showed only in the nightly run. They now run on the
+  current stable release (2026.12, Python 3.14, Home Assistant's own test
+  harness) on every push, and the run warns when that pin is one Home
+  Assistant release behind and fails when it is more. The integration still
+  works with Home Assistant 2025.2 and later.
+- **Sign in with your own provider (#140):** a house that runs Authentik,
+  Authelia, Keycloak or another OpenID Connect sign-in can put a **Sign in
+  with…** button on Homeframe's sign-in page (Settings → Network & sign-in →
+  **Sign in with your own provider**: issuer, client ID and secret, a **Test**
+  button, and the redirect address to copy). Groups at the provider map to
+  admin, adult and kid, and a change there takes effect at the next sign-in.
+  A first sign-in makes an account, matched ever after by the provider's own
+  ID for the person, never by a username or an email alone; an existing
+  account is connected with **Link my account**, or by an email the admin
+  pairs with it. Homeframe's own usernames and passwords keep working and
+  cannot be turned off, the provider can never demote the house's own admin,
+  and the client secret is kept encrypted and never shown again. See
+  docs/help/sign-in-with-your-provider.md and docs/OIDC-SIGN-IN.md.
+- **Household voice actions as standard Home Assistant intents (#131):**
+  "show the front door camera on the kitchen screen" (or "on the TV"), "put
+  the calendar / the photos / the morning brief on the living room screen",
+  "add milk to the shopping list" and "what's on today?" (for a room or a
+  person) now work with any voice setup. The integration registers four
+  intents (`HomeframeShowCamera`, `HomeframeShowOnScreen`,
+  `HomeframeAddToList`, `HomeframeWhatsOn`): Assist and voice satellites hear
+  them with `sentences/en/homeframe_actions.yaml` (copy it into
+  `/config/custom_sentences/en/`), an AI agent gets them as tools through Home
+  Assistant's LLM API with nothing to copy, and a custom agent can fire them.
+  Cameras are found by name or area, screens by name or room, and with no
+  screen said it is the room you are in. A list that is not one of Homeframe's
+  is handed to Home Assistant's own to-do intent. Homeframe checks every one
+  when it runs: a Kid or Guest screen's voice reaches only its own room's
+  screens (a Guest no cameras at all), and a person's calendar is said only
+  where the screens would show it. A wall screen opens its calendar when
+  asked; the integration API has `voice/action`. docs/HOME-ASSISTANT.md,
+  "Household actions by voice".
 - **The household inbox reads what you share (#52):** snap a school flyer,
   share a PDF, drop one on Household → **Inbox**, paste an email, or forward
   mail to a mailbox of the house's (optional, off by default), and Homeframe
@@ -26,6 +141,44 @@ would notice adds a line here; the release moves them under a new version.
   your server, are sent only to the AI you chose (a photo smaller and without
   its GPS position, a PDF as its words), and are deleted after 30 days unless
   you change it. docs/help/household-inbox.md has the setup.
+- **Chores the house knows about (#145):** a chore can be **made by a
+  sensor**: the dishwasher reports clean, the washer finishes, the trash
+  calendar turns on, and the chore appears for whoever's turn it is, due two
+  hours later (or the next morning), never twice while one is open. Household
+  → Chores finds the likely appliances by name and fills in the state that
+  means finished. Chores can **take turns** round two or more people.
+  **Finishing chores unlocks**: when all of a person's chores and routines for
+  the day are done, a switch or helper turns on (screen time, the TV, a
+  console's plug), and off again at a set time; never a lock, the alarm or a
+  garage door. **Away means up for grabs**: an away person's pressing chores
+  are offered to whoever is home, and whoever does one gets the points.
+  **Pets** are part of the household: each has a row on the chart that says
+  "Fed at 7:12 AM by Sam", and a second feeding within two hours asks first.
+  New events for automations: `homeframe_chore_created`,
+  `homeframe_chores_unlocked`, `homeframe_pet_fed`. See the help article
+  "Chores the house knows about".
+- **Family calendar: repeating events, school feeds, filters, all-day band and
+  meals (#129):** a new event can **repeat** daily, weekly on chosen days,
+  monthly (on the date, or "the second Tuesday", or the last one) or yearly,
+  every 1 to 99 of them, ending never, on a date or after a number of times.
+  A repeating event says how it repeats in plain words, and is changed as
+  **This event** or **This and following**, or deleted as one, this and
+  following, or every one, on calendars Home Assistant can change that way
+  (its Local Calendar and Google). Repeats keep their wall time across clock
+  changes. A **school or team calendar** added by link can be **Its own**:
+  shown in its own name and color in the legend instead of under Family, and
+  a feed that could not be read says how old what it shows is. **Tap a name in
+  the legend to show only that person**; tap others to add them, and
+  **Everyone** brings everyone back. The choice is now remembered by each
+  screen, through the night and a restart. **All-day events** are a band at
+  the top of each day in the list, side by side and a month's day, and an
+  all-day event of several days is on each of them on the calendar tile too,
+  and the glance says "Today: Pajama day" for one instead of "at 12 AM".
+  The **day's dinner** (from Mealie's meal plan) is shown under each day in the
+  list and side by side, where the board offers Meals. A person can keep a
+  **shift rotation** (People → the person → **Shift rotation**: "4 on, 4 off",
+  "2 days, 2 nights, 4 off"), shown as a light band in their column side by
+  side and a line under each day of the list.
 - **Who can do what, rooms per person, temporary access and unknown voices
   (#126):** Rooms & people → Permissions now opens with **Who can do what**,
   every person and screen against rooms and lights, heating and cooling,
@@ -86,6 +239,23 @@ would notice adds a line here; the release moves them under a new version.
   admin shows it under the screen's health. An e-ink display that has not
   checked in is marked overdue. What each screen does offline:
   docs/OFFLINE.md.
+- **Integrations page (#132):** Settings → **Integrations** lists every service
+  Homeframe connects to (Home Assistant, Immich, Music Assistant, Plex,
+  Frigate, Seerr, Mealie, Google and Microsoft calendars, calendar links, the
+  weather, shared albums and the MQTT broker). Each says whether it is working
+  and since when, what is wrong in plain words ("Immich rejected the API key",
+  "Plex didn't answer at 192.0.2.10:32400") with **Fix it**, the version it
+  reports and whether Homeframe is tested with it, and what it powers ("Photos
+  on 3 screens", "Music in 4 rooms", "Doorbell camera"). **Test** asks it now.
+  When something the screens rely on is broken, **Home** shows a banner. The
+  tested versions live in `backend/homeframe/integrations/tested.yaml`, which
+  CI checks against the code (docs/INTEGRATIONS.md).
+- **The phone app's Settings are one tap from the board (#127):** on someone's
+  own Homeframe app, the board's **⋮** menu ends with **App settings**, which
+  opens the app's Settings; before, the only way in was a long press on the
+  app icon. Settings has a bar at the top with a back arrow that returns to
+  the board (the phone's back gesture still does too). A room's screen never
+  shows the entry: its way out stays the hidden exit and its PIN.
 - **Phone notifications only when away:** People → the person → Phone
   notifications has **Send to the phone**: **Always**, **Only when away** or
   **Only for urgent**. Only when away (the default for a new setup) sends a

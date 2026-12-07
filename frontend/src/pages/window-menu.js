@@ -22,6 +22,7 @@ import { kitchen, mealsWidget, recipesWidget } from './kitchen.js';
 import { choresIo, choresSheet } from './window-chores.js';
 import { timersSheet } from './window-timers.js';
 import { t } from '../core/i18n.js';
+import { canOpenAppSettings, openAppSettings } from '../core/app-bridge.js';
 import { intercomSheet } from './window-intercom.js';
 import { callDinner } from './window-dinner.js';
 import { wifiSheet } from './window-wifi.js';
@@ -29,7 +30,7 @@ import { hasWifiCard } from '../core/wifi-card.js';
 import { hasVolume, volumeSheet } from './window-volume.js';
 import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
 import { dayWeatherLine } from './window-day.js';
-import { calendarSheet, peopleSection, weatherSheet } from './window-house.js';
+import { calendarPart, peopleSection, weatherSheet } from './window-house.js';
 import { chip, optimistic, row, rowLevel, rowName, rows, section as partSection, switchButton } from './window-parts.js';
 
 /** The house-menu part of a window face: `w` is the face's shared state (pages/window.js). */
@@ -356,7 +357,18 @@ export function installMenu(w) {
 
   /** The calendar, where events are also added and changed (window-event.js):
    *  the event sheet's Back comes here, and so does a save. */
+  let calendarWaiting = false;
   function openCalendar() {
+    // Its code is on demand (window-calendar.js), and in memory by now unless
+    // the tap beat the fetch ahead: then it opens once the code is here, once.
+    if (!calendarPart.loaded) {
+      if (calendarWaiting) return;
+      calendarWaiting = true;
+      calendarPart.load().then(() => openCalendar(), (error) => console.error('homeframe: the calendar could not be loaded', error))
+        .finally(() => { calendarWaiting = false; });
+      return;
+    }
+    const { calendarSheet } = calendarPart.loaded;
     const nameOf = (id) => friendlyName(w.live.states?.[id], {}, id);
     w.openBuilt(calendarSheet(w.live.api, houseCalendars(), nameOf, {
       open: (built) => w.openBuilt(built, { back: openCalendar, route: 'event' }),
@@ -366,6 +378,10 @@ export function installMenu(w) {
       board: w.live.dashboard,
       // A phone has the list: columns a person do not fit its width.
       sideBySide: !w.phone,
+      // Its calendars' own states: a school feed's lane, and a feed that could not be read (#129).
+      states: () => w.live.states ?? {},
+      // The day's meal beside it, where the board offers meals (#129).
+      meals: !hidden.has('meals'),
     }), { back: openHouse, route: 'calendar' });
   }
 
@@ -375,7 +391,7 @@ export function installMenu(w) {
   // A failed ask offers it, as before, and asks again next time.
   let hasChores = null;
   const askChores = () => {
-    choresIo.today().then((v) => { hasChores = (v?.people?.length ?? 0) > 0; }, () => { hasChores = null; });
+    choresIo.today().then((v) => { hasChores = (v?.people?.length ?? 0) + (v?.pets?.length ?? 0) > 0; }, () => { hasChores = null; });
   };
   const choresHere = () => {
     if (hasChores === null) askChores();
@@ -442,6 +458,9 @@ export function installMenu(w) {
       shown('timers') && w.live.api?.cookTimerStart && entry(t('timers.title'), 'timer', openTimers, 'timers'),
       w.houseClimate().length && entry('Heating & cooling', 'climate', () => w.openClimate(), 'climate'),
       w.houseRooms().length && entry('Rooms', 'home', () => openRooms(), 'rooms'),
+      // Someone's own Homeframe app only (core/app-bridge.js): its Settings screen,
+      // last and quiet. A room's screen has no bridge, so never this entry.
+      canOpenAppSettings() && entry(t('app.settings'), 'tune', () => openAppSettings(), 'app-settings'),
     ].filter(Boolean);
   }
 

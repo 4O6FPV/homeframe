@@ -45,6 +45,7 @@ from homeframe.models.image import (
     sniff_image_type,
     utcnow_iso,
 )
+from homeframe.models.shift_rotation import ShiftRotation
 from homeframe.models.text_size import TextSize
 from homeframe.models.where import PersonWhere
 
@@ -242,6 +243,9 @@ class Person(BaseModel):
     deliver: Literal["auto", "phone", "both"] = "auto"
     # Notifications to their phone (messages/push.py).
     push: PersonPush = Field(default_factory=PersonPush)
+    # Their shift rotation (#129, models/shift_rotation.py): a repeating work pattern
+    # shown as a light band on the family calendar. None: they keep none.
+    rotation: ShiftRotation | None = None
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
     #: edit sent from an older one is refused rather than saved over this.
     revision: int = Field(default=0, ge=0)

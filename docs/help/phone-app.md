@@ -27,18 +27,33 @@ The app is then listed under that person in **Accounts**.
   - **Next event**: your next event today.
   - **Your chores**: today's chores. Tap one to tick it off (tap again to undo); it shows ticked at once and on the wall within moments.
   - **Household**: who's home, any door, window or garage that's open, and your next event. A Kid's or a Guest's phone isn't told what's open.
-- **Quick add**: the **+** at the bottom of your board, or long-press the app icon → **Add to list**, **Add event** or **Add meal**. Type it and tap **Add**. The smart defaults: a list item goes to the shopping list (the one the meal plan shops to), an event to today, the next half hour, on your own calendar (People → the person → their calendars), a meal to today's dinner. Tap any of them to change it; the app remembers the list and calendar you chose last. Only what your profile allows is offered: a Kid's phone adds to lists, not to calendars (see [Permissions](../PERMISSIONS.md)).
+- **Quick add**: the **+** at the bottom of your board, or long-press the app icon → **Add to list**, **Add event**, **Add task** or **Add meal**. Type it and tap **Add**. The smart defaults: a list item goes to the shopping list (the one the meal plan shops to), an event to today, the next half hour, on your own calendar (People → the person → their calendars), a task to a to-do list that keeps due dates, due today (tap **Due** for another day or **No due date**), a meal to today's dinner. Tap any of them to change it; the app remembers the list and calendar you chose last. Only what your profile allows is offered: a Kid's phone adds to lists, not to calendars (see [Permissions](../PERMISSIONS.md)). To put any of these on your home screen as an icon of its own, use **Settings → Home screen shortcuts**.
+- **Send a message**: the **+** → **Message**, or a home-screen shortcut. Choose who it's for (someone in the household, or a room), write it, and tap **Send**. For a person, choose **Where they are**, **Their phone** or **Both**. **Screens** chooses exactly which screens it appears on (a wall, a tablet, a Frame or a TV) instead of the usual ones: a room's message offers that room's screens, a person's message any screen. On a screen outside the room the person is in, the words stay private until someone taps **Show** (as **Settings → Messages → Who sees the words** says). **Urgent** shows it even on screens in their night. A Kid's phone sends to people, not to rooms, and doesn't choose screens; a Guest's phone doesn't send messages.
 - **Share to Homeframe**: in any app's **Share** (Photos, Files, a browser), choose **Share to Homeframe**:
-  - **Household inbox**: a photo or a PDF (a school flyer, a permission slip) goes to the [household inbox](household-inbox.md). When your house has turned reading on, Homeframe reads it and your phone says **3 things from the school flyer**: tap it to approve, edit or reject each event, list item or meal. Nothing is added until someone approves it, and a Kid's phone approves list items but not calendar events. The file stays on your server.
-  - **Show on a screen now**: a photo on the wall, Frame or TV you pick, **For a minute** or **Until dismissed** (up to 10 minutes, or a tap on the screen). A screen in its night waits for morning unless you picked it.
-- **No connection**: anything you add or tick with no connection waits on the phone and is sent, in order, when the phone is online again. It's added once, even if the app has to try more than once. If Homeframe refuses it (for example, your profile doesn't allow it), you get a notification saying so.
-- **Tile**: pull down quick settings, edit, and add **Goodnight**. Choose the scene or script it runs in the app's settings (long-press the app icon → **Settings**). It never runs anything that locks a door, opens the garage or sets the alarm.
+  - **Household inbox**: a photo, a PDF (a school flyer, a permission slip) or text (an email, a message, a link) goes to the [household inbox](household-inbox.md). When your house has turned reading on, Homeframe reads it and your phone says **3 things from the school flyer**: tap it to approve, edit or reject each event, list item or meal. Nothing is added until someone approves it, and a Kid's phone approves list items but not calendar events. The file stays on your server.
+  - **Show on a screen now**: a photo (not a PDF or text) on the wall, Frame or TV you pick, **For a minute** or **Until dismissed** (up to 10 minutes, or a tap on the screen). A screen in its night waits for morning unless you picked it.
+- **Show a photo on a screen**: at the bottom of Quick add. Pick one of the house's albums (Pictures in the admin; Immich's albums among them), then a photo, then the screen and how long, as for a shared photo. Nothing is uploaded: the screen shows the house's own copy. It needs a connection to your house ("now" cannot wait), and away from home behind a sign-in page it works once you have signed in: it is not one of the paths the example below lets through. See [Frames](frames.md#show-a-photo-now).
+- **No connection**: anything you add, share to the inbox, send as a message or tick with no connection waits on the phone and is sent, in order, when the phone is online again. It's added once, even if the app has to try more than once. If Homeframe refuses it (for example, your profile doesn't allow it), you get a notification saying so.
+- **Tile**: pull down quick settings, edit, and add **Goodnight**. Choose the scene or script it runs in the app's [Settings](#settings). It never runs anything that locks a door, opens the garage or sets the alarm.
 
 No camera, microphone, kiosk lock or always-on screen: those are for a room's screen. Quick add, the share sheet and the widgets work only on someone's own app; on a room's screen the Quick add shortcuts are turned off.
 
+## Settings
+
+The app's own settings: whose app it is, home screen shortcuts, the tile's scene, notifications, app updates, using the device for a room instead, and unpairing.
+
+**Home screen shortcuts** → **Add a shortcut** puts **Add event**, **Add task**, **Add to list**, **Add meal** or **Send a message** on your home screen as an icon of its own (your launcher asks where). If you unpair the app, those icons stay but are grayed out.
+
+- **From your board**: tap **⋮** (More), then **App settings**, the last entry.
+- **From the home screen**: long-press the app icon → **Settings**.
+
+The arrow at the top of Settings goes back to your board; so does your phone's back gesture.
+
+**App settings** is only in someone's own app. A room's screen doesn't have it: its menu is the house's, and the way out stays the hidden exit and its PIN.
+
 ## Updates
 
-The app updates itself from your Homeframe server. Every few hours it asks the server whether it has a newer version of the app. When it does, you get one quiet notification, and the app's **Settings** (long-press the app icon → **Settings**) show **Update available** under **App updates**. Nothing installs until you tap **Install update** there. The app downloads the update from your server, checks that it is signed with the same key as the app you have, and hands it to Android, which asks you to confirm.
+The app updates itself from your Homeframe server. Every few hours it asks the server whether it has a newer version of the app. When it does, you get one quiet notification, and the app's [Settings](#settings) show **Update available** under **App updates**. Nothing installs until you tap **Install update** there. The app downloads the update from your server, checks that it is signed with the same key as the app you have, and hands it to Android, which asks you to confirm.
 
 The first time, Android asks you to allow installs from Homeframe ("Install unknown apps"). Settings tells you first, then opens the right page. Turn on **Allow from this source** and come back: the update carries on.
 
@@ -70,13 +85,13 @@ access_control:
     # ... then your existing rules for home.example.com (two_factor)
 ```
 
-The `app-update` line lets the app check for and download its own updates away from home (see Updates); leave it out to update only at home or while signed in. The last line lets Quick add, Share to Homeframe and the chores widget's ticks go out away from home without the sign-in; leave it out and they wait on the phone until you're home or signed in. All of them need the app's key, sent in a header no browser sends by itself.
+The `app-update` line lets the app check for and download its own updates away from home (see Updates); leave it out to update only at home or while signed in. The last line lets Quick add, messages, Share to Homeframe and the chores widget's ticks go out away from home without the sign-in; leave it out and they wait on the phone until you're home or signed in. All of them need the app's key, sent in a header no browser sends by itself.
 
 Trade-off: anyone on the internet can reach those addresses (as on your home network today). Without the app's key they get "not signed in" and learn nothing. The board itself stays behind your sign-in. Details: [Proxy sign-in](../PROXY-SIGN-IN.md#the-phone-app-away-from-home).
 
 ## Switching
 
-- **A phone or tablet on a wall instead**: the app's **Settings → Use as a screen for a room instead**, or in the admin, the screen's **Used as**. Then pick its room.
+- **A phone or tablet on a wall instead**: the app's [Settings](#settings) **→ Use as a screen for a room instead**, or in the admin, the screen's **Used as**. Then pick its room.
 - **A wall screen as someone's own**: in the admin, the screen's **Used as** → that person's own app. On the tablet: the hidden exit's PIN → **Use as my personal app**.
 
 Nothing pairs again.

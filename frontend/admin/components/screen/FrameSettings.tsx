@@ -27,6 +27,7 @@ import { Button, Check, Field, FieldGroup, FIELD_FLOW, Input, Note, Segmented, S
 import { confirmDialog } from '../ui/confirm';
 import { BestForScreen } from './BestForScreen';
 import { LeaveOutPeople } from './LeaveOutPeople';
+import { PhotoRulesFields } from './PhotoRulesFields';
 import {
   corners, fits, fitsToScreen, intervals, intervalWords, nights, orders, presence, presenceWords, settingsToSave, transitions, withCurrent,
 } from './frameChoices';
@@ -189,6 +190,7 @@ function FrameForm({ panel, settings, onChanged }: {
           value={draft.leave_out ?? []}
           onChange={(ids) => set({ leave_out: ids })}
         />
+        <PhotoRulesFields value={draft.rules} onChange={(rules) => set({ rules })} />
         <Field label={t('admin.frame.fitScreen.label')} hint={t('admin.frame.fitScreen.hint')}>
           <Select value={draft.fit_to_screen} onChange={(event) => set({ fit_to_screen: event.target.value as FrameSettings['fit_to_screen'] })}>
             {fitsToScreen().map(([value, label]) => <option key={value} value={value}>{label}</option>)}

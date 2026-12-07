@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher shortcut icons: the action's glyph on the app's dark tile. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><solid android:color="@color/hf_card" /></shape></item>
+    <item android:drawable="@drawable/ic_message" android:gravity="center" android:width="24dp" android:height="24dp" />
+</layer-list>

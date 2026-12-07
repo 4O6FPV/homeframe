@@ -307,6 +307,16 @@ class Invariants(unittest.TestCase):
             self.assertTrue(gate.PROFILES[board]["cut"])
         self.assertIn(gate.FAMILY_CALENDAR, full["pocket-family"])
         self.assertIn(gate.FAMILY_MONTH, full["pocket-family"])
+
+    def test_the_family_calendar_is_crawled_mirrored_and_grown(self):
+        # #129: the all-day band, a feed's lane, meals and the repeat editor,
+        # in Arabic and in larger text, on the fast set's house without HA.
+        fast = gate.SETS["fast"]["variants"]["standalone"]
+        self.assertIn(gate.FAMILY_RTL, fast)
+        self.assertIn(gate.FAMILY_LARGE, fast)
+        self.assertEqual(gate.FAMILY_RTL["dir"], "rtl")
+        self.assertIn("calendar=side", gate.FAMILY_LARGE["query"])
+        self.assertIn("text=larger", gate.FAMILY_LARGE["query"])
         self.assertLess(gate.PROFILES["pocket"]["w"], gate.PROFILES["pocket"]["h"])
         self.assertGreater(gate.PROFILES["pocket-land"]["w"], gate.PROFILES["pocket-land"]["h"])
         # Text cut by its box ("Bedroom Spea"): a failure on a phone, a warning elsewhere.
@@ -599,3 +609,140 @@ class ASkipWhileBehindIsRetriedToo(unittest.TestCase):
             out = sequences.run(mock.Mock(), ["night-midslide"])
         self.assertEqual(len(calls), 2)
         self.assertEqual([f.split(" ")[0] for f in sequences.judge(out)], ["WARN-SEQ"])
+
+
+class ARetimeReachesWhatTheCrawlReached(unittest.TestCase):
+    """Issue 152: on the phone in larger text the house menu's lower rows
+    (People, Chores, Timers) are under the fold. The crawl scrolled to them for
+    the first press; the retime did not, was "lost" every time, and one slow
+    try on a busy host ("Chores (back): still drawn 613.2 ms" at load 1.1 a
+    core) was judged alone, red."""
+
+    class Glass:
+        """A sheet with one row in view and one under the fold, until scrolled to."""
+        def __new__(cls, leaves=(), gone=False):
+            from tools.uiqa.crawl.engine import Crawl
+
+            class Stub(Crawl):
+                def __init__(self):
+                    self.scroll, self.scrolled, self.tapped, self.leaves = False, [], [], list(leaves)
+                    self.asked = []
+                    self.rows = [] if gone else ["Send a photo", "Chores"]
+
+                def controls(self):
+                    return [{"i": i, "label": label, "cls": "hd-win__chip is-on", "x": 10, "y": 100 * i,
+                             "hittable": label != "Chores" or bool(self.scrolled)} for i, label in enumerate(self.rows)]
+
+                def ev(self, js):
+                    self.scrolled.append(js)
+                    self.asked.append(js)
+
+                def tap(self, x, y, hold=0.06):
+                    self.tapped.append((x, y))
+
+                def close_all(self):
+                    self.scrolled.clear()   # the menu opens at its top again
+                    return True
+
+                def sig(self):
+                    return "board"
+
+                def settle(self, max_s=4.0):
+                    return 0
+
+                def go_back(self, parent_key):
+                    return "hd-win__back", {"leave_ms": self.leaves.pop(0), "feedback_ms": 20,
+                                            "frames": {"n": 63, "p50": 16.7, "p90": 16.7, "max": 16.8}}, True
+
+                def press(self, k, label, after=1.2, still=False):
+                    self.tapped.append((k["x"], k["y"]))
+                    return {"long_ms": 0, "feedback_ms": 30, "frames": {"p50": 16.7}}
+            return Stub()
+
+    EDGE = {"from": "House#1", "path": [{"label": "Send a photo", "cls": "hd-win__chip"}], "control": "Chores",
+            "cls": "hd-win__chip"}
+
+    def setUp(self):
+        from unittest import mock
+        from tools.uiqa.crawl import engine
+        patcher = mock.patch.object(engine.time, "sleep")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_way_back_under_the_fold_is_gone_through_again(self):
+        from tools.uiqa.crawl.engine import SCROLL_TO
+        glass = self.Glass(leaves=[180, 185.7, 181.4, 181.6])
+        self.assertEqual(glass.retime_back(dict(self.EDGE), 4), [180, 185.7, 181.4, 181.6])
+        self.assertEqual(len(glass.back_frames), 4)
+        # Brought into view each time, then touched where it then is.
+        self.assertEqual(glass.asked, [SCROLL_TO % 1] * 4)
+        self.assertEqual(glass.tapped.count((10, 100)), 4)
+
+    def test_a_press_under_the_fold_is_pressed_again(self):
+        glass = self.Glass()
+        samples = glass.retime(dict(self.EDGE), 4)
+        self.assertEqual([s["feedback_ms"] for s in samples], [30] * 4)
+
+    def test_a_step_of_the_way_there_under_the_fold_is_scrolled_to_on_a_wall_too(self):
+        # explore() scrolls to what it presses on every glass; the way back to
+        # it only did where the page scrolls (a phone).
+        glass = self.Glass()
+        self.assertFalse(glass.scroll)
+        self.assertTrue(glass.replay([{"label": "Chores", "cls": "hd-win__chip"}]))
+        self.assertEqual(glass.tapped, [(10, 100)])
+
+    def test_what_is_not_there_is_still_lost(self):
+        glass = self.Glass(gone=True)
+        self.assertIsNone(glass.retime_back(dict(self.EDGE), 4))
+        self.assertIsNone(glass.retime(dict(self.EDGE), 4))
+        self.assertIsNone(glass.spot("Chores", "hd-win__chip"))
+
+    def test_another_class_with_the_same_words_is_not_it(self):
+        glass = self.Glass()
+        self.assertIsNone(glass.spot("Chores", "hd-win__tile"))
+        self.assertEqual(glass.spot("Send a photo", "hd-win__chip is-on")["label"], "Send a photo")
+
+    def _judged(self, crawl, load):
+        from unittest import mock
+        once = {**self.EDGE, "kind": "nav", "feedback_ms": 30, "changed": True, "long_ms": 0,
+                "back": "hd-win__back", "back_lands": True, "back_leave_ms": 613.2, "back_left_on": [],
+                "back_open_layers": 1, "back_repainted": True,
+                "back_frames": {"n": 67, "p50": 16.7, "p90": 16.7, "max": 316.6}}
+        b = board(edges=[once])
+        with mock.patch.object(gate, "host_load_per_core", lambda: load):
+            retime(crawl, b, log=lambda s: None)
+        return judge("phone", b), b["edges"][0]
+
+    def test_the_run_that_went_red_is_a_warning_with_every_try(self):
+        # The numbers of the red run, and of the same Back gone through again
+        # on the runner at load 13.8 (11 cores).
+        fails, edge = self._judged(self.Glass(leaves=[180, 185.7, 181.4, 181.6]), load=1.11)
+        self.assertEqual([f.split(" ")[0] for f in fails], ["WARN-GHOST"])
+        self.assertIn("[613.2, 180, 185.7, 181.4, 181.6]", fails[0])
+        self.assertEqual(edge["back_load_per_core"], 1.11)
+        self.assertNotIn("back_retime_lost", edge)
+
+    def test_slow_every_time_is_a_ghost_at_that_load_and_on_a_quiet_host(self):
+        # As strict as before: the median judges, and a load under
+        # LOAD_SOFT_PER_CORE with frames on time excuses nothing.
+        for load in (1.11, 0.2):
+            fails, _ = self._judged(self.Glass(leaves=[590, 640, 602, 611]), load=load)
+            self.assertEqual([f.split(" ")[0] for f in fails], ["GHOST"], load)
+            self.assertIn("still drawn 611 ms", fails[0])
+
+    def test_a_retime_still_lost_is_judged_on_its_one_try_and_says_so(self):
+        fails, edge = self._judged(self.Glass(gone=True), load=1.11)
+        self.assertEqual([f.split(" ")[0] for f in fails], ["GHOST"])
+        self.assertIn("one try: the way to it was lost", fails[0])
+        self.assertTrue(edge["back_retime_lost"])
+        # Busy enough to be the host: a warning, and it still says it is one try.
+        fails, _ = self._judged(self.Glass(gone=True), load=2.6)
+        self.assertEqual([f.split(" ")[0] for f in fails], ["WARN-GHOST"])
+        self.assertIn("one try", fails[0])
+        # A lost retime of a slow press says so too.
+        from unittest import mock
+        b = board(edges=[{**self.EDGE, "kind": "nav", "feedback_ms": 20, "changed": True, "long_ms": 214}])
+        with mock.patch.object(gate, "host_load_per_core", lambda: 0.5):
+            retime(self.Glass(gone=True), b, log=lambda s: None)
+        self.assertEqual([f.split(" ")[0] for f in judge("phone", b)], ["LONG"])
+        self.assertIn("one try", judge("phone", b)[0])

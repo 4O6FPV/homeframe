@@ -26,6 +26,10 @@
     <input name="password" id="p" type="password" autocomplete="current-password" required>
   </label>
   <button type="submit" id="go">Sign in</button>
+  <!-- Shown by login.js only when the house has set up its own sign-in
+       provider (Settings → Network & sign-in). The password form above is
+       always here: it is the way in when the provider is down. -->
+  <p class="sso" id="sso" hidden><a class="sso-link" id="sso-link" href="/api/auth/oidc/login">Sign in with single sign-on</a></p>
   <p class="hint">
     Forgotten it? On the server:<br>
     <code>docker exec -it homeframe python -m homeframe.adminctl reset &lt;user&gt;</code>

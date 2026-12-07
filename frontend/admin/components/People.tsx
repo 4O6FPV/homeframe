@@ -35,6 +35,7 @@ import { Section } from './Shell';
 import { PersonBrief } from './PersonBrief';
 import { PersonDelivery } from './PersonDelivery';
 import { PersonLooking } from './PersonLooking';
+import { PersonShifts } from './PersonShifts';
 import { isolate } from '../../src/core/format.js';
 import { withBase } from '../lib/base';
 import { AddPerson, PersonColour } from './standalone/AddPerson';
@@ -479,6 +480,7 @@ function PersonRow({
       {local.in_ha && <PersonLooking person={local} onSaved={onSaved} onStatus={onStatus} />}
       {local.in_ha && <PersonBrief person={local} onSaved={onSaved} onStatus={onStatus} />}
       {local.in_ha && <PersonDelivery person={local} onSaved={onSaved} onStatus={onStatus} />}
+      {(local.in_ha || local.local) && <PersonShifts person={local} onSaved={onSaved} onStatus={onStatus} />}
 
       {!local.in_ha && !local.local && (
         <p className="hda-field__hint">

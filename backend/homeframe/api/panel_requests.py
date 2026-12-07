@@ -22,6 +22,7 @@ from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import Transform
 from homeframe.models.stay_open import StayOpen
 from homeframe.models.text_size import TextSize
+from homeframe.pictures.rules import RoomPhotos
 
 
 class CreatePanelRequest(BaseModel):
@@ -68,6 +69,9 @@ class UpdatePanelRequest(BaseModel):
     screen: ScreenPolicy | None = None
     # A screensaver profile id (models/screensaver.py); "default" or "" for the default.
     screensaver_id: str | None = Field(default=None, max_length=64)
+    # Whose photos it shows (#122): "own", "room:<id>", "screen:<id>"; "" or
+    # null for the usual (its own albums, else its room's, else its screensaver's).
+    photos_from: str | None = Field(default=None, max_length=80)
     room_id: str | None = Field(default=None, max_length=64)
     # null: no board of its own, so it shows its room's board.
     dashboard_id: str | None = Field(default=None, max_length=64)
@@ -156,6 +160,9 @@ class RoomRequest(BaseModel):
     # Where is everyone: left out, the room keeps its own (Room validates).
     floor: str | int | None = None
     cameras: list[str] | None = Field(default=None, max_length=16)
+    # The room's photos and photo rules (#122): left out, the room keeps its
+    # own; null clears them (each screen shows its own again).
+    photos: RoomPhotos | None = None
 
     @field_validator("occupancy_sources")
     @classmethod

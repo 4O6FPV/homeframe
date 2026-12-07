@@ -26,6 +26,15 @@ export const setupGuideApi = {
   getProxySignIn: () => request<ProxySignIn>('GET', '/api/setup/proxy-sign-in'),
   saveProxySignIn: (body: ProxySignInSettings) =>
     request<ProxySignIn>('PUT', '/api/setup/proxy-sign-in', body),
+  /** Sign in with your own identity provider (backend auth/oidc.py, #140). */
+  getOidc: () => request<OidcSignIn>('GET', '/api/setup/oidc'),
+  /** `client_secret` only when a new one was typed: the server never sends it back. */
+  saveOidc: (body: OidcSettings & { client_secret?: string; clear_client_secret?: boolean }) =>
+    request<OidcSignIn>('PUT', '/api/setup/oidc', body),
+  /** Reads the provider's discovery document and keys; signs nobody in. */
+  testOidc: (issuer: string) => request<OidcTest>('POST', '/api/setup/oidc/test', { issuer }),
+  /** Starts attaching the provider to the signed-in account; the page then goes to `url`. */
+  linkOidc: (next: string) => request<{ url: string }>('POST', '/api/auth/oidc/link', { next }),
   /** What a TV is told when it is set up (backend tv/connection.py). */
   getTvConnection: () => request<TvConnection>('GET', '/api/tv-hub/connection'),
   /** A secret left out keeps the stored one; "" removes it. */
@@ -120,4 +129,42 @@ export interface ProxySignIn extends ProxySignInSettings {
   accounts: { id: string; name: string; role: 'admin' | 'viewer' }[];
   /** What the server saw on this very request. */
   seen: { peer: string | null; trusted: boolean; proxy_user: string | null };
+}
+
+/** One existing account a verified email at the provider signs in as. */
+export interface OidcEmailLink {
+  email: string;
+  user_id: string;
+}
+
+export interface OidcSettings {
+  enabled: boolean;
+  /** "Sign in with <label>" on the sign-in page. */
+  label: string;
+  issuer: string;
+  client_id: string;
+  /** Space-separated; `openid` is always sent. */
+  scopes: string;
+  groups_claim: string;
+  admin_groups: string[];
+  adult_groups: string[];
+  kid_groups: string[];
+  create_accounts: boolean;
+  default_dashboard_id: string | null;
+  email_links: OidcEmailLink[];
+}
+
+export interface OidcSignIn extends OidcSettings {
+  /** Whether a secret is stored. The secret itself never leaves the server. */
+  has_client_secret: boolean;
+  /** The callback addresses to register at the provider. */
+  redirect_uris: { where: 'here' | 'public'; url: string }[];
+  accounts: { id: string; name: string; role: 'admin' | 'viewer'; has_password: boolean; oidc_linked: boolean }[];
+  boards: { id: string; name: string }[];
+}
+
+export interface OidcTest {
+  ok: boolean;
+  checks: { id: 'discovery' | 'keys' | 'pkce' | 'scopes'; ok: boolean; reason?: string; issuer?: string; count?: number; missing?: string[] }[];
+  warnings?: string[];
 }

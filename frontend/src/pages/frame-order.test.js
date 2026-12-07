@@ -75,3 +75,30 @@ describe('date order and clips (#83)', () => {
     expect(await partnerFor(p1, [{ id: 'v_b', video: '/v/b' }, { id: 'p2' }], 16 / 9, aspectOf)).toEqual({ id: 'p2' });
   });
 });
+
+describe('a round in the server\'s order (#122)', () => {
+  const list = ['a', 'b', 'c'].map((id) => ({ id }));
+
+  it('does not shuffle once told the order is the server\'s to keep', () => {
+    const round = new Round({ order: 'shuffle', random: () => 0 });
+    round.setShuffle(false);
+    round.load(list);
+    expect(round.upcoming().map((photo) => photo.id)).toEqual(['a', 'b', 'c']);
+    round.mark(list[0]);
+    // A new list from the server: what was shown stays shown, the rest in its order.
+    round.load([{ id: 'c' }, { id: 'a' }, { id: 'b' }]);
+    expect(round.upcoming().map((photo) => photo.id)).toEqual(['c', 'b']);
+  });
+
+  it('knows when every photo has had its turn', () => {
+    const round = new Round({ order: 'album' });
+    expect(round.done()).toBe(false);
+    round.load(list);
+    round.mark(list[0], list[1]);
+    expect(round.done()).toBe(false);
+    round.mark(list[2]);
+    expect(round.done()).toBe(true);
+    round.upcoming();
+    expect(round.done()).toBe(false);
+  });
+});

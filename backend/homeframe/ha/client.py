@@ -30,6 +30,7 @@ import contextlib
 import json
 import random
 import ssl
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -94,6 +95,9 @@ class HAConnectionInfo:
     ha_version: str | None = None
     last_error: str | None = None
     reconnect_attempts: int = 0
+    # When `connected` last changed (time.time()); None before the first try.
+    # The Integrations page's "connected since" / "down since".
+    since: float | None = None
 
 
 class HAClient:
@@ -112,6 +116,7 @@ class HAClient:
         self._request_timeout = request_timeout
 
         self._state = ConnectionState.DISCONNECTED
+        self._since: float | None = None
         self._ha_version: str | None = None
         self._last_error: str | None = None
         self._reconnect_attempts = 0
@@ -151,7 +156,7 @@ class HAClient:
         # A previous auth failure must not stick after the operator fixes the
         # token in the wizard.
         if self._state is ConnectionState.AUTH_FAILED:
-            self._state = ConnectionState.DISCONNECTED
+            self._set_state(ConnectionState.DISCONNECTED)
         self._reconnect_attempts = 0
 
     @property
@@ -166,6 +171,16 @@ class HAClient:
     def state(self) -> ConnectionState:
         return self._state
 
+    def _set_state(self, state: ConnectionState) -> None:
+        # Only an edge of `connected` moves `since`: the retries between two
+        # failures (CONNECTING, DISCONNECTED, CONNECTING...) are one outage.
+        was = self._state is ConnectionState.CONNECTED
+        self._state = state
+        now_connected = state is ConnectionState.CONNECTED
+        first_failure = self._since is None and state is not ConnectionState.CONNECTING
+        if now_connected != was or first_failure:
+            self._since = time.time()
+
     def info(self) -> HAConnectionInfo:
         return HAConnectionInfo(
             connected=self.is_connected,
@@ -173,6 +188,7 @@ class HAClient:
             ha_version=self._ha_version,
             last_error=self._last_error,
             reconnect_attempts=self._reconnect_attempts,
+            since=self._since,
         )
 
     def on_connect(self, callback: Callable[[], Any]) -> None:
@@ -205,7 +221,7 @@ class HAClient:
             with contextlib.suppress(asyncio.CancelledError):
                 await supervisor
         await self._teardown_connection(HANotConnected("Client stopped"))
-        self._state = ConnectionState.DISCONNECTED
+        self._set_state(ConnectionState.DISCONNECTED)
         self._connected_event.clear()
 
     async def restart(self) -> None:
@@ -264,7 +280,7 @@ class HAClient:
                 backoff = self._initial_backoff
             except HAAuthError as exc:
                 # Terminal. Stop the loop; the wizard must supply a new token.
-                self._state = ConnectionState.AUTH_FAILED
+                self._set_state(ConnectionState.AUTH_FAILED)
                 self._last_error = str(exc)
                 self._connected_event.clear()
                 log.error("ha_auth_failed", error=str(exc))
@@ -284,7 +300,7 @@ class HAClient:
             # it every backoff would have the panels repainting a banner they
             # are already wearing.
             was_live = self._state is ConnectionState.CONNECTED
-            self._state = ConnectionState.DISCONNECTED
+            self._set_state(ConnectionState.DISCONNECTED)
             self._connected_event.clear()
             self._reconnect_attempts += 1
             if was_live:
@@ -299,7 +315,7 @@ class HAClient:
         if not self._url or not self._token:
             raise HAConnectionError("Home Assistant connection is not configured")
 
-        self._state = ConnectionState.CONNECTING
+        self._set_state(ConnectionState.CONNECTING)
         log.info("ha_connecting", url=self._url, attempt=self._reconnect_attempts)
 
         try:
@@ -319,7 +335,7 @@ class HAClient:
         self._message_id = 0
         try:
             await self._authenticate(connection)
-            self._state = ConnectionState.CONNECTED
+            self._set_state(ConnectionState.CONNECTED)
             self._reconnect_attempts = 0
             self._last_error = None
             self._connected_event.set()

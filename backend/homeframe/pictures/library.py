@@ -316,10 +316,20 @@ class ImmichRefused(Exception):
 
 def _note_shapes(assets: list[dict[str, Any]], kind: str = "i") -> None:
     """Keep each Immich photo's shape (pictures/shape.py), read from the answer in hand."""
-    from homeframe.pictures import shape
+    from homeframe.pictures import focus, shape, tone
 
     try:
-        shape.remember(cache_dir(), ((f"{kind}/{a['id']}", shape.from_immich(a)) for a in assets))
+        cache = cache_dir()
+        found = [(f"{kind}/{a['id']}", shape.from_immich(a)) for a in assets]
+        # Edited in Immich since it was last read (cropped, turned: #122): its
+        # crop point and tone were worked out from the picture as it was.
+        edited = [ref for ref, new in found
+                  if new and (old := shape.known(cache, ref)) is not None
+                  and old.get("edit") != new.get("edit")]
+        shape.remember(cache, found)
+        if edited:
+            focus.forget(cache, edited)
+            tone.forget(cache, edited)
     except Exception:  # noqa: BLE001 - the photos still show; only their shape is unknown
         log.info("immich_shapes_not_kept")
 
@@ -581,6 +591,51 @@ async def immich_people() -> list[dict[str, Any]]:
     ]
 
 
+#: How long Immich's birthdays are trusted (they change about never).
+BIRTHDAYS_FRESH_SECONDS = 3600
+_birthdays: tuple[float, str, dict[str, str]] = (0.0, "", {})
+
+
+async def immich_birthdays(today: datetime.date, leave_out_people: tuple[str, ...] = ()
+                           ) -> dict[str, str]:
+    """Asset id -> whose birthday it is today, for the people Immich has a
+    birth date for and whose birthday is today (#122, pictures/rules.py).
+    Empty on any other day, without Immich, or when it does not say."""
+    from homeframe.pictures import rules
+
+    global _birthdays
+    if not (immich_url() and _immich_key()):
+        return {}
+    stamp = today.isoformat()
+    if _birthdays[1] == stamp and time.time() - _birthdays[0] < BIRTHDAYS_FRESH_SECONDS:
+        found = _birthdays[2]
+    else:
+        found = {}
+        try:
+            async with httpx.AsyncClient(timeout=30) as c:
+                r = await c.get(f"{immich_url()}/api/people",
+                                headers={"x-api-key": _immich_key()},
+                                params={"withHidden": "false"})
+                if r.status_code != 200:
+                    return {}
+                body = r.json()
+                people = body.get("people", []) if isinstance(body, dict) else body
+                for person in people:
+                    if not (isinstance(person, dict) and person.get("id") and person.get("name")
+                            and not person.get("isHidden")
+                            and rules.birthday_today(person.get("birthDate"), today)):
+                        continue
+                    for asset in await _photos_of(c, str(person["id"])) or ():
+                        found.setdefault(asset, f"{person['id']}|{person['name']}")
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            log.info("immich_birthdays_unread", why=_why(exc))
+            return {}
+        _birthdays = (time.time(), stamp, found)
+    hidden = set(leave_out_people)
+    return {asset: who.partition("|")[2] for asset, who in found.items()
+            if who.partition("|")[0] not in hidden}
+
+
 async def immich_photo_info(asset_id: str) -> dict[str, Any] | None:
     """When and where an Immich photo was taken, for a Frame's caption:
     `{"taken": "2024-07-04", "place": "Portland, Oregon"}` (either may be
@@ -617,22 +672,44 @@ async def immich_photo_info(asset_id: str) -> dict[str, Any] | None:
 _info_cache: dict[str, dict[str, Any]] = {}
 
 
+def edit_mark(asset_id: str) -> str | None:
+    """The mark of this photo's edit in Immich (pictures/shape.py `edit_mark`),
+    as last read; None for a photo as it was taken."""
+    from homeframe.pictures import shape
+
+    for kind in ("i", "v"):
+        mark = (shape.known(cache_dir(), f"{kind}/{asset_id}") or {}).get("edit")
+        if mark:
+            return str(mark)
+    return None
+
+
 async def immich_image(asset_id: str) -> str | None:
-    """Path of a cached preview-size rendition of an Immich photo."""
+    """Path of a cached preview-size rendition of an Immich photo.
+
+    A photo edited in Immich (a crop, a rotation: #122) is asked for as
+    edited and kept under its edit's mark, so the screens show the picture as
+    the household left it and a later edit is fetched again; one never edited
+    is asked for exactly as before."""
     os.makedirs(cache_dir(), exist_ok=True)
+    name = os.path.basename(asset_id)
+    mark = edit_mark(name)
     try:
-        path = inside(cache_dir(), f"immich-{os.path.basename(asset_id)}.jpg")
+        path = inside(cache_dir(), f"immich-{name}.{mark}.jpg" if mark else f"immich-{name}.jpg")
     except PathEscape:
         return None
     if os.path.exists(path):
         return path
     if not (immich_url() and _immich_key()):
         return None
+    params = {"size": "preview"}
+    if mark:
+        params["edited"] = "true"
     try:
         async with httpx.AsyncClient(timeout=60) as c:
             r = await c.get(
                 f"{immich_url()}/api/assets/{asset_id}/thumbnail",
-                params={"size": "preview"},
+                params=params,
                 headers={"x-api-key": _immich_key()},
             )
     except httpx.HTTPError as exc:
@@ -643,10 +720,38 @@ async def immich_image(asset_id: str) -> str | None:
         if r.status_code in (401, 403) or r.status_code >= 500:
             _immich_down(f"it answered {r.status_code}")
         return None
-    with open(path + ".tmp", "wb") as fh:
+    tmp = f"{path}.{uuid.uuid4().hex[:6]}.tmp"
+    with open(tmp, "wb") as fh:
         fh.write(r.content)
-    os.replace(path + ".tmp", path)
+    os.replace(tmp, path)
+    if mark:
+        _drop_older_edits(name, keep=path)
     return path
+
+
+def _drop_older_edits(name: str, *, keep: str) -> None:
+    """The copies kept under this photo's earlier edits."""
+    try:
+        names = os.listdir(cache_dir())
+    except OSError:
+        return
+    for other in names:
+        if other.startswith(f"immich-{name}.") and other.endswith(".jpg"):
+            path = os.path.join(cache_dir(), other)
+            if path != keep and other != f"immich-{name}.jpg":
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
+
+def picture_url(ref: str, size: str = "hd", shape: dict[str, Any] | None = None) -> str:
+    """Where a screen fetches a picture (api/wallpapers.py). A photo edited
+    in Immich carries its edit's mark, so the address changes with the edit
+    (the answer is cached by the screens as never changing)."""
+    url = f"/api/wallpapers/img/{ref}?size={size}"
+    mark = (shape or {}).get("edit")
+    return f"{url}&e={mark}" if mark else url
 
 
 async def immich_add_to_album(album_id: str, asset_id: str) -> bool:

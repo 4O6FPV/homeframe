@@ -109,6 +109,11 @@ class HomeframeClient:
     async def voice_message(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", "/voice/message", payload)
 
+    # Household actions by voice (#131): a camera or a view on a screen, an item
+    # on a Homeframe list, today's calendar. Homeframe checks each one.
+    async def voice_action(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/voice/action", payload)
+
 
 def _detail(payload: Any) -> str | None:
     """FastAPI's error body: a string, or a list of validation errors."""

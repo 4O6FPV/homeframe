@@ -21,13 +21,14 @@ are its callers.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from homeframe.core.logging import get_logger
 from homeframe.models.dashboard import Dashboard, Page, WidgetInstance
 from homeframe.models.frame import FRAME_BOARD_ID, TRANSITIONS, FrameSettings, new_frame
 from homeframe.models.panel import Panel, ScreenPolicy
+from homeframe.pictures.rules import PhotoRules
 
 log = get_logger(__name__)
 
@@ -195,40 +196,145 @@ def unmake(ctx: Any, panel_id: str) -> Panel:
 
 @dataclass(frozen=True)
 class PhotoOptions:
-    """How a screen walks its photos beyond which albums (#83)."""
+    """How a screen walks its photos beyond which albums (#83, #122)."""
 
     order: str = "shuffle"
     videos: bool = False
     leave_out: tuple[str, ...] = ()
+    rules: PhotoRules = field(default_factory=PhotoRules)
 
 
-def photo_options(ctx: Any, panel: Any) -> PhotoOptions:
-    """A Frame's order, "Include videos" and people left out; a resting
-    wall's from its screensaver. A Frame showing its screensaver's photos
-    (no albums of its own) leaves out the screensaver's people as well as
-    its own: leaving somebody out is never undone by falling back."""
+@dataclass(frozen=True)
+class PhotoPlan:
+    """Which photos a screen shows and by what rules, and whose they are
+    (`source`: "frame", "screensaver:<id>", "room:<id>" or "screen:<id>")."""
+
+    albums: tuple[str, ...]
+    options: PhotoOptions
+    source: str
+
+
+#: How many "same as" steps are followed (a screen like a screen like a room
+#: like a room...): more is a loop or a maze, and ends at the screen's own.
+_SAME_AS_MOST = 6
+
+
+def room_plan(ctx: Any, room_id: str | None, _seen: tuple[str, ...] = ()) -> PhotoPlan | None:
+    """A room's photos (`Room.photos`), following "same as another room";
+    None when the room has none of its own to give."""
+    if not room_id or room_id in _seen or len(_seen) >= _SAME_AS_MOST:
+        return None
+    room = ctx.panels.get_room(room_id)
+    photos = getattr(room, "photos", None)
+    if photos is None or not photos.set:
+        return None
+    if photos.same_as:
+        return room_plan(ctx, photos.same_as, (*_seen, room_id))
+    return PhotoPlan(
+        tuple(photos.albums),
+        PhotoOptions(photos.order, bool(photos.videos), tuple(photos.leave_out), photos.rules),
+        f"room:{room_id}",
+    )
+
+
+def _own_plan(ctx: Any, panel: Any) -> PhotoPlan:
+    """A Frame's own albums and rules; a resting wall's screensaver's. A
+    Frame with no albums of its own shows its screensaver's photos by its own
+    rules, and leaves out the screensaver's people as well as its own:
+    leaving somebody out is never undone by falling back."""
     profile = ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
     settings = getattr(panel, "frame", None)
     if settings is None:
-        return PhotoOptions(getattr(profile, "order", "shuffle"),
-                            bool(getattr(profile, "videos", False)),
-                            tuple(getattr(profile, "leave_out", ()) or ()))
+        return PhotoPlan(
+            tuple(profile.albums),
+            PhotoOptions(getattr(profile, "order", "shuffle"),
+                         bool(getattr(profile, "videos", False)),
+                         tuple(getattr(profile, "leave_out", ()) or ()),
+                         getattr(profile, "rules", None) or PhotoRules()),
+            f"screensaver:{profile.id}",
+        )
     people = list(settings.leave_out)
     if not settings.albums:
         people += list(getattr(profile, "leave_out", ()) or ())
-    return PhotoOptions(settings.order, bool(settings.videos), tuple(dict.fromkeys(people)))
+    return PhotoPlan(
+        tuple(settings.albums or profile.albums or ["bundled"]),
+        PhotoOptions(settings.order, bool(settings.videos), tuple(dict.fromkeys(people)),
+                     settings.rules),
+        "frame" if settings.albums else f"screensaver:{profile.id}",
+    )
+
+
+def _with_own_people(plan: PhotoPlan, panel: Any) -> PhotoPlan:
+    """Somebody else's plan, still leaving out the people this Frame leaves out."""
+    settings = getattr(panel, "frame", None)
+    own = tuple(getattr(settings, "leave_out", ()) or ())
+    if not own:
+        return plan
+    people = tuple(dict.fromkeys((*plan.options.leave_out, *own)))
+    return PhotoPlan(plan.albums, PhotoOptions(plan.options.order, plan.options.videos, people,
+                                               plan.options.rules), plan.source)
+
+
+def photo_plan(ctx: Any, panel: Any, _seen: tuple[str, ...] = ()) -> PhotoPlan:
+    """Whose photos a screen shows (#122), in this order:
+
+    1. "Same as" (`Panel.photos_from`): that screen's plan, or that room's
+       photos; "own" skips the room's.
+    2. A Frame's own albums.
+    3. Its room's photos (`Room.photos`), when the room has some.
+    4. Its screensaver's.
+
+    A "same as" that leads nowhere (the room has no photos, the screen is
+    gone, a loop) falls through to the screen's own."""
+    if panel is None:
+        return _own_plan(ctx, None)
+    source = getattr(panel, "photos_from", None) or ""
+    kind, _, ref = source.partition(":")
+    seen = (*_seen, getattr(panel, "id", ""))
+    if kind == "screen" and ref not in seen and len(seen) < _SAME_AS_MOST:
+        other = ctx.panels.get(ref)
+        if other is not None:
+            return _with_own_people(photo_plan(ctx, other, seen), panel)
+    if kind == "room":
+        plan = room_plan(ctx, ref)
+        if plan is not None:
+            return _with_own_people(plan, panel)
+    settings = getattr(panel, "frame", None)
+    if source != "own" and not kind and not (settings is not None and settings.albums):
+        plan = room_plan(ctx, getattr(panel, "room_id", None))
+        if plan is not None:
+            return _with_own_people(plan, panel)
+    return _own_plan(ctx, panel)
+
+
+def photo_options(ctx: Any, panel: Any) -> PhotoOptions:
+    """A screen's order, "Include videos", people left out and photo rules
+    (`photo_plan`)."""
+    return photo_plan(ctx, panel).options
 
 
 def photo_source(ctx: Any, panel: Any) -> tuple[list[str], int]:
-    """(album ids, seconds a photo) for a screen: a Frame's own albums and pace
-    where it set them, its screensaver's otherwise."""
+    """(album ids, seconds a photo) for a screen: the albums of its plan
+    (`photo_plan`), at its own pace: a Frame's where it set one, its
+    screensaver's otherwise."""
     profile = ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
     settings = getattr(panel, "frame", None)
+    albums = list(photo_plan(ctx, panel).albums)
     if settings is None:
-        return list(profile.albums), int(profile.interval_seconds)
-    albums = list(settings.albums or profile.albums or ["bundled"])
+        return albums, int(profile.interval_seconds)
     seconds = getattr(settings, "interval_seconds", None) or profile.interval_seconds
     return albums, int(seconds)
+
+
+def caption_choice(ctx: Any, panel: Any) -> tuple[bool, bool]:
+    """(caption, with the place) for a screen: a Frame's corner setting, a
+    resting wall's screensaver's (#122)."""
+    settings = getattr(panel, "frame", None)
+    if settings is not None:
+        return bool(settings.extras.caption), bool(settings.extras.caption_place)
+    profile = ctx.screensavers.resolve(getattr(panel, "screensaver_id", None))
+    caption = bool(getattr(profile, "caption", False))
+    return caption, caption and bool(getattr(profile, "caption_place", False))
 
 
 #: A size a screen may say it is, in pixels (a phone at 3x is still under this).
@@ -300,6 +406,8 @@ def widget_config(ctx: Any, panel: Any) -> dict[str, Any]:
     extras = settings.extras.model_dump(mode="json")
     if not extras["caption"]:
         extras["caption_place"] = False
+    # Today's memories say so in the corner, with or without captions (#122).
+    extras["memories"] = bool(photo_plan(ctx, panel).options.rules.leads)
     return {
         "interval_seconds": seconds,
         "transition": settings.transition,
@@ -417,10 +525,15 @@ async def suggestions(ctx: Any, panel: Any, *, scope: str = "albums",
     its screensaver's); "library": every photo in Immich, the ones it shows
     already left out of the strip (they are counted)."""
     from homeframe.pictures import library, shape
+    from homeframe.pictures import rules as photo_rules
 
     albums, _seconds = photo_source(ctx, panel)
-    showing = await library.leave_out(await library.album_items(albums),
-                                       photo_options(ctx, panel).leave_out)
+    options = photo_options(ctx, panel)
+    showing = await library.leave_out(await library.album_items(albums), options.leave_out)
+    # What its photo rules leave out is not "in rotation" (#122).
+    showing = photo_rules.keep(
+        showing, await asyncio.to_thread(shape.shapes_for, library.cache_dir(), showing),
+        options.rules)
     if scope == "library":
         pool = [f"i/{asset}" for asset in await library.immich_search({})]
     else:

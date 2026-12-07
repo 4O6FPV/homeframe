@@ -8,7 +8,7 @@ One sign-in, two-factor sign-in from outside, and Homeframe accounts linked to y
 
 ## Do you need it?
 
-No. Homeframe's own sign-in works on its own.
+No. Homeframe's own sign-in works on its own. If your sign-in service speaks OpenID Connect, you can also put its button on Homeframe's own sign-in page instead: see [Sign in with your own provider](sign-in-with-your-provider.md).
 
 ## What to set up, and where
 

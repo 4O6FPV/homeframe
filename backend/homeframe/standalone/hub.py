@@ -8,7 +8,12 @@ of them a second source, the household's own calendars, weather and lists are
 Assistant:
 
     calendar.homeframe_<id>    an ICS feed or CalDAV calendar (standalone/ics.py), or a
-                               Google or Microsoft 365 calendar (standalone/accounts.py)
+                               Google or Microsoft 365 calendar (standalone/accounts.py).
+                               A CalDAV calendar the household let Homeframe write to
+                               (iCloud, Nextcloud: standalone/caldav.py) takes new events,
+                               changes and deletes the way Home Assistant's calendars do:
+                               the `calendar.create_event` service and the
+                               `calendar/event/update` and `calendar/event/delete` commands
     weather.homeframe          the household's town, from Open-Meteo (standalone/weather.py)
                                or the service it chose (standalone/weather_providers.py)
     todo.homeframe_<id>        a shopping or to-do list kept by Homeframe
@@ -41,17 +46,19 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 
+from homeframe.core import calendar_edit
 from homeframe.core.locale import weather_units, weather_units_follow_language
 from homeframe.core.logging import get_logger
 from homeframe.ha.errors import HACommandError
 from homeframe.ha.local import NOT_LOCAL, is_local
 from homeframe.models.appearance import Appearance
-from homeframe.standalone import accounts, ics, weather, weather_providers
+from homeframe.standalone import accounts, caldav, ics, tasks, weather, weather_providers
 from homeframe.standalone.model import (
     PREFIX,
     WEATHER_ENTITY,
     CalendarAccount,
     CalendarSource,
+    DavAccount,
     ListItem,
     LocalList,
     StandaloneConfig,
@@ -73,10 +80,18 @@ STATE_WINDOW_DAYS = 14
 WEATHER_RETRY_SECONDS = 120.0
 #: A calendar link that failed is not asked again for this long.
 FEED_RETRY_SECONDS = 60.0
+#: An account's list of calendars is asked for again after this.
+DAV_FOUND_SECONDS = 300.0
 #: How often the loop looks at what needs refreshing.
 TICK_SECONDS = 60.0
 #: A list keeps ticked-off items this long before tidying them away.
 DONE_KEEP_SECONDS = 7 * 24 * 3600
+
+#: Create, delete and update: a CalDAV calendar the household lets Homeframe write to.
+WRITE_FEATURES = (
+    calendar_edit.CREATE_EVENT | calendar_edit.DELETE_EVENT | calendar_edit.UPDATE_EVENT
+)
+EVENT_COMMANDS = ("calendar/event/update", "calendar/event/delete")
 
 StateListener = Callable[[dict[str, dict[str, Any] | None]], None]
 
@@ -91,6 +106,10 @@ def _targets(payload: dict[str, Any]) -> list[str]:
     if isinstance(ids, list):
         return [str(i) for i in ids]
     return []
+
+
+def _writes(source: CalendarSource) -> bool:
+    return source.kind == "caldav" and source.writable
 
 
 def _bound(value: Any, *, end: bool) -> datetime | None:
@@ -175,6 +194,19 @@ class LocalSources:
         self._account_locks: dict[str, asyncio.Lock] = {}
         #: Why an account's last token renewal failed ("" when it did not).
         self.account_errors: dict[str, str] = {}
+        #: Why a CalDAV account's calendars could not be listed last time.
+        self.dav_errors: dict[str, str] = {}
+        self._dav_found: dict[str, tuple[float, list[caldav.Collection]]] = {}
+        #: Why a connected service (Todoist, Paperless-ngx) last failed, and
+        #: when it last answered (standalone/health.py).
+        self.service_errors: dict[str, str] = {}
+        self.service_checked: dict[str, float] = {}
+        #: When a service was last looked at for new things (Paperless's inbox tag).
+        self.service_pulled: dict[str, float] = {}
+        self._on_tick: list[Callable[[], Any]] = []
+        #: Each linked list's last sync: {"at", "error", "code", "error_at"}.
+        self._list_sync: dict[str, dict[str, Any]] = {}
+        self._list_locks: dict[str, asyncio.Lock] = {}
         self._states: dict[str, dict[str, Any]] = {}
         self._listeners: list[StateListener] = []
         self._task: asyncio.Task | None = None
@@ -190,6 +222,11 @@ class LocalSources:
         """Run after a calendar, list or the weather place is added or removed
         (the registry rebuilds, so the pickers see it)."""
         self._on_change.append(callback)
+
+    def on_tick(self, callback: Callable[[], Any]) -> None:
+        """Run at every look of the refresh loop (a service that needs more
+        than the hub has: Paperless-ngx fills the household inbox)."""
+        self._on_tick.append(callback)
 
     def config(self) -> StandaloneConfig:
         return self.store.get()
@@ -294,8 +331,16 @@ class LocalSources:
             "source": source.kind,
             "person": source.person,
             "on_screens": source.on_screens,
-            "supported_features": 0,
+            # Home Assistant's CalendarEntityFeature bits: what the calendar
+            # sheet offers is read from here (core/calendar_edit.py).
+            "supported_features": WRITE_FEATURES if _writes(source) else 0,
         }
+        if source.own_lane and not source.person:
+            attributes["own_lane"] = True
+        if feed is not None and feed.fetched_at:
+            # When it was last read well (a screen says how old what it shows is
+            # when the feed then fails: a school feed down for a day, #129).
+            attributes["read_at"] = datetime.fromtimestamp(feed.fetched_at, UTC).isoformat()
         if feed is not None and feed.error:
             attributes["error"] = feed.error
         state = "off"
@@ -334,6 +379,8 @@ class LocalSources:
                 "friendly_name": local_list.name,
                 "supported_features": TODO_FEATURES,
                 "kind": local_list.kind,
+                # Also kept in a task manager (standalone/tasks.py): which one.
+                **({"source": local_list.source} if local_list.source else {}),
             },
         )
 
@@ -362,7 +409,7 @@ class LocalSources:
     @staticmethod
     def services() -> dict[str, dict[str, Any]]:
         return {
-            "calendar": {"get_events": {}},
+            "calendar": {"get_events": {}, "create_event": {}},
             "weather": {"get_forecasts": {}},
             "todo": {
                 name: {}
@@ -427,6 +474,15 @@ class LocalSources:
             return answer
 
         standalone = not client.is_configured
+        if command_type in EVENT_COMMANDS:
+            entity_id = str(payload.get("entity_id") or "")
+            if not (self.owns(entity_id) or (is_local(entity_id) and standalone)):
+                return NOT_MINE
+            try:
+                await self.write_event(command_type, payload)
+            except (StorageError, ValueError) as exc:
+                raise HACommandError("invalid_request", str(exc), command=command_type) from exc
+            return None
         if command_type == "get_states":
             if standalone:
                 return self.states()
@@ -451,6 +507,10 @@ class LocalSources:
             for entity_id in targets:
                 response[entity_id] = {"events": await self.events(entity_id, start, end)}
             return {"response": response}
+        if domain == "calendar" and service == "create_event":
+            for entity_id in targets:
+                await self.write_event("create", {"entity_id": entity_id, "event": data})
+            return {"response": {}}
         if domain == "weather" and service == "get_forecasts":
             kind = str(data.get("type") or "daily")
             return {
@@ -498,13 +558,16 @@ class LocalSources:
                     # does not refetch for every page.
                     wide_start = min(start, datetime.now(UTC) - timedelta(days=31))
                     wide_end = max(end, datetime.now(UTC) + timedelta(days=62))
-                    data = await (self._fetch_caldav or ics.fetch_caldav)(
-                        self.store.calendar_url(source.id),
-                        source.username,
-                        self.store.calendar_password(source.id),
-                        wide_start,
-                        wide_end,
-                    )
+                    url, username, password = self.dav_credentials(source)
+                    if self._fetch_caldav is not None:
+                        data = await self._fetch_caldav(
+                            url, username, password, wide_start, wide_end
+                        )
+                    else:
+                        data = await ics.fetch_caldav(
+                            url, username, password, wide_start, wide_end,
+                            transport=self._transport,
+                        )
                     feed.window = (wide_start, wide_end)
                 else:
                     data = [
@@ -548,7 +611,15 @@ class LocalSources:
             return out
         for chunk in chunks:
             try:
-                out.extend(await asyncio.to_thread(ics.parse_calendar, chunk, start, end, zone))
+                out.extend(
+                    await asyncio.to_thread(
+                        # A calendar that can be changed says which occurrence
+                        # each event is: a change needs it.
+                        lambda chunk=chunk: ics.parse_calendar(
+                            chunk, start, end, zone, repeats=_writes(source)
+                        )
+                    )
+                )
             except ics.FeedError as exc:
                 feed = self._feeds.setdefault(source.id, ics.FeedCache())
                 feed.error, feed.error_code = str(exc), exc.code
@@ -584,6 +655,25 @@ class LocalSources:
             "code": feed.error_code,
         }
 
+    def list_status(self, list_id: str) -> dict[str, Any]:
+        """A linked list's sync, in a calendar feed's shape (`feed_status`)."""
+        sync = self._list_sync.get(list_id)
+        if sync is None:
+            return {"state": "pending", "fetched_at": None, "error": "", "code": ""}
+        if sync.get("error"):
+            state = "stale" if sync.get("at") else "failed"
+        else:
+            state = "ok" if sync.get("at") else "pending"
+        return {
+            "state": state,
+            "fetched_at": sync.get("at") or None,
+            "error": sync.get("error", ""),
+            "code": sync.get("code", ""),
+        }
+
+    def forget_list_sync(self, list_id: str) -> None:
+        self._list_sync.pop(list_id, None)
+
     def forget_feed(self, calendar_id: str) -> None:
         self._feeds.pop(calendar_id, None)
 
@@ -594,6 +684,80 @@ class LocalSources:
         if feed is not None:
             feed.fetched_at = 0.0
             feed.error_at = 0.0
+
+    # --- writing to a CalDAV calendar ----------------------------------------
+
+    def dav_credentials(self, source: CalendarSource) -> tuple[str, str, str]:
+        """(collection address, user name, app password) for a CalDAV calendar:
+        its account's when it was found through one, else its own."""
+        url = self.store.calendar_url(source.id)
+        account = self.config().dav_account(source.account) if source.account else None
+        if account is not None:
+            return url, account.username, self.store.dav_password(account.id)
+        return url, source.username, self.store.calendar_password(source.id)
+
+    async def dav_collections(
+        self, account: DavAccount, *, fresh: bool = False
+    ) -> list[caldav.Collection]:
+        """The account's calendars and task lists, asked for at most every few
+        minutes (the admin lists them, then adds one: one discovery, not two)."""
+        kept = self._dav_found.get(account.id)
+        if kept is not None and not fresh and self._now() - kept[0] < DAV_FOUND_SECONDS:
+            return kept[1]
+        try:
+            found = await caldav.discover(
+                account.server, account.username, self.store.dav_password(account.id),
+                transport=self._transport,
+            )
+        except ics.FeedError as exc:
+            self.dav_errors[account.id] = str(exc)
+            raise
+        self.dav_errors.pop(account.id, None)
+        self._dav_found[account.id] = (self._now(), found)
+        return found
+
+    def forget_dav(self, account_id: str) -> None:
+        self.dav_errors.pop(account_id, None)
+        self._dav_found.pop(account_id, None)
+
+    async def write_event(self, what: str, payload: dict[str, Any]) -> None:
+        """A new event ("create"), or `calendar/event/update` / `.../delete`,
+        on one of Homeframe's own calendars (standalone/caldav.py)."""
+        entity_id = str(payload.get("entity_id") or "")
+        source = self.config().calendar(entity_id[len(f"calendar.{PREFIX}") :])
+        if source is None:
+            raise HACommandError("not_found", "That calendar is gone", command=what)
+        if not _writes(source):
+            raise HACommandError(
+                "not_supported", "That calendar is read-only in Homeframe", command=what
+            )
+        url, username, password = self.dav_credentials(source)
+        uid = str(payload.get("uid") or "")
+        occurrence = str(payload.get("recurrence_id") or "") or None
+        zone = _local_zone()
+        try:
+            if what == "create":
+                await caldav.create_event(
+                    url, username, password, caldav.fields_from(payload.get("event") or {}),
+                    transport=self._transport,
+                )
+            elif what == "calendar/event/update":
+                await caldav.change_event(
+                    url, username, password, uid, occurrence,
+                    caldav.fields_from(payload.get("event") or {}),
+                    zone=zone, transport=self._transport,
+                )
+            else:
+                await caldav.delete_event(
+                    url, username, password, uid, occurrence,
+                    zone=zone, transport=self._transport,
+                )
+        except ics.FeedError as exc:
+            log.info("calendar_write_failed", calendar=source.id, code=exc.code)
+            raise HACommandError(exc.code, str(exc), command=what) from exc
+        # Read again now: the screen that made the change shows it at once.
+        self.read_again(source.id)
+        await self.refresh_calendar(source)
 
     # --- calendars through a signed-in account ------------------------------
 
@@ -615,6 +779,8 @@ class LocalSources:
                     client_secret=self.store.account_secret(account.id, "client_secret"),
                     tenant=account.tenant,
                     transport=self._transport,
+                    # Only when the account signed in for its to-do lists too.
+                    **({"tasks": True} if account.tasks else {}),
                 )
             except accounts.AccountError as exc:
                 self.account_errors[account.id] = exc.code
@@ -786,13 +952,26 @@ class LocalSources:
                 }
             return {"response": response}
         for list_id in list_ids:
-            self.change_list(list_id, service, data)
+            linked = self.config().list_(list_id)
+            if linked is not None and linked.source:
+                # Kept in a task manager too: changed there first (standalone/tasks.py).
+                try:
+                    await tasks.change(self, linked, service, data)
+                except ics.FeedError as exc:
+                    raise HACommandError(exc.code, str(exc), command="call_service") from exc
+            else:
+                self.change_list(list_id, service, data)
         return {"response": {}}
 
     def change_list(
-        self, list_id: str, service: str, data: dict[str, Any], *, by: str = ""
+        self, list_id: str, service: str, data: dict[str, Any], *, by: str = "",
+        remote_ids: dict[str, str] | None = None,
     ) -> LocalList:
+        """One `todo.*` change to Homeframe's copy of a list. `remote_ids`: for
+        a linked list, the ids its service gave ("new" for an added item, an
+        item's uid for one sent up just now): standalone/tasks.py."""
         changed: dict[str, LocalList] = {}
+        remote_ids = remote_ids or {}
 
         def apply(config: StandaloneConfig) -> None:
             local_list = config.list_(list_id)
@@ -816,10 +995,15 @@ class LocalSources:
                         "invalid_format", "That list is full", command="call_service"
                     )
                 local_list.items.append(
-                    ListItem(uid=uuid.uuid4().hex[:12], summary=summary, by=by, added=now)
+                    ListItem(
+                        uid=uuid.uuid4().hex[:12], summary=summary, by=by, added=now,
+                        remote_id=remote_ids.get("new", ""),
+                    )
                 )
             elif service == "update_item":
                 item = _find(local_list, data.get("item"))
+                if item.uid in remote_ids:
+                    item.remote_id = remote_ids[item.uid]
                 if data.get("rename"):
                     item.summary = str(data["rename"]).strip()[:255] or item.summary
                 status = data.get("status")
@@ -880,6 +1064,16 @@ class LocalSources:
             feed = self._feeds.get(source.id)
             if feed is None or not feed.fresh(source.refresh_minutes * 60, self._now()):
                 await self.refresh_calendar(source)
+        for local_list in config.lists:
+            if tasks.due(self, local_list):
+                await tasks.sync(self, local_list.id)
+        for callback in list(self._on_tick):
+            try:
+                result = callback()
+                if asyncio.iscoroutine(result):
+                    await result
+            except Exception:  # noqa: BLE001 - one service must not stop the loop
+                log.exception("standalone_tick_callback_failed")
 
     async def _run(self) -> None:
         while True:

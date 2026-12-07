@@ -11,6 +11,7 @@
 import { el, setText } from '../core/dom.js';
 import { formatTime } from '../core/format.js';
 import { formatLocale, t } from '../core/i18n.js';
+import { captionText } from '../core/photo-caption.js';
 import { nextEventLine, splitClock, weatherLine } from './window-day.js';
 
 /** First `weather.` entity in view, when the Frame names none. */
@@ -18,19 +19,8 @@ function firstWeather(states) {
   return Object.keys(states ?? {}).find((id) => id.startsWith('weather.')) ?? null;
 }
 
-/** "July 4, 2024 · Portland, Oregon" from a photo's info (api/frames.py). */
-export function captionText(info, locale = formatLocale()) {
-  if (!info) return '';
-  const parts = [];
-  if (info.taken) {
-    const at = new Date(`${info.taken}T12:00:00`);
-    if (!Number.isNaN(at.getTime())) {
-      parts.push(at.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' }));
-    }
-  }
-  if (info.place) parts.push(String(info.place));
-  return parts.join(' · ');
-}
+// The caption's words are shared with the resting wall (core/photo-caption.js).
+export { captionText };
 
 export function createCorner(extras = {}) {
   const time = el('div', { class: 'hd-frame__time' });
@@ -43,7 +33,8 @@ export function createCorner(extras = {}) {
     extras.date && date,
     extras.weather && weather,
     extras.next_event && event,
-    extras.caption && caption,
+    // Today's memories say so (#122) even on a Frame with no captions.
+    (extras.caption || extras.memories) && caption,
   ].filter(Boolean);
   const root = el('div', {
     class: 'hd-frame__corner',
@@ -85,7 +76,7 @@ export function createCorner(extras = {}) {
       }
     },
     caption(text) {
-      if (!extras.caption) return;
+      if (!extras.caption && !extras.memories) return;
       setText(caption, text ?? '');
       caption.classList.toggle('is-blank', !caption.textContent);
       caption.setAttribute('aria-label', text ? t('frame.caption', { text }) : '');

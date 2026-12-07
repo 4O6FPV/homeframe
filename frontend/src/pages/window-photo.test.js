@@ -5,6 +5,7 @@ import { offerAttention } from '../core/attention.js';
 import { whenFreeToShow } from '../core/greet.js';
 import { nightHint, photoSheet, resultLine, targetChoices } from './window-photo.js';
 import windowWidget from './window.js';
+import { photoSheetPart } from './window-photo-menu.js';
 import { _resetSurfaceManager } from '../core/surface-manager.js';
 
 // One arbiter per test (core/surface-manager.js): a board a test leaves open must not stand in front of the next.
@@ -202,6 +203,8 @@ describe('on the house menu and on the walls', () => {
   }
 
   it('a phone (no screen token) has Send a photo in the house menu; a wall does not', async () => {
+    // The sheet is loaded on demand (window-photo-menu.js); in memory, as after the prefetch.
+    await photoSheetPart.load();
     const phone = await mountWindow({ panelId: null });
     phone.querySelector('.hd-win__more').click();
     const entry = [...phone.querySelectorAll('.hd-win__overlay:not(.is-closing):not(.is-under) .hd-win__house .hd-win__chip')].find((c) => c.textContent === 'Send a photo');
@@ -258,5 +261,80 @@ describe('the directive waits for a free screen', () => {
     expect(shown).toHaveLength(1);
     whenFreeToShow(null, 'photo', { type: 'photo' }, (d) => shown.push(d));
     expect(shown).toHaveLength(2);
+  });
+});
+
+describe('showing a photo from the library (#122)', () => {
+  const library = () => ({
+    photoTargets: vi.fn(async () => TARGETS),
+    sendPhoto: vi.fn(),
+    photoPickAlbums: vi.fn(async () => ({ albums: [
+      { id: 'family', name: 'Family', kind: 'immich' },
+      { id: 'trips', name: 'Trips', kind: 'upload' },
+    ] })),
+    photoPickPhotos: vi.fn(async (album, offset) => (album === 'family'
+      ? { album, total: 3, offset, photos: offset ? [{ ref: 'i/c', url: '/api/wallpapers/img/i/c?size=sd', taken: null }] : [
+        { ref: 'i/a', url: '/api/wallpapers/img/i/a?size=sd', taken: '2025-05-01' },
+        { ref: 'i/b', url: '/api/wallpapers/img/i/b?size=sd', taken: null },
+      ] }
+      : { album, total: 1, offset, photos: [{ ref: 'u/t', url: '/api/wallpapers/img/u/t?size=sd', taken: null }] })),
+    showPhoto: vi.fn(async () => ({ shown: 1, held: ['Bedroom wall'], walls: ['kitchen'], tvs: [] })),
+  });
+  const chipNamed = (root, text) => [...root.querySelectorAll('.hd-win__chip')].find((c) => c.textContent === text);
+
+  it('offers the library only where the server has one', async () => {
+    const { root } = await openSheet({ photoTargets: vi.fn(async () => TARGETS), sendPhoto: vi.fn() });
+    expect(chipNamed(root, 'From the library')).toBeUndefined();
+  });
+
+  it('picks an album and a photo, and shows it without sending anything up', async () => {
+    const api = library();
+    const { root } = await openSheet(api);
+    chipNamed(root, 'From the library').click();
+    await flush();
+    // The first album is open, its photos newest first as the server gave them.
+    expect(root.querySelector('[data-album="family"]').getAttribute('aria-pressed')).toBe('true');
+    expect([...root.querySelectorAll('.hd-win__photo-cell')].map((cell) => cell.dataset.ref)).toEqual(['i/a', 'i/b']);
+    expect(root.querySelector('.hd-win__photo-cell').getAttribute('aria-label')).toBe('Photo 1, 2025-05-01');
+    // The rest of the album, a page at a time.
+    chipNamed(root, '1 more').click();
+    await flush();
+    expect(api.photoPickPhotos).toHaveBeenLastCalledWith('family', 2);
+    expect(root.querySelectorAll('.hd-win__photo-cell')).toHaveLength(3);
+
+    root.querySelector('[data-album="trips"]').click();
+    await flush();
+    root.querySelector('[data-ref="u/t"]').click();
+    expect(root.querySelector('.hd-win__photo-preview').getAttribute('src')).toBe('/api/wallpapers/img/u/t?size=sd');
+    expect(root.querySelector('[data-ref="u/t"]').getAttribute('aria-pressed')).toBe('true');
+    // It is in the library already: nothing to keep, and the button says Show.
+    expect(root.querySelector('.hd-win__switch').closest('.hd-win__row').hidden).toBe(true);
+    root.querySelector('[data-target="room:kitchen"]').click();
+    root.querySelector('.hd-win__photo-caption').value = ' Remember? ';
+    chipNamed(root, 'Show').click();
+    await flush();
+    expect(api.showPhoto).toHaveBeenCalledWith({ ref: 'u/t', album: 'trips', target: 'room:kitchen', caption: 'Remember?' });
+    expect(api.sendPhoto).not.toHaveBeenCalled();
+    expect(root.querySelector('.hd-win__photo-status').textContent).toBe('On 1 screen. Not on Bedroom wall: it is night there');
+  });
+
+  it('goes back to sending when a photo is chosen from the phone instead', async () => {
+    const api = library();
+    const { root, send } = await openSheet(api);
+    chipNamed(root, 'From the library').click();
+    await flush();
+    root.querySelector('[data-ref="i/a"]').click();
+    choose(root, photo());
+    expect(send()).toBeDefined();
+    expect(root.querySelector('[data-ref="i/a"]').getAttribute('aria-pressed')).toBe('false');
+    expect(root.querySelector('.hd-win__switch').closest('.hd-win__row').hidden).toBe(false);
+  });
+
+  it('says so when the house cannot be reached', async () => {
+    const api = { ...library(), photoPickAlbums: vi.fn(async () => { throw new Error('offline'); }) };
+    const { root } = await openSheet(api);
+    chipNamed(root, 'From the library').click();
+    await flush();
+    expect(root.textContent).toContain('Could not reach the house');
   });
 });

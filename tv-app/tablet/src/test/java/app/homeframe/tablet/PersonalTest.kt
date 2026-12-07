@@ -139,4 +139,36 @@ class PersonalTest {
         assertFalse(LinkPolicy.staysInApp("http://home.example.com/panel", servers, isRedirect = false))
         assertFalse(LinkPolicy.staysInApp("not a url", servers, isRedirect = false))
     }
+
+    @Test fun `the board's App settings message is taken from someone's own app only`() {
+        val servers = listOf("http://10.0.0.5:8080", "https://home.example.com")
+        assertEquals("HomeframeApp", AppBridge.NAME)
+        assertTrue(AppBridge.maySettings(UsePolicy.PERSONAL, "http://10.0.0.5:8080/panel?token=x", servers))
+        assertTrue(AppBridge.maySettings(UsePolicy.PERSONAL, "https://home.example.com/dashboards/sam", servers))
+        // A room's screen never: it keeps its hidden exit and its PIN.
+        assertFalse(AppBridge.maySettings(UsePolicy.ROOM, "http://10.0.0.5:8080/panel", servers))
+        assertFalse(AppBridge.maySettings("", "http://10.0.0.5:8080/panel", servers))
+    }
+
+    @Test fun `a page that is not the server's asks for Settings in vain`() {
+        val servers = listOf("http://10.0.0.5:8080", "https://home.example.com")
+        // A proxy's sign-in page, another site, another scheme or port, no page at all.
+        assertFalse(AppBridge.maySettings(UsePolicy.PERSONAL, "https://auth.example.com/?rd=x", servers))
+        assertFalse(AppBridge.maySettings(UsePolicy.PERSONAL, "http://home.example.com/panel", servers))
+        assertFalse(AppBridge.maySettings(UsePolicy.PERSONAL, "http://10.0.0.5:9000/panel", servers))
+        assertFalse(AppBridge.maySettings(UsePolicy.PERSONAL, "about:blank", servers))
+        assertFalse(AppBridge.maySettings(UsePolicy.PERSONAL, "data:text/html,<p>hi</p>", servers))
+        assertFalse(AppBridge.maySettings(UsePolicy.PERSONAL, null, servers))
+        assertFalse(AppBridge.maySettings(UsePolicy.PERSONAL, "http://10.0.0.5:8080/panel", emptyList()))
+    }
+
+    @Test fun `the Settings arrow goes back to the board, opening it when Settings was opened alone`() {
+        // From the board's menu: the board is beneath, closing Settings shows it.
+        assertFalse(AppBridge.backOpensBoard(UsePolicy.PERSONAL, taskRoot = false))
+        // From the launcher icon's long press or the tile: no board beneath yet.
+        assertTrue(AppBridge.backOpensBoard(UsePolicy.PERSONAL, taskRoot = true))
+        // Not set up yet, or a room's screen: it just closes.
+        assertFalse(AppBridge.backOpensBoard("", taskRoot = true))
+        assertFalse(AppBridge.backOpensBoard(UsePolicy.ROOM, taskRoot = true))
+    }
 }

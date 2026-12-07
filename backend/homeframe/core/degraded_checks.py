@@ -240,6 +240,15 @@ def battery_care(ctx: Any) -> DependencyStatus | None:
                   "battery care.", help="smart-plug")
 
 
+def connection_statuses(ctx: Any) -> list[DependencyStatus]:
+    """Each connected service, keyed `connection.<id>` (standalone/health.py)."""
+    if getattr(ctx, "local", None) is None:
+        return []
+    from homeframe.standalone import health  # noqa: PLC0415 - keeps this module light
+
+    return health.statuses(ctx)
+
+
 def register_checks(ctx: AppContext) -> None:
     """Bind every computed status to this context's board."""
     board = ctx.status
@@ -253,3 +262,5 @@ def register_checks(ctx: AppContext) -> None:
     board.check("feature.sleep_detection", lambda: sleep_detection(ctx))
     board.check("feature.morning_brief", lambda: morning_brief(ctx))
     board.check("feature.battery_care", lambda: battery_care(ctx))
+    # The household's own accounts (iCloud, Nextcloud, Todoist, Paperless-ngx: #138).
+    board.check("connections", lambda: connection_statuses(ctx))

@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from demo.house import AREAS, DEMO_HA_TOKEN
+from demo.house import AREAS, DEMO_HA_TOKEN, DISHWASHER
 
 log = logging.getLogger("homeframe.demo")
 
@@ -166,9 +166,21 @@ def _chores(c: httpx.Client) -> None:
     kid = people.get("Jamie")
     if not kid:
         raise KeyError("Jamie")
+    sam, alex = people.get("Sam"), people.get("Alex")
+    # The cat is one of the household (#145): feeding her is a chore of hers,
+    # and the chart says who fed her and when.
+    c.put("/api/chores/setup/pets/mochi", json={
+        "id": "mochi", "name": "Mochi", "species": "cat"}).raise_for_status()
     for chore in (
         {"id": "feed-the-cat", "name": "Feed the cat", "assignee": kid, "points": 2,
-         "window": {"start": "07:00", "end": "08:00"}},
+         "window": {"start": "07:00", "end": "08:00"}, "pet": "mochi", "feeds": True},
+        # Made by the dishwasher, not the calendar: whoever's turn it is.
+        {"id": "empty-the-dishwasher", "name": "Empty the dishwasher", "assignee": kid,
+         "rotation": [p for p in (kid, alex) if p], "points": 2,
+         "trigger": {"entity_id": DISHWASHER, "to": ["clean"]}},
+        # Sam is out: this one is up for grabs for whoever is at home.
+        *([{"id": "water-the-plants", "name": "Water the plants", "assignee": sam, "points": 2,
+            "window": {"end": "10:00"}}] if sam else []),
         {"id": "homework", "name": "Homework", "assignee": kid, "points": 3,
          "window": {"start": "16:00", "end": "18:00"}},
         {"id": "tidy-room", "name": "Tidy your room", "assignee": kid, "points": 2,
@@ -181,6 +193,10 @@ def _chores(c: httpx.Client) -> None:
         "window": {"start": "19:00", "end": "20:00"}}).raise_for_status()
     c.put("/api/chores/setup/rewards/movie-pick", json={
         "id": "movie-pick", "name": "Pick Friday's movie", "cost": 10}).raise_for_status()
+    # Everything done unlocks screen time, until eight.
+    c.put("/api/chores/setup/unlocks/screen-time", json={
+        "id": "screen-time", "person": kid, "entity_id": "input_boolean.screen_time",
+        "off_at": "20:00"}).raise_for_status()
 
 
 def _brief(c: httpx.Client) -> None:

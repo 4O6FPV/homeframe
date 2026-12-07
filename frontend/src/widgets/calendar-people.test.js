@@ -31,6 +31,24 @@ const EVENTS = [
 
 afterEach(() => { document.body.replaceChildren(); });
 
+describe('a school or team feed (#129)', () => {
+  it('nobody\'s and marked its own: a lane of its own name and color, never under Family', () => {
+    const own = calendarLanes(['calendar.alex', 'calendar.house', 'calendar.school'], [ALEX], {
+      nameOf: (id) => ({ 'calendar.school': 'Lincoln Elementary', 'calendar.house': 'House' }[id] ?? id),
+      ownColour: (id) => (id === 'calendar.school' ? '#e8796b' : ''),
+      ownLane: (id) => id === 'calendar.school',
+    });
+    expect(own.map((lane) => lane.name)).toEqual(['Alex', 'Family', 'Lincoln Elementary']);
+    expect(own[2]).toMatchObject({ key: 'calendar.school', colour: '#e8796b', calendars: ['calendar.school'], feed: true });
+    expect(own[1].calendars).toEqual(['calendar.house']);
+  });
+
+  it('a person\'s calendar is theirs, whatever it says', () => {
+    const own = calendarLanes(['calendar.alex'], [ALEX], { ownLane: () => true });
+    expect(own.map((lane) => lane.key)).toEqual(['person:person_alex']);
+  });
+});
+
 describe('the legend', () => {
   it('names each lane beside its color, and is not drawn for one lane', () => {
     const legend = laneLegend(lanes, new Set(), vi.fn());
@@ -60,6 +78,16 @@ describe('the legend', () => {
     expect(outer).not.toHaveBeenCalled();
   });
 
+  it('once somebody is filtered out, "Everyone" brings them all back', () => {
+    const onAll = vi.fn();
+    expect(laneLegend(lanes, new Set(), vi.fn(), onAll).querySelector('.is-all')).toBeNull();
+    const legend = laneLegend(lanes, new Set(['calendar.sam']), vi.fn(), onAll);
+    const everyone = legend.querySelector('.is-all');
+    expect(everyone.textContent).toBe('Everyone');
+    everyone.click();
+    expect(onAll).toHaveBeenCalled();
+  });
+
 });
 
 describe('an event\'s span', () => {
@@ -73,7 +101,7 @@ describe('an event\'s span', () => {
 });
 
 describe('the days, side by side', () => {
-  it('each event in its owner\'s column, a shared one across the top, an all-day one on every day it covers', () => {
+  it('each event in its owner\'s column, a shared one across the top, an all-day one in the band of every day it covers', () => {
     const days = laneDays(laneEvents(EVENTS, lanes), lanes, new Set(), { now: NOW, days: 2 });
     expect(days.map((d) => d.day)).toEqual([new Date(2026, 6, 15), new Date(2026, 6, 16)]);
     const [today, tomorrow] = days;
@@ -81,8 +109,10 @@ describe('the days, side by side', () => {
     expect(titles(today.cells.get('person:person_alex'))).toEqual(['Dentist']);
     expect(titles(today.cells.get('person:person_sam'))).toEqual(['Offsite']);
     expect(titles(today.shared)).toEqual(['Dinner']);
-    expect(titles(today.cells.get(FAMILY))).toEqual(['Grandma visiting']);
-    expect(titles(tomorrow.cells.get(FAMILY))).toEqual(['Grandma visiting']);
+    // All day (#129): in the day's band, not in a column.
+    expect(titles(today.allDay)).toEqual(['Grandma visiting']);
+    expect(titles(tomorrow.allDay)).toEqual(['Grandma visiting']);
+    expect(today.cells.get(FAMILY)).toEqual([]);
     expect(titles(tomorrow.cells.get('person:person_sam'))).toEqual(['Swim']);
     // Outside the days asked for: not drawn.
     expect(days.flatMap((d) => [...d.cells.values()].flat()).some((i) => i.raw.summary === 'Next week')).toBe(false);
@@ -126,6 +156,42 @@ describe('the side-by-side view', () => {
     expect(buttons.map((b) => b.textContent.split(' ')[0])).toEqual(['Dentist']);
     buttons[0].click();
     expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ raw: EVENTS[0] }), false);
+  });
+
+  it('all day is a band at the top of each day, saying whose (#129)', () => {
+    const view = lanesSideBySide(laneEvents(EVENTS, lanes), lanes, new Set(), { now: NOW, days: 2 });
+    const [today] = view.querySelectorAll('.hd-calpeople__day');
+    const band = today.querySelector('.hd-calpeople__allday');
+    expect(band.getAttribute('aria-label')).toBe('All day');
+    // Before the shared events and the columns: the first thing under the day's name.
+    expect(today.children[1]).toBe(band);
+    expect(band.textContent).toContain('Grandma visiting');
+    expect(band.querySelector('.hd-calpeople__event').classList.contains('is-band')).toBe(true);
+    expect(band.querySelector('.hd-calpeople__when').textContent).toBe('Family');
+    // Named in the order it shows: what, whose, then all day.
+    expect(band.querySelector('.hd-calpeople__event').getAttribute('aria-label')).toBe('Grandma visiting, Family, All day');
+  });
+
+  it('a repeating event carries the repeat mark, said in its name', () => {
+    const repeating = [{ summary: 'Piano', start: iso(15, 16), end: iso(15, 17), entity_id: 'calendar.alex', rrule: 'FREQ=WEEKLY' }];
+    const view = lanesSideBySide(laneEvents(repeating, lanes), lanes, new Set(), { now: NOW, days: 1 });
+    const event = view.querySelector('.hd-calpeople__event');
+    expect(event.querySelector('.hd-calpeople__repeat').getAttribute('aria-hidden')).toBe('true');
+    expect(event.getAttribute('aria-label')).toMatch(/Repeats$/);
+  });
+
+  it('a day\'s meal under its name, and a person\'s shift as a light band in their column (#129)', () => {
+    const view = lanesSideBySide(laneEvents(EVENTS, lanes), lanes, new Set(), {
+      now: NOW,
+      days: 1,
+      dayLine: () => Object.assign(document.createElement('p'), { className: 'meal', textContent: 'Dinner: Tacos' }),
+      laneNote: (lane) => (lane.key === 'person:person_sam' ? 'Nights' : ''),
+    });
+    const [today] = view.querySelectorAll('.hd-calpeople__day');
+    expect(today.querySelector('.meal').textContent).toBe('Dinner: Tacos');
+    const [alex, sam] = today.querySelectorAll('.hd-calpeople__col');
+    expect(alex.querySelector('.hd-calpeople__shift')).toBeNull();
+    expect(sam.firstElementChild.textContent).toBe('Nights');
   });
 
   it('with every lane hidden it says so, and how to bring them back', () => {

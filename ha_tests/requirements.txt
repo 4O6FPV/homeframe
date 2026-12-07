@@ -1,3 +1,8 @@
-# The Home Assistant test harness for custom integrations; it pins the
-# Home Assistant release it tests against. Python 3.13 or later.
-pytest-homeassistant-custom-component>=0.13.316
+# Home Assistant's own test harness, released with each Home Assistant and
+# pinned to it (pytest-homeassistant 2026.12.0 installs homeassistant==2026.12.0),
+# so this pin is the Home Assistant every push is tested against. Python 3.14.
+#
+# Keep it on the current stable release: tools/ci/ha_harness.py check (run by
+# scripts/test-ha-integration.sh and the GitHub job) warns when it is one
+# release behind and is red past that. The nightly covers beta and dev.
+pytest-homeassistant==2026.12.0

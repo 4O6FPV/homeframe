@@ -10,7 +10,7 @@ import { ICONS } from '../core/icons.js';
 // a thermometer (uicrawl, 2026-10-29).
 describe('every icon the window names exists', () => {
   it('in core/icons.js ICONS', () => {
-    const files = ['window.js', 'window-sheets.js', 'window-house.js', 'window-media.js', 'window-parts.js',
+    const files = ['window.js', 'window-sheets.js', 'window-house.js', 'window-calendar.js', 'window-media.js', 'window-parts.js',
       'window-open.js', 'window-rooms.js', 'window-menu.js', 'window-glance.js', 'window-tiles.js', 'window-common.js'];
     const used = new Set();
     for (const file of files) {

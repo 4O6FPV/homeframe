@@ -33,11 +33,13 @@ import { briefsApi } from './api/briefs';
 import { activityApi } from './api/activity';
 import { messagesApi } from './api/messages';
 import { momentsApi } from './api/moments';
+import { integrationsApi } from './api/integrations';
 import { themesApi } from './api/themes';
 import { packagesApi } from './api/packages';
 import { galleryApi } from './api/gallery';
 import { systemApi } from './api/system';
 import { standaloneApi } from './api/standalone';
+import { byoApi } from './api/byo';
 import { starterApi } from './api/starter';
 
 export {
@@ -84,11 +86,13 @@ export const api = {
   ...activityApi,
   ...messagesApi,
   ...momentsApi,
+  ...integrationsApi,
   ...themesApi,
   ...packagesApi,
   ...galleryApi,
   ...systemApi,
   ...standaloneApi,
+  ...byoApi,
   ...starterApi,
   ...automationKeysApi,
   ...permissionsApi,
@@ -135,7 +139,10 @@ export type {
   ProfileOptions, SceneStatus, SceneWhy, VoiceCategory, VoiceOptions, VoiceTablet, VoiceView,
 } from './api/permissions';
 export type { FoundDoorbell, MomentSettings, MomentsOverview, WifiSecurity } from './api/moments';
-export type { MessageDeliver, MessagePrivacy, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
+export type {
+  Integration, IntegrationCompat, IntegrationPower, IntegrationProblem, IntegrationState, IntegrationsView,
+} from './api/integrations';
+export type { MessageDeliver, MessagePrivacy, MessageScreen, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {
   AddonUpdate, DeviceApp, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState,
@@ -172,7 +179,7 @@ export type {
   HaTestResult,
   HaStatus,
 } from './api/connections';
-export type { SetupStepId, SetupStepState, SetupProgress, AreaChoice, NetworkSettings, TvConnection, ProxyMapping, ProxySignIn, ProxySignInSettings } from './api/setup';
+export type { SetupStepId, SetupStepState, SetupProgress, AreaChoice, NetworkSettings, TvConnection, ProxyMapping, ProxySignIn, ProxySignInSettings, OidcEmailLink, OidcSettings, OidcSignIn, OidcTest } from './api/setup';
 export type {
   ScreenPolicy,
   FullyTestResult,
@@ -225,7 +232,9 @@ export type {
 export type {
   FitSuggestion, FitSuggestions, FitTarget, FitToScreen,
   FrameAction, FrameCorner, FrameExtras, FrameFit, FrameNight, FrameSettings, FrameState, FrameTransition,
+  PhotoRules, PickAlbum, PickPage, PickPhoto, RoomPhotos, ShownNow,
 } from './api/frames';
+export { NO_RULES } from './api/frames';
 export type {
   AccountInfo,
   BoardTemplate,
@@ -251,6 +260,7 @@ export type {
   WherePerson,
   WhereNow,
   WhereTimeline,
+  ShiftRotation,
 } from './api/household';
 export type {
   AlertSeverity,

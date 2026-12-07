@@ -49,6 +49,7 @@ from homeframe.models.person import (
     person_id_for,
     sniff_image_type,
 )
+from homeframe.models.shift_rotation import ShiftRotation
 from homeframe.models.where import PersonWhere
 from homeframe.rules.presence import viewer_key
 from homeframe.storage.json_store import Edit
@@ -94,6 +95,10 @@ class PersonUpdate(BaseModel):
     push: PersonPush | None = None
     # ntfy's access token, kept in the secret store; "" forgets it. Never sent back.
     ntfy_token: str | None = Field(default=None, max_length=512)
+    # Their shift rotation (#129): replaces the whole of it; `clear_rotation`
+    # removes it (None here means "not changed").
+    rotation: ShiftRotation | None = None
+    clear_rotation: bool = False
 
 
 class NewPerson(BaseModel):
@@ -137,6 +142,8 @@ def _person_out(person: Person, *, name: str, entity_id: str) -> dict:
         "colour": person.colour,
         "deliver": person.deliver,
         "push": person.push.model_dump(mode="json"),
+        # Their shift rotation (#129): the screens work out each day's shift.
+        "rotation": person.rotation.model_dump(mode="json") if person.rotation else None,
         "local": not entity_id,
     }
 
@@ -354,6 +361,10 @@ def update_person(
         person.colour = payload.colour.lower() or None
     if payload.deliver is not None:
         person.deliver = payload.deliver
+    if payload.clear_rotation:
+        person.rotation = None
+    elif payload.rotation is not None:
+        person.rotation = payload.rotation
     if payload.push is not None:
         push = payload.push
         if "when" not in push.model_fields_set:

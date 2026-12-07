@@ -20,6 +20,7 @@ from homeframe.alerts.engine import AlertEngine
 from homeframe.alerts.house import HouseContracts
 from homeframe.alerts.panel_watcher import PanelLivenessWatcher
 from homeframe.alerts.watcher import AlertWatcher
+from homeframe.auth.oidc import FlowSigner, OidcClient, OidcStore
 from homeframe.auth.proxy_signin import ProxySignInStore
 from homeframe.auth.sessions import SessionManager
 from homeframe.auth.users import USERS_COLLECTION, USERS_SCHEMA_VERSION, UserStore
@@ -234,6 +235,11 @@ class AppContext:
     ha_hooks: HaHookStore = None  # type: ignore[assignment]
     # Sign-in through a forward-auth proxy (auth/proxy_signin.py). Built in `build`.
     proxy_signin: ProxySignInStore = None  # type: ignore[assignment]
+    # Sign in with your own identity provider (auth/oidc.py, #140). Built in
+    # `build`. `oidc_client.transport` is where a test puts its fake provider.
+    oidc: OidcStore = None  # type: ignore[assignment]
+    oidc_client: OidcClient = field(default_factory=OidcClient)
+    oidc_flows: FlowSigner = None  # type: ignore[assignment]
     # Who may do what: kid, guest and simple profiles (permissions/,
     # docs/PERMISSIONS.md). Built in `build`; its check is `services.gate`.
     permissions: Any = None
@@ -460,6 +466,10 @@ class AppContext:
         context.proxy_signin = ProxySignInStore(
             store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
         )
+        context.oidc = OidcStore(
+            store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION), secret_store
+        )
+        context.oidc_flows = FlowSigner(secret_store)
         from homeframe.permissions.service import Permissions
 
         context.permissions = Permissions(
@@ -664,6 +674,10 @@ class AppContext:
         ha.local = context.local
         states.attach_local(context.local)
         context.local.on_sources_changed(context.refresh_local_registry)
+        # Paperless-ngx documents with the household's inbox tag (#138).
+        from homeframe.standalone import paperless
+
+        context.local.on_tick(lambda: paperless.pull(context))
         ha.on_connect(lambda: context.directives.ha_status(True))
         ha.on_disconnect(lambda: context.directives.ha_status(False))
         return context

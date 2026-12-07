@@ -22,10 +22,15 @@ Two gates, both judged here so the read and the writes agree:
   off unless turned on). The chrome's every-calendar read is for showing, never
   for writing.
 
-Repeating events are changed one occurrence at a time ("this event only"):
-the `recurrence_id` is passed and `recurrence_range` never is, which is Home
-Assistant's own default and the one thing every calendar that supports edits
-agrees on.
+Repeating events (#129). A new repeating event is the websocket's
+`calendar/event/create` with an `rrule` (the service takes no rule), checked
+first by core/calendar_repeat.py. A change or a delete of one occurrence
+passes its `recurrence_id` alone ("this event"); with `recurrence_range`
+THISANDFUTURE it is that occurrence and every later one ("this and
+following"), which Home Assistant's local calendar and Google both do. A
+delete with no `recurrence_id` is the whole series ("all events"). There is
+no "change all events": an update replaces the event, and the series' first
+start is not something a screen holding one occurrence knows.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeframe.auth.users import User
+from homeframe.core import calendar_repeat
 from homeframe.models.dashboard import ENTITY_ID_RE, Dashboard, collect_entity_ids
 
 # `homeassistant.components.calendar.CalendarEntityFeature`.
@@ -152,6 +158,40 @@ def timespan(all_day: bool, start: str, end: str) -> tuple[str, str]:
     return first.isoformat(), last.isoformat()
 
 
+def _rule(rrule: str | None, all_day: bool) -> str | None:
+    if not rrule:
+        return None
+    try:
+        return calendar_repeat.clean_rule(rrule, all_day=all_day)
+    except calendar_repeat.RuleInvalid as exc:
+        raise EventInvalid(str(exc)) from None
+
+
+def _range(recurrence_id: str | None, recurrence_range: str | None) -> str | None:
+    if not recurrence_range:
+        return None
+    if recurrence_range != calendar_repeat.THIS_AND_FUTURE:
+        raise EventInvalid("A change is to this event, or this and the following ones")
+    if not recurrence_id:
+        raise EventInvalid("Only an event that repeats has following ones")
+    return recurrence_range
+
+
+def create_command(
+    *, entity_id: str, summary: str, all_day: bool, start: str, end: str, rrule: str,
+    description: str = "", location: str = "",
+) -> dict[str, Any]:
+    """`calendar/event/create`'s fields: a new event that repeats."""
+    first, last = timespan(all_day, start, end)
+    event: dict[str, Any] = {"summary": summary.strip(), "dtstart": first, "dtend": last,
+                             "rrule": _rule(rrule, all_day)}
+    if description.strip():
+        event["description"] = description.strip()
+    if location.strip():
+        event["location"] = location.strip()
+    return {"entity_id": entity_id, "event": event}
+
+
 def create_data(
     *, summary: str, all_day: bool, start: str, end: str,
     description: str = "", location: str = "",
@@ -174,11 +214,22 @@ def create_data(
 def update_payload(
     *, entity_id: str, uid: str, recurrence_id: str | None, summary: str, all_day: bool,
     start: str, end: str, description: str = "", location: str = "",
+    rrule: str | None = None, recurrence_range: str | None = None,
 ) -> dict[str, Any]:
     """`calendar/event/update`'s fields. The description and location are
     always sent, empty included: an update replaces the event, and a cleared
-    field is meant to clear."""
+    field is meant to clear.
+
+    A rule goes with a single event (it starts repeating) or with "this and
+    following" (the rest of the series repeats another way); one occurrence
+    on its own cannot repeat. No rule leaves the series' rule as it is."""
     first, last = timespan(all_day, start, end)
+    span = _range(recurrence_id, recurrence_range)
+    rule = _rule(rrule, all_day)
+    if rule and recurrence_id and not span:
+        raise EventInvalid(
+            "One occurrence cannot repeat on its own: change this and the following ones"
+        )
     payload: dict[str, Any] = {
         "entity_id": entity_id,
         "uid": uid,
@@ -190,16 +241,27 @@ def update_payload(
             "location": location.strip(),
         },
     }
+    if rule:
+        payload["event"]["rrule"] = rule
     if recurrence_id:
         payload["recurrence_id"] = recurrence_id
+    if span:
+        payload["recurrence_range"] = span
     return payload
 
 
-def delete_payload(*, entity_id: str, uid: str, recurrence_id: str | None) -> dict[str, Any]:
-    """`calendar/event/delete`'s fields: this occurrence, never the series."""
+def delete_payload(
+    *, entity_id: str, uid: str, recurrence_id: str | None, recurrence_range: str | None = None,
+) -> dict[str, Any]:
+    """`calendar/event/delete`'s fields: this occurrence (its `recurrence_id`),
+    this and the following ones (with THISANDFUTURE), or, with no
+    `recurrence_id`, the event and every repeat of it."""
     payload: dict[str, Any] = {"entity_id": entity_id, "uid": uid}
+    span = _range(recurrence_id, recurrence_range)
     if recurrence_id:
         payload["recurrence_id"] = recurrence_id
+    if span:
+        payload["recurrence_range"] = span
     return payload
 
 

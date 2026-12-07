@@ -45,7 +45,9 @@ Nothing is kept: every start is a new demo house.
   - Hall tablet and Office desk: browsers checking in;
   - Bedside: added but never opened, so it shows "Setting up".
 - **Family:** Jamie is a kid with chores (feed the cat, homework, tidy your
-  room), a bedtime routine and a reward; Alex has a morning brief with two
+  room), a bedtime routine and a reward; the dishwasher finishing puts "Empty
+  the dishwasher" on the chart, Sam (away) has a chore up for grabs, the cat
+  has a "fed" row, and finishing everything unlocks screen time; Alex has a morning brief with two
   commutes (the office and the studio, from travel-time sensors); a family
   note ("Swimming bag is by the door") is on every screen, and two countdowns
   (Jamie's birthday, a beach trip).

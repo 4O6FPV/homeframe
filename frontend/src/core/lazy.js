@@ -5,7 +5,7 @@
  * and the runtime is one chunk on purpose: extra requests cost a Pi more than
  * the bytes they save. A feature that is only ever opened by a person (music
  * mode's screen, the kitchen's recipe book and meal plan, the generic detail
- * screen, the calendar's event editor), or only once a camera goes live (its
+ * screen, the calendar and its event editor), or only once a camera goes live (its
  * player), is the exception: it is a dynamic `import()` of its own chunk, so
  * the start-up bundle does not carry it.
  *

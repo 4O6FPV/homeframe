@@ -8,10 +8,15 @@
  * The server does the rest (backend api/photos.py, pictures/send.py): the
  * picture library, the walls' attention card, the TVs' announcement, and the
  * night rule (a screen in its night stays dark unless you picked that screen).
+ *
+ * "From the library" (#122) shows a photo the house already has instead: the
+ * albums in the picture library (Immich's among them), newest first. Nothing
+ * goes up and nothing is copied; the same card shows it on the same screens.
  */
 
 import { el, NAME, setText } from '../core/dom.js';
 import { isolate } from '../core/format.js';
+import { t } from '../core/i18n.js';
 import { chip, chips, label, row, rowName, switchButton } from './window-parts.js';
 
 /** "On 4 screens", "On 1 screen", or that none could show it. */
@@ -45,6 +50,11 @@ export function nightHint(choice) {
 
 const MB = 1024 * 1024;
 
+/** Why a photo did not go: the server's own words, or that it was one too many. */
+function failureText(error) {
+  return error?.status === 429 ? t('photo.failed.tooMany') : error?.message || t('photo.failed.other');
+}
+
 /**
  * The sheet: `api` is the runtime's (photoTargets, sendPhoto). Built like the
  * window's other sheets (`openBuilt`): title, icon, sections, paint.
@@ -52,6 +62,9 @@ const MB = 1024 * 1024;
 export function photoSheet(api) {
   let targets = null;
   let file = null;
+  // A photo picked from the library instead of the phone: { ref, album, url }.
+  let picked = null;
+  let library = null;
   let preview = null;
   let chosen = 'everywhere';
   let keep = false;
@@ -65,7 +78,16 @@ export function photoSheet(api) {
   });
   const image = el('img', { class: 'hd-win__photo-preview', attrs: { alt: '', hidden: '' } });
   const pickButton = chip('Choose a photo', () => input.click(), { iconName: 'camera' });
-  const picker = el('div', { class: 'hd-win__photo-pick', children: [image, chips([pickButton]), input] });
+  // Only where the server offers it: a phone on an older server has no library to pick from.
+  const canPick = typeof api?.photoPickAlbums === 'function' && typeof api?.showPhoto === 'function';
+  const libraryButton = chip(t('photo.library.open'), () => openLibrary());
+  const albumRow = el('div', { class: 'hd-win__photo-albums' });
+  const grid = el('div', { class: 'hd-win__photo-grid', attrs: { role: 'group', 'aria-label': t('photo.library.photos') } });
+  const libraryNote = el('p', { class: 'hd-win__photo-note', attrs: { role: 'status' } });
+  const picker = el('div', {
+    class: 'hd-win__photo-pick',
+    children: [image, chips(canPick ? [pickButton, libraryButton] : [pickButton]), albumRow, libraryNote, grid, input],
+  });
 
   const whereNote = el('p', { class: 'hd-win__photo-note', attrs: { role: 'status' }, text: 'Finding the screens…' });
   const where = el('div', { class: 'hd-win__photo-where' });
@@ -115,6 +137,104 @@ export function photoSheet(api) {
     setText(hint, nightHint(all.find((c) => c.value === chosen)));
   }
 
+  // The library: the albums as chips, the chosen one's photos as a grid.
+  async function openLibrary() {
+    if (library) {
+      // A second press folds it away again.
+      library = null;
+      albumRow.replaceChildren();
+      grid.replaceChildren();
+      setText(libraryNote, '');
+      return;
+    }
+    library = { albums: [], album: null, photos: [], total: 0 };
+    setText(libraryNote, t('photo.library.albumsLoading'));
+    try {
+      const body = await api.photoPickAlbums();
+      if (!library) return;
+      library.albums = Array.isArray(body?.albums) ? body.albums : [];
+    } catch {
+      setText(libraryNote, t('photo.library.unreachable'));
+      return;
+    }
+    if (!library.albums.length) {
+      setText(libraryNote, t('photo.library.noAlbums'));
+      return;
+    }
+    await openAlbum(library.albums[0].id);
+  }
+
+  function paintAlbums() {
+    albumRow.replaceChildren(chips(library.albums.map((album) => {
+      const node = chip(album.kind === 'immich_all' ? t('photo.library.allOfImmich') : album.name, () => openAlbum(album.id));
+      node.dataset.album = album.id;
+      node.classList.toggle('is-solid', album.id === library.album);
+      node.setAttribute('aria-pressed', String(album.id === library.album));
+      return node;
+    })));
+  }
+
+  async function openAlbum(id, more = false) {
+    if (!library) return;
+    if (!more) {
+      library.album = id;
+      library.photos = [];
+      library.total = 0;
+      grid.replaceChildren();
+    }
+    paintAlbums();
+    setText(libraryNote, t('photo.library.photosLoading'));
+    try {
+      const page = await api.photoPickPhotos(id, library.photos.length);
+      if (!library || library.album !== id) return;
+      library.photos = [...library.photos, ...(Array.isArray(page?.photos) ? page.photos : [])];
+      library.total = Number(page?.total) || library.photos.length;
+    } catch {
+      setText(libraryNote, t('photo.library.unreachable'));
+      return;
+    }
+    setText(libraryNote, library.photos.length ? '' : t('photo.library.noPhotos'));
+    paintGrid();
+  }
+
+  function paintGrid() {
+    const cells = library.photos.map((photo, index) => {
+      const cell = el('button', {
+        class: 'hd-win__photo-cell',
+        attrs: {
+          type: 'button',
+          'aria-label': photo.taken
+            ? t('photo.library.cellTaken', { n: index + 1, date: photo.taken })
+            : t('photo.library.cell', { n: index + 1 }),
+          'aria-pressed': String(picked?.ref === photo.ref),
+        },
+        children: [el('img', { attrs: { src: api.photoUrl?.(photo.url) ?? photo.url, alt: '', loading: 'lazy', decoding: 'async' } })],
+        on: { click: () => pickFromLibrary(photo) },
+      });
+      cell.dataset.ref = photo.ref;
+      cell.classList.toggle('is-picked', picked?.ref === photo.ref);
+      return cell;
+    });
+    const left = library.total - library.photos.length;
+    grid.replaceChildren(...cells, ...(left > 0 ? [chip(t('photo.library.more', { count: left }), () => openAlbum(library.album, true))] : []));
+  }
+
+  function pickFromLibrary(photo) {
+    status.classList.remove('is-error');
+    setText(status, '');
+    picked = { ref: photo.ref, album: library.album, url: photo.url };
+    file = null;
+    if (preview) URL.revokeObjectURL?.(preview);
+    preview = null;
+    image.src = api.photoUrl?.(photo.url) ?? photo.url;
+    image.hidden = false;
+    // A library photo is in the library already: nothing to keep.
+    keepRow.hidden = true;
+    setText(sendButton.querySelector('span') ?? sendButton, t('photo.library.show'));
+    paintGrid();
+    paintSend();
+  }
+
   function pick(next) {
     status.classList.remove('is-error');
     setText(status, '');
@@ -129,6 +249,10 @@ export function photoSheet(api) {
       return;
     }
     file = next;
+    picked = null;
+    keepRow.hidden = false;
+    setText(sendButton.querySelector('span') ?? sendButton, 'Send');
+    if (library) paintGrid();
     if (preview) URL.revokeObjectURL?.(preview);
     preview = URL.createObjectURL?.(next) ?? null;
     if (preview) {
@@ -140,7 +264,7 @@ export function photoSheet(api) {
   }
 
   function paintSend() {
-    sendButton.disabled = sending || !file || !targets;
+    sendButton.disabled = sending || !(file || picked) || !targets;
   }
 
   function setStatus(text, error = false) {
@@ -152,8 +276,29 @@ export function photoSheet(api) {
     bar.style.transform = `scaleX(${Math.max(0, Math.min(1, fraction))})`;
   }
 
+  // A library photo onto the chosen screens: nothing goes up.
+  async function show() {
+    sending = true;
+    paintSend();
+    setStatus(t('photo.library.showing'));
+    try {
+      const result = await api.showPhoto({
+        ref: picked.ref, album: picked.album, target: chosen, caption: caption.value.trim(),
+      });
+      setStatus(resultLine(result));
+      caption.value = '';
+    } catch (error) {
+      setStatus(failureText(error), true);
+    } finally {
+      sending = false;
+      paintSend();
+    }
+  }
+
   async function send() {
-    if (!file || sending) return;
+    if (sending) return;
+    if (picked) { await show(); return; }
+    if (!file) return;
     sending = true;
     paintSend();
     progress.hidden = false;
@@ -176,8 +321,7 @@ export function photoSheet(api) {
       setText(pickButton.querySelector('span'), 'Send another');
     } catch (error) {
       progress.hidden = true;
-      setStatus(error?.status === 429 ? 'That is a lot of photos at once; wait a few minutes'
-        : error?.message || 'That did not go through', true);
+      setStatus(failureText(error), true);
     } finally {
       sending = false;
       paintSend();
@@ -228,12 +372,4 @@ export function photoSheet(api) {
       if (preview) URL.revokeObjectURL?.(preview);
     },
   };
-}
-
-/** The send-a-photo part of a window face: `w` is the face's shared state (pages/window.js). */
-export function installPhoto(w) {
-  /** Only for a person signed in on their phone: a wall does not send photos. */
-  const canSendPhoto = () => !w.live.panelId && typeof w.live.api?.sendPhoto === 'function';
-  const openSendPhoto = (back = null) => w.openBuilt(photoSheet(w.live.api), { back });
-  Object.assign(w, { canSendPhoto, openSendPhoto });
 }

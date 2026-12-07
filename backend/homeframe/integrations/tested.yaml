@@ -1,0 +1,67 @@
+# The versions of each connected service Homeframe is tested with
+# (docs/INTEGRATIONS.md, "Tested with"). The Integrations page compares what
+# a service says it runs with this table.
+#
+# Schema `homeframe-tested/v1`, one entry per integration id
+# (backend/homeframe/integrations/services.py):
+#   oldest       the oldest release the code is written for; older is "older
+#                than we support". null when no lower bound is known.
+#   newest       the newest release a test or a real home has run it on; newer
+#                is "newer than we've tested" (a caution, not an error).
+#   how          where `newest` comes from, for maintainers (not shown).
+#   breaks       optional: releases known to break something, each
+#                {version: "<prefix>", note: "<plain sentence shown as-is>"}.
+#                A version matches when it starts with the prefix ("2026.1"
+#                matches 2026.1.0 and 2026.1.3, not 2026.10).
+#
+# Checked by backend/tests/unit/test_integrations_tested.py: every id is an
+# integration, versions parse, oldest <= newest, Home Assistant's oldest is
+# the registry's own minimum (features/registry.yaml), and every version the
+# test doubles answer with (tests/doubles/) is inside its range, so the table
+# cannot drift from the code CI runs.
+#
+# When you verify a newer release (or the Home Assistant beta and dev nightly,
+# .github/workflows/ha-nightly.yml, goes green on one), raise `newest` here.
+
+schema: homeframe-tested/v1
+
+services:
+  home_assistant:
+    oldest: "2024.4"
+    newest: "2026.12"
+    how: ha-nightly.yml (beta and dev) and the websocket contract test; 2026.12.0 in a real home.
+
+  mqtt:
+    oldest: null
+    newest: null
+    how: MQTT 3.1.1 brokers (Mosquitto); a broker does not report its version to clients.
+
+  frigate:
+    oldest: null
+    newest: "0.18"
+    how: tests/doubles/mock_frigate.py answers 0.16; 0.18.2 in a real home.
+
+  overseerr:
+    oldest: null
+    newest: "3.5"
+    how: tests/doubles/mock_overseerr.py answers 1.33.2 (Overseerr); Seerr 3.5.2 in a real home.
+
+  plex:
+    oldest: null
+    newest: "1.43"
+    how: Plex Media Server 1.43.5 in a real home.
+
+  immich:
+    oldest: null
+    newest: "3.4"
+    how: Immich 3 (album assets by search) and older (album listing) are both handled; 3.4.2 in a real home.
+
+  mealie:
+    oldest: "1.0"
+    newest: "3.32"
+    how: Mealie 1 (group paths) and 2 and later (household paths); 3.32.0 in a real home.
+
+  music_assistant:
+    oldest: null
+    newest: "2.11"
+    how: the 2.x websocket API with a token; 2.11.0b10 in a real home.

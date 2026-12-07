@@ -26,7 +26,12 @@ The rules, in order:
    is refused.
 6. Timers, weather, the time, lists, messages and music: by category; music
    also by the screen's music level and a Kid's TV and music hours.
-7. Anything else, including an intent Homeframe has never heard of: refused.
+7. Homeframe's household actions (#131, voice/actions.py): a camera, the
+   calendar, the photos or the morning brief only on the screens of the
+   screen's own room (a camera only where the profile may see the cameras),
+   today's calendar only for that room, and a Homeframe list by the lists
+   category (`check_action`, asked again when the action runs).
+8. Anything else, including an intent Homeframe has never heard of: refused.
 """
 
 from __future__ import annotations
@@ -67,7 +72,17 @@ INTENT_CATEGORIES: dict[str, str] = {
     "HomeframeQueueSong": "music",
     # A voice message to one of the household (#70, voice/message.py).
     "HomeframeSendMessage": "messages",
+    # "Add milk to the shopping list", a Homeframe list (#131, voice/actions.py).
+    "HomeframeAddToList": "lists",
 }
+#: Homeframe's household actions that put something on screens or read the
+#: calendar (#131): the profile's voice must be on, and where they reach is
+#: checked when the action runs (`check_action`, voice/actions.py), where the
+#: screens are known.
+SHOW_CAMERA_INTENT = "HomeframeShowCamera"
+ROOM_INTENTS: frozenset[str] = frozenset({
+    SHOW_CAMERA_INTENT, "HomeframeShowOnScreen", "HomeframeWhatsOn",
+})
 #: Intents that act on named things: each target is checked.
 TARGET_INTENTS: frozenset[str] = frozenset({
     "HassTurnOn", "HassTurnOff", "HassToggle", "HassLightSet", "HassSetPosition",
@@ -121,7 +136,7 @@ class VoiceVerdict:
     #: The category that allowed it, or the one asked for.
     category: str | None = None
     #: Why not, for the audit trail: off, ended, never, sensitive, scene,
-    #: kind, room, target, music, hours, intent.
+    #: kind, room, target, music, hours, cameras, intent.
     why: str | None = None
     #: The entity that was refused, when one was.
     target: str | None = None
@@ -182,7 +197,36 @@ def check_voice(
         return _yes(policy, category, refs)
     if intent in TARGET_INTENTS:
         return _check_targets(policy, refs, facts)
+    if intent in ROOM_INTENTS:
+        # Where it reaches is asked when it runs (`check_action`).
+        return _yes(policy, None, refs)
     return _no(policy, "intent", targets=refs)
+
+
+def check_action(
+    policy: VoicePolicy,
+    intent: str,
+    *,
+    rooms: Iterable[str | None] = (),
+    cameras: bool = True,
+    facts: Facts,
+    now: datetime | None,
+) -> VoiceVerdict:
+    """Whether this screen's voice may run one of Homeframe's household actions
+    (#131). `rooms`: the room of every screen it would reach (None: a screen in
+    no room), or the room whose calendar is asked for. `cameras`: the profile
+    may see the cameras at all. A Kid or Guest voice reaches its own room's
+    screens (and, a person the voice ID knows, their own rooms) and no other."""
+    verdict = check_voice(policy, intent, [], facts=facts, now=now)
+    if not verdict.allow or intent not in ROOM_INTENTS:
+        return verdict
+    if intent == SHOW_CAMERA_INTENT and not cameras:
+        return _no(policy, "cameras", category="cameras")
+    own = policy.rooms | ({policy.room} if policy.room else set())
+    wanted = list(rooms)
+    if not wanted or any(room is None or room not in own for room in wanted):
+        return _no(policy, "room")
+    return _yes(policy, None)
 
 
 def _check_targets(policy: VoicePolicy, refs: list[str], facts: Facts) -> VoiceVerdict:

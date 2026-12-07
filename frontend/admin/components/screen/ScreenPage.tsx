@@ -51,6 +51,8 @@ import { useThemes, wornBy } from '../themes/useThemes';
 import { DeviceHealth } from './DeviceHealth';
 import { languageLabel, ScreenLanguage, useHouseLanguage } from '../ScreenLanguage';
 import { FrameSection } from './FrameSettings';
+import { PhotosFromRow } from './PhotosFrom';
+import { ShowPhotoNow } from './ShowPhotoNow';
 
 /** The built-in board every Frame shows (backend models/frame.py FRAME_BOARD_ID). */
 const FRAME_BOARD = 'frame';
@@ -628,6 +630,7 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
         </div>
 
         <StayOpenRow panel={panel} onSave={onSave} />
+        {panel.use === 'personal' ? null : <PhotosFromRow panel={panel} rooms={rooms} onSave={onSave} />}
       </div>
 
       {/* When it rests (its screensaver), night and waking: one form, saved
@@ -639,6 +642,7 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
         </>
       )}
       <FrameSection panel={panel} onChanged={onFrameChanged} />
+      {panel.use === 'personal' ? null : <ShowPhotoNow panel={panel} />}
     </>
   );
 }

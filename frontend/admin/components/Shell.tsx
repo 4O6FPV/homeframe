@@ -127,6 +127,7 @@ export const SECTIONS: [Section, ...Section[]] = [
     get hint() { return t('admin.nav.settings.hint'); },
     tabs: [
       { value: '', get label() { return t('admin.nav.settings.tab.main.label'); } },
+      { value: 'services', get label() { return t('admin.nav.settings.tab.services.label'); } },
       { value: 'network', get label() { return t('admin.nav.settings.tab.network.label'); } },
       { value: 'backup', get label() { return t('admin.nav.settings.tab.backup.label'); } },
       { value: 'system', get label() { return t('admin.nav.settings.tab.system.label'); } },

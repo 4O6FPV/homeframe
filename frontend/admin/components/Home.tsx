@@ -21,6 +21,7 @@ import { tvHub, type TvCheckin } from '../tvhub';
 import { HouseholdInbox } from './HouseholdInbox';
 import { Chip, EmptyState, Status, StatusWord } from './ui/ad';
 import { Section } from './Shell';
+import { IntegrationsBanner } from './IntegrationsBanner';
 
 type Tone = 'alert' | 'warn' | 'idle';
 
@@ -237,6 +238,7 @@ export function Home() {
           ) : null}
         </p>
       </div>
+      <IntegrationsBanner />
       {noScreens ? (
         <EmptyState
           title="Add your first screen"

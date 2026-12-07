@@ -211,3 +211,40 @@ def test_voice_options_are_for_kid_and_guest_and_a_grown_ups_voice_for_kid() -> 
         PermissionsConfig(voice_speaker_entity="not an entity")
     config = PermissionsConfig(voice_speaker_entity="input_text.voice_last_speaker")
     assert config.voice("kid").enabled is True
+
+
+# --- Homeframe's household actions (#131) -----------------------------------------
+
+
+def _action(pol, intent, **kwargs):
+    from homeframe.permissions.voice import check_action
+
+    return check_action(pol, intent, facts=HOUSE.get, now=None, **kwargs)
+
+
+@pytest.mark.parametrize("profile", ["kid", "guest"])
+@pytest.mark.parametrize("intent", ["HomeframeShowCamera", "HomeframeShowOnScreen",
+                                    "HomeframeWhatsOn"])
+def test_a_household_action_reaches_only_the_screens_own_room(profile, intent) -> None:
+    pol = policy(profile)
+    # The scoped agent's first check: the profile's voice is on; where is asked later.
+    assert ask(pol, intent).allow
+    assert _action(pol, intent, rooms=[pol.room]).allow
+    for rooms in ([], ["kitchen"], [pol.room, "kitchen"], [None], [pol.room, None]):
+        verdict = _action(pol, intent, rooms=rooms)
+        assert not verdict.allow and verdict.why == "room", rooms
+
+
+def test_a_camera_needs_a_profile_that_may_see_cameras() -> None:
+    pol = policy("guest")
+    verdict = _action(pol, "HomeframeShowCamera", rooms=[pol.room], cameras=False)
+    assert not verdict.allow and verdict.why == "cameras"
+    assert _action(pol, "HomeframeShowOnScreen", rooms=[pol.room], cameras=False).allow
+
+
+def test_a_list_item_is_the_lists_category_and_off_is_off() -> None:
+    assert _action(policy("kid"), "HomeframeAddToList").why == "kind"
+    assert _action(policy("kid", allow=["lists"]), "HomeframeAddToList").allow
+    off = policy("kid", enabled=False)
+    assert _action(off, "HomeframeShowOnScreen", rooms=[off.room]).why == "off"
+    assert _action(policy("kid"), "SomethingNew", rooms=["playroom"]).why == "intent"

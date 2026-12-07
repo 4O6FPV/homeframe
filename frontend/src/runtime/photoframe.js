@@ -44,6 +44,7 @@ import { decodeWithin } from '../core/picture-bg.js';
 import { formatTime } from '../core/format.js';
 import { motionProfile, settleRepaint } from '../core/motion.js';
 import { formatLocale } from '../core/i18n.js';
+import { photoLine } from '../core/photo-caption.js';
 
 /** A crop point as the server writes it: two percentages. */
 const FOCUS = /^\d{1,3}(\.\d)?% \d{1,3}(\.\d)?%$/;
@@ -93,6 +94,11 @@ export class PhotoFrame {
     this._clipToken = 0;
     this._clipPlaying = false;
     this._clips = false;
+    /** The manifest asked to hear what is shown ("No repeats", #122), and
+     *  whether this wall's screensaver captions its photos. */
+    this._report = false;
+    this._caption = false;
+    this._captionToken = 0;
   }
 
   /** Build the layer. The caller mounts and owns it. */
@@ -106,7 +112,10 @@ export class PhotoFrame {
     this._clips = canPlayClips({ doc: this._doc });
     const time = el('div', { class: 'hd-photoframe__time' });
     const date = el('div', { class: 'hd-photoframe__date' });
-    const clock = el('div', { class: 'hd-photoframe__clock', children: [time, date] });
+    // One of today's memories, and when and where the photo was taken when
+    // the screensaver asks for captions (#122). Empty takes no room.
+    const caption = el('div', { class: 'hd-photoframe__caption' });
+    const clock = el('div', { class: 'hd-photoframe__clock', children: [time, date, caption] });
     /* A gradient under the corner furniture, not over the whole photograph.
      *
      * The clock carries a text shadow, which is enough over a busy image and
@@ -122,7 +131,7 @@ export class PhotoFrame {
       class: 'hd-photoframe',
       children: [...buffers, clip, scrim, clock, alerts],
     });
-    this._refs = { buffers, clip, time, date, clock, scrim, alerts };
+    this._refs = { buffers, clip, time, date, caption, clock, scrim, alerts };
 
     this._paintClock();
     this._paintAlerts();
@@ -196,7 +205,19 @@ export class PhotoFrame {
     // empty" — keep rotating what we have rather than blanking the wall
     // because the backend restarted.
     if (Array.isArray(photos)) {
-      this._photos = playable(photos.filter((photo) => photo?.url), this._clips);
+      this._report = !Array.isArray(body) && Boolean(body?.report);
+      this._caption = !Array.isArray(body) && Boolean(body?.caption);
+      // With "No repeats" the list starts with what this wall has not shown
+      // (api/photos.py): walked from the top again, not from where the old
+      // list was left.
+      if (this._report) this._index = -1;
+      const listed = photos.filter((photo) => photo?.url);
+      this._photos = playable(listed, this._clips);
+      // Clips this wall will not play have had their turn as far as the
+      // round goes: left unsaid, they would stay "not shown yet" for good.
+      if (this._report && listed.length > this._photos.length) {
+        this._say(listed.filter((photo) => !this._photos.includes(photo)).map((photo) => photo.id));
+      }
       this._root?.classList.toggle('hd-photoframe--empty', this._photos.length === 0);
     }
   }
@@ -215,23 +236,58 @@ export class PhotoFrame {
 
     this._advancing = true;
     try {
-      // Walk the manifest's order — the server already shuffled it, stably —
-      // trying successive entries so one broken file skips rather than stalls.
-      for (let attempt = 0; attempt < count; attempt += 1) {
-        const nextIndex = (this._index + 1 + attempt) % count;
-        const entry = this._photos[nextIndex];
-        const url = entry?.url;
-        if (!url) continue;
-        if (await this._show(url, entry?.focus)) {
-          this._index = nextIndex;
-          if (entry.video && this._clips) this._startClip(entry);
-          return;
-        }
-      }
-      // Every photo failed to decode. Keep whatever is on screen; the next
-      // tick tries again, and the manifest poll may bring a healthier album.
+      // The end of the list with "No repeats": every photo has had its
+      // turn, and the server has the next round's order.
+      if (this._report && this._index >= count - 1) await this._loadManifest();
+      if (this._destroyed || !this._refs) return;
+      await this._walk();
     } finally {
       this._advancing = false;
+    }
+  }
+
+  /** Try the entries after the one showing until one makes it up. */
+  async _walk() {
+    const count = this._photos.length;
+    // Walk the manifest's order — the server already shuffled it, stably —
+    // trying successive entries so one broken file skips rather than stalls.
+    for (let attempt = 0; attempt < count; attempt += 1) {
+      const nextIndex = (this._index + 1 + attempt) % count;
+      const entry = this._photos[nextIndex];
+      const url = entry?.url;
+      if (!url) continue;
+      if (await this._show(url, entry?.focus)) {
+        this._index = nextIndex;
+        if (entry.video && this._clips) this._startClip(entry);
+        this._shown(entry);
+        return;
+      }
+      // One that will not decode has had its turn too.
+      if (this._report && entry?.id) this._say([entry.id]);
+    }
+    // Every photo failed to decode. Keep whatever is on screen; the next
+    // tick tries again, and the manifest poll may bring a healthier album.
+  }
+
+  /** Tell the server these were shown, for "No repeats" (#122). Not waited
+   *  for: a report that does not arrive costs a repeat, not a photo. */
+  _say(ids) {
+    if (ids.length) Promise.resolve(this._api?.reportPhotosShown?.(ids)).catch(() => {});
+  }
+
+  /** `entry` is on the glass: say so to the server when it asked, and write
+   *  its line under the clock (a memory, a caption), or clear the last one. */
+  _shown(entry) {
+    if (this._report && entry?.id) this._say([entry.id]);
+    const token = ++this._captionToken;
+    const paint = (info) => {
+      if (token !== this._captionToken || !this._refs) return;
+      setText(this._refs.caption, photoLine(entry?.memory, info));
+    };
+    paint(null);
+    const [kind, ref] = String(entry?.id ?? '').split(/_(.*)/s);
+    if (this._caption && (kind === 'i' || kind === 'v') && ref) {
+      Promise.resolve(this._api?.getPhotoInfo?.(kind, ref)).then(paint, () => {});
     }
   }
 

@@ -35,6 +35,7 @@ from homeframe.messages.model import (
     DEFAULT_HOURS,
     HISTORY,
     MAX_HOURS,
+    SCREENS_MAX,
     SHOWN_ON_MAX,
     Message,
     MessageSettings,
@@ -221,6 +222,7 @@ class MessageService:
         sender: str = "",
         deliver: str | None = None,
         silent: bool = False,
+        screens: list[str] | None = None,
         dry_run: bool = False,
     ) -> Message:
         """Keep a new message and route it at once. Invalid: nobody or no room
@@ -229,6 +231,9 @@ class MessageService:
         for a person with no phone.
 
         `deliver` None is the person's own default (People → the person).
+        `screens` (#127): the screens it appears on, panel ids and TV ids, each a
+        room's screen of this house (a room's message: of that room); none with
+        "phone", which has no screens.
         `dry_run` checks all of that and answers the message it would send,
         without keeping or routing it (a voice test, #70)."""
         words = (text or "").strip()
@@ -254,6 +259,10 @@ class MessageService:
             to_kind, (to, to_name) = "room", self.find_room(room or "")
             if not self._room_has_screens(to):
                 raise Invalid(f"{to_name} has no screens to show a message on.")
+        chosen = self.check_screens(screens or [], room=to if to_kind == "room" else None)
+        if chosen and deliver == "phone":
+            raise Invalid("A message for their phone only shows on no screens: choose both, "
+                          "or no screens.")
         now = self._clock()
         span = DEFAULT_HOURS if hours is None or hours <= 0 else min(float(hours), MAX_HOURS)
         message = Message(
@@ -265,6 +274,7 @@ class MessageService:
             urgent=bool(urgent),
             deliver=deliver,  # type: ignore[arg-type]
             silent=bool(silent),
+            screens=chosen,
             sender=sender[:128],
             sent_at=now,
             expires_at=now + span * 3600,
@@ -273,9 +283,45 @@ class MessageService:
             return message
         self._messages[message.id] = message
         log.info("message_sent", id=message.id, to_kind=to_kind, urgent=message.urgent,
-                 deliver=deliver or "default")
+                 deliver=deliver or "default", screens=len(chosen))
         self.tick(force_save=True)
         return self._messages[message.id]
+
+    def screens(self) -> list[dict[str, Any]]:
+        """The screens a message can be sent to by choice (#127): every room's
+        wall, tablet and Frame, and every TV, open or not, by room."""
+        rooms = self.rooms()
+        out = [
+            {"id": p.id, "name": p.name, "room": p.room_id,
+             "room_name": rooms.get(p.room_id or "", ""), "kind": "screen",
+             "online": bool(self._ctx.directives.has_browser(p.id))}
+            for p in self._ctx.panels.list()
+            if getattr(p, "use", "room") != "personal"
+        ]
+        hub = world._hub()  # noqa: SLF001
+        for row in world.tv_rows():
+            out.append({"id": row["id"], "name": row.get("name") or row["id"],
+                        "room": row.get("room"), "room_name": rooms.get(row.get("room") or "", ""),
+                        "kind": "tv", "online": bool(hub is not None and hub.online(row["id"]))})
+        out.sort(key=lambda s: (s["room_name"].casefold() or "~", s["name"].casefold()))
+        return out
+
+    def check_screens(self, wanted: list[str], *, room: str | None = None) -> list[str]:
+        """The chosen screens, each once, in the order chosen. Invalid: one this
+        house does not have, someone's own app, or not in the message's room."""
+        ids = list(dict.fromkeys(str(w).strip() for w in wanted if str(w).strip()))
+        if not ids:
+            return []
+        if len(ids) > SCREENS_MAX:
+            raise Invalid(f"Choose at most {SCREENS_MAX} screens.")
+        known = {s["id"]: s for s in self.screens()}
+        for screen_id in ids:
+            found = known.get(screen_id)
+            if found is None:
+                raise Invalid("One of the chosen screens is not in the house any more.")
+            if room is not None and found["room"] != room:
+                raise Invalid(f"{found['name']} is not in that room.")
+        return ids
 
     def _has_phone(self, entity_id: str) -> bool:
         house = self.world() if self.world is not None else self.gather()
@@ -436,7 +482,8 @@ class MessageService:
                 continue
             found = router.route(
                 router.Addressed(
-                    message.to_kind, message.to, message.to_name, message.urgent, message.deliver
+                    message.to_kind, message.to, message.to_name, message.urgent, message.deliver,
+                    tuple(message.screens),
                 ),
                 house,
             )

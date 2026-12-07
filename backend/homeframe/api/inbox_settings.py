@@ -20,8 +20,10 @@ from homeframe.auth.deps import get_context, require_admin
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.errors import Invalid
+from homeframe.core.logging import get_logger
 from homeframe.inbox.settings import InboxSettings, settings_of
 
+log = get_logger(__name__)
 router = APIRouter(prefix="/api/inbox-settings", tags=["inbox"])
 
 #: What the Test button reads: made up, so nothing of the house is sent.
@@ -98,8 +100,13 @@ async def test_reader(
     try:
         answer = await reader.read(Document(prompt.instructions(house, text=SAMPLE)))
         _, found = proposals.build(answer, house)
-    except (ReadFailed, ValueError) as exc:
-        return {"ok": False, "message": str(exc)}
+    except ReadFailed as exc:
+        # ReadFailed carries words written for people (inbox/readers.py).
+        return {"ok": False, "message": exc.args[0] if exc.args else "It could not be read."}
+    except ValueError:
+        # An answer in the wrong shape: say so plainly, and keep the detail in the log.
+        log.warning("inbox_test_answer_unreadable", exc_info=True)
+        return {"ok": False, "message": "The AI answered, but not in a form Homeframe could read."}
     titles = [f"{p['title']}{' (' + p['repeat'] + ')' if p.get('repeat') else ''}"
               for p in found]
     return {"ok": True, "message": "It read the test note: " + ("; ".join(titles) or

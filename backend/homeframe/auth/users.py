@@ -62,6 +62,21 @@ class User:
     # Their own language ("en-US", "en-GB"), for their admin and their phone.
     # None: the house's (Appearance.locale).
     locale: str | None = None
+    # Sign in with your own identity provider (#140, auth/oidc.py). The
+    # provider's stable name for this person ("<issuer> <sub>"), or None for an
+    # account nobody has linked. Never an email address: those change hands.
+    oidc_subject: str | None = None
+    # What the provider's groups said at the last sign-in through it: "admin",
+    # "adult", "kid", or "none" once it listed them in no group at all. None
+    # for an account the provider has never spoken for. "kid" holds the
+    # account to the Kid profile (permissions/service.py).
+    oidc_profile: str | None = None
+
+    @property
+    def has_password(self) -> bool:
+        """Whether the password form can ever let this account in. An account
+        the provider created has none until its owner is given an invite."""
+        return bool(self.password_hash)
 
     @classmethod
     def from_record(cls, record: dict[str, Any]) -> User:
@@ -80,6 +95,8 @@ class User:
             dashboard_id=record.get("dashboard_id"),
             away_dashboard_id=record.get("away_dashboard_id"),
             locale=record.get("locale"),
+            oidc_subject=record.get("oidc_subject"),
+            oidc_profile=record.get("oidc_profile"),
         )
 
     def to_record(self) -> dict[str, Any]:
@@ -95,6 +112,8 @@ class User:
             "dashboard_id": self.dashboard_id,
             "away_dashboard_id": self.away_dashboard_id,
             "locale": self.locale,
+            "oidc_subject": self.oidc_subject,
+            "oidc_profile": self.oidc_profile,
             "schema_version": USERS_SCHEMA_VERSION,
         }
 
@@ -111,6 +130,11 @@ class User:
             "dashboard_id": self.dashboard_id,
             "away_dashboard_id": self.away_dashboard_id,
             "locale": self.locale,
+            # How this account signs in, for the admin's lists. The subject
+            # itself stays on the server: it is nobody else's business.
+            "has_password": self.has_password,
+            "oidc_linked": self.oidc_subject is not None,
+            "oidc_profile": self.oidc_profile,
         }
 
 
@@ -160,6 +184,34 @@ class UserStore:
             # A viewer's first password is typed by the admin, not chosen by
             # its owner — the same "issued, not chosen" rule the wizard has.
             must_change_password=must_change_password,
+        )
+        self._col.put(user_id, user.to_record())
+        return user
+
+    def create_external(
+        self,
+        user_id: str,
+        name: str,
+        *,
+        oidc_subject: str,
+        role: Role = "viewer",
+        oidc_profile: str | None = None,
+        dashboard_id: str | None = None,
+    ) -> User:
+        """An account made by a first sign-in through the identity provider
+        (auth/oidc.py). It has no password: the empty hash verifies against
+        nothing, so the password form refuses it like a wrong password until
+        its owner is given an invite and chooses one."""
+        if self._col.exists(user_id):
+            raise ValueError(f"User {user_id!r} already exists")
+        user = User(
+            id=user_id,
+            name=name,
+            password_hash="",
+            role=role,
+            dashboard_id=dashboard_id,
+            oidc_subject=oidc_subject,
+            oidc_profile=oidc_profile,
         )
         self._col.put(user_id, user.to_record())
         return user

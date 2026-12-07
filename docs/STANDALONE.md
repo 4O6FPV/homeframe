@@ -33,8 +33,16 @@ Assistant:
    - **Calendars**: paste each calendar's link, Google, iCloud or Outlook, with
      step-by-step help for each ([Calendar links](help/calendar-links.md)), or
      sign in to Google or Microsoft 365 and pick calendars from the account
-     ([Calendars by signing in](help/calendar-sign-in.md)).
-   - **Lists**: a shopping list and a to-do list are there already.
+     ([Calendars by signing in](help/calendar-sign-in.md)). An Apple iCloud,
+     Nextcloud or other CalDAV account is connected with an app password, and
+     its calendars take events added on a screen or a phone
+     ([Apple iCloud calendars](help/icloud-calendar.md),
+     [Nextcloud](help/nextcloud.md), [CalDAV accounts](help/caldav.md)).
+   - **Lists**: a shopping list and a to-do list are there already. Either can
+     also be kept in [Todoist](help/todoist.md),
+     [Microsoft To Do](help/microsoft-to-do.md) or Nextcloud Tasks, both ways.
+   - **Documents**: what the family shares to the household inbox can be
+     stored in [Paperless-ngx](help/paperless.md) or a Nextcloud folder.
    - **Countdowns** (Household → Countdowns): birthdays (every year) and big days.
    - **People** (People → Add someone): each household member with a color and a photo. The color rings their face on the chore chart, and a calendar marked as theirs takes it.
    - **Photos** (Design → Pictures): upload them, or add an album from a link

@@ -39,6 +39,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -48,6 +49,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.RemoteViews
 import android.widget.ScrollView
@@ -190,8 +192,8 @@ object Personal {
 
     fun channel(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Messages for you", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "A message sent to you in Homeframe, when it comes to this phone."
+            NotificationChannel(CHANNEL, ctx.getString(R.string.personal_notify_title), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = ctx.getString(R.string.personal_channel_description)
             },
         )
     }
@@ -221,7 +223,7 @@ object Personal {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 nm.notify(m.id.hashCode(), Notification.Builder(ctx, CHANNEL)
                     .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(if (m.from.isNotBlank()) "From ${m.from}" else "Homeframe")
+                    .setContentTitle(if (m.from.isNotBlank()) ctx.getString(R.string.personal_message_from, m.from) else ctx.getString(R.string.app_name))
                     .setContentText(m.text)
                     .setStyle(Notification.BigTextStyle().bigText(m.text))
                     .setCategory(Notification.CATEGORY_MESSAGE)
@@ -360,6 +362,8 @@ class PersonalActivity : Activity() {
         }
         w.setBackgroundColor(Color.BLACK)
         w.webChromeClient = WebChromeClient()
+        // The board's menu can ask for the app's Settings ([AppBridge]): here only, never a wall.
+        w.addJavascriptInterface(BoardBridge(), AppBridge.NAME)
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 // The board's own pages stay here; anything else opens in the phone's browser.
@@ -478,7 +482,20 @@ class PersonalActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun openSettings() = startActivity(Intent(this, PersonalSettingsActivity::class.java))
+    private fun openSettings() =
+        startActivity(Intent(this, PersonalSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+
+    /** What the board's page may call ([AppBridge]): one message, no arguments, no answer. */
+    private inner class BoardBridge {
+        @JavascriptInterface
+        fun openSettings() {
+            // Called on WebView's own thread: the page's address is read on the main one.
+            ui.post {
+                if (isFinishing || isDestroyed) return@post
+                if (AppBridge.maySettings(Prefs.use, web?.url, Personal.servers())) this@PersonalActivity.openSettings()
+            }
+        }
+    }
 
     /** A screen for a room: the wall's activity, its agent and its lock take over. */
     private fun toRoom() {
@@ -496,8 +513,9 @@ class PersonalActivity : Activity() {
 /**
  * The personal app's settings: whose app it is and where, a room's screen instead,
  * the tile's scene, notifications, the licenses, and unpairing. Reached from the
- * launcher icon's long press (Settings) and the tile's long press. On a room's screen
- * it is not for anyone walking by: it sends them back to the wall.
+ * board's menu (App settings, [AppBridge]), the launcher icon's long press (Settings) and
+ * the tile's long press. Its bar's arrow goes back to the board, as the system's back
+ * does. On a room's screen it is not for anyone walking by: it sends them back to the wall.
  */
 class PersonalSettingsActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -508,13 +526,18 @@ class PersonalSettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         if (Prefs.use == UsePolicy.ROOM && Prefs.provisioned) { finish(); return }
-        box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(24), dp(24), dp(48)) }
-        val scroll = ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(box) }
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
+        box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), dp(48)) }
+        val scroll = ScrollView(this).apply { addView(box) }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK)
+            addView(topBar(), LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        page.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
         }
-        setContentView(scroll)
+        setContentView(page)
         note = text("", 16f, Color.rgb(0x81, 0xC9, 0x95))
         render()
     }
@@ -532,6 +555,37 @@ class PersonalSettingsActivity : Activity() {
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
+    /**
+     * The bar that stays at the top: an arrow back to the board (a 48 dp target, named
+     * for a screen reader) and the screen's title, as any app's settings have.
+     */
+    private fun topBar() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPaddingRelative(dp(4), 0, dp(16), 0)
+        addView(ImageButton(context).apply {
+            setImageResource(R.drawable.ic_arrow_back)
+            val ripple = android.util.TypedValue()
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+            setBackgroundResource(ripple.resourceId)
+            contentDescription = getString(R.string.personal_settings_back)
+            tooltipText = getString(R.string.personal_settings_back)
+            setOnClickListener { backToBoard() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(TextView(context).apply {
+            text = getString(R.string.personal_settings); textSize = 20f; setTextColor(PersonalActivity.TEXT)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            isAccessibilityHeading = true
+            setPaddingRelative(dp(12), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
+    /** The arrow: the board beneath, or (opened from the icon or the tile) the board opened. */
+    private fun backToBoard() {
+        if (AppBridge.backOpensBoard(Prefs.use, isTaskRoot)) startActivity(Intent(this, PersonalActivity::class.java))
+        finish()
+    }
+
     /** Drawn again: something it shows changed while it is open ([SelfUpdate]). */
     internal fun refresh() { if (::box.isInitialized && !isFinishing && !isDestroyed) render() }
 
@@ -545,31 +599,33 @@ class PersonalSettingsActivity : Activity() {
     private fun render() {
         box.removeAllViews()
         (note.parent as? LinearLayout)?.removeView(note)
-        box.addView(text(getString(R.string.personal_settings), 28f, PersonalActivity.TEXT, bold = true))
         box.addView(note)
         if (Prefs.provisioned) {
             val who = Prefs.personName.ifBlank { null }
-            box.addView(text(
-                (if (who != null) "$who's personal app" else "Someone's personal app") +
-                    " · " + Prefs.serverUrl.removePrefix("http://").removePrefix("https://"), 16f))
+            val server = Prefs.serverUrl.removePrefix("http://").removePrefix("https://")
+            box.addView(text(if (who != null) getString(R.string.settings_whose, who, server)
+                else getString(R.string.settings_someones, server), 16f))
         }
 
-        box.addView(heading("Use"))
-        box.addView(text("As my personal app: your own board, opened when you want it, notifications for your messages. " +
-            "As a screen for a room: always on, the room's board, alarms, night mode and the wake word.", 15f))
-        box.addView(button("Use as a screen for a room instead") { confirmRoom() })
+        box.addView(heading(getString(R.string.settings_use)))
+        box.addView(text(getString(R.string.settings_use_detail), 15f))
+        box.addView(button(getString(R.string.settings_use_room)) { confirmRoom() })
 
-        box.addView(heading("Quick settings tile"))
+        // Quick add and Send a message as icons of their own (#127, Quick.pin).
+        if (Prefs.provisioned && Prefs.use == UsePolicy.PERSONAL) {
+            box.addView(heading(getString(R.string.settings_shortcuts)))
+            box.addView(text(getString(if (Quick.canPin(this)) R.string.settings_shortcuts_detail else R.string.settings_shortcuts_unsupported), 15f))
+            if (Quick.canPin(this)) box.addView(button(getString(R.string.settings_shortcuts_add)) { choosePin() })
+        }
+
+        box.addView(heading(getString(R.string.settings_tile)))
         val tile = Prefs.tileName.ifBlank { null }
-        box.addView(text(if (tile != null) "The tile runs: $tile" else
-            "Add the Homeframe tile to quick settings, then choose the scene or script it runs (for example Goodnight). " +
-                "Never a lock, the garage or the alarm.", 15f))
-        if (Prefs.provisioned) box.addView(button(if (tile != null) "Choose another" else "Choose a scene or script") { chooseTile() })
+        box.addView(text(if (tile != null) getString(R.string.settings_tile_runs, tile) else getString(R.string.settings_tile_detail), 15f))
+        if (Prefs.provisioned) box.addView(button(getString(if (tile != null) R.string.settings_tile_another else R.string.settings_tile_choose)) { chooseTile() })
 
-        box.addView(heading("Notifications"))
-        box.addView(text(if (Personal.mayNotify(this)) "Messages sent to you show here as notifications, about every 15 minutes while the app is closed."
-            else "Notifications are off, so messages to you show only when you open the app.", 15f))
-        box.addView(button("Notification settings") {
+        box.addView(heading(getString(R.string.settings_notifications)))
+        box.addView(text(getString(if (Personal.mayNotify(this)) R.string.settings_notifications_on else R.string.settings_notifications_off), 15f))
+        box.addView(button(getString(R.string.settings_notifications_open)) {
             runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
         })
 
@@ -579,8 +635,8 @@ class PersonalSettingsActivity : Activity() {
         box.addView(button(getString(R.string.licences_title)) { showLicences() })
 
         if (Prefs.provisioned) {
-            box.addView(heading("This device"))
-            box.addView(button("Unpair") { confirmUnpair() })
+            box.addView(heading(getString(R.string.settings_device)))
+            box.addView(button(getString(R.string.settings_unpair)) { confirmUnpair() })
         }
     }
 
@@ -591,9 +647,9 @@ class PersonalSettingsActivity : Activity() {
 
     private fun confirmRoom() {
         AlertDialog.Builder(this)
-            .setTitle("Use as a screen for a room?")
-            .setMessage("This device becomes a wall screen: always on, the room's board, kiosk lock and alarms. Pick its room in the Homeframe admin. You can switch back from the admin.")
-            .setPositiveButton("Use for a room") { _, _ -> toRoom() }
+            .setTitle(R.string.settings_room_title)
+            .setMessage(R.string.settings_room_message)
+            .setPositiveButton(R.string.settings_room_confirm) { _, _ -> toRoom() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -612,7 +668,7 @@ class PersonalSettingsActivity : Activity() {
                 startActivity(Intent(this@PersonalSettingsActivity, KioskActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 finish()
-            } else say(answer?.str("detail") ?: "Can't reach your Homeframe server. Try again in a moment.", ok = false)
+            } else say(answer?.str("detail") ?: getString(R.string.settings_unreachable), ok = false)
         }
     }
 
@@ -623,14 +679,14 @@ class PersonalSettingsActivity : Activity() {
                 val id = o.str("entity_id") ?: return@mapNotNull null
                 id to (o.str("name") ?: id)
             }
-            if (list.isEmpty()) { say("No scene or script to choose. Make one in Home Assistant first.", ok = false); return@launch }
+            if (list.isEmpty()) { say(getString(R.string.settings_tile_none), ok = false); return@launch }
             AlertDialog.Builder(this@PersonalSettingsActivity)
-                .setTitle("The tile runs")
+                .setTitle(R.string.settings_tile_dialog)
                 .setItems(list.map { it.second }.toTypedArray()) { _, i ->
                     Prefs.tileEntity = list[i].first
                     Prefs.tileName = list[i].second
                     TileService.requestListeningState(this@PersonalSettingsActivity, ComponentName(this@PersonalSettingsActivity, GoodnightTile::class.java))
-                    say("The tile runs ${list[i].second} now.")
+                    say(getString(R.string.settings_tile_now, list[i].second))
                     render()
                 }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -640,9 +696,9 @@ class PersonalSettingsActivity : Activity() {
 
     private fun confirmUnpair() {
         AlertDialog.Builder(this)
-            .setTitle("Unpair this device?")
-            .setMessage("The app forgets your Homeframe server and asks for a new code. Remove it in the admin too, under Accounts.")
-            .setPositiveButton("Unpair") { _, _ ->
+            .setTitle(R.string.settings_unpair_title)
+            .setMessage(R.string.settings_unpair_message)
+            .setPositiveButton(R.string.settings_unpair) { _, _ ->
                 PersonalJob.cancel(this)
                 Prefs.forgetPairing()
                 Prefs.use = ""
@@ -657,6 +713,16 @@ class PersonalSettingsActivity : Activity() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /** Which Quick add kind, or Send a message, goes on the home screen as its own icon. */
+    private fun choosePin() {
+        val pins = Quick.Pin.entries
+        AlertDialog.Builder(this).setTitle(R.string.settings_shortcuts_pick)
+            .setItems(pins.map { getString(it.label) }.toTypedArray()) { _, i ->
+                if (!Quick.pin(this, pins[i])) say(getString(R.string.settings_shortcuts_unsupported), ok = false)
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun showLicences() {
@@ -812,8 +878,8 @@ class GoodnightTile : TileService() {
             else -> Tile.STATE_INACTIVE
         }
         if (Build.VERSION.SDK_INT >= 29) tile.subtitle = said ?: when {
-            !usable() -> "Personal app only"
-            Prefs.tileEntity.isBlank() -> "Choose in settings"
+            !usable() -> getString(R.string.tile_personal_only)
+            Prefs.tileEntity.isBlank() -> getString(R.string.tile_choose)
             else -> null
         }
         tile.updateTile()
@@ -824,13 +890,13 @@ class GoodnightTile : TileService() {
         Prefs.init(this)
         if (!usable()) return
         if (Prefs.tileEntity.isBlank()) { openSettings(); return }
-        paint("Running…", active = true)
+        paint(getString(R.string.tile_running), active = true)
         scope.launch {
             val (status, answer) = withContext(Dispatchers.IO) { Personal.client().runTile(Prefs.tileEntity) }
             paint(when (status) {
-                200 -> "Done"
-                null -> "Server away"
-                else -> answer?.str("detail")?.take(40) ?: "Didn't run"
+                200 -> getString(R.string.tile_done)
+                null -> getString(R.string.tile_away)
+                else -> answer?.str("detail")?.take(40) ?: getString(R.string.tile_failed)
             })
         }
     }

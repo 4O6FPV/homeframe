@@ -12,7 +12,14 @@ does, as the app's own caller (`panel:<id>`):
   shopping list but not to a calendar: docs/PERMISSIONS.md);
 - a meal is Mealie's meal plan, as the wall's planner adds one;
 - a chore is the chart's `set_done`, as its person (the chores' own rule for
-  someone's own app, api/chores.py `_actor`).
+  someone's own app, api/chores.py `_actor`);
+- a task is a list item with a due date, on a list that keeps them (a list
+  that does not gets the item without one);
+- a message is the messages service's `send` (messages/service.py), from the
+  person, to someone in the household or a room, on the screens they chose
+  (route.py "Chosen screens"). A Kid's phone messages a person, as a Kid's
+  voice does (voice/message.py): never a room, and no screens chosen, since a
+  room's screens are anybody's; a Guest's does not message at all.
 
 **The offline queue.** The phone keeps what it could not send and sends it again
 when it has a connection. A retry can follow an answer that never arrived, so
@@ -137,7 +144,7 @@ async def states(ctx: Any) -> dict[str, dict[str, Any]]:
         for s in (found or [])
         if isinstance(s, dict) and s.get("entity_id")
     }
-    ctx._quick_states = (now, out)  # noqa: SLF001
+    ctx._quick_states = (now, out)
     return out
 
 
@@ -222,6 +229,58 @@ def _lists(ctx: Any) -> tuple[list[dict[str, Any]], str | None]:
     return out, default
 
 
+async def _task_lists(ctx: Any) -> tuple[list[dict[str, Any]], str | None]:
+    """The lists a task can go to, those that keep due dates first; the default is
+    the first that keeps them and is not the shopping list."""
+    from homeframe.inbox.decide import _takes_due_dates
+
+    found, _ = _lists(ctx)
+    shopping = _shopping_list(ctx)
+    out = []
+    for item in found:
+        out.append({**item, "due": await _takes_due_dates(ctx, item["id"])})
+    out.sort(key=lambda item: (not item["due"], item["id"] == shopping, item["name"].casefold()))
+    default = next((i["id"] for i in out if i["due"] and i["id"] != shopping), None)
+    if default is None:
+        default = next((i["id"] for i in out if i["id"] != shopping), out[0]["id"] if out else None)
+    return out, default
+
+
+def _message_choices(ctx: Any, account: Any, policies: list[Any]) -> dict[str, Any]:
+    """Who and where a message from this phone can go, and what it may choose."""
+    from homeframe.messages import world
+    from homeframe.messages.service import messages_of
+
+    rights = message_rights(policies)
+    if not rights["send"]:
+        return {**rights, "people": [], "rooms": [], "screens": []}
+    try:
+        service = messages_of(ctx)
+        phones = world.phones_of(ctx)
+        me = getattr(account, "person_entity_id", None)
+        people = [
+            {"id": e, "name": n, "phone": bool(phones.get(e)) or world.has_push(ctx, e),
+             "me": e == me}
+            for e, n in service.people()
+        ]
+        people.sort(key=lambda p: (p["me"], p["name"].casefold()))
+        rooms = [
+            {"id": i, "name": n}
+            for i, n in sorted(service.rooms().items(), key=lambda pair: pair[1].casefold())
+        ] if rights["to_rooms"] else []
+        listed = service.screens() if rights["choose_screens"] else []
+    except Exception:  # noqa: BLE001 - no messages service is nothing to offer
+        log.exception("quick_message_choices_failed")
+        return {**rights, "people": [], "rooms": [], "screens": []}
+    screens_out = [
+        {"id": s["id"], "name": s["name"], "room": s["room"] or "",
+         "room_name": s["room_name"], "kind": s["kind"], "online": s["online"]}
+        for s in listed
+    ][:SCREENS_MAX]
+    return {**rights, "people": people[:LIST_MAX], "rooms": rooms[:LIST_MAX],
+            "screens": screens_out}
+
+
 def _meals(ctx: Any) -> bool:
     config = getattr(ctx, "mealie_config", None)
     return bool(config is not None and getattr(config, "is_configured", False))
@@ -269,6 +328,7 @@ async def choices(ctx: Any, panel: Any) -> dict[str, Any]:
         await _calendars(ctx, account) if may(policies, "calendar") else ([], None)
     )
     lists, todo = _lists(ctx) if may(policies, "todo") else ([], None)
+    task_lists, task_list = await _task_lists(ctx) if may(policies, "todo") else ([], None)
     meals = _meals(ctx) and not ended and "guest" not in _profiles(policies)
     from homeframe.mealie.mealplan import SLOTS
 
@@ -278,12 +338,15 @@ async def choices(ctx: Any, panel: Any) -> dict[str, Any]:
         "calendar": calendar,
         "lists": lists,
         "list": todo,
+        "task_lists": task_lists,
+        "task_list": task_list,
         "meals": meals,
         "slots": list(SLOTS[:4]),
         "slot": DEFAULT_SLOT,
         "screens": [] if ended else screens(ctx),
         "inbox": not ended,
         "show_seconds": {"short": 60, "long": _show_long()},
+        "message": _message_choices(ctx, account, policies),
     }
 
 
@@ -335,7 +398,7 @@ def _done_of(ctx: Any) -> _Done:
     held = getattr(ctx, "_personal_done", None)
     if held is None:
         held = _Done(ctx)
-        ctx._personal_done = held  # noqa: SLF001
+        ctx._personal_done = held
     return held
 
 
@@ -349,19 +412,20 @@ async def perform(ctx: Any, panel: Any, action: dict[str, Any]) -> dict[str, Any
         raise Invalid("That action's id is not one the app makes.")
     done = _done_of(ctx)
     if client_id:
-        async with done._lock:  # noqa: SLF001
+        async with done._lock:
             again = done.get(panel.id, client_id)
         if again is not None:
             return {**again, "again": True}
     kind = str(action.get("kind") or "")
-    doers = {"event": _event, "todo": _todo, "meal": _meal, "chore": _chore}
+    doers = {"event": _event, "todo": _todo, "task": _task, "meal": _meal, "chore": _chore,
+             "message": _message}
     doer = doers.get(kind)
     if doer is None:
-        raise Invalid("Add an event, a list item, a meal or a chore.")
+        raise Invalid("Add an event, a task, a list item, a meal or a chore.")
     account = _owner(ctx, panel)
     answer = await doer(ctx, panel, account, action)
     if client_id:
-        async with done._lock:  # noqa: SLF001
+        async with done._lock:
             done.put(panel.id, client_id, answer)
     ctx.audit.record(actor=caller(panel), action=f"personal.add.{kind}",
                      target=str(answer.get("target") or ""))
@@ -430,6 +494,66 @@ async def _todo(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> d
         ctx, panel, "todo", "add_item", entity_id, {"item": title}, "Could not add the item"
     )
     return {"ok": True, "kind": "todo", "target": entity_id, "title": title}
+
+
+async def _task(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> dict[str, Any]:
+    """A to-do with a due date: on the list chosen, else the first that keeps due
+    dates (`_task_lists`); the date is left off a list that does not keep it."""
+    from homeframe.inbox.decide import _takes_due_dates
+
+    title = _title(action, "task")
+    if not may(_policies(ctx, panel), "todo"):
+        raise Refused("Your profile does not add to lists.")
+    entity_id = str(action.get("list") or "") or ((await _task_lists(ctx))[1] or "")
+    if not re.match(r"^todo\.[a-z0-9_]{1,128}$", entity_id):
+        raise Invalid("Choose a list for the task.")
+    data: dict[str, Any] = {"item": title}
+    due = str(action.get("due") or "")
+    if due:
+        try:
+            due = date.fromisoformat(due).isoformat()
+        except ValueError:
+            raise Invalid("That due date is not a date.") from None
+        if await _takes_due_dates(ctx, entity_id):
+            data["due_date"] = due
+    await _call(ctx, panel, "todo", "add_item", entity_id, data, "Could not add the task")
+    return {"ok": True, "kind": "task", "target": entity_id, "title": title,
+            "due": data.get("due_date", "")}
+
+
+def message_rights(policies: list[Any]) -> dict[str, bool]:
+    """What this person's phone may do with a message: send one at all, to a
+    room, on screens of their choosing."""
+    profiles = _profiles(policies)
+    if _ended(policies) or "guest" in profiles:
+        return {"send": False, "to_rooms": False, "choose_screens": False}
+    kid = "kid" in profiles
+    return {"send": True, "to_rooms": not kid, "choose_screens": not kid}
+
+
+async def _message(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> dict[str, Any]:
+    from homeframe.messages.service import messages_of
+
+    rights = message_rights(_policies(ctx, panel))
+    if not rights["send"]:
+        raise Refused("Your profile does not send messages.")
+    text = str(action.get("text") or "").strip()
+    if not text:
+        raise Invalid("Write the message first.")
+    person = str(action.get("person") or "") or None
+    room = str(action.get("room") or "") or None
+    screens = [str(s) for s in (action.get("screens") or []) if str(s)]
+    if room and not rights["to_rooms"]:
+        raise Refused("Your profile sends messages to people, not rooms.")
+    if screens and not rights["choose_screens"]:
+        raise Refused("Your profile does not choose the screens.")
+    deliver = str(action.get("deliver") or "") or None
+    message = messages_of(ctx).send(
+        text=text, person=person, room=room, urgent=bool(action.get("urgent")),
+        sender=account.name or "", deliver=deliver, screens=screens,
+    )
+    return {"ok": True, "kind": "message", "target": message.id, "title": message.to_name,
+            "status": message.status, "reason": message.reason}
 
 
 async def _meal(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> dict[str, Any]:

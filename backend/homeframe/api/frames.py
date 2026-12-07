@@ -176,21 +176,24 @@ async def frame_suggestion_add(
 async def photo_info(
     kind: str,
     ref: str,
+    ctx: AppContext = Depends(get_context),
     who: object = Depends(require_viewer),
 ) -> dict[str, Any]:
-    """A caption for a photo a Frame shows: when it was taken and, if this
-    Frame allows it, where. Only Immich photos carry either: an upload had
+    """A caption for a photo a Frame or a resting wall shows: when it was
+    taken and, if this screen allows it, where (a Frame's corner settings, a
+    wall's screensaver's). Only Immich photos carry either: an upload had
     its metadata stripped when it was saved (pictures/library.py)."""
     from homeframe.pictures import library
 
     if not _REF.match(ref):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    settings = getattr(who, "frame", None) if isinstance(who, Panel) else None
-    if isinstance(who, Panel) and (settings is None or not settings.extras.caption):
+    caption, place = (frames.caption_choice(ctx, who) if isinstance(who, Panel)
+                      else (True, True))
+    if not caption:
         # A screen that does not show captions has no business asking.
         return {"taken": None, "place": None}
     info = await library.immich_photo_info(ref) if kind in ("i", "v") else None
     info = dict(info or {"taken": None, "place": None})
-    if settings is not None and not settings.extras.caption_place:
+    if not place:
         info["place"] = None
     return info

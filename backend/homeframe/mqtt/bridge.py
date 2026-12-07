@@ -88,6 +88,8 @@ class MqttBridge:
         # short-circuited on "no change" and never woke it.
         self._screens = None
         self.connected = False
+        # When `connected` last changed (the Integrations page's "since").
+        self.since: float | None = None
         # Why the last connect could not even start (a refused socket), if it did not.
         self.connect_error: str | None = None
         # TV id -> (name, screen on?): re-announced on every (re)connect.
@@ -126,6 +128,8 @@ class MqttBridge:
         HA is rebuilt, the entities come back without anyone having to restart
         the server.
         """
+        if not self.connected:
+            self.since = time.time()
         self.connected = True
         with self._lock:
             self._announced.clear()
@@ -145,6 +149,8 @@ class MqttBridge:
         log.info("mqtt_bridge_connected", panels=len(self._panels.list()))
 
     def on_disconnect(self) -> None:
+        if self.connected or self.since is None:
+            self.since = time.time()
         self.connected = False
 
     # --- topics that are not a panel's ------------------------------------

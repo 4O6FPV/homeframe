@@ -22,7 +22,7 @@ is routed to it.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
@@ -32,7 +32,7 @@ from homeframe.auth.deps import current_panel, get_context, require_admin, requi
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.messages import world
-from homeframe.messages.model import MAX_HOURS, TEXT_MAX
+from homeframe.messages.model import MAX_HOURS, SCREENS_MAX, TEXT_MAX
 from homeframe.messages.service import messages_of
 from homeframe.rules.presence import viewer_key
 
@@ -50,6 +50,10 @@ class SendBody(BaseModel):
     deliver: Literal["auto", "phone", "both"] | None = None
     # No chime on the screens it shows on.
     silent: bool = False
+    # The screens it appears on (#127): panel ids and TV ids; unset is where
+    # the rules say (docs/MESSAGES.md, "Choosing the screens").
+    screens: list[Annotated[str, Field(max_length=128)]] | None = Field(
+        default=None, max_length=SCREENS_MAX)
 
 
 class SettingsBody(BaseModel):
@@ -88,6 +92,8 @@ def overview(
             {"id": i, "name": n}
             for i, n in sorted(service.rooms().items(), key=lambda pair: pair[1].casefold())
         ],
+        # The screens a message can be sent to by choice (#127).
+        "screens": service.screens(),
         "settings": service.settings.model_dump(mode="json"),
     }
 
@@ -105,6 +111,7 @@ async def send(
         sender=admin.name or admin.id,
         deliver=body.deliver,
         silent=body.silent,
+        screens=body.screens,
     )
     return {"ok": True, "message": message.for_admin()}
 

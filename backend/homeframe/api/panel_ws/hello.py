@@ -86,10 +86,13 @@ class HelloMixin:
         screensaver photos, a Frame's board is filled from its settings, and
         what this screen's profile may not switch is left off (doors as status
         only)."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        # The wall's photos are its plan's: its room's, a "same as" (#122).
+        albums = list(frames.photo_plan(self._ctx, panel).albums) if panel is not None else None
         record = frames.fill_board(
-            board_for_wall(self._dashboard.to_record(), self._screensaver()),
+            board_for_wall(self._dashboard.to_record(), self._screensaver(), albums),
             self._ctx,
-            self._ctx.panels.get(self._panel_id) if self._panel_id else None,
+            panel,
         )
         policies = self._policies()
         permissions = getattr(self._ctx, "permissions", None)

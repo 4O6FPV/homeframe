@@ -148,4 +148,11 @@
   font-size: calc(17px * var(--hd-scale) * var(--hd-text-scale, 1));
   color: var(--scr-mid);
 }
+/* A memory ("On this day · 2021") and the photo's caption (#122). */
+.hd-photoframe__caption {
+  margin-top: calc(4px * var(--hd-scale));
+  font-size: calc(14px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--scr-mid);
+}
+.hd-photoframe__caption:empty { display: none; }
 

@@ -47,7 +47,7 @@ Every reading, approval, edit and rejection is written down on the item and in S
 - Photos, PDFs and emails stay on your Homeframe server. They are sent to nobody but the AI you choose under **Who reads the inbox**: Home Assistant's, or your own server. With reading off, nothing is sent anywhere.
 - A photo is made smaller before it is sent, and its hidden details (the phone's GPS position, the camera) are removed.
 - A PDF is read for its words on your server, and only the words are sent. A PDF that is only a scanned picture has no words: share a photo of it instead.
-- The originals are deleted after the number of days under **Delete originals after** (30 unless you change it; 0 keeps them until you delete the item). What was proposed and decided is kept, so the history still says what happened.
+- The originals are deleted after the number of days under **Delete originals after** (30 unless you change it; 0 keeps them until you delete the item). What was proposed and decided is kept, so the history still says what happened. To keep a document for good, store it in [Paperless-ngx](paperless.md) or a [Nextcloud](nextcloud.md) folder before then.
 - The AI server's key and the mailbox's password are kept encrypted on the server and never shown again.
 
 ## When something goes wrong

@@ -92,8 +92,12 @@ describe('Groups', () => {
 
     fireEvent.click(within(suggested).getAllByRole('button', { name: 'Accept' })[0] as HTMLElement);
     await waitFor(() => expect(mocked.acceptGroups).toHaveBeenCalledWith(['porch_lights']));
+    // Every accept button is disabled until that accept and its refresh are
+    // done: a click before then lands on a disabled button and sends nothing.
+    const createAll = within(suggested).getByRole('button', { name: 'Create them' }) as HTMLButtonElement;
+    await waitFor(() => expect(createAll.disabled).toBe(false));
 
-    fireEvent.click(within(suggested).getByRole('button', { name: 'Create them' }));
+    fireEvent.click(createAll);
     await waitFor(() => expect(mocked.acceptGroups).toHaveBeenLastCalledWith(['porch_lights', 'hall']));
   });
 

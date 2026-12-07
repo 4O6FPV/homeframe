@@ -18,13 +18,15 @@
  * shared event names everyone in it, and each event's own name says whose.
  */
 
-import { el, NAME, wordGap } from '../core/dom.js';
+import { el, icon as iconEl, NAME, wordGap } from '../core/dom.js';
 import { entityList, formatTime, friendlyName, isolate } from '../core/format.js';
-import { formatLocale, loadCatalogs, registerCatalog, registerCatalogLoaders, t } from '../core/i18n.js';
-import words from '../i18n/en/calendar.json';
+import { formatLocale, t } from '../core/i18n.js';
+import { calendarWords } from './calendar-words.js';
+import { weekStartDay } from './calendar-week.js';
+import { dayShifts, laneShift } from './calendar-rotation.js';
 import { HEX, colourFor } from '../core/calendar-owners.js';
-import { onWake } from '../core/rest.js';
 import { chip } from '../pages/window-parts.js';
+import { ICONS } from '../core/icons.js';
 import sheetUrl from './calendar-people.css?url';
 
 /** A lane is hidden when every calendar in it is. */
@@ -46,12 +48,6 @@ const nextDay = (d) => {
   return n;
 };
 
-/* Its words come with it (i18n/<tag>/calendar.json, the screens' catalog's
- * format): English here, another language's fetched when it is said. They
- * are not in screens.json because that one is loaded at start (NFR-2). */
-registerCatalog('en', words);
-registerCatalogLoaders(import.meta.glob(['../i18n/*/calendar.json', '!../i18n/en/**'], { import: 'default' }));
-
 /**
  * This view's stylesheet, linked once (a file of the build, so the
  * Content-Security-Policy's 'self' allows it). Resolved once it has loaded, so
@@ -60,7 +56,7 @@ registerCatalogLoaders(import.meta.glob(['../i18n/*/calendar.json', '!../i18n/en
  */
 export function styled(doc = document) {
   // The words of the language this screen speaks, alongside.
-  const said = loadCatalogs().catch(() => {});
+  const said = calendarWords();
   if (doc.querySelector('link[data-hf-calpeople]')) return said;
   return Promise.all([said, new Promise((resolve) => {
     const link = doc.createElement('link');
@@ -82,8 +78,10 @@ export function styled(doc = document) {
  * @param {object}   options
  * @param {(id: string) => string} options.nameOf     a calendar's name
  * @param {(id: string) => string} [options.ownColour] a calendar's own color, if it has one
+ * @param {(id: string) => boolean} [options.ownLane] a calendar nobody owns that is its own lane
+ *   (a school's or a team's feed, #129): its name and color, never under Family
  */
-export function calendarLanes(calendars, people = [], { nameOf = (id) => id, ownColour = () => '' } = {}) {
+export function calendarLanes(calendars, people = [], { nameOf = (id) => id, ownColour = () => '', ownLane = () => false } = {}) {
   const shown = [...new Set(calendars ?? [])];
   const owners = new Map(shown.map((id) => [id, []]));
   for (const person of people ?? []) {
@@ -99,9 +97,12 @@ export function calendarLanes(calendars, people = [], { nameOf = (id) => id, own
       colour: HEX.test(person.colour ?? '') ? person.colour : colourFor(own[0], ownColour(own[0])),
       calendars: own,
       person: true,
+      // Their shift rotation (#129), when they keep one: a light band each day.
+      ...(person.rotation ? { rotation: person.rotation } : {}),
     });
   }
-  const rest = shown.filter((id) => owners.get(id).length !== 1);
+  const feeds = shown.filter((id) => owners.get(id).length === 0 && ownLane(id));
+  const rest = shown.filter((id) => owners.get(id).length !== 1 && !feeds.includes(id));
   if (lanes.length && rest.length) {
     lanes.push({
       key: FAMILY,
@@ -114,6 +115,9 @@ export function calendarLanes(calendars, people = [], { nameOf = (id) => id, own
     for (const id of rest) {
       lanes.push({ key: id, name: nameOf(id), colour: colourFor(id, ownColour(id)), calendars: [id], person: false });
     }
+  }
+  for (const id of feeds) {
+    lanes.push({ key: id, name: nameOf(id), colour: unusedColour(colourFor(id, ownColour(id)), lanes), calendars: [id], person: false, feed: true });
   }
   return lanes;
 }
@@ -136,37 +140,48 @@ export function laneIndex(lanes) {
 
 /**
  * The legend: null when there is one lane or none (a single calendar needs no
- * key). `onToggle(lane)` is called on a tap.
+ * key). `onToggle(lane)` is called on a tap; `onAll()`, when given, is the
+ * "Everyone" at its end once somebody is filtered out.
  */
-export function laneLegend(lanes, hidden, onToggle) {
+export function laneLegend(lanes, hidden, onToggle, onAll = null) {
   if (!lanes || lanes.length < 2) return null;
+  const filtered = lanes.some((lane) => laneHidden(lane, hidden));
+  const item = (lane) => {
+    const off = laneHidden(lane, hidden);
+    const parts = [
+      el('span', { class: 'hd-callegend__dot', style: { '--lane-colour': lane.colour }, attrs: { 'aria-hidden': 'true' } }),
+      el('span', { class: 'hd-callegend__name', text: lane.name, attrs: { ...NAME } }),
+    ];
+    return el('button', {
+      class: ['hd-callegend__item', off ? 'is-off' : null],
+      attrs: {
+        type: 'button',
+        'data-control': '',
+        'data-lane': lane.key,
+        // The name is the control's name; whether it is showing is its state.
+        'aria-pressed': off ? 'false' : 'true',
+      },
+      children: parts,
+      on: {
+        click: (event) => {
+          event.stopPropagation();
+          onToggle(lane);
+        },
+      },
+    });
+  };
+  const everyone = filtered && onAll
+    ? el('button', {
+      class: ['hd-callegend__item', 'is-all'],
+      attrs: { type: 'button', 'data-control': '', 'data-lane': '*' },
+      children: [el('span', { class: 'hd-callegend__name', text: t('calendar.legend.everyone') })],
+      on: { click: (event) => { event.stopPropagation(); onAll(); } },
+    })
+    : null;
   return el('div', {
     class: 'hd-callegend',
     attrs: { role: 'group', 'aria-label': t('calendar.legend.toggle') },
-    children: lanes.map((lane) => {
-      const off = laneHidden(lane, hidden);
-      const parts = [
-        el('span', { class: 'hd-callegend__dot', style: { '--lane-colour': lane.colour }, attrs: { 'aria-hidden': 'true' } }),
-        el('span', { class: 'hd-callegend__name', text: lane.name, attrs: { ...NAME } }),
-      ];
-      return el('button', {
-        class: ['hd-callegend__item', off ? 'is-off' : null],
-        attrs: {
-          type: 'button',
-          'data-control': '',
-          'data-lane': lane.key,
-          // The name is the control's name; whether it is showing is its state.
-          'aria-pressed': off ? 'false' : 'true',
-        },
-        children: parts,
-        on: {
-          click: (event) => {
-            event.stopPropagation();
-            onToggle(lane);
-          },
-        },
-      });
-    }),
+    children: [...lanes.map(item), everyone].filter(Boolean),
   });
 }
 
@@ -257,15 +272,17 @@ export function laneWhen(span) {
 }
 
 /**
- * The days of the side-by-side view: [{ day, shared: [entry], cells: Map(lane key -> [entry]) }],
- * each entry `{ ...laneEvent, span }`. An all-day event is on every day it
- * covers; a timed one on the day it starts. Hidden lanes' events are left out.
+ * The days of the side-by-side view: [{ day, allDay: [entry], shared: [entry],
+ * cells: Map(lane key -> [entry]) }], each entry `{ ...laneEvent, span }`. An
+ * all-day event is in the day's band (#129), on every day it covers, whoever's
+ * it is; a timed one on the day it starts, in its owner's column or, shared,
+ * across the top. Hidden lanes' events are left out.
  */
 export function laneDays(entries, lanes, hidden, { now = new Date(), days = 2 } = {}) {
   const first = midnight(now);
   const out = [];
   for (let d = first, i = 0; i < Math.max(1, days); d = nextDay(d), i += 1) {
-    out.push({ day: d, shared: [], cells: new Map(lanes.map((lane) => [lane.key, []])) });
+    out.push({ day: d, allDay: [], shared: [], cells: new Map(lanes.map((lane) => [lane.key, []])) });
   }
   for (const entry of entries) {
     if (!eventShown(entry, hidden)) continue;
@@ -279,26 +296,49 @@ export function laneDays(entries, lanes, hidden, { now = new Date(), days = 2 } 
         : span.start >= slot.day && span.start < dayEnd;
       if (!covers) continue;
       const item = { ...entry, lanes: showing, span };
-      if (showing.length > 1) slot.shared.push(item);
+      if (span.allDay) slot.allDay.push(item);
+      else if (showing.length > 1) slot.shared.push(item);
       else slot.cells.get(showing[0].key)?.push(item);
     }
   }
   const order = (a, b) => (Number(b.span.allDay) - Number(a.span.allDay)) || (a.span.start - b.span.start);
+  const byLane = (a, b) => (lanes.indexOf(a.lanes[0]) - lanes.indexOf(b.lanes[0])) || order(a, b);
   for (const slot of out) {
+    slot.allDay.sort(byLane);
     slot.shared.sort(order);
     for (const list of slot.cells.values()) list.sort(order);
   }
   return out;
 }
 
-/** One event in a column (or across the top): its rail, its title, when. */
-function laneEvent(item, onOpen) {
+/** A repeating event's mark: the repeat icon, said as "Repeats" (#129). */
+function repeatMark(raw) {
+  if (!raw?.rrule && !raw?.recurrence_id) return null;
+  return el('span', {
+    class: 'hd-calpeople__repeat',
+    // Said in the event's own name, which is what a reader hears.
+    attrs: { 'aria-hidden': 'true' },
+    children: [iconEl(ICONS.repeat, { size: 14 })],
+  });
+}
+
+/**
+ * One event in a column (or across the top): its rail, its title, when. In
+ * the day's all-day band (`band`), whose it is in place of "All day".
+ */
+function laneEvent(item, onOpen, { band = false } = {}) {
   const when = laneWhen(item.span);
   const summary = String(item.raw.summary ?? '').trim() || t('calendar.busy');
   const who = item.lanes.map((lane) => isolate(lane.name)).join(', ');
-  const label = [isolate(summary), when, who].filter(Boolean).join(', ');
+  // In the order it is shown (WCAG 2.5.3): the band shows whose, not when.
+  const label = [isolate(summary), band ? who : when, band ? when : who,
+    item.raw.rrule || item.raw.recurrence_id ? t('calendar.repeat.icon') : null].filter(Boolean).join(', ');
   const children = [
-    el('span', { class: 'hd-calpeople__rail', attrs: { 'aria-hidden': 'true' } }),
+    el('span', {
+      class: ['hd-calpeople__rail', item.lanes.length > 1 ? 'is-shared' : null],
+      attrs: { 'aria-hidden': 'true' },
+      children: item.lanes.length > 1 ? item.lanes.map((lane) => el('span', { style: { '--lane-colour': lane.colour } })) : [],
+    }),
     el('span', {
       class: 'hd-calpeople__main',
       children: [
@@ -306,14 +346,17 @@ function laneEvent(item, onOpen) {
         wordGap(),
         el('span', {
           class: 'hd-calpeople__when',
-          text: item.lanes.length > 1 ? `${when} · ${who}` : when,
+          children: [
+            repeatMark(item.raw),
+            el('span', { text: band ? who : item.lanes.length > 1 ? `${when} · ${who}` : when, attrs: band ? { ...NAME } : {} }),
+          ].filter(Boolean),
         }),
       ],
     }),
   ];
   const opens = typeof onOpen === 'function' && onOpen(item, true);
   return el(opens ? 'button' : 'div', {
-    class: ['hd-calpeople__event', item.span.allDay ? 'is-allday' : null],
+    class: ['hd-calpeople__event', item.span.allDay ? 'is-allday' : null, band ? 'is-band' : null],
     style: { '--lane-colour': item.lanes[0]?.colour ?? '' },
     attrs: opens
       ? { type: 'button', 'data-control': '', 'aria-label': label }
@@ -336,7 +379,7 @@ function laneEvent(item, onOpen) {
  * `onOpen(item, probe)`: with `probe` true, whether the event opens at all
  * (an event sheet only offers what it can do); with `probe` false, open it.
  */
-export function lanesSideBySide(entries, lanes, hidden, { now = new Date(), days = 2, onOpen = null } = {}) {
+export function lanesSideBySide(entries, lanes, hidden, { now = new Date(), days = 2, onOpen = null, dayLine = null, laneNote = null } = {}) {
   const showing = lanes.filter((lane) => !laneHidden(lane, hidden));
   if (!showing.length) {
     return el('p', { class: 'hd-calpeople__empty', text: t('calendar.allHidden') });
@@ -363,6 +406,16 @@ export function lanesSideBySide(entries, lanes, hidden, { now = new Date(), days
         class: ['hd-calpeople__day', slot.day.getTime() === midnight(now).getTime() ? 'is-today' : null],
         children: [
           el('h4', { class: 'hd-calpeople__day-title', text: laneDayName(slot.day, now) }),
+          // The day's meal beside it (#129), when the house plans them.
+          dayLine?.(slot.day) ?? null,
+          // All day, at the top of the day, whoever's it is (#129).
+          slot.allDay.length
+            ? el('div', {
+                class: 'hd-calpeople__allday',
+                attrs: { role: 'group', 'aria-label': t('calendar.allDay') },
+                children: slot.allDay.map((item) => laneEvent(item, onOpen, { band: true })),
+              })
+            : null,
           slot.shared.length
             ? el('div', {
                 class: 'hd-calpeople__shared',
@@ -374,13 +427,18 @@ export function lanesSideBySide(entries, lanes, hidden, { now = new Date(), days
             class: 'hd-calpeople__cols',
             children: showing.map((lane) => {
               const list = slot.cells.get(lane.key) ?? [];
+              // A shift rotation's day ("Nights", #129): a light band at the column's top.
+              const shift = laneNote?.(lane, slot.day) ?? '';
               return el('div', {
                 class: 'hd-calpeople__col',
                 style: { '--lane-colour': lane.colour },
                 attrs: { role: 'group', 'aria-label': lane.name },
-                children: list.length
-                  ? list.map((item) => laneEvent(item, onOpen))
-                  : [el('span', { class: 'hd-calpeople__free', text: t('calendar.free') })],
+                children: [
+                  shift ? el('span', { class: 'hd-calpeople__shift', text: shift, attrs: { ...NAME } }) : null,
+                  ...(list.length
+                    ? list.map((item) => laneEvent(item, onOpen))
+                    : [el('span', { class: 'hd-calpeople__free', text: t('calendar.free') })]),
+                ].filter(Boolean),
               });
             }),
           }),
@@ -409,12 +467,12 @@ export function tileFamily(ctx, events, { people, view, width, days, onOpen }) {
     lanes,
     laneOf: laneIndex(lanes),
     sideBySide,
-    grid: () => lanesSideBySide(laneEvents(events, lanes), lanes, hidden, { now: new Date(), days, onOpen }),
+    grid: () => lanesSideBySide(laneEvents(events, lanes), lanes, hidden, { now: new Date(), days, onOpen, laneNote: laneShift }),
     // The list's events, a shared one once (#81).
     merge: (shown) => mergeShared(shown, lanes),
     // This month, `rows` bars a week; a day opens with `onDay(day, items)`.
     month: ({ rows, onDay }) => monthGrid(laneEvents(events, lanes), lanes, hidden, { month: new Date(), rows, onDay }),
-    legend: laneLegend(lanes, hidden, (lane) => toggleLane(ctx.dashboard, lane)),
+    legend: laneLegend(lanes, hidden, (lane) => toggleLane(ctx.dashboard, lane, lanes), () => showEveryone(ctx.dashboard)),
     hidden,
   };
 }
@@ -428,6 +486,7 @@ function lanesFor(calendars, events, people, states = {}, nameOf = (id) => frien
   return calendarLanes(calendars, people, {
     nameOf,
     ownColour: (id) => own.get(id) ?? states?.[id]?.attributes?.colour ?? '',
+    ownLane: (id) => states?.[id]?.attributes?.own_lane === true,
   });
 }
 
@@ -441,10 +500,9 @@ function lanesFor(calendars, events, people, states = {}, nameOf = (id) => frien
  * event opens (`edit(event, rights)`) only where it can be aimed at (its uid)
  * and changed or deleted, as the list's rows do.
  */
-export function sheetFamily({ calendars, events, people, nameOf, board, mode, editable, edit, month = null }) {
+export function sheetFamily({ calendars, events, people, nameOf, board, mode, editable, edit, month = null, states = {}, extras = {} }) {
   const hidden = hiddenCalendars(board);
-  const onToggle = (lane) => toggleLane(board, lane);
-  const lanes = lanesFor(calendars, events, people, {}, nameOf);
+  const lanes = lanesFor(calendars, events, people, states, nameOf);
   const many = lanes.length > 1;
   const side = many && mode?.current === 'people';
   const allHidden = many && lanes.every((lane) => laneHidden(lane, hidden));
@@ -454,12 +512,16 @@ export function sheetFamily({ calendars, events, people, nameOf, board, mode, ed
     laneOf: laneIndex(lanes),
     // The list's events, a shared one once (#81).
     merge: (shown) => mergeShared(shown, lanes),
-    legend: many || mode ? sheetLegend(lanes, hidden, onToggle, mode, many) : [],
+    // The day's shifts (#129), for a line under the list's day.
+    shifts: (day) => dayShifts(lanes, day, hidden),
+    legend: many || mode ? sheetLegend(lanes, hidden, { onToggle: (lane) => toggleLane(board, lane, lanes), onAll: () => showEveryone(board) }, mode, many) : [],
     body: month && mode?.current === 'month' && !allHidden
       ? monthView(laneEvents(events, lanes), lanes, hidden, month)
       : side
       ? lanesSideBySide(laneEvents(events, lanes), lanes, hidden, {
         days: 2,
+        dayLine: extras.dayLine ?? null,
+        laneNote: extras.laneNote ?? laneShift,
         onOpen: ({ raw }, probe) => {
           const rights = editable?.[raw.entity_id] ?? [];
           const opens = Boolean(edit && raw.uid) && (rights.includes('update') || rights.includes('delete'));
@@ -473,7 +535,7 @@ export function sheetFamily({ calendars, events, people, nameOf, board, mode, ed
   };
 }
 
-function sheetLegend(lanes, hidden, onToggle, mode, many) {
+function sheetLegend(lanes, hidden, { onToggle, onAll }, mode, many) {
   // Side by side kept from a board of several people is the list here.
   const current = mode?.current === 'people' && !many ? 'list' : mode?.current;
   const choice = (name, text) => {
@@ -490,8 +552,10 @@ function sheetLegend(lanes, hidden, onToggle, mode, many) {
         choice('month', t('calendar.view.month'))].filter(Boolean),
     })
     : null;
-  return [laneLegend(lanes, hidden, onToggle), modes].filter(Boolean);
+  return [laneLegend(lanes, hidden, onToggle, onAll), modes].filter(Boolean);
 }
+
+export { weekStartDay };
 
 // --- the month (#81) ------------------------------------------------------
 //
@@ -501,18 +565,6 @@ function sheetLegend(lanes, hidden, onToggle, mode, many) {
 // event shared by several people is one bar with each of their colors and
 // initials. Each day is the touch target, never a bar (a bar is a few pixels
 // tall from across a kitchen): a tap opens the day, every event of it.
-
-/** The day a week starts on where this screen's language is spoken (0 Sunday … 6 Saturday). */
-export function weekStartDay(locale = formatLocale()) {
-  try {
-    const said = new Intl.Locale(locale);
-    const info = said.getWeekInfo?.() ?? said.weekInfo;
-    if (info?.firstDay) return info.firstDay % 7;
-  } catch {
-    // An unknown tag: the US week.
-  }
-  return 0;
-}
 
 /** The weeks a month shows: whole weeks, from the one with the 1st to the one with its last day. */
 export function monthWeeks(month, firstDay = weekStartDay()) {
@@ -715,13 +767,15 @@ export function monthView(entries, lanes, hidden, { month, go, ...options }) {
 
 // --- what this screen is showing ------------------------------------------
 //
-// Per screen and for a while: a lane tapped off stays off on this screen (the
-// tile and the full calendar agree) until the screen next rests, then it is
-// the board's default again (`Dashboard.calendar_hidden`).
+// Per screen, and remembered (#129): a family that filters the kitchen wall to
+// the kids keeps it that way through the night and a restart. Kept in this
+// browser's storage by board, beside the board's own default
+// (`Dashboard.calendar_hidden`, "Calendars hidden at first"); a changed
+// default starts it over, so what the admin says last wins.
 
 const views = new Map(); // board id -> { defaults, hidden: Set<calendar id> }
 const listeners = new Set();
-let wakeHooked = false;
+const STORE = 'hf.calendar.view.';
 
 function boardKey(board) {
   return String(board?.id ?? '');
@@ -735,40 +789,76 @@ function notify() {
   for (const listener of [...listeners]) listener();
 }
 
+/* Storage can be missing or refuse (a kiosk's private mode, a full disk): the
+ * choice is then kept while the screen runs, as before. */
+function stored(key) {
+  try {
+    const raw = globalThis.localStorage?.getItem(STORE + key);
+    const said = raw ? JSON.parse(raw) : null;
+    return said && typeof said.defaults === 'string' && Array.isArray(said.hidden) ? said : null;
+  } catch {
+    return null;
+  }
+}
+
+function keep(key, view) {
+  try {
+    globalThis.localStorage?.setItem(STORE + key, JSON.stringify({ defaults: view.defaults, hidden: [...view.hidden] }));
+  } catch {
+    // Kept in memory only.
+  }
+}
+
 /**
- * The calendars this screen is hiding on this board: the board's default
- * until somebody taps a lane, and again once the default changes or the
- * screen has rested.
+ * The calendars this screen is hiding on this board: what it chose last
+ * (remembered), else the board's default; again the default once that changes.
  */
 export function hiddenCalendars(board) {
-  if (!wakeHooked) {
-    wakeHooked = true;
-    onWake(() => {
-      if (!views.size) return;
-      views.clear();
-      notify();
-    });
-  }
   const key = boardKey(board);
   const defaults = defaultsOf(board);
   const said = defaults.join(',');
   let view = views.get(key);
-  if (!view || view.defaults !== said) {
-    view = { defaults: said, hidden: new Set(defaults) };
-    views.set(key, view);
+  if (!view) {
+    const kept = stored(key);
+    if (kept && kept.defaults === said) {
+      view = { defaults: said, hidden: new Set(kept.hidden.filter((id) => typeof id === 'string')) };
+    }
   }
+  if (!view || view.defaults !== said) view = { defaults: said, hidden: new Set(defaults) };
+  views.set(key, view);
   return view.hidden;
 }
 
-/** Show a lane's calendars if it is hidden, else hide them; every view on this screen redraws. */
-export function toggleLane(board, lane) {
-  const hidden = hiddenCalendars(board);
-  const off = laneHidden(lane, hidden);
-  for (const id of lane.calendars) {
-    if (off) hidden.delete(id);
-    else hidden.add(id);
-  }
+function changed(board) {
+  keep(boardKey(board), views.get(boardKey(board)));
   notify();
+}
+
+/**
+ * A tap on a lane in the legend. With `lanes` (the legend's), it filters the
+ * way a family calendar's people do: with everyone showing, a tap shows only
+ * that person; then a tap adds or takes away one more, and taking away the
+ * last one shows everyone again. Without, it shows or hides that lane alone.
+ * Every view on this screen redraws.
+ */
+export function toggleLane(board, lane, lanes = null) {
+  const hidden = hiddenCalendars(board);
+  const set = (one, off) => one.calendars.forEach((id) => (off ? hidden.add(id) : hidden.delete(id)));
+  const showing = (lanes ?? []).filter((one) => !laneHidden(one, hidden));
+  if (lanes && lanes.length > 1 && showing.length === lanes.length) {
+    for (const one of lanes) set(one, one !== lane);
+  } else if (lanes && showing.length === 1 && showing[0] === lane) {
+    hidden.clear();
+  } else {
+    set(lane, !laneHidden(lane, hidden));
+  }
+  changed(board);
+}
+
+/** Everyone showing again on this screen (the legend's "Everyone"). */
+export function showEveryone(board) {
+  hiddenCalendars(board).clear();
+  changed(board);
 }
 
 /** Called when a lane is shown or hidden on this screen. Returns an unsubscribe. */
@@ -777,8 +867,17 @@ export function onCalendarView(listener) {
   return () => listeners.delete(listener);
 }
 
-/** Reset for tests. */
+/** Reset for tests: the remembered choices too. */
 export function _resetCalendarView() {
   views.clear();
   listeners.clear();
+  try {
+    const store = globalThis.localStorage;
+    for (let i = (store?.length ?? 0) - 1; i >= 0; i -= 1) {
+      const key = store.key(i);
+      if (key?.startsWith(STORE)) store.removeItem(key);
+    }
+  } catch {
+    // No storage here.
+  }
 }

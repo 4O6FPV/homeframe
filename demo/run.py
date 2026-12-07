@@ -169,6 +169,9 @@ async def main() -> int:
 
     try:
         tokens.update(await asyncio.to_thread(seed.seed, base, tokens_file))
+        # The dishwasher finishes its cycle: "Empty the dishwasher" appears on
+        # the chart for whoever's turn it is (#145, chores/service.py).
+        await house_ha.set_state(house.DISHWASHER, "clean")
         control_port = os.environ.get(CONTROL_PORT_ENV)
         if control_port:
             await outages.serve_control(int(control_port))

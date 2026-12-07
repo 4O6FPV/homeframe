@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { choreLine, choresSheet, firstPerson, personColour, windowWords } from './window-chores.js';
+import { choreLine, choresSheet, fedWords, firstPerson, personColour, unlockWords, windowWords } from './window-chores.js';
 
 /** A made-up family: Robin (a kid profile) and Alex (a grown-up with one chore). */
 function today({ adult = false, robinPoints = 2 } = {}) {
@@ -235,5 +235,84 @@ describe('right-to-left names', () => {
     const film = chipNamed(root, 'اختيار الفيلم').querySelector('span');
     expect(film.textContent).toBe('\u2068اختيار الفيلم\u2069 · 3');
     expect(film.hasAttribute('dir')).toBe(false);
+  });
+});
+
+/** #145: Sam is away, Robin is at home; a dishwasher chore, an unlock and a dog. */
+function house() {
+  const data = today();
+  const robin = data.people[1];
+  robin.chores.push({ id: 'dishwasher', name: 'Empty the dishwasher', points: 2, window: { start: null, end: '18:00' }, state: 'open', once: false, sensor: true, due_at: '2026-11-04T18:00:00' });
+  robin.grabs = [{ id: 'plants', name: 'Water the plants', points: 4, state: 'open', window: {}, from: 'person_sam', from_name: 'Sam' }];
+  robin.unlocks = [{ id: 'screen-time', name: 'Screen time', state: 'locked', off_at: '20:00' }];
+  data.pets = [{ id: 'biscuit', name: 'Biscuit', species: 'dog', fed: [] }];
+  return data;
+}
+
+describe('chores the house knows about (#145)', () => {
+  it('says what a sensor chore, an unlock and a feeding are', () => {
+    expect(choreLine({ state: 'open', window: { start: null, end: null }, sensor: true, due_at: '2026-11-05T08:00:00', points: 2 }))
+      .toMatch(/^by 8:00.* tomorrow · \+2$/);
+    expect(choreLine({ state: 'open', window: {}, offered: true, points: 1 })).toBe('Up for grabs · +1');
+    expect(unlockWords({ name: 'Screen time', state: 'locked', off_at: null })).toBe('Finish everything today to unlock Screen time');
+    expect(unlockWords({ name: 'Screen time', state: 'unlocked', off_at: '20:00' })).toMatch(/^Screen time is unlocked until 8:00/);
+    expect(unlockWords({ name: 'Screen time', state: 'unlocked', off_at: null })).toBe('Screen time is unlocked');
+    expect(unlockWords({ name: 'Screen time', state: 'ended', off_at: '20:00' })).toBe('Screen time is over for today');
+    expect(fedWords({ fed: [] })).toBe('Not fed yet today');
+    expect(fedWords({ fed: [{ at: '2026-11-04T07:12:00', by: 'person_sam', by_name: 'Sam' }] })).toMatch(/^Fed at 7:12.* by Sam$/);
+    expect(fedWords({ fed: [{ at: '2026-11-04T07:12:00', by: null, by_name: null }] })).toMatch(/^Fed at 7:12/);
+  });
+
+  it('offers an away person’s chore, and a tap claims it for the chosen face', async () => {
+    const io = { today: vi.fn(async () => house()), claim: vi.fn(async () => {
+      const next = house();
+      next.people[1].grabs = [];
+      next.people[1].chores.push({ id: 'plants', name: 'Water the plants', points: 4, window: {}, state: 'done', once: false, for: 'person_sam', for_name: 'Sam' });
+      return next;
+    }) };
+    const { root, say } = await mount(io);
+    expect(root.querySelector('.hd-chores__unlock').textContent).toBe('Finish everything today to unlock Screen time');
+    const grab = root.querySelector('.hd-chores__item--grab');
+    expect(grab.textContent).toContain('Water the plants');
+    expect(grab.textContent).toContain('Sam is away · +4');
+    grab.click();
+    await flush();
+    expect(io.claim).toHaveBeenCalledWith('plants', 'local_robin');
+    expect(say).toHaveBeenCalledWith('Water the plants done by Robin');
+    expect(root.querySelector('.hd-chores__item--grab')).toBeNull();
+    const claimed = items(root).find((r) => r.textContent.includes('Water the plants'));
+    expect(claimed.textContent).toContain('Done for Sam');
+  });
+
+  it('feeds a pet once: a second feeding inside two hours is asked for twice', async () => {
+    let now = new Date('2026-11-04T07:12:00').getTime();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const fedOnce = () => {
+      const next = house();
+      next.pets[0].fed = [{ at: '2026-11-04T07:12:00', by: 'local_robin', by_name: 'Robin' }];
+      return next;
+    };
+    const io = { today: vi.fn(async () => house()), fed: vi.fn(async () => fedOnce()) };
+    const { root, built } = await mount(io);
+    const pet = () => root.querySelector('.hd-chores__pet');
+    expect(pet().textContent).toContain('Not fed yet today');
+    pet().click();
+    await flush();
+    expect(io.fed).toHaveBeenCalledWith('biscuit', 'local_robin', false);
+    expect(pet().textContent).toMatch(/Fed at 7:12.* by Robin/);
+    expect(pet().classList.contains('is-done')).toBe(true);
+
+    // Twenty minutes on, somebody else goes to feed the dog.
+    now += 20 * 60_000;
+    pet().click();
+    await flush();
+    expect(io.fed).toHaveBeenCalledTimes(1);
+    expect(pet().textContent).toContain('Tap again to feed anyway');
+    now += 2000;
+    pet().click();
+    await flush();
+    expect(io.fed).toHaveBeenLastCalledWith('biscuit', 'local_robin', true);
+    built.destroy();
+    clock.mockRestore();
   });
 });

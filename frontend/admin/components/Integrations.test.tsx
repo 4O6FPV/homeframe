@@ -1,0 +1,106 @@
+/** Settings → Integrations and Home's banner (#132; backend api/integrations.py). */
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../api', () => {
+  class MockApiError extends Error {
+    constructor(message: string, readonly status: number) { super(message); }
+  }
+  return { ApiError: MockApiError, api: { integrations: vi.fn(), testIntegration: vi.fn() } };
+});
+
+import { api } from '../api';
+import type { Integration, IntegrationsView } from '../api';
+import { Integrations } from './Integrations';
+import { IntegrationsBanner } from './IntegrationsBanner';
+
+const mocked = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
+
+const item = (over: Partial<Integration>): Integration => ({
+  id: 'x', name: 'X', credential: 'api_key', fix: '#/settings', help: '', live: true,
+  set_up: true, state: 'ok', since: null, checked_at: null, problem: null, host: '',
+  version: '', compat: { status: 'unknown', oldest: null, newest: null },
+  failing: 0, total: 0, powers: [], screens: 0, ...over,
+});
+
+const immich = item({
+  id: 'immich', name: 'Immich', state: 'problem', problem: { code: 'refused' },
+  fix: '#/settings/connection-immich', host: '192.0.2.10:2283', since: 1_796_392_744,
+  powers: [{ what: 'photos', count: 3 }], screens: 3,
+});
+const plex = item({
+  id: 'plex', name: 'Plex', credential: 'token', state: 'problem', problem: { code: 'no_answer' },
+  host: '192.0.2.10:32400', powers: [{ what: 'plex_rows', count: 2 }], screens: 2,
+});
+const music = item({
+  id: 'music_assistant', name: 'Music Assistant', credential: 'token', version: '2.11.0b10',
+  compat: { status: 'tested', oldest: null, newest: '2.11' }, powers: [{ what: 'music_rooms', count: 4 }],
+});
+const frigate = item({
+  id: 'frigate', name: 'Frigate', version: '0.19.0', compat: { status: 'newer', oldest: null, newest: '0.18' },
+  powers: [{ what: 'cameras', count: 5 }, { what: 'doorbell' }],
+});
+const mealie = item({ id: 'mealie', name: 'Mealie', state: 'off', set_up: false, fix: '#/settings/connection-mealie' });
+
+const view = (items: Integration[], broken: string[] = []): IntegrationsView => ({
+  integrations: items, broken_on_screens: broken,
+});
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('Integrations', () => {
+  it('says what is wrong in plain words, what each powers, and its version', async () => {
+    mocked.integrations!.mockResolvedValue(view([music, immich, plex, frigate, mealie]));
+    render(<Integrations />);
+    expect(await screen.findByText('Immich rejected the API key')).toBeTruthy();
+    expect(screen.getByText("Plex didn't answer at 192.0.2.10:32400")).toBeTruthy();
+    expect(screen.getByText(/Photos on 3 screens/)).toBeTruthy();
+    expect(screen.getByText(/Music in 4 rooms/)).toBeTruthy();
+    expect(screen.getByText(/5 cameras · Doorbell camera/)).toBeTruthy();
+    expect(screen.getByText('Version 2.11.0b10')).toBeTruthy();
+    expect(screen.getByText('Tested')).toBeTruthy();
+    expect(screen.getByText('Newer than tested (0.18)')).toBeTruthy();
+    // Problems first, each with its way to the fix.
+    const fix = screen.getAllByRole('link', { name: 'Fix it' });
+    expect(fix.map((link) => link.getAttribute('href'))).toEqual(['#/settings/connection-immich', '#/settings']);
+    expect(screen.getByRole('link', { name: 'Set up' }).getAttribute('href')).toBe('#/settings/connection-mealie');
+  });
+
+  it('tests one now and shows what it found', async () => {
+    mocked.integrations!.mockResolvedValue(view([immich]));
+    mocked.testIntegration!.mockResolvedValue({
+      integration: { ...immich, state: 'ok', problem: null, version: '3.4.2', checked_at: Date.now() / 1000,
+        compat: { status: 'tested', oldest: null, newest: '3.4' } },
+    });
+    render(<Integrations />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Test Immich' }));
+    await waitFor(() => expect(mocked.testIntegration).toHaveBeenCalledWith('immich'));
+    expect(await screen.findByText('Immich answered.')).toBeTruthy();
+    expect(screen.getByText('Version 3.4.2')).toBeTruthy();
+    expect(screen.queryByText('Immich rejected the API key')).toBeNull();
+  });
+
+  it('says when it could not read the list', async () => {
+    mocked.integrations!.mockRejectedValue(new Error('Server error'));
+    render(<Integrations />);
+    expect(await screen.findByText('Could not read the integrations: Server error')).toBeTruthy();
+  });
+});
+
+describe("Home's banner", () => {
+  it('names a broken service the screens rely on, and links to the page', async () => {
+    mocked.integrations!.mockResolvedValue(view([immich, music], ['immich']));
+    render(<IntegrationsBanner />);
+    expect(await screen.findByText("Immich isn't working, and screens rely on it.")).toBeTruthy();
+    expect(screen.getByText('Immich rejected the API key')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'See Integrations' }).getAttribute('href')).toBe('#/settings/services');
+  });
+
+  it('is not there when nothing the screens use is broken', async () => {
+    mocked.integrations!.mockResolvedValue(view([music]));
+    const { container } = render(<IntegrationsBanner />);
+    await waitFor(() => expect(mocked.integrations).toHaveBeenCalled());
+    expect(container.textContent).toBe('');
+  });
+});

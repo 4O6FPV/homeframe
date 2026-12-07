@@ -17,6 +17,8 @@ export interface SentMessage {
   /** Its own choice; null is the person's default. */
   deliver?: MessageDeliver | null;
   silent?: boolean;
+  /** The screens chosen when it was sent (#127); empty is where the rules say. */
+  screens?: string[];
   sender: string;
   /** Seconds since the epoch. */
   sent_at: number;
@@ -34,7 +36,19 @@ export interface MessagesOverview {
   /** `phone`: a phone to send to; `deliver`: their default. */
   people: { entity_id: string; name: string; phone?: boolean; deliver?: MessageDeliver }[];
   rooms: { id: string; name: string }[];
+  /** The screens a message can be sent to by choice (#127): walls, tablets and TVs. */
+  screens?: MessageScreen[];
   settings: { privacy: MessagePrivacy; chime?: boolean };
+}
+
+export interface MessageScreen {
+  id: string;
+  name: string;
+  room: string | null;
+  room_name: string;
+  kind: 'screen' | 'tv';
+  /** Its page open (a TV: online) now. */
+  online: boolean;
 }
 
 export interface NewMessage {
@@ -47,6 +61,8 @@ export interface NewMessage {
   deliver?: MessageDeliver;
   /** No chime on the screens it shows on. */
   silent?: boolean;
+  /** The screens it appears on (#127); unset is where the rules say. */
+  screens?: string[];
 }
 
 export const messagesApi = {

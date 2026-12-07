@@ -79,12 +79,22 @@ def upright(width: Any, height: Any, orientation: Any = None) -> tuple[int, int]
 
 
 def from_immich(asset: dict[str, Any]) -> dict[str, Any] | None:
-    """An Immich asset's shape and the little else the suggestions rank by."""
+    """An Immich asset's shape and the little else the suggestions rank by
+    and the photo rules judge by (pictures/rules.py, #122)."""
     exif = asset.get("exifInfo") or {}
-    size = upright(exif.get("exifImageWidth"), exif.get("exifImageHeight"), exif.get("orientation"))
+    edited = edit_mark(asset)
+    size = None
+    if not edited:
+        size = upright(exif.get("exifImageWidth"), exif.get("exifImageHeight"),
+                       exif.get("orientation"))
     if size is None:
-        # Immich's own width and height are already upright.
+        # Immich's own width and height are already upright, and after an
+        # edit in Immich (a crop, a turn) they are the edited picture's: the
+        # sensor's size in the EXIF is then the wrong shape.
         size = upright(asset.get("width"), asset.get("height"))
+    if size is None and edited:
+        size = upright(exif.get("exifImageWidth"), exif.get("exifImageHeight"),
+                       exif.get("orientation"))
     if size is None:
         return None
     people = asset.get("people")
@@ -96,7 +106,32 @@ def from_immich(asset: dict[str, Any]) -> dict[str, Any] | None:
         taken=str(asset.get("localDateTime") or asset.get("fileCreatedAt") or "")[:19] or None,
         # A video clip's length (#83): the Frame plays it through, then moves on.
         seconds=clip_seconds(asset.get("duration")) if asset.get("type") == "VIDEO" else None,
+        rating=_rating(exif.get("rating")),
+        archived=bool(asset.get("isArchived")) or asset.get("visibility") == "archive",
+        edit=edited,
     )
+
+
+def _rating(value: Any) -> int:
+    """Immich's star rating, 1 to 5; 0 for none (older servers said -1 for "rejected")."""
+    try:
+        stars = int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+    return stars if 1 <= stars <= 5 else 0
+
+
+def edit_mark(asset: dict[str, Any]) -> str | None:
+    """A short mark for an asset edited in Immich (cropped, turned, mirrored:
+    `isEdited`, Immich 2.5 and later), different after each edit: the cached
+    picture is kept under it, so a new edit is fetched again. None when the
+    photo is as it was taken."""
+    if not asset.get("isEdited"):
+        return None
+    import hashlib
+
+    stamp = str(asset.get("thumbhash") or asset.get("updatedAt") or "edited")
+    return hashlib.sha256(stamp.encode()).hexdigest()[:10]
 
 
 def clip_seconds(duration: Any) -> float | None:
@@ -122,7 +157,8 @@ def clip_seconds(duration: Any) -> float | None:
 
 
 def make(width: int, height: int, *, favorite: bool = False, people: int | None = None,
-         taken: str | None = None, seconds: float | None = None) -> dict[str, Any]:
+         taken: str | None = None, seconds: float | None = None, rating: int = 0,
+         archived: bool = False, edit: str | None = None) -> dict[str, Any]:
     shape: dict[str, Any] = {"w": int(width), "h": int(height),
                              "mp": round(width * height / 1_000_000, 1)}
     if favorite:
@@ -133,6 +169,12 @@ def make(width: int, height: int, *, favorite: bool = False, people: int | None 
         shape["taken"] = taken
     if seconds:
         shape["dur"] = seconds
+    if rating:
+        shape["rating"] = int(rating)
+    if archived:
+        shape["arch"] = True
+    if edit:
+        shape["edit"] = edit
     return shape
 
 

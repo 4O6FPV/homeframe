@@ -513,6 +513,12 @@ describe('the house menu', () => {
       open(label);
       // Watch's first-ever open builds it, parks it until it is still, then slides it in (window-open.js openUnbuilt).
       if (label === 'Watch') await new Promise((resolve) => { setTimeout(resolve, 900); });
+      // The calendar's code is on demand (window-calendar.js): a tap before it
+      // is in opens the sheet once it is.
+      if (label === 'Calendar') {
+        const { calendarPart } = await import('./window-house.js');
+        await calendarPart.load();
+      }
       expect(root.querySelector('.hd-win__overlay:not(.is-closing):not(.is-under):not(.is-parked) .hd-win__section-title').textContent).toContain(label === 'Watch' ? 'Watch something' : label);
       root.querySelector('.hd-win__back').click();
       expect(root.querySelector('.hd-win__overlay:not(.is-closing):not(.is-under) .hd-win__house')).not.toBeNull();

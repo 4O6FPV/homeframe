@@ -56,7 +56,7 @@ export function weatherLine(state, hourly = [], now = new Date()) {
       const at = new Date(hour.datetime);
       return at > now && at - now < 12 * 3600_000 && WET.has(hour.condition);
     });
-    if (soon) parts.push(`${CONDITION[soon.condition] ?? 'rain'} from ${shortTime(new Date(soon.datetime))}`);
+    if (soon) parts.push(`${CONDITION[soon.condition] ?? 'rain'} from ${isolate(shortTime(new Date(soon.datetime)))}`);
   }
   return parts.join(' · ');
 }
@@ -77,11 +77,18 @@ function once(events) {
   });
 }
 
+/* A bare date ("2026-12-04", how Home Assistant sends an all-day event) is
+ * that day here, from midnight: not midnight UTC, and not "at 12 AM" (#129). */
+const BARE_DATE = /^\d{4}-\d\d-\d\d$/;
+const whenOf = (value) => (typeof value === 'string' && BARE_DATE.test(value) ? new Date(`${value}T00:00:00`) : new Date(value));
+const allDayOf = (event) => Boolean(event.start?.date && !event.start?.dateTime)
+  || (typeof event.start === 'string' && BARE_DATE.test(event.start));
+
 export function nextEventLines(events = [], now = new Date(), count = 1) {
   const upcoming = once(events)
-    .map((event) => ({ event, start: new Date(event.start?.dateTime ?? event.start?.date ?? event.start) }))
+    .map((event) => ({ event, start: whenOf(event.start?.dateTime ?? event.start?.date ?? event.start) }))
     .filter(({ event, start }) => {
-      const end = new Date(event.end?.dateTime ?? event.end?.date ?? event.end ?? start);
+      const end = whenOf(event.end?.dateTime ?? event.end?.date ?? event.end ?? start);
       return !Number.isNaN(start.getTime()) && end > now;
     })
     .sort((a, b) => a.start - b.start);
@@ -90,12 +97,14 @@ export function nextEventLines(events = [], now = new Date(), count = 1) {
     if (out.length >= count) break;
     // Isolated: a right-to-left title keeps "at 8 PM" after it (UI sign-off).
     const summary = isolate(String(event.summary ?? '').replace(/!+$/, '').trim());
-    const allDay = Boolean(event.start?.date && !event.start?.dateTime);
-    const sameDay = start.toDateString() === now.toDateString();
+    const allDay = allDayOf(event);
+    // An all-day event of several days that began before today is today's.
+    const sameDay = start.toDateString() === now.toDateString() || (allDay && start < now);
     // The calendar's tomorrow, not 24 h from now (the night before spring forward is 23 h long).
     const next = new Date(now); next.setDate(next.getDate() + 1);
     const tomorrow = next.toDateString() === start.toDateString();
-    const when = allDay ? '' : shortTime(start);
+    // Isolated too: "8 م" keeps its place after "at" in a left-to-right sentence.
+    const when = allDay ? '' : isolate(shortTime(start));
     if (sameDay) out.push(allDay ? `Today: ${summary}` : `${summary} at ${when}`);
     else if (tomorrow) out.push(allDay ? `Tomorrow: ${summary}` : `Tomorrow: ${summary} at ${when}`);
     else break;
@@ -149,7 +158,7 @@ export function dayWeatherLine(daily = [], hourly = [], now = new Date()) {
       parts.push(dryAt ? `${word[0].toUpperCase()}${word.slice(1)} until ${hour(dryAt.at)}, then clearing`
         : `${word[0].toUpperCase()}${word.slice(1)} all day`);
     } else if (firstWet > 0) {
-      parts.push(`${(CONDITION[ahead[firstWet].condition] ?? 'rain').replace(/^./, (c) => c.toUpperCase())} from ${hour(ahead[firstWet].at)}`);
+      parts.push(`${(CONDITION[ahead[firstWet].condition] ?? 'rain').replace(/^./, (c) => c.toUpperCase())} from ${isolate(hour(ahead[firstWet].at))}`);
     } else {
       parts.push(`${(CONDITION[today?.condition] ?? 'Dry').replace(/^./, (c) => c.toUpperCase())}, no rain`);
     }
@@ -169,7 +178,7 @@ export function todayLines(events = [], now = new Date(), count = 2) {
   return once(events)
     .map((event) => ({ event, start: startOf(event) }))
     .filter(({ event, start }) => {
-      const end = new Date(event.end?.dateTime ?? event.end?.date ?? event.end ?? start);
+      const end = whenOf(event.end?.dateTime ?? event.end?.date ?? event.end ?? start);
       return !Number.isNaN(start.getTime()) && end > now && start.toDateString() === now.toDateString();
     })
     .sort((a, b) => a.start - b.start)

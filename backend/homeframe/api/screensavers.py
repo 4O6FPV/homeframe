@@ -20,6 +20,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.screensavers import apply_to_walls
 from homeframe.models.screensaver import DEFAULT_SCREENSAVER, Effect, Screensaver, Style
 from homeframe.pictures.rotation import ScreensaverOrder
+from homeframe.pictures.rules import PhotoRules
 from homeframe.pictures.shape import FitToScreen
 from homeframe.storage.screensavers import ScreensaverInUse
 from homeframe.tv import store as tv_store
@@ -39,6 +40,9 @@ class ScreensaverBody(BaseModel):
     order: ScreensaverOrder = "shuffle"
     videos: bool = False
     leave_out: list[str] = Field(default_factory=list, max_length=32)
+    rules: PhotoRules = Field(default_factory=PhotoRules)
+    caption: bool = False
+    caption_place: bool = False
     style: Style = "window"
     show_clock: bool = True
     show_weather: bool = True

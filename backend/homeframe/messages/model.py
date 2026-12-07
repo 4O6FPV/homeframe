@@ -15,6 +15,8 @@ MAX_HOURS = 7 * 24.0
 HISTORY = 30
 # Screens named in one message's "shown on", at most.
 SHOWN_ON_MAX = 8
+# Screens one message can be sent to by choice (#127), at most.
+SCREENS_MAX = 12
 
 Status = Literal["waiting", "showing", "seen", "expired", "canceled"]
 LIVE: frozenset[str] = frozenset({"waiting", "showing"})
@@ -35,6 +37,9 @@ class Message(BaseModel):
     deliver: Deliver | None = None
     # No chime where it shows (docs/MESSAGES.md, "A chime").
     silent: bool = False
+    # The screens it appears on, chosen when it was sent (#127, route.py
+    # "Chosen screens"): panel ids and TV ids; empty is where the rules say.
+    screens: list[str] = Field(default_factory=list, max_length=SCREENS_MAX)
     # The notification services it was sent to (push.py): "ha", "ntfy".
     pushed: list[str] = Field(default_factory=list, max_length=4)
     # Who sent it, in words: an admin's name, or an integration token's name.

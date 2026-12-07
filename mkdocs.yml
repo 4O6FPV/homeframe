@@ -111,6 +111,7 @@ nav:
       - Rooms and areas: help/rooms-and-areas.md
       - Arranging a board: help/arranging-boards.md
       - People: help/people.md
+      - Chores the house knows about: help/chores.md
       - All help articles: help/index.md
   - Install paths:
       - Install paths: INSTALL-PATHS.md
@@ -123,6 +124,7 @@ nav:
       - Timers and helpers: help/home-assistant-helpers.md
       - Upgrade: UPGRADE.md
       - Updating Homeframe: help/server-updates.md
+      - Integrations and their health: INTEGRATIONS.md
       - Reporting a problem: help/report-a-problem.md
       - Back up and restore: BACKUP-AND-RESTORE.md
       - Network:
@@ -131,7 +133,9 @@ nav:
           - Remote access: help/remote-access.md
           - HTTPS and a domain: help/https-and-domain.md
           - Single sign-on: help/single-sign-on.md
+          - Sign in with your own provider: help/sign-in-with-your-provider.md
           - Sign-in through your proxy: PROXY-SIGN-IN.md
+          - Sign in with your own provider: OIDC-SIGN-IN.md
           - An address speakers can reach: help/speaker-address.md
   - Devices:
       - Tested hardware: HARDWARE.md
@@ -185,9 +189,15 @@ nav:
           - Without Home Assistant: help/without-home-assistant.md
           - Calendar links: help/calendar-links.md
           - Calendars by signing in: help/calendar-sign-in.md
+          - Apple iCloud calendars: help/icloud-calendar.md
+          - Nextcloud: help/nextcloud.md
+          - CalDAV accounts: help/caldav.md
           - Weather without Home Assistant: help/weather-open-meteo.md
           - Weather services: help/weather-providers.md
           - Shopping and to-do lists: help/todo-lists.md
+          - Todoist: help/todoist.md
+          - Microsoft To Do: help/microsoft-to-do.md
+          - Paperless-ngx: help/paperless.md
           - Travel time: help/travel-time.md
           - Your car: help/car.md
           - Alerts on phones: help/phone-notifications.md

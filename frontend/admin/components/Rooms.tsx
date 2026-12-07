@@ -29,6 +29,7 @@ import { slugify } from '../lib/ids';
 import { Button, Chip, Empty, EmptyState, Field, Input, SavedTick, Select, Status, Table, useSavedTick } from './ui/ad';
 import { AddRow, NamedList, NamedRow, RowDrawer } from './NamedRow';
 import { Section } from './Shell';
+import { RoomPhotosEditor } from './RoomPhotos';
 import { EntityName, EntityPicker } from './EntityPicker';
 import { RoomWindow } from './RoomWindow';
 import { StarterBoard } from './StarterBoard';
@@ -263,6 +264,7 @@ function RoomRow({
             </Table>
           )}
           <RoomWhere room={room} onSaved={onSaved} onStatus={onStatus} />
+          <RoomPhotosEditor room={room} onSaved={onSaved} />
           <div className="hda-fields hda-fields--pair">
             <EntityPicker
               label="Add a sensor that means someone is here"

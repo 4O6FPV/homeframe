@@ -278,7 +278,27 @@ object VoiceSatellite {
         else -> VoiceEvents.IDLE
     }
 
+    /** An error stays on the page this long before idle takes it away (the page's own 4 s). */
+    private const val ERROR_HOLD_MS = 4_000L
+    private var idleAfterError: Job? = null
+
     private fun tellPage(state: String, text: String?) {
+        idleAfterError?.cancel()
+        idleAfterError = null
+        // A run that failed ends at once; idle straight after would wipe the error before
+        // it could be read ("Sorry, I didn't catch that"). Anything but idle shows at once.
+        if (state == VoiceEvents.IDLE && pageState == VoiceEvents.ERROR && device != null) {
+            idleAfterError = scope.launch {
+                delay(ERROR_HOLD_MS)
+                idleAfterError = null
+                showPage(state, text)
+            }
+            return
+        }
+        showPage(state, text)
+    }
+
+    private fun showPage(state: String, text: String?) {
         val shown = if (state == VoiceEvents.IDLE) null else text
         if (state == pageState && shown == pageText) return
         pageState = state

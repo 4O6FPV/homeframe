@@ -22,7 +22,8 @@ import { join, resolve, extname } from 'node:path';
 const OUT_DIR = resolve(import.meta.dirname, '../../backend/homeframe/web/runtime');
 // NFR-2's target is 300 KB. Held tighter, at what start-up needs plus the
 // headroom it had: music mode, the kitchen's pages, the camera player, the
-// generic detail screen and the event editor load on demand (issue 75).
+// generic detail screen, the calendar sheet and its event editor load on
+// demand (issue 75).
 const BUDGET_BYTES = 292 * 1024;
 
 // Substrings that must never appear in the runtime bundle. If one does, a

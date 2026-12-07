@@ -6,7 +6,10 @@
  * random order (never starting with the photo just shown), so a long album
  * does not come back in the same sequence every time round; in `album` order
  * it is the server's order (pictures picked for the day first, api/photos.py),
- * and in `newest` or `oldest` the server's order by date (#83).
+ * and in `newest` or `oldest` the server's order by date (#83). When the
+ * manifest says its order is the server's to keep (`ordered`: no repeats,
+ * recent photos or today's memories first, #122) a `shuffle` Frame walks
+ * that order too.
  * A photo shown as the second of a pair counts as shown.
  */
 
@@ -35,6 +38,17 @@ export class Round {
     const ids = new Set(photos.map((photo) => photo.id));
     for (const id of [...this.used]) if (!ids.has(id)) this.used.delete(id);
     this.photos = this.shuffle ? shuffled(photos, this.random, this.last) : [...photos];
+  }
+
+  /** Whether this round shuffles: not when the order is the server's to
+   *  keep (no repeats, recent photos or memories first: #122). */
+  setShuffle(shuffle) {
+    this.shuffle = Boolean(shuffle);
+  }
+
+  /** Every photo has been shown this round (the next `upcoming` starts another). */
+  done() {
+    return this.photos.length > 0 && this.photos.every((photo) => this.used.has(photo.id));
   }
 
   /** Start again: every photo unshown, and a new order when shuffling. */

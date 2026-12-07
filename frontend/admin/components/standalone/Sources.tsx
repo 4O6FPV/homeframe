@@ -20,8 +20,12 @@ import { useAction, StatusLine } from '../action';
 import { HelpLink } from '../help/HelpSheet';
 import { Section } from '../Shell';
 import { refreshFeatures } from '../features/useFeatures';
-import { Button, Field, Input, Note, Segmented, Select } from '../ui/ad';
+import { Button, Check, Field, Input, Note, Segmented, Select } from '../ui/ad';
 import { AccountRow, SignIn } from './Accounts';
+import { ConnectDav, DavAccountRow } from './DavAccounts';
+import { DocumentsSection } from './Documents';
+import { ServiceHealth } from './ServiceHealth';
+import { LinkedListActions, sourceName, TaskManagers } from './TaskLinks';
 
 type Provider = 'google' | 'icloud' | 'outlook' | 'other' | 'caldav';
 const PROVIDERS: Provider[] = ['google', 'icloud', 'outlook', 'other', 'caldav'];
@@ -58,9 +62,11 @@ export function StandaloneSources() {
   return (
     <>
       <ModeSection state={state} onChange={setState} />
+      <ServiceHealth state={state} />
       <WeatherSection state={state} onChange={setState} />
       <CalendarsSection state={state} onChange={setState} people={people} />
       <ListsSection state={state} onChange={setState} />
+      <DocumentsSection state={state} onChange={setState} />
     </>
   );
 }
@@ -249,8 +255,10 @@ function CalendarsSection({ state, onChange, people }: {
   state: StandaloneState; onChange: (next: StandaloneState) => void; people: PersonInfo[];
 }) {
   const accounts = state.accounts ?? [];
-  const [adding, setAdding] = useState(state.calendars.length === 0 && accounts.length === 0);
+  const davAccounts = state.dav_accounts ?? [];
+  const [adding, setAdding] = useState(state.calendars.length === 0 && accounts.length === 0 && davAccounts.length === 0);
   const [signingIn, setSigningIn] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [justConnected, setJustConnected] = useState('');
   return (
     <Section
@@ -260,7 +268,8 @@ function CalendarsSection({ state, onChange, people }: {
       actions={(
         <>
           {adding ? null : <Button onClick={() => setAdding(true)}>{t('admin.solo.cal.add')}</Button>}
-          {signingIn ? null : <Button onClick={() => { setSigningIn(true); setAdding(false); }}>{t('admin.solo.acct.signIn')}</Button>}
+          {signingIn ? null : <Button onClick={() => { setSigningIn(true); setAdding(false); setConnecting(false); }}>{t('admin.solo.acct.signIn')}</Button>}
+          {connecting ? null : <Button onClick={() => { setConnecting(true); setAdding(false); setSigningIn(false); }}>{t('admin.solo.dav.connect')}</Button>}
         </>
       )}
     >
@@ -270,6 +279,19 @@ function CalendarsSection({ state, onChange, people }: {
             <AccountRow key={account.id} account={account} open={account.id === justConnected} onChange={onChange} />
           ))}
         </ul>
+      ) : null}
+      {davAccounts.length ? (
+        <ul className="hda-list" aria-label={t('admin.solo.dav.title')}>
+          {davAccounts.map((account) => (
+            <DavAccountRow key={account.id} account={account} open={account.id === justConnected} onChange={onChange} />
+          ))}
+        </ul>
+      ) : null}
+      {connecting ? (
+        <ConnectDav
+          onDone={(next, accountId) => { onChange(next); setJustConnected(accountId); setConnecting(false); }}
+          onCancel={() => setConnecting(false)}
+        />
       ) : null}
       {signingIn ? (
         <SignIn
@@ -289,6 +311,14 @@ function CalendarsSection({ state, onChange, people }: {
   );
 }
 
+/* "Its own": a school's or a team's feed, nobody's, in its own name and color on
+ * the screens' legend rather than under Family (#129). Not a person's id. */
+const OWN_LANE = '*own';
+
+function whoseFields(value: string): Pick<CalendarInput, 'person' | 'own_lane'> {
+  return value === OWN_LANE ? { person: '', own_lane: true } : { person: value, own_lane: false };
+}
+
 function personName(people: PersonInfo[], id: string): string {
   if (!id) return t('admin.solo.cal.everyone');
   return people.find((person) => person.id === id)?.name ?? id;
@@ -304,7 +334,7 @@ function CalendarRow({ calendar, people, onChange }: {
     onChange(await api.changeCalendar(calendar.id, {
       name: calendar.name, kind: calendar.kind, colour: calendar.colour, person: calendar.person,
       refresh_minutes: calendar.refresh_minutes, username: calendar.username,
-      on_screens: calendar.on_screens, countdown: calendar.countdown, ...patch,
+      on_screens: calendar.on_screens, countdown: calendar.countdown, own_lane: calendar.own_lane ?? false, ...patch,
     }));
     return t('admin.solo.saved');
   });
@@ -314,7 +344,8 @@ function CalendarRow({ calendar, people, onChange }: {
       <span className="hda-solo-cal__lead">
         <strong>{calendar.name}</strong>
         <span className="hda-hint">
-          {personName(people, calendar.person)} · {calendar.link_host} · {word}
+          {calendar.own_lane ? t('admin.solo.cal.ownLane') : personName(people, calendar.person)} · {calendar.link_host} · {word}
+          {calendar.writable ? ` · ${t('admin.solo.dav.writes')}` : ''}
           {calendar.status.error ? ` · ${calendar.status.error}` : ''}
         </span>
       </span>
@@ -341,11 +372,12 @@ function CalendarRow({ calendar, people, onChange }: {
           </Field>
           <Field label={t('admin.solo.cal.whose')}>
             {/* Someone's calendar takes their color from People, when they have one. */}
-            <Select value={calendar.person} onChange={(event) => {
+            <Select value={calendar.own_lane ? OWN_LANE : calendar.person} onChange={(event) => {
               const whose = people.find((person) => person.id === event.target.value);
-              void save({ person: event.target.value, ...(whose?.colour ? { colour: whose.colour } : {}) });
+              void save({ ...whoseFields(event.target.value), ...(whose?.colour ? { colour: whose.colour } : {}) });
             }}>
               <option value="">{t('admin.solo.cal.everyone')}</option>
+              <option value={OWN_LANE}>{t('admin.solo.cal.ownLane')}</option>
               {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
             </Select>
           </Field>
@@ -354,6 +386,15 @@ function CalendarRow({ calendar, people, onChange }: {
               {REFRESH.map((minutes) => <option key={minutes} value={minutes}>{refreshWords(minutes)}</option>)}
             </Select>
           </Field>
+          {calendar.kind === 'caldav' ? (
+            <Field as="div" label={t('admin.solo.dav.writing')} hint={t('admin.solo.dav.writingHint')}>
+              <Check
+                label={t('admin.solo.dav.writable')}
+                checked={Boolean(calendar.writable)}
+                onChange={(event) => void save({ writable: event.target.checked })}
+              />
+            </Field>
+          ) : null}
           <div className="hda-actions">
             <Button variant="danger" onClick={() => run(t('admin.solo.saving'), async () => {
               onChange(await api.removeCalendar(calendar.id));
@@ -396,7 +437,7 @@ function AddCalendar({ people, onDone }: { people: PersonInfo[]; onDone: (next: 
     return t('admin.solo.cal.found', { count: answer.upcoming ?? 0 });
   });
   const add = () => run(t('admin.solo.saving'), async () => {
-    const next = await api.addCalendar({ url, kind, username, password: password || undefined, name, person });
+    const next = await api.addCalendar({ url, kind, username, password: password || undefined, name, ...whoseFields(person) });
     onDone(next);
     return t('admin.solo.cal.added');
   });
@@ -445,6 +486,7 @@ function AddCalendar({ people, onDone }: { people: PersonInfo[]; onDone: (next: 
             <Field label={t('admin.solo.cal.whose')}>
               <Select value={person} onChange={(event) => setPerson(event.target.value)}>
                 <option value="">{t('admin.solo.cal.everyone')}</option>
+                <option value={OWN_LANE}>{t('admin.solo.cal.ownLane')}</option>
                 {people.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
               </Select>
             </Field>
@@ -467,13 +509,27 @@ function AddCalendar({ people, onDone }: { people: PersonInfo[]; onDone: (next: 
 
 function ListsSection({ state, onChange }: { state: StandaloneState; onChange: (next: StandaloneState) => void }) {
   const [name, setName] = useState('');
+  const [linking, setLinking] = useState(false);
   const { status, run } = useAction();
   return (
-    <Section id="standalone-lists" title={t('admin.solo.lists.title')} hint={t('admin.solo.lists.hint')}>
+    <Section
+      id="standalone-lists"
+      title={t('admin.solo.lists.title')}
+      hint={t('admin.solo.lists.hint')}
+      actions={<Button aria-expanded={linking} onClick={() => setLinking((open) => !open)}>{t('admin.solo.tasks.open')}</Button>}
+    >
       <ul className="hda-list" aria-label={t('admin.solo.lists.title')}>
         {state.lists.map((list) => (
           <li key={list.id} className="hda-list__row">
-            <span><strong>{list.name}</strong> <span className="hda-hint">{t('admin.solo.lists.open', { count: list.open })}</span></span>
+            <span>
+              <strong>{list.name}</strong>{' '}
+              <span className="hda-hint">
+                {t('admin.solo.lists.open', { count: list.open })}
+                {list.source ? ` · ${t('admin.solo.tasks.keptIn', { service: sourceName(list.source) })}` : ''}
+                {list.status?.error ? ` · ${list.status.error}` : ''}
+              </span>
+            </span>
+            <LinkedListActions list={list} onChange={onChange} />
             {list.id !== 'shopping' && list.id !== 'todo' ? (
               <Button size="sm" variant="quiet" onClick={() => run(t('admin.solo.saving'), async () => {
                 onChange(await api.removeLocalList(list.id));
@@ -496,6 +552,7 @@ function ListsSection({ state, onChange }: { state: StandaloneState; onChange: (
         })}>{t('admin.solo.lists.add')}</Button>
       </div>
       <StatusLine status={status} />
+      {linking ? <TaskManagers state={state} onChange={onChange} /> : null}
     </Section>
   );
 }

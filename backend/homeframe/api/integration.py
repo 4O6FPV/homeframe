@@ -391,6 +391,62 @@ class VoiceMessage(BaseModel):
     person: str | None = Field(default=None, max_length=255)
 
 
+class VoiceAction(BaseModel):
+    """A household action by voice (#131, voice/actions.py): what and where in
+    the words as said; Homeframe finds the camera, the screens, the list or the
+    person by name, holds a Kid or Guest screen's voice to its profile, and
+    answers `speech`."""
+
+    action: Literal["show_camera", "show", "add_to_list", "whats_on"]
+    #: show_camera: the camera's name (Frigate's, Home Assistant's object id,
+    #: or what the household calls it).
+    camera: str = Field(default="", max_length=128)
+    #: show: the calendar, the photos or the morning brief.
+    what: Literal["calendar", "photos", "brief"] | None = None
+    #: show_camera, show: a screen's name, a room, "the TV"; unset: the screens
+    #: of the room it was said in.
+    screen: str = Field(default="", max_length=128)
+    seconds: int = Field(default=60, ge=5, le=3600)
+    #: add_to_list: the list's name (unset: shopping) and the item.
+    list: str = Field(default="", max_length=128)
+    item: str = Field(default="", max_length=255)
+    #: whats_on: a person or a room; unset: the room it was said in.
+    who: str = Field(default="", max_length=128)
+    #: The words as said, for the audit trail's line of a refusal.
+    text: str = Field(default="", max_length=1000)
+    panel: str | None = Field(default=None, max_length=64)
+    esphome: str | None = Field(default=None, max_length=64)
+    satellite: str | None = Field(default=None, max_length=255)
+    device: str | None = Field(default=None, max_length=64)
+    area: str | None = Field(default=None, max_length=64)
+    person: str | None = Field(default=None, max_length=255)
+    #: It came through the scoped agent: a satellite Homeframe can't place is
+    #: held to the strictest defaults, as `voice/check` holds it.
+    scoped: bool = False
+
+
+@v1.post("/voice/action")
+async def voice_action(
+    body: VoiceAction,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """"Show the front door camera on the kitchen screen", "put the calendar on
+    the living room screen", "add milk to the shopping list", "what's on
+    today?": the integration's intents (#131). `handled` false: not Homeframe's
+    (a Home Assistant list); else `ok` and `speech` to say."""
+    from homeframe.automation.core import integration_write_allowed
+    from homeframe.voice.actions import voice_actions_of
+
+    # A camera and a list item are automation actions, counted when they run.
+    if body.action == "show" and not integration_write_allowed(token.id):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            "Too many changes from this key; wait a minute.")
+    return await voice_actions_of(ctx).run(
+        body.model_dump(), Caller(token, "integration", request))
+
+
 @v1.post("/voice/message")
 async def voice_message(
     body: VoiceMessage,

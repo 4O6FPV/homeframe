@@ -26,9 +26,12 @@ import { HouseAppearance } from './HouseAppearance';
 import { ThemeEditor } from './themes/ThemeEditor';
 import { ThemeGallery } from './themes/ThemeGallery';
 import { Ignored } from './Ignored';
+import { Integrations } from './Integrations';
+import { FocusSection } from './FocusSection';
 import { Moments } from './Moments';
 import { MusicMode } from './MusicMode';
 import { NetworkAndSignIn, TvLink } from './Network';
+import { OidcSignInSection } from './OidcSignIn';
 import { ProxySignInSection } from './ProxySignIn';
 import { Templates } from './templates/Templates';
 import { CommunityGallery } from './gallery/CommunityGallery';
@@ -118,7 +121,7 @@ export function SettingsSection({
       return tab === 'templates' ? <Templates route={route} go={go} />
         : tab === 'gallery' ? <CommunityGallery route={route} go={go} />
         : tab === 'look' ? <HouseAppearance />
-        : tab === 'pictures' ? <Pictures />
+        : tab === 'pictures' ? <><Pictures /><FocusSection id={route[1]} /></>
         : tab === 'screensavers' ? <Screensavers />
         : null;
     case 'household':
@@ -135,7 +138,9 @@ export function SettingsSection({
       // a screen do on its own".
       return tab === 'rules' ? <><DependencyBadge feature="rules" /><Rules dashboards={dashboards} /></> : <Alerts />;
     case 'settings':
-      if (tab === 'network') return <><NetworkAndSignIn /><ProxySignInSection /><TvLink /></>;
+      if (tab === 'services') return <Integrations />;
+      if (tab === 'sources') return <><StandaloneSources /><FocusSection id={route[1]} /></>;
+      if (tab === 'network') return <><NetworkAndSignIn /><OidcSignInSection /><ProxySignInSection /><TvLink /></>;
       if (tab === 'backup') {
         return (
           <>
@@ -146,7 +151,6 @@ export function SettingsSection({
       }
       if (tab === 'system') return <><UpdateCentre /><RunSetupAgain /><ScreenSoftware /><TvApp /><ReportProblem /><About /></>;
       if (tab === 'activity') return <><Activity /><MessageHistory /></>;
-      if (tab === 'sources') return <StandaloneSources />;
       if (tab === 'integrations') return <ApiAndAssistants />;
       if (tab === 'moments') return <Moments />;
       if (tab === 'advanced') {
@@ -155,6 +159,8 @@ export function SettingsSection({
       }
       return (
         <>
+          {/* `#/settings/connection-immich`: the Integrations page's "Fix it". */}
+          <FocusSection id={route[0]} />
           <ConnectionsOverview />
           <HomeAssistant />
           <ApiTokens />

@@ -24,6 +24,7 @@ import { withBase } from '../core/base.js';
 import { sendToFrame } from '../core/frame-bus.js';
 import { forgetWander } from './home-wander.js';
 import { applyRotation } from './rotation.js';
+import { requestOpen } from './open-request.js';
 
 /** Builds the overlay host and subscribes to directives, from the boot's shared `rt` (runtime/index.js). */
 export function wireDirectives(rt) {
@@ -250,6 +251,17 @@ export function wireDirectives(rt) {
         // The screen's quiet spell changed in the admin (panels/registry.py).
         rt.homeAfterS = Number.isFinite(Number(directive.after_s)) ? Number(directive.after_s) : null;
         if (Array.isArray(directive.stay_open)) rt.homeStayOpen = directive.stay_open;
+        break;
+
+      case 'open':
+        // Something asked for by voice ("put the calendar on the kitchen
+        // screen", backend voice/actions.py): the screen wakes and the window
+        // face opens its own sheet for it (runtime/open-request.js).
+        if (requestOpen(directive)) {
+          activity?.touch?.();
+          if (screensaver?.active) screensaver.exit({ via: 'open' });
+          connection.noteActivity?.();
+        }
         break;
 
       case 'preview':

@@ -69,6 +69,11 @@ def test_login_sets_cookies_and_returns_user(client: TestClient) -> None:
         "dashboard_id": None,
         "away_dashboard_id": None,
         "locale": None,
+        # How the account signs in (#140): the wizard's admin has a password
+        # and no identity provider.
+        "has_password": True,
+        "oidc_linked": False,
+        "oidc_profile": None,
     }
     assert client.cookies.get("hadash_session")
     assert client.cookies.get(CSRF_COOKIE_NAME)

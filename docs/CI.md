@@ -35,7 +35,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `bundlePlayRelease` (an unsigned AAB: the Play build still builds) |
 | `tools/tvcrawl/`, `tools/uiqa/` (not their README) | that kit's stdlib unit tests, `python3 -m unittest discover -t . -s tools/<kit>/tests`, on the host |
 | the third-party licenses: the lockfiles, `licensing/`, `scripts/third-party-notices.py`, `THIRD_PARTY_NOTICES.md`, a Gradle build, any font, sound, image or model, and shipped frontend sources (a new import can make a package shipped) | the `tools/licences/` unit tests, then step `notices`: `THIRD_PARTY_NOTICES.md` regenerated from this tree's npm and pip packages (Android from the committed `licensing/android-deps.json`) and compared with the committed copy, the license policy, and the apps' `licences.json`. When it is stale the step is red and the current file is in `logs/<sha>/notices/` |
-| `custom_components/`, `ha_tests/` | `scripts/test-ha-integration.sh` |
+| `custom_components/`, `ha_tests/`, `hacs.json` | `scripts/test-ha-integration.sh`: the integration's suite on the current stable Home Assistant ([below](#the-home-assistant-every-push-is-tested-against)) |
 | `image/` (the Pi image, the mini-PC installer, the Imager list), `.github/workflows/` (image/tests checks the image workflow) | `pytest image/tests` (step `image-tests`, in the backend's test venv): the build files' checks, no build |
 | `.github/workflows/*.yml` | actionlint over every workflow (step `actionlint`), the same version as GitHub's `workflows` job: ci.sh reads the `rhysd/actionlint:<version>` tag from `ci.yml`. A workflow GitHub would refuse is red here first (one reached GitHub on 2026-12-02) |
 | the docs site: `mkdocs.yml`, `docs/`, `tools/mkdocs/`, the root `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | `mkdocs build --strict` (step `docs-site`, MkDocs from `docs/requirements.txt` in its own volume): a broken link or a nav entry with no page is red |
@@ -345,7 +345,7 @@ the VM:
 - `docker.io`, `rsync`, `python3`, `git`, and a 4 GB swap file. Rotate Docker
   logs (20 MB).
 - Pre-pull the CI images: `python:3.12-slim`, `python:3.11-slim-bookworm`,
-  `python:3.13-slim`, `python:3.13`, `node:22-bookworm`, the Playwright images
+  `python:3.13-slim`, `python:3.13`, `python:3.14`, `node:22-bookworm`, the Playwright images
   (v1.49.1 for the Chromium crawl, v1.62.0 for the WebKit phone checks),
   `alpine`. `homeframe-android` builds there on the first Gradle step.
 - Egress: let the VM and its containers reach the internet (pip, npm, Maven,
@@ -412,7 +412,7 @@ longer need a local host:
 | Frontend | `vitest run`, `tsc --noEmit`, `npm run lint`, both builds and the bundle budget |
 | Agent tests | the Pi agent's pytest suite |
 | Root helper on Bookworm | `agent/tests/test_root_helper.py` on Python 3.11 and OpenSSL 3.0, what a Raspberry Pi OS Bookworm screen runs (also the local `pytest-bookworm` step) |
-| Home Assistant integration | `ha_tests/` under `pytest-homeassistant-custom-component` |
+| Home Assistant integration | `ha_tests/` on the current stable Home Assistant, after the check that the pin is current ([below](#the-home-assistant-every-push-is-tested-against)) |
 | hassfest | Home Assistant's validator on `custom_components/homeframe` |
 | HACS validation | `hacs/action` with no check ignored (the Marketplace catalog asks for a link to a passing run without `ignore`) |
 | Add-on config | the add-on linter on `addon/config.yaml` |
@@ -427,6 +427,60 @@ longer need a local host:
 Playwright stays out of CI here too. A release (`v*` tag) runs
 `.github/workflows/release.yml` instead ([RELEASING.md](RELEASING.md)), and
 `ha-nightly.yml` runs once a night (below).
+
+## The Home Assistant every push is tested against
+
+The integration's suite (`ha_tests/`, for `custom_components/homeframe`) runs
+on the **current stable Home Assistant**, in `scripts/test-ha-integration.sh`
+(the local `ha-integration` step) and in the GitHub job alike. Both install
+`ha_tests/requirements.txt`, which has one line that matters:
+
+```
+pytest-homeassistant==2026.12.0
+```
+
+`pytest-homeassistant` is Home Assistant's own test harness. Each release of
+it has the number of the Home Assistant it is released with and installs
+exactly that one, so the pin names the Home Assistant under test. It needs
+Python 3.14 (the `python:3.14` image locally, `setup-python` on GitHub). Then
+both install the conversation component's requirements (hassil and the
+intents, from that Home Assistant's own manifest), which the scoped voice
+agent's tests need. The run prints the version it tested.
+
+Before 2026-12 the suite ran on Python 3.13 under
+`pytest-homeassistant-custom-component`, whose newest release for that Python
+was Home Assistant 2026.2.3: every push tested a Home Assistant ten months
+old, and a break in a newer one showed only in the nightly run (#120, #144).
+
+**The pin must not go stale again.** `tools/ci/ha_harness.py check` runs
+first, in both places. It compares the pin with the newest stable
+`homeassistant` on PyPI, by release (the year and month; a patch release never
+counts):
+
+| The pin is | Result |
+|---|---|
+| on the newest release | green |
+| one release behind | a warning (an annotation on the GitHub run), still green |
+| more than one behind | red, until the pin is raised |
+| not an exact stable version (`>=`, a beta), or missing | red |
+
+When PyPI does not answer, it warns and goes on. So a new Home Assistant gives
+a month's notice, and nobody can miss the second one.
+
+**Raising the pin** (each month, when Home Assistant releases): change the
+version in `ha_tests/requirements.txt`, run `scripts/ci.sh`, and fix what the
+new release broke. The local virtualenvs live in the `homeframe-ha-tests-venv`
+volume (one per runner lane), one directory per Python image and
+`requirements.txt`, so the new pin builds a new one (about two minutes, once)
+and a branch still on the old pin keeps its own; one unused for 30 days is
+removed.
+
+**The oldest Home Assistant.** The integration declares Home Assistant 2025.2
+as its minimum (`hacs.json`, [FEATURES.md](FEATURES.md)). No run installs
+that release: the suite needs the harness of the Home Assistant it runs on,
+and one job on a current release is what keeps it honest every push. Code in
+`custom_components/homeframe` must therefore keep to what 2025.2 has, and
+guard anything newer.
 
 ## Home Assistant beta and dev: `.github/workflows/ha-nightly.yml`
 
@@ -447,10 +501,8 @@ host with docker, git and python3) does two things:
    Assistant core at the image's own revision: the release tag for a beta, and
    for dev the commit of the dev branch the image was built from (the last one
    before the image's build time). The test helpers always match the Home
-   Assistant they test. `ha_tests/harness.py` takes the helpers from
-   `pytest_homeassistant` when it is there and from
-   `pytest-homeassistant-custom-component` otherwise, which the per-push job
-   still uses.
+   Assistant they test. The per-push job uses the same harness, as PyPI
+   releases it for the current stable Home Assistant (above).
 2. **The websocket contract.** The image is started with
    `tools/ci/ha-live-config/configuration.yaml` (default_config, an
    input_boolean, a template sensor), onboarded (`tools/ci/ha_nightly.py

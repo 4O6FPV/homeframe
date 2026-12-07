@@ -127,6 +127,72 @@ def _prune() -> None:
         library.delete_image(row["id"])
 
 
+# --- a photo already in the library (#122) --------------------------------------
+
+#: "All of Immich", newest first: an admin's choice among the albums to pick from.
+LIBRARY_ALBUM = "immich"
+#: A ref "Show this photo now" takes: an upload, an Immich photo, a bundled
+#: scene or a picture from a link. Never a clip: the card shows a picture.
+PICK_REF = r"^[iubr]/[A-Za-z0-9._-]{1,128}$"
+
+
+def pick_albums(*, everything: bool) -> list[dict[str, Any]]:
+    """The albums a photo can be picked from: the picture library's, and for
+    an admin all of Immich. Somebody who is not an admin sees only what the
+    household already put in the library, never the whole of Immich."""
+    out = [{"id": row["id"], "name": row["name"], "kind": row["kind"]}
+           for row in db.q("select id, name, kind from albums order by created")]
+    if everything and library.immich_url():
+        out.append({"id": LIBRARY_ALBUM, "name": "All of Immich", "kind": "immich_all"})
+    return out
+
+
+async def _pickable(album_id: str, *, everything: bool) -> list[str] | None:
+    """The photos in one album as refs, without clips; None for no such album
+    (or all of Immich asked for by somebody who may not)."""
+    if album_id == LIBRARY_ALBUM and not db.q("select id from albums where id = ?", album_id):
+        if not everything:
+            return None
+        return [f"i/{asset}" for asset in await library.immich_search({})]
+    if not db.q("select id from albums where id = ?", album_id):
+        return None
+    return list(dict.fromkeys(await library.album_items([album_id])))
+
+
+async def pick_photos(album_id: str, *, everything: bool, offset: int = 0,
+                      limit: int = 60) -> dict[str, Any]:
+    """A page of an album's photos, newest first (undated ones last), each
+    with a small picture to choose by. Photos archived in Immich are left out."""
+    import asyncio
+
+    from homeframe.pictures import shape
+
+    refs = await _pickable(album_id, everything=everything)
+    if refs is None:
+        raise LookupError(album_id)
+    shapes = await asyncio.to_thread(shape.shapes_for, library.cache_dir(), refs)
+    refs = [ref for ref in refs if not (shapes.get(ref) or {}).get("arch")]
+    refs.sort(key=lambda ref: str((shapes.get(ref) or {}).get("taken") or ""), reverse=True)
+    page = refs[offset:offset + limit]
+    return {
+        "album": album_id,
+        "total": len(refs),
+        "offset": offset,
+        "photos": [{
+            "ref": ref,
+            "url": library.picture_url(ref, "sd", shapes.get(ref)),
+            "taken": str((shapes.get(ref) or {}).get("taken") or "")[:10] or None,
+        } for ref in page],
+    }
+
+
+async def can_show(ref: str, album_id: str, *, everything: bool) -> bool:
+    """Whether `ref` is a photo of that album: the server's own check, so a
+    phone cannot ask for a picture it was never offered."""
+    refs = await _pickable(album_id, everything=everything)
+    return refs is not None and ref in refs
+
+
 # --- the screens ----------------------------------------------------------------
 
 
@@ -248,7 +314,7 @@ async def show(
         ctx.house.display({
             "what": "photo",
             "screens": walls,
-            "image": f"/api/wallpapers/img/{ref}?size=hd",
+            "image": _picture_url(ref),
             "title": title,
             "message": caption,
             "seconds": seconds,
@@ -299,3 +365,10 @@ async def _to_tvs(
         except Exception:  # noqa: BLE001 - one TV that cannot be told is that TV
             log.exception("photo_tv_send_failed", tv=row["id"])
     return sent
+
+
+def _picture_url(ref: str) -> str:
+    """The card's picture, as Immich has it now when it was edited there (#122)."""
+    from homeframe.pictures import shape
+
+    return library.picture_url(ref, "hd", shape.known(library.cache_dir(), ref))

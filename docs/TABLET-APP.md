@@ -153,8 +153,9 @@ has something to say (`pages/window-phone.js`).
 **Switching** never pairs again; the key is kept:
 
 - in the app: the room's PIN menu (**Use as my personal app**), or the personal
-  app's **Settings** (the launcher icon's long press, or the tile's long
-  press) → **Use as a screen for a room instead**. `POST /api/agent/use`;
+  app's **Settings** (the board's ⋮ menu → **App settings**, the launcher
+  icon's long press, or the tile's long press) → **Use as a screen for a room
+  instead**. `POST /api/agent/use`;
   becoming someone's own needs an account chosen in the admin first (409 says so);
 - in the admin: the screen's **Used as** (a room's screen, or a person's own
   app), or **Make it a room screen** on the person's row under Accounts. The
@@ -192,13 +193,17 @@ alarm (`panels/personal.py`, `tile_refusal`).
 All of it is someone's own app only; on a room's screen each refuses and the
 Quick add shortcuts are turned off (`Quick.shortcuts`). Android: `Quick.kt`,
 the pure parts in `QuickLogic.kt`. Server: `panels/quick.py`,
-`panels/inbox.py`. The three write routes take the app's key from the
+`panels/inbox.py`. The write routes take the app's key from the
 `X-Panel-Token` header only (never its cookie or `?token=`), so no page a
 browser opens can send them.
 
 - **Quick add** (`QuickAddActivity`, a sheet over whatever is in front): the
-  board's **+** and three launcher shortcuts (`res/xml/shortcuts.xml`: Add to
-  list, Add event, Add meal). An event, a list item or a meal, typed and added
+  board's **+** and four launcher shortcuts (`res/xml/shortcuts.xml`: Add to
+  list, Add event, Add task, Add meal), plus pinned ones (Settings → Home
+  screen shortcuts, `Quick.pin`: the same four and Send a message, each
+  `ShortcutManager.requestPinShortcut`, grayed out with the static ones when
+  the app stops being someone's own). An event, a task, a list item or a
+  meal, typed and added
   (the keyboard's Done, or **Add**). `GET /api/agent/personal/quick` says what
   this person may add and the defaults: their own calendar (the first of
   theirs that takes new events, `calendar_edit.supported`), the shopping list
@@ -206,15 +211,25 @@ browser opens can send them.
   at the next half hour at least 15 minutes away, an hour long, sent with the
   phone's offset (`QuickDefaults`). The kinds offered follow the profile: no
   calendars for a Kid (`may`), no meals for a Guest or without Mealie.
+  A **task** is a to-do with a due date: `task_lists` are the to-do lists,
+  those that keep a due date (`supported_features` has
+  `SET_DUE_DATE_ON_ITEM`) first, the default the first of those that is not
+  the shopping list (`task_list`); due today unless changed or cleared, and a
+  list that keeps none gets the item without it.
 - **One door per action.** `POST /api/agent/personal/do` with `kind`
-  `event`, `todo`, `meal` or `chore`: an event is `calendar.create_event`, a
-  list item `todo.add_item`, both through the service funnel as
+  `event`, `task`, `todo`, `meal`, `chore` or `message`: an event is
+  `calendar.create_event`, a task or list item `todo.add_item` (a task with
+  `due_date`), both through the service funnel as
   `panel:<id>` (its person's profile and the device's own apply, as for the
   tile); a meal is Mealie's meal plan, as the wall's planner; a chore is the
-  chart's `set_done` as its person (as `api/chores.py` does for this app).
+  chart's `set_done` as its person (as `api/chores.py` does for this app); a
+  message is below.
   403: the profile says no; 422: never as sent; 503: try again later.
-- **Share to Homeframe** (`ShareActivity`, `ACTION_SEND` of `image/*` and
-  `application/pdf`): the file is copied into the app's own files first.
+- **Share to Homeframe** (`ShareActivity`, `ACTION_SEND` of `image/*`,
+  `application/pdf` and `text/plain`): a file is copied into the app's own
+  files first; text (with the subject above it when the app sent one,
+  `ShareKind.words`) goes to the inbox only, as `text` in the same form
+  (`to=inbox`, no file), kept as a `text` item.
   **Household inbox**: `POST /api/agent/personal/share` with `to=inbox` keeps
   it as a pending item (`panels/inbox.py`: the file under
   `<data>/inbox/`, checked by its first bytes to be a photo or a PDF, at most
@@ -222,6 +237,19 @@ browser opens can send them.
   `proposals`). The admin sees the pending ones on **Home** and under
   Household → **Inbox** (`/api/inbox`, admin only; the file is served
   sandboxed, as the type it was checked to be).
+- **Show a photo from the library** (#122, `PickPhotoActivity`, from Quick
+  add's **Show a photo on a screen**): a photo the house already has, onto a
+  chosen screen, without uploading anything. `GET /api/agent/personal/photos`
+  lists the picture library's albums (and all of Immich for an admin's own
+  app); `GET /api/agent/personal/photos/{album}` gives a page of its photos,
+  newest first, thirty at a time (**Newer** / **Older**), each with a small
+  picture fetched with the app's key. Then the same choice as Share's "Show
+  on a screen now" (which screen, for a minute or until dismissed, an
+  optional note) and `POST /api/agent/personal/show` with the photo's `ref`
+  and its `album`: the server checks the photo is one of that album's and
+  shows its own copy. A screen at night waits, as for a shared photo. With no
+  connection it says so and nothing is queued: "now" cannot wait. Only one
+  page of small pictures is held at a time (`LibraryPhotos.PAGE`).
 - **Household inbox** (#52, `InboxReview.kt`, pure parts `InboxLogic.kt`):
   once the server has read a shared item (backend `inbox/`, docs/help/
   household-inbox.md), the poll's `inbox` says what waits for this person
@@ -250,8 +278,24 @@ browser opens can send them.
   phone is not told what is open. The poll brings their data only for the
   widgets placed: `GET /api/agent/personal?widgets=chores,household`; the
   house's states are read at most once a minute for it.
+- **Messages from your phone** (`MessageActivity`, `Message.kt`; pure parts
+  `MessageChoices` and `MessageDraft` in `QuickLogic.kt`): Quick add's
+  **Message** chip and the pinned Send a message. To someone in the household
+  or a room; for a person **Where they are**, **Their phone** or **Both**
+  (`deliver`); **Screens** (`screens`, panel ids and TV ids) chooses the
+  screens it appears on instead of the room rule (docs/MESSAGES.md,
+  "Choosing the screens"); **Urgent**. `GET /api/agent/personal/quick`'s
+  `message` says who and where (`people` with `phone` and `me`, `rooms`,
+  `screens`) and what this phone may do: `send`, `to_rooms`,
+  `choose_screens`. A Kid's phone messages people, never a room, and does
+  not choose screens (as a Kid's voice: `voice/message.py`); a Guest's, or an
+  ended guest, sends nothing. The server checks all of it again
+  (`panels/quick.py` `_message`, then `messages/service.py` `send`, which
+  refuses a screen the house does not have, someone's own app, a screen
+  outside a room's message's room, and screens with "phone"). The sender is
+  the app's person.
 - **The offline queue** (`Outbox`, kept in the app's preferences, a shared
-  file in `files/outbox/`): every add, share to the inbox and tick is queued
+  file in `files/outbox/`): every add, share to the inbox, message and tick is queued
   first, with a `client_id` the phone makes up, then sent. Sent: gone.
   Refused (4xx but 401, 408, 429): gone, and a notification says why (unless
   the sheet that sent it is still open and says it). Anything else, or no
@@ -263,8 +307,11 @@ browser opens can send them.
   not done again. A ticked chore shows ticked at once (`ChoresView.shown`
   applies the queued ticks) and the next answer or poll is the server's.
 
-Not built yet (#127): choosing screens when sending a message; a message
-from the phone at all is the admin's or voice's today.
+Signed out (unpaired, or the device a room's screen): every sheet says so
+and closes, the shortcuts are grayed out, and the widgets say "Open
+Homeframe to set up". Offline, the sheets offer what the server last said
+(`Prefs.quickChoices`); before the first answer, Quick add offers every kind
+and the message sheet asks to be opened once while connected.
 
 Not a replacement for the Home Assistant Companion app: no location, no
 sensors, no presence. The person's presence still comes from Home Assistant.

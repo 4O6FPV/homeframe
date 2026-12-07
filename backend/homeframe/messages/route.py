@@ -30,6 +30,13 @@ message sent to their phone on purpose (its own `deliver` is "phone" or
 "both") always may. Held back, it is routed as if they had no notification
 service: at home, the room's screens (or every screen, privately) show it.
 
+**Chosen screens** (#127): a message can name the screens it appears on
+(`screens`, panel ids and TV ids). They take the place of the room rule: a
+room's message shows on the chosen screens of that room; a person's on the
+chosen screens, wherever those are, privately by the privacy setting when a
+screen is not in the room the person is in. "both" adds their phones; "auto"
+goes to their phones only when none of the chosen screens can show it now.
+
 A screen in its night, or in a room that is asleep, is quiet: it gets nothing
 that is not urgent, and a message whose only screens are quiet waits for
 morning rather than going to a phone instead.
@@ -167,9 +174,14 @@ class Addressed:
     urgent: bool = False
     # The message's own choice; None is the person's default.
     deliver: Deliver | None = None
+    # The screens it appears on (#127): panel ids and TV ids; empty is "where
+    # the rules say".
+    screens: tuple[str, ...] = ()
 
 
 def route(message: Addressed, world: World) -> Route:
+    if message.screens:
+        return _chosen(message, world)
     if message.to_kind == "room":
         return _to_room(message, world)
     return _to_person(message, world)
@@ -312,3 +324,57 @@ def _auto(message: Addressed, world: World, person: PersonView, name: str) -> Ro
 
     # 4. Out, with no phone: until they are home.
     return Route((), f"Waiting until {name} is home")
+
+
+def _names(names: list[str]) -> str:
+    """"Kitchen", "Kitchen and Hall", "Kitchen, Hall and 2 more"."""
+    if len(names) <= 2:
+        return " and ".join(names)
+    if len(names) == 3:
+        return f"{names[0]}, {names[1]} and {names[2]}"
+    return f"{names[0]}, {names[1]} and {len(names) - 2} more"
+
+
+def _chosen(message: Addressed, world: World) -> Route:
+    """The screens the sender chose (#127), plus their phones for "both"."""
+    wanted = set(message.screens)
+    person: PersonView | None = None
+    name = message.to_name
+    if message.to_kind == "person":
+        person = world.people.get(message.to)
+        if person is None:
+            return Route((), f"{message.to_name} is not in the house any more")
+        name = person.name or message.to_name
+        if person.push and not push_allowed(message, person):
+            person = replace(person, push=False)
+    elif message.to not in world.rooms:
+        return Route((), "That room is not in the house any more")
+    screens = [s for s in world.screens if s.key in wanted]
+    tvs = [t for t in world.tvs if t.id in wanted]
+    if message.to_kind == "room":
+        # A room's message stays in its room, whatever was chosen once.
+        screens = [s for s in screens if s.room == message.to]
+        tvs = [t for t in tvs if t.room == message.to]
+    awake_screens, awake_tvs = _awake(screens, message.urgent), _awake(tvs, message.urgent)
+
+    def masked(room: str | None) -> bool:
+        if person is None or world.privacy == "never":
+            return False
+        here = person.room if person.room not in (None, AWAY) else None
+        return world.privacy == "always" or room is None or room != here
+
+    deliveries = tuple(Delivery(s.key, s.name, "screen", masked(s.room)) for s in awake_screens)
+    # A TV chip cannot be tapped to show its words: a private one stays off TVs.
+    deliveries += tuple(Delivery(t.id, t.name, "tv") for t in awake_tvs if not masked(t.room))
+    mode = _mode(message, person) if person is not None else "auto"
+    phones = _phones(person, name) if person is not None and person.has_phone else ()
+    if deliveries:
+        where = f"On {_names([d.name for d in deliveries])}"
+        if mode == "both" and phones:
+            return Route(deliveries + phones, f"{where}, and on {name}'s phone")
+        return Route(deliveries, where)
+    if phones and mode in ("auto", "both"):
+        return Route(phones, _on_phone(person, name))  # type: ignore[arg-type]
+    if screens or tvs:
+        return Route((), "Waiting for morning: the chosen screens are quiet")
+    return Route((), "Waiting for the chosen screens to open")

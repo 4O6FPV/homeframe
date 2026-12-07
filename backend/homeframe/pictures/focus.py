@@ -96,6 +96,18 @@ def known(cache: str, ref: str) -> tuple[float, float] | None:
         return _known.get(ref)
 
 
+def forget(cache: str, refs: list[str]) -> None:
+    """These pictures changed (edited in Immich, #122): their focus is worked out again."""
+    with _lock:
+        _load(cache)
+        gone = [ref for ref in refs if _known.pop(ref, None) is not None]
+        if gone:
+            try:
+                _save(cache)
+            except OSError:
+                log.info("focus_not_saved")
+
+
 def flush(cache: str) -> None:
     """Write what is known: once per batch of `work_out(..., save=False)`, not per picture."""
     with _lock:

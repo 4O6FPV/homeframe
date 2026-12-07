@@ -37,6 +37,14 @@ describe('the voice indicator', () => {
     expect(ind.root.hidden).toBe(true);
   });
 
+  it('says an error in the satellite\'s own words when it gives some', () => {
+    ind = createVoiceIndicator();
+    say({ state: 'error' });
+    expect(ind.root.textContent).toBe('Sorry, that didn\'t work');
+    say({ state: 'error', text: 'Sorry, I didn\'t catch that' });
+    expect(ind.root.textContent).toBe('Sorry, I didn\'t catch that');
+  });
+
   it('wears a small tag when the voice is limited, and none when it is the house\'s own', () => {
     ind = createVoiceIndicator();
     say({ state: 'listening', scope: 'kid' });

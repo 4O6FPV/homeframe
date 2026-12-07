@@ -428,19 +428,38 @@ class Crawl:
         if not self.close_all():
             return False
         for step in path:
-            same = lambda k: k["label"] == step["label"] and k["cls"].split(" ")[0] == step["cls"].split(" ")[0]  # noqa: E731
-            ks = [k for k in self.hittable() if same(k)]
-            if not ks and self.scroll:
-                far = [k for k in self.controls() if same(k)]
-                if far:
-                    self.ev(SCROLL_TO % far[0]["i"])
-                    time.sleep(0.4)
-                    ks = [k for k in self.hittable() if same(k)]
-            if not ks:
+            k = self.spot(step["label"], step["cls"])
+            if not k:
                 return False
-            self.tap(ks[0]["x"], ks[0]["y"])
+            self.tap(k["x"], k["y"])
             time.sleep(1.3)
         return True
+
+    def spot(self, label: str, cls: str) -> dict | None:
+        """The control with this label and class where a touch lands on it,
+        brought into view first when its scroller has it out of sight (as
+        explore() does before the first press, on every glass). None when it is
+        not there. A retime looked only at what was already in view: on the
+        phone in larger text the house menu's lower rows (People, Chores,
+        Timers) were never found, every retime of them was "lost", and one
+        slow try on a busy host was judged alone (issue 152)."""
+        first = cls.split(" ")[0]
+        same = lambda k: k["label"] == label and k["cls"].split(" ")[0] == first  # noqa: E731
+        ks = [k for k in self.hittable() if same(k)]
+        if not ks:
+            far = [k for k in self.controls() if same(k)]
+            if far:
+                self.ev(SCROLL_TO % far[0]["i"])
+                time.sleep(0.4)
+                ks = [k for k in self.hittable() if same(k)]
+        return ks[0] if ks else None
+
+    def reach(self, edge: dict) -> dict | None:
+        """The control of `edge` again, where it was pressed from: the way there
+        replayed, then the control itself (spot). None when the way is lost."""
+        if not self.replay(edge.get("path") or []):
+            return None
+        return self.spot(edge["control"], edge["cls"])
 
     def go_back(self, parent_key):
         """Back (or Close at the first level, or an alert card's backdrop); returns (how, landed)."""
@@ -544,12 +563,10 @@ class Crawl:
         sample, not a verdict). None when the way there is lost."""
         samples = []
         for _ in range(times):
-            if not self.replay(edge.get("path") or []):
+            k = self.reach(edge)
+            if not k:
                 return None
-            same = [k for k in self.hittable() if k["label"] == edge["control"] and k["cls"].split(" ")[0] == edge["cls"]]
-            if not same:
-                return None
-            info = self.press(same[0], "retime", after=1.2)
+            info = self.press(k, "retime", after=1.2)
             samples.append({"long_ms": info["long_ms"], "feedback_ms": info["feedback_ms"], "frames": info.get("frames")})
         self.close_all()
         return samples
@@ -563,12 +580,10 @@ class Crawl:
         self.back_feedbacks = []
         self.back_frames = []
         for _ in range(times):
-            if not self.replay(edge.get("path") or []):
+            k = self.reach(edge)
+            if not k:
                 return None
-            same = [k for k in self.hittable() if k["label"] == edge["control"] and k["cls"].split(" ")[0] == edge["cls"]]
-            if not same:
-                return None
-            self.tap(same[0]["x"], same[0]["y"])
+            self.tap(k["x"], k["y"])
             time.sleep(1.4)
             self.settle()
             _, back, _ = self.go_back(edge["from"])

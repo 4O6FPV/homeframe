@@ -183,6 +183,35 @@ object SignInWall {
     }
 }
 
+/**
+ * What the board may ask of the app around it: one thing, its Settings screen (the board's
+ * menu has "App settings", frontend core/app-bridge.js). The app puts an object named
+ * [NAME] in the personal board's page and nowhere else: a room's screen ([KioskActivity])
+ * never has it, so its board never offers the entry and the wall keeps its hidden exit.
+ *
+ * The message carries nothing and changes nothing: it opens a screen of this app in
+ * which every change asks first. It is still only taken from the server's own pages,
+ * and only while the app is someone's own: a proxy's sign-in page, or any other page
+ * that came to be in the board, asks in vain.
+ */
+object AppBridge {
+    const val NAME = "HomeframeApp"
+
+    /** Whether the page showing now may open Settings. */
+    fun maySettings(use: String, page: String?, servers: List<String>): Boolean {
+        if (use != UsePolicy.PERSONAL) return false
+        val from = LinkPolicy.origin(page ?: return false) ?: return false
+        return servers.any { LinkPolicy.origin(it) == from }
+    }
+
+    /**
+     * Where the Settings bar's back arrow goes: the board beneath it when there is one,
+     * else (opened from the launcher icon or the tile) the board is opened first. Only
+     * as someone's own app: a room's screen, or an app not yet set up, has no such board.
+     */
+    fun backOpensBoard(use: String, taskRoot: Boolean): Boolean = taskRoot && use == UsePolicy.PERSONAL
+}
+
 /** Whether a page the board opens stays in the app (rather than the phone's browser). */
 object LinkPolicy {
     /**

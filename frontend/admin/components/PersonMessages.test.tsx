@@ -74,6 +74,34 @@ describe('Send a message', () => {
     expect(mocked.sendMessage).toHaveBeenCalledWith({ room: 'kitchen', text: 'Dinner', urgent: false, hours: 24 });
   });
 
+  it('sends only to the screens chosen, and a room offers its own (#127)', async () => {
+    mocked.messages!.mockResolvedValue({
+      ...overview(),
+      screens: [
+        { id: 'kitchen-wall', name: 'Kitchen wall', room: 'kitchen', room_name: 'Kitchen', kind: 'screen', online: true },
+        { id: 'office-tab', name: 'Office tablet', room: 'office', room_name: 'Office', kind: 'screen', online: false },
+      ],
+    });
+    mocked.sendMessage!.mockResolvedValue({ ok: true, message: message({ reason: 'On Office tablet' }) });
+    render(<SendMessage />);
+    await pickSam();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Choose the screens/ }));
+    const send = screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Office tablet · Office · closed now' }));
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    await screen.findByText('Showing. On Office tablet.');
+    expect(mocked.sendMessage).toHaveBeenCalledWith({ person: 'person.sam', text: 'Test', urgent: false, hours: 24, screens: ['office-tab'] });
+
+    fireEvent.click(whereButton('Their phone'));
+    expect(screen.queryByRole('checkbox', { name: /Choose the screens/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^To/), { target: { value: 'room:kitchen' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Choose the screens/ }));
+    expect(screen.getByRole('checkbox', { name: 'Kitchen wall · Kitchen' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /Office tablet/ })).toBeNull();
+  });
+
   it('says why a send was refused', async () => {
     mocked.messages!.mockResolvedValue(overview());
     mocked.sendMessage!.mockRejectedValue(new Error('There is nobody called Sam here.'));

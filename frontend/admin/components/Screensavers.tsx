@@ -20,6 +20,7 @@ import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 import { fitsToScreen } from './screen/frameChoices';
 import { LeaveOutPeople } from './screen/LeaveOutPeople';
+import { PhotoRulesFields } from './screen/PhotoRulesFields';
 
 /** The walls' order (#83). */
 const orders = (): Array<[ScreensaverBody['order'], string]> => [
@@ -52,6 +53,9 @@ function bodyOf(p: Screensaver): ScreensaverBody {
     start_after_minutes: p.start_after_minutes, interval_seconds: p.interval_seconds, effect: p.effect,
     fit_to_screen: p.fit_to_screen ?? 'all',
     order: p.order ?? 'shuffle', videos: p.videos ?? false, leave_out: p.leave_out ?? [],
+    // Sent only when the server gave them: a profile from before #122 saves as it was.
+    ...(p.rules ? { rules: p.rules } : {}),
+    ...(p.caption === undefined ? {} : { caption: p.caption, caption_place: p.caption_place ?? false }),
     style: p.style, show_clock: p.show_clock, show_weather: p.show_weather, show_next_event: p.show_next_event,
   };
 }
@@ -140,6 +144,23 @@ function ProfileForm({ initial, albums, albumsError, onSave, saveLabel, onCancel
         value={draft.leave_out}
         onChange={(ids) => set({ leave_out: ids })}
       />
+      <PhotoRulesFields value={draft.rules} onChange={(rules) => set({ rules })} tvs />
+      <Field label={t('admin.screensaver.caption.label')} hint={t('admin.screensaver.caption.hint')} as="div">
+        <div className="hda-row hda-wrap">
+          <Check
+            label={t('admin.screensaver.caption.date')}
+            checked={draft.caption ?? false}
+            onChange={(e) => set({ caption: e.target.checked, ...(e.target.checked ? {} : { caption_place: false }) })}
+          />
+          {draft.caption ? (
+            <Check
+              label={t('admin.screensaver.caption.place')}
+              checked={draft.caption_place ?? false}
+              onChange={(e) => set({ caption_place: e.target.checked })}
+            />
+          ) : null}
+        </div>
+      </Field>
       <div className="hda-fields hda-fields--pair">
         <Field label="Transition (TVs)">
           <Select value={draft.effect} onChange={(e) => set({ effect: e.target.value as ScreensaverBody['effect'] })}>

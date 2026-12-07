@@ -30,8 +30,25 @@ if TYPE_CHECKING:  # pragma: no cover
 # The fields a PATCH may set back to nothing.
 _CLEARABLE = {
     "room_id", "dashboard_id", "mqtt_prefix", "screensaver_id", "screen_usb_port",
+    "photos_from",
     "charger_switch", "locale", "home_stay_open", "rotation",
 }
+
+
+def _photos_from(ctx: AppContext, panel: Panel, wanted: str | None) -> str | None:
+    """`Panel.photos_from` as it may be saved: a room or a screen that exists,
+    and never the screen itself."""
+    wanted = (wanted or "").strip()
+    if not wanted:
+        return None
+    kind, _, ref = wanted.partition(":")
+    if wanted == "own":
+        return wanted
+    if kind == "room" and ctx.panels.get_room(ref) is not None:
+        return wanted
+    if kind == "screen" and ref != panel.id and ctx.panels.get(ref) is not None:
+        return wanted
+    raise Invalid("Choose a room or another screen to show the same photos as")
 
 
 def send_rotation(ctx: AppContext, *, before: Panel | None, after: Panel) -> None:
@@ -327,6 +344,8 @@ def update(
             patch["screensaver_id"] = None
         elif ctx.screensavers.get(wanted) is None:
             raise Invalid(f"Unknown screensaver: {wanted!r}")
+    if "photos_from" in patch:
+        patch["photos_from"] = _photos_from(ctx, panel, patch["photos_from"])
     if "use" in patch or "user_id" in patch:
         _check_use(ctx, panel, patch)
     if patch.get("dashboard_id") and not ctx.dashboards.exists(patch["dashboard_id"]):
@@ -405,6 +424,9 @@ def update(
             "after_s": updated.home_after_s,
             "stay_open": stay_open_for(ctx, updated),
         })
+    if "photos_from" in patch or "room_id" in patch:
+        # Its photos are somebody else's now (#122): a Frame fetches them again.
+        ctx.directives.send(panel_id, {"type": "frame", "action": "photos"})
     if "screensaver_id" in patch or "screen" in patch:
         # The profile owns the idle fields: an assignment (or a screen edit
         # that touched them) is re-applied from it.

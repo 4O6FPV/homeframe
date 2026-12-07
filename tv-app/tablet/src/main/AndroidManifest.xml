@@ -166,7 +166,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_event_widget" />
         </receiver>
 
-        <!-- Quick add (#127, Quick.kt): an event, a list item or a meal, from the board's +
+        <!-- Quick add (#127, Quick.kt): an event, a task, a list item or a meal, from the board's +
              button and the launcher icon's shortcuts. Exported for the shortcuts; it does
              nothing until the person types and taps Add, and only on someone's own app. -->
         <!-- The household inbox's proposals (#52, InboxReview.kt): opened from its
@@ -194,8 +194,26 @@
             </intent-filter>
         </activity>
 
-        <!-- Share to Homeframe (#127): a photo or a PDF from any app's share sheet, to the
-             household inbox or onto a screen now. Only on someone's own app. -->
+        <!-- Send a message from the phone (#127, Message.kt): to a person or a room, on the
+             screens chosen. Exported for its pinned shortcut; nothing is sent until the
+             person writes and taps Send, and only on someone's own app. -->
+        <activity
+            android:name=".MessageActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/message_title"
+            android:launchMode="singleTop"
+            android:taskAffinity="app.homeframe.tablet.quick"
+            android:theme="@style/Theme.HomeframeSheet"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize">
+            <intent-filter>
+                <action android:name="app.homeframe.tablet.SEND_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Share to Homeframe (#127): a photo, a PDF or words from any app's share sheet, to
+             the household inbox, or a photo onto a screen now. Only on someone's own app. -->
         <activity
             android:name=".ShareActivity"
             android:exported="true"
@@ -209,8 +227,20 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Show a photo from the library (#122): from Quick add, an album of the house's
+             picture library and one of its photos onto a chosen screen. Only from the app. -->
+        <activity
+            android:name=".PickPhotoActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="@string/pick_title"
+            android:taskAffinity="app.homeframe.tablet.quick"
+            android:theme="@style/Theme.HomeframeSheet"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <!-- The chores widget (#127): their chores today, ticked from the home screen. Its
              ticks are our own PendingIntents (the row fills in which chore). -->

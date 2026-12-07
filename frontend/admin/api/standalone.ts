@@ -13,14 +13,18 @@ export interface LocalCalendar {
   id: string;
   name: string;
   kind: CalendarKind;
-  /** Google or Microsoft 365: the account it is read through. */
+  /** Google or Microsoft 365, or a CalDAV account: the account it is read through. */
   account?: string;
+  /** CalDAV only: events can be added and changed from Homeframe. */
+  writable?: boolean;
   colour: string;
   person: string;
   refresh_minutes: number;
   username: string;
   on_screens: boolean;
   countdown: boolean;
+  /** Nobody's: shown in its own name and color on the screens (a school or team feed). */
+  own_lane?: boolean;
   entity_id: string;
   has_link: boolean;
   /** Only the link's website (or the account's name): the link itself is a secret and never comes back. */
@@ -67,7 +71,18 @@ export interface LocalWeather extends WeatherPlace {
   };
 }
 
-export interface LocalList { id: string; name: string; kind: 'shopping' | 'todo'; entity_id: string; open: number }
+export interface LocalList {
+  id: string;
+  name: string;
+  kind: 'shopping' | 'todo';
+  entity_id: string;
+  open: number;
+  /** Also kept in a task manager: which one (absent for a list that is Homeframe's alone). */
+  source?: 'todoist' | 'microsoft_todo' | 'caldav';
+  account?: string;
+  /** How its last sync with the task manager went. */
+  status?: { state: FeedState; fetched_at: number | null; error: string; code?: string };
+}
 
 export interface CountdownItem {
   id: string;
@@ -89,6 +104,24 @@ export interface CalendarAccountInfo {
   calendars: number;
   /** Its sign-in has ended: sign in again. */
   signed_out: boolean;
+  /** Microsoft: signed in for Microsoft To Do too. */
+  tasks?: boolean;
+}
+
+/** An Apple iCloud, Nextcloud or other CalDAV account (its app password never comes back). */
+export interface DavAccountInfo {
+  id: string;
+  provider: 'icloud' | 'nextcloud' | 'caldav';
+  label: string;
+  username: string;
+  /** Only the server's website. */
+  server: string;
+  connected_at: number;
+  calendars: number;
+  /** Why its calendars could not be listed last time ('' when they could). */
+  error: string;
+  /** Nextcloud: the folder documents from the household inbox are stored in ('' for none). */
+  folder?: string;
 }
 
 export interface AccountCalendar {
@@ -132,6 +165,12 @@ export interface StandaloneState {
   countdowns: CountdownItem[];
   /** Google and Microsoft 365 accounts signed in for their calendars. */
   accounts?: CalendarAccountInfo[];
+  /** Apple iCloud, Nextcloud and other CalDAV accounts. */
+  dav_accounts?: DavAccountInfo[];
+  /** Todoist, when connected (its token never comes back). */
+  todoist?: { label: string; connected_at: number; error: string } | null;
+  /** Paperless-ngx, when connected (its token never comes back). */
+  paperless?: { url: string; tags: string[]; inbox_tag: string; connected_at: number; has_token: boolean; error: string } | null;
 }
 
 export interface CalendarInput {
@@ -145,6 +184,8 @@ export interface CalendarInput {
   refresh_minutes?: number;
   on_screens?: boolean;
   countdown?: boolean;
+  writable?: boolean;
+  own_lane?: boolean;
 }
 
 export interface CalendarTry {
@@ -177,7 +218,7 @@ export const standaloneApi = {
   clearWeatherPlace: () => request<StandaloneState>('DELETE', `${base}/weather`),
   setWeatherProvider: (provider: WeatherProviderId, apiKey?: string) =>
     request<StandaloneState>('PUT', `${base}/weather/provider`, { provider, ...(apiKey ? { api_key: apiKey } : {}) }),
-  startSignIn: (body: { provider: AccountProvider; client_id: string; client_secret?: string; tenant?: string; method?: 'device' | 'paste' }) =>
+  startSignIn: (body: { provider: AccountProvider; client_id: string; client_secret?: string; tenant?: string; method?: 'device' | 'paste'; tasks?: boolean }) =>
     request<SignInStarted>('POST', `${base}/accounts/start`, body),
   pollSignIn: (flow: string) => request<SignInPoll>('POST', `${base}/accounts/poll`, { flow }),
   finishSignIn: (flow: string, pasted: string) => request<SignInPoll>('POST', `${base}/accounts/finish`, { flow, pasted }),

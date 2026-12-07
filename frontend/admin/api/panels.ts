@@ -5,7 +5,7 @@ import type {
 } from '../types';
 import { ifRevision, request, requestForm } from './http';
 import type { BoardSource } from './household';
-import type { FrameSettings } from './frames';
+import type { FrameSettings, PhotoRules } from './frames';
 import { withBase } from '../lib/base';
 
 export const panelsApi = {
@@ -673,6 +673,11 @@ export interface ScreensaverBody {
   videos: boolean;
   /** Immich person ids whose photos never show on a screen resting on it (#83). */
   leave_out: string[];
+  /** Favorites only, a rating, no repeats, recent photos and memories first (#122). */
+  rules?: PhotoRules;
+  /** When each photo was taken, under a resting wall's clock; and where (#122). */
+  caption?: boolean;
+  caption_place?: boolean;
   style: 'window' | 'frame';
   show_clock: boolean;
   show_weather: boolean;
@@ -699,6 +704,9 @@ export interface PanelInfo {
   revision?: number;
   /** Its screensaver profile; null/undefined is the default. */
   screensaver_id?: string | null;
+  /** Whose photos it shows (#122): "own", "room:<id>", "screen:<id>"; null is
+   *  the usual (its own albums, else its room's, else its screensaver's). */
+  photos_from?: string | null;
   /** The room it is in (one of the house's rooms, from Home Assistant's areas). */
   room_id?: string | null;
   /** The panel's screen policy — editable, applied by the agent within a minute. */

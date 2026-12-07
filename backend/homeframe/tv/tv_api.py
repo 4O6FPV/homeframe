@@ -48,6 +48,7 @@ from homeframe.models.panel import sane_vital
 from homeframe.models.screensaver import Screensaver
 from homeframe.overseerr.client import OverseerrError
 from homeframe.pictures import library
+from homeframe.pictures.rules import PhotoRules
 from homeframe.tv import (
     activity,
     config,
@@ -278,13 +279,35 @@ def world_for(tv: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
 
+def _room_photos(tv: dict[str, Any]) -> Any:
+    """The photos of this TV's room (#122), or None: the room has none, or
+    this is a bare TV app with no rooms to ask."""
+    ctx = getattr(permissions, "ctx", None)
+    if ctx is None:
+        return None
+    try:
+        from homeframe.core import frames
+
+        return frames.room_plan(ctx, tv["room"])
+    except Exception:  # noqa: BLE001 - a TV without its room's photos shows its own
+        log.exception("tv_room_photos_failed")
+        return None
+
+
 async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
     """Everything a TV needs to draw itself: config + resolved image lists + notes."""
     cfg = json.loads(tv["config"])
     # The TV's screensaver is its profile (models/screensaver.py), not its own block.
-    cfg["screensaver"] = tv_block(
-        _screensavers().resolve(cfg.get("screensaver_id")), cfg.get("screensaver")
-    )
+    profile = _screensavers().resolve(cfg.get("screensaver_id"))
+    cfg["screensaver"] = tv_block(profile, cfg.get("screensaver"))
+    # Its photo filters (favorites only, a rating, archived left out: #122),
+    # and its room's photos where the room has some (core/frames.py `room_plan`).
+    photo_rules = getattr(profile, "rules", None) or PhotoRules()
+    room_photos = _room_photos(tv)
+    if room_photos is not None:
+        cfg["screensaver"]["albums"] = list(room_photos.albums) or ["bundled"]
+        cfg["screensaver"]["leave_out"] = list(room_photos.options.leave_out)
+        photo_rules = room_photos.options.rules
     # The house's hidden calendar words (Setup → Look) on top of this TV's own.
     if appearance is not None:
         house = appearance.get().calendar_hide
@@ -354,6 +377,12 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         saver = mix_memories([r for r, _ in mems], saver)
     # The people this screensaver leaves out (#83), memories included.
     saver = await library.leave_out(saver, cfg.get("screensaver", {}).get("leave_out") or [])
+    if photo_rules.filters:
+        from homeframe.pictures import rules as rules_of
+        from homeframe.pictures import shape
+
+        shapes = await asyncio.to_thread(shape.shapes_for, library.cache_dir(), saver)
+        saver = rules_of.keep(saver, shapes, photo_rules)
     kept = set(saver)
     captions = {ref: words for ref, words in captions.items() if ref in kept}
     return {

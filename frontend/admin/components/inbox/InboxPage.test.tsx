@@ -50,6 +50,12 @@ const api = vi.hoisted(() => ({
 
 vi.mock('../../api/inbox', () => ({ inboxApi: api }));
 
+const byo = vi.hoisted(() => ({
+  documentDestinations: vi.fn(),
+  storeDocument: vi.fn(),
+}));
+vi.mock('../../api/byo', () => ({ byoApi: byo }));
+
 import { InboxPage } from './InboxPage';
 
 beforeEach(() => {
@@ -62,10 +68,34 @@ beforeEach(() => {
   api.decide.mockResolvedValue(flyer);
   api.upload.mockResolvedValue(flyer);
   api.settings.mockResolvedValue(settings);
+  byo.documentDestinations.mockResolvedValue({ destinations: [] });
+  byo.storeDocument.mockResolvedValue({ ...flyer, filed: { service: 'paperless', at: 1_780_000_100 } });
   api.saveSettings.mockImplementation(async (sent) => ({ ...settings, ...sent }));
 });
 
 describe('the household inbox page', () => {
+  it('stores a document in Paperless-ngx while its proposals still wait, and says where it went', async () => {
+    byo.documentDestinations.mockResolvedValue({ destinations: [
+      { service: 'paperless', account: '', name: 'Paperless-ngx', where: 'http://paperless.local/…' },
+    ] });
+    render(<InboxPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Store in Paperless-ngx' }));
+    await waitFor(() => expect(byo.storeDocument).toHaveBeenCalledWith('f1', { service: 'paperless', account: '' }));
+  });
+
+  it('offers no storing once the original is gone or it was stored', async () => {
+    byo.documentDestinations.mockResolvedValue({ destinations: [
+      { service: 'paperless', account: '', name: 'Paperless-ngx', where: 'http://paperless.local/…' },
+    ] });
+    api.inbox.mockResolvedValue({ items: [
+      { ...flyer, file: false },
+      { ...flyer, id: 'f2', note: 'Stored one', filed: { service: 'paperless', at: 1_780_000_100 } },
+    ], pending: 2, reading: true });
+    render(<InboxPage />);
+    expect(await screen.findByText('Stored in Paperless-ngx')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Store in Paperless-ngx' })).toBeNull();
+  });
+
   it('shows each proposal with how sure it was and where it came from', async () => {
     render(<InboxPage />);
     const list = await screen.findByRole('list', { name: 'What From school proposes' });

@@ -67,6 +67,54 @@ describe('PhotoFrame', () => {
     expect(shown().style.objectPosition).toBe('');
   });
 
+  it('says what it shows and starts from the unshown when the manifest asks (#122)', async () => {
+    const reportPhotosShown = vi.fn(async () => ({ ok: true }));
+    const lists = [album('ph_a', 'ph_b'), album('ph_c', 'ph_a', 'ph_b')];
+    const api = {
+      calls: 0,
+      reportPhotosShown,
+      async getPhotoManifest() {
+        this.calls += 1;
+        return { photos: lists[Math.min(this.calls - 1, 1)], interval_seconds: 10, report: true, ordered: true };
+      },
+    };
+    frame = new PhotoFrame({ api });
+    const root = frame.render();
+    await settle();
+    const shown = () => root.querySelector('.hd-photoframe__img.is-shown').getAttribute('src');
+    expect(shown()).toBe('/api/photos/ph_a/file?v=1');
+    expect(reportPhotosShown).toHaveBeenLastCalledWith(['ph_a']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(reportPhotosShown).toHaveBeenLastCalledWith(['ph_b']);
+    // The end of the list: the server is asked for the next round, and its
+    // first photo (one this wall has not shown) is the next up.
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(api.calls).toBe(2);
+    expect(shown()).toBe('/api/photos/ph_c/file?v=1');
+  });
+
+  it('writes a memory and the caption under the clock, and clears them (#122)', async () => {
+    const getPhotoInfo = vi.fn(async () => ({ taken: '2021-12-04', place: null }));
+    const photos = [
+      { id: 'i_a', url: '/api/wallpapers/img/i/a?size=hd', memory: { kind: 'birthday', name: 'Sam' } },
+      { id: 'u_b', url: '/api/wallpapers/img/u/b?size=hd' },
+    ];
+    frame = new PhotoFrame({ api: { getPhotoInfo, getPhotoManifest: async () => ({ photos, interval_seconds: 10, caption: true }) } });
+    const root = frame.render();
+    await settle();
+    await settle();
+    const caption = root.querySelector('.hd-photoframe__caption');
+    expect(getPhotoInfo).toHaveBeenCalledWith('i', 'a');
+    expect(caption.textContent).toMatch(/^Sam’s birthday · .*2021$/);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    // An upload has no date to say, and no memory: the line is empty.
+    expect(caption.textContent).toBe('');
+    expect(getPhotoInfo).toHaveBeenCalledTimes(1);
+  });
+
   it('turns at the screensaver profile\'s pace when the manifest carries one', async () => {
     frame = new PhotoFrame({ api: makeApi({ photos: album('ph_a', 'ph_b'), interval_seconds: 10 }) });
     const root = frame.render();

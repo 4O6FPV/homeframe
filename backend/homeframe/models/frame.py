@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from homeframe.ha.entity_ids import validate_entity_ids
 from homeframe.pictures.rotation import FrameOrder, person_ids
+from homeframe.pictures.rules import PhotoRules
 from homeframe.pictures.shape import FitToScreen
 
 #: The board every Frame loads (core/frames.py makes and publishes it).
@@ -83,6 +84,9 @@ class FrameSettings(BaseModel):
     videos: bool = False
     # Immich people whose photos and clips this Frame never shows (#83).
     leave_out: list[str] = Field(default_factory=list, max_length=32)
+    # Favorites only, a minimum rating, archived photos left out, no repeats,
+    # recent photos and memories first (#122, pictures/rules.py).
+    rules: PhotoRules = Field(default_factory=PhotoRules)
     # Two portrait photos side by side on a landscape screen, rather than one
     # over its blurred fill (#55).
     pair_portraits: bool = True

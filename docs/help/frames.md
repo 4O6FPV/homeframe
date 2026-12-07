@@ -55,6 +55,92 @@ down, or refuses the search), the Frame shows none of its Immich photos rather
 than show them unchecked; your uploads and other pictures stay. A Frame
 showing its screensaver's photos also leaves out the screensaver's people.
 
+### Photo rules
+
+Under the albums, a Frame has rules for which of their photos show and which
+come first. A screensaver (**Design → Screensavers**) and a room (below) have
+the same ones.
+
+**Which photos**
+
+- **Favorites only**: only the photos you marked as favorites in Immich.
+- **Rating**: only photos with at least that many stars in Immich.
+- **Leave out archived photos** (on unless you turn it off): a photo archived
+  in Immich is in an album and off the screens.
+
+These judge Immich's photos and clips. Uploads, the built-in scenes and
+pictures from a link have no favorite mark or rating; you put them in the
+album by hand, so they always show.
+
+**What comes first**
+
+- **No repeats**: the screen tells Homeframe each photo as it shows it, and a
+  photo does not come back on that screen until every photo in its collection
+  has had its turn. It holds across a reload, a restart and every time a wall
+  comes to rest, so a wall no longer starts on the same few photos each time.
+  Each screen remembers for itself.
+- **Favor recent photos**: a shuffle weighted by age. A photo from the last
+  month comes up several times sooner than one from years ago, and nothing is
+  left out.
+- **On this day**: photos from this collection taken on this day in an earlier
+  year (or within three days of it) come first, saying so: "On this day ·
+  2021".
+- **Birthdays**: on the birthday of somebody you named in Immich (their birth
+  date is set on their page in Immich), their photos from this collection come
+  first: "Sam's birthday". Never somebody the screen leaves out.
+
+Memories come from the albums the screen already shows, never from the rest
+of your library, so a room's rules choose from the room's photos. With **Newest
+first** or **Oldest first** the order is the dates', and the three under "what
+comes first" other than **No repeats** do nothing.
+
+### A room's photos, and "Same as"
+
+**Setup → Rooms**, a room's row, **Photos in this room → Change**: give the
+room albums and rules of its own, and every screen in it shows them, on its
+Frame or when it rests: the kitchen the family, the bedroom the two of you,
+the living room the trips. A TV in the room shows them too (with the filters;
+a TV draws its own slideshow). **The same as another room** follows that
+room's albums and rules, whatever they become.
+
+A screen decides in this order:
+
+1. **Same as** a room or another screen, when its page says so.
+2. Its own albums, when it is a Frame and has some checked.
+3. Its room's photos, when the room has some.
+4. Its screensaver's photos.
+
+On a screen's page, **Photos** changes that for one screen: **Its own only,
+never the room's**, or **Same as** a room or another screen, which follows
+that room's or screen's photos and rules from then on. A Frame still leaves
+out the people it leaves out, whoever's photos it follows, and each screen
+keeps its own pace and its own "No repeats" memory.
+
+### Edits made in Immich
+
+A photo you cropped, turned or mirrored in Immich's editor shows on the
+screens as you left it. Homeframe asks Immich for the edited picture, judges
+its shape by the edit (a landscape photo cropped to a portrait fits a
+portrait Frame), and fetches it again when you edit it again. Needs Immich
+2.5 or later, which is where its editor arrived.
+
+### Show a photo now
+
+To put one photo on one screen right away:
+
+- **In the admin**: a screen's page, **Show a photo now → Choose a photo**.
+  Pick an album (an admin can also pick from all of Immich, newest first), how
+  long, a caption if you like, and press **Show** under the photo.
+- **On a phone, signed in**: the house menu, **Send a photo → From the
+  library**: pick an album and a photo, then a screen, a room or everywhere.
+- **In the phone app**: **Quick add → Show a photo on a screen**.
+
+It shows on the same card as a photo sent from a phone, for the time you
+chose, and the screen then goes back to what it was showing. Nothing is
+uploaded, copied or changed in Immich. A screen in its night stays dark
+unless you picked that very screen. Somebody who is not an admin picks from
+the albums in **Pictures** only.
+
 ## Photos that fit the screen
 
 A landscape photo on a portrait Frame (or a portrait one on a landscape wall)
@@ -82,6 +168,11 @@ screen**), judged for each wall resting on it. It also has **Order** (shuffled,
 newest first or oldest first), **Include videos** for the walls and tablets
 (TVs show its photos only) and **Leave these people out**, which TVs resting
 on it follow too.
+
+A screensaver also has the [photo rules](#photo-rules) and a **Caption**: when
+each photo was taken, under the clock of a wall or tablet resting on it, and
+where as well if you check **And where**. Like a Frame's caption, it comes
+from Immich's photos only, and the place is off unless somebody chose it.
 
 ### Best for this screen
 
@@ -151,3 +242,10 @@ admin has the same controls on the Frame's page.
   "clear" while somebody is there.
 - **A caption is missing**: captions come from Immich; uploaded photos have
   their dates and places removed when they are saved.
+- **A photo keeps coming back**: turn on **No repeats** in the photo rules.
+  Without it a Frame shuffles afresh each round and a resting wall starts
+  from the photo of the day.
+- **Favorites only shows photos that are not favorites**: those are uploads
+  or built-in scenes, which the rules do not judge. Uncheck that album.
+- **An edit made in Immich does not show**: the screen looks at its albums
+  every fifteen minutes; the edited picture follows at the next look.

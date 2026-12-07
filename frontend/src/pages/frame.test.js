@@ -74,6 +74,64 @@ describe('the Frame', () => {
     expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/b?size=hd');
   });
 
+  describe('photo rules (#122)', () => {
+    it('walks the server\'s order, says what it shows, and asks again when the round is over', async () => {
+      const reportPhotosShown = vi.fn(async () => ({ ok: true }));
+      const rounds = [photos('u_a', 'u_b'), photos('u_b', 'u_a')];
+      const api = makeApi([], {
+        reportPhotosShown,
+        async getPhotoManifest() {
+          this.manifests += 1;
+          return { photos: rounds[Math.min(this.manifests - 1, 1)], interval_seconds: 10, ordered: true, report: true };
+        },
+      });
+      // A shuffling Frame: the manifest's `ordered` wins.
+      face = createFrameFace({ config: { order: 'shuffle', pair_portraits: false }, api });
+      await settle();
+      expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/a?size=hd');
+      expect(reportPhotosShown).toHaveBeenLastCalledWith(['u_a']);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settle();
+      expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/b?size=hd');
+      expect(reportPhotosShown).toHaveBeenLastCalledWith(['u_b']);
+      expect(api.manifests).toBe(1);
+      // Every photo has had its turn: the next round is the server's to order.
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settle();
+      await settle();
+      expect(api.manifests).toBe(2);
+      // It opens with u_b, the photo on the glass: the other one goes first.
+      expect(shownSrc(face.root)).toBe('/api/wallpapers/img/u/a?size=hd');
+      expect(reportPhotosShown).toHaveBeenLastCalledWith(['u_a']);
+      expect(reportPhotosShown).toHaveBeenCalledTimes(3);
+    });
+
+    it('says nothing to the server unless the manifest asks', async () => {
+      const reportPhotosShown = vi.fn();
+      face = createFrameFace({ config: { order: 'album' }, api: makeApi(photos('u_a', 'u_b'), { reportPhotosShown }) });
+      await settle();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settle();
+      expect(reportPhotosShown).not.toHaveBeenCalled();
+    });
+
+    it('says a memory in the corner, with or without captions', async () => {
+      const list = [{ ...photos('i_a')[0], memory: { kind: 'this_day', year: 2021, years: 5 } }, ...photos('i_b')];
+      const api = makeApi(list);
+      face = createFrameFace({ config: { order: 'album', pair_portraits: false, extras: { time: true, memories: true } }, api });
+      await settle();
+      await vi.advanceTimersByTimeAsync(2000);
+      const caption = face.root.querySelector('.hd-frame__caption');
+      expect(caption.textContent).toBe('On this day · 2021');
+      // No captions asked for: Immich is not asked when the photo was taken.
+      expect(api.getPhotoInfo).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settle();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(caption.textContent).toBe('');
+    });
+  });
+
   describe('video clips (#83)', () => {
     let restore;
     beforeEach(() => {

@@ -23,6 +23,9 @@ from tests.doubles.mock_ha import MockHA, MockHAState, ServiceCall
 #: mock accepts only this one and listens on the container's loopback.
 DEMO_HA_TOKEN = "demo-house-token"  # noqa: S105 - a fixture, loopback only
 
+#: The appliance whose status makes a chore (demo/seed.py `_chores`).
+DISHWASHER = "sensor.dishwasher_status"
+
 AREAS = [
     ("living_room", "Living Room", "downstairs"),
     ("kitchen", "Kitchen", "downstairs"),
@@ -116,6 +119,12 @@ ENTITIES: list[tuple[str, str, str | None, str | None, str | None, str, dict[str
     ("todo.shopping_list", "Shopping List", None, None, None, "4", {"supported_features": 15}),
     ("input_boolean.sleep_state", "Sleep State", None, None, None, "off", {}),
     ("input_boolean.guest_mode", "Guest Mode", None, None, None, "off", {}),
+    # Chores the house knows about (#145): the dishwasher's status makes a
+    # chore when it reports `clean` (demo/run.py finishes its cycle once the
+    # house is seeded), and Jamie's chores unlock screen time.
+    (DISHWASHER, "Dishwasher", None, "enum", None, "running",
+     {"options": ["standby", "running", "clean"]}),
+    ("input_boolean.screen_time", "Screen time", None, None, None, "off", {}),
     ("script.goodnight", "Goodnight", None, None, None, "off", {}),
     ("sensor.solar_power", "Solar Power", None, "power", "W", "1840",
      {"state_class": "measurement"}),

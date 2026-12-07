@@ -14,16 +14,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ApiError } from '../api';
 import {
-  choresApi, type Chore, type ChoreKind, type ChoreSetup, type LedgerEntry, type Reward, type Routine,
+  choresApi, type Chore, type ChoreKind, type ChoreSetup, type ChoreSuggestions, type LedgerEntry, type Pet,
+  type Reward, type Routine, type Unlock,
 } from '../api/chores';
 import { ChoreForm, RewardForm, RoutineForm, scheduleWords, windowWords } from './chores/ChoreForms';
+import { PetForm, triggerWords, UnlockForm } from './chores/HouseForms';
 import { AddRow } from './NamedRow';
 import { RowMenu } from './RowMenu';
 import { Section } from './Shell';
-import { Button, Chip, Empty, EmptyState, Field, Input, Status, Table } from './ui/ad';
+import { Button, Check, Chip, Empty, EmptyState, Field, Input, Status, Table } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
 import { isolate } from '../../src/core/format.js';
-import { formatLocale } from '../../src/core/i18n.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 type Editing = { kind: ChoreKind; id: string | null } | null;
@@ -31,11 +33,14 @@ type Editing = { kind: ChoreKind; id: string | null } | null;
 const blankSchedule = { kind: 'daily' as const, days: [], date: null };
 const blankWindow = { start: null, end: null };
 
-const KIND_WORD: Record<ChoreKind, string> = { chores: 'chore', routines: 'routine', rewards: 'reward' };
+const KIND_WORD: Record<ChoreKind, string> = { chores: 'chore', routines: 'routine', rewards: 'reward', unlocks: 'reward switch', pets: 'pet' };
 
 /** The save call for a kind of item. Each kind's own shape is checked by its form. */
 function saverFor<T>(kind: ChoreKind): (body: T) => Promise<T> {
-  const savers = { chores: choresApi.saveChore, routines: choresApi.saveRoutine, rewards: choresApi.saveReward };
+  const savers = {
+    chores: choresApi.saveChore, routines: choresApi.saveRoutine, rewards: choresApi.saveReward,
+    unlocks: choresApi.saveUnlock, pets: choresApi.savePet,
+  };
   return savers[kind] as unknown as (body: T) => Promise<T>;
 }
 
@@ -51,6 +56,8 @@ export function Chores() {
   const [saving, setSaving] = useState(false);
   const [kidName, setKidName] = useState('');
   const [adjusting, setAdjusting] = useState<{ person: string; points: string; note: string } | null>(null);
+  // #145: the likely appliances and what may be switched, for the forms. The page works without them.
+  const [suggestions, setSuggestions] = useState<ChoreSuggestions | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -67,8 +74,13 @@ export function Chores() {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    choresApi.choreSuggestions().then(setSuggestions, () => setSuggestions(null));
+  }, []);
+
   const names = useMemo(() => new Map((setup?.people ?? []).map((p) => [p.id, p.name])), [setup]);
   const nameOf = (id: string) => names.get(id) ?? id;
+  const entityName = (entityId: string) => suggestions?.unlockable.find((u) => u.entity_id === entityId)?.name ?? entityId;
 
   async function save<T extends { id: string; name: string }>(kind: ChoreKind, item: T, isNew: boolean) {
     setSaving(true);
@@ -107,6 +119,40 @@ export function Chores() {
     }
   }
 
+  /** An unlock has no name of its own: its id comes from who and what. */
+  async function saveUnlock(item: Unlock, isNew: boolean) {
+    setSaving(true);
+    try {
+      const id = isNew ? (await choresApi.newChoreId(`${nameOf(item.person)} ${entityName(item.entity_id)}`)).id : item.id;
+      await choresApi.saveUnlock({ ...item, id });
+      setEditing(null);
+      setStatus({ tone: 'ok', message: t('admin.chores.house.unlocks.saved', { person: nameOf(item.person), entity: entityName(item.entity_id) }) });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleUnlock(item: Unlock) {
+    try {
+      await choresApi.saveUnlock({ ...item, active: !item.active });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }
+
+  async function setOfferAway(offer: boolean) {
+    try {
+      await choresApi.saveChoreOptions({ offer_away: offer });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }
+
   async function addKid() {
     const name = kidName.trim();
     if (!name) return;
@@ -137,6 +183,8 @@ export function Chores() {
   if (setup === null) return <Section id="chores" title="Chores & rewards"><p className="hda-empty" data-nothing-to-do="">Loading…</p></Section>;
 
   const people = setup.people;
+  const unlocks = setup.unlocks ?? [];
+  const pets = setup.pets ?? [];
   const open = (kind: ChoreKind, id: string | null) => setEditing({ kind, id });
   const formProps = { people, saving, onCancel: () => setEditing(null) };
   const editingChore = editing?.kind === 'chores'
@@ -148,6 +196,19 @@ export function Chores() {
   const editingReward = editing?.kind === 'rewards'
     ? setup.rewards.find((r) => r.id === editing.id) ?? { id: 'new', name: '', cost: 10, people: [], active: true }
     : null;
+  const editingUnlock: Unlock | null = editing?.kind === 'unlocks'
+    ? unlocks.find((u) => u.id === editing.id) ?? { id: 'new', person: people.find((p) => p.kid)?.id ?? people[0]?.id ?? '', entity_id: '', off_at: null, active: true }
+    : null;
+  const editingPet: Pet | null = editing?.kind === 'pets'
+    ? pets.find((p) => p.id === editing.id) ?? { id: 'new', name: '', species: 'dog' }
+    : null;
+  /** Who a chore is for: its person, or the people it goes round. */
+  const whose = (c: Chore) => (c.rotation && c.rotation.length > 1
+    ? t('admin.chores.house.rotation.words', { names: c.rotation.map((id) => isolate(nameOf(id))).join(', ') })
+    : nameOf(c.rotation?.[0] ?? c.assignee));
+  const when = (c: Chore) => (c.trigger
+    ? triggerWords(c.trigger, suggestions)
+    : [scheduleWords(c.schedule), windowWords(c.window)].filter(Boolean).join(', '));
   const paused = (active: boolean) => (active ? null : <Chip tone="idle">paused</Chip>);
   const menu = <T extends { id: string; name: string; active: boolean }>(kind: ChoreKind, item: T) => (
     <div className="hda-table__actions">
@@ -212,8 +273,8 @@ export function Chores() {
               {setup.chores.map((c: Chore) => (
                 <tr key={c.id}>
                   <td><span className="hda-table__name" dir="auto">{c.name}</span> {paused(c.active)}</td>
-                  <td dir="auto">{nameOf(c.assignee)}</td>
-                  <td>{[scheduleWords(c.schedule), windowWords(c.window)].filter(Boolean).join(', ')}</td>
+                  <td dir="auto">{whose(c)}</td>
+                  <td>{when(c)}</td>
                   <td className="hda-num">{c.points}</td>
                   <td>{menu('chores', c)}</td>
                 </tr>
@@ -221,7 +282,10 @@ export function Chores() {
             </tbody>
           </Table>
         )}
-        {editingChore && <ChoreForm key={editing?.id ?? 'new'} initial={editingChore} isNew={!editing?.id} {...formProps} onSave={(item) => void save('chores', item, !editing?.id)} />}
+        {editingChore && <ChoreForm key={editing?.id ?? 'new'} initial={editingChore} isNew={!editing?.id} {...formProps} pets={pets} suggestions={suggestions} onSave={(item) => void save('chores', item, !editing?.id)} />}
+        <Field label={t('admin.chores.house.away.title')} as="div" hint={t('admin.chores.house.away.hint')}>
+          <Check label={t('admin.chores.house.away.label')} checked={setup.offer_away ?? true} onChange={(event) => void setOfferAway(event.target.checked)} />
+        </Field>
       </Section>
 
       <Section id="chores-routines" title="Routines" actions={<Button onClick={() => open('routines', null)}>Add a routine</Button>}>
@@ -265,6 +329,61 @@ export function Chores() {
           </Table>
         )}
         {editingReward && <RewardForm key={editing?.id ?? 'new'} initial={editingReward} isNew={!editing?.id} {...formProps} onSave={(item) => void save('rewards', item, !editing?.id)} />}
+      </Section>
+
+      <Section id="chores-unlocks" title={t('admin.chores.house.unlocks.title')} hint={t('admin.chores.house.unlocks.hint')}
+        actions={<Button onClick={() => open('unlocks', null)}>{t('admin.chores.house.unlocks.add')}</Button>}>
+        {unlocks.length === 0 ? <EmptyState title={t('admin.chores.house.unlocks.empty.title')} action={<Button variant="primary" onClick={() => open('unlocks', null)}>{t('admin.chores.house.unlocks.add')}</Button>}>
+            {t('admin.chores.house.unlocks.empty')}
+          </EmptyState> : (
+          <Table>
+            <thead><tr><th scope="col">{t('admin.chores.house.unlocks.col.who')}</th><th scope="col">{t('admin.chores.house.unlocks.col.what')}</th><th scope="col">{t('admin.chores.house.unlocks.col.until')}</th><th scope="col"><span className="hda-sr-only">{t('admin.chores.house.col.actions')}</span></th></tr></thead>
+            <tbody>
+              {unlocks.map((u) => (
+                <tr key={u.id}>
+                  <td><span className="hda-table__name" dir="auto">{nameOf(u.person)}</span> {paused(u.active)}</td>
+                  <td dir="auto" title={u.entity_id}>{entityName(u.entity_id)}</td>
+                  <td>{u.off_at ?? t('admin.chores.house.unlocks.until.none')}</td>
+                  <td><div className="hda-table__actions">
+                    <Button size="tiny" onClick={() => open('unlocks', u.id)}>{t('admin.chores.house.action.edit')}</Button>
+                    <RowMenu name={entityName(u.entity_id)} actions={[
+                      { label: u.active ? t('admin.chores.house.action.pause') : t('admin.chores.house.action.resume'), onSelect: () => void toggleUnlock(u) },
+                      { label: t('admin.chores.house.action.delete'), danger: true, onSelect: () => void remove('unlocks', u.id, entityName(u.entity_id)) },
+                    ]} />
+                  </div></td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {editingUnlock && <UnlockForm key={editing?.id ?? 'new'} initial={editingUnlock} people={people} suggestions={suggestions} saving={saving} onCancel={() => setEditing(null)} onSave={(item) => void saveUnlock(item, !editing?.id)} />}
+      </Section>
+
+      <Section id="chores-pets" title={t('admin.chores.house.pets.title')} hint={t('admin.chores.house.pets.hint')}
+        actions={<Button onClick={() => open('pets', null)}>{t('admin.chores.house.pets.add')}</Button>}>
+        {pets.length === 0 ? <EmptyState title={t('admin.chores.house.pets.empty.title')} action={<Button variant="primary" onClick={() => open('pets', null)}>{t('admin.chores.house.pets.add')}</Button>}>
+            {t('admin.chores.house.pets.empty')}
+          </EmptyState> : (
+          <Table>
+            <thead><tr><th scope="col">{t('admin.chores.house.pets.name')}</th><th scope="col">{t('admin.chores.house.pets.species')}</th><th scope="col">{t('admin.chores.house.pets.col.chores')}</th><th scope="col"><span className="hda-sr-only">{t('admin.chores.house.col.actions')}</span></th></tr></thead>
+            <tbody>
+              {pets.map((pet) => (
+                <tr key={pet.id}>
+                  <td><span className="hda-table__name" dir="auto">{pet.name}</span></td>
+                  <td>{t('admin.chores.house.species', { species: pet.species })}</td>
+                  <td dir="auto">{setup.chores.filter((c) => c.pet === pet.id).map((c) => isolate(c.name)).join(', ') || '—'}</td>
+                  <td><div className="hda-table__actions">
+                    <Button size="tiny" onClick={() => open('pets', pet.id)}>{t('admin.chores.house.action.edit')}</Button>
+                    <RowMenu name={pet.name} actions={[
+                      { label: t('admin.chores.house.action.delete'), danger: true, onSelect: () => void remove('pets', pet.id, pet.name) },
+                    ]} />
+                  </div></td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {editingPet && <PetForm key={editing?.id ?? 'new'} initial={editingPet} saving={saving} onCancel={() => setEditing(null)} onSave={(item) => void save('pets', item, !editing?.id)} />}
       </Section>
 
       <Section id="chores-ledger" title="Points ledger" hint="Every point earned and spent, newest first, and who approved it.">

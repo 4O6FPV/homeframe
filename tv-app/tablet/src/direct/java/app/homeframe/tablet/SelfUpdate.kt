@@ -133,10 +133,10 @@ object SelfUpdate {
                 }
             }
             404 -> State.NoBuild
-            409 -> State.Failed(answer?.str("detail") ?: "This app is not updated from your Homeframe server.", null)
-            401, 403 -> State.Failed("Your Homeframe server did not accept this app's key. Pair it again.", null)
-            null -> State.Failed("Can't reach your Homeframe server. Try again in a moment.", null)
-            else -> State.Failed("Your Homeframe server did not answer ($code). Try again in a moment.", null)
+            409 -> State.Failed(answer?.str("detail") ?: ctx.getString(R.string.update_not_from_server), null)
+            401, 403 -> State.Failed(ctx.getString(R.string.update_key_refused_pair), null)
+            null -> State.Failed(ctx.getString(R.string.settings_unreachable), null)
+            else -> State.Failed(ctx.getString(R.string.update_no_answer, code), null)
         }
         Log.i(TAG, "update check: ${next.javaClass.simpleName}")
         set(next)
@@ -174,29 +174,28 @@ object SelfUpdate {
     /** The "App updates" section of the personal app's Settings. */
     fun settings(a: PersonalSettingsActivity, box: LinearLayout) {
         if (!Prefs.provisioned) return
-        box.addView(a.heading("App updates"))
+        box.addView(a.heading(a.getString(R.string.update_heading)))
         val mine = installed(a).versionName ?: "?"
         val s = state
         box.addView(a.text(when (s) {
-            State.Idle, State.Checking -> "Version $mine. Checking for an update…"
-            State.NoBuild -> "Version $mine. Your Homeframe server has no app update to offer."
-            State.Current -> "Version $mine, the newest your Homeframe server has."
-            is State.Available -> "Update available: version ${s.offer.versionName} (${UpdatePolicy.megabytes(s.offer.size)}). You have $mine."
-            is State.NeedsPermission -> "Android installs an update only from an app you allow. Open the setting, turn on " +
-                "Allow from this source for Homeframe, then come back here."
-            is State.Downloading -> "Downloading version ${s.offer.versionName}… ${s.percent}%"
-            is State.Installing -> "Installing version ${s.offer.versionName}. Android asks you to confirm."
+            State.Idle, State.Checking -> a.getString(R.string.update_checking, mine)
+            State.NoBuild -> a.getString(R.string.update_none, mine)
+            State.Current -> a.getString(R.string.update_current, mine)
+            is State.Available -> a.getString(R.string.update_available, s.offer.versionName, UpdatePolicy.megabytes(s.offer.size), mine)
+            is State.NeedsPermission -> a.getString(R.string.update_needs_permission)
+            is State.Downloading -> a.getString(R.string.update_downloading, s.offer.versionName, s.percent)
+            is State.Installing -> a.getString(R.string.update_installing, s.offer.versionName)
             is State.Failed -> s.message
         }, 15f))
         when (s) {
-            is State.Available -> box.addView(a.button("Install update") { start(a, s.offer) })
+            is State.Available -> box.addView(a.button(a.getString(R.string.update_install)) { start(a, s.offer) })
             is State.NeedsPermission -> {
-                box.addView(a.button("Open the setting") { openInstallSetting(a) })
-                box.addView(a.button("Not now") { set(State.Available(s.offer)) })
+                box.addView(a.button(a.getString(R.string.update_open_setting)) { openInstallSetting(a) })
+                box.addView(a.button(a.getString(R.string.personal_notify_later)) { set(State.Available(s.offer)) })
             }
-            is State.Failed -> box.addView(if (s.offer != null) a.button("Try again") { start(a, s.offer) }
-                else a.button("Check for updates") { checkNow(a) })
-            State.Current, State.NoBuild -> box.addView(a.button("Check for updates") { checkNow(a) })
+            is State.Failed -> box.addView(if (s.offer != null) a.button(a.getString(R.string.update_try_again)) { start(a, s.offer) }
+                else a.button(a.getString(R.string.update_check)) { checkNow(a) })
+            State.Current, State.NoBuild -> box.addView(a.button(a.getString(R.string.update_check)) { checkNow(a) })
             else -> {}
         }
     }
@@ -204,7 +203,7 @@ object SelfUpdate {
     private fun openInstallSetting(a: PersonalSettingsActivity) {
         runCatching {
             a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
-        }.onFailure { set(State.Failed("Android's setting did not open. Allow installs from Homeframe in Android's Settings → Apps → Special app access.", null)) }
+        }.onFailure { set(State.Failed(a.getString(R.string.update_setting_failed), null)) }
     }
 
     // --- installing ---------------------------------------------------------------
@@ -226,10 +225,10 @@ object SelfUpdate {
                 app.getSystemService(NotificationManager::class.java)?.cancel(NOTIFY_AVAILABLE)
             } catch (e: UpdateError) {
                 Log.w(TAG, "update refused: ${e.message}")
-                set(State.Failed(e.message ?: "The update did not install.", offer))
+                set(State.Failed(e.message ?: app.getString(R.string.update_not_installed), offer))
             } catch (e: Exception) {
                 Log.w(TAG, "update failed (${e.javaClass.simpleName})")
-                set(State.Failed("The download stopped. Try again in a moment.", offer))
+                set(State.Failed(app.getString(R.string.update_download_stopped), offer))
             } finally {
                 // The installer session holds its own copy once written.
                 file?.delete()
@@ -239,14 +238,14 @@ object SelfUpdate {
 
     private fun download(ctx: Context, offer: UpdateOffer, base: String): File {
         val url = UpdatePolicy.downloadUrl(base, offer.download)
-            ?: throw UpdateError("The server's download address is not its own, so nothing was downloaded.")
+            ?: throw UpdateError(ctx.getString(R.string.update_err_address))
         val dir = File(ctx.cacheDir, "update").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "homeframe-${offer.versionCode}.apk")
         http.newCall(request(url).build()).execute().use { r ->
-            if (r.code == 401 || r.code == 403) throw UpdateError("Your Homeframe server did not accept this app's key.")
-            if (!r.isSuccessful) throw UpdateError("The download failed (${r.code}). Try again in a moment.")
-            val body = r.body ?: throw UpdateError("The download was empty.")
+            if (r.code == 401 || r.code == 403) throw UpdateError(ctx.getString(R.string.update_err_key))
+            if (!r.isSuccessful) throw UpdateError(ctx.getString(R.string.update_err_failed, r.code))
+            val body = r.body ?: throw UpdateError(ctx.getString(R.string.update_err_empty))
             val digest = MessageDigest.getInstance("SHA-256")
             var done = 0L
             var shown = -1
@@ -257,7 +256,7 @@ object SelfUpdate {
                         val n = input.read(buf)
                         if (n < 0) break
                         done += n
-                        if (done > offer.size) throw UpdateError("The download is larger than the server said, so it was not installed.")
+                        if (done > offer.size) throw UpdateError(ctx.getString(R.string.update_err_larger))
                         digest.update(buf, 0, n)
                         out.write(buf, 0, n)
                         val pct = UpdatePolicy.percent(done, offer.size)
@@ -265,8 +264,8 @@ object SelfUpdate {
                     }
                 }
             }
-            if (done != offer.size) throw UpdateError("The download was cut short. Try again in a moment.")
-            if (hex(digest.digest()) != offer.sha256) throw UpdateError("The download does not match the server's build, so it was not installed.")
+            if (done != offer.size) throw UpdateError(ctx.getString(R.string.update_err_short))
+            if (hex(digest.digest()) != offer.sha256) throw UpdateError(ctx.getString(R.string.update_err_mismatch))
         }
         return file
     }
@@ -280,12 +279,12 @@ object SelfUpdate {
         } else {
             @Suppress("DEPRECATION") pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)
         }
-        val archive = read ?: throw UpdateError("The download is not an app Android can read.")
+        val archive = read ?: throw UpdateError(ctx.getString(R.string.update_err_unreadable))
         if (!UpdatePolicy.archiveMatches(offer, archive.packageName, archive.longVersionCode, ctx.packageName, mine.longVersionCode)) {
-            throw UpdateError("The download is not a newer Homeframe app, so it was not installed.")
+            throw UpdateError(ctx.getString(R.string.update_err_not_newer))
         }
         if (!UpdatePolicy.sameSigner(certs(mine.signingInfo?.apkContentsSigners), certs(archive.signingInfo?.apkContentsSigners), history(archive.signingInfo))) {
-            throw UpdateError("This update is not signed with the same key as the app installed now, so it was not installed.")
+            throw UpdateError(ctx.getString(R.string.update_err_key_differs))
         }
     }
 
@@ -322,7 +321,7 @@ object SelfUpdate {
 
     /** Android wants the person to confirm: its screen at once when Settings is in front, else a notification. */
     internal fun confirm(ctx: Context, confirm: Intent?) {
-        if (confirm == null) { failed("Android did not ask to confirm the update. Try again."); return }
+        if (confirm == null) { failed(ctx.getString(R.string.update_no_confirm)); return }
         confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (onChange != null && runCatching { ctx.startActivity(confirm) }.isSuccess) return
         if (!Personal.mayNotify(ctx)) return
@@ -330,8 +329,8 @@ object SelfUpdate {
         val tap = PendingIntent.getActivity(ctx, NOTIFY_CONFIRM, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         ctx.getSystemService(NotificationManager::class.java)?.notify(NOTIFY_CONFIRM, Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Finish updating Homeframe")
-            .setContentText("Tap to confirm the update.")
+            .setContentTitle(ctx.getString(R.string.update_finish_title))
+            .setContentText(ctx.getString(R.string.update_finish_text))
             .setContentIntent(tap)
             .setAutoCancel(true)
             .build())
@@ -357,8 +356,8 @@ object SelfUpdate {
 
     private fun channel(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-            NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "A new version of the Homeframe app on your Homeframe server."
+            NotificationChannel(CHANNEL, ctx.getString(R.string.update_heading), NotificationManager.IMPORTANCE_LOW).apply {
+                description = ctx.getString(R.string.update_channel_description)
             },
         )
     }
@@ -370,8 +369,8 @@ object SelfUpdate {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         ctx.getSystemService(NotificationManager::class.java)?.notify(NOTIFY_AVAILABLE, Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Homeframe update available")
-            .setContentText("Version ${offer.versionName} is ready. Install it from the app's Settings.")
+            .setContentTitle(ctx.getString(R.string.update_ready_title))
+            .setContentText(ctx.getString(R.string.update_ready_text, offer.versionName))
             .setContentIntent(open)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)

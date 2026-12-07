@@ -59,6 +59,15 @@ touches any of the above ([Approved scenes and scripts](#approved-scenes-and-scr
 Calls aimed at an area, a device, a label or `all` rather than at named things
 are refused too, because Homeframe cannot check what such a call would reach.
 
+The same test guards what **finishing chores** can switch
+([Chores the house knows about](help/chores.md)). A child ticking their last
+chore makes Homeframe turn something on, so an unlock can only name a switch or
+a helper that is none of the above. The admin's form does not offer the others,
+the server refuses one that is typed in, and it checks again each time before
+it switches, in case the switch was renamed "Garage door" since. The call goes
+through the same service-call funnel as a tap, as the server's own action
+(`chores:<unlock>`), and is written to Activity.
+
 ## Approved scenes and scripts
 
 A Kid or Guest profile can be given particular scenes and scripts, under
@@ -410,6 +419,9 @@ for Home Assistant, which does only what that profile allows.
 | Fans, blinds and shades, heating and cooling in the room | no (you can allow it) | no (you can allow it) |
 | Shopping lists and notes | no (you can allow it) | no (you can allow it) |
 | Messages to the household ("tell Sam dinner's ready", [MESSAGES.md](MESSAGES.md#by-voice)) | yes | no (you can allow it) |
+| A camera on the screens of the tablet's own room ("show the front door camera", [household actions](HOME-ASSISTANT.md#household-actions-by-voice)) | yes | no |
+| The calendar, the photos or the morning brief on the room's own screens; "what's on today?" for the room | yes | yes |
+| Add to a Homeframe list ("add milk to the shopping list") | with Shopping lists and notes | with Shopping lists and notes |
 | Scenes and scripts | only [approved ones](#approved-scenes-and-scripts) | only approved ones |
 | **Never**: locks, the alarm, garage doors, gates and doors; anything outside the room; announcements to other rooms; a message to a room; [requesting movies and shows](#requests-movies-and-shows); scripts and scenes you did not list; anything else | | |
 
@@ -422,6 +434,16 @@ The hard rule holds here as everywhere: a lock, the alarm, a garage door, a gate
 or a door is refused whatever is ticked, by the same test the taps get. "Turn
 on the lights" with no room means the tablet's room; "turn off all the lights"
 reaches other rooms, so it is refused.
+
+The same holds for what goes on screens: a Kid or Guest voice puts a camera,
+the calendar, the photos or the brief on its own room's screens and no others
+("show the front door camera on the kitchen screen" from the playroom is
+refused, as is "on every screen"), and hears today's calendar for its own room
+only. Homeframe checks this when the action runs, whether it was heard by the
+scoped assistant, by a satellite in a room with a Kid or Guest screen, or by an
+AI agent's tool call. For a Kid or Guest tablet to understand these sentences,
+copy the integration's `homeframe_actions.yaml`
+([household actions](HOME-ASSISTANT.md#household-actions-by-voice)).
 
 ### Setting it
 

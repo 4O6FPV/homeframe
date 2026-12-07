@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { agendaDays, dayName, daysFromToday, personLine, whereLine } from './window-house.js';
+import { dayName, daysFromToday, personLine, whereLine } from './window-house.js';
+import { agendaDays } from './window-calendar.js';
 
 const now = new Date(2026, 9, 29, 10, 0); // Thursday 29 Oct, 10 AM
 

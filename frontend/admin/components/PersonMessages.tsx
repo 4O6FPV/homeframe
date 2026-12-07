@@ -4,7 +4,8 @@
  * Household → **Send a message**: to a person (the screen nearest them, else
  * their phone, else it waits until they are home; or only their phone, or
  * both) or to a room, with whether it is urgent (it shows even on screens in
- * their night), silent (no chime) and how long it waits to be seen; who sees
+ * their night), silent (no chime) and how long it waits to be seen; the
+ * screens it appears on, when the sender chooses them (#127); who sees
  * the words of a private one; and whether screens chime.
  *
  * Settings → Activity → **Messages**: the last ones sent, where each one is or
@@ -65,9 +66,25 @@ export function SendMessage() {
   const [silent, setSilent] = useState(false);
   // null: the person's own default (People → the person), until one is picked.
   const [where, setWhere] = useState<MessageDeliver | null>(null);
+  // null: where the rules say; else the screens chosen (#127).
+  const [chosen, setChosen] = useState<string[] | null>(null);
   const { status, run, busy } = useAction();
   const privacy = useAction();
   const chime = useAction();
+
+  const people = overview?.people ?? [];
+  const rooms = overview?.rooms ?? [];
+  const person = to.startsWith('person:') ? people.find((p) => `person:${p.entity_id}` === to) : undefined;
+  const noPhone = person !== undefined && person.phone === false;
+  // What the control shows: the pick, else their default (a phone default with no phone reads as where they are).
+  const shown: MessageDeliver = where ?? (person?.deliver && !(noPhone && person.deliver === 'phone') ? person.deliver : 'auto');
+  // The screens it can be sent to: a room's own, or any for a person; none for "their phone".
+  const room = to.startsWith('room:') ? to.slice(5) : null;
+  const offered = (overview?.screens ?? []).filter((screen) => room === null || screen.room === room);
+  const canChoose = Boolean(to) && offered.length > 0 && !(person && shown === 'phone');
+  const choosing = canChoose && chosen !== null;
+  const toggle = (id: string, on: boolean) =>
+    setChosen((now) => (on ? [...(now ?? []), id] : (now ?? []).filter((item) => item !== id)));
 
   const send = () => {
     const [kind, id] = [to.slice(0, to.indexOf(':')), to.slice(to.indexOf(':') + 1)];
@@ -75,7 +92,8 @@ export function SendMessage() {
       const who = kind === 'room' ? { room: id } : { person: id };
       const how = kind === 'person' && where ? { deliver: where } : {};
       const quiet = silent ? { silent: true } : {};
-      const { message } = await api.sendMessage({ ...who, text: text.trim(), urgent, hours, ...how, ...quiet });
+      const on = choosing && chosen?.length ? { screens: chosen } : {};
+      const { message } = await api.sendMessage({ ...who, text: text.trim(), urgent, hours, ...how, ...quiet, ...on });
       setText('');
       setUrgent(false);
       setSilent(false);
@@ -100,17 +118,11 @@ export function SendMessage() {
     });
   };
 
-  const people = overview?.people ?? [];
-  const rooms = overview?.rooms ?? [];
-  const person = to.startsWith('person:') ? people.find((p) => `person:${p.entity_id}` === to) : undefined;
-  const noPhone = person !== undefined && person.phone === false;
-  // What the control shows: the pick, else their default (a phone default with no phone reads as where they are).
-  const shown: MessageDeliver = where ?? (person?.deliver && !(noPhone && person.deliver === 'phone') ? person.deliver : 'auto');
   return (
     <Section id="send-message" title={t('admin.messages.title')} hint={t('admin.messages.hint')}>
       {error ? <Status status={{ tone: 'error', message: error }} /> : null}
       <Field label={t('admin.messages.to')} htmlFor="send-message-to">
-        <Select id="send-message-to" value={to} onChange={(event) => { setTo(event.target.value); setWhere(null); }}>
+        <Select id="send-message-to" value={to} onChange={(event) => { setTo(event.target.value); setWhere(null); setChosen(null); }}>
           <option value="">{t('admin.messages.toPick')}</option>
           {people.length ? (
             <optgroup label={t('admin.messages.people')}>
@@ -142,6 +154,22 @@ export function SendMessage() {
           />
         </Field>
       ) : null}
+      {canChoose ? (
+        <Field as="div" label={t('admin.messages.screens')} hint={choosing ? t('admin.messages.screens.hint') : undefined}>
+          <Check label={t('admin.messages.screens.choose')} checked={choosing}
+            onChange={(event) => setChosen(event.target.checked ? [] : null)} />
+          {choosing ? (
+            <div className="hda-stack" role="group" aria-label={t('admin.messages.screens')}>
+              {offered.map((screen) => (
+                <Check key={screen.id}
+                  label={[screen.name, screen.room_name, screen.online ? '' : t('admin.messages.screens.closed')].filter(Boolean).join(' · ')}
+                  checked={chosen?.includes(screen.id) ?? false}
+                  onChange={(event) => toggle(screen.id, event.target.checked)} />
+              ))}
+            </div>
+          ) : null}
+        </Field>
+      ) : null}
       <div className="hda-fields hda-fields--pair">
         <Field label={t('admin.messages.waits')} htmlFor="send-message-hours">
           <Select id="send-message-hours" value={String(hours)} onChange={(event) => setHours(Number(event.target.value))}>
@@ -152,7 +180,7 @@ export function SendMessage() {
       </div>
       <Check label={t('admin.messages.silent')} checked={silent} onChange={(event) => setSilent(event.target.checked)} />
       <div className="hda-row">
-        <Button variant="primary" disabled={!to || !text.trim() || busy} onClick={send}>{t('admin.messages.send')}</Button>
+        <Button variant="primary" disabled={!to || !text.trim() || busy || (choosing && !chosen?.length)} onClick={send}>{t('admin.messages.send')}</Button>
         <Status status={status} className="hda-grow" />
       </div>
       <Field label={t('admin.messages.privacy')} htmlFor="send-message-privacy" hint={t('admin.messages.privacy.hint')}>

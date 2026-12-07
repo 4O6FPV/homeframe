@@ -37,6 +37,14 @@ SERVICE_REQUEST_MEDIA: Final = "request_media"
 INTENT_REQUEST_MEDIA: Final = "HomeframeRequestMedia"
 # "Tell Sam dinner's ready" (sentences/en/homeframe_messages.yaml, #70).
 INTENT_SEND_MESSAGE: Final = "HomeframeSendMessage"
+# Household actions by voice (sentences/en/homeframe_actions.yaml, #131): any
+# voice setup reaches them, Assist's sentences or an AI agent's tools.
+INTENT_SHOW_CAMERA: Final = "HomeframeShowCamera"
+INTENT_SHOW_ON_SCREEN: Final = "HomeframeShowOnScreen"
+INTENT_ADD_TO_LIST: Final = "HomeframeAddToList"
+INTENT_WHATS_ON: Final = "HomeframeWhatsOn"
+# What `HomeframeShowOnScreen` can put on a screen.
+SCREEN_VIEWS: Final = ["calendar", "photos", "brief"]
 
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
 ATTR_KEY: Final = "key"

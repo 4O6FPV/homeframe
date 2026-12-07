@@ -21,7 +21,7 @@ import type {
 import { t } from '../../../src/core/i18n.js';
 import { useAction, StatusLine } from '../action';
 import { HelpLink } from '../help/HelpSheet';
-import { Button, Field, Input, Note, Segmented } from '../ui/ad';
+import { Button, Check, Field, Input, Note, Segmented } from '../ui/ad';
 
 const PROVIDERS: AccountProvider[] = ['google', 'microsoft'];
 
@@ -40,6 +40,8 @@ export function SignIn({ onDone, onCancel }: {
   const [secret, setSecret] = useState('');
   const [tenant, setTenant] = useState('');
   const [method, setMethod] = useState<'device' | 'paste'>('device');
+  /** Microsoft: sign in for Microsoft To Do lists as well (docs/help/microsoft-to-do.md). */
+  const [tasks, setTasks] = useState(false);
   const [flow, setFlow] = useState<SignInStarted | null>(null);
   const [pasted, setPasted] = useState('');
   const { status, setStatus, run } = useAction();
@@ -52,7 +54,7 @@ export function SignIn({ onDone, onCancel }: {
     const started = await api.startSignIn({
       provider,
       client_id: clientId.trim(),
-      ...(provider === 'google' ? { client_secret: secret.trim() } : { tenant: tenant.trim() || 'common' }),
+      ...(provider === 'google' ? { client_secret: secret.trim() } : { tenant: tenant.trim() || 'common', ...(tasks ? { tasks: true } : {}) }),
       method,
     });
     if (started.code === 'scope_refused') {
@@ -142,10 +144,15 @@ export function SignIn({ onDone, onCancel }: {
                 onChange={(event) => setSecret(event.target.value)} />
             </Field>
           ) : (
-            <Field label={t('admin.solo.acct.tenant')} hint={t('admin.solo.acct.tenantHint')}>
-              <Input value={tenant} autoComplete="off" spellCheck={false}
-                onChange={(event) => setTenant(event.target.value)} />
-            </Field>
+            <>
+              <Field label={t('admin.solo.acct.tenant')} hint={t('admin.solo.acct.tenantHint')}>
+                <Input value={tenant} autoComplete="off" spellCheck={false}
+                  onChange={(event) => setTenant(event.target.value)} />
+              </Field>
+              <Field as="div" label={t('admin.solo.tasks.msLabel')} hint={t('admin.solo.tasks.msHint')}>
+                <Check label={t('admin.solo.tasks.msAlso')} checked={tasks} onChange={(event) => setTasks(event.target.checked)} />
+              </Field>
+            </>
           )}
         </div>
       )}
@@ -229,6 +236,7 @@ export function AccountRow({ account, open: openAtFirst, onChange }: {
         <strong>{account.label || providerName(account.provider)}</strong>
         <span className="hda-hint">
           {providerName(account.provider)} · {t('admin.solo.acct.calendars', { count: account.calendars })}
+          {account.tasks ? ` · ${t('admin.solo.tasks.msOn')}` : ''}
           {account.signed_out ? ` · ${t('admin.solo.acct.signedOut')}` : ''}
         </span>
       </span>

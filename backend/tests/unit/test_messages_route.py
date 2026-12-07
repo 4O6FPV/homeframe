@@ -295,3 +295,63 @@ def test_held_back_their_homeframe_app_still_gets_it() -> None:
 def test_a_phone_default_with_push_held_back_and_no_app_is_the_usual_rule() -> None:
     found = route(to_sam_by(None), world(sam_push("office", True, when="away", deliver="phone")))
     assert kinds(found) == [("office-tab", "screen")]
+
+
+# --- chosen screens (#127) ----------------------------------------------------------
+
+
+def chosen(*screens: str, deliver=None, urgent: bool = False, to_room: str | None = None
+           ) -> Addressed:
+    if to_room:
+        return Addressed("room", to_room, ROOMS[to_room], urgent, None, tuple(screens))
+    return Addressed("person", "person.sam", "Sam", urgent, deliver, tuple(screens))
+
+
+def test_chosen_screens_take_the_place_of_the_room_rule() -> None:
+    found = route(chosen("office-tab"), world(sam("kitchen", True)))
+    assert keys(found) == [("office-tab", True)], "not their room: private by the setting"
+    assert found.reason == "On Office tablet"
+    here = route(chosen("kitchen-wall", "office-tab"), world(sam("kitchen", True)))
+    assert keys(here) == [("kitchen-wall", False), ("office-tab", True)]
+    assert here.reason == "On Kitchen wall and Office tablet"
+
+
+def test_chosen_screens_follow_the_privacy_setting() -> None:
+    never = route(chosen("office-tab"), world(sam("kitchen", True), privacy="never"))
+    assert keys(never) == [("office-tab", False)]
+    always = route(chosen("kitchen-wall"), world(sam("kitchen", True), privacy="always"))
+    assert keys(always) == [("kitchen-wall", True)]
+
+
+def test_a_private_message_stays_off_a_chosen_tv() -> None:
+    tv = Tv("office-tv", "Office TV", "office")
+    found = route(chosen("office-tv", "office-tab"), world(sam("kitchen", True), tvs=(tv,)))
+    assert keys(found) == [("office-tab", True)]
+    mine = route(chosen("office-tv"), world(sam("office", True), tvs=(tv,)))
+    assert [(d.key, d.kind) for d in mine.deliveries] == [("office-tv", "tv")]
+
+
+def test_both_adds_their_phone_to_the_chosen_screens() -> None:
+    found = route(chosen("office-tab", deliver="both"),
+                  world(sam("kitchen", True, phones=[SAM_PHONE])))
+    assert [(d.key, d.kind) for d in found.deliveries] == [
+        ("office-tab", "screen"), (SAM_PHONE, "phone")]
+    assert found.reason == "On Office tablet, and on Sam's phone"
+
+
+def test_closed_or_quiet_chosen_screens_fall_back_to_the_phone_or_wait() -> None:
+    # "hall" has no page open: it is not among the world's screens.
+    phone = route(chosen("hall"), world(sam("kitchen", True, phones=[SAM_PHONE])))
+    assert keys(phone) == [(SAM_PHONE, False)]
+    waits = route(chosen("hall"), world(sam("kitchen", True)))
+    assert not waits.showing and waits.reason == "Waiting for the chosen screens to open"
+    quiet = route(chosen("bed-wall"), world(sam("kitchen", True)))
+    assert quiet.reason == "Waiting for morning: the chosen screens are quiet"
+    assert keys(route(chosen("bed-wall", urgent=True), world(sam("kitchen", True)))) == [
+        ("bed-wall", True)]
+
+
+def test_a_rooms_message_shows_only_on_its_own_chosen_screens() -> None:
+    found = route(chosen("kitchen-wall", "office-tab", to_room="kitchen"),
+                  world(sam("office", True)))
+    assert keys(found) == [("kitchen-wall", False)], "a room's message is never private"

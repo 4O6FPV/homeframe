@@ -8,7 +8,8 @@
  *   interval_seconds  how long a photo shows (the manifest's pace wins)
  *   transition        crossfade | kenburns | slide | blur | stack | shuffle
  *   fit               auto | blur | crop: never black bars
- *   extras            { time, date, weather, next_event, caption, caption_place }
+ *   extras            { time, date, weather, next_event, caption, caption_place,
+ *                       memories: today's memories say so in the corner (#122) }
  *   corner            where the extras sit
  *   weather, calendars
  *   dim               { start, end, level }: a dimmer stretch of the day
@@ -46,7 +47,8 @@ import { everyMinute } from '../core/minute.js';
 import { motionProfile } from '../core/motion.js';
 import { decodeWithin } from '../core/picture-bg.js';
 import { isResting } from '../core/rest.js';
-import { captionText, createCorner } from './frame-corner.js';
+import { photoLine } from '../core/photo-caption.js';
+import { createCorner } from './frame-corner.js';
 import { blurUrl, fitFor, inkFor, pageLevel, refOf, transitionFor } from './frame-look.js';
 import { Round, partnerFor } from './frame-order.js';
 
@@ -146,6 +148,8 @@ export function createFrameFace(ctx) {
     clipToken: 0,
     clipPlaying: false,
     clips: canPlayClips({ doc }),
+    /** The manifest asked to be told what is shown (#122, "No repeats"). */
+    report: false,
   };
 
   const later = (fn, ms) => {
@@ -178,17 +182,34 @@ export function createFrameFace(ctx) {
     if (seconds > 0) w.interval = Math.max(5, seconds) * 1000;
     // null is "could not reach the server": keep turning what we have.
     if (Array.isArray(body?.photos)) {
-      w.photos = playable(body.photos.filter((photo) => photo?.url), w.clips);
+      const listed = body.photos.filter((photo) => photo?.url);
+      w.photos = playable(listed, w.clips);
+      // The server's order is kept as it is when it says so, and it is told
+      // what was shown when it asks (#122: no repeats, memories first).
+      w.report = Boolean(body.report);
+      // Clips this screen will not play have had their turn as far as the
+      // round goes: left unsaid, they would stay "not shown yet" for good.
+      if (listed.length > w.photos.length) reportShown(...listed.filter((photo) => !w.photos.includes(photo)));
+      round.setShuffle((config.order ?? 'shuffle') === 'shuffle' && !body.ordered);
       round.load(w.photos);
       root.classList.toggle('is-empty', w.photos.length === 0);
     }
   }
 
   async function captionFor(entry) {
-    if (!extras.caption) return '';
     const [kind, ref] = refOf(entry);
-    if (kind !== 'i' && kind !== 'v') return '';
-    return captionText(await api?.getPhotoInfo?.(kind, ref));
+    const info = extras.caption && (kind === 'i' || kind === 'v')
+      ? await api?.getPhotoInfo?.(kind, ref) : null;
+    // One of today's memories says so, with or without the caption (#122).
+    return photoLine(entry.memory, info);
+  }
+
+  /** Tell the server what is on the glass, for "No repeats" (#122). Not
+   *  waited for: a report that does not arrive costs a repeat, not a photo. */
+  function reportShown(...entries) {
+    if (!w.report) return;
+    const ids = entries.filter(Boolean).map((entry) => entry.id);
+    if (ids.length) Promise.resolve(api?.reportPhotosShown?.(ids)).catch(() => {});
   }
 
   /** Play the clip of `entry` on `slide` (the one just shown); the Frame
@@ -313,19 +334,27 @@ export function createFrameFace(ctx) {
       // The round's next photo (frame-order.js), and a second portrait
       // beside it when the glass is wide and pairing is on; one that will
       // not decode is skipped for this round rather than stalling it.
+      // Every photo has had its turn: the server has the next round's order.
+      const reloaded = w.report && round.done();
+      if (reloaded) await loadPhotos();
       const left = round.upcoming();
+      // The new round must not open with the photo still on the glass.
+      if (reloaded && left.length > 1 && left[0].id === round.last) left.push(left.shift());
       for (let at = 0; at < left.length; at += 1) {
         const entry = left[at];
         const partner = config.pair_portraits === false ? null
           : await partnerFor(entry, left.slice(at + 1), glassAspect(), aspectOf);
         if (await show(entry, partner)) {
           round.mark(entry, partner);
+          reportShown(entry, partner);
           w.index = w.photos.indexOf(entry);
           w.history.push(entry.id);
           if (w.history.length > 50) w.history.shift();
           return;
         }
         round.mark(entry);
+        // One that will not decode has had its turn too.
+        reportShown(entry);
       }
     } finally {
       w.advancing = false;

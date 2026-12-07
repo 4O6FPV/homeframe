@@ -1,0 +1,436 @@
+"""Sign in with your own identity provider: the endpoints (auth/oidc.py, #140).
+
+Public, because they are how somebody signs in:
+
+- `GET  /api/auth/oidc/status`    whether the sign-in page shows the button.
+- `GET  /api/auth/oidc/login`     start: sets the flow cookie, redirects to the provider.
+- `GET  /api/auth/oidc/callback`  finish: checks everything, signs in, redirects on.
+
+For a signed-in person:
+
+- `POST /api/auth/oidc/link`      attach the provider to their own account.
+
+Admin only (Settings → Network & sign-in):
+
+- `GET/PUT /api/setup/oidc`       the settings; the client secret goes in, never out.
+- `POST    /api/setup/oidc/test`  read the provider's discovery and keys, and say what was found.
+
+A sign-in that fails always lands back on `/login?sso_error=<code>`, never on
+an address the request named: the callback's only inputs from outside are
+`code`, `state` and `error`, and none of them is somewhere to go.
+"""
+
+from __future__ import annotations
+
+import hmac
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel, Field, ValidationError
+
+from homeframe.auth import oidc
+from homeframe.auth.deps import _client_ip, current_user, get_context, require_admin, require_csrf
+from homeframe.auth.oidc import OidcError, OidcSettings
+from homeframe.auth.router import _landing_for, secure_cookies, set_session_cookies
+from homeframe.auth.users import User
+from homeframe.core.context import AppContext
+from homeframe.core.logging import get_logger
+from homeframe.core.public_url import public_url
+from homeframe.core.screen_url import screen_base
+
+log = get_logger(__name__)
+
+router = APIRouter(tags=["auth"])
+
+
+def redirect_uri_for(request: Request, ctx: AppContext) -> str:
+    """This server's callback address, as this request reached it.
+
+    Scheme and host are the request's own: the phone's https name behind a
+    proxy named in *Reverse proxy address* (the forwarded headers of anything
+    else are never applied), the LAN address at home. The provider only sends
+    people back to addresses registered with it, so a made-up Host header gets
+    a refusal there, not a code here.
+    """
+    return screen_base(request, ctx).rstrip("/") + oidc.CALLBACK_PATH
+
+
+def _failed(request: Request, code: str) -> RedirectResponse:
+    response = RedirectResponse(f"/login?sso_error={quote(code, safe='')}", status_code=303)
+    _clear_flow(response)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _clear_flow(response: Any) -> None:
+    response.delete_cookie(oidc.FLOW_COOKIE, path=oidc.FLOW_COOKIE_PATH)
+
+
+def _set_flow(response: Any, request: Request, ctx: AppContext, flow: oidc.Flow) -> None:
+    response.set_cookie(
+        oidc.FLOW_COOKIE,
+        ctx.oidc_flows.dumps(flow),
+        max_age=oidc.FLOW_SECONDS,
+        httponly=True,
+        # Lax, not Strict: the provider sends the browser back with a
+        # top-level GET from another site, which Strict would strip the
+        # cookie from. Lax still keeps it off every cross-site subrequest.
+        samesite="lax",
+        secure=secure_cookies(request, ctx.settings),
+        path=oidc.FLOW_COOKIE_PATH,
+    )
+
+
+async def _begin(
+    request: Request, ctx: AppContext, *, next_path: str, link_user: str | None = None
+) -> tuple[str, oidc.Flow]:
+    settings = ctx.oidc.get()
+    if not settings.active:
+        raise OidcError("off", "sign-in with a provider is off")
+    provider = await ctx.oidc_client.discover(settings.issuer)
+    flow = ctx.oidc_flows.new(
+        redirect_uri=redirect_uri_for(request, ctx),
+        issuer=provider.issuer,
+        next_path=next_path,
+        link_user=link_user,
+    )
+    return oidc.authorization_url(provider, settings, flow), flow
+
+
+@router.get("/api/auth/oidc/status")
+def oidc_status(ctx: AppContext = Depends(get_context)) -> dict:
+    """What the sign-in page needs, and nothing else: no issuer, no client."""
+    settings = ctx.oidc.get()
+    return {"enabled": settings.active, "label": settings.label if settings.active else ""}
+
+
+@router.get("/api/auth/oidc/login", include_in_schema=False, response_model=None)
+async def oidc_login(
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+) -> RedirectResponse:
+    next_path = oidc.safe_next(request.query_params.get("next"))
+    try:
+        url, flow = await _begin(request, ctx, next_path=next_path)
+    except OidcError as exc:
+        log.warning("oidc_start_failed", reason=exc.reason)
+        return _failed(request, exc.code)
+    response = RedirectResponse(url, status_code=302)
+    _set_flow(response, request, ctx, flow)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+class LinkRequest(BaseModel):
+    next: str = Field(default="", max_length=512)
+
+
+@router.post("/api/auth/oidc/link", response_model=None)
+async def oidc_link(
+    body: LinkRequest,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    user: User | None = Depends(current_user),
+    _csrf: None = Depends(require_csrf),
+) -> JSONResponse:
+    """Start attaching the provider to the signed-in account.
+
+    A POST with the CSRF token, not a link: started by a bare GET, another
+    site could send a signed-in admin through it and attach whatever provider
+    identity that browser happened to be signed in as.
+    """
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Authentication required")
+    try:
+        url, flow = await _begin(
+            request, ctx, next_path=oidc.safe_next(body.next), link_user=user.id
+        )
+    except OidcError as exc:
+        log.warning("oidc_start_failed", reason=exc.reason)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT if exc.code == "off" else status.HTTP_502_BAD_GATEWAY,
+            "Sign-in with your provider is off" if exc.code == "off"
+            else "Could not reach your sign-in provider",
+        ) from exc
+    response = JSONResponse({"url": url})
+    _set_flow(response, request, ctx, flow)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def _identity(
+    request: Request, ctx: AppContext, settings: OidcSettings, flow: oidc.Flow, code: str
+) -> oidc.Identity:
+    provider = await ctx.oidc_client.discover(settings.issuer)
+    if provider.issuer != flow.issuer:
+        raise OidcError("state", "the provider changed while this sign-in was under way")
+    tokens = await ctx.oidc_client.exchange(
+        provider,
+        client_id=settings.client_id,
+        client_secret=ctx.oidc.client_secret(),
+        code=code,
+        # The address the sign-in started with, which the provider compares
+        # with the one it sent the code to.
+        redirect_uri=flow.redirect_uri,
+        verifier=flow.verifier,
+    )
+    id_token = tokens.get("id_token")
+    keyset = await ctx.oidc_client.keys(provider, kid=oidc.unverified_kid(id_token))
+    claims = oidc.validate_id_token(
+        id_token, keyset, issuer=provider.issuer, client_id=settings.client_id, nonce=flow.nonce
+    )
+    access_token = tokens.get("access_token")
+    if (
+        oidc.groups_of(claims, settings.groups_claim) is None
+        and isinstance(access_token, str) and access_token
+        and provider.userinfo_endpoint
+    ):
+        # Some providers (Authelia) keep groups out of the ID token and answer
+        # them at userinfo. Its answer counts only for the same subject.
+        info = await ctx.oidc_client.userinfo(provider, access_token)
+        if info.get("sub") != claims["sub"]:
+            raise OidcError("token", "userinfo answered for another subject")
+        claims = {**info, **claims}
+    return oidc.identity_from(provider, claims, settings)
+
+
+@router.get("/api/auth/oidc/callback", include_in_schema=False, response_model=None)
+async def oidc_callback(
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    current: User | None = Depends(current_user),
+) -> RedirectResponse:
+    ip = _client_ip(request)
+    limiter_key = f"{ip}:__oidc__"
+    if not ctx.login_limiter.check(limiter_key):
+        log.warning("oidc_rate_limited", ip=ip)
+        return _failed(request, "slow_down")
+
+    settings = ctx.oidc.get()
+    flow = ctx.oidc_flows.loads(request.cookies.get(oidc.FLOW_COOKIE))
+    params = request.query_params
+    state = params.get("state") or ""
+    try:
+        if not settings.active:
+            raise OidcError("off", "sign-in with a provider is off")
+        # The cookie and the state first, before the provider's own error is
+        # even read: an answer nobody here asked for is not an answer.
+        if flow is None:
+            raise OidcError("state", "no sign-in was started in this browser")
+        if not hmac.compare_digest(state.encode(), flow.state.encode()):
+            raise OidcError("state", "the state is not this sign-in's")
+        if flow.redirect_uri != redirect_uri_for(request, ctx):
+            raise OidcError("state", "the answer came back to another address than it started from")
+        if params.get("error"):
+            raise OidcError("denied", f"the provider answered {params.get('error', '')[:80]!r}")
+        code = params.get("code") or ""
+        if not code or len(code) > 4096:
+            raise OidcError("state", "no code in the provider's answer")
+
+        identity = await _identity(request, ctx, settings, flow, code)
+
+        if flow.link_user is not None:
+            if current is None or current.id != flow.link_user:
+                raise OidcError("state", "the account that asked to be linked is not signed in")
+            oidc.link_account(ctx, current, identity)
+            ctx.audit.record(
+                actor=current.id, action="oidc.link", target=current.id, request=request
+            )
+            ctx.login_limiter.reset(limiter_key)
+            log.info("oidc_linked", user_id=current.id)
+            response = RedirectResponse(flow.next or _landing_for(current), status_code=303)
+            _clear_flow(response)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
+        result = oidc.resolve_account(ctx, settings, identity)
+    except OidcError as exc:
+        log.warning("oidc_signin_refused", code=exc.code, reason=exc.reason, ip=ip)
+        return _failed(request, exc.code)
+
+    user = result.user
+    ctx.login_limiter.reset(limiter_key)
+    if result.created or result.linked:
+        await ctx.presence_switch.refresh()
+        ctx.audit.record(
+            actor=user.id,
+            action="oidc.account_created" if result.created else "oidc.account_linked",
+            target=user.id,
+            detail={"role": user.role, "profile": user.oidc_profile},
+            request=request,
+        )
+    response = RedirectResponse(flow.next or _landing_for(user), status_code=303)
+    set_session_cookies(response, ctx, user, request=request)
+    _clear_flow(response)
+    response.headers["Cache-Control"] = "no-store"
+    log.info("oidc_signin", user_id=user.id, role=user.role, created=result.created, ip=ip)
+    return response
+
+
+# --- Settings → Network & sign-in ------------------------------------------------
+
+
+class OidcSettingsRequest(OidcSettings):
+    #: A new secret. Left out (or None): the stored one stays.
+    client_secret: str | None = Field(default=None, max_length=2048)
+    #: Remove the stored secret (a public client, which PKCE alone protects).
+    clear_client_secret: bool = False
+
+
+class TestRequest(BaseModel):
+    issuer: str = Field(default="", max_length=512)
+
+
+def _redirect_uris(request: Request, ctx: AppContext) -> list[dict[str, str]]:
+    """The addresses to register at the provider: where this page was opened,
+    and the house's public name when it has one and this is not it."""
+    here = redirect_uri_for(request, ctx)
+    out = [{"where": "here", "url": here}]
+    public = public_url(ctx.settings)
+    if public and public + oidc.CALLBACK_PATH != here:
+        out.append({"where": "public", "url": public + oidc.CALLBACK_PATH})
+    return out
+
+
+def _out(request: Request, ctx: AppContext) -> dict:
+    settings = ctx.oidc.get()
+    accounts = []
+    for user_id in ctx.users.list_ids():
+        user = ctx.users.get(user_id)
+        if user is not None:
+            accounts.append({
+                "id": user.id, "name": user.name, "role": user.role,
+                "has_password": user.has_password,
+                "oidc_linked": user.oidc_subject is not None,
+            })
+    return {
+        **settings.model_dump(),
+        "has_client_secret": ctx.oidc.has_client_secret,
+        "redirect_uris": _redirect_uris(request, ctx),
+        "accounts": accounts,
+        "boards": [
+            {"id": board.id, "name": getattr(board, "name", None) or board.id}
+            for board in ctx.dashboards.list_published()
+        ],
+    }
+
+
+@router.get("/api/setup/oidc")
+def get_oidc(
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict:
+    return _out(request, ctx)
+
+
+@router.put("/api/setup/oidc")
+async def put_oidc(
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Checked before it is kept: this decides who gets in without a password."""
+    try:
+        body = OidcSettingsRequest.model_validate(await request.json())
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(422, f"Not saved: {exc}") from exc
+    values = OidcSettings.model_validate(
+        body.model_dump(exclude={"client_secret", "clear_client_secret"})
+    )
+    if values.enabled:
+        if not values.configured:
+            raise HTTPException(422, "Give the issuer and the client ID first")
+        if not (values.admin_groups or values.adult_groups or values.kid_groups):
+            raise HTTPException(
+                422, "Name at least one group: with no group mapped, nobody could sign in"
+            )
+    if values.default_dashboard_id and (
+        ctx.dashboards.get_published(values.default_dashboard_id) is None
+    ):
+        raise HTTPException(422, f"There is no published board {values.default_dashboard_id!r}")
+    seen: set[str] = set()
+    for pairing in values.email_links:
+        key = pairing.email.casefold()
+        if key in seen:
+            raise HTTPException(422, f"{pairing.email!r} is listed twice")
+        seen.add(key)
+        account = ctx.users.get(pairing.user_id)
+        if account is None:
+            raise HTTPException(422, f"There is no account {pairing.user_id!r}")
+        if account.role == "admin":
+            raise HTTPException(
+                422,
+                "An admin account is not linked by email. Sign in as that admin and use "
+                "Link my account instead.",
+            )
+
+    if body.clear_client_secret:
+        ctx.oidc.set_client_secret("")
+    elif body.client_secret:
+        ctx.oidc.set_client_secret(body.client_secret)
+    ctx.oidc.save(values)
+    ctx.oidc_client.forget()
+    ctx.audit.record(
+        actor=admin.id,
+        action="oidc.update",
+        # The settings, and only whether the secret changed: never the secret.
+        detail={
+            **values.model_dump(),
+            "client_secret_changed": bool(body.client_secret or body.clear_client_secret),
+        },
+        request=request,
+    )
+    return _out(request, ctx)
+
+
+@router.post("/api/setup/oidc/test")
+async def test_oidc(
+    body: TestRequest,
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+) -> dict:
+    """Read the provider's discovery document and keys, and say what was found.
+
+    Tests the issuer in the form (saved or not). It cannot test the client ID
+    or secret: a provider only checks those when somebody signs in.
+    """
+    try:
+        issuer = OidcSettings(issuer=body.issuer or ctx.oidc.get().issuer).issuer
+    except ValidationError as exc:
+        raise HTTPException(422, "The issuer is a full address starting with https://") from exc
+    if not issuer:
+        raise HTTPException(422, "Give the issuer first")
+
+    checks: list[dict[str, Any]] = []
+
+    def note(check: str, ok: bool, **detail: Any) -> None:
+        checks.append({"id": check, "ok": ok, **detail})
+
+    try:
+        provider = await ctx.oidc_client.discover(issuer, fresh=True)
+    except OidcError as exc:
+        note("discovery", False, reason=exc.reason)
+        return {"ok": False, "checks": checks}
+    note("discovery", True, issuer=provider.issuer)
+    try:
+        keyset = await ctx.oidc_client.keys(provider)
+        usable = [k for k in keyset.keys if k.public_key_use in (None, "sig")]
+        note("keys", bool(usable), count=len(usable))
+    except OidcError as exc:
+        note("keys", False, reason=exc.reason)
+    # Published and without S256: the provider would refuse the sign-in.
+    note("pkce", provider.pkce_methods is None or "S256" in provider.pkce_methods)
+    wanted = ctx.oidc.get().scopes.split()
+    if provider.scopes_supported is not None:
+        missing = [scope for scope in wanted if scope not in provider.scopes_supported]
+        note("scopes", not missing, missing=missing)
+    # Advice, not a failure: a provider on the home network may be plain http.
+    warnings = ["http"] if urlsplit(provider.issuer).scheme != "https" else []
+    return {
+        "ok": all(check["ok"] for check in checks),
+        "checks": checks,
+        "warnings": warnings,
+    }

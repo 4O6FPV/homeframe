@@ -45,7 +45,7 @@ android {
         applicationId = "app.homeframe.tablet"
         minSdk = 30
         targetSdk = 35
-        versionName = (System.getenv("HF_VERSION_NAME") ?: "0.1.0").removePrefix("v")
+        versionName = (System.getenv("HF_VERSION_NAME") ?: "0.22.0").removePrefix("v")
         versionCode = System.getenv("HF_VERSION_CODE")?.toInt() ?: versionCodeFor(versionName!!)
         // Tablets are ARM. MediaPipe's native library is 7-15 MB per ABI; x86 builds of it
         // would more than double the APK for emulators only.

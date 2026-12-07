@@ -2,13 +2,13 @@
  * Whose calendar is whose (#57): the lanes the legend, the side-by-side view
  * and the toggles are drawn from, and what one screen is hiding.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { colourFor } from './calendar-owners.js';
 import { setResting } from './rest.js';
 import {
   FAMILY, _resetCalendarView, calendarLanes, eventShown, hiddenCalendars, laneEvents, laneHidden, onCalendarView,
-  toggleLane,
+  showEveryone, toggleLane,
 } from '../widgets/calendar-people.js';
 
 const ALEX = { id: 'person_alex', entity_id: 'person.alex', name: 'Alex', colour: '#112233', calendars: ['calendar.alex', 'calendar.alex_work'] };
@@ -129,14 +129,45 @@ describe('what this screen hides', () => {
     expect([...hiddenCalendars({ id: 'kitchen', calendar_hidden: ['calendar.sam'] })]).toEqual(['calendar.sam']);
   });
 
-  it('is for a while: once the screen has rested it is the board\'s default again', () => {
+  it('is remembered (#129): resting keeps it, and a screen started again reads it back', () => {
     toggleLane(board, lanes[1]);
-    let told = 0;
-    onCalendarView(() => { told += 1; });
     setResting(true);
     setResting(false);
-    expect(told).toBe(1);
-    expect([...hiddenCalendars(board)]).toEqual(['calendar.alex_work']);
+    expect(hiddenCalendars(board).has('calendar.sam')).toBe(true);
+    // A restart: what was in memory is gone, what was kept is not.
+    const kept = JSON.parse(localStorage.getItem('hf.calendar.view.kitchen'));
+    expect(kept.hidden).toContain('calendar.sam');
+    _resetCalendarView();
+    localStorage.setItem('hf.calendar.view.kitchen', JSON.stringify(kept));
+    expect(hiddenCalendars(board).has('calendar.sam')).toBe(true);
+  });
+
+  it('with the legend\'s lanes, a tap shows only that person; the last one off is everyone again', () => {
+    const three = calendarLanes(['calendar.alex', 'calendar.sam', 'calendar.school'], [ALEX, SAM, MIA]);
+    const plain = { id: 'hall' };
+    toggleLane(plain, three[2], three);
+    expect(three.map((lane) => laneHidden(lane, hiddenCalendars(plain)))).toEqual([true, true, false]);
+    toggleLane(plain, three[0], three);
+    expect(three.map((lane) => laneHidden(lane, hiddenCalendars(plain)))).toEqual([false, true, false]);
+    toggleLane(plain, three[2], three);
+    toggleLane(plain, three[0], three);
+    expect(hiddenCalendars(plain).size).toBe(0);
+    toggleLane(plain, three[1], three);
+    showEveryone(plain);
+    expect(hiddenCalendars(plain).size).toBe(0);
+  });
+
+  it('storage that refuses keeps the choice for the screen\'s run', () => {
+    const denied = () => { throw new Error('denied'); };
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+    try {
+      toggleLane(board, lanes[1]);
+      expect(hiddenCalendars(board).has('calendar.sam')).toBe(true);
+    } finally {
+      read.mockRestore();
+      write.mockRestore();
+    }
   });
 
   it('a board with no default, or no board at all, hides nothing', () => {

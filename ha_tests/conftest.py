@@ -1,4 +1,4 @@
-"""Fixtures for the Homeframe integration's tests (pytest-homeassistant-custom-component)."""
+"""Fixtures for the Homeframe integration's tests (pytest-homeassistant; see harness.py)."""
 
 from __future__ import annotations
 

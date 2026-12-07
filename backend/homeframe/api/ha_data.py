@@ -55,8 +55,11 @@ class CalendarEventRef(BaseModel):
 
     entity_id: str = Field(max_length=255)
     uid: str = Field(min_length=1, max_length=1024)
-    # One occurrence of a repeating event; absent for a single event.
+    # One occurrence of a repeating event; absent for a single event, or for
+    # every occurrence of a repeating one.
     recurrence_id: str | None = Field(default=None, max_length=255)
+    # "THISANDFUTURE": that occurrence and the ones after it (#129).
+    recurrence_range: str | None = Field(default=None, max_length=32)
 
 
 class CalendarEventFields(BaseModel):
@@ -70,11 +73,14 @@ class CalendarEventFields(BaseModel):
     end: str = Field(max_length=64)
     description: str = Field(default="", max_length=4000)
     location: str = Field(default="", max_length=255)
+    # How it repeats, an iCalendar RRULE (core/calendar_repeat.py); none for once.
+    rrule: str | None = Field(default=None, max_length=255)
 
 
 class CalendarEventChange(CalendarEventFields):
     uid: str = Field(min_length=1, max_length=1024)
     recurrence_id: str | None = Field(default=None, max_length=255)
+    recurrence_range: str | None = Field(default=None, max_length=32)
 
 
 def _caller(principal: object) -> str:
@@ -227,6 +233,10 @@ async def _rest_events(
 
     None when it cannot be read; the caller then keeps the service's events.
     """
+    if ctx.local is not None and ctx.local.owns(entity_id):
+        # One of Homeframe's own calendars (standalone/hub.py): its events
+        # already carry their `uid`, and Home Assistant has never heard of it.
+        return None
     connection = ctx.ha_config.get()
     token = ctx.ha_config.get_token()
     if connection is None or not token:
@@ -305,8 +315,22 @@ async def calendar_event_create(
     ctx: AppContext = Depends(get_context),
     principal: User | object = Depends(require_viewer),
 ) -> dict:
-    """A new event, by `calendar.create_event`."""
+    """A new event, by `calendar.create_event`; a repeating one by the
+    websocket's `calendar/event/create`, the only way a rule reaches HA."""
     _may_change(ctx, principal, body.entity_id, "create")
+    if body.rrule:
+        command = _shaped(
+            calendar_edit.create_command, entity_id=body.entity_id, summary=body.summary,
+            all_day=body.all_day, start=body.start, end=body.end, rrule=body.rrule,
+            description=body.description, location=body.location,
+        )
+        try:
+            result = await ctx.services.command(
+                "calendar/event/create", caller=_caller(principal), **command
+            )
+        except ServiceCallError as exc:
+            raise _refused(exc) from None
+        return _answered(result, "Could not add the event")
     data = _shaped(
         calendar_edit.create_data, summary=body.summary, all_day=body.all_day,
         start=body.start, end=body.end, description=body.description, location=body.location,
@@ -327,12 +351,14 @@ async def calendar_event_update(
     ctx: AppContext = Depends(get_context),
     principal: User | object = Depends(require_viewer),
 ) -> dict:
-    """One event changed — one occurrence, for a repeating one."""
+    """One event changed: for a repeating one, one occurrence, or that one
+    and the following ones (`recurrence_range`)."""
     _may_change(ctx, principal, body.entity_id, "update")
     payload = _shaped(
         calendar_edit.update_payload, entity_id=body.entity_id, uid=body.uid,
         recurrence_id=body.recurrence_id, summary=body.summary, all_day=body.all_day,
         start=body.start, end=body.end, description=body.description, location=body.location,
+        rrule=body.rrule, recurrence_range=body.recurrence_range,
     )
     try:
         result = await ctx.services.command(
@@ -349,10 +375,12 @@ async def calendar_event_delete(
     ctx: AppContext = Depends(get_context),
     principal: User | object = Depends(require_viewer),
 ) -> dict:
-    """One event deleted — one occurrence, for a repeating one."""
+    """One event deleted: for a repeating one, an occurrence, it and the
+    following ones, or (no `recurrence_id`) the whole series."""
     _may_change(ctx, principal, body.entity_id, "delete")
-    payload = calendar_edit.delete_payload(
-        entity_id=body.entity_id, uid=body.uid, recurrence_id=body.recurrence_id
+    payload = _shaped(
+        calendar_edit.delete_payload, entity_id=body.entity_id, uid=body.uid,
+        recurrence_id=body.recurrence_id, recurrence_range=body.recurrence_range,
     )
     try:
         result = await ctx.services.command(

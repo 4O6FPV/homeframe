@@ -57,7 +57,7 @@ Google documents the code sign-in for a short list of permissions, and some acco
    - Redirect URI: leave it empty. Press **Register**.
 3. The app's overview page shows **Application (client) ID**. Copy it.
 4. In the app's left menu, open **Authentication**. Near the bottom, under **Advanced settings**, set **Allow public client flows** to **Yes**, and press **Save** at the top.
-5. Open **API permissions** → **+ Add a permission** → **Microsoft Graph** → **Delegated permissions**. Search for "Calendars", tick **Calendars.Read**, and press **Add permissions**. (Some work accounts need an administrator to approve it; the page says so with a warning sign.)
+5. Open **API permissions** → **+ Add a permission** → **Microsoft Graph** → **Delegated permissions**. Search for "Calendars", tick **Calendars.Read**, and press **Add permissions**. (Some work accounts need an administrator to approve it; the page says so with a warning sign.) To keep Homeframe lists in Microsoft To Do as well, also tick **Tasks.ReadWrite** ([Microsoft To Do](microsoft-to-do.md)).
 
 ### Sign in from Homeframe
 
@@ -84,7 +84,7 @@ You can also remove Homeframe's access from your account at any time (Google: my
 ## Privacy
 
 - Homeframe never sees your password: you sign in on Google's or Microsoft's own page.
-- It asks only to **read** calendars (Google's `calendar.readonly`; Microsoft's `Calendars.Read`). It cannot see your email, contacts or files.
+- It asks only to **read** calendars (Google's `calendar.readonly`; Microsoft's `Calendars.Read`). It cannot see your email, contacts or files. Only if you tick **Also my Microsoft To Do lists** does it also ask to read and change your to-do lists (`Tasks.ReadWrite`).
 - The lasting sign-in (a refresh token) and Google's client secret are stored encrypted on your Homeframe server and are never shown in the admin or sent to screens. The short-lived access token is kept only in memory.
 - Homeframe talks only to Google's and Microsoft's sign-in and calendar addresses, from the server. Your app is yours: no other Homeframe install uses it.
 

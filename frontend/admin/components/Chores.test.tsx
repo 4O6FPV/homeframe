@@ -13,6 +13,10 @@ const mocks = vi.hoisted(() => ({
   saveChore: vi.fn(async (item: unknown) => item),
   saveRoutine: vi.fn(async (item: unknown) => item),
   saveReward: vi.fn(async (item: unknown) => item),
+  saveUnlock: vi.fn(async (item: unknown) => item),
+  savePet: vi.fn(async (item: unknown) => item),
+  saveChoreOptions: vi.fn(async (options: unknown) => options),
+  choreSuggestions: vi.fn(),
   deleteChoreItem: vi.fn(async () => ({ deleted: 'x' })),
   newChoreId: vi.fn(async () => ({ id: 'feed-the-cat' })),
   adjustPoints: vi.fn(async () => ({})),
@@ -23,6 +27,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../api/chores', () => ({ choresApi: mocks }));
 vi.mock('./ui/confirm', () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock('../api', () => ({ ApiError: class extends Error {} }));
+// The entity picker is its own component with its own tests: here, a plain field.
+vi.mock('./EntityPicker', () => ({
+  EntityPicker: ({ label, value, onChange }: { label: string; value: string | null; onChange: (id: string | null) => void }) => (
+    <label>{label}<input value={value ?? ''} onChange={(event) => onChange(event.target.value || null)} /></label>
+  ),
+}));
 
 import { Chores } from './Chores';
 import { scheduleWords } from './chores/ChoreForms';
@@ -39,11 +49,26 @@ function setup() {
     chores: [{ id: 'dishes', name: 'Dishes', assignee: 'local_robin', schedule: daily, window: { start: null, end: '18:00' }, points: 3, active: true }],
     routines: [{ id: 'bedtime', name: 'Bedtime', person: 'local_robin', steps: ['Teeth', 'Story'], schedule: daily, window: { start: null, end: null }, points: 1, active: true }],
     rewards: [{ id: 'film', name: 'Pick the film', cost: 10, people: [], active: true }],
+    unlocks: [] as Array<Record<string, unknown>>,
+    pets: [] as Array<Record<string, unknown>>,
+    offer_away: true,
+  };
+}
+
+/** What the server found in the house (#145): a dishwasher, and two things to switch. */
+function suggestions() {
+  return {
+    triggers: [{ entity_id: 'sensor.dishwasher_status', name: 'Dishwasher', kind: 'dishwasher', states: ['clean'], options: ['standby', 'running', 'clean'], state: 'running' }],
+    unlockable: [
+      { entity_id: 'input_boolean.screen_time', name: 'Screen time' },
+      { entity_id: 'switch.tv_plug', name: 'TV plug' },
+    ],
   };
 }
 
 beforeEach(() => {
   mocks.choreSetup.mockResolvedValue(setup());
+  mocks.choreSuggestions.mockResolvedValue(suggestions());
   mocks.ledger.mockResolvedValue({ entries: [
     { id: 'e1', at: '2026-11-04T16:00:00', day: '2026-11-04', person: 'local_robin', points: -10, kind: 'reward', ref: 'film', label: 'Pick the film', by: 'panel:kitchen', approved_by: 'admin' },
   ] });
@@ -204,5 +229,95 @@ describe('Chores & rewards', () => {
     fireEvent.change(screen.getByLabelText('Why'), { target: { value: 'Correction' } });
     fireEvent.click(adjust);
     await waitFor(() => expect(mocks.adjustPoints).toHaveBeenCalledWith('local_robin', -2, 'Correction'));
+  });
+
+  it('makes a chore from the dishwasher: one tap picks the entity and its finished state', async () => {
+    render(<Chores />);
+    await screen.findByText('Dishes');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a chore' }));
+    fireEvent.change(screen.getByLabelText('Chore'), { target: { value: 'Empty the dishwasher' } });
+    fireEvent.click(screen.getByRole('button', { name: 'A sensor' }));
+    const add = screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement;
+    // No schedule to fill in, and nothing to save until there is a trigger.
+    expect(screen.queryByRole('button', { name: 'Some days' })).toBeNull();
+    expect(add.disabled).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dishwasher' }));
+    expect((screen.getByLabelText(/^To the state/) as HTMLInputElement).value).toBe('clean');
+    expect(screen.getByText(/It reports: standby, running, clean/)).toBeTruthy();
+    // Whoever's turn it is: Robin, then Alex.
+    const turns = screen.getByRole('group', { name: 'Takes turns' });
+    fireEvent.click(within(turns).getByLabelText('Robin'));
+    fireEvent.click(within(turns).getByLabelText('Alex'));
+    fireEvent.change(screen.getByLabelText(/^Due within/), { target: { value: '60' } });
+    expect(add.disabled).toBe(false);
+    fireEvent.click(add);
+    await waitFor(() => expect(mocks.saveChore).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Empty the dishwasher', assignee: 'local_robin', rotation: ['local_robin', 'person_alex'],
+      trigger: { entity_id: 'sensor.dishwasher_status', to: ['clean'], due_minutes: 60 },
+    })));
+  });
+
+  it('says in the table what makes a sensor chore and who takes turns', async () => {
+    const house = setup();
+    house.chores.push({
+      id: 'dishwasher', name: 'Empty the dishwasher', assignee: 'local_robin', schedule: daily, window: { start: null, end: null }, points: 2, active: true,
+      rotation: ['local_robin', 'person_alex'], trigger: { entity_id: 'sensor.dishwasher_status', to: ['clean'], due_minutes: 120 },
+    } as never);
+    mocks.choreSetup.mockResolvedValue(house);
+    render(<Chores />);
+    const row = (await screen.findByText('Empty the dishwasher')).closest('tr')!;
+    await waitFor(() => expect(row.textContent).toContain('When Dishwasher is clean'));
+    expect(row.textContent).toContain('Robin, Alex, in turn');
+  });
+
+  it('unlocks a switch when a child is done, and never offers what guards the house', async () => {
+    render(<Chores />);
+    await screen.findByText('Dishes');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add a reward switch' })[0]!);
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    // Typed by hand, a garage relay is refused here as the server would refuse it.
+    fireEvent.change(screen.getByLabelText('Turn on'), { target: { value: 'switch.garage_relay' } });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('can’t be a reward'));
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Turn on'), { target: { value: 'input_boolean.screen_time' } });
+    fireEvent.change(screen.getByLabelText(/^Turn it off at/), { target: { value: '20:00' } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.saveUnlock).toHaveBeenCalledWith({
+      id: 'feed-the-cat', person: 'local_robin', entity_id: 'input_boolean.screen_time', off_at: '20:00', active: true,
+    }));
+    expect(mocks.newChoreId).toHaveBeenCalledWith('Robin Screen time');
+  });
+
+  it('adds a pet, and a chore can be a feeding for them', async () => {
+    const house = setup();
+    house.pets.push({ id: 'biscuit', name: 'Biscuit', species: 'dog' });
+    mocks.choreSetup.mockResolvedValue(house);
+    render(<Chores />);
+    const pet = (await screen.findByText('Biscuit')).closest('tr')!;
+    expect(pet.textContent).toContain('Dog');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a pet' }));
+    fireEvent.change(screen.getByLabelText('Pet'), { target: { value: ' Mog ' } });
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'cat' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.savePet).toHaveBeenCalledWith({ id: 'feed-the-cat', name: 'Mog', species: 'cat' }));
+    // The pet's form closes once it is saved.
+    await waitFor(() => expect(screen.queryByLabelText('Kind')).toBeNull());
+
+    fireEvent.click(within(screen.getByText('Dishes').closest('tr')!).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('For a pet'), { target: { value: 'biscuit' } });
+    fireEvent.click(screen.getByLabelText('Doing this chore feeds them'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveChore).toHaveBeenCalledWith(expect.objectContaining({ id: 'dishes', pet: 'biscuit', feeds: true })));
+  });
+
+  it('switches off offering an away person’s chores', async () => {
+    render(<Chores />);
+    await screen.findByText('Dishes');
+    const offer = screen.getByLabelText('Offer their chores to people at home') as HTMLInputElement;
+    expect(offer.checked).toBe(true);
+    fireEvent.click(offer);
+    await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ offer_away: false }));
   });
 });

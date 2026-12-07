@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from homeframe.api.dashboards import require_window_board
 from homeframe.core.errors import Conflict, Invalid, NotFound
 from homeframe.models.panel import Room
+from homeframe.pictures.rules import RoomPhotos
 from homeframe.storage.json_store import Edit
 from homeframe.tv import store as tv_db
 
@@ -28,6 +29,7 @@ def save(
     *,
     floor: str | int | None | object = KEEP,
     cameras: list[str] | object = KEEP,
+    photos: RoomPhotos | None | object = KEEP,
     edit: Edit | None = None,
 ) -> Room:
     """Create or rename a room. Left out (`KEEP`), the room keeps the board,
@@ -40,6 +42,15 @@ def save(
         floor = existing.floor if existing else None
     if cameras is KEEP:
         cameras = list(existing.cameras) if existing else []
+    if photos is KEEP:
+        photos = existing.photos if existing else None
+    elif isinstance(photos, RoomPhotos):
+        if photos.same_as and (photos.same_as == room_id
+                               or ctx.panels.get_room(photos.same_as) is None):
+            raise Invalid("Choose another room to show the same photos as")
+        if not photos.set:
+            # Nothing chosen is no room photos: each screen shows its own.
+            photos = None
     if board_id and board_id != (existing.board_id if existing else None):
         # The same guard a screen's own pick has: a draft or a grid board on
         # a room would blank every screen that follows it.
@@ -48,12 +59,18 @@ def save(
         require_window_board(ctx, board_id)
     try:
         room = Room(id=room_id, name=name, occupancy_sources=occupancy_sources,
-                    board_id=board_id, floor=floor, cameras=cameras)
+                    board_id=board_id, floor=floor, cameras=cameras, photos=photos)
     except ValidationError as exc:
         raise Invalid(exc.errors()[0].get("msg", "Invalid room")) from exc
     saved = ctx.panels.save_room(room, edit=edit)
     # The room's screens that follow it move now, not at their next reboot.
     ctx.presence.push()
+    if (existing.photos if existing else None) != saved.photos:
+        # Every Frame may follow this room, itself or through another (#122):
+        # they fetch their photos again; the resting walls ask on their own.
+        for panel in ctx.panels.list():
+            if getattr(panel, "frame", None) is not None:
+                ctx.directives.send(panel.id, {"type": "frame", "action": "photos"})
     # And where everyone is, which reads the room's sensors, floor and cameras.
     if ctx.where is not None:
         ctx.where.reload()

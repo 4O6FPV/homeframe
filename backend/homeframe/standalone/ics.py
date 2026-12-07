@@ -126,8 +126,16 @@ def parse_calendar(
     start: datetime,
     end: datetime,
     zone: tzinfo,
+    *,
+    repeats: bool = False,
 ) -> list[dict[str, Any]]:
     """Every occurrence of every event in `data` that overlaps [start, end).
+
+    `repeats`: for a calendar that can be written to (standalone/caldav.py),
+    an occurrence of a repeating event also says which one it is
+    (`recurrence_id`, its original start) and the series' `rrule`, the two
+    things a change to "this event only" needs. Left out otherwise, so every
+    other reader's events stay as they were.
 
     Raises FeedError("not_a_calendar") when `data` is not iCalendar at all
     (an HTML sign-in page is the usual culprit: a private link pasted instead
@@ -162,6 +170,12 @@ def parse_calendar(
             f"The calendar's repeats could not be worked out: {exc}", code="unreadable"
         ) from exc
 
+    # The expansion hands back each occurrence without its series' rule (an
+    # occurrence is one moment), so the rule is read from the series itself:
+    # for the screens to say how it repeats (#129), and, with `repeats`, for a
+    # change to one occurrence to be written back to it (caldav.py, #138).
+    series = _series(calendar)
+
     events: list[dict[str, Any]] = []
     for event in occurrences:
         if _text(event, "STATUS").upper() == "CANCELLED":
@@ -182,18 +196,67 @@ def parse_calendar(
         # An all-day event whose end is a date-time (some exporters) is still all day.
         if not isinstance(first, datetime) and isinstance(last, datetime):
             last = last.date()
-        events.append(
-            {
-                "summary": _text(event, "SUMMARY") or "Busy",
-                "start": _as_iso(first, zone),
-                "end": _as_iso(last, zone),
-                "description": _text(event, "DESCRIPTION"),
-                "location": _text(event, "LOCATION"),
-                "uid": _text(event, "UID"),
-            }
-        )
+        found = {
+            "summary": _text(event, "SUMMARY") or "Busy",
+            "start": _as_iso(first, zone),
+            "end": _as_iso(last, zone),
+            "description": _text(event, "DESCRIPTION"),
+            "location": _text(event, "LOCATION"),
+            "uid": _text(event, "UID"),
+        }
+        uid = found["uid"]
+        # How it repeats ("Every week on Monday"): the series' own rule, the
+        # same text a write-back keeps on the series when one day is changed.
+        rule = series.get(uid, "")
+        if rule:
+            found["rrule"] = rule
+        if repeats and uid in series:
+            # Which occurrence this is (its original start, even when moved),
+            # so a change or a delete touches that day only.
+            original = event.get("RECURRENCE-ID")
+            found["recurrence_id"] = _occurrence_id(
+                original.dt if original is not None else first, zone
+            )
+        events.append(found)
     events.sort(key=lambda e: (_sort_key(e["start"], zone), e["summary"]))
     return events
+
+
+def _rule_text(event: Any) -> str:
+    rule = event.get("RRULE")
+    if isinstance(rule, list):
+        rule = rule[0] if rule else None
+    if rule is None:
+        return ""
+    try:
+        text = rule.to_ical()
+    except Exception:  # noqa: BLE001 - an odd rule is just not described
+        return ""
+    return (text.decode() if isinstance(text, bytes) else str(text))[:255]
+
+
+def _series(calendar: Any) -> dict[str, str]:
+    """The repeating events in a calendar: UID -> its series' RRULE ("" when it
+    repeats by a list of dates, its rule cannot be printed, or only its moved
+    occurrences are here)."""
+    found: dict[str, str] = {}
+    for event in calendar.walk("VEVENT"):
+        uid = _text(event, "UID")
+        if not uid:
+            continue
+        if event.get("RRULE") is not None and event.get("RECURRENCE-ID") is None:
+            found[uid] = _rule_text(event) or found.get(uid, "")
+        elif event.get("RDATE") is not None or event.get("RECURRENCE-ID") is not None:
+            found.setdefault(uid, "")
+    return found
+
+
+def _occurrence_id(value: date | datetime, zone: tzinfo) -> str:
+    """An occurrence's original start: `YYYYMMDD` or `YYYYMMDDTHHMMSSZ`."""
+    if isinstance(value, datetime):
+        aware = value if value.tzinfo else value.replace(tzinfo=zone)
+        return aware.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return value.strftime("%Y%m%d")
 
 
 def _sort_key(value: str, zone: tzinfo) -> float:

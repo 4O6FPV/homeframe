@@ -9,16 +9,25 @@
  * shopping list's), and the sheet is the same frosted frame and rows as every
  * other window sheet — no blur of its own, no animation.
  *
- * A repeating event is changed one occurrence at a time: Home Assistant's
- * update and delete take the occurrence, and "this and the rest" is not
- * something every calendar that edits agrees on. The sheet says so.
+ * Repeats (#129): a new event, or a single one, can be made to repeat
+ * (pages/window-event-repeat.js); a repeating one is changed as "this event"
+ * or "this and following" (Home Assistant's `recurrence_range`), its rule
+ * with it in the second case, and deleted as this one, this and following,
+ * or the whole series. How it repeats is said in words at the top.
  */
 
 import { el, NAME, setText } from '../core/dom.js';
 import { formatTime } from '../core/format.js';
 import { closeKeyboard, openKeyboardFor } from '../core/keyboard.js';
 import { chip, chips, confirmChip, label, row, rowLevel, rowName, rows, switchButton } from './window-parts.js';
-import { formatLocale } from '../core/i18n.js';
+import { formatLocale, t } from '../core/i18n.js';
+import { calendarWords } from '../widgets/calendar-words.js';
+import { describeRule, isRepeating, noRepeat, repeatFromRule, ruleFor } from '../widgets/calendar-repeat.js';
+import { repeatRows } from './window-event-repeat.js';
+
+/** The editor's words (the calendar catalog), fetched in this screen's language. */
+export const eventWords = calendarWords;
+export { isRepeating };
 
 const HOUR_MS = 3600_000;
 const STEP_MINUTES = 15;
@@ -106,8 +115,13 @@ export function setAllDay(draft, allDay, now = new Date()) {
   return { ...draft, allDay, start, end: new Date(start.getTime() + HOUR_MS) };
 }
 
-/** What the server is sent (api/ha_data.py): dates for all day, the end exclusive. */
-export function payloadFor(draft, entityId, event = null) {
+/**
+ * What the server is sent (api/ha_data.py): dates for all day, the end
+ * exclusive. `scope` is a repeating event's "one" (this occurrence) or
+ * "following" (it and the ones after); `rule` its new RRULE, or undefined to
+ * leave the series' as it is.
+ */
+export function payloadFor(draft, entityId, event = null, { scope = 'one', rule } = {}) {
   const body = {
     entity_id: entityId,
     summary: draft.summary.trim(),
@@ -118,13 +132,16 @@ export function payloadFor(draft, entityId, event = null) {
     location: draft.location.trim(),
   };
   if (event) Object.assign(body, { uid: event.uid, recurrence_id: event.recurrence_id ?? null });
+  if (event?.recurrence_id && scope === 'following') body.recurrence_range = 'THISANDFUTURE';
+  if (rule !== undefined && (!event?.recurrence_id || scope === 'following')) body.rrule = rule;
   return body;
 }
 
-const dayText = (d) => d.toLocaleDateString(formatLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
+/* A series that is to stop repeating from here: the occurrence alone (a rule
+ * of one), since Home Assistant keeps a series' rule when none is sent. */
+const STOP = 'FREQ=DAILY;COUNT=1';
 
-/** A repeating event: one with a rule, or one occurrence of one. */
-export const isRepeating = (event) => Boolean(event?.rrule || event?.recurrence_id);
+const dayText = (d) => d.toLocaleDateString(formatLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
 
 /**
  * The event sheet, as a built window sheet (window-open.js `openBuilt`).
@@ -142,6 +159,14 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
   let calendar = event?.entity_id ?? calendars[0] ?? null;
   let busy = false;
   const canSave = event ? rights.includes('update') : Boolean(calendar);
+  const canDelete = Boolean(event) && rights.includes('delete');
+  const repeating = isRepeating(event);
+  // A repeating event: "this event" (one) or "this and following".
+  let scope = 'one';
+  const firstRepeat = event?.rrule ? repeatFromRule(event.rrule, draft.start) : noRepeat(draft.start);
+  let repeat = firstRepeat;
+  const ruleNow = () => ruleFor(repeat, draft.start, draft.allDay);
+  const firstRule = ruleFor(firstRepeat, draft.start, draft.allDay);
 
   const field = (value, placeholder, aria, onInput) => {
     const input = el('input', {
@@ -156,11 +181,11 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
     return input;
   };
 
-  const save = chip(event ? 'Save' : 'Add', () => form.requestSubmit(), { solid: true });
+  const save = chip(event ? t('calendar.event.save') : t('calendar.event.add'), () => form.requestSubmit(), { solid: true });
   const status = el('p', { class: 'hd-win__event-status', attrs: { role: 'status' } });
-  const title = field(draft.summary, 'What is it?', 'Event', (v) => { draft.summary = v; paintSave(); });
-  const where = field(draft.location, 'Where (optional)', 'Where', (v) => { draft.location = v; });
-  const notes = field(draft.description, 'Notes (optional)', 'Notes', (v) => { draft.description = v; });
+  const title = field(draft.summary, t('calendar.event.what'), t('calendar.event.whatLabel'), (v) => { draft.summary = v; paintSave(); });
+  const where = field(draft.location, t('calendar.event.where'), t('calendar.event.whereLabel'), (v) => { draft.location = v; });
+  const notes = field(draft.description, t('calendar.event.notes'), t('calendar.event.notesLabel'), (v) => { draft.description = v; });
 
   const paintSave = () => { save.disabled = busy || !canSave || !draft.summary.trim() || !calendar; };
 
@@ -170,7 +195,7 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
   const paintChoice = () => choice.replaceChildren(...calendars.map((id) =>
     chip(nameOf(id), () => { calendar = id; paintChoice(); paintSave(); }, { solid: id === calendar })));
 
-  const allDay = switchButton('All day', () => { if (canSave) { draft = setAllDay(draft, !draft.allDay, now); paintWhen(); } });
+  const allDay = switchButton(t('calendar.allDay'), () => { if (canSave) { draft = setAllDay(draft, !draft.allDay, now); paintWhen(); } });
   const stepRow = (name, onLess, onMore, lessLabel, moreLabel) => {
     const value = rowLevel();
     const node = row([rowName(name), value,
@@ -178,11 +203,25 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
     return { node, value };
   };
   const move = (next) => { if (canSave) { draft = next; paintWhen(); } };
-  const day = stepRow('Day', () => move(shiftDay(draft, -1)), () => move(shiftDay(draft, 1)), 'A day earlier', 'A day later');
-  const starts = stepRow('Starts', () => move(shiftStart(draft, -STEP_MINUTES)), () => move(shiftStart(draft, STEP_MINUTES)),
-    'Start earlier', 'Start later');
-  const ends = stepRow('Ends', () => move(shiftEnd(draft, draft.allDay ? -1 : -STEP_MINUTES)),
-    () => move(shiftEnd(draft, draft.allDay ? 1 : STEP_MINUTES)), 'End earlier', 'End later');
+  const day = stepRow(t('calendar.event.day'), () => move(shiftDay(draft, -1)), () => move(shiftDay(draft, 1)),
+    t('calendar.event.dayEarlier'), t('calendar.event.dayLater'));
+  const starts = stepRow(t('calendar.event.starts'), () => move(shiftStart(draft, -STEP_MINUTES)), () => move(shiftStart(draft, STEP_MINUTES)),
+    t('calendar.event.startEarlier'), t('calendar.event.startLater'));
+  const ends = stepRow(t('calendar.event.ends'), () => move(shiftEnd(draft, draft.allDay ? -1 : -STEP_MINUTES)),
+    () => move(shiftEnd(draft, draft.allDay ? 1 : STEP_MINUTES)), t('calendar.event.endEarlier'), t('calendar.event.endLater'));
+
+  // How it repeats: offered for a new event, a single one, and a series' "this and following".
+  const repeatPart = repeatRows({
+    get: () => repeat,
+    set: (next) => { repeat = next; paintWhen(); },
+    start: () => draft.start,
+    enabled: () => canSave,
+  });
+  const said = el('p', { class: ['hd-win__event-note', 'hd-win__event-repeats'] });
+  const scopeChips = chips([]);
+  scopeChips.setAttribute('role', 'group');
+  scopeChips.setAttribute('aria-label', t('calendar.event.scope'));
+  const scopeLabel = label(t('calendar.event.scope'));
 
   function paintWhen() {
     allDay.classList.toggle('is-on', draft.allDay);
@@ -197,6 +236,19 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
       const sameDay = midnight(draft.end).getTime() === midnight(draft.start).getTime();
       setText(ends.value, sameDay ? formatTime(draft.end) : `${dayText(draft.end)}, ${formatTime(draft.end)}`);
     }
+    const scopeChip = (name, text) => {
+      const node = chip(text, () => { scope = name; paintWhen(); }, { solid: scope === name });
+      node.setAttribute('aria-pressed', scope === name ? 'true' : 'false');
+      node.disabled = !canSave && !canDelete;
+      return node;
+    };
+    scopeChips.replaceChildren(scopeChip('one', t('calendar.event.scopeOne')), scopeChip('following', t('calendar.event.scopeFollowing')));
+    repeatPart.node.hidden = !canSave || (Boolean(event?.recurrence_id) && scope === 'one');
+    repeatPart.paint();
+    const words = describeRule(event?.rrule ?? '', draft.start);
+    setText(said, words ? t('calendar.event.repeats', { rule: words }) : '');
+    said.hidden = !words;
+    paintDelete();
   }
 
   async function submit(submitEvent) {
@@ -204,57 +256,75 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
     if (busy || save.disabled) return;
     busy = true;
     paintSave();
-    setText(status, event ? 'Saving…' : 'Adding…');
+    setText(status, event ? t('calendar.event.saving') : t('calendar.event.adding'));
     try {
-      const body = payloadFor(draft, calendar, event);
+      // A rule is sent only when it changed: a series keeps its own otherwise,
+      // and one that no longer repeats from here is that occurrence alone.
+      const rule = ruleNow();
+      const sent = rule === firstRule ? undefined : rule ?? STOP;
+      const body = payloadFor(draft, calendar, event, { scope, rule: sent });
       await (event ? api.updateCalendarEvent(body) : api.createCalendarEvent(body));
       closeKeyboard();
       onDone();
     } catch (error) {
       busy = false;
       paintSave();
-      setText(status, error?.message || 'That did not go through');
+      setText(status, error?.message || t('calendar.event.failed'));
     }
   }
 
-  async function remove() {
+  async function remove(range) {
     if (busy) return;
     busy = true;
     paintSave();
-    setText(status, 'Deleting…');
+    setText(status, t('calendar.event.deleting'));
     try {
-      await api.deleteCalendarEvent({ entity_id: event.entity_id, uid: event.uid, recurrence_id: event.recurrence_id ?? null });
+      const target = { entity_id: event.entity_id, uid: event.uid, recurrence_id: range === 'all' ? null : event.recurrence_id ?? null };
+      if (range === 'following') target.recurrence_range = 'THISANDFUTURE';
+      await api.deleteCalendarEvent(target);
       onDone();
     } catch (error) {
       busy = false;
       paintSave();
-      setText(status, error?.message || 'That did not go through');
+      setText(status, error?.message || t('calendar.event.failed'));
     }
   }
 
-  const repeating = isRepeating(event);
-  const canDelete = Boolean(event) && rights.includes('delete');
+  const deletes = chips([]);
+  function paintDelete() {
+    if (!canDelete) return;
+    if (!event.recurrence_id) {
+      // A single event, or a series read without its occurrences' ids: the event.
+      if (!deletes.childElementCount) deletes.replaceChildren(confirmChip(t('calendar.event.delete'), t('calendar.event.confirm'), () => remove('all')));
+      return;
+    }
+    deletes.replaceChildren(
+      scope === 'one'
+        ? confirmChip(t('calendar.event.deleteOne'), t('calendar.event.confirm'), () => remove('one'))
+        : confirmChip(t('calendar.event.deleteFollowing'), t('calendar.event.confirm'), () => remove('following')),
+      confirmChip(t('calendar.event.deleteAll'), t('calendar.event.confirm'), () => remove('all')),
+    );
+  }
+
   const form = el('form', {
     class: 'hd-win__event',
     attrs: { novalidate: '' },
     children: [
       title,
-      !event && calendars.length > 1 ? label('Calendar') : null,
+      !event && calendars.length > 1 ? label(t('calendar.event.calendar')) : null,
       !event && calendars.length > 1 ? choice : null,
       event ? el('p', { class: 'hd-win__event-note', text: nameOf(event.entity_id), attrs: { ...NAME } }) : null,
-      rows([row([rowName('All day'), allDay], ['hd-win__row--solo']), day.node, starts.node, ends.node]),
+      said,
+      repeating && event?.recurrence_id && (canSave || canDelete) ? scopeLabel : null,
+      repeating && event?.recurrence_id && (canSave || canDelete) ? scopeChips : null,
+      rows([row([rowName(t('calendar.allDay')), allDay], ['hd-win__row--solo']), day.node, starts.node, ends.node]),
+      repeatPart.node,
       where,
       notes,
-      repeating ? el('p', {
-        class: 'hd-win__event-note',
-        text: 'This repeats. Changes here are to this one only; the series is changed in Home Assistant.',
-      }) : null,
-      !canSave ? el('p', { class: 'hd-win__event-note', text: 'This calendar can be read here, not changed.' }) : null,
+      !canSave ? el('p', { class: 'hd-win__event-note', text: t('calendar.event.readOnly') }) : null,
       status,
-      chips([
-        canSave ? save : null,
-        canDelete ? confirmChip(repeating ? 'Delete this one' : 'Delete', 'Tap again to delete', remove) : null,
-      ]),
+      chips([canSave ? save : null]),
+      canDelete ? deletes : null,
     ].filter(Boolean),
     on: { submit },
   });
@@ -263,7 +333,7 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
   paintWhen();
   paintSave();
   return {
-    title: event ? 'Event' : 'New event',
+    title: event ? t('calendar.event.title') : t('calendar.event.new'),
     icon: 'calendar',
     wide: true,
     sections: [form],

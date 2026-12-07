@@ -71,6 +71,8 @@ export interface InboxItem {
   history?: InboxHistory[];
   /** Whether the original is still kept (the retention setting deletes it). */
   file?: boolean;
+  /** Stored in a document service (Paperless-ngx, a Nextcloud folder): where and when. */
+  filed?: { service: string; at: number };
 }
 
 export interface EmailSettings {

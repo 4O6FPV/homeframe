@@ -22,6 +22,7 @@ from .scoped_voice import (
     NO_CHECK,
     NOT_UNDERSTOOD,
     QUEUE_SONG,
+    SCOPED_REQUEST,
     ScopedVoiceUnavailable,
     async_recognize,
     heard_from,
@@ -70,16 +71,20 @@ class ScopedVoiceAgent(conversation.ConversationEntity):
         speech = await self._handle(user_input)
         if speech is None:
             # Allowed: Home Assistant's built-in agent does it, as it would anywhere.
-            return await conversation.async_converse(
-                self.hass,
-                user_input.text,
-                user_input.conversation_id,
-                user_input.context,
-                language=user_input.language,
-                agent_id=HOME_ASSISTANT_AGENT,
-                device_id=user_input.device_id,
-                satellite_id=user_input.satellite_id,
-            )
+            marked = SCOPED_REQUEST.set(True)
+            try:
+                return await conversation.async_converse(
+                    self.hass,
+                    user_input.text,
+                    user_input.conversation_id,
+                    user_input.context,
+                    language=user_input.language,
+                    agent_id=HOME_ASSISTANT_AGENT,
+                    device_id=user_input.device_id,
+                    satellite_id=user_input.satellite_id,
+                )
+            finally:
+                SCOPED_REQUEST.reset(marked)
         response = intent.IntentResponse(language=user_input.language)
         response.async_set_speech(speech)
         return conversation.ConversationResult(

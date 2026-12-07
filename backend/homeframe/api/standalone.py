@@ -64,6 +64,10 @@ def _link_host(ctx: AppContext, source: CalendarSource, config: StandaloneConfig
     if source.by_account:
         account = config.account(source.account)
         return account.label if account is not None else ""
+    if source.account:
+        found = config.dav_account(source.account)
+        if found is not None:
+            return found.label
     return ics.redact_url(ctx.local.store.calendar_url(source.id))
 
 
@@ -117,6 +121,17 @@ def _public(ctx: AppContext) -> dict[str, Any]:
                 "kind": item.kind,
                 "entity_id": item.entity_id,
                 "open": sum(1 for i in item.items if i.status == "needs_action"),
+                # Also kept in a task manager (standalone/tasks.py): which one,
+                # through which account, and how its last sync went.
+                **(
+                    {
+                        "source": item.source,
+                        "account": item.account,
+                        "status": ctx.local.list_status(item.id),
+                    }
+                    if item.source
+                    else {}
+                ),
             }
             for item in config.lists
         ],
@@ -130,9 +145,44 @@ def _public(ctx: AppContext) -> dict[str, Any]:
                 "connected_at": account.connected_at,
                 "calendars": sum(1 for c in config.calendars if c.account == account.id),
                 "signed_out": ctx.local.account_errors.get(account.id) == "signed_out",
+                # Microsoft: signed in for Microsoft To Do too.
+                "tasks": account.tasks,
             }
             for account in config.accounts
         ],
+        # Apple iCloud, Nextcloud and other CalDAV accounts (api/connections.py).
+        "dav_accounts": [
+            {
+                "id": account.id,
+                "provider": account.provider,
+                "label": account.label,
+                "username": account.username,
+                "server": ics.redact_url(account.server),
+                "connected_at": account.connected_at,
+                "calendars": sum(1 for c in config.calendars if c.account == account.id),
+                "error": ctx.local.dav_errors.get(account.id, ""),
+                # Nextcloud: the folder documents from the inbox are stored in.
+                "folder": account.folder,
+            }
+            for account in config.dav_accounts
+        ],
+        "todoist": None
+        if config.todoist is None
+        else {
+            "label": config.todoist.label,
+            "connected_at": config.todoist.connected_at,
+            "error": ctx.local.service_errors.get("todoist", ""),
+        },
+        "paperless": None
+        if config.paperless is None
+        else {
+            "url": config.paperless.url,
+            "tags": config.paperless.tags,
+            "inbox_tag": config.paperless.inbox_tag,
+            "connected_at": config.paperless.connected_at,
+            "has_token": bool(ctx.local.store.service_token("paperless")),
+            "error": ctx.local.service_errors.get("paperless", ""),
+        },
     }
 
 
@@ -187,6 +237,11 @@ class CalendarBody(BaseModel):
     refresh_minutes: int = 30
     on_screens: bool = True
     countdown: bool = False
+    #: CalDAV only: events can be added and changed from Homeframe. None on a
+    #: change keeps what it was.
+    writable: bool | None = None
+    #: Nobody's, in its own name and color on the screens (a school or team feed).
+    own_lane: bool = False
 
 
 def _host(url: str) -> str:
@@ -282,6 +337,8 @@ async def add_calendar(
             username=body.username,
             on_screens=body.on_screens,
             countdown=body.countdown,
+            writable=bool(body.writable) and body.kind == "caldav",
+            own_lane=body.own_lane and not body.person,
         )
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -328,6 +385,14 @@ async def change_calendar(
         return await _change_account_calendar(calendar_id, body, request, ctx, admin)
     old_url = ctx.local.store.calendar_url(calendar_id)
     link_changed = bool(body.url) and ics.normalise_url(body.url or "") != old_url
+    if existing.account:
+        # Found through a CalDAV account: where it is and whose password reads
+        # it are the account's, never changed here.
+        if body.kind != "caldav" or link_changed or body.password:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "That calendar is read through an account."
+            )
+        body.username = existing.username
     if link_changed:
         if not ics.valid_url(body.url or ""):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That is not a web link.")
@@ -368,6 +433,11 @@ async def change_calendar(
                     username=body.username,
                     on_screens=body.on_screens,
                     countdown=body.countdown,
+                    account=source.account,
+                    remote_id=source.remote_id,
+                    writable=body.kind == "caldav"
+                    and (source.writable if body.writable is None else body.writable),
+                    own_lane=body.own_lane and not body.person,
                 )
 
     try:
@@ -404,6 +474,7 @@ async def _change_account_calendar(
                         "refresh_minutes": body.refresh_minutes,
                         "on_screens": body.on_screens,
                         "countdown": body.countdown,
+                        "own_lane": body.own_lane and not body.person,
                     }
                 )
 
@@ -652,6 +723,7 @@ async def remove_list(
         config.lists = [item for item in config.lists if item.id != list_id]
 
     ctx.local.store.update(apply)
+    ctx.local.forget_list_sync(list_id)
     await ctx.local.sources_changed()
     return _public(ctx)
 
@@ -745,6 +817,8 @@ class SignInStart(BaseModel):
     tenant: str = Field(default="common", max_length=100)
     #: "device": a code to type in; "paste" (Google): a link, then the address pasted back.
     method: Literal["device", "paste"] = "device"
+    #: Microsoft only: sign in for Microsoft To Do as well (its lists, two-way).
+    tasks: bool = False
 
 
 class SignInPoll(BaseModel):
@@ -796,6 +870,7 @@ async def start_sign_in(
         "client_secret": body.client_secret.strip(),
         "tenant": tenant,
         "method": body.method,
+        "tasks": body.tasks and body.provider == "microsoft",
     }
     if body.method == "paste":
         if body.provider != "google":
@@ -811,7 +886,8 @@ async def start_sign_in(
         return {"flow": flow, "method": "paste", "auth_url": link, "expires_in": 600}
     try:
         code = await accounts.start_device(
-            body.provider, client_id, tenant=tenant, transport=ctx.local._transport
+            body.provider, client_id, tenant=tenant, transport=ctx.local._transport,
+            **({"tasks": True} if item["tasks"] else {}),
         )
     except accounts.AccountError as exc:
         if exc.code == "scope_refused":
@@ -857,6 +933,7 @@ async def _connect(
                 client_id=item["client_id"],
                 tenant=item["tenant"],
                 connected_at=time.time(),
+                tasks=bool(item.get("tasks")),
             )
         )
 
@@ -1051,6 +1128,12 @@ async def disconnect_account(
         removed.extend(c.id for c in config.calendars if c.account == account.id)
         config.calendars = [c for c in config.calendars if c.account != account.id]
         config.accounts = [a for a in config.accounts if a.id != account.id]
+        for item in config.lists:
+            if item.source == "microsoft_todo" and item.account == account.id:
+                # Its To Do lists stay as Homeframe's own, with their items.
+                item.source, item.account, item.remote_id, item.synced_at = "", "", "", 0.0
+                for entry in item.items:
+                    entry.remote_id = ""
 
     ctx.local.store.update(apply)
     ctx.local.store.forget_account(account.id)

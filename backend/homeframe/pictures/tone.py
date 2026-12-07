@@ -127,6 +127,18 @@ def known(cache: str, ref: str) -> dict[str, Any] | None:
         return _known.get(ref)
 
 
+def forget(cache: str, refs: list[str]) -> None:
+    """These pictures changed (edited in Immich, #122): their tone is worked out again."""
+    with _lock:
+        _load(cache)
+        gone = [ref for ref in refs if _known.pop(ref, None) is not None]
+        if gone:
+            try:
+                _save(cache)
+            except OSError:
+                log.info("tone_not_saved")
+
+
 def flush(cache: str) -> None:
     with _lock:
         _load(cache)

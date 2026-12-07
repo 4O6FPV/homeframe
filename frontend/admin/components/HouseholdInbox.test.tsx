@@ -1,6 +1,6 @@
 /** The household inbox on Home (#127, #52): who shared what, what waits, and only while something does. */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api/inbox', async (importOriginal) => {
@@ -29,6 +29,15 @@ vi.mock('../api/inbox', async (importOriginal) => {
   };
 });
 
+const byo = vi.hoisted(() => ({
+  documentDestinations: vi.fn(async () => ({ destinations: [] as { service: string; account: string; name: string; where: string }[] })),
+  storeDocument: vi.fn(async () => ({ id: 'a1', status: 'done' })),
+}));
+vi.mock('../api/byo', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../api/byo')>();
+  return { ...real, byoApi: { ...real.byoApi, ...byo } };
+});
+
 import { HouseholdInbox, inboxLine } from './HouseholdInbox';
 
 describe('the household inbox', () => {
@@ -51,5 +60,21 @@ describe('the household inbox', () => {
     const reviews = screen.getAllByRole('link', { name: 'Review' });
     expect(reviews.map((link) => link.getAttribute('href'))).toEqual(['#/household/inbox', '#/household/inbox']);
     expect(screen.getAllByRole('button', { name: 'Done' })).toHaveLength(1);
+  });
+
+  it('offers to store a document where the household keeps its papers, when one is connected', async () => {
+    byo.documentDestinations.mockResolvedValueOnce({ destinations: [
+      { service: 'paperless', account: '', name: 'Paperless-ngx', where: 'http://paperless.local/…' },
+    ] });
+    render(<HouseholdInbox />);
+    const [first] = await screen.findAllByRole('button', { name: 'Store in Paperless-ngx' });
+    fireEvent.click(first!);
+    await waitFor(() => expect(byo.storeDocument).toHaveBeenCalledWith('a1', { service: 'paperless', account: '' }));
+  });
+
+  it('offers no storing with nothing connected', async () => {
+    render(<HouseholdInbox />);
+    await screen.findByText('School trip form');
+    expect(screen.queryByRole('button', { name: /Store in/ })).toBeNull();
   });
 });

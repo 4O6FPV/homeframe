@@ -1069,6 +1069,27 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 .hd-win__empty { margin: 0; padding: 1em 0; color: var(--hd-win-fg-a62); }
 .hd-win__agenda-actions { display: flex; justify-content: flex-end; margin-bottom: .6em; }
 .hd-win__agenda-actions[hidden] { display: none; }
+/* All day, at the top of a day (#129): its events as a band of pills, tinted in
+   their person's color, before the day's timed rows. */
+.hd-win__agenda-allday { display: flex; flex-wrap: wrap; gap: .35em; padding-block: .2em; }
+.hd-win__agenda-allday > .hd-win__row--band { flex: 1 1 14em; min-inline-size: 0; max-inline-size: 100%; padding-inline: .7em; border: 0; border-radius: .7em; background: color-mix(in srgb, var(--lane-colour, currentColor) 18%, transparent); }
+.hd-win__agenda-repeat { flex: none; display: inline-flex; color: var(--hd-win-fg-a62); }
+.hd-win__agenda-repeat svg { inline-size: 1em; block-size: 1em; }
+/* A linked calendar that could not be read just now, and how old what it shows is. */
+.hd-win__agenda-trouble { margin: 0; color: var(--hd-win-fg-a62); font-size: .9em; }
+.hd-win__agenda-trouble[hidden] { display: none; }
+/* The day's meal (#129), under its name: a quiet line with the plate. */
+.hd-calday__meal { display: flex; align-items: center; gap: .4em; margin: 0; font-size: .9em; color: var(--hd-win-fg-a62); min-inline-size: 0; }
+.hd-calday__meal svg { flex: none; inline-size: 1.1em; block-size: 1.1em; }
+.hd-calday__meal > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The day's shifts (#129): a person's rotation, quiet beside their dot. */
+.hd-calday__shifts { display: flex; flex-wrap: wrap; gap: .3em 1em; margin: 0; font-size: .9em; color: var(--hd-win-fg-a62); }
+.hd-calday__shift { display: inline-flex; align-items: center; gap: .4em; min-inline-size: 0; }
+/* The editor's repeat (pages/window-event-repeat.js): its parts a column of chips and rows. */
+.hd-win__repeat { display: flex; flex-direction: column; gap: .5em; }
+.hd-win__repeat[hidden], .hd-win__repeat [hidden] { display: none; }
+.hd-win__repeat-custom { margin: 0; color: var(--hd-win-fg-a62); }
+.hd-win__repeat-days > .hd-win__chip { min-inline-size: 3.4em; justify-content: center; }
 /* One event, added or changed (pages/window-event.js): the sheet's own rows and
    chips, a field a finger tall, and nothing of its own to blur or animate — the
    desk that runs it is a Pi 3. */
@@ -1119,6 +1140,15 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   background: var(--hd-win-fg-a6);
 }
 .hd-win__photo-preview[hidden], .hd-win__photo-input[hidden], .hd-win__photo-progress[hidden] { display: none; }
+/* From the library (#122): the albums, then a grid of small pictures to pick one by. */
+.hd-win__photo-albums:empty, .hd-win__photo-grid:empty { display: none; }
+.hd-win__photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35em; max-height: 46vh; overflow-y: auto; }
+.hd-win__photo-cell {
+  padding: 0; border: 2px solid transparent; border-radius: var(--hd-win-r-card); overflow: hidden;
+  aspect-ratio: 1; background: var(--hd-win-fg-a6); cursor: pointer;
+}
+.hd-win__photo-cell.is-picked { border-color: var(--hd-win-hosted-accent); }
+.hd-win__photo-cell img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .hd-win__photo-where { display: flex; flex-direction: column; gap: .5em; }
 .hd-win__photo-note { margin: 0; color: var(--hd-win-fg-a62); font-size: .9em; }
 .hd-win__photo-note:empty { display: none; }

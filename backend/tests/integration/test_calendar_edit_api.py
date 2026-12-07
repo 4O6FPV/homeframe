@@ -2,9 +2,10 @@
 
 What is pinned down here:
 
-- the shapes Home Assistant is sent: `calendar.create_event` for a new event,
-  the websocket's `calendar/event/update` and `/delete` (with the occurrence's
-  `recurrence_id`, never a range) for the rest;
+- the shapes Home Assistant is sent: `calendar.create_event` for a new event
+  (`calendar/event/create` for a repeating one), the websocket's
+  `calendar/event/update` and `/delete` for the rest, with the occurrence's
+  `recurrence_id` and, for "this and following", its range (#129);
 - feature gating: a calendar offers only what its `supported_features` allow,
   and the server refuses the rest whatever the client sends;
 - authorization: a signed-in session may change any calendar, a wall only one
@@ -180,6 +181,59 @@ def test_a_delete_is_the_delete_command(house: AdminClient, ha: MockHA) -> None:
         "entity_id": "calendar.family", "uid": "evt-1",
     }
     assert "recurrence_id" not in sent and "recurrence_range" not in sent
+
+
+def test_a_repeating_event_is_the_create_command_with_its_rule(
+    house: AdminClient, ha: MockHA
+) -> None:
+    response = house.post(
+        "/api/ha/calendar/event", json={**NEW_TIMED, "rrule": "FREQ=WEEKLY;BYDAY=WE;COUNT=10"}
+    )
+    assert response.status_code == 200, response.text
+    sent = next(m for m in ha.commands_received if m.get("type") == "calendar/event/create")
+    assert sent["entity_id"] == "calendar.family"
+    assert sent["event"]["rrule"] == "FREQ=WEEKLY;BYDAY=WE;COUNT=10"
+    assert sent["event"]["dtstart"] == "2026-07-29T14:30:00-07:00"
+    # Not the service as well: one event, once.
+    assert not [c for c in ha.service_calls if c.service == "create_event"]
+
+
+def test_a_rule_no_sheet_makes_never_reaches_ha(house: AdminClient, ha: MockHA) -> None:
+    response = house.post("/api/ha/calendar/event", json={**NEW_TIMED, "rrule": "FREQ=MINUTELY"})
+    assert response.status_code == 422
+    assert not [m for m in ha.commands_received if m.get("type") == "calendar/event/create"]
+
+
+def test_this_and_following_is_the_update_with_its_range(house: AdminClient, ha: MockHA) -> None:
+    body = {
+        **NEW_TIMED, "uid": "evt-2", "recurrence_id": "20260728T090000Z",
+        "recurrence_range": "THISANDFUTURE", "rrule": "FREQ=WEEKLY;BYDAY=TU,TH",
+    }
+    response = house.post("/api/ha/calendar/event/update", json=body)
+    assert response.status_code == 200, response.text
+    sent = next(m for m in ha.commands_received if m.get("type") == "calendar/event/update")
+    assert sent["recurrence_range"] == "THISANDFUTURE"
+    assert sent["event"]["rrule"] == "FREQ=WEEKLY;BYDAY=TU,TH"
+
+
+def test_a_whole_series_and_its_rest_are_deleted_as_asked(house: AdminClient, ha: MockHA) -> None:
+    every = house.post("/api/ha/calendar/event/delete",
+                       json={"entity_id": "calendar.family", "uid": "evt-2"})
+    rest = house.post("/api/ha/calendar/event/delete", json={
+        "entity_id": "calendar.family", "uid": "evt-2",
+        "recurrence_id": "20260728T090000Z", "recurrence_range": "THISANDFUTURE",
+    })
+    assert every.status_code == 200 and rest.status_code == 200, rest.text
+    sent = [m for m in ha.commands_received if m.get("type") == "calendar/event/delete"]
+    assert "recurrence_id" not in sent[0]
+    assert sent[1]["recurrence_range"] == "THISANDFUTURE"
+
+
+def test_a_range_without_an_occurrence_is_refused(house: AdminClient, ha: MockHA) -> None:
+    response = house.post("/api/ha/calendar/event/delete", json={
+        "entity_id": "calendar.family", "uid": "evt-1", "recurrence_range": "THISANDFUTURE",
+    })
+    assert response.status_code == 422
 
 
 def test_has_refusal_is_a_502_with_its_words(house: AdminClient) -> None:

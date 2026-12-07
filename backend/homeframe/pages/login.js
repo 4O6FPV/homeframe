@@ -29,6 +29,36 @@ function landing(user) {
   return (user && user.role === 'admin') ? '/admin' : '/panel';
 }
 
+// The house's own sign-in provider (OpenID Connect), when it has set one up.
+// The link carries the same checked `next`; the server checks it again.
+var SSO_ERRORS = {
+  state: 'That sign-in took too long or did not start here. Try again.',
+  provider: 'Could not reach your sign-in provider. Use your Homeframe password, or try again.',
+  token: 'Your sign-in provider\u2019s answer could not be verified. Tell the person who runs this house.',
+  not_allowed: 'Your sign-in worked, but that account may not use Homeframe. Ask the person who runs this house.',
+  use_password: 'Sign in to this account with its Homeframe password.',
+  denied: 'The sign-in was canceled at your provider.',
+  linked_elsewhere: 'That provider account is already linked to another Homeframe account.',
+  slow_down: 'Too many attempts. Try again shortly.',
+  off: 'Single sign-on is turned off. Use your Homeframe password.'
+};
+(function () {
+  var code = new URLSearchParams(location.search).get('sso_error');
+  if (code) {
+    err.textContent = SSO_ERRORS[code] || 'That sign-in did not work. Try again.';
+    err.hidden = false;
+  }
+  fetch('/api/auth/oidc/status', { credentials: 'same-origin' }).then(function (response) {
+    return response.ok ? response.json() : null;
+  }).then(function (body) {
+    if (!body || !body.enabled) return;
+    var link = document.getElementById('sso-link');
+    if (body.label) link.textContent = 'Sign in with ' + body.label;
+    if (next) link.href = '/api/auth/oidc/login?next=' + encodeURIComponent(next);
+    document.getElementById('sso').hidden = false;
+  }).catch(function () { /* the password form is still here */ });
+})();
+
 function fail(message) {
   err.textContent = message;
   err.hidden = false;

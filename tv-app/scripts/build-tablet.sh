@@ -2,7 +2,7 @@
 # Build a signed release APK of Homeframe for tablets (the :tablet module,
 # app.homeframe.tablet) in the toolchain container and hand it to the server's
 # tablet APK store.
-#   scripts/build-tablet.sh 0.1.1   (versionName; versionCode from it, tablet/build.gradle.kts)
+#   scripts/build-tablet.sh 0.22.0  (versionName; versionCode from it, tablet/build.gradle.kts)
 #
 # The `direct` build: what the server installs over ADB (docs/store/README.md).
 #
@@ -20,7 +20,7 @@
 # a stock docker-compose.yml install calls it `homeframe`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${1:-0.1.0}"
+VERSION="${1:-0.22.0}"
 KEYS="${HOMEFRAME_KEYS:-$HOME/homeframe-keys}"
 SERVER_CONTAINER="${SERVER_CONTAINER:-screens}"
 PROPS="${HOMEFRAME_SIGNING_PROPS:-}"

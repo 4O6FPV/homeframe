@@ -460,9 +460,22 @@ function groupByDay(events) {
   for (const raw of events) {
     const event = normaliseEvent(raw);
     if (!event.valid) continue;
-    const key = event.start.toDateString();
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(event);
+    // An all-day event of several days is on each of them (#129: a long
+    // weekend is at the top of Saturday too, not only Friday). Day by
+    // calendar day, never +24 h (a clock change is not a day); a month at most.
+    const days = [event.start];
+    if (event.allDay && event.end) {
+      for (let d = new Date(event.start), i = 0; i < 31; i += 1) {
+        d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+        if (d >= event.end) break;
+        days.push(d);
+      }
+    }
+    for (const day of days) {
+      const key = day.toDateString();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(day === event.start ? event : { ...event, start: day });
+    }
   }
   for (const list of groups.values()) {
     // All-day first, then chronological — that is the order a person scans.

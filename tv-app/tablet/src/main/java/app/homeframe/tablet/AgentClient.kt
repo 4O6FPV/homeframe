@@ -150,6 +150,35 @@ class AgentClient(
         return raw(request("/api/agent/personal/share").post(form.build()).build(), longCall = true)
     }
 
+    /** Words shared from another app (#127): to the household inbox, as a form without a file. */
+    suspend fun shareText(fields: Map<String, String>): Pair<Int?, JsonObject?> {
+        val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+        fields.forEach { (k, v) -> form.addFormDataPart(k, v) }
+        return raw(request("/api/agent/personal/share").post(form.build()).build())
+    }
+
+    // --- a photo from the library, onto a screen (#122, PickPhotoActivity) -----------
+
+    /** `GET /api/agent/personal/photos`: the albums to pick from. */
+    suspend fun photoAlbums(): Pair<Int?, JsonObject?> = raw(request("/api/agent/personal/photos").get().build())
+
+    /** `GET /api/agent/personal/photos/{album}`: a page of its photos, newest first. */
+    suspend fun albumPhotos(album: String, offset: Int): Pair<Int?, JsonObject?> {
+        val path = LibraryPhotos.albumPath(album, offset) ?: return 404 to null
+        return raw(request(path).get().build())
+    }
+
+    /** A small picture's bytes, by its path on the server (api/wallpapers.py); null when it will not come. */
+    suspend fun picture(path: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            http.newCall(request(path).get().build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
+        }.getOrNull()
+    }
+
+    /** `POST /api/agent/personal/show`: that photo on a screen now. */
+    suspend fun showPhoto(body: JsonObject): Pair<Int?, JsonObject?> =
+        raw(request("/api/agent/personal/show").post(body.toString().toRequestBody(JSON)).build())
+
     /** `GET /api/agent/personal/inbox`: the household inbox's proposals for this person (#52). */
     suspend fun inbox(): JsonObject? = call(request("/api/agent/personal/inbox").get().build())
 

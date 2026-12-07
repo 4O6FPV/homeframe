@@ -11,6 +11,46 @@ export type FrameAction = 'next' | 'previous' | 'pause' | 'resume';
 /** "Fit to this screen" (backend pictures/shape.py, #83). */
 export type FitToScreen = 'all' | 'prefer' | 'only';
 
+/** Photo rules (backend pictures/rules.py, #122): which of a collection's photos show, and which first. */
+export interface PhotoRules {
+  /** Only the photos marked as favorites in Immich. */
+  favorites_only: boolean;
+  /** Only photos with at least this many stars in Immich; 0 is any. */
+  min_rating: number;
+  /** Photos archived in Immich are left out. */
+  skip_archived: boolean;
+  /** Not shown again on this screen until every photo has had its turn. */
+  no_repeats: boolean;
+  /** Newer photos come up sooner. */
+  favor_recent: boolean;
+  /** Photos taken on this day in earlier years come first. */
+  memories: boolean;
+  /** On somebody's birthday in Immich, their photos come first. */
+  birthdays: boolean;
+}
+
+export const NO_RULES: PhotoRules = {
+  favorites_only: false, min_rating: 0, skip_archived: true, no_repeats: false,
+  favor_recent: false, memories: false, birthdays: false,
+};
+
+/** A room's photos (Room.photos): what its screens show unless one has its own. */
+export interface RoomPhotos {
+  /** Another room's id: that room's photos and rules; the rest is then not read. */
+  same_as: string | null;
+  albums: string[];
+  order: 'shuffle' | 'newest' | 'oldest';
+  videos: boolean;
+  leave_out: string[];
+  rules: PhotoRules;
+}
+
+/** An album "Show a photo now" picks from (backend pictures/send.py). */
+export interface PickAlbum { id: string; name: string; kind: string }
+export interface PickPhoto { ref: string; url: string; taken: string | null }
+export interface PickPage { album: string; total: number; offset: number; photos: PickPhoto[] }
+export interface ShownNow { ok: boolean; walls: string[]; tvs: string[]; held: string[]; shown: number }
+
 /** The quiet corner (models/frame.py FrameExtras). */
 export interface FrameExtras {
   time: boolean;
@@ -37,6 +77,8 @@ export interface FrameSettings {
   videos: boolean;
   /** Immich person ids whose photos and clips never show here (#83). */
   leave_out: string[];
+  /** Favorites only, a rating, no repeats, recent photos and memories first (#122). */
+  rules?: PhotoRules;
   /** Two portraits side by side on a landscape screen. */
   pair_portraits: boolean;
   fit: FrameFit;
@@ -139,4 +181,12 @@ export const framesApi = {
   /** One of them into an album: Immich's (added there) or Homeframe's own (a copy). */
   addSuggestion: (id: string, ref: string, album: string) =>
     request<{ ok: boolean; album: string; name: string; kind: string }>('POST', `${framePath(id)}/suggestions/add`, { ref, album }),
+  /** The albums a photo can be picked from to show now (#122); an admin also gets all of Immich. */
+  pickAlbums: () => request<{ albums: PickAlbum[] }>('GET', '/api/photos/pick'),
+  /** One album's photos, newest first, a page at a time. */
+  pickPhotos: (album: string, offset = 0, limit = 60) =>
+    request<PickPage>('GET', `/api/photos/pick/${encodeURIComponent(album)}?offset=${offset}&limit=${limit}`),
+  /** A library photo onto a screen ("screen:<id>"), a room's screens or every screen, now. */
+  showPhotoNow: (body: { ref: string; album: string; target: string; caption?: string; seconds?: number }) =>
+    request<ShownNow>('POST', '/api/photos/show', body),
 };

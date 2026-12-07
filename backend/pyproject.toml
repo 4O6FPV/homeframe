@@ -15,6 +15,10 @@ dependencies = [
     "cryptography>=43.0",
     "argon2-cffi>=23.1",
     "itsdangerous>=2.2",
+    # Checking an identity provider's ID tokens (homeframe/auth/oidc.py): JWT
+    # and JWKS handling by the library that does it properly, on top of
+    # `cryptography`, which is already here. MIT.
+    "PyJWT>=2.10",
     "structlog>=24.4",
     "python-multipart>=0.0.12",
     # The single broker connection every panel rides on (FR-P-1). Declared
@@ -72,6 +76,8 @@ homeframe = ["pages/*"]
 "homeframe.alarms" = ["sounds/*", "sounds/recorded/*"]
 # The feature registry (homeframe/features/registry.py).
 "homeframe.features" = ["*.yaml"]
+# The versions each connected service is tested with (integrations/compat.py).
+"homeframe.integrations" = ["*.yaml"]
 # The built-in album's sample scenes (pictures/library.py, scripts/make_sample_photos.py).
 "homeframe.pictures" = ["samples/*"]
 # The shipped themes (themes/store.py, shipped()): without them a built image has

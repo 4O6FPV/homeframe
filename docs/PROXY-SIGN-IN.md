@@ -50,6 +50,14 @@ Every request, before any handler runs:
 address* (for Authelia, `https://auth.example.com/logout`). Otherwise the proxy
 would sign the phone straight back in on the next request.
 
+## With sign-in through your own provider
+
+Homeframe can also sign people in with an OpenID Connect provider directly
+([OIDC-SIGN-IN.md](OIDC-SIGN-IN.md)). The two do not interfere: a session made
+that way is an ordinary session, which the proxy never replaces, and that flow
+never reads an identity header. Where the proxy's forward-auth covers the
+whole hostname, proxy sign-in is the one sign-in for that path.
+
 ## What an attacker could try
 
 | Attempt | Why it fails |

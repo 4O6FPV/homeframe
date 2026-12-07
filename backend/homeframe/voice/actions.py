@@ -1,0 +1,562 @@
+"""Household actions by voice (#131): "show the front door camera on the kitchen
+screen", "put the calendar on the living room screen", "add milk to the
+shopping list", "what's on today?".
+
+The Homeframe integration registers these as standard Home Assistant intents
+(custom_components/homeframe/intent.py: `HomeframeShowCamera`,
+`HomeframeShowOnScreen`, `HomeframeAddToList`, `HomeframeWhatsOn`), so any
+voice setup reaches them: Assist with the sentences the integration ships, an
+AI agent through Home Assistant's LLM API (each intent is a tool), or a custom
+agent that fires the intent. Whichever heard it, the intent lands here,
+`POST /api/integration/v1/voice/action`, with the words for what and where and
+the satellite it was said to, and Homeframe does the rest:
+
+- finds the camera (Frigate's name, or what the household calls it), the
+  screens (a screen by name, a room, "the TV", or the room it was said in) and
+  the list or the person, by name;
+- holds a Kid or Guest screen's voice to its profile (permissions/voice.py
+  `check_action`): only its own room's screens, a camera only where the
+  profile may see cameras, lists by the lists category. A refusal is said
+  calmly and written in the audit trail, like every scoped voice refusal;
+- does it through the code every other way in uses: a camera is the
+  automation layer's `show_camera` action (what `homeframe.show_camera` runs),
+  a list item its `add_list_item`, today's events the morning brief's
+  (brief/service.py), with its rule for whose calendar a room may hear;
+- answers `speech` to say.
+
+`handled` false is "not Homeframe's": a list that is not a Homeframe list is
+left to Home Assistant's own to-do intents.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from homeframe.automation import targets as screen_targets
+from homeframe.automation.core import ActionError, Caller
+from homeframe.automation.core import run as run_action
+from homeframe.core.logging import get_logger
+
+log = get_logger(__name__)
+
+INTENTS: dict[str, str] = {
+    "show_camera": "HomeframeShowCamera",
+    "show": "HomeframeShowOnScreen",
+    "add_to_list": "HomeframeAddToList",
+    "whats_on": "HomeframeWhatsOn",
+}
+#: What `show` can put on a screen, as it is said back.
+VIEWS: dict[str, str] = {
+    "calendar": "the calendar",
+    "photos": "the photos",
+    "brief": "the morning brief",
+}
+#: The TV app's command for each view (tv/tv_api.py); a TV has no calendar page.
+TV_VIEW: dict[str, str] = {"photos": "start_screensaver", "brief": "show_morning"}
+#: The most events said aloud; the rest are counted.
+SAID_EVENTS = 5
+
+NOT_NOW = "I couldn't do that right now."
+
+_LEAD = re.compile(r"^(?:(?:on|in|to|at|for)\s+)?(?:(?:the|my|our)\s+)?", re.IGNORECASE)
+_ARTICLE = re.compile(r"^(?:the|my|our)\s+", re.IGNORECASE)
+_SCREEN_KIND = re.compile(
+    r"(?:^|\s+)(screens?|displays?|tablets?|panels?|walls?|frames?|tvs?|televisions?|telly)$",
+    re.IGNORECASE,
+)
+_EVERYWHERE = frozenset({
+    "everywhere", "every screen", "all screens", "all the screens", "every room", "all rooms",
+    "the whole house", "whole house",
+})
+_CAMERA_WORD = re.compile(r"\s+(?:camera|cam|cameras)$", re.IGNORECASE)
+_LIST_WORD = re.compile(r"\s+list$", re.IGNORECASE)
+_ME = frozenset({"me", "myself", "i", "my"})
+
+
+def clean(text: Any, *, place: bool = False) -> str:
+    """Words as said, without the article in front ("the Shopping list." →
+    "shopping list"); for a `place`, without its preposition either ("on the
+    Kitchen screen" → "kitchen screen")."""
+    said = " ".join(str(text or "").split()).strip(" .!?,").casefold()
+    return (_LEAD if place else _ARTICLE).sub("", said, count=1).strip()
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.casefold()).strip("_")
+
+
+def clock(value: str | None) -> str:
+    """"3 PM", "5:30 PM" from an event's start."""
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return ""
+    hour = moment.hour % 12 or 12
+    half = "AM" if moment.hour < 12 else "PM"
+    return f"{hour} {half}" if moment.minute == 0 else f"{hour}:{moment.minute:02d} {half}"
+
+
+def joined(parts: list[str]) -> str:
+    if len(parts) <= 1:
+        return "".join(parts)
+    if len(parts) == 2:
+        return f"{parts[0]} and {parts[1]}"
+    return f"{', '.join(parts[:-1])}, and {parts[-1]}"
+
+
+def events_speech(events: list[dict[str, Any]], name: str | None) -> str:
+    """Today's events as a sentence: a person's ("Sam has ...") or the house's."""
+    if not events:
+        return f"{name} has nothing on today." if name else "Nothing is on the calendar today."
+    said = []
+    for event in events[:SAID_EVENTS]:
+        when = "all day" if event.get("all_day") else f"at {clock(event.get('start'))}"
+        who = f" for {event['who']}" if event.get("who") else ""
+        said.append(f"{event['title']} {when}{who}")
+    more = len(events) - len(said)
+    if more > 0:
+        said.append(f"{more} more")
+    if name:
+        return f"{name} has {joined(said)} today."
+    return f"Today: {joined(said)}."
+
+
+@dataclass
+class Target:
+    """The screens an action reaches, and how to say them."""
+
+    panels: list[Any] = field(default_factory=list)
+    tvs: list[dict[str, Any]] = field(default_factory=list)
+    name: str = ""
+    #: Why not, to say, when no screen was found.
+    problem: str | None = None
+
+    @property
+    def rooms(self) -> list[str | None]:
+        """Each screen's room (None: in no room), for the permission check."""
+        return [getattr(p, "room_id", None) or None for p in self.panels] + [
+            tv.get("room") or None for tv in self.tvs]
+
+    @property
+    def ids(self) -> list[str]:
+        """Screen ids as the automation layer takes them (a TV is `tv:<id>`)."""
+        return [p.id for p in self.panels] + [
+            f"{screen_targets.TV_SCREEN}{tv['id']}" for tv in self.tvs]
+
+
+def find_screens(ctx: Any, said: str, here: str | None) -> Target:
+    """The screens `said` names: a screen by its name, a room ("kitchen", "the
+    kitchen screen", "living room TV": its wall or tablet, its TV, or for a
+    room with only a TV, the TV either way), "the TV" (the one in the room it was
+    said in, else the house's only one), every screen, or, with nothing said,
+    the screens of the room it was said in (`here`)."""
+    panels = list(ctx.panels.list())
+    tvs = list(screen_targets.tv_rows())
+    rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
+    text = clean(said, place=True)
+    if text in _EVERYWHERE:
+        return Target(panels, tvs, "every screen") if panels or tvs else Target(
+            problem="There are no screens yet.")
+
+    def room_named(words: str) -> str | None:
+        for room_id, name in rooms.items():
+            if words in (room_id.casefold(), str(name).casefold(), room_id.replace("_", " ")):
+                return room_id
+        return None
+
+    def in_room(room_id: str, kind: str | None) -> Target:
+        label = str(rooms.get(room_id) or room_id.replace("_", " ")).casefold()
+        mine = [] if kind == "tv" else [p for p in panels if p.room_id == room_id]
+        theirs = [t for t in tvs if t.get("room") == room_id]
+        if kind == "screen" and mine:
+            # "The kitchen screen" is its wall or tablet; in a room whose only
+            # screen is a TV, the TV is the screen.
+            theirs = []
+        if not mine and not theirs:
+            what = "TV" if kind == "tv" else "screen"
+            return Target(problem=f"There's no {what} in the {label}.")
+        word = "TV" if (kind == "tv" or not mine) else "screen"
+        return Target(mine, theirs, f"the {label} {word}")
+
+    def named(words: str, kind: str | None) -> Target | None:
+        mine = [] if kind == "tv" else [
+            p for p in panels if words in (str(p.name).casefold(), p.id.casefold())]
+        theirs = [] if kind == "screen" else [
+            t for t in tvs if words in (str(t.get("name") or "").casefold(),
+                                        str(t["id"]).casefold(), f"tv:{t['id']}".casefold())]
+        if not mine and not theirs:
+            return None
+        first = mine[0].name if mine else theirs[0].get("name") or theirs[0]["id"]
+        return Target(mine, theirs, str(first))
+
+    if not text:
+        if here is None:
+            return Target(problem="Which screen?")
+        return in_room(here, None)
+    # A room by its name is every screen in it; a screen's whole name is that screen.
+    if (room_id := room_named(text)) is not None:
+        found = in_room(room_id, None)
+        if found.problem is None:
+            return found
+    if (found := named(text, None)) is not None:
+        return found
+    match = _SCREEN_KIND.search(text)
+    if match is not None:
+        kind = "tv" if match.group(1).startswith(("tv", "tele", "telly")) else "screen"
+        base = text[: match.start()].strip()
+        if not base:
+            if here is not None and in_room(here, kind).problem is None:
+                return in_room(here, kind)
+            if kind == "tv" and len(tvs) == 1:
+                return Target([], tvs, "the TV")
+            if here is not None:
+                return in_room(here, kind)
+            return Target(problem="Which TV?" if kind == "tv" else "Which screen?")
+        if (room_id := room_named(base)) is not None:
+            return in_room(room_id, kind)
+        if (found := named(base, kind)) is not None:
+            return found
+    if (room_id := room_named(text)) is not None:
+        return in_room(room_id, None)  # a room with no screens: say so
+    return Target(problem=f"I couldn't find a screen called {text}.")
+
+
+class VoiceActions:
+    def __init__(self, ctx: Any) -> None:
+        self._ctx = ctx
+
+    # --- who and where -------------------------------------------------------
+
+    def _here(self, body: dict[str, Any]) -> str | None:
+        from homeframe.voice.message import voice_messages_of
+
+        return voice_messages_of(self._ctx)._room(body)  # noqa: SLF001
+
+    def _policy(self, body: dict[str, Any]) -> tuple[str | None, Any]:
+        """The Kid or Guest policy this request is held to, or (None, None) for
+        the house's own voice. A request that came through the scoped agent
+        (`scoped`) from a satellite Homeframe can't place gets the strictest
+        defaults, as `/voice/check` gives it."""
+        from homeframe.voice.scoped import scoped_voice_of
+
+        scoped = scoped_voice_of(self._ctx)
+        caller, policy = scoped.screen_policy(body)
+        if policy is None and body.get("scoped"):
+            permissions = getattr(self._ctx, "permissions", None)
+            where = body.get("satellite") or body.get("device") or "unknown"
+            caller = f"satellite:{where}"
+            policy = permissions.default_voice_policy("guest") if permissions else None
+        if policy is not None:
+            policy, _known = scoped.resolve(policy, body)
+        return caller, policy
+
+    def _cameras_allowed(self, caller: str | None, policy: Any) -> bool:
+        """May this profile see the cameras at all (permissions/policy.py)?"""
+        permissions = getattr(self._ctx, "permissions", None)
+        if permissions is None:
+            return True
+        policies = []
+        if caller and caller.startswith(("panel:", "tv:")):
+            try:
+                policies = permissions.screen_policies(caller)
+            except Exception:  # noqa: BLE001 - unknown: the profile's own rule
+                policies = []
+        mine = [p for p in policies if p.profile == policy.profile]
+        if mine:
+            return all(p.cameras for p in mine)
+        return policy.profile != "guest"
+
+    def _refused(self, body: dict[str, Any], caller: str | None, policy: Any, intent: str,
+                 *, rooms: list[str | None] | None = None,
+                 cameras: bool = True) -> dict[str, Any] | None:
+        """None when allowed; else the answer, with the refusal written down."""
+        from homeframe.permissions.voice import check_action
+        from homeframe.voice.scoped import _now, scoped_voice_of
+
+        if policy is None:
+            return None
+        permissions = getattr(self._ctx, "permissions", None)
+        facts = permissions.facts if permissions is not None else (lambda _ref: None)
+        verdict = check_action(policy, intent, rooms=rooms or [], cameras=cameras,
+                               facts=facts, now=_now())
+        if verdict.allow:
+            return None
+        scoped_voice_of(self._ctx).write_down(
+            caller or "satellite", verdict, intent, str(body.get("text") or intent))
+        return {"handled": True, "ok": False, "speech": verdict.speech, "why": verdict.why,
+                "profile": verdict.profile}
+
+    # --- the actions ----------------------------------------------------------
+
+    async def run(self, body: dict[str, Any], caller: Caller) -> dict[str, Any]:
+        """Do `body["action"]`; answers `handled`, `ok`, `speech` and what was done."""
+        action = str(body.get("action") or "")
+        handler = {
+            "show_camera": self._show_camera,
+            "show": self._show,
+            "add_to_list": self._add_to_list,
+            "whats_on": self._whats_on,
+        }[action]
+        who, policy = self._policy(body)
+        answer = await handler(body, caller, who, policy)
+        log.info("voice_action", action=action, ok=bool(answer.get("ok")),
+                 handled=bool(answer.get("handled")), scoped=policy is not None,
+                 why=answer.get("why"))
+        return answer
+
+    def _camera(self, said: str) -> tuple[str | None, str]:
+        """(Frigate's name, what to call it) for a camera as said: its name
+        (`front_door`, "front door") or what the household calls it. Without a
+        camera list to check against, the words are taken as its name."""
+        text = _CAMERA_WORD.sub("", clean(said)).strip()
+        if not text:
+            return None, ""
+        known: dict[str, str] = {}
+        frigate = getattr(self._ctx, "frigate", None)
+        try:
+            for camera in (frigate.cached_cameras() if frigate is not None else None) or []:
+                known[camera.name] = camera.name.replace("_", " ")
+        except Exception:  # noqa: BLE001 - no Frigate is no list to check against
+            log.debug("voice_action_cameras_unread")
+        try:
+            names = self._ctx.frigate_config.camera_names()
+        except Exception:  # noqa: BLE001
+            names = {}
+        for name, called in names.items():
+            known[name] = called
+        wanted = slug(text)
+        for name, called in known.items():
+            if wanted in (slug(name), slug(called)):
+                return name, _CAMERA_WORD.sub("", called.casefold())
+        if known:
+            return None, text
+        return wanted, text.replace("_", " ")
+
+    async def _show_camera(self, body: dict[str, Any], caller: Caller, who: str | None,
+                           policy: Any) -> dict[str, Any]:
+        from homeframe.automation.screens import CameraBody
+
+        intent = INTENTS["show_camera"]
+        camera, called = self._camera(str(body.get("camera") or ""))
+        if not called:
+            return _no("Which camera?")
+        target = find_screens(self._ctx, str(body.get("screen") or ""), self._here(body))
+        # The permission first: a Kid's voice is not told which screens exist.
+        if refused := self._refused(
+                body, who, policy, intent, rooms=target.rooms,
+                cameras=self._cameras_allowed(who, policy) if policy is not None else True):
+            return refused
+        if camera is None:
+            return _no(f"I couldn't find a camera called {called}.")
+        if target.problem:
+            return _no(target.problem)
+        try:
+            result = await run_action(self._ctx, "show_camera", CameraBody(
+                camera=camera, seconds=int(body.get("seconds") or 60), screens=target.ids,
+            ), caller)
+        except ActionError as exc:
+            log.info("voice_action_failed", action="show_camera", reason=exc.message)
+            return _no(NOT_NOW)
+        reached = [*result.get("walls", []), *result.get("tvs", [])]
+        if not reached:
+            return _no(f"{_capital(target.name)} isn't connected right now.")
+        return {"handled": True, "ok": True, "camera": camera, "screens": reached,
+                "speech": f"Okay, the {called} camera is on {target.name}."}
+
+    async def _show(self, body: dict[str, Any], caller: Caller, who: str | None,
+                    policy: Any) -> dict[str, Any]:
+        intent = INTENTS["show"]
+        what = str(body.get("what") or "")
+        if what not in VIEWS:
+            return _no("I can show the calendar, the photos or the morning brief.")
+        target = find_screens(self._ctx, str(body.get("screen") or ""), self._here(body))
+        if refused := self._refused(body, who, policy, intent, rooms=target.rooms):
+            return refused
+        if target.problem:
+            return _no(target.problem)
+        ctx = self._ctx
+        reached: list[str] = []
+        able = False
+        for panel in target.panels:
+            if what == "calendar":
+                able = True
+                # Awake first: a sheet under a resting screen is seen by nobody.
+                self._force(panel.id, "awake")
+                if ctx.directives.send(panel.id, {"type": "open", "path": "calendar"}):
+                    reached.append(panel.id)
+            elif what == "photos":
+                able = True
+                if getattr(panel, "frame", None) is not None or self._force(panel.id, "photos"):
+                    reached.append(panel.id)
+        command = TV_VIEW.get(what)
+        if command and target.tvs:
+            able = True
+            sent = await screen_targets.to_tvs(ctx, command, {}, [tv["id"] for tv in target.tvs])
+            reached += [f"{screen_targets.TV_SCREEN}{tv}" for tv in sent]
+        if not able:
+            return _no(f"{_capital(target.name)} can't show {VIEWS[what]}.")
+        if not reached:
+            return _no(f"{_capital(target.name)} isn't connected right now.")
+        ctx.audit.record(
+            actor=caller.actor, action="voice.show", target=what,
+            detail={"via": caller.via, "key": caller.token.name, "screens": reached},
+            request=caller.request, outcome="ok",
+        )
+        return {"handled": True, "ok": True, "what": what, "screens": reached,
+                "speech": f"Okay, {VIEWS[what]} is on {target.name}."
+                if what != "photos" else f"Okay, {VIEWS[what]} are on {target.name}."}
+
+    def _force(self, panel_id: str, state: str) -> bool:
+        """A screen state through the scheduler (rules/screen.py), as a rule's."""
+        screens = getattr(self._ctx, "screens", None)
+        if screens is None:
+            return False
+        try:
+            screens.force(panel_id, state, source="voice")
+        except Exception:  # noqa: BLE001 - a screen that can't is a screen not reached
+            log.exception("voice_action_screen_failed", panel=panel_id, state=state)
+            return False
+        return True
+
+    async def _add_to_list(self, body: dict[str, Any], caller: Caller, who: str | None,
+                           policy: Any) -> dict[str, Any]:
+        from homeframe.automation.lists import ItemBody, lists_of
+
+        item = " ".join(str(body.get("item") or "").split()).strip(" .!?,")
+        if not item:
+            return _no("What should I add?")
+        wanted = _LIST_WORD.sub("", clean(body.get("list") or "")).strip() or "shopping"
+        if refused := self._refused(body, who, policy, INTENTS["add_to_list"]):
+            return refused
+        found = None
+        for candidate in lists_of(self._ctx):
+            if candidate["source"] != "homeframe":
+                continue
+            name = _LIST_WORD.sub("", str(candidate["name"]).casefold()).strip()
+            ident = str(candidate["id"]).casefold().removeprefix("todo.")
+            if wanted in (name, ident, ident.replace("_", " ")) or slug(wanted) == ident:
+                found = candidate
+                break
+        if found is None:
+            # Not a Homeframe list: Home Assistant's own to-do intents have it.
+            return {"handled": False, "ok": False, "speech": None, "list": wanted}
+        try:
+            await run_action(self._ctx, "add_list_item",
+                             ItemBody(list=found["id"], item=item[:255]), caller)
+        except ActionError as exc:
+            log.info("voice_action_failed", action="add_to_list", reason=exc.message)
+            return _no(NOT_NOW)
+        name = _LIST_WORD.sub("", str(found["name"])).strip().casefold()
+        return {"handled": True, "ok": True, "list": found["id"], "item": item,
+                "speech": f"Added {item} to the {name} list."}
+
+    async def _whats_on(self, body: dict[str, Any], caller: Caller, who: str | None,
+                        policy: Any) -> dict[str, Any]:
+        from homeframe.brief import assemble
+        from homeframe.brief.service import BriefService
+        from homeframe.core.errors import ServiceError
+        from homeframe.messages.service import messages_of
+        from homeframe.models.person import person_id_for
+        from homeframe.voice.message import voice_messages_of
+
+        intent = INTENTS["whats_on"]
+        ctx = self._ctx
+        here = self._here(body)
+        speaker, speaker_name = voice_messages_of(ctx)._speaker(body)  # noqa: SLF001
+        messages = messages_of(ctx)
+        said = re.sub(r"(?:'s|’s)$", "", clean(body.get("who") or "")).strip()
+        person: tuple[str, str] | None = None
+        room = here
+        if said in _ME:
+            if speaker is None:
+                return _no("I don't know who's asking.")
+            # `_speaker` found them among the household already.
+            person = (speaker, speaker_name or speaker)
+        elif said and said not in ("house", "home", "everyone", "family", "us", "we"):
+            try:
+                person = messages.find_person(said)
+            except ServiceError:
+                try:
+                    room, _name = messages.find_room(said)
+                except ServiceError:
+                    return _no(f"I don't know anyone or any room called {said}.")
+        if refused := self._refused(body, who, policy, intent, rooms=[room]):
+            return refused
+        service = BriefService(ctx)
+        if person is not None:
+            entity_id, name = person
+            try:
+                record = ctx.people.get(person_id_for(entity_id))
+            except Exception:  # noqa: BLE001 - nobody on record shares nothing
+                record = None
+            try:
+                their_room = ctx.where.room_of(entity_id)
+            except Exception:  # noqa: BLE001
+                their_room = None
+            # The screens' own rule for whose day a room may see (brief/assemble.py).
+            if not assemble.may_show(
+                    entity_id, everywhere=bool(record and record.brief.everywhere),
+                    screen_room=here, viewer=speaker,
+                    person_room=None if their_room in (None, "away") else their_room):
+                return {"handled": True, "ok": False, "why": "private",
+                        "speech": f"{name}'s calendar is private."}
+            brief = await service.for_person(entity_id)
+            events = _events(brief)
+            return {"handled": True, "ok": True, "events": events, "who": name,
+                    "speech": events_speech(events, name)}
+        calendars = self._calendars(room)
+        brief = await (service.for_room(room, calendars=calendars) if room
+                       else service.for_house(calendars=calendars))
+        events = _events(brief)
+        return {"handled": True, "ok": True, "events": events, "room": room,
+                "speech": events_speech(events, None)}
+
+    def _calendars(self, room: str | None) -> list[str]:
+        """The house calendars the room's screens show (every screen's, for a
+        room without one of its own)."""
+        from homeframe.rules.looking import board_sources
+
+        def of(panels: list[Any]) -> list[str]:
+            out: list[str] = []
+            for panel in panels:
+                try:
+                    found, _weather = board_sources(
+                        self._ctx.dashboards, getattr(panel, "dashboard_id", None))
+                except Exception:  # noqa: BLE001 - a board that can't be read has none
+                    found = []
+                out += [c for c in found if c not in out]
+            return out
+
+        panels = list(self._ctx.panels.list())
+        return of([p for p in panels if room and p.room_id == room]) or of(panels)
+
+
+def _events(brief: dict[str, Any]) -> list[dict[str, Any]]:
+    """A brief's events for today, the house's then each person's own."""
+    out = [{"title": e["title"], "start": e.get("start"), "all_day": bool(e.get("all_day"))}
+           for e in brief.get("events") or []]
+    for entry in brief.get("people") or []:
+        name = str(((entry.get("person") or {}).get("name")) or "").split(" ")[0]
+        for event in entry.get("events") or []:
+            out.append({"title": event["title"], "start": event.get("start"),
+                        "all_day": bool(event.get("all_day")), **({"who": name} if name else {})})
+    return out
+
+
+def _no(speech: str) -> dict[str, Any]:
+    return {"handled": True, "ok": False, "speech": speech}
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def voice_actions_of(ctx: Any) -> VoiceActions:
+    service = getattr(ctx, "_voice_actions", None)
+    if service is None:
+        service = VoiceActions(ctx)
+        ctx._voice_actions = service  # noqa: SLF001
+    return service

@@ -8,13 +8,14 @@
 - [Remote access](remote-access.md)
 
 ## Home Assistant
-- [Connecting Home Assistant](home-assistant.md) · [Rooms and areas](rooms-and-areas.md) · [Arranging a board](arranging-boards.md) · [People](people.md)
+- [Connecting Home Assistant](home-assistant.md) · [Rooms and areas](rooms-and-areas.md) · [Arranging a board](arranging-boards.md) · [People](people.md) · [Chores the house knows about](chores.md)
 - [The Homeframe integration](homeframe-integration.md) · [Your own scripts](your-own-scripts.md) · [Timers and helpers](home-assistant-helpers.md) · [AI assistants and the automation API](ai-assistants.md)
 - [Alerts on phones](phone-notifications.md) · [MQTT broker](mqtt.md)
 
 ## The day
 - [Without Home Assistant](without-home-assistant.md) · [Calendar links](calendar-links.md) · [Calendars by signing in](calendar-sign-in.md) · [Weather without Home Assistant](weather-open-meteo.md) · [Weather services](weather-providers.md)
 - [Weather](weather.md) · [Calendars](calendars.md) · [Household inbox](household-inbox.md) · [Shopping and to-do lists](todo-lists.md) · [Travel time](travel-time.md) · [Your car](car.md)
+- Your own accounts: [Apple iCloud calendars](icloud-calendar.md) · [Nextcloud](nextcloud.md) · [CalDAV accounts](caldav.md) · [Todoist](todoist.md) · [Microsoft To Do](microsoft-to-do.md) · [Paperless-ngx](paperless.md)
 
 ## The home
 - [Blinds and garage](blinds-and-covers.md) · [Heating and cooling](thermostat.md) · [Robot vacuum](vacuum.md) · [Energy](energy.md)
@@ -36,7 +37,7 @@
 - [Raspberry Pi](raspberry-pi.md) · [Turning a screen](screen-rotation.md) · [Device health](device-health.md) · [Raspberry Pi Imager](raspberry-pi-imager.md) · [Mini PC](mini-pc.md) · [SSH and the Pi's address](raspberry-pi-ssh.md) · [Screen updates](screen-updates.md) · [The Homeframe images](images.md) · [Android tablets](android-tablet.md) · [A tablet as a speaker](tablet-speaker.md) · [The app on your phone](phone-app.md) · [Android TV](android-tv.md) · [Developer mode](android-debugging.md) · [HDMI-CEC](hdmi-cec.md) · [Fully Kiosk](fully-kiosk.md) · [FreeKiosk](freekiosk.md) · [Kiosk Satellite](kiosk-satellite.md) · [Panel Assistant](panel-assistant.md) · [TouchKio](touchkio.md) · [WallPanel](wallpanel.md) · [Smart plug](smart-plug.md) · [E-ink](eink-displays.md) · [Frames](frames.md)
 
 ## Network
-- [Found on the network](network-discovery.md) · [An address speakers can reach](speaker-address.md) · [Your home network](home-network.md) · [HTTPS and a domain](https-and-domain.md) · [Single sign-on](single-sign-on.md)
+- [Found on the network](network-discovery.md) · [An address speakers can reach](speaker-address.md) · [Your home network](home-network.md) · [HTTPS and a domain](https-and-domain.md) · [Single sign-on](single-sign-on.md) · [Sign in with your own provider](sign-in-with-your-provider.md)
 
 ## Boards and themes
 - [Community gallery](community-gallery.md)

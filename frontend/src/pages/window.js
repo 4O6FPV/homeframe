@@ -104,10 +104,11 @@ import { installOpen } from './window-open.js';
 import { installFocus } from './window-focus.js';
 import { installPhone } from './window-phone.js';
 import { installPocket } from './window-pocket.js';
-import { installPhoto } from './window-photo.js';
+import { installPhoto } from './window-photo-menu.js';
 import { installPlaying } from './window-playing.js';
 import { installRooms } from './window-rooms.js';
 import { installTiles } from './window-tiles.js';
+import { onOpenRequest } from '../runtime/open-request.js';
 /** core/settle.js on the window board: off until it costs no frame (see below). */
 const SETTLE_BOARD = false;
 
@@ -375,6 +376,8 @@ function createWindowFace(ctx) {
     previewTimer = seconds ? setTimeout(() => { previewNight(0); update(w.live.states); }, seconds * 1000 + 50) : null;
   };
   globalThis.addEventListener?.('homeframe-preview', onPreview);
+  // "Put the calendar on this screen", asked by voice (runtime/open-request.js).
+  const stopOpenRequests = onOpenRequest((path) => w.openPath?.(path));
   loadPeople().catch(() => {});
   // Last, once everything a callback can reach exists: both answer at once on
   // a page that has been running (a live publish), not only later.
@@ -486,6 +489,7 @@ function createWindowFace(ctx) {
       stopPeople();
       w.stopPower();
       globalThis.removeEventListener?.('homeframe-preview', onPreview);
+      stopOpenRequests();
       clearTimeout(previewTimer);
       // Counted, not toggled: a republish mounts the new window before the old
       // one's teardown runs, and a plain remove here brought the classic

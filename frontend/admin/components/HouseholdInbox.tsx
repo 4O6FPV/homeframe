@@ -8,10 +8,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { t } from '../../src/core/i18n.js';
+import { byoApi, type DocumentDestination } from '../api/byo';
 import { inboxApi, type InboxItem } from '../api/inbox';
 import { Section } from './Shell';
 import { Button, Status } from './ui/ad';
-import { inboxLine, itemName } from './inbox/InboxItemCard';
+import { canStore, inboxLine, itemName } from './inbox/InboxItemCard';
 import { waitingLine } from './inbox/proposalForm';
 
 export { inboxLine } from './inbox/InboxItemCard';
@@ -21,6 +22,13 @@ const REVIEW = '#/household/inbox';
 export function HouseholdInbox() {
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Where a document can be stored (Paperless-ngx, a Nextcloud folder): none unless connected. */
+  const [destinations, setDestinations] = useState<DocumentDestination[]>([]);
+  const [storing, setStoring] = useState('');
+
+  useEffect(() => {
+    byoApi.documentDestinations().then((said) => setDestinations(said.destinations)).catch(() => setDestinations([]));
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -49,11 +57,23 @@ export function HouseholdInbox() {
       setError(problem instanceof Error ? problem.message : String(problem));
     }
   };
+  const store = async (item: InboxItem, destination: DocumentDestination) => {
+    setStoring(item.id);
+    try {
+      await byoApi.storeDocument(item.id, { service: destination.service, account: destination.account });
+      await load();
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : String(problem));
+    } finally {
+      setStoring('');
+    }
+  };
 
   return (
     <Section title={t('admin.inbox.title')}>
       <p className="text-sm text-ink-2">{t('admin.inbox.why')}</p>
       {error ? <Status status={{ tone: 'error', message: t('admin.inbox.unread', { error }) }} /> : null}
+      {destinations.length ? <p className="text-sm text-ink-2">{t('admin.inbox.storeWhy')}</p> : null}
       <ul className="m-0 flex list-none flex-col p-0" aria-label={t('admin.inbox.list')}>
         {items.map((item) => {
           const waiting = (item.proposals ?? []).some((p) => p.status === 'proposed');
@@ -72,6 +92,16 @@ export function HouseholdInbox() {
                   {t('admin.inbox.open')}
                 </a>
               ) : null}
+              {canStore(item) ? destinations.map((destination) => (
+                <Button
+                  key={`${destination.service}:${destination.account}`}
+                  size="sm"
+                  disabled={storing === item.id}
+                  onClick={() => store(item, destination)}
+                >
+                  {t('admin.inbox.storeIn', { service: destination.name })}
+                </Button>
+              )) : null}
               <a className={`hda-btn hda-btn--sm${waiting ? ' hda-btn--primary' : ''}`} href={REVIEW}>{t('admin.inbox.review')}</a>
               {waiting ? null : <Button size="sm" onClick={() => done(item)}>{t('admin.inbox.done')}</Button>}
             </li>

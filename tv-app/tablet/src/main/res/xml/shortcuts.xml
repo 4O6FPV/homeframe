@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The launcher icon's long press: Quick add (#127) and the personal app's settings (#90).
      On a room's screen Quick add is turned off (Quick.shortcuts) and the settings send
-     whoever opened them back to the wall. -->
+     whoever opened them back to the wall. Launchers show the first four or five; Send a
+     message, and any of these, can also be pinned as an icon of its own (Settings → Home
+     screen shortcuts, Quick.pin). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="add_item"
@@ -29,6 +31,20 @@
             android:targetPackage="app.homeframe.tablet"
             android:targetClass="app.homeframe.tablet.QuickAddActivity">
             <extra android:name="kind" android:value="event" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_task"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_task"
+        android:shortcutShortLabel="@string/shortcut_add_task"
+        android:shortcutLongLabel="@string/shortcut_add_task_long"
+        android:shortcutDisabledMessage="@string/shortcut_needs_personal">
+        <intent
+            android:action="app.homeframe.tablet.QUICK_ADD"
+            android:targetPackage="app.homeframe.tablet"
+            android:targetClass="app.homeframe.tablet.QuickAddActivity">
+            <extra android:name="kind" android:value="task" />
         </intent>
     </shortcut>
     <shortcut

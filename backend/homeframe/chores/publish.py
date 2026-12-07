@@ -22,6 +22,10 @@ from homeframe.mqtt.discovery import DISCOVERY_PREFIX, MANUFACTURER, slugify
 EVENT_CHORE = "homeframe_chore_completed"
 EVENT_ROUTINE = "homeframe_routine_completed"
 EVENT_REWARD = "homeframe_reward_redeemed"
+# #145: a sensor made a chore; finishing chores switched something; a pet was fed.
+EVENT_OPENED = "homeframe_chore_created"
+EVENT_UNLOCK = "homeframe_chores_unlocked"
+EVENT_FED = "homeframe_pet_fed"
 
 
 def _dumps(payload: Any) -> str:

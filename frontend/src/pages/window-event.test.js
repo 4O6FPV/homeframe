@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { calendarSheet, eventEditor } from './window-house.js';
+import { eventEditor } from './window-house.js';
+import { calendarSheet } from './window-calendar.js';
 
 // The family view's stylesheet never loads in jsdom: ready at once here.
 vi.mock('../widgets/calendar-people.js', async (original) => ({ ...(await original()), styled: () => Promise.resolve() }));
@@ -116,7 +117,7 @@ describe('the event sheet', () => {
     const api = { createCalendarEvent: vi.fn().mockResolvedValue({ ok: true }) };
     const root = mount(eventSheet({ api, calendars: ['calendar.family'], now }));
     // One calendar: no choice to make.
-    expect(root.querySelector('.hd-win__label')).toBeNull();
+    expect([...root.querySelectorAll('.hd-win__label')].map((n) => n.textContent)).not.toContain('Calendar');
     const title = root.querySelector('input[aria-label="Event"]');
     title.value = 'Holiday';
     title.dispatchEvent(new Event('input'));
@@ -142,15 +143,19 @@ describe('the event sheet', () => {
     expect(chipNamed(root, 'Add').disabled).toBe(false);
   });
 
-  it('a repeating event says it changes this one only, and deletes on the second tap', async () => {
+  const series = () => ({
+    entity_id: 'calendar.family', uid: 'u1', recurrence_id: '20260729T160000Z', rrule: 'FREQ=WEEKLY;BYDAY=WE',
+    summary: 'Swimming', start: at(9).toISOString(), end: at(10).toISOString(),
+  });
+
+  it('a repeating event says how it repeats, and deletes this one on the second tap', async () => {
     const api = { updateCalendarEvent: vi.fn().mockResolvedValue({}), deleteCalendarEvent: vi.fn().mockResolvedValue({}) };
-    const event = {
-      entity_id: 'calendar.family', uid: 'u1', recurrence_id: '20260729T160000Z', rrule: 'FREQ=WEEKLY',
-      summary: 'Swimming', start: at(9).toISOString(), end: at(10).toISOString(),
-    };
     const onDone = vi.fn();
-    const root = mount(eventSheet({ api, event, rights: ['delete', 'update'], onDone, now }));
-    expect(root.textContent).toContain('this one only');
+    const root = mount(eventSheet({ api, event: series(), rights: ['delete', 'update'], onDone, now }));
+    expect(root.querySelector('.hd-win__event-repeats').textContent).toBe('Repeats: Every week on Wednesday');
+    // "This event" is the change's scope at first: the repeat is not offered for one occurrence.
+    expect(chipNamed(root, 'This event').getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('.hd-win__repeat').hidden).toBe(true);
     const del = chipNamed(root, 'Delete this one');
     del.click();
     expect(api.deleteCalendarEvent).not.toHaveBeenCalled();
@@ -160,13 +165,112 @@ describe('the event sheet', () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  it('this one only: an update of the occurrence with no rule and no range', async () => {
+    const api = { updateCalendarEvent: vi.fn().mockResolvedValue({}) };
+    const root = mount(eventSheet({ api, event: series(), rights: ['update'], now }));
+    chipNamed(root, 'Save').click();
+    await flush();
+    const body = api.updateCalendarEvent.mock.calls[0][0];
+    expect(body).toMatchObject({ uid: 'u1', recurrence_id: '20260729T160000Z' });
+    expect(body).not.toHaveProperty('recurrence_range');
+    expect(body).not.toHaveProperty('rrule');
+  });
+
+  it('this and following: the range, and a new rule when the repeat changed', async () => {
+    const api = { updateCalendarEvent: vi.fn().mockResolvedValue({}) };
+    const root = mount(eventSheet({ api, event: series(), rights: ['update'], now }));
+    chipNamed(root, 'This and following').click();
+    expect(root.querySelector('.hd-win__repeat').hidden).toBe(false);
+    // Wednesdays and Fridays from here on.
+    const fri = [...root.querySelectorAll('.hd-win__repeat-days .hd-win__chip')].find((c) => c.getAttribute('aria-label') === 'Friday');
+    fri.click();
+    chipNamed(root, 'Save').click();
+    await flush();
+    expect(api.updateCalendarEvent.mock.calls[0][0]).toMatchObject({
+      uid: 'u1', recurrence_id: '20260729T160000Z', recurrence_range: 'THISANDFUTURE', rrule: 'FREQ=WEEKLY;BYDAY=WE,FR',
+    });
+  });
+
+  it('this and following, the repeat unchanged: the series keeps its own rule', async () => {
+    const api = { updateCalendarEvent: vi.fn().mockResolvedValue({}) };
+    const root = mount(eventSheet({ api, event: series(), rights: ['update'], now }));
+    chipNamed(root, 'This and following').click();
+    chipNamed(root, 'Save').click();
+    await flush();
+    const body = api.updateCalendarEvent.mock.calls[0][0];
+    expect(body.recurrence_range).toBe('THISANDFUTURE');
+    expect(body).not.toHaveProperty('rrule');
+  });
+
+  it('stopping the repeat from here is the occurrence alone', async () => {
+    const api = { updateCalendarEvent: vi.fn().mockResolvedValue({}) };
+    const root = mount(eventSheet({ api, event: series(), rights: ['update'], now }));
+    chipNamed(root, 'This and following').click();
+    const never = [...root.querySelectorAll('.hd-win__repeat .hd-win__chip')].find((c) => c.textContent === 'Never');
+    never.click();
+    chipNamed(root, 'Save').click();
+    await flush();
+    expect(api.updateCalendarEvent.mock.calls[0][0]).toMatchObject({ recurrence_range: 'THISANDFUTURE', rrule: 'FREQ=DAILY;COUNT=1' });
+  });
+
+  it('deletes this and following, or every one', async () => {
+    const api = { deleteCalendarEvent: vi.fn().mockResolvedValue({}) };
+    const root = mount(eventSheet({ api, event: series(), rights: ['delete'], now }));
+    chipNamed(root, 'This and following').click();
+    const following = chipNamed(root, 'Delete this and following');
+    following.click();
+    following.click();
+    await flush();
+    expect(api.deleteCalendarEvent).toHaveBeenLastCalledWith({
+      entity_id: 'calendar.family', uid: 'u1', recurrence_id: '20260729T160000Z', recurrence_range: 'THISANDFUTURE',
+    });
+    // A delete closes the sheet: the whole series from a sheet opened again.
+    document.body.replaceChildren();
+    const again = mount(eventSheet({ api, event: series(), rights: ['delete'], now }));
+    const every = chipNamed(again, 'Delete every one');
+    every.click();
+    every.click();
+    await flush();
+    expect(api.deleteCalendarEvent).toHaveBeenLastCalledWith({ entity_id: 'calendar.family', uid: 'u1', recurrence_id: null });
+  });
+
+  it('a new event repeats weekly on the days picked, until a date', async () => {
+    const api = { createCalendarEvent: vi.fn().mockResolvedValue({ ok: true }) };
+    const root = mount(eventSheet({ api, calendars: ['calendar.family'], now }));
+    const title = root.querySelector('input[aria-label="Event"]');
+    title.value = 'Soccer';
+    title.dispatchEvent(new Event('input'));
+    const repeat = root.querySelector('.hd-win__repeat');
+    const pick = (text) => [...repeat.querySelectorAll('.hd-win__chip')].find((c) => c.textContent === text).click();
+    pick('Weekly');
+    // The start's own day (Wednesday) is picked; Monday added.
+    [...repeat.querySelectorAll('.hd-win__repeat-days .hd-win__chip')].find((c) => c.getAttribute('aria-label') === 'Monday').click();
+    pick('On a date');
+    chipNamed(root, 'Add').click();
+    await flush();
+    const body = api.createCalendarEvent.mock.calls[0][0];
+    // UNTIL: the end of October 29th here, in UTC (the 30th west of Greenwich).
+    expect(body.rrule).toMatch(/^FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=202610(29|30)T\d{6}Z$/);
+  });
+
+  it('a new event that does not repeat sends no rule', async () => {
+    const api = { createCalendarEvent: vi.fn().mockResolvedValue({ ok: true }) };
+    const root = mount(eventSheet({ api, calendars: ['calendar.family'], now }));
+    const title = root.querySelector('input[aria-label="Event"]');
+    title.value = 'Once';
+    title.dispatchEvent(new Event('input'));
+    chipNamed(root, 'Add').click();
+    await flush();
+    expect(api.createCalendarEvent.mock.calls[0][0]).not.toHaveProperty('rrule');
+  });
+
   it('a change is saved as an update of the same event', async () => {
     const api = { updateCalendarEvent: vi.fn().mockResolvedValue({}) };
     const event = { entity_id: 'calendar.family', uid: 'u9', summary: 'Call', start: at(9).toISOString(), end: at(10).toISOString() };
     const root = mount(eventSheet({ api, event, rights: ['update'], now }));
     // No delete where the calendar does not allow it, and no calendar choice.
     expect(chipNamed(root, 'Delete')).toBeUndefined();
-    expect(root.querySelector('.hd-win__label')).toBeNull();
+    expect([...root.querySelectorAll('.hd-win__label')].map((n) => n.textContent)).not.toContain('Calendar');
     const where = root.querySelector('input[aria-label="Where"]');
     where.value = 'Kitchen';
     where.dispatchEvent(new Event('input'));

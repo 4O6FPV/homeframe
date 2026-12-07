@@ -18,18 +18,19 @@ import { setResting } from '../core/rest.js';
 import { closeForHome, homeHold } from '../runtime/home-return.js';
 import { setAlerts } from '../core/alerts.js';
 import { offerAttention } from '../core/attention.js';
-import { apiFor, BOARDS, edgeApi, edgeBoard, edgeStates, frigateFor, houseStates, slowPicture, standaloneApi } from './crawl-fixtures.js';
+import { apiFor, BOARDS, edgeApi, edgeBoard, edgeStates, frigateFor, houseChores, houseStates, slowPicture, standaloneApi } from './crawl-fixtures.js';
 import { setMusicMode } from '../core/music-mode.js';
 import { createMockMusicServer } from '../pages/music-mode/mock.js';
 import { wearWorld } from '../core/world.js';
 import { getLocale, setLocale } from '../core/i18n.js';
 import { createScreenLanguage } from '../runtime/screen-language.js';
 import { loadPeople } from '../core/people.js';
-import { setCalendarMode } from '../pages/window-house.js';
+import { setCalendarMode } from '../pages/window-calendar.js';
 import { prefetchParts } from '../core/lazy.js';
 import THEMES from './themes.json';
 import { refusalWords } from '../core/access.js';
 import { setMusicAccess } from '../core/music-access.js';
+import { choresIo } from '../pages/window-chores.js';
 import { tileKeys } from '../core/arrange.js';
 
 const params = new URLSearchParams(globalThis.location.search);
@@ -85,6 +86,11 @@ const board = access ? { ...staged, config: {
 // A guest's music ("queue only", #67): music mode and the music sheet as a
 // guest's screen draws them (see what plays, add songs; no other controls).
 if (access === 'guest') setMusicAccess({ music: 'queue', play_next: params.get('next') === '1' });
+
+// `?chores=house` (#145): the chore chart of a house that knows itself, answered
+// here instead of by a server: a chore the dishwasher made, an away person's
+// chore up for grabs, what finishing unlocks, and a pet that has been fed.
+if (params.get('chores') === 'house') Object.assign(choresIo, houseChores());
 
 document.documentElement.dataset.tier = board.tier;
 // `?theme=<id>`: the board wearing a shipped theme (core/world.js; the catalog

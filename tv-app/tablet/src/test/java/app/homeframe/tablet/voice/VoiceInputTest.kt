@@ -9,11 +9,15 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
@@ -153,5 +157,42 @@ class VoiceInputTest {
 
         val result = voiceInput.start().first()
         assert(result is AudioResult.StopDetected)
+    }
+
+    @Test
+    fun streamed_audio_is_the_microphone_audio_byte_for_byte() = runTest {
+        // As AudioRecordMicrophone does: one direct buffer, refilled on each read, position
+        // and limit set by hand; each read here a different, short or full, chunk of speech.
+        val chunks = List(5) { n ->
+            ByteBuffer.allocate(2 * (100 + 37 * n)).order(ByteOrder.LITTLE_ENDIAN).apply {
+                for (i in 0 until capacity() / 2) putShort(((n + 1) * 1000 + i * 7).toShort())
+            }.array()
+        }
+        val microphone = object : StubMicrophone() {
+            private val buffer = ByteBuffer.allocateDirect(1024)
+            private var n = 0
+            override fun read(): ByteBuffer {
+                val chunk = chunks[n++ % chunks.size]
+                buffer.clear()
+                buffer.put(chunk)
+                buffer.position(0)
+                buffer.limit(chunk.size)
+                return buffer
+            }
+        }
+        // The wake word model reads the whole buffer after the copy (and moves its position).
+        val wakeWord = object : StubWakeWord() {
+            override fun detect(audio: ByteBuffer): List<String> {
+                while (audio.hasRemaining()) audio.get()
+                return emptyList()
+            }
+        }
+        val voiceInput = createVoiceInput(microphone = microphone, wakeWord = wakeWord)
+        voiceInput.isStreaming = true
+
+        val streamed = voiceInput.start().filterIsInstance<AudioResult.Audio>().take(chunks.size).toList()
+
+        assertEquals(chunks.map { it.toList() }, streamed.map { it.audio.toByteArray().toList() })
+        assertTrue(streamed.all { AudioLevel.peakOf(it.audio) > 0 })
     }
 }

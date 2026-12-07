@@ -197,6 +197,24 @@ class Inbox:
             self._col.put(item_id, record)
         return record
 
+    def filed(self, item_id: str, where: dict[str, Any], by: str = "") -> dict[str, Any]:
+        """The item was stored in a document service (Paperless-ngx, a
+        Nextcloud folder): remembered on it and in its history, and it is done
+        unless a proposal from it still waits to be decided."""
+
+        def change(record: dict[str, Any]) -> None:
+            record["filed"] = where
+            record.setdefault("history", []).append({
+                "at": float(where.get("at") or time.time()), "by": by[:64],
+                "what": "filed", "service": where.get("service"),
+            })
+            waiting = any(p.get("status") in ("proposed", "writing")
+                          for p in record.get("proposals") or [])
+            if record.get("status") == "pending" and not waiting:
+                record["status"] = "done"
+
+        return self.update(item_id, change)
+
     def delete(self, item_id: str) -> None:
         with self._lock:
             self._remove(self.get(item_id))
@@ -237,6 +255,8 @@ def public(record: dict[str, Any]) -> dict[str, Any]:
     out["proposals"] = record.get("proposals") or []
     out["history"] = (record.get("history") or [])[-20:]
     out["file"] = bool(record.get("ext")) and not record.get("file_gone")
+    if isinstance(record.get("filed"), dict):
+        out["filed"] = {k: record["filed"].get(k) for k in ("service", "at")}
     return out
 
 

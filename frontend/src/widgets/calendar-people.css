@@ -96,6 +96,9 @@ button.hd-calpeople__event { cursor: pointer; }
   white-space: nowrap;
 }
 .hd-calpeople__when {
+  display: flex;
+  align-items: center;
+  gap: .3em;
   font-size: .85em;
   color: var(--cal-dim);
   font-variant-numeric: tabular-nums;
@@ -330,3 +333,28 @@ button.hd-calmonth__day { position: relative; overflow: hidden; }
   .hd-calmonth__time,
   .hd-calmonth__who { display: none; }
 }
+
+/* All day, at the top of each day (#129): a band of whole-day events, each in
+ * its person's color, wrapping as a row of pills. */
+.hd-calpeople__allday { display: flex; flex-wrap: wrap; gap: .3em; }
+.hd-calpeople__event.is-band { inline-size: auto; flex: 1 1 12em; max-inline-size: 100%; }
+/* A shared event's rail: a stripe in each of its people's colors. */
+.hd-calpeople__rail.is-shared { display: flex; flex-direction: column; background: none; overflow: hidden; }
+.hd-calpeople__rail.is-shared > span { flex: 1; background: var(--lane-colour, currentColor); }
+.hd-calpeople__when > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.hd-calpeople__repeat { display: inline-flex; flex: none; color: var(--cal-dim); }
+.hd-calpeople__repeat svg { inline-size: 1em; block-size: 1em; }
+/* A shift rotation's day: a light band in the person's color, not an event. */
+.hd-calpeople__shift {
+  padding-block: .15em;
+  padding-inline: .6em;
+  border-radius: .4em;
+  background: color-mix(in srgb, var(--lane-colour, currentColor) 10%, transparent);
+  border-inline-start: .22em dashed var(--lane-colour, currentColor);
+  font-size: .85em;
+  color: var(--cal-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-callegend__item.is-all { font-weight: 650; }

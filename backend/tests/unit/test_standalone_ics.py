@@ -371,3 +371,75 @@ async def test_a_fetch_that_drags_on_stops_at_the_deadline(
     with pytest.raises(ics.FeedError) as caught:
         await ics.fetch_ics("https://cal.example.test/x.ics", transport=httpx.MockTransport(answer))
     assert caught.value.code == "unreachable"
+
+
+# --- daylight saving and other zones (#129) ---------------------------------
+
+DST_FEED = b"""BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//test//EN
+BEGIN:VTIMEZONE
+TZID:America/New_York
+BEGIN:STANDARD
+DTSTART:19701101T020000
+RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU
+TZOFFSETFROM:-0400
+TZOFFSETTO:-0500
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:19700308T020000
+RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU
+TZOFFSETFROM:-0500
+TZOFFSETTO:-0400
+END:DAYLIGHT
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:practice@example.com
+SUMMARY:Practice
+DTSTART;TZID=America/New_York:20261026T090000
+DTEND;TZID=America/New_York:20261026T100000
+RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4
+END:VEVENT
+BEGIN:VEVENT
+UID:call@example.com
+SUMMARY:Call with London
+DTSTART;TZID=Europe/London:20261029T170000
+DTEND;TZID=Europe/London:20261029T173000
+RRULE:FREQ=DAILY;COUNT=5
+END:VEVENT
+END:VCALENDAR
+"""
+
+
+def test_a_weekly_event_keeps_its_wall_time_across_the_clock_change() -> None:
+    events = ics.parse_calendar(
+        DST_FEED, datetime(2026, 10, 20, tzinfo=NY), datetime(2026, 12, 1, tzinfo=NY), NY
+    )
+    practice = [e["start"] for e in events if e["summary"] == "Practice"]
+    # 9:00 every Monday: daylight time before November 1st, standard after.
+    assert practice == [
+        "2026-10-26T09:00:00-04:00",
+        "2026-11-02T09:00:00-05:00",
+        "2026-11-09T09:00:00-05:00",
+        "2026-11-16T09:00:00-05:00",
+    ]
+    assert "FREQ=WEEKLY" in next(e for e in events if e["summary"] == "Practice")["rrule"]
+
+
+def test_an_event_in_another_zone_keeps_its_own_clock_change() -> None:
+    """London has fallen back a week before New York does: 17:00 there is
+    13:00 here until New York falls back too, then noon (the moment is
+    London's wall time, never a fixed offset)."""
+    events = ics.parse_calendar(
+        DST_FEED, datetime(2026, 10, 20, tzinfo=NY), datetime(2026, 12, 1, tzinfo=NY), NY
+    )
+    calls = [datetime.fromisoformat(e["start"]).astimezone(NY).strftime("%m-%d %H:%M")
+             for e in events if e["summary"] == "Call with London"]
+    assert calls == ["10-29 13:00", "10-30 13:00", "10-31 13:00", "11-01 12:00", "11-02 12:00"]
+
+
+def test_a_feed_says_how_an_event_repeats() -> None:
+    swim = next(e for e in _december() if e["summary"] == "Swim lessons")
+    assert "FREQ=WEEKLY" in swim["rrule"] and "BYDAY=MO,WE" in swim["rrule"]
+    visit = next(e for e in _december() if e["summary"] == "Grandma visiting")
+    assert "rrule" not in visit

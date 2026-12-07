@@ -450,6 +450,17 @@ class Permissions:
         if account is None:
             return []
         person = person_id_for(account.person_entity_id) if account.person_entity_id else None
+        if account.role != "admin" and account.oidc_profile == "kid":
+            # The identity provider's groups say this account is a kid's
+            # (#140, auth/oidc.py). It is held to the Kid profile unless the
+            # house already gave its person a restricted one, which stands.
+            stored = self.person_assignment(person)
+            if stored.profile not in ("kid", "guest", "simple"):
+                policy = self._policy(
+                    Assignment(profile="kid", rooms=stored.rooms), None,
+                    grants_of=f"person:{person}" if person else None,
+                )
+                return [policy] if policy is not None else []
         return self.person_policies(person, admin=account.role == "admin")
 
     def preview_policies(self, value: str) -> list[Policy]:

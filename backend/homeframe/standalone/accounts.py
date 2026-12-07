@@ -74,6 +74,9 @@ PASTE_REDIRECT = "http://127.0.0.1:53682/"
 MICROSOFT_LOGIN = "https://login.microsoftonline.com/{tenant}/oauth2/v2.0"
 GRAPH = "https://graph.microsoft.com/v1.0"
 MICROSOFT_SCOPE = "offline_access https://graph.microsoft.com/Calendars.Read"
+#: Asked for as well when the household wants its Microsoft To Do lists
+#: (standalone/tasks.py): reading and changing tasks, nothing else.
+MICROSOFT_TASKS_SCOPE = MICROSOFT_SCOPE + " https://graph.microsoft.com/Tasks.ReadWrite"
 
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 #: Renew an access token this long before it runs out.
@@ -180,6 +183,7 @@ async def start_device(
     client_id: str,
     *,
     tenant: str = "common",
+    tasks: bool = False,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> DeviceCode:
     """Ask for a code to show; the person enters it at the address given."""
@@ -188,7 +192,8 @@ async def start_device(
     if provider == "google":
         url, scope = GOOGLE_DEVICE, GOOGLE_SCOPE
     elif provider == "microsoft":
-        url, scope = _microsoft(tenant, "/devicecode"), MICROSOFT_SCOPE
+        url = _microsoft(tenant, "/devicecode")
+        scope = MICROSOFT_TASKS_SCOPE if tasks else MICROSOFT_SCOPE
     else:
         raise AccountError("Unknown provider.", code="bad_client")
     status, answer = await _call("POST", url, data={"client_id": client_id, "scope": scope},
@@ -374,6 +379,7 @@ async def refresh(
     *,
     client_secret: str = "",
     tenant: str = "common",
+    tasks: bool = False,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> Tokens:
     """A new access token (and, from Microsoft, a new refresh token)."""
@@ -384,7 +390,7 @@ async def refresh(
     if provider == "google":
         data["client_secret"] = client_secret
     else:
-        data["scope"] = MICROSOFT_SCOPE
+        data["scope"] = MICROSOFT_TASKS_SCOPE if tasks else MICROSOFT_SCOPE
     status, answer = await _call("POST", _token_url(provider, tenant), data=data,
                                  transport=transport)
     if status == 200:

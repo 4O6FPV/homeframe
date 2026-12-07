@@ -194,6 +194,14 @@ object Prefs {
     var quickList: String
         get() = p.getString("quick_list", "") ?: ""
         set(v) = p.edit().putString("quick_list", v).apply()
+    /** The list a task last went to (#127). */
+    var quickTaskList: String
+        get() = p.getString("quick_task_list", "") ?: ""
+        set(v) = p.edit().putString("quick_task_list", v).apply()
+    /** The message sheet's last "who" and "where", as the server named them (#127, MessageActivity). */
+    var messageTo: String
+        get() = p.getString("message_to", "") ?: ""
+        set(v) = p.edit().putString("message_to", v).apply()
 
     /** Forget the server and the key (Unpair in the personal app's settings). */
     fun forgetPairing() {
@@ -202,7 +210,8 @@ object Prefs {
             .remove("person_name").remove("notified").remove("next_event")
             .remove("public_url").remove("active_url").remove("last_used_at").remove("sign_in_needed")
             .remove("quick_choices").remove("outbox").remove("chores").remove("household")
-            .remove("quick_kind").remove("quick_calendar").remove("quick_list").remove("inbox_notified").commit()
+            .remove("quick_kind").remove("quick_calendar").remove("quick_list").remove("inbox_notified")
+            .remove("quick_task_list").remove("message_to").commit()
     }
 
     val provisioned get() = serverUrl.isNotEmpty() && panelToken.isNotEmpty()

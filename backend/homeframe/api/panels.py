@@ -501,6 +501,7 @@ def save_room(
         ctx, room_id, body.name, body.occupancy_sources, board_id,
         floor=body.floor if "floor" in sent else rooms.KEEP,
         cameras=body.cameras if "cameras" in sent and body.cameras is not None else rooms.KEEP,
+        photos=body.photos if "photos" in sent else rooms.KEEP,
         edit=edit,
     )
     return saved.model_dump(mode="json")

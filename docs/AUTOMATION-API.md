@@ -325,3 +325,18 @@ the words as said (`text`: "tell Sam dinner's ready"), or already taken apart
 speaker). It answers `handled` (false: not a message, leave it to the
 assistant), `ok`, `speech` to say, and what was sent: `to` (names), `ids`,
 `message`, `deliver`, `sender`. A dry run checks everything and sends nothing.
+
+`voice/action` is a household action by voice (#131,
+[HOME-ASSISTANT.md](HOME-ASSISTANT.md#household-actions-by-voice)), what the
+integration's `HomeframeShowCamera`, `HomeframeShowOnScreen`,
+`HomeframeAddToList` and `HomeframeWhatsOn` intents call. `action` is
+`show_camera` (`camera`, `screen`, `seconds`), `show` (`what`: `calendar`,
+`photos` or `brief`; `screen`), `add_to_list` (`item`, `list`) or `whats_on`
+(`who`: a person or a room), with the words as said (`text`) and where it was
+said (`panel`, `esphome`, `satellite`, `device`, `area`, `person`, and `scoped`
+when it came through the scoped agent). Homeframe finds the camera, the
+screens, the list or the person by name, holds a Kid or Guest screen's voice to
+its profile, and answers `handled` (false: a list that is not Homeframe's),
+`ok`, `speech` to say and, when refused, `why`. A camera and a list item run as
+the `show_camera` and `add_list_item` actions and are in the trail as those;
+`show` is `voice.show`.

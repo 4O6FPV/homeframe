@@ -2,7 +2,9 @@
  * Ported from Ava (https://github.com/brownard/Ava), Copyright 2025 Brownard,
  * licensed under the Apache License, Version 2.0 (tv-app/third_party/ava/LICENSE).
  * Modified for Homeframe: the words heard (STT end) and the reply (TTS start) are
- * passed to [textChanged], for the page's listening overlay.
+ * passed to [textChanged], for the page's listening overlay; the start request names
+ * unity gain ([AUDIO_SETTINGS]); each run logs the level of the audio it sent
+ * ([AudioLevel]); a run that heard no words says so on the page.
  */
 package app.homeframe.tablet.voice
 
@@ -10,6 +12,7 @@ import app.homeframe.esphomeproto.api.VoiceAssistantEvent
 import app.homeframe.esphomeproto.api.VoiceAssistantEventResponse
 import app.homeframe.esphomeproto.api.voiceAssistantAnnounceFinished
 import app.homeframe.esphomeproto.api.voiceAssistantAudio
+import app.homeframe.esphomeproto.api.voiceAssistantAudioSettings
 import app.homeframe.esphomeproto.api.voiceAssistantRequest
 import com.google.protobuf.ByteString
 import com.google.protobuf.MessageLite
@@ -26,13 +29,33 @@ class VoicePipeline(
     private val ended: suspend (continueConversation: Boolean) -> Unit,
     private val textChanged: (String) -> Unit = {},
 ) {
-    private companion object { const val MAX_BUFFERED = 200 }
+    companion object {
+        private const val MAX_BUFFERED = 200
+
+        /**
+         * What a Voice PE asks for: no noise suppression, no auto gain, unity volume.
+         * Home Assistant 2026.12 applies the satellite's volume_multiplier to the audio it
+         * hears, and an unset one reads as 0.0: every sample multiplied by zero, so speech
+         * to text heard silence (stt-no-text-recognized) on every run.
+         */
+        val AUDIO_SETTINGS = voiceAssistantAudioSettings {
+            noiseSuppressionLevel = 0
+            autoGain = 0
+            volumeMultiplier = 1f
+        }
+
+        /** Home Assistant's error when speech to text heard no words. */
+        const val NO_TEXT_CODE = "stt-no-text-recognized"
+        const val NO_TEXT_MESSAGE = "Sorry, I didn't catch that"
+    }
 
     private var continueConversation = false
     private val micAudioBuffer = ArrayDeque<ByteString>()
     private var isRunning = false
     private var ttsStreamUrl: String? = null
     private var ttsPlayed = false
+    /** The audio this run sent: its loudest sample and how much, for the run's log line. */
+    private val sent = AudioLevel()
 
     private var _state: EspHomeState = Listening
     val state get() = _state
@@ -52,6 +75,7 @@ class VoicePipeline(
         sendMessage(voiceAssistantRequest {
             start = true
             this.wakeWordPhrase = wakeWordPhrase
+            audioSettings = AUDIO_SETTINGS
         })
     }
 
@@ -64,6 +88,7 @@ class VoicePipeline(
     }
 
     suspend fun stop() {
+        logSent()
         val state = _state
         if (state is Responding) {
             voiceOutput.stopTTS()
@@ -137,12 +162,23 @@ class VoicePipeline(
                 val code = voiceEvent.data("code") ?: "unknown"
                 val message = voiceEvent.data("message") ?: "Unknown error"
                 VLog.w("voice assistant error ($code): $message")
+                // No words heard: say so on the page rather than end in silence. (A Voice PE
+                // shows nothing for this one; the page's pill is all the tablet has.)
                 updateState(VoiceError(message))
+                if (code == NO_TEXT_CODE) textChanged(NO_TEXT_MESSAGE)
                 voiceOutput.playErrorSound { scope.launch { fireEnded() } }
             }
 
             else -> VLog.d("unhandled voice assistant event ${voiceEvent.eventType}")
         }
+    }
+
+    /** The run's audio, once: how much and how loud; all zeros is a warning (a muted input, a zero gain). */
+    private fun logSent() {
+        if (sent.bytes == 0L) return
+        val line = "run sent ${sent.bytes} bytes of audio, peak ${sent.peak}"
+        if (sent.silent) VLog.w("$line: all zeros, Home Assistant heard nothing") else VLog.i(line)
+        sent.reset()
     }
 
     private suspend fun fireEnded() {
@@ -169,8 +205,13 @@ class VoicePipeline(
             // Home Assistant never answering must not grow it without end (~10 s kept).
             while (micAudioBuffer.size > MAX_BUFFERED) micAudioBuffer.removeFirst()
         } else {
-            while (micAudioBuffer.isNotEmpty()) sendMessage(voiceAssistantAudio { data = micAudioBuffer.removeFirst() })
-            sendMessage(voiceAssistantAudio { data = audio })
+            while (micAudioBuffer.isNotEmpty()) send(micAudioBuffer.removeFirst())
+            send(audio)
         }
+    }
+
+    private suspend fun send(audio: ByteString) {
+        sent.add(audio)
+        sendMessage(voiceAssistantAudio { data = audio })
     }
 }

@@ -19,7 +19,7 @@ import functools
 import itertools
 import re
 import time
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from anyio import to_thread
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, status
@@ -1381,11 +1381,16 @@ async def agent_personal_quick(request: Request, ctx: AppContext = Depends(get_c
     return await quick.choices(ctx, panel)
 
 
+#: A message's chosen screens (#127): named outside the model, whose `list` field
+#: would shadow the builtin in its annotations.
+ScreenIds = list[Annotated[str, Field(max_length=128)]]
+
+
 class QuickAction(BaseModel):
     """One thing added from the phone (panels/quick.py `perform`)."""
 
     client_id: str = Field(default="", max_length=64)
-    kind: Literal["event", "todo", "meal", "chore"]
+    kind: Literal["event", "todo", "task", "meal", "chore", "message"]
     title: str = Field(default="", max_length=400)
     calendar: str = Field(default="", max_length=255)
     all_day: bool = False
@@ -1397,15 +1402,24 @@ class QuickAction(BaseModel):
     slot: str = Field(default="", max_length=32)
     chore_id: str = Field(default="", max_length=128)
     done: bool = True
+    # A task's due date (YYYY-MM-DD).
+    due: str = Field(default="", max_length=10)
+    # A message (#127): to a person (`person.*`) or a room, on the screens chosen.
+    text: str = Field(default="", max_length=300)
+    person: str = Field(default="", max_length=128)
+    room: str = Field(default="", max_length=128)
+    urgent: bool = False
+    deliver: Literal["", "auto", "phone", "both"] = ""
+    screens: ScreenIds | None = Field(default=None, max_length=12)
 
 
 @router.post("/personal/do")
 async def agent_personal_do(
     body: QuickAction, request: Request, ctx: AppContext = Depends(get_context)
 ) -> dict:
-    """Quick add's event, list item or meal, or a chore ticked on the widget, done
-    once per `client_id` (the phone's offline queue sends again after a lost
-    answer). 403: the person's profile says no; 422: never as sent; 503: try later."""
+    """Quick add's event, task, list item or meal, a message, or a chore ticked on
+    the widget, done once per `client_id` (the phone's offline queue sends again
+    after a lost answer). 403: the person's profile says no; 422: never as sent; 503: try later."""
     from homeframe.panels import quick
 
     panel = await _personal_app(request, ctx)
@@ -1416,9 +1430,95 @@ async def agent_personal_do(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
 
+async def _personal_shower(request: Request, ctx: AppContext) -> tuple[Panel, Any]:
+    """Somebody's own app and its person, for showing a library photo on a
+    screen (#122): the same people who may share one from their phone."""
+    from homeframe.panels import quick
+    from homeframe.panels.personal import owner
+
+    panel = await _personal_app(request, ctx)
+    account = owner(ctx, panel)
+    if account is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Choose whose app this is in the admin.")
+    if quick._ended(quick._policies(ctx, panel)):  # noqa: SLF001
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Guest access has ended.")
+    return panel, account
+
+
+@router.get("/personal/photos")
+async def agent_personal_photos(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """The albums "Show a photo from the library" picks from (#122): the
+    house's picture library, and all of Immich for an admin's own app."""
+    from homeframe.pictures import send
+
+    _panel, account = await _personal_shower(request, ctx)
+    return {"albums": send.pick_albums(everything=getattr(account, "role", None) == "admin")}
+
+
+@router.get("/personal/photos/{album_id}")
+async def agent_personal_album(
+    album_id: str, request: Request, offset: int = 0, limit: int = 60,
+    ctx: AppContext = Depends(get_context),
+) -> dict:
+    """One album's photos, newest first, a page at a time. Each `url` is a
+    small picture, fetched with the app's own key (api/wallpapers.py)."""
+    from homeframe.pictures import send
+
+    _panel, account = await _personal_shower(request, ctx)
+    try:
+        return await send.pick_photos(
+            album_id, everything=getattr(account, "role", None) == "admin",
+            offset=max(0, min(offset, 100_000)), limit=max(1, min(limit, 120)))
+    except LookupError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such album") from None
+
+
+class PersonalShow(BaseModel):
+    """A library photo onto a screen (pictures/send.py `show`)."""
+
+    ref: str = Field(pattern=r"^[iubr]/[A-Za-z0-9._-]{1,128}$")
+    album: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    target: str = Field(default="everywhere", max_length=100)
+    seconds: int = Field(default=60, ge=10, le=600)
+    note: str = Field(default="", max_length=140)
+
+
+@router.post("/personal/show")
+async def agent_personal_show(
+    body: PersonalShow, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """Show a photo already in the library on a screen now (#122): what
+    Share to Homeframe's "Show on a screen" does with a photo from the
+    phone, with one picked from the house's albums instead. Nothing is
+    uploaded, copied or changed."""
+    from homeframe.core.errors import Invalid
+    from homeframe.pictures import send
+
+    panel, account = await _personal_shower(request, ctx)
+    if not ctx.photo_sends.check(account.id):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            "That is a lot of photos at once; wait a few minutes.")
+    target = send.parse_target(body.target or "everywhere")
+    if target.kind == "screen" and target.value in {
+        p.id for p in ctx.panels.list() if p.use == "personal"
+    }:
+        raise Invalid("Choose a screen in a room.")
+    if not await send.can_show(body.ref, body.album,
+                               everything=getattr(account, "role", None) == "admin"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That photo is not in that album")
+    shown = await send.show(ctx, body.ref, target=target, sender=account.name,
+                            seconds=body.seconds, caption=body.note)
+    ctx.audit.record(actor=f"panel:{panel.id}", action="photo.show", target=body.ref,
+                     detail={"to": body.target or "everywhere", "walls": shown["walls"],
+                             "tvs": shown["tvs"], "held": shown["held"]},
+                     request=request)
+    return {"ok": True, "to": "show", **shown}
+
+
 @router.post("/personal/share")
 async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
-    """A photo or a PDF from the phone's share sheet. Multipart: `file`, `to`
+    """A photo, a PDF or words from the phone's share sheet. Multipart: `file`
+    (or `text`: words shared from another app, to the inbox only), `to`
     ("inbox": the household inbox, pending for the admin; "show": on a screen
     now, a photo only), `target` ("screen:<id>", "room:<id>", "everywhere"),
     `seconds`, `note`, `client_id` (an inbox share sent again after a lost
@@ -1429,7 +1529,7 @@ async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_c
 
     from homeframe.core.errors import Invalid
     from homeframe.panels import quick
-    from homeframe.panels.inbox import MAX_BYTES, inbox_of, public
+    from homeframe.panels.inbox import MAX_BYTES, TEXT_MAX, inbox_of, public
     from homeframe.panels.personal import owner
     from homeframe.pictures import send
 
@@ -1444,10 +1544,13 @@ async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_c
     if declared.isdigit() and int(declared) > MAX_BYTES + 64 * 1024:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "That file is larger than 25 MB.")
     form = await request.form(max_files=1, max_fields=8)
+    shared_text = ""
     try:
         upload = form.get("file")
         if not isinstance(upload, UploadFile):
-            raise Invalid("Choose a photo or a PDF to share.")
+            shared_text = str(form.get("text") or "").strip()
+            if not shared_text:
+                raise Invalid("Choose a photo or a PDF to share.")
         to = str(form.get("to") or "inbox")
         note = str(form.get("note") or "")
         client_id = str(form.get("client_id") or "")
@@ -1458,14 +1561,14 @@ async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_c
             raise Invalid("How long should it show?") from None
         chunks: list[bytes] = []
         size = 0
-        while chunk := await upload.read(1024 * 1024):
+        while isinstance(upload, UploadFile) and (chunk := await upload.read(1024 * 1024)):
             size += len(chunk)
             if size > MAX_BYTES:
                 raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE,
                                     "That file is larger than 25 MB.")
             chunks.append(chunk)
         data = b"".join(chunks)
-        name = upload.filename or ""
+        name = (upload.filename or "") if isinstance(upload, UploadFile) else ""
     finally:
         await form.close()
     done = quick._done_of(ctx)  # noqa: SLF001
@@ -1473,6 +1576,8 @@ async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_c
         again = done.get(panel.id, client_id)
         if again is not None:
             return {**again, "again": True}
+    if shared_text and to != "inbox":
+        raise Invalid("Words go to the household inbox; a photo can show on a screen.")
     if to == "show":
         if not ctx.photo_sends.check(account.id):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
@@ -1491,10 +1596,18 @@ async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_c
                                  "tvs": shown["tvs"], "held": shown["held"]},
                          request=request)
     elif to == "inbox":
-        record = await _asyncio.to_thread(
-            inbox_of(ctx).add, data, name=name, note=note, by=f"user:{account.id}",
-            by_name=account.name, via=f"panel:{panel.id}",
-        )
+        if shared_text:
+            if len(shared_text) > TEXT_MAX:
+                raise Invalid("That is too long to share; share part of it.")
+            record = await _asyncio.to_thread(
+                inbox_of(ctx).add_text, shared_text, name="", note=note,
+                by=f"user:{account.id}", by_name=account.name, via=f"panel:{panel.id}",
+            )
+        else:
+            record = await _asyncio.to_thread(
+                inbox_of(ctx).add, data, name=name, note=note, by=f"user:{account.id}",
+                by_name=account.name, via=f"panel:{panel.id}",
+            )
         answer = {"ok": True, "to": "inbox", "item": public(record)}
         ctx.audit.record(actor=f"panel:{panel.id}", action="inbox.add", target=record["id"],
                          detail={"kind": record["kind"]}, request=request)

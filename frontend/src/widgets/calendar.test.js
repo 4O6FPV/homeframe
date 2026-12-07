@@ -161,6 +161,16 @@ describe('grouping', () => {
     expect(day.map((entry) => entry.summary)).toEqual(['Holiday', 'Standup', 'Review']);
   });
 
+  it('an all-day event of several days is at the top of each of them (#129)', () => {
+    const groups = groupByDay([
+      event({ summary: 'Standup', start: '2026-07-16T09:00:00' }),
+      event({ summary: 'Camp', start: '2026-07-15', end: '2026-07-18' }),
+    ]);
+    expect([...groups.keys()].map((key) => new Date(key).getDate())).toEqual([15, 16, 17]);
+    expect([...groups.values()].map((day) => day[0].summary)).toEqual(['Camp', 'Camp', 'Camp']);
+    expect(groups.get(new Date(2026, 6, 16).toDateString()).map((entry) => entry.summary)).toEqual(['Camp', 'Standup']);
+  });
+
   it('orders the days chronologically whatever order they arrived in', () => {
     const groups = groupByDay([
       event({ start: '2026-07-17T09:00:00' }),
@@ -691,16 +701,16 @@ describe('the family calendar (#57)', () => {
     expect(root.querySelector('.hd-callegend')).toBeNull();
   });
 
-  it('a tap on a name hides their events here, and another brings them back', async () => {
+  it('a tap on a name shows only theirs here (#129), and Everyone brings the rest back', async () => {
     const root = await render(family());
     expect(summaries(root)).toEqual(['Bins out', 'Dentist', 'Offsite']);
     expect(root.querySelector('.hd-tile__value')?.textContent ?? '').toContain('3 today');
     root.querySelector('.hd-callegend__item[data-lane="person:local_sam"]').click();
-    expect(summaries(root)).toEqual(['Bins out', 'Dentist']);
-    expect(root.querySelector('.hd-tile__value')?.textContent ?? '').toContain('2 today');
-    const sam = root.querySelector('.hd-callegend__item[data-lane="person:local_sam"]');
-    expect(sam.getAttribute('aria-pressed')).toBe('false');
-    sam.click();
+    expect(summaries(root)).toEqual(['Offsite']);
+    expect(root.querySelector('.hd-tile__value')?.textContent ?? '').toContain('1 today');
+    const alex = root.querySelector('.hd-callegend__item[data-lane="person:person_alex"]');
+    expect(alex.getAttribute('aria-pressed')).toBe('false');
+    root.querySelector('.hd-callegend__item[data-lane="*"]').click();
     expect(summaries(root)).toEqual(['Bins out', 'Dentist', 'Offsite']);
   });
 
@@ -714,10 +724,10 @@ describe('the family calendar (#57)', () => {
     const one = await render(family());
     const two = await render(family());
     one.querySelector('.hd-callegend__item[data-lane="person:person_alex"]').click();
-    expect(summaries(two)).toEqual(['Bins out', 'Offsite']);
+    expect(summaries(two)).toEqual(['Dentist']);
   });
 
-  it('side by side: a column a person, the family\'s calendar its own column', async () => {
+  it('side by side: a column a person, the family\'s calendar its own column, all day in the band (#129)', async () => {
     const root = await render(family({ config: { view: 'people' } }));
     const grid = root.querySelector('.hd-calpeople');
     expect(grid).not.toBeNull();
@@ -725,7 +735,8 @@ describe('the family calendar (#57)', () => {
     const [alex, sam, house] = grid.querySelector('.hd-calpeople__day').querySelectorAll('.hd-calpeople__col');
     expect(alex.textContent).toContain('Dentist');
     expect(sam.textContent).toContain('Offsite');
-    expect(house.textContent).toContain('Bins out');
+    expect(house.textContent).not.toContain('Bins out');
+    expect(grid.querySelector('.hd-calpeople__allday').textContent).toContain('Bins out');
     // Today and tomorrow unless the board says otherwise.
     expect(grid.querySelectorAll('.hd-calpeople__day')).toHaveLength(2);
   });

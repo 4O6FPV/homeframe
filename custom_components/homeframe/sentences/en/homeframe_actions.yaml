@@ -1,0 +1,74 @@
+# Voice sentences for Homeframe's household actions (docs/HOME-ASSISTANT.md,
+# "Household actions by voice"). Copy this file to /config/custom_sentences/en/
+# in Home Assistant, then restart Home Assistant (or reload Assist). Assist and
+# voice satellites then answer:
+#   "show the front door camera on the kitchen screen"
+#   "show the driveway camera on the TV"
+#   "put the calendar on the living room screen"
+#   "put the photos on the TV"
+#   "show the morning brief on the bedroom TV"
+#   "add milk to the shopping list"
+#   "what's on today"
+#   "what does Sam have today"
+# The camera, the screen, the list and the person are passed on as said, and
+# Homeframe finds them: a camera by its name or its area, a screen by its name
+# or its room ("the TV" is the one in the room you are in), and with no screen
+# said, the screens of the room you are in.
+#
+# An AI conversation agent does not need this file: the same four intents are
+# tools it can call (Home Assistant's LLM API). Keep the file for satellites
+# that answer locally first ("Prefer handling commands locally").
+#
+# "add ... to the ... list" is heard here for every list. A list that is one of
+# Homeframe's own is added to by Homeframe; any other is handed to Home
+# Assistant's own to-do intent, as if this sentence were not here. If all your
+# lists are Home Assistant's, you can delete the HomeframeAddToList block.
+language: "en"
+intents:
+  HomeframeShowCamera:
+    data:
+      - sentences:
+          - "<homeframe_show> [me] [the] {camera} (camera|cam) on [the] {screen}"
+          - "<homeframe_show> [me] [the] {camera} (camera|cam)"
+          - "<homeframe_show> [me] [the] camera (in|at|by|for) [the] {camera} on [the] {screen}"
+  HomeframeShowOnScreen:
+    data:
+      - sentences:
+          - "<homeframe_show> [me] [the|my|our] [family] (calendar|agenda|schedule) on [the] {screen}"
+        slots:
+          what: calendar
+      - sentences:
+          - "<homeframe_show> [me] [the|my|our] [family] (photos|pictures|photo frame|slideshow) on [the] {screen}"
+        slots:
+          what: photos
+      - sentences:
+          - "<homeframe_show> [me] [the|my|our] [morning] (brief|briefing) on [the] {screen}"
+        slots:
+          what: brief
+  HomeframeAddToList:
+    data:
+      - sentences:
+          - "(add|put) {item} (to|on|onto) [the|my|our] {list} list"
+  HomeframeWhatsOn:
+    data:
+      - sentences:
+          - "<homeframe_whats> (on|happening) today"
+          - "<homeframe_whats> on [the|my|our] (calendar|agenda|schedule) [for] today"
+          - "<homeframe_whats> (on|happening) today (for|in) [the] {who}"
+          - "<homeframe_whats> (on|happening) (for|in) [the] {who} today"
+          - "<homeframe_whats> on {who} (calendar|agenda|schedule) [for] today"
+          - "what (does|do) {who} have [on|going on] today"
+lists:
+  camera:
+    wildcard: true
+  screen:
+    wildcard: true
+  item:
+    wildcard: true
+  list:
+    wildcard: true
+  who:
+    wildcard: true
+expansion_rules:
+  homeframe_show: "(show|put|display|pull up|bring up)"
+  homeframe_whats: "(what's|whats|what is)"

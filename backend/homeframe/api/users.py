@@ -201,9 +201,11 @@ async def delete_user(
     user = ctx.users.get(user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    if user.role == "admin":
+    if user.role == "admin" and (user.has_password or user.id == admin.id):
         # Deleting an admin from a browser is how a house locks itself out;
-        # that door stays behind the recovery command on the server.
+        # that door stays behind the recovery command on the server. An admin
+        # the identity provider made (#140) has no password to be locked out
+        # of, so another admin may remove it; the house's own stay.
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin accounts cannot be deleted from the API",

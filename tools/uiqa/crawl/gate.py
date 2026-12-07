@@ -33,7 +33,10 @@ Timings (PRESS, LONG, GHOST's leave) are taken on a shared host: a press over
 budget is pressed again RETRIES more times from where it was made and judged on
 the median of all its tries, so a busy moment does not fail a build and a
 regression (slow every time) still does. A press that passed only on its retries
-is a WARN line with every try's number, never a silent pass. A median still over
+is a WARN line with every try's number, never a silent pass. A press the retime
+cannot find its way back to ("retime lost" in the log) is judged on its one try,
+and its line says so (issue 152: the retime did not scroll to a row under the
+fold, so the phone's larger-text house menu was never retimed). A median still over
 budget is weighed against the frames the browser actually drew (every frame's
 interval from the touch): on a busy host, frames drawn at twice 60 Hz's interval
 allow twice the budget, as a WARN with the numbers; a page's own jank (one long
@@ -114,6 +117,14 @@ LONG_HARD_MS = 600
 # ("Window AC Off (back): still drawn 415.7 ms" at load 14.5 on 8 cores, and
 # 482 ms from Send a photo at 15.8, 2026-12-01). A layer left on the glass for
 # good (left_on) is never a timing and always fails.
+# The retries are the load-awareness, so they have to happen: a control the
+# first press had to scroll to (the house menu's People, Chores and Timers on
+# the phone in larger text) was not found again by the retime, which was "lost"
+# every time, and its one try was judged alone: "Chores (back): still drawn
+# 613.2 ms" after one 317 ms frame at load 1.1/core, where the same Back takes
+# 165-230 ms on every other try, 4x and 6x CPU throttling included (issue 152).
+# The retime now reaches a control as the crawl did (engine.py spot); a retime
+# still lost is judged on its one try as before, and its line says so.
 LEAVE_HARD_MS = 800
 # What the browser achieved (engine.py PROBE: every frame's interval from the
 # touch). A timing over its budget is judged against the frames the page was
@@ -221,6 +232,11 @@ KID = {"name": "kid", "query": "photo=1&access=kid"}
 # a song; no transport, volume, rooms, reordering or removing), each press
 # answered ("Added · 3rd in line"), and the board as Guest is served it.
 GUEST_MUSIC = {"name": "guest-music", "query": "photo=1&access=guest&mm=two"}
+# The chore chart of a house that knows itself (#145, `?chores=house`,
+# crawl-fixtures.js houseChores): a chore the dishwasher made, an away person's
+# chore up for grabs, the line that says what finishing unlocks, and a pet's
+# "fed" row, each person's chart opened and audited.
+CHORES_HOUSE = {"name": "chores-house", "query": "photo=1&chores=house"}
 # The accessibility audit (a11y.py: axe's WCAG A/AA rules, the keyboard walk) on
 # every surface of these: the house as it is, the edge house, the media stage.
 # The family calendar (#57) side by side (`?calendar=side`, window-house.js
@@ -231,6 +247,11 @@ FAMILY_CALENDAR = {"name": "family-calendar", "query": "photo=1&calendar=side"}
 # The same house's calendar as a month (#81, `?calendar=month`): a day a
 # button the height of its week, the bars over them, the months either side.
 FAMILY_MONTH = {"name": "family-month", "query": "photo=1&calendar=month"}
+# The family calendar side by side in Arabic and in larger text (#129): the
+# all-day band, a school feed's lane, the day's meal, the repeat mark and the
+# event editor's repeat, mirrored and grown.
+FAMILY_RTL = {"name": "family-rtl", "query": "photo=1&calendar=side&locale=ar", "dir": "rtl"}
+FAMILY_LARGE = {"name": "family-larger", "query": "photo=1&calendar=side&text=larger"}
 # A board its household arranged (#121, `?arrange=1`, crawl-harness.js
 # arrangedLayer): tiles reordered, one pinned and small, one large, one shown
 # by a rule that cannot say and one hidden by its hours. The sized row's
@@ -249,9 +270,9 @@ MATRIX = [
 ]
 SETS = {
     "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket"], "depth": 2, "steps": 45, "trace": False,
-             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID, GUEST_MUSIC, ARRANGED, ARRANGED_RTL],
+             "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID, GUEST_MUSIC, CHORES_HOUSE, ARRANGED, ARRANGED_RTL],
                           "phone": [BASE, LARGE_TEXT, RTL],
-                          "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR, FAMILY_MONTH],
+                          "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR, FAMILY_MONTH, FAMILY_RTL, FAMILY_LARGE],
                           "frame": [BASE, ROTATED], "pocket": [BASE, ARRANGED]},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
@@ -259,7 +280,7 @@ SETS = {
              # A phone has no media stage (window-playing.js): its board, day and edge.
              "variants": {"*": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL],
                           "kitchen": [*MATRIX, EDGE, COLD, STAGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL,
-                                      SCREEN_LANGUAGE, ROTATED, KID, GUEST_MUSIC, ARRANGED, ARRANGED_RTL],
+                                      SCREEN_LANGUAGE, ROTATED, KID, GUEST_MUSIC, CHORES_HOUSE, ARRANGED, ARRANGED_RTL],
                           "phone": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, REDUCED, RTL, GUEST_MUSIC],
                           "phone-away": [BASE, EDGE, LARGE_TEXT, LARGE_EDGE, RTL],
                           "frame": [BASE, LARGE_TEXT, REDUCED, RTL, ROTATED],
@@ -267,7 +288,8 @@ SETS = {
                           "pocket-land": [BASE, EDGE, LARGE_TEXT, RTL],
                           "pocket-bedside": [BASE, LARGE_TEXT, RTL],
                           "pocket-family": [BASE, FAMILY_CALENDAR, FAMILY_MONTH, LARGE_TEXT, RTL],
-                          "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR, FAMILY_MONTH]},
+                          "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR, FAMILY_MONTH,
+                                         FAMILY_RTL, FAMILY_LARGE]},
              "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
                                        and k not in SEQ.NATIVE_SEQUENCES],
                            "phone": SEQ.PHONE_FAST}},
@@ -371,14 +393,18 @@ def frame_factor(p50) -> float:
 
 
 def timing(check: str, where: str, value: float, budget: float, hard: float | None, p50, load,
-           tries: list | None, say=lambda v: f"{v} ms") -> list[str]:
+           tries: list | None, say=lambda v: f"{v} ms", lost: bool = False) -> list[str]:
     """One timing judged: [] within budget at the first try; a WARN line with the
     numbers when it was over and the retries brought it in, or when it is within
     the budget the browser's frames allowed (frame_factor, on a busy host), or
-    within `hard` on a busy host (LOAD_SOFT_PER_CORE); else the red line."""
+    within `hard` on a busy host (LOAD_SOFT_PER_CORE); else the red line.
+    `lost`: it could not be gone through again (retime), so this is its one
+    try, and the line says so: a red line on one try names why it is one."""
     big = 10 ** 6
     retried = bool(tries) and len(tries) > 1 and (tries[0] is None or tries[0] > budget)
     seen = f" (tries {[None if t is None or t >= big else t for t in tries]})" if retried else ""
+    if lost and not retried:
+        seen = " (one try: the way to it was lost, not timed again)"
     frames = f", frames at {p50} ms" if p50 is not None else ""
     if value <= budget:
         if retried:
@@ -471,7 +497,8 @@ def judge(board: str, result: dict) -> list[str]:
             fails.append(f"PRESS {where}: {e['feedback_ms']} ms")
         else:
             fails += timing("PRESS", where, e["feedback_ms"], FEEDBACK_MS, None, edge_p50(e),
-                            e.get("load_per_core"), (e.get("samples") or {}).get("feedback_ms"))
+                            e.get("load_per_core"), (e.get("samples") or {}).get("feedback_ms"),
+                            lost=bool(e.get("retime_lost")))
         if e["kind"] == "nav" and not e["changed"]:
             fails.append(f"OPEN {where}: nothing changed")
         # The low tier composites in software: no frames are held back there, no tail asked.
@@ -479,14 +506,16 @@ def judge(board: str, result: dict) -> list[str]:
             fails.append(f"TAIL {where}: no frames drawn after the press (core/glass.js watchGlass)")
         if e.get("long_ms") is not None:
             fails += timing("LONG", where, e["long_ms"], LONG_MS, LONG_HARD_MS, edge_p50(e),
-                            e.get("load_per_core"), (e.get("samples") or {}).get("long_ms"), say=lambda v: f"{v} ms task")
+                            e.get("load_per_core"), (e.get("samples") or {}).get("long_ms"), say=lambda v: f"{v} ms task",
+                            lost=bool(e.get("retime_lost")))
         if "back_lands" in e and not e["back_lands"]:
             fails.append(f"BACK {where}: landed on {e.get('back_landed_on')}")
         if e.get("back"):
             if e.get("back_leave_ms") is not None:
                 fails += timing("GHOST", f"{where} (back)", e["back_leave_ms"], LEAVE_MS, LEAVE_HARD_MS,
                                 edge_p50(e, back=True), e.get("back_load_per_core"), e.get("back_samples"),
-                                say=lambda v: f"still drawn {v} ms after the touch")
+                                say=lambda v: f"still drawn {v} ms after the touch",
+                                lost=bool(e.get("back_retime_lost")))
             if e.get("back_left_on"):
                 fails.append(f"GHOST {where} (back): left on {json.dumps(e['back_left_on'])[:120]}")
             if e.get("back_to_board") and (e.get("back_open_layers") or 0) > 0:
@@ -496,7 +525,8 @@ def judge(board: str, result: dict) -> list[str]:
                 fails.append(f"GHOST {where} (back): the glass was not drawn again after it left")
         if e.get("back_feedback_ms") is not None:
             fails += timing("PRESS", f"{where} (back)", e["back_feedback_ms"], FEEDBACK_MS, None,
-                            edge_p50(e, back=True), e.get("back_load_per_core"), e.get("back_feedback_samples"))
+                            edge_p50(e, back=True), e.get("back_load_per_core"), e.get("back_feedback_samples"),
+                            lost=bool(e.get("back_retime_lost")))
         for bad in (e.get("layer_bad") or []) + (e.get("back_layer_bad") or []):
             fails.append(f"LAYER {where}: {bad[:160]}")
         for v in (e.get("inv") or []):
@@ -533,6 +563,7 @@ def retime(crawl, result: dict, log) -> None:
             # retime at load 28 on 8 cores left a 214 ms task red with no load
             # recorded, where its retimed twin would have been a warning (2026-12-02).
             e["load_per_core"] = host_load_per_core()
+            e["retime_lost"] = True
             log(f"  retime lost: {e['from']} > {e['control']} (host load {e['load_per_core']}/core)")
             continue
         longs = [e.get("long_ms") or 0] + [s["long_ms"] or 0 for s in samples]
@@ -562,6 +593,7 @@ def retime(crawl, result: dict, log) -> None:
         samples = crawl.retime_back(e, RETRIES)
         if not samples:
             e["back_load_per_core"] = host_load_per_core()
+            e["back_retime_lost"] = True
             log(f"  retime lost: {e['from']} > {e['control']} (back, host load {e['back_load_per_core']}/core)")
             continue
         e["back_load_per_core"] = host_load_per_core()

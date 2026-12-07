@@ -34,6 +34,7 @@ from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import Transform, turned_by
 from homeframe.models.stay_open import StayOpen, unique
 from homeframe.models.text_size import TextSize
+from homeframe.pictures.rules import RoomPhotos
 
 PANEL_COLLECTION = "panels"
 ROOM_COLLECTION = "rooms"
@@ -873,6 +874,10 @@ class KioskTopology(BaseModel):
 SCREEN_USB_PORT = r"^[0-9]+-[0-9]+(\.[0-9]+)+$"
 
 
+#: `Panel.photos_from`: "own", "room:<room id>" or "screen:<screen id>".
+PHOTOS_FROM = r"^(own|(room|screen):[a-zA-Z0-9][a-zA-Z0-9_-]{0,63})$"
+
+
 class Panel(BaseModel):
     id: str = Field(pattern=ID_PATTERN)
     name: str = Field(min_length=1, max_length=128)
@@ -1017,6 +1022,11 @@ class Panel(BaseModel):
     # The screensaver profile this wall uses (models/screensaver.py); None is the
     # default. Its idle fields in `screen` are written from the profile.
     screensaver_id: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    # Whose photos and photo rules this screen shows (#122, core/frames.py
+    # `photo_plan`). None: its own Frame albums, else its room's photos, else
+    # its screensaver's. "own": never the room's. "room:<id>" or
+    # "screen:<id>": the same as that room or that screen ("Same as").
+    photos_from: str | None = Field(default=None, pattern=PHOTOS_FROM)
     kiosk: KioskTopology = Field(default_factory=KioskTopology)
     # What this *machine* can afford to render, as opposed to what its screen
     # is shaped like.
@@ -1130,6 +1140,7 @@ class Panel(BaseModel):
             "home_stay_open": self.home_stay_open,
             "room_id": self.room_id,
             "dashboard_id": self.dashboard_id,
+            "photos_from": self.photos_from,
             # The motion tier the install recorded (or "auto"): the Device tab
             # and the support table say it, and it was stored but never shown.
             "performance_tier": self.performance_tier,
@@ -1304,6 +1315,9 @@ class Room(BaseModel):
     # Frigate cameras that look into this room: a face one of them recognizes
     # puts that person here.
     cameras: list[str] = Field(default_factory=list, max_length=16)
+    # This room's photos and photo rules (#122, pictures/rules.py): what its
+    # screens show unless one has its own. None: each screen's own.
+    photos: RoomPhotos | None = None
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
     #: edit sent from an older one is refused rather than saved over this.
     revision: int = Field(default=0, ge=0)

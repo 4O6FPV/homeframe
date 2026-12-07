@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { _resetClockFormat, setClockFormat, shortTime } from '../core/format.js';
 import { nextEventLines } from './window-day.js';
-import { agendaDays } from './window-house.js';
+import { agendaDays } from './window-calendar.js';
 
 /* The walls' times across a DST change and on a 24-hour clock (UI sign-off,
  * 2026-11-28). Node re-reads TZ when it is assigned, so a test can stand in
@@ -51,5 +51,16 @@ describe('a time in a sentence', () => {
     setClockFormat({ hour12: false });
     expect(shortTime(at8pm)).toBe('20:00');
     expect(shortTime(new Date(2026, 10, 28, 9, 0))).toBe('09:00');
+  });
+});
+
+describe('an all-day event in the glance (#129)', () => {
+  it('a bare date is the whole day here, never "at 12 AM", and a long one is today\'s', () => {
+    inZone('America/Los_Angeles', () => {
+      const now = new Date(2026, 11, 4, 9, 0);
+      expect(nextEventLines([{ summary: 'Pajama day', start: '2026-12-04', end: '2026-12-05' }], now)).toEqual(['Today: Pajama day']);
+      expect(nextEventLines([{ summary: 'Book fair', start: '2026-12-05', end: '2026-12-06' }], now)).toEqual(['Tomorrow: Book fair']);
+      expect(nextEventLines([{ summary: 'Grandma visiting', start: '2026-12-03', end: '2026-12-06' }], now)).toEqual(['Today: Grandma visiting']);
+    });
   });
 });

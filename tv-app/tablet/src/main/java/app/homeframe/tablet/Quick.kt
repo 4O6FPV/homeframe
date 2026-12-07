@@ -48,6 +48,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -76,7 +77,17 @@ import java.util.concurrent.ConcurrentHashMap
 object Quick {
     private const val TAG = "HfQuick"
     const val EXTRA_KIND = "kind"
-    private val QUICK_SHORTCUTS = listOf("add_item", "add_event", "add_meal")
+    const val EXTRA_TEXT = "text"
+    private val QUICK_SHORTCUTS = listOf("add_item", "add_event", "add_task", "add_meal")
+
+    /** What can be pinned to the home screen as its own icon (Settings → Home screen shortcuts). */
+    enum class Pin(val id: String, val label: Int, val icon: Int) {
+        EVENT("pin_event", R.string.shortcut_add_event, R.drawable.ic_shortcut_event),
+        TASK("pin_task", R.string.shortcut_add_task, R.drawable.ic_shortcut_task),
+        TODO("pin_item", R.string.shortcut_add_item, R.drawable.ic_shortcut_list),
+        MEAL("pin_meal", R.string.shortcut_add_meal, R.drawable.ic_shortcut_meal),
+        MESSAGE("pin_message", R.string.shortcut_message, R.drawable.ic_shortcut_message),
+    }
 
     /** Work that outlives the sheet that started it (a send after the sheet closed). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -103,10 +114,40 @@ object Quick {
     /** Quick add's launcher shortcuts: on for someone's own app, off on a room's screen. */
     fun shortcuts(ctx: Context, on: Boolean) {
         val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
-        runCatching {
-            if (on) sm.enableShortcuts(QUICK_SHORTCUTS)
-            else sm.disableShortcuts(QUICK_SHORTCUTS, ctx.getString(R.string.shortcut_needs_personal))
+        // Pinned ones (Settings → Home screen shortcuts) stay on the home screen, grayed
+        // out with the same words; each set on its own, so one refusal leaves the other.
+        val pinned = Pin.entries.map { it.id }
+        for (ids in listOf(QUICK_SHORTCUTS, pinned)) runCatching {
+            if (on) sm.enableShortcuts(ids) else sm.disableShortcuts(ids, ctx.getString(R.string.shortcut_needs_personal))
         }.onFailure { Log.w(TAG, "shortcuts not changed (${it.javaClass.simpleName})") }
+    }
+
+    /** The intent a launcher shortcut opens: Quick add on a kind, or the message sheet. */
+    fun intentFor(ctx: Context, pin: Pin): Intent = when (pin) {
+        Pin.MESSAGE -> Intent(ctx, MessageActivity::class.java).setAction(MessageActivity.ACTION)
+        else -> Intent(ctx, QuickAddActivity::class.java).setAction("app.homeframe.tablet.QUICK_ADD")
+            .putExtra(EXTRA_KIND, when (pin) {
+                Pin.EVENT -> QuickKind.EVENT.wire
+                Pin.TASK -> QuickKind.TASK.wire
+                Pin.MEAL -> QuickKind.MEAL.wire
+                else -> QuickKind.TODO.wire
+            })
+    }
+
+    /** Whether the launcher takes a pinned shortcut. */
+    fun canPin(ctx: Context): Boolean =
+        runCatching { ctx.getSystemService(ShortcutManager::class.java)?.isRequestPinShortcutSupported == true }.getOrDefault(false)
+
+    /** Ask the launcher to put [pin] on the home screen; false when it cannot. */
+    fun pin(ctx: Context, pin: Pin): Boolean {
+        val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return false
+        if (!canPin(ctx)) return false
+        val info = android.content.pm.ShortcutInfo.Builder(ctx, pin.id)
+            .setShortLabel(ctx.getString(pin.label))
+            .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, pin.icon))
+            .setIntent(intentFor(ctx, pin))
+            .build()
+        return runCatching { sm.requestPinShortcut(info, null) }.onFailure { Log.w(TAG, "pin refused (${it.javaClass.simpleName})") }.getOrDefault(false)
     }
 
     /** A chore ticked on the widget: shown at once, sent through the queue. */
@@ -210,7 +251,13 @@ object Outbox {
         var last: Pair<Int?, JsonObject?> = null to null
         for (base in ServerChoice.order(Prefs.serverUrl, Prefs.publicUrl, Prefs.activeUrl, recheckLan = false)) {
             val c = Personal.clientFor(base)
-            last = if (item.kind == "share") {
+            last = if (item.kind == "share_text") {
+                c.shareText(buildMap {
+                    put("to", "inbox"); put("client_id", item.id)
+                    put("text", item.body.str("text").orEmpty())
+                    item.body.str("note")?.takeIf { it.isNotBlank() }?.let { put("note", it) }
+                })
+            } else if (item.kind == "share") {
                 val file = File(item.file)
                 if (!file.exists()) return 410 to null // the copy is gone: nothing left to send
                 val fields = buildMap {
@@ -242,7 +289,7 @@ object Outbox {
             .apply { description = ctx.getString(R.string.outbox_channel_description) })
         nm.notify(item.id.hashCode(), Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(ctx.getString(R.string.outbox_dropped, item.label))
+            .setContentTitle(ctx.getString(if (item.kind == "message") R.string.outbox_dropped_message else R.string.outbox_dropped, item.label))
             .setContentText(said.orEmpty())
             .setStyle(Notification.BigTextStyle().bigText(said.orEmpty()))
             .setAutoCancel(true)
@@ -357,6 +404,50 @@ abstract class SheetActivity : Activity() {
         addView(group)
     }
 
+    /**
+     * Which screen, and for how long: Share to Homeframe's and the library picker's
+     * "Show on a screen" (#127, #122). Fills [into]; the screen chosen to start with
+     * ([chosen] when it is still offered, else the first one online).
+     */
+    protected fun showChooser(
+        into: LinearLayout, screens: List<Choice>, chosen: String?, long: Boolean,
+        onScreen: (String) -> Unit, onLong: (Boolean) -> Unit,
+    ): String {
+        val first = chosen?.takeIf { id -> screens.any { it.id == id } } ?: (screens.firstOrNull { it.online } ?: screens.first()).id
+        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        for (s in screens) {
+            val label = listOf(s.name, s.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+            val words = when {
+                !s.online -> getString(R.string.share_screen_offline, label)
+                s.night -> getString(R.string.share_screen_night, label)
+                else -> label
+            }
+            val c = chip(words)
+            group.addView(c, RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
+            if (s.id == first) c.isChecked = true
+            c.setOnCheckedChangeListener { _, on -> if (on) onScreen(s.id) }
+        }
+        into.addView(chips(group), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        val how = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        val short = chip(getString(R.string.share_for_minute)).apply { isChecked = !long; setOnCheckedChangeListener { _, on -> if (on) onLong(false) } }
+        val longer = chip(getString(R.string.share_until_dismissed)).apply { isChecked = long; setOnCheckedChangeListener { _, on -> if (on) onLong(true) } }
+        how.addView(short, RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
+        how.addView(longer)
+        into.addView(chips(how), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        return first
+    }
+
+    /** A picture's bytes as a bitmap about [want] pixels on its shorter side: small, and light on memory. */
+    protected fun smallBitmap(bytes: ByteArray, want: Int): android.graphics.Bitmap? = runCatching {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= want && bounds.outHeight / (sample * 2) >= want) sample *= 2
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = sample; inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+        })
+    }.getOrNull()
+
     protected fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
@@ -375,6 +466,9 @@ class QuickAddActivity : SheetActivity() {
     private var allDay = false
     private var calendar: String? = null
     private var list: String? = null
+    private var taskList: String? = null
+    /** A task's due date; null is none. */
+    private var due: LocalDate? = LocalDate.now()
     private var slot = "dinner"
     private lateinit var field: EditText
     private lateinit var details: LinearLayout
@@ -390,6 +484,7 @@ class QuickAddActivity : SheetActivity() {
         choices = Quick.choices()
         calendar = Prefs.quickCalendar.ifEmpty { null }?.takeIf { id -> choices.calendars.any { it.id == id } } ?: choices.calendar
         list = Prefs.quickList.ifEmpty { null }?.takeIf { id -> choices.lists.any { it.id == id } } ?: choices.list
+        taskList = Prefs.quickTaskList.ifEmpty { null }?.takeIf { id -> choices.taskLists.any { it.id == id } } ?: choices.taskList
         slot = choices.slot
         kind = QuickKind.of(intent.getStringExtra(Quick.EXTRA_KIND) ?: Prefs.quickKind.ifEmpty { null })
         makeSheet()
@@ -400,6 +495,7 @@ class QuickAddActivity : SheetActivity() {
             choices = fresh
             if (calendar == null || fresh.calendars.none { it.id == calendar }) calendar = fresh.calendar
             if (list == null || fresh.lists.none { it.id == list }) list = fresh.list
+            if (taskList == null || fresh.taskLists.none { it.id == taskList }) taskList = fresh.taskList
             val text = field.text.toString()
             build()
             field.setText(text); field.setSelection(text.length)
@@ -410,8 +506,13 @@ class QuickAddActivity : SheetActivity() {
         sheet.removeAllViews()
         sheet.addView(title(getString(R.string.quick_title)))
         val allowed = choices.kinds(Quick.choicesKnown())
+        if (allowed.isEmpty() && choices.message.send) {
+            // Nothing to add, but a message to send: that sheet instead.
+            startActivity(Intent(this, MessageActivity::class.java)); finish(); return
+        }
         if (allowed.isEmpty()) {
             sheet.addView(line(getString(R.string.quick_nothing_allowed), 16f, ink))
+            showPhotoButton()?.let { sheet.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) }) }
             sheet.addView(row(quiet(getString(R.string.quick_cancel)) { finish() }), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
             return
         }
@@ -428,7 +529,17 @@ class QuickAddActivity : SheetActivity() {
                 if (on && kind != k) { kind = k; Prefs.quickKind = k.wire; field.hint = hint(); paintDetails() }
             }
         }
-        if (allowed.size > 1) sheet.addView(chips(kinds))
+        // A message is its own sheet (MessageActivity): the chip opens it with what was typed.
+        if (choices.message.send || !Quick.choicesKnown()) {
+            val m = chip(getString(R.string.quick_kind_message), R.drawable.ic_message)
+            kinds.addView(m, RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
+            m.setOnCheckedChangeListener { _: CompoundButton, on: Boolean ->
+                if (!on) return@setOnCheckedChangeListener
+                startActivity(Intent(this, MessageActivity::class.java).putExtra(Quick.EXTRA_TEXT, field.text.toString()))
+                finish()
+            }
+        }
+        if (kinds.childCount > 1) sheet.addView(chips(kinds))
 
         field = EditText(this).apply {
             hint = hint(); textSize = 18f; setTextColor(ink); setHintTextColor(dim)
@@ -448,26 +559,39 @@ class QuickAddActivity : SheetActivity() {
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
         paintDetails()
 
+        showPhotoButton()?.let { sheet.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) }) }
         add = primary(getString(R.string.quick_add)) { submit() }
         val buttons = row(quiet(getString(R.string.quick_cancel)) { finish() }, add)
         sheet.addView(buttons, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
         field.requestFocus()
     }
 
+    /** "Show a photo on a screen" (#122): to the library picker, where there is a screen to show it on. */
+    private fun showPhotoButton(): Button? {
+        if (Quick.choicesKnown() && choices.screens.isEmpty()) return null
+        return quiet(getString(R.string.pick_open)) {
+            startActivity(Intent(this, PickPhotoActivity::class.java))
+            finish()
+        }
+    }
+
     private fun kindName(k: QuickKind) = getString(when (k) {
         QuickKind.EVENT -> R.string.quick_kind_event
+        QuickKind.TASK -> R.string.quick_kind_task
         QuickKind.TODO -> R.string.quick_kind_todo
         QuickKind.MEAL -> R.string.quick_kind_meal
     })
 
     private fun kindIcon(k: QuickKind) = when (k) {
         QuickKind.EVENT -> R.drawable.ic_event
+        QuickKind.TASK -> R.drawable.ic_task
         QuickKind.TODO -> R.drawable.ic_list
         QuickKind.MEAL -> R.drawable.ic_meal
     }
 
     private fun hint() = getString(when (kind) {
         QuickKind.EVENT -> R.string.quick_hint_event
+        QuickKind.TASK -> R.string.quick_hint_task
         QuickKind.TODO -> R.string.quick_hint_todo
         QuickKind.MEAL -> R.string.quick_hint_meal
     })
@@ -500,6 +624,15 @@ class QuickAddActivity : SheetActivity() {
                 put(detail(cal) { pickFrom(choices.calendars, getString(R.string.quick_choose_calendar)) { calendar = it; Prefs.quickCalendar = it } }
                     .apply { contentDescription = getString(R.string.quick_change_calendar, cal); isEnabled = choices.calendars.size > 1 })
             }
+            QuickKind.TASK -> {
+                if (choices.keepsDue(taskList) || !Quick.choicesKnown()) {
+                    val words = due?.let { getString(R.string.quick_due, dayWords(it)) } ?: getString(R.string.quick_no_due)
+                    put(detail(words) { pickDue() }.apply { contentDescription = getString(R.string.quick_change_due, words) })
+                }
+                val name = choices.taskListName(taskList) ?: getString(R.string.quick_tasks_list)
+                put(detail(name) { pickFrom(choices.taskLists, getString(R.string.quick_choose_list)) { taskList = it; Prefs.quickTaskList = it } }
+                    .apply { contentDescription = getString(R.string.quick_change_list, name); isEnabled = choices.taskLists.size > 1 })
+            }
             QuickKind.TODO -> {
                 val name = choices.listName(list) ?: getString(R.string.quick_shopping_list)
                 put(detail(name) { pickFrom(choices.lists, getString(R.string.quick_choose_list)) { list = it; Prefs.quickList = it } }
@@ -525,6 +658,14 @@ class QuickAddActivity : SheetActivity() {
         AlertDialog.Builder(this).setTitle(R.string.quick_choose_slot)
             .setItems(choices.slots.map { slotWords(it) }.toTypedArray()) { _, i -> slot = choices.slots[i]; paintDetails() }
             .setNegativeButton(R.string.quick_cancel, null).show()
+    }
+
+    /** A task's due date, or none (the picker's neutral button). */
+    private fun pickDue() {
+        val from = due ?: LocalDate.now()
+        DatePickerDialog(this, { _, y, m, d -> due = LocalDate.of(y, m + 1, d); paintDetails() }, from.year, from.monthValue - 1, from.dayOfMonth).apply {
+            setButton(android.content.DialogInterface.BUTTON_NEUTRAL, getString(R.string.quick_no_due)) { _, _ -> due = null; paintDetails() }
+        }.show()
     }
 
     private fun pickDay() {
@@ -561,12 +702,14 @@ class QuickAddActivity : SheetActivity() {
                     val (s, e) = if (allDay) QuickDefaults.allDay(day) else QuickDefaults.timed(start)
                     put("all_day", allDay); put("start", s); put("end", e)
                 }
+                QuickKind.TASK -> { taskList?.let { put("list", it) }; due?.let { put("due", it.toString()) } }
                 QuickKind.TODO -> list?.let { put("list", it) }
                 QuickKind.MEAL -> { put("date", day.toString()); put("slot", slot) }
             }
         }
         val where = when (kind) {
             QuickKind.EVENT -> choices.calendarName(calendar) ?: getString(R.string.quick_your_calendar)
+            QuickKind.TASK -> choices.taskListName(taskList) ?: getString(R.string.quick_tasks_list)
             QuickKind.TODO -> choices.listName(list) ?: getString(R.string.quick_shopping_list)
             QuickKind.MEAL -> ""
         }
@@ -593,12 +736,14 @@ class QuickAddActivity : SheetActivity() {
 }
 
 /**
- * Share to Homeframe (#127): a photo or a PDF from any app's share sheet, to the
- * household inbox (pending, for someone to act on: #52), or a photo on a chosen
+ * Share to Homeframe (#127): a photo, a PDF or words from any app's share sheet, to
+ * the household inbox (read for things to approve: #52), or a photo on a chosen
  * screen now, for a minute or until dismissed.
  */
 class ShareActivity : SheetActivity() {
     private var file: File? = null
+    /** Shared words (a link, an email's text), when that is what came. */
+    private var words = ""
     private var mime = ""
     private var name = ""
     private var choices = QuickChoices()
@@ -617,8 +762,18 @@ class ShareActivity : SheetActivity() {
         @Suppress("DEPRECATION")
         val uri = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
         mime = (intent.type ?: uri?.let { contentResolver.getType(it) }).orEmpty()
-        if (uri == null || ShareKind.of(mime) == ShareKind.OTHER) { say(getString(R.string.share_unsupported)); finish(); return }
         choices = Quick.choices()
+        if (uri == null && ShareKind.of(mime) == ShareKind.TEXT) {
+            // Words, not a file: nothing to copy, and they go to the inbox only.
+            words = ShareKind.words(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+            if (words.isEmpty()) { say(getString(R.string.share_unsupported)); finish(); return }
+            if (!choices.inbox) { say(getString(R.string.share_no_inbox)); finish(); return }
+            makeSheet()
+            build()
+            scope.launch { Quick.refreshChoices(this@ShareActivity)?.let { fresh -> choices = fresh; if (!busy) build() } }
+            return
+        }
+        if (uri == null || ShareKind.of(mime) !in setOf(ShareKind.PHOTO, ShareKind.PDF)) { say(getString(R.string.share_unsupported)); finish(); return }
         makeSheet()
         sheet.addView(title(getString(R.string.share_title)))
         sheet.addView(line(getString(R.string.share_sending), 15f))
@@ -668,8 +823,14 @@ class ShareActivity : SheetActivity() {
         val keptNote = if (::note.isInitialized) note.text.toString() else ""
         sheet.removeAllViews()
         sheet.addView(title(getString(R.string.share_title)))
-        val photo = ShareKind.of(mime) == ShareKind.PHOTO
-        val preview: View = if (photo) android.widget.ImageView(this).apply {
+        val photo = ShareKind.of(mime) == ShareKind.PHOTO && words.isEmpty()
+        val preview: View = if (words.isNotEmpty()) TextView(this).apply {
+            text = words; textSize = 15f; setTextColor(ink)
+            maxLines = 6; ellipsize = android.text.TextUtils.TruncateAt.END
+            background = getDrawable(R.drawable.hf_field)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            contentDescription = getString(R.string.share_text_preview, words.take(200))
+        } else if (photo) android.widget.ImageView(this).apply {
             contentDescription = getString(R.string.share_photo_preview)
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             clipToOutline = true
@@ -727,27 +888,7 @@ class ShareActivity : SheetActivity() {
         go.isEnabled = !toScreen || choices.screens.isNotEmpty()
         if (!toScreen) return
         if (choices.screens.isEmpty()) { body.addView(line(getString(R.string.share_no_screens), 15f)); return }
-        if (screen == null || choices.screens.none { it.id == screen }) screen = (choices.screens.firstOrNull { it.online } ?: choices.screens.first()).id
-        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        for (s in choices.screens) {
-            val label = listOf(s.name, s.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-            val words = when {
-                !s.online -> getString(R.string.share_screen_offline, label)
-                s.night -> getString(R.string.share_screen_night, label)
-                else -> label
-            }
-            val c = chip(words)
-            group.addView(c, RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
-            if (s.id == screen) c.isChecked = true
-            c.setOnCheckedChangeListener { _, on -> if (on) screen = s.id }
-        }
-        body.addView(chips(group), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
-        val how = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        val short = chip(getString(R.string.share_for_minute)).apply { isChecked = !long; setOnCheckedChangeListener { _, on -> if (on) long = false } }
-        val longer = chip(getString(R.string.share_until_dismissed)).apply { isChecked = long; setOnCheckedChangeListener { _, on -> if (on) long = true } }
-        how.addView(short, RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })
-        how.addView(longer)
-        body.addView(chips(how), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        screen = showChooser(body, choices.screens, screen, long, { screen = it }, { long = it })
     }
 
     private fun thumb(f: File): android.graphics.Bitmap? = runCatching {
@@ -759,10 +900,11 @@ class ShareActivity : SheetActivity() {
     }.getOrNull()
 
     private fun send() {
-        val f = file ?: return
         if (busy) return
-        busy = true; go.isEnabled = false
         val app = applicationContext
+        if (this.words.isNotEmpty()) { sendWords(app); return }
+        val f = file ?: return
+        busy = true; go.isEnabled = false
         val words = note.text.toString().trim()
         if (toScreen) {
             val target = "screen:${screen.orEmpty()}"
@@ -806,10 +948,221 @@ class ShareActivity : SheetActivity() {
         }
     }
 
+    /** Shared words: through the queue to the inbox, as a file share would go. */
+    private fun sendWords(app: Context) {
+        busy = true; go.isEnabled = false
+        val label = words.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(60)
+            .ifEmpty { getString(R.string.share_text) }
+        val item = Pending(Outbox.newId(), "share_text", label,
+            buildJsonObject { put("text", words); put("note", note.text.toString().trim()) }, System.currentTimeMillis())
+        scope.launch {
+            val (outcome, said) = Outbox.submit(app, item)
+            when (outcome) {
+                Outcome.SENT -> Toast.makeText(app, R.string.share_sent_inbox, Toast.LENGTH_SHORT).show()
+                Outcome.RETRY -> Toast.makeText(app, R.string.share_queued_inbox, Toast.LENGTH_LONG).show()
+                Outcome.DROP -> {
+                    busy = false; go.isEnabled = true
+                    say(getString(R.string.share_failed, said.orEmpty())); return@launch
+                }
+            }
+            finish()
+        }
+    }
+
     override fun onDestroy() {
         // Not sent and not queued: the copy goes with the sheet.
         if (!isChangingConfigurations) file?.delete()
         super.onDestroy()
+    }
+}
+
+/**
+ * Show a photo from the library (#122): an album of the house's picture library, one
+ * of its photos, then which screen and for how long, as Share to Homeframe's "Show on
+ * a screen now" does with a photo from the phone. Nothing is uploaded: the server
+ * shows its own copy. "Now" cannot wait for a connection, so nothing is queued.
+ */
+class PickPhotoActivity : SheetActivity() {
+    private val client by lazy { Personal.client() }
+    private var choices = QuickChoices()
+    private var albums: List<PhotoAlbum> = emptyList()
+    private var album: PhotoAlbum? = null
+    private var page = PhotoPage(emptyList(), 0, 0)
+    private var photo: LibraryPhoto? = null
+    private var screen: String? = null
+    private var long = false
+    private var busy = false
+    /** The small pictures being fetched for the sheet in front: stopped when it changes. */
+    private var loading: kotlinx.coroutines.Job? = null
+    /** A few at a time: a page is thirty requests, and the phone may be on mobile data. */
+    private val gate = kotlinx.coroutines.sync.Semaphore(4)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Prefs.init(this)
+        if (!Quick.usable(this)) { say(getString(R.string.quick_not_personal)); finish(); return }
+        choices = Quick.choices()
+        makeSheet()
+        waiting(getString(R.string.pick_title))
+        scope.launch {
+            Quick.refreshChoices(this@PickPhotoActivity)?.let { choices = it }
+            val (status, answer) = client.photoAlbums()
+            if (!answered(status, answer)) return@launch
+            albums = LibraryPhotos.albums(answer)
+            paintAlbums()
+        }
+    }
+
+    /** A sheet that says it is fetching. */
+    private fun waiting(heading: String) {
+        loading?.cancel()
+        sheet.removeAllViews()
+        sheet.addView(title(heading))
+        sheet.addView(line(getString(R.string.pick_loading), 15f))
+        sheet.addView(row(quiet(getString(R.string.quick_cancel)) { finish() }),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
+    }
+
+    /** Whether the server answered with what was asked; says why not, and closes, when it did not. */
+    private fun answered(status: Int?, answer: JsonObject?): Boolean {
+        if (status != null && status in 200..299 && answer != null) return true
+        say(if (OutboxPolicy.outcome(status) == Outcome.RETRY) getString(R.string.pick_offline)
+            else getString(R.string.pick_failed, Outbox.detail(answer).orEmpty()))
+        finish()
+        return false
+    }
+
+    private fun paintAlbums() {
+        loading?.cancel()
+        sheet.removeAllViews()
+        sheet.addView(title(getString(R.string.pick_title)))
+        if (albums.isEmpty()) sheet.addView(line(getString(R.string.pick_no_albums), 15f))
+        else sheet.addView(line(getString(R.string.pick_choose_album), 15f))
+        for (a in albums) {
+            sheet.addView(detail(a.name) { open(a, 0) }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
+        sheet.addView(row(quiet(getString(R.string.quick_cancel)) { finish() }),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
+    }
+
+    private fun open(a: PhotoAlbum, offset: Int) {
+        album = a
+        waiting(a.name)
+        scope.launch {
+            val (status, answer) = client.albumPhotos(a.id, offset)
+            if (!answered(status, answer)) return@launch
+            page = LibraryPhotos.page(answer)
+            paintPhotos()
+        }
+    }
+
+    /** One page of the album as a grid, three across; only this page's pictures are held. */
+    private fun paintPhotos() {
+        val a = album ?: return
+        loading?.cancel()
+        sheet.removeAllViews()
+        sheet.addView(title(a.name))
+        if (page.photos.isEmpty()) sheet.addView(line(getString(R.string.pick_no_photos), 15f))
+        val job = SupervisorJob()
+        loading = job
+        for (three in page.photos.chunked(3)) {
+            val cells = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (p in three) cells.addView(cell(p, job), LinearLayout.LayoutParams(0, dp(104), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            // A short last row keeps its cells the size of the others.
+            repeat(3 - three.size) { cells.addView(View(this), LinearLayout.LayoutParams(0, dp(104), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }) }
+            sheet.addView(cells, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val turn = mutableListOf<View>()
+        if (page.earlier) turn += quiet(getString(R.string.pick_newer)) { open(a, maxOf(0, page.offset - LibraryPhotos.PAGE)) }
+        if (page.later) turn += quiet(getString(R.string.pick_older)) { open(a, page.offset + page.photos.size) }
+        if (turn.isNotEmpty()) sheet.addView(row(*turn.toTypedArray()), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        sheet.addView(row(quiet(getString(R.string.pick_albums)) { paintAlbums() }, quiet(getString(R.string.quick_cancel)) { finish() }),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(8) })
+    }
+
+    /** One photo to choose: a plain tile until its small picture has come. */
+    private fun cell(p: LibraryPhoto, job: kotlinx.coroutines.Job) = android.widget.ImageView(this).apply {
+        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        setBackgroundColor(getColor(R.color.hf_rule))
+        contentDescription = if (p.taken.isBlank()) getString(R.string.pick_photo) else getString(R.string.pick_photo_taken, p.taken)
+        isClickable = true; isFocusable = true
+        setOnClickListener { photo = p; paintShow() }
+        scope.launch(job) {
+            val bitmap = gate.withPermit {
+                val bytes = client.picture(p.url) ?: return@withPermit null
+                kotlinx.coroutines.withContext(Dispatchers.Default) { smallBitmap(bytes, dp(104)) }
+            }
+            if (bitmap != null) setImageBitmap(bitmap)
+        }
+    }
+
+    /** The photo chosen, a note, which screen and for how long. */
+    private fun paintShow() {
+        val p = photo ?: return
+        loading?.cancel()
+        sheet.removeAllViews()
+        sheet.addView(title(getString(R.string.pick_title)))
+        val job = SupervisorJob()
+        loading = job
+        val preview = android.widget.ImageView(this).apply {
+            contentDescription = if (p.taken.isBlank()) getString(R.string.pick_photo) else getString(R.string.pick_photo_taken, p.taken)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(getColor(R.color.hf_rule))
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(16).toFloat())
+            }
+        }
+        scope.launch(job) {
+            val bytes = client.picture(p.url) ?: return@launch
+            kotlinx.coroutines.withContext(Dispatchers.Default) { smallBitmap(bytes, dp(160)) }?.let { preview.setImageBitmap(it) }
+        }
+        sheet.addView(preview, LinearLayout.LayoutParams(MATCH_PARENT, dp(160)))
+        val note = EditText(this).apply {
+            hint = getString(R.string.share_note_hint); textSize = 16f; setTextColor(ink); setHintTextColor(dim)
+            background = getDrawable(R.drawable.hf_field)
+            setPadding(dp(16), dp(12), dp(16), dp(12)); minHeight = dp(48)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            filters = arrayOf(android.text.InputFilter.LengthFilter(LibraryPhotos.NOTE_MAX))
+        }
+        sheet.addView(note, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        val go = primary(getString(R.string.share_show_button)) {}
+        if (choices.screens.isEmpty()) {
+            sheet.addView(line(getString(R.string.share_no_screens), 15f))
+            go.isEnabled = false
+        } else {
+            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            screen = showChooser(body, choices.screens, screen, long, { screen = it }, { long = it })
+            sheet.addView(body)
+        }
+        go.setOnClickListener { show(p, note.text.toString(), go) }
+        sheet.addView(row(quiet(getString(R.string.pick_back)) { paintPhotos() }, go),
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; topMargin = dp(16) })
+    }
+
+    private fun show(p: LibraryPhoto, note: String, go: Button) {
+        val a = album ?: return
+        val to = screen ?: return
+        if (busy) return
+        busy = true; go.isEnabled = false
+        val app = applicationContext
+        scope.launch {
+            val seconds = if (long) choices.showLong else choices.showShort
+            val (status, answer) = client.showPhoto(LibraryPhotos.showBody(p.ref, a.id, to, seconds, note))
+            when (OutboxPolicy.outcome(status)) {
+                Outcome.SENT -> {
+                    val held = LibraryPhotos.held(answer)
+                    Toast.makeText(app, if (held.isEmpty()) getString(R.string.share_shown)
+                        else getString(R.string.share_held, held.joinToString(", ")), Toast.LENGTH_LONG).show()
+                    finish()
+                }
+                Outcome.DROP -> { busy = false; go.isEnabled = true; say(getString(R.string.pick_failed, Outbox.detail(answer).orEmpty())) }
+                // "Now" cannot wait for a connection, and there is nothing to keep for later.
+                Outcome.RETRY -> { busy = false; go.isEnabled = true; say(getString(R.string.pick_offline)) }
+            }
+        }
     }
 }
 

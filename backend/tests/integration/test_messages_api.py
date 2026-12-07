@@ -441,3 +441,90 @@ def test_send_to_the_phone_defaults_to_only_when_away_and_is_kept_when_not_said(
         json={"entity_id": "person.sam", "push": {"when": "sometimes"}},
     )
     assert bad.status_code == 422
+
+
+# --- choosing the screens (#127) ----------------------------------------------------
+
+
+def test_the_admin_chooses_the_screens_a_message_appears_on(admin_client, house) -> None:
+    offered = admin_client.get("/api/messages").json()["screens"]
+    assert {s["id"] for s in offered} >= {"kitchen-wall", "office-tab"}
+    sent = admin_client.post("/api/messages", json={
+        "person": "person.sam", "text": "Look at the office", "screens": ["office-tab"]})
+    assert sent.status_code == 200, sent.text
+    message = sent.json()["message"]
+    assert message["screens"] == ["office-tab"]
+    assert message["reason"] == "On Office Tab"
+    assert pushed(house.kitchen) is None, "the room rule gave way to the choice"
+    [shown] = pushed(house.office)
+    assert shown["masked"] is True, "Sam is in the kitchen: private by the setting"
+
+
+def test_chosen_screens_are_checked(admin_client, house) -> None:
+    unknown = admin_client.post("/api/messages", json={
+        "person": "Sam", "text": "Hi", "screens": ["nowhere"]})
+    assert unknown.status_code == 422 and "not in the house" in unknown.json()["detail"]
+    other_room = admin_client.post("/api/messages", json={
+        "room": "kitchen", "text": "Hi", "screens": ["office-tab"]})
+    assert other_room.status_code == 422 and "not in that room" in other_room.json()["detail"]
+    phone_only = admin_client.post("/api/messages", json={
+        "person": "Sam", "text": "Hi", "deliver": "phone", "screens": ["office-tab"]})
+    assert phone_only.status_code == 422
+    too_many = admin_client.post("/api/messages", json={
+        "person": "Sam", "text": "Hi", "screens": [f"s{i}" for i in range(13)]})
+    assert too_many.status_code == 422
+
+
+def _phone_token(admin_client) -> str:
+    from tests.integration.test_personal_quick import _token
+
+    return _token(admin_client)
+
+
+def test_someones_phone_sends_a_message_to_the_screens_they_chose(
+    admin_client, house, monkeypatch
+) -> None:
+    monkeypatch.setattr(MessageService, "people",
+                        lambda self: [("person.sam", "Sam"), ("person.alex", "Alex")])
+    token = _phone_token(admin_client)
+    headers = {"X-Panel-Token": token}
+    with without_session(admin_client) as raw:
+        said = raw.get("/api/agent/personal/quick", headers=headers).json()["message"]
+        assert said["send"] and said["to_rooms"] and said["choose_screens"]
+        assert [p["id"] for p in said["people"]] == ["person.alex", "person.sam"], "self last"
+        assert "sams-pixel" not in {s["id"] for s in said["screens"]}, "no one's own app"
+        body = {"client_id": "msg-00000001", "kind": "message", "room": "kitchen",
+                "text": "Dinner's ready", "screens": ["kitchen-wall"]}
+        sent = raw.post("/api/agent/personal/do", headers=headers, json=body)
+        assert sent.status_code == 200, sent.text
+        again = raw.post("/api/agent/personal/do", headers=headers, json=body)
+        assert again.json()["again"] is True
+    [shown] = pushed(house.kitchen)
+    assert (shown["text"], shown["from"]) == ("Dinner's ready", "Sam")
+    history = admin_client.get("/api/messages").json()["messages"]
+    assert len(history) == 1, "the queue's retry is not a second message"
+
+
+def test_a_kids_phone_messages_people_but_not_rooms_or_chosen_screens(
+    admin_client, house
+) -> None:
+    token = _phone_token(admin_client)
+    current = admin_client.get("/api/permissions").json()["config"]
+    saved = admin_client.put(
+        "/api/permissions", json={**current, "people": {"person_sam": {"profile": "kid"}}})
+    assert saved.status_code == 200, saved.text
+    headers = {"X-Panel-Token": token}
+    with without_session(admin_client) as raw:
+        said = raw.get("/api/agent/personal/quick", headers=headers).json()["message"]
+        assert said["send"] and not said["to_rooms"] and not said["choose_screens"]
+        assert said["rooms"] == [] and said["screens"] == []
+        room = raw.post("/api/agent/personal/do", headers=headers, json={
+            "kind": "message", "room": "kitchen", "text": "Hi"})
+        assert room.status_code == 403
+        screens = raw.post("/api/agent/personal/do", headers=headers, json={
+            "kind": "message", "person": "person.sam", "text": "Hi",
+            "screens": ["kitchen-wall"]})
+        assert screens.status_code == 403
+        person = raw.post("/api/agent/personal/do", headers=headers, json={
+            "kind": "message", "person": "person.sam", "text": "Hi"})
+        assert person.status_code == 200, person.text

@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetPeople, loadPeople } from '../core/people.js';
 import { _resetCalendarView, hiddenCalendars } from '../widgets/calendar-people.js';
-import { calendarSheet, eventEditor, setCalendarMode } from './window-house.js';
+import { eventEditor } from './window-house.js';
+import { calendarSheet, setCalendarMode } from './window-calendar.js';
 
 // The side-by-side view's stylesheet never loads in jsdom: ready at once here.
 vi.mock('../widgets/calendar-people.js', async (original) => ({ ...(await original()), styled: () => Promise.resolve() }));
@@ -85,6 +86,12 @@ describe('the full calendar, for a family', () => {
     const built = calendarSheet(api, CALENDARS, nameOf, { open });
     const root = mount(built);
     await built.start();
+    // Its name holds the words it shows, in the order it shows them (WCAG
+    // 2.5.3, Label in Name): a voice user says what they see.
+    const row = root.querySelector('.hd-win__row-open');
+    const words = (text) => text.replace(/[^\p{L}\p{N} ]/gu, '').replace(/ +/g, ' ').trim();
+    expect(words(row.getAttribute('aria-label'))).toContain(words(row.textContent));
+    expect(row.textContent).toContain(' Dinner ');
     root.querySelector('.hd-win__row-open').click();
     // The editor is code loaded on demand (issue 75): it opens once that is in.
     await eventEditor.load();
@@ -95,14 +102,69 @@ describe('the full calendar, for a family', () => {
     expect(sheet.querySelector('.hd-win__event-note').textContent).toBe('calendar.sam');
   });
 
-  it('a tap on a name hides their rows on this screen, until tapped again', async () => {
+  it('a tap on a name shows only theirs on this screen (#129); Everyone brings the rest back', async () => {
     const board = { id: 'kitchen' };
     const { root } = await opened({ board });
     root.querySelector('[data-lane="person:local_sam"]').click();
-    expect(names(root)).toEqual(['Dentist', 'Dinner']);
-    expect(hiddenCalendars(board).has('calendar.sam')).toBe(true);
-    root.querySelector('[data-lane="person:local_sam"]').click();
+    expect(names(root)).toEqual(['Offsite', 'Dinner']);
+    expect(hiddenCalendars(board).has('calendar.alex')).toBe(true);
+    root.querySelector('[data-lane="*"]').click();
     expect(names(root)).toEqual(['Dentist', 'Offsite', 'Dinner']);
+  });
+
+  it('a school feed is its own lane, and one that could not be read says how old it is (#129)', async () => {
+    const states = {
+      'calendar.house': { state: 'off', attributes: { own_lane: true, colour: '#e8796b', source: 'ics', error: 'down', read_at: new Date().toISOString() } },
+    };
+    const { root } = await opened({ states: () => states });
+    const legend = root.querySelector('.hd-win__agenda-legend');
+    expect([...legend.querySelectorAll('.hd-callegend__name')].map((n) => n.textContent)).toEqual(['Alex', 'Sam', 'House']);
+    const trouble = root.querySelector('.hd-win__agenda-trouble');
+    expect(trouble.hidden).toBe(false);
+    expect(trouble.textContent).toMatch(/^House could not be read just now; showing what it said at /);
+  });
+
+  it('the day\'s meal beside it, and all-day events in a band at the top of the day (#129)', async () => {
+    const day = new Date();
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const tomorrow = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    const next = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+    const events = [...EVENTS, { summary: 'Field trip', start: date, end: next, entity_id: 'calendar.house' }];
+    const api = {
+      getCalendarEvents: vi.fn().mockResolvedValue(events),
+      mealWeek: vi.fn().mockResolvedValue({ days: [{ date, meals: [{ slot: 'lunch', title: 'Soup' }, { slot: 'dinner', title: 'Tacos' }] }] }),
+    };
+    const built = calendarSheet(api, CALENDARS, nameOf, { meals: true });
+    const root = mount(built);
+    await built.start();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const first = root.querySelector('.hd-win__agenda-day');
+    expect(first.querySelector('.hd-calday__meal').textContent).toBe('Dinner: Tacos');
+    const band = first.querySelector('.hd-win__agenda-allday');
+    expect(band.textContent).toContain('Field trip');
+    // Before the day's timed rows, and with no time of its own: the band says "all day".
+    expect(band.nextElementSibling.classList.contains('hd-win__rows')).toBe(true);
+    expect(band.querySelector('.hd-win__agenda-time')).toBeNull();
+  });
+
+  it('a person\'s shift rotation is a line under each day (#129)', async () => {
+    _resetPeople();
+    const start = new Date();
+    const iso = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+    await loadPeople(async () => ({ ok: true, json: async () => ({ people: [
+      { ...ALEX, rotation: { start: iso, steps: [{ label: 'Nights', days: 1 }, { label: 'Off', days: 1 }] } }, SAM,
+    ] }) }));
+    const { root } = await opened();
+    const first = root.querySelector('.hd-win__agenda-day');
+    expect(first.querySelector('.hd-calday__shifts').textContent).toBe('Alex: Nights');
+  });
+
+  it('no meal plan, or a board without meals: nothing asked', async () => {
+    const api = { getCalendarEvents: vi.fn().mockResolvedValue(EVENTS), mealWeek: vi.fn() };
+    const built = calendarSheet(api, CALENDARS, nameOf, {});
+    mount(built);
+    await built.start();
+    expect(api.mealWeek).not.toHaveBeenCalled();
   });
 
   it('opens with the board\'s hidden calendars hidden', async () => {

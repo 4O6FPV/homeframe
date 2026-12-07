@@ -88,6 +88,11 @@ class StatusBoard:
         """Register a status computed on every read (see the module docstring)."""
         self._checks[key] = fn
 
+    def pushed(self, key: str) -> DependencyStatus | None:
+        """Only a reported status: its `since` is when the state began. A checked
+        one is made on each read, so its `since` is always now."""
+        return self._pushed.get(key)
+
     def get(self, key: str) -> DependencyStatus | None:
         return {s.key: s for s in self.all()}.get(key)
 

@@ -363,3 +363,38 @@ async def test_the_weather_units_follow_the_house_unless_chosen(tmp_path: Path) 
 def test_with_nothing_wired_the_weather_is_a_new_houses_us_units(sources: LocalSources) -> None:
     assert sources.config().weather.units is None
     assert sources.weather_units(sources.config().weather) == "imperial"
+
+
+async def test_a_school_feed_says_it_is_its_own_and_when_it_was_read(
+    sources: LocalSources,
+) -> None:
+    """#129: the screens draw a feed nobody owns in its own name and color,
+    and say how old its events are when it then stops answering."""
+    from homeframe.standalone import ics
+
+    sources.store.update(lambda c: setattr(c.calendars[0], "own_lane", True))
+    await sources.refresh_calendar(sources.config().calendar("family"))
+    attributes = sources.get("calendar.homeframe_family")["attributes"]
+    assert attributes["own_lane"] is True
+    read_at = attributes["read_at"]
+    assert datetime.fromisoformat(read_at).tzinfo is not None
+
+    async def broken(url: str) -> bytes:
+        raise ics.FeedError("down", code="unreachable")
+
+    sources._fetch_ics = broken
+    sources._feeds["family"].fetched_at -= 3600 * 24  # a day old, so it is asked again
+    sources._feeds["family"].error_at = 0
+    await sources.refresh_calendar(sources.config().calendar("family"))
+    attributes = sources.get("calendar.homeframe_family")["attributes"]
+    assert attributes["error"] and attributes["read_at"] < read_at
+
+
+async def test_a_persons_calendar_is_never_its_own_lane(sources: LocalSources) -> None:
+    def mine(config) -> None:  # noqa: ANN001
+        config.calendars[0].own_lane = True
+        config.calendars[0].person = "local_alex"
+
+    sources.store.update(mine)
+    await sources.refresh_calendar(sources.config().calendar("family"))
+    assert "own_lane" not in sources.get("calendar.homeframe_family")["attributes"]

@@ -78,7 +78,8 @@ ADMIN_ROUTES = [
     "/household/alarms", "/household/chores", "/household/seasons", "/household/countdowns",
     "/features", "/automations", "/automations/rules",
     "/settings", "/settings/network", "/settings/backup", "/settings/system", "/settings/activity",
-    "/settings/sources", "/settings/integrations", "/settings/advanced", "/settings/guide",
+    "/settings/sources", "/settings/services", "/settings/integrations", "/settings/advanced",
+    "/settings/guide",
     "/account",
 ]
 

@@ -36,6 +36,7 @@ them (a changed one is put back, and the tablet's voice is off until it is).
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 import logging
 import re
@@ -67,7 +68,15 @@ NO_TARGETS: frozenset[str] = frozenset({
     "HassDecreaseTimer", "HassPauseTimer", "HassUnpauseTimer", "HassTimerStatus",
     "HassGetCurrentTime", "HassGetCurrentDate", "HassNevermind", "HassBroadcast",
     "HomeframeRequestMedia", "HomeframeSendMessage",
+    # Homeframe finds their cameras, screens, lists and people itself, and
+    # checks where they reach when they run (#131, intent.py).
+    "HomeframeShowCamera", "HomeframeShowOnScreen", "HomeframeAddToList", "HomeframeWhatsOn",
 })
+#: Set while the scoped agent hands a request on to the built-in agent, so an
+#: intent of ours that runs then tells Homeframe it came through the scoped
+#: pipeline (#131): a satellite Homeframe can't place is held to the strictest
+#: defaults there too.
+SCOPED_REQUEST: ContextVar[bool] = ContextVar("homeframe_scoped_request", default=False)
 #: The start of a voice message ("tell Sam ...", "let Sam know ...", "remind
 #: Sam to ..."): the scoped agent asks Homeframe (`/voice/message`), which says
 #: whether it was one, so no sentence file is needed on a Kid or Guest tablet.

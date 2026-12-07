@@ -8,7 +8,9 @@ family arguing about points would expect.
 
 - `chores` — what the admin wrote (`ChoreSetup`).
 - `chores_days` — the last fortnight: what was done when and by whom, which
-  routine steps are ticked, what was missed, and the last day rolled over.
+  routine steps are ticked, what was missed, what was unlocked, when each pet
+  was fed, and the last day rolled over; beside the days, the chores a sensor
+  has open and whose turn each rotation is at.
 - `chores_ledger` — every movement of points. Capped: past `LEDGER_KEEP`
   entries the oldest are folded into a carried balance per person, so the
   totals never change and the record never grows without bound.
@@ -52,9 +54,11 @@ class ChoreStore:
     def setup(self) -> ChoreSetup:
         record = self._read(SETUP_ID)
         try:
-            return ChoreSetup.model_validate(
-                {key: record.get(key, []) for key in ("chores", "routines", "rewards")}
-            )
+            return ChoreSetup.model_validate({
+                **{key: record.get(key, [])
+                   for key in ("chores", "routines", "rewards", "unlocks", "pets")},
+                "offer_away": record.get("offer_away", True),
+            })
         except ValueError as exc:
             log.error("chores_setup_invalid", error=str(exc))
             return ChoreSetup()
@@ -71,6 +75,13 @@ class ChoreStore:
             "rolled": record.get("rolled"),
             "days": dict(record.get("days") or {}),
             "closed": dict(record.get("closed") or {}),
+            # #145. `open`: the chores a sensor made and nobody has done yet.
+            # `turns`: how far round its rotation each chore is. `armed`:
+            # whether each sensor chore's entity was last seen in its state,
+            # so only a change into it makes a chore, restarts included.
+            "open": dict(record.get("open") or {}),
+            "turns": dict(record.get("turns") or {}),
+            "armed": dict(record.get("armed") or {}),
         }
 
     def save_days(self, days: dict[str, Any]) -> None:
@@ -79,6 +90,9 @@ class ChoreStore:
             "rolled": days["rolled"],
             "days": {day: days["days"][day] for day in kept},
             "closed": days["closed"],
+            "open": days.get("open") or {},
+            "turns": days.get("turns") or {},
+            "armed": days.get("armed") or {},
         })
 
     # --- the ledger ------------------------------------------------------

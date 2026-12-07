@@ -36,6 +36,7 @@ from homeframe.api import backup as backup_api
 from homeframe.api import brief as brief_api
 from homeframe.api import briefs as briefs_api
 from homeframe.api import chores as chores_api
+from homeframe.api import connections as connections_api
 from homeframe.api import cook as cook_api
 from homeframe.api import dashboards as dashboards_api
 from homeframe.api import dependency_status as dependency_status_api
@@ -53,6 +54,7 @@ from homeframe.api import inbox as inbox_api
 from homeframe.api import inbox_phone as inbox_phone_api
 from homeframe.api import inbox_settings as inbox_settings_api
 from homeframe.api import integration as integration_api
+from homeframe.api import integrations as integrations_api
 from homeframe.api import intercom as intercom_api
 from homeframe.api import kiosk as kiosk_api
 from homeframe.api import limits as limits_api
@@ -64,6 +66,7 @@ from homeframe.api import media as media_api
 from homeframe.api import messages as messages_api
 from homeframe.api import moments as moments_api
 from homeframe.api import music as music_api
+from homeframe.api import oidc as oidc_api
 from homeframe.api import packages as packages_api
 from homeframe.api import pages as pages_api
 from homeframe.api import pairing as pairing_api
@@ -534,6 +537,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router.router)
     app.include_router(setup.router)
     app.include_router(proxy_signin_api.router)
+    app.include_router(oidc_api.router)
     app.include_router(ha_api.router)
     app.include_router(ha_data.router)
     app.include_router(dashboards_api.router)
@@ -579,6 +583,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(inbox_api.router)
     app.include_router(inbox_settings_api.router)
     app.include_router(inbox_phone_api.router)
+    app.include_router(integrations_api.router)
     app.include_router(brief_api.router)
     app.include_router(briefs_api.router)
     app.include_router(activity_api.router)
@@ -588,6 +593,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_events_api.router)
     app.include_router(trips_api.router)
     app.include_router(standalone_api.router)
+    app.include_router(connections_api.router)
     app.include_router(chores_api.router)
     app.include_router(intercom_api.router)
     app.include_router(voice_api.router)

@@ -65,6 +65,8 @@ export function createVoiceIndicator({ host = document.body, win = window, prese
     const text = typeof detail?.text === 'string' ? detail.text.trim() : '';
     setText(words, state === 'thinking' || state === 'replying' ? text : '');
     if (state === 'replying' && !text) setText(label, 'Speaking…');
+    // An error the satellite words itself ("Sorry, I didn't catch that") says that instead.
+    if (state === 'error' && text) setText(label, text);
     const scope = SCOPES[detail?.scope];
     setText(tag, scope ? t(scope) : '');
     pill.hidden = false;

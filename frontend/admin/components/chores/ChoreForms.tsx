@@ -6,7 +6,10 @@
 
 import { useState } from 'react';
 
-import type { Chore, ChoreMember, DueWindow, Reward, Routine, Schedule, ScheduleKind } from '../../api/chores';
+import type {
+  Chore, ChoreMember, ChoreSuggestions, DueWindow, Pet, Reward, Routine, Schedule, ScheduleKind,
+} from '../../api/chores';
+import { blankTrigger, HouseFields, TriggerFields, triggerOk } from './HouseForms';
 import { Button, Check, Field, FIELD_FLOW, Input, RowForm, Segmented, Select, Textarea } from '../ui/ad';
 import { formatLocale, t } from '../../../src/core/i18n.js';
 
@@ -165,9 +168,19 @@ function Actions({ ok, saving, isNew, onSave, onCancel }: { ok: boolean; saving:
   );
 }
 
-export function ChoreForm({ initial, people, isNew, saving, onSave, onCancel }: FormProps<Chore>) {
+type MadeBy = 'calendar' | 'sensor';
+
+export function ChoreForm({ initial, people, isNew, saving, onSave, onCancel, pets = [], suggestions = null }:
+  FormProps<Chore> & { pets?: Pet[]; suggestions?: ChoreSuggestions | null }) {
   const [draft, setDraft] = useState(initial);
-  const ok = Boolean(draft.name.trim() && draft.assignee) && scheduleOk(draft.schedule) && windowOk(draft.window);
+  // A sensor makes it (#145): then there is no schedule to get right, only the trigger.
+  const trigger = draft.trigger ?? null;
+  const ok = Boolean(draft.name.trim() && draft.assignee)
+    && (trigger ? triggerOk(trigger) : scheduleOk(draft.schedule) && windowOk(draft.window));
+  const made: Array<{ value: MadeBy; label: string }> = [
+    { value: 'calendar', label: t('admin.chores.house.made.calendar') },
+    { value: 'sensor', label: t('admin.chores.house.made.sensor') },
+  ];
   return (
     <RowForm title={isNew ? 'A new chore' : `Chore · ${initial.name}`} hint="Who does it, how often, by when, and what it is worth.">
       <div className={FIELD_FLOW}>
@@ -176,8 +189,23 @@ export function ChoreForm({ initial, people, isNew, saving, onSave, onCancel }: 
         <PointsField label="Points" value={draft.points} onChange={(points) => setDraft({ ...draft, points })} />
       </div>
       <div className={FIELD_FLOW}>
-        <ScheduleFields value={draft.schedule} onChange={(schedule) => setDraft({ ...draft, schedule })} />
-        <WindowFields value={draft.window} onChange={(window) => setDraft({ ...draft, window })} />
+        <Field label={t('admin.chores.house.made.label')} as="div" hint={t('admin.chores.house.made.hint')}>
+          <Segmented label={t('admin.chores.house.made.label')} value={trigger ? 'sensor' : 'calendar'} options={made}
+            onChange={(next) => setDraft({ ...draft, trigger: next === 'sensor' ? (trigger ?? blankTrigger) : null })} />
+        </Field>
+      </div>
+      <div className={FIELD_FLOW}>
+        {trigger ? (
+          <TriggerFields value={trigger} suggestions={suggestions} onChange={(next) => setDraft({ ...draft, trigger: next })} />
+        ) : (
+          <>
+            <ScheduleFields value={draft.schedule} onChange={(schedule) => setDraft({ ...draft, schedule })} />
+            <WindowFields value={draft.window} onChange={(window) => setDraft({ ...draft, window })} />
+          </>
+        )}
+      </div>
+      <div className={FIELD_FLOW}>
+        <HouseFields value={draft} people={people} pets={pets} onChange={setDraft} />
       </div>
       <Actions ok={ok} saving={saving} isNew={isNew} onSave={() => onSave({ ...draft, name: draft.name.trim() })} onCancel={onCancel} />
     </RowForm>

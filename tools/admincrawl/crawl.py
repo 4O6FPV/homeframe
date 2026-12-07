@@ -86,7 +86,7 @@ ROUTES = [
     "/household", "/household/brief", "/household/brief/alex-s-mornings", "/household/music", "/household/alarms", "/household/chores", "/household/seasons", "/household/inbox",
     "/features", "/automations", "/automations/rules",
     "/settings", "/settings/network", "/settings/backup", "/settings/system", "/settings/activity", "/settings/advanced",
-    "/settings/integrations",
+    "/settings/integrations", "/settings/services",
     "/settings/guide", "/settings/sources", "/household/countdowns", "/account",
 ]
 #: The first-run crawl: the guide at each of its steps (`<route>@<step>` puts the
@@ -440,6 +440,10 @@ def gates(page: Page, state: str) -> list[str]:
         failures.append(f"features: the healthy house shows a problem: {item['text']} ({item.get('dependency')})")
     if "can’t work right now" in main_text or "can't work right now" in main_text or "has stopped:" in main_text:
         failures.append("features: Home lists a feature problem on the healthy house")
+    # Integrations truth (#132): nothing the screens rely on is broken here.
+    broken = page.request.get(f"{BASE}/api/integrations").json()["broken_on_screens"]
+    if broken:
+        failures.append(f"integrations: the healthy house has broken integrations: {broken}")
     # Counts agree: Home's facts and the band say what /api/status says.
     want = f"{counts['working']} of {counts['total']} screen"
     if want not in body:

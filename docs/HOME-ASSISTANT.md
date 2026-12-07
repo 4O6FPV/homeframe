@@ -146,6 +146,66 @@ them. Every service also takes `config_entry_id`, needed only with more than
 one Homeframe server, and returns Homeframe's answer when called with a
 response variable.
 
+#### Household actions by voice
+
+Four things a household asks for aloud are standard Home Assistant intents, so
+they work with whatever voice setup the house has (#131):
+
+| Say | Intent | What happens |
+| --- | --- | --- |
+| "Show the front door camera on the kitchen screen", "... on the TV" | `HomeframeShowCamera` (`camera`, `screen`) | The camera's live picture for a minute, as `homeframe.show_camera` shows it |
+| "Put the calendar on the living room screen", "put the photos on the TV", "show the morning brief on the bedroom TV" | `HomeframeShowOnScreen` (`what`: `calendar`, `photos` or `brief`; `screen`) | A wall screen or tablet opens its calendar or goes to its photos; a TV shows its morning screen or its slideshow |
+| "Add milk to the shopping list" | `HomeframeAddToList` (`item`, `list`) | Added, when the list is one of Homeframe's own |
+| "What's on today?", "what does Sam have today?" | `HomeframeWhatsOn` (`who`) | Today's events, said aloud, from the calendars Homeframe shows |
+
+How each setup reaches them:
+
+- **Assist and voice satellites** (no AI): copy
+  `custom_components/homeframe/sentences/en/homeframe_actions.yaml` into Home
+  Assistant's `/config/custom_sentences/en/` folder (make the folder if it is
+  not there), then restart Home Assistant. With HACS the file is at
+  `/config/custom_components/homeframe/sentences/en/`. The top of the file
+  lists what can be said; the sentences are yours to change.
+- **An AI conversation agent** (OpenAI, Anthropic, Google, Ollama...): nothing
+  to copy. Every intent the integration registers is a tool for the agent
+  through Home Assistant's LLM API, with a description of what it does and
+  takes. Choose **Assist** under the agent's *Control Home Assistant* option.
+  With "Prefer handling commands locally" on, the sentence file (if copied)
+  answers first.
+- **A custom agent or a script**: fire the intent by name with its slots.
+
+What the words mean:
+
+- **A camera** is found by its name or an alias in Home Assistant, else by its
+  area ("the garage camera" is the one camera in the garage; with two, it asks
+  which), else by the name Homeframe has for it (Frigate's, or what you call it
+  under Settings → Connections → **Camera names**).
+- **A screen** is a screen's name, a room ("the kitchen screen", "the living
+  room TV"; a room alone is every screen in it), "the TV" (the one in the room
+  you are in, else the house's only one) or "everywhere". With no screen said,
+  it is the screens of the room the satellite is in.
+- **A list**: Homeframe adds to its own lists. Any other list is handed to Home
+  Assistant's own to-do intent (`HassListAddItem`), exactly as if Homeframe's
+  sentence were not there; if all your lists are Home Assistant's, delete the
+  `HomeframeAddToList` block from the file.
+- **What's on today** is for the room it was asked in, a room, or a person. A
+  person's own calendar is said where the screens would show it: asked by
+  them, in the room they are in, or anywhere when **Their brief on every
+  screen** is ticked for them (Rooms & people). Otherwise the answer is "Sam's
+  calendar is private."
+
+Not every screen shows everything yet: a TV has no calendar page, and a wall
+screen shows the morning brief by itself in the morning but not on request. The
+answer says so ("The TV can't show the calendar.").
+
+**Permissions.** Homeframe checks every one of these when it runs, whichever
+way it was heard. From a Kid or Guest screen's room (its tablet, or a satellite
+in a room with such a screen), a camera, the calendar, the photos and the brief
+go only on that room's own screens, a camera only where the profile may see
+cameras (a Guest may not), today's calendar is that room's, and lists follow
+the profile's **Shopping lists and notes** box ([Voice](PERMISSIONS.md#voice)).
+A refusal is said calmly and written in Settings → Activity.
+
 #### Frames
 
 A Frame's device (model *Frame*) has four controls:
@@ -320,7 +380,7 @@ triggers whether or not the integration is installed.
 | `homeframe_tv_activity` | `tv`, `room`, `name`, `state` (`home`, `screensaver`, `playing`, `paused`, `idle`), `app`, `app_name`, `title`, `subtitle`, `media_state`, `display` (`on`/`off`: the TV set, from HDMI), `home_visible`, `awake`, `server` | A TV's activity changed |
 | `homeframe_alert_dismissed` | `key`, `by` | Somebody dismissed an alert on a screen |
 | `homeframe_message_seen` | `id`, `to` (the `person.*` or room id), `screen` | A message for a person or a room was seen (Got it) on a screen |
-| `homeframe_chore_completed`, `homeframe_routine_completed`, `homeframe_reward_redeemed` | see the chores page | Chores and rewards |
+| `homeframe_chore_completed`, `homeframe_routine_completed`, `homeframe_reward_redeemed`, `homeframe_chore_created`, `homeframe_chores_unlocked`, `homeframe_pet_fed` | see [Chores the house knows about](help/chores.md#in-home-assistant) | Chores and rewards |
 
 Homeframe also still *listens* for the events the old YAML scripts fired —
 `house_alert`, `display_request` and `homeframe_command` — so automations that

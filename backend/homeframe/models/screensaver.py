@@ -17,6 +17,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from homeframe.pictures.rotation import ScreensaverOrder, person_ids
+from homeframe.pictures.rules import PhotoRules
 from homeframe.pictures.shape import FitToScreen
 
 SCREENSAVER_COLLECTION = "screensavers"
@@ -51,6 +52,14 @@ class Screensaver(BaseModel):
     videos: bool = False
     # Immich people whose photos never show on a screen resting on this (TVs too).
     leave_out: list[str] = Field(default_factory=list, max_length=32)
+    # Favorites only, a minimum rating, archived photos left out, no repeats,
+    # recent photos and memories first, on the walls (#122, pictures/rules.py);
+    # a TV gets the filters, and draws its own slideshow.
+    rules: PhotoRules = Field(default_factory=PhotoRules)
+    # When the photo was taken under the clock of a resting wall, and where
+    # with `caption_place` as well (Immich's photos; #122).
+    caption: bool = False
+    caption_place: bool = False
     style: Style = "window"
     show_clock: bool = True
     show_weather: bool = True

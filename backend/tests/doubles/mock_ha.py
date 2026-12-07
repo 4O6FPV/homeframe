@@ -368,7 +368,7 @@ class MockHA:
             "logbook/get_events": self._cmd_logbook,
             "energy/get_prefs": self._cmd_energy_prefs,
             "media_player/browse_media": self._cmd_browse_media,
-            "calendar/event/create": self._cmd_recorded,
+            "calendar/event/create": self._cmd_calendar_create,
             "media_source/local_source/remove": self._cmd_recorded,
             "calendar/event/update": self._cmd_calendar_event,
             "calendar/event/delete": self._cmd_calendar_event,
@@ -639,6 +639,21 @@ class MockHA:
             )
             return
         await self._result_ok(connection, message.get("id"), node)
+
+    async def _cmd_calendar_create(self, connection: ServerConnection, message: dict) -> None:
+        """`calendar/event/create`: HA refuses an event with no summary or a
+        rule whose FREQ it does not take, and answers anything else empty."""
+        event = message.get("event") or {}
+        rule = str(event.get("rrule") or "")
+        # Kept for the test to read, as `_cmd_recorded` does (the inbox's
+        # repeating events are checked this way).
+        self.commands.append({k: v for k, v in message.items() if k != "id"})
+        if not event.get("summary") or (rule and "FREQ=" not in rule):
+            await self._result_error(
+                connection, message.get("id"), "invalid_format", "Invalid event"
+            )
+            return
+        await self._result_ok(connection, message.get("id"), None)
 
     async def _cmd_calendar_event(self, connection: ServerConnection, message: dict) -> None:
         """`calendar/event/update` and `/delete`: HA answers an unknown uid with

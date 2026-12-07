@@ -119,8 +119,10 @@ export const BOARDS = {
   },
   // A house without Home Assistant (docs/STANDALONE.md): Homeframe's own
   // calendars, weather and list (backend standalone/), and nothing to control.
-  // A family calendar (#57): each grown-up's calendar is theirs, the school's
-  // is the child's, and the family's own is everyone's (STANDALONE_PEOPLE).
+  // A family calendar (#57): each grown-up's calendar is theirs, the family's
+  // own is everyone's (STANDALONE_PEOPLE), and the school's is a feed in its
+  // own name and color (#129: `own_lane`). The family's calendar may be
+  // changed here, so the event editor and its repeats are crawled too.
   standalone: {
     people: () => STANDALONE_PEOPLE,
     config: {
@@ -152,8 +154,10 @@ BOARDS['pocket-family'] = { ...BOARDS.standalone, held: 'tablet' };
  * calendars that are theirs (People in the admin). */
 export const STANDALONE_PEOPLE = [
   { id: 'local_alex', entity_id: '', name: 'Alex', colour: '#4f8ef7', calendars: ['calendar.homeframe_alex'], local: true },
-  { id: 'local_sam', entity_id: '', name: 'Sam', colour: '#d9822b', calendars: ['calendar.homeframe_sam'], local: true },
-  { id: 'local_mia', entity_id: '', name: 'Mia', colour: '#2f9e6a', calendars: ['calendar.homeframe_school'], kid: true, local: true },
+  // A nurse's rotation (#129): two days, two nights, four off, from three days ago.
+  { id: 'local_sam', entity_id: '', name: 'Sam', colour: '#d9822b', calendars: ['calendar.homeframe_sam'], local: true,
+    rotation: { start: new Date(Date.now() - 3 * 86400_000).toISOString().slice(0, 10), steps: [{ label: 'Days', days: 2 }, { label: 'Nights', days: 2 }, { label: 'Off', days: 4 }] } },
+  { id: 'local_mia', entity_id: '', name: 'Mia', colour: '#2f9e6a', calendars: [], kid: true, local: true },
 ];
 
 const on = (attributes = {}) => ({ state: 'on', attributes });
@@ -196,7 +200,9 @@ export function houseStates() {
     // Homeframe's own (backend standalone/hub.py), as a house without Home Assistant has them.
     'weather.homeframe': { state: 'rainy', attributes: { friendly_name: 'Springfield', temperature: 11.5, temperature_unit: '°C', wind_speed: 14, wind_speed_unit: 'km/h', source: 'open_meteo' } },
     'calendar.homeframe_family': off({ friendly_name: 'Family', colour: '#4f8ef7', source: 'ics' }),
-    'calendar.homeframe_school': off({ friendly_name: 'School', colour: '#e8796b', source: 'ics' }),
+    // A school's feed (#129): nobody's, its own lane; read an hour ago, and not just now.
+    'calendar.homeframe_school': off({ friendly_name: 'Lincoln Elementary', colour: '#e8796b', source: 'ics', own_lane: true,
+      error: 'The calendar server did not answer.', read_at: new Date(Date.now() - 3600_000).toISOString() }),
     'calendar.homeframe_alex': off({ friendly_name: 'Alex', colour: '#4f8ef7', source: 'caldav' }),
     'calendar.homeframe_sam': off({ friendly_name: 'Sam', colour: '#d9822b', source: 'ics' }),
     'todo.homeframe_shopping': { state: '2', attributes: { friendly_name: 'Shopping', supported_features: 7 } },
@@ -363,9 +369,13 @@ export function standaloneApi() {
   // across the week's edge, so the month view draws one bar in two weeks (#81).
   const friday = (5 - new Date().getDay() + 7) % 7;
   const events = [
-    { summary: 'Swim lessons', start: at(2), end: at(3), location: 'Community pool', entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
+    // Every week (#129): its repeat mark, and the editor's repeat when opened.
+    { summary: 'Swim lessons', start: at(2), end: at(3), location: 'Community pool', entity_id: 'calendar.homeframe_family', colour: '#4f8ef7',
+      uid: 'swim', recurrence_id: 'swim-1', rrule: 'FREQ=WEEKLY;BYDAY=MO,WE' },
+    // All day (#129): the band at the top of today, the school's color.
+    { summary: 'Spirit week: pajama day', start: day(0), end: day(1), entity_id: 'calendar.homeframe_school', colour: '#e8796b' },
     { summary: 'Parents evening', start: at(5), end: at(6), entity_id: 'calendar.homeframe_school', colour: '#e8796b' },
-    { summary: 'Grandma visiting', start: day(1), end: day(3), entity_id: 'calendar.homeframe_family', colour: '#4f8ef7' },
+    { summary: 'Grandma visiting', start: day(1), end: day(3), entity_id: 'calendar.homeframe_family', colour: '#4f8ef7', uid: 'grandma' },
     { summary: 'Dentist', start: at(3), end: at(4), entity_id: 'calendar.homeframe_alex', colour: '#4f8ef7' },
     { summary: 'Team offsite in the city', start: at(1), end: at(7), location: 'Downtown', entity_id: 'calendar.homeframe_sam', colour: '#d9822b' },
     // On both grown-ups' calendars: one event, across their columns.
@@ -383,8 +393,20 @@ export function standaloneApi() {
   return {
     getCalendarEvents: async () => events,
     // The full calendar reads its events this way where it may also edit
-    // (window-house.js); read-only here, so nothing opens an event sheet.
-    getCalendarEditable: async () => ({ events, editable: {} }),
+    // (window-house.js): the family's calendar may be changed (#129).
+    getCalendarEditable: async () => ({ events, editable: { 'calendar.homeframe_family': ['create', 'delete', 'update'] } }),
+    createCalendarEvent: async () => ({ ok: true }),
+    updateCalendarEvent: async () => ({ ok: true }),
+    deleteCalendarEvent: async () => ({ ok: true }),
+    // The week's dinners beside the calendar's days (#129), from today.
+    mealWeek: async () => ({
+      start: day(0),
+      end: day(6),
+      days: Array.from({ length: 7 }, (_, i) => ({
+        date: day(i),
+        meals: i === 2 ? [] : [{ slot: 'dinner', title: ['Tacos', 'Lentil soup', '', 'Roast chicken', 'Pizza night', 'Stir fry', 'Pancakes'][i] }],
+      })),
+    }),
     getForecast: async (_id, kind) => (kind === 'hourly'
       ? Array.from({ length: 12 }, (_, i) => ({ datetime: at(i), condition: i > 3 ? 'rainy' : 'cloudy', temperature: 11 + (i % 4), precipitation_probability: i > 3 ? 70 : 10 }))
       : Array.from({ length: 7 }, (_, i) => ({ datetime: day(i), condition: ['rainy', 'cloudy', 'sunny'][i % 3], temperature: 13 + i, templow: 6 + i, precipitation_probability: [70, 20, 0][i % 3] }))),
@@ -393,4 +415,43 @@ export function standaloneApi() {
       { id: 'b', title: 'Lisbon', emoji: '✈', days: 19, date: day(19) },
     ],
   };
+}
+
+/**
+ * `?chores=house` (#145): what /api/chores would answer in a house that knows
+ * itself. Robin is at home with a chore the dishwasher made, one of Sam's that
+ * is up for grabs (Sam is away) and screen time to unlock; the dog was fed at
+ * 7:12 by Sam. Every press is answered with the same chart: the crawl reads
+ * the page, it does not keep score.
+ */
+export function houseChores() {
+  const today = new Date();
+  const fedAt = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 7, 12).toISOString();
+  const plants = { id: 'plants', name: 'Water the plants', points: 4, state: 'open', window: { start: null, end: null } };
+  const view = {
+    date: today.toISOString().slice(0, 10),
+    adult_here: false,
+    people: [
+      {
+        id: 'local_robin', name: 'Robin', kid: true, local: true, photo_url: null, crop: {}, colour: '#e4572e',
+        points: 14, due: 2, missed_yesterday: 0, away: false, routines: [],
+        chores: [
+          { id: 'dishwasher', name: 'Empty the dishwasher', points: 2, window: { start: null, end: '18:00' }, state: 'open', once: false, sensor: true, rotation: true },
+          { id: 'feed-biscuit', name: 'Feed Biscuit', points: 1, window: { start: null, end: '08:00' }, state: 'done', once: false, pet: 'Biscuit' },
+          { id: 'homework', name: 'Homework', points: 3, window: { start: null, end: '19:00' }, state: 'open', once: false },
+        ],
+        grabs: [{ ...plants, from: 'person_sam', from_name: 'Sam' }],
+        unlocks: [{ id: 'screen-time', name: 'Screen time', state: 'locked', off_at: '20:00' }],
+      },
+      {
+        id: 'person_sam', name: 'Sam', kid: false, local: false, photo_url: null, crop: {}, colour: '#3a7ca5',
+        points: 6, due: 1, missed_yesterday: 0, away: true, routines: [], grabs: [], unlocks: [],
+        chores: [{ ...plants, once: false, offered: true }],
+      },
+    ],
+    rewards: [{ id: 'film', name: 'Pick the film', cost: 10, people: ['local_robin'], active: true }],
+    pets: [{ id: 'biscuit', name: 'Biscuit', species: 'dog', fed: [{ at: fedAt, by: 'person_sam', by_name: 'Sam' }] }],
+  };
+  const answer = async () => structuredClone(view);
+  return { today: answer, done: answer, step: answer, claim: answer, fed: answer, redeem: answer };
 }

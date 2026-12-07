@@ -97,6 +97,36 @@ def test_quick_add_adds_once_through_the_funnel(connected: AdminClient, ha: Mock
         assert nothing.status_code == 422
 
 
+def test_a_task_carries_its_due_date_only_to_a_list_that_keeps_one(
+    connected: AdminClient, ha: MockHA, app
+) -> None:
+    token = _token(connected)
+    headers = {"X-Panel-Token": token}
+    with without_session(connected) as raw:
+        said = raw.get("/api/agent/personal/quick", headers=headers).json()
+        offered = {entry["id"]: entry for entry in said["task_lists"]}
+        assert said["task_list"] in offered and "todo.shopping" in offered
+        assert offered["todo.shopping"]["due"] is False, "no due dates said yet"
+        plain = raw.post("/api/agent/personal/do", headers=headers, json={
+            "kind": "task", "title": "Return library books", "due": "2026-12-09",
+            "list": "todo.shopping"})
+        assert plain.status_code == 200, plain.text
+        assert plain.json()["due"] == ""
+        app.state.ctx.states._on_entities_event(  # noqa: SLF001
+            {"a": {"todo.shopping": {"s": "0", "a": {"supported_features": 16 | 1}}}}
+        )
+        dated = raw.post("/api/agent/personal/do", headers=headers, json={
+            "kind": "task", "title": "Pay the plumber", "due": "2026-12-10",
+            "list": "todo.shopping"})
+        assert dated.status_code == 200, dated.text
+        wrong = raw.post("/api/agent/personal/do", headers=headers, json={
+            "kind": "task", "title": "X", "due": "next week", "list": "todo.shopping"})
+        assert wrong.status_code == 422
+    adds = [c.service_data for c in ha.service_calls if c.service == "add_item"]
+    assert adds == [{"item": "Return library books"},
+                    {"item": "Pay the plumber", "due_date": "2026-12-10"}]
+
+
 def test_a_kids_phone_adds_to_lists_but_not_to_calendars(
     connected: AdminClient, ha: MockHA
 ) -> None:
@@ -174,6 +204,27 @@ def test_a_shared_pdf_waits_in_the_household_inbox(admin_client: AdminClient) ->
     assert admin_client.get("/api/inbox").json()["pending"] == 0
     assert admin_client.delete(f"/api/inbox/{item['id']}").status_code == 200
     assert admin_client.get("/api/inbox").json()["items"] == []
+
+
+def test_shared_words_wait_in_the_inbox_and_never_show_on_a_screen(
+    admin_client: AdminClient,
+) -> None:
+    token = _token(admin_client)
+    headers = {"X-Panel-Token": token}
+    with without_session(admin_client) as raw:
+        shared = raw.post("/api/agent/personal/share", headers=headers, data={
+            "to": "inbox", "text": "Bake sale Friday 3 PM, bring cookies",
+            "client_id": "share-text-01"})
+        assert shared.status_code == 200, shared.text
+        assert shared.json()["item"]["kind"] == "text"
+        shown = raw.post("/api/agent/personal/share", headers=headers,
+                         data={"to": "show", "text": "Hello"})
+        assert shown.status_code == 422
+        empty = raw.post("/api/agent/personal/share", headers=headers,
+                         data={"to": "inbox", "text": "   "})
+        assert empty.status_code == 422
+    items = admin_client.get("/api/inbox").json()["items"]
+    assert [(i["kind"], i["by_name"]) for i in items] == [("text", "Sam")]
 
 
 def test_the_poll_carries_the_widgets_only_when_asked(admin_client: AdminClient) -> None:

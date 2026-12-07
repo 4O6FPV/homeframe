@@ -21,4 +21,11 @@ regexes = [
   '''MTY-not-a-real-overseerr-key''',
   # backend/tests/integration/test_scale_and_backup.py.
   '''mealie-secret-token''',
+  # backend/tests/doubles/fake_oidc.py: the fake identity provider's client secret.
+  '''s3cr3t-that-must-never-leak-0123456789''',
+  # backend/tests/doubles/fake_paperless.py, fake_tasks.py and
+  # frontend/admin/components/standalone/Connections.test.tsx (#138).
+  '''f0e1d2c3b4a5968778695a4b3c2d1e0f12345678''',
+  '''0123456789abcdef0123456789abcdef01234567''',
+  '''f0e1d2c3b4a59687''',
 ]

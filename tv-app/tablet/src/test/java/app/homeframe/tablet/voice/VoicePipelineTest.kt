@@ -66,6 +66,77 @@ class VoicePipelineTest {
     }
 
     @Test
+    fun start_request_asks_for_unity_gain() = runTest {
+        // Home Assistant 2026.12 multiplies the satellite's audio by its volume_multiplier;
+        // unset, that is 0.0 and every run is heard as silence.
+        val sentMessages = mutableListOf<MessageLite>()
+        val pipeline = createPipeline(sendMessage = { sentMessages.add(it) })
+
+        pipeline.start("Okay Nabu", micOpen = false)
+
+        val request = sentMessages.single() as VoiceAssistantRequest
+        assert(request.hasAudioSettings())
+        assertEquals(1f, request.audioSettings.volumeMultiplier, 0f)
+        assertEquals(0, request.audioSettings.noiseSuppressionLevel)
+        assertEquals(0, request.audioSettings.autoGain)
+    }
+
+    @Test
+    fun sent_audio_is_the_audio_heard_after_the_wake_sound() = runTest {
+        val sentMessages = mutableListOf<MessageLite>()
+        val pipeline = createPipeline(sendMessage = { sentMessages.add(it) })
+        val heard = List(4) { n -> ByteString.copyFrom(ByteArray(320) { (it * 3 + n).toByte() }) }
+
+        pipeline.start("Okay Nabu", micOpen = false)
+        // The wake sound plays: nothing heard yet is sent.
+        pipeline.processMicAudio(ByteString.copyFrom(ByteArray(320) { 9 }))
+        pipeline.openMic()
+        pipeline.processMicAudio(heard[0])
+        pipeline.handleEvent(voiceAssistantEventResponse { eventType = VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START })
+        heard.drop(1).forEach { pipeline.processMicAudio(it) }
+
+        val sent = sentMessages.filterIsInstance<VoiceAssistantAudio>().map { it.data }
+        assertEquals(heard, sent)
+    }
+
+    @Test
+    fun no_words_heard_says_so() = runTest {
+        val texts = mutableListOf<String>()
+        var state: EspHomeState = Listening
+        val pipeline = VoicePipeline(
+            scope = this, voiceOutput = StubVoiceOutput(), sendMessage = {}, listeningChanged = {},
+            stateChanged = { state = it }, ended = {}, textChanged = { texts.add(it) },
+        )
+        pipeline.start()
+        pipeline.handleEvent(voiceAssistantEventResponse { eventType = VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START })
+
+        pipeline.handleEvent(voiceAssistantEventResponse {
+            eventType = VoiceAssistantEvent.VOICE_ASSISTANT_ERROR
+            data += voiceAssistantEventData { name = "code"; value = "stt-no-text-recognized" }
+            data += voiceAssistantEventData { name = "message"; value = "No text recognized" }
+        })
+
+        assertEquals(listOf("Sorry, I didn't catch that"), texts)
+        assertEquals(VoiceError("No text recognized"), state)
+    }
+
+    @Test
+    fun another_error_keeps_the_page_s_own_words() = runTest {
+        val texts = mutableListOf<String>()
+        val pipeline = VoicePipeline(
+            scope = this, voiceOutput = StubVoiceOutput(), sendMessage = {}, listeningChanged = {},
+            stateChanged = {}, ended = {}, textChanged = { texts.add(it) },
+        )
+        pipeline.start()
+        pipeline.handleEvent(voiceAssistantEventResponse {
+            eventType = VoiceAssistantEvent.VOICE_ASSISTANT_ERROR
+            data += voiceAssistantEventData { name = "code"; value = "intent-failed" }
+        })
+
+        assert(texts.isEmpty())
+    }
+
+    @Test
     fun should_buffer_audio_received_before_running() = runTest {
         val sentMessages = mutableListOf<MessageLite>()
         val pipeline = createPipeline(sendMessage = { sentMessages.add(it) })

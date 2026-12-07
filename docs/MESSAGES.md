@@ -5,7 +5,8 @@ package is here". Homeframe decides where it shows, holds it while there is
 nowhere good to show it, and takes it off every screen once somebody has seen
 it.
 
-Send one from the admin (**Household → Send a message**), by voice ("tell Sam
+Send one from the admin (**Household → Send a message**), from your phone's
+Homeframe app (**+ → Message**, [help/phone-app.md](help/phone-app.md)), by voice ("tell Sam
 dinner's ready", [below](#by-voice)), from Home Assistant
 (the `homeframe.notify_person` action), or from anything that holds an
 integration API token (`POST /api/integration/v1/notify_person`), or an API key,
@@ -56,6 +57,27 @@ it off their phone, and Got it on the phone takes it off the room's screens.
 has no phone with Homeframe…"); the admin grays it out and says why. A person
 whose own default is **Their phone** but who has no phone gets the default
 rule instead, so a message never waits for a phone that does not exist.
+
+### Choosing the screens
+
+A message can name the exact screens it appears on (**Screens → Choose the
+screens it appears on** in the admin, **Screens** on the phone, `screens` in
+`POST /api/messages`: panel ids and TV ids, at most 12). They take the place of
+the room rule:
+
+- a message to a **room** shows on the chosen screens of that room (a screen in
+  another room is refused when it is sent);
+- a message to a **person** shows on the chosen screens wherever they are. On a
+  screen outside the room the person is in, the words follow **Privacy** below
+  (with the default, "Message for Sam" until somebody taps **Show**; a private
+  one stays off TVs). **Both** adds their phone. **Where they are** goes to
+  their phone only when none of the chosen screens can show it now (closed, or
+  quiet at night and not urgent);
+- **Their phone** has no screens, so the two are refused together.
+
+A screen the house no longer has, or someone's own app, is refused when it is
+sent. On someone's own phone, a Kid's profile sends to people only and never
+chooses screens (a room's screens are anybody's); a Guest's sends nothing.
 
 The route is worked out again every few seconds, so a message follows its
 person: Sam walks from the kitchen to the office and the message moves with

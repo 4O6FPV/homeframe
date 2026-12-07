@@ -6,6 +6,7 @@
 import { useState } from 'react';
 
 import { t } from '../../../src/core/i18n.js';
+import { byoApi, type DocumentDestination } from '../../api/byo';
 import { inboxApi, type InboxChoices, type InboxItem, type Proposal } from '../../api/inbox';
 import { Button, Status } from '../ui/ad';
 import { confirmDialog } from '../ui/confirm';
@@ -37,12 +38,25 @@ export function itemName(item: InboxItem): string {
   return item.note || item.name || t(KIND_NAME[item.kind] ?? 'admin.inbox.aPhoto');
 }
 
-export function InboxItemCard({ item, choices, reading, onChanged }: {
+/**
+ * Whether an item can still be stored in Paperless-ngx or a Nextcloud folder:
+ * only its original is stored, so not a pasted text, not one the retention
+ * setting already deleted, and not one stored before.
+ */
+export function canStore(item: InboxItem): boolean {
+  return item.kind !== 'text' && item.file !== false && !item.filed;
+}
+
+const SERVICE_NAME: Record<string, string> = { paperless: 'Paperless-ngx', nextcloud: 'Nextcloud' };
+
+export function InboxItemCard({ item, choices, reading, onChanged, destinations = [] }: {
   item: InboxItem;
   choices: InboxChoices | null;
   /** Whether anything reads the inbox (Inbox settings). */
   reading: boolean;
   onChanged: () => void | Promise<void>;
+  /** Where a document can be stored (Paperless-ngx, a Nextcloud folder): none unless connected. */
+  destinations?: DocumentDestination[];
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +101,16 @@ export function InboxItemCard({ item, choices, reading, onChanged }: {
             {t(state === 'none' ? 'admin.inbox.read' : 'admin.inbox.readAgain')}
           </Button>
         ) : null}
+        {canStore(item) ? destinations.map((destination) => (
+          <Button
+            key={`${destination.service}:${destination.account}`}
+            size="sm"
+            disabled={busy === 'store'}
+            onClick={() => run('store', () => byoApi.storeDocument(item.id, { service: destination.service, account: destination.account }))}
+          >
+            {t('admin.inbox.storeIn', { service: destination.name })}
+          </Button>
+        )) : null}
         {item.status === 'pending' ? (
           <Button size="sm" variant={proposals.length ? 'default' : 'primary'} onClick={() => run('done', () => inboxApi.markInbox(item.id, 'done'))}>{t('admin.inbox.done')}</Button>
         ) : null}
@@ -94,6 +118,9 @@ export function InboxItemCard({ item, choices, reading, onChanged }: {
           {t('admin.inbox.delete')}
         </Button>
       </div>
+      {item.filed ? (
+        <p className="mt-1 text-sm text-ink-2">{t('admin.inbox.storedIn', { service: SERVICE_NAME[item.filed.service] ?? item.filed.service })}</p>
+      ) : null}
       {item.kind === 'text' && item.text ? <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-ink-2">{item.text}</p> : null}
       {state === 'queued' || state === 'reading' ? <Status status={{ tone: 'busy', message: t('admin.inbox.reading') }} /> : null}
       {state === 'failed' ? <Status status={{ tone: 'error', message: item.reading?.error ?? t('admin.inbox.readFailed') }} /> : null}

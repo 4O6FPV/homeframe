@@ -2,6 +2,7 @@
 
 import { ApiError, csrfToken, ifRevision, request } from './http';
 import { withBase } from '../lib/base';
+import type { RoomPhotos } from './frames';
 
 export const groupsApi = {
   // --- groups -----------------------------------------------------------
@@ -57,6 +58,10 @@ export const peopleApi = {
       deliver?: 'auto' | 'phone' | 'both';
       /** Notifications to their phone: replaces the whole of it. */
       push?: PersonPush;
+      /** Their shift rotation (#129): replaces the whole of it. */
+      rotation?: ShiftRotation;
+      /** Removes their shift rotation. */
+      clear_rotation?: boolean;
       /** ntfy's access token, kept encrypted; '' forgets it. Never read back. */
       ntfy_token?: string;
     },
@@ -145,6 +150,8 @@ export const roomsApi = {
   saveRoom: (id: string, body: {
     name: string; occupancy_sources: string[]; board_id?: string | null;
     floor?: string | null; cameras?: string[];
+    /** The room's photos (#122): left out, the room keeps its own; null clears them. */
+    photos?: RoomPhotos | null;
   }, revision?: number) =>
     request<RoomInfo>('PUT', `/api/rooms/${id}`, { id, ...body }, ifRevision(revision)),
   whoSeesWhat: () => request<WhoSeesWhat>('GET', '/api/boards/who-sees-what'),
@@ -243,6 +250,8 @@ export interface RoomInfo {
   floor?: string | null;
   /** Frigate cameras that look into the room: a face they recognize puts that person here. */
   cameras?: string[];
+  /** The room's photos and photo rules (#122): what its screens show unless one has its own. */
+  photos?: RoomPhotos | null;
   schema_version?: number;
   /** Moved on by each save; sent back so a save from an older copy is refused (api/http.ts `ifRevision`). */
   revision?: number;
@@ -423,6 +432,15 @@ export interface PersonInfo {
   push?: PersonPush;
   /** A kid profile: a person with no Home Assistant entity at all. */
   local?: boolean;
+  /** Their shift rotation on the family calendar (#129), or null. */
+  rotation?: ShiftRotation | null;
+}
+
+/** A repeating work pattern (backend models/shift_rotation.py): parts of whole days from `start`. */
+export interface ShiftRotation {
+  /** The first day of the first part, YYYY-MM-DD. */
+  start: string;
+  steps: { label: string; days: number }[];
 }
 
 /** Notifications to a person's phone (backend models/person.py `PersonPush`). */
