@@ -59,7 +59,7 @@ def test_publishing_reloads_the_panels_showing_that_dashboard(
 
     assert response.status_code == 200, response.text
     assert response.json()["panels_reloaded"] == 1
-    assert {"type": "reload"} in seen
+    assert {"type": "reload", "by": "person"} in seen
 
 
 def test_publishing_leaves_a_panel_on_another_dashboard_alone(
@@ -89,7 +89,7 @@ def test_a_panel_showing_its_rooms_board_is_reloaded_too(
     response = admin_client.post("/api/dashboards/kitchen/publish")
 
     assert response.json()["panels_reloaded"] == 1
-    assert {"type": "reload"} in seen
+    assert {"type": "reload", "by": "person"} in seen
 
 
 def test_editing_a_profile_reloads_the_dashboards_that_use_it(
@@ -105,7 +105,7 @@ def test_editing_a_profile_reloads_the_dashboards_that_use_it(
 
     assert response.status_code == 200, response.text
     assert response.json()["panels_reloaded"] == 1
-    assert {"type": "reload"} in seen
+    assert {"type": "reload", "by": "person"} in seen
 
 
 def test_changing_the_ignore_list_reloads_every_panel(
@@ -123,8 +123,8 @@ def test_changing_the_ignore_list_reloads_every_panel(
 
     assert response.status_code == 200, response.text
     assert response.json()["panels_reloaded"] == 2
-    assert {"type": "reload"} in kitchen
-    assert {"type": "reload"} in bedroom
+    assert {"type": "reload", "by": "person"} in kitchen
+    assert {"type": "reload", "by": "person"} in bedroom
 
 
 def test_rolling_back_reloads_the_panel(
@@ -141,4 +141,4 @@ def test_rolling_back_reloads_the_panel(
     response = admin_client.post(f"/api/dashboards/kitchen/rollback/{target}")
 
     assert response.status_code == 200, response.text
-    assert {"type": "reload"} in seen
+    assert {"type": "reload", "by": "person"} in seen

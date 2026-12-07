@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Raspberry Pi screen software 0.6.1 (#189):** the fixes above for pairing,
+  the backlight, a display program that keeps crashing and the screen that
+  is not shown reach a screen as an update: Settings, System, Raspberry Pi
+  screens.
+- **Device health in Arabic (#190):** the Device health screen's words are in the
+  Arabic catalog now, so an Arabic admin reads what each screen is doing, what
+  went wrong and what to do about it in Arabic rather than in English.
 - **A theme or Refresh screen always reaches the wall (#189):** trying several themes in a row, or pressing Refresh screen, is no longer ignored for ten minutes by the screen's reload-loop guard. Reloads a person asks for have their own, much higher limit; automatic reloads keep the old one. A theme for one screen now reloads only that screen, and a theme for a room only that room's screens.
 - **A Pi goes to its board as soon as it is paired (#189):** after you typed
   its code in the admin, a Pi could keep showing the code until it was
