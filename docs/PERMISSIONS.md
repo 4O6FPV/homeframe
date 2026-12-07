@@ -390,6 +390,11 @@ transport, shuffle, repeat, volume, rooms, speakers or End, and its remote's
 media and volume keys stay the TV's own. A TV with no music shows what is
 playing and the queue.
 
+**On a wall or a tablet** (#128): the Now Playing card follows the same
+level (hello's `access.music`). Full control draws previous, play/pause, next
+and the room's volume; queue only and no music show the track and what is up
+next, and nothing to press.
+
 **Guest added** badges: with `guest_badges` on, music mode's queue says which
 songs guests added and who (the screen's or person's name) for screens with
 full control. Off unless you turn it on.

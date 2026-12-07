@@ -493,6 +493,7 @@ function createWindowFace(ctx) {
       w.releaseBedside();
       w.releasePhone();
       w.releasePocket();
+      w.releasePlaying?.();
       releaseRest();
       // Only when no other window is at night: the renderer mounts the next
       // window before it destroys this one.

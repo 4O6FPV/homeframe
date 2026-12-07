@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Now Playing on walls and tablets (#128):** while music plays in a
+  screen's room, or on a tablet that is a speaker, a card above the tiles
+  shows the cover, the track and artist, a progress line, previous,
+  play/pause, next, the room's volume and, in music mode, what is up next. It
+  leaves when nothing plays, shows no controls on a screen that may not
+  control the music, grays with the reason while Home Assistant is away, and
+  works without Music Assistant (no queue).
 - **An arrangement per screen shape (#149):** Arrange mode's new **Arrange
   for** gives phones or TVs their own arrangement of a board's tiles (order,
   sizes, pins, hidden tiles, rules and copies), started from the one all

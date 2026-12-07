@@ -446,6 +446,36 @@ after a reconnect the backend re-reads the players and the leader's queue.
   artist), the grip to reorder by touch, and one ⋯ per row with Play now,
   Play next, Move up, Move down and Remove. The page under it is pinned while
   it is up (no scroll leaks into the board behind).
+- **Now Playing on walls and tablets (#128):** while music plays in a
+  screen's room, or on the tablet itself, a card stands just above the tiles:
+  the cover, the track and the artist, where it plays, a progress line,
+  previous, play/pause, next and the room's volume. It leaves when nothing
+  plays, and it never moves the tiles. A tap on the track opens the room's
+  music (rooms, Find music, music mode).
+  - **Which player a screen follows:** the tablet itself while it plays (a
+    tablet set up as a speaker, [TABLET-APP.md](TABLET-APP.md)); else the
+    room's speaker (the board's speaker tile, or the media players Home
+    Assistant has in the screen's room) while it plays, or the leader of a
+    group it is in. Music in another room is that room's: a wall is not the
+    house's remote. A TV's sound is not music.
+  - **Paused:** the card stays for ten minutes with Play to press, then lets
+    go. At night it leaves as soon as the music pauses, and it is as dim as
+    the rest of the glass; a resting screen shows no card.
+  - **Up next:** while the room plays music mode's session, a button on the
+    card lists the queue's next three songs (Escape or the button closes it).
+    A speaker playing anything else has no queue Homeframe can read, and
+    shows no button.
+  - **Permissions:** a screen with less than full control of the music
+    ([PERMISSIONS.md](PERMISSIONS.md), queue only or no music) sees what plays
+    and what is next, with no transport and no volume, as a TV does.
+  - **Home Assistant away:** a speaker's card grays and says "Home Assistant
+    isn't answering"; pressing a control says the same and sends nothing.
+    Music mode's own session stays live (it talks to Music Assistant itself).
+  - **Without Music Assistant:** there is no session and no queue; the card
+    still shows a Home Assistant speaker playing in the room. A house with no
+    speakers shows nothing and asks the server for nothing.
+  - A phone has its mini player instead (below); a board in media mode is its
+    own now playing.
 - **Web (panels, tablets via the tablet WebView, phone):** a full-screen music
   mode reachable from the existing music widget, the now-playing dock and
   window menu. Big art, controls, progress, room chips with per-room sliders

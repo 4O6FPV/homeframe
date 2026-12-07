@@ -5,6 +5,7 @@
  */
 
 import { createLayer, layerOf } from '../core/layer.js';
+import { lazyPart } from '../core/lazy.js';
 import { el, NAME, resolvePicture } from '../core/dom.js';
 import { isolate } from '../core/format.js';
 import { groupOf, playerPhase } from '../core/playing.js';
@@ -13,6 +14,9 @@ import { isTvTile } from './window-common.js';
 import { mediaStage, roomName, shareable, sourceFor } from './window-media.js';
 import { isPhoneFace } from './window-phone.js';
 import { setBackground } from '../core/picture-bg.js';
+
+/** The Now Playing card (#128), on demand: fetched ahead after the first paint (core/lazy.js). */
+export const nowPlayingPart = lazyPart('now playing card', () => import('./window-nowplaying.js'));
 
 /** The now-playing part of a window face: `w` is the face's shared state (pages/window.js). */
 export function installPlaying(w) {
@@ -87,18 +91,32 @@ export function installPlaying(w) {
     return { here, source, title: a.media_title, artist: a.media_artist ?? '', picture: a.entity_picture ? resolvePicture(source, a.entity_picture) : null };
   }
 
+  // Now Playing, for as long as music plays in this room or on the tablet
+  // itself (#128, window-nowplaying.js): above the tiles, never moving them.
+  // Not on a phone, which has its mini player (window-phone-player.js).
+  // On demand, with its stylesheet: until both are in, the chip below says it.
+  let card = null;
+  let released = false;
+  if (!isPhoneFace(config)) {
+    nowPlayingPart.load().then((part) => part.cardStyles().then(() => {
+      if (!released) card = part.mountCard(w);
+    })).catch(() => {});
+  }
+
   // The TVs' "now playing" chip: a new track in this room shows itself for a
   // few seconds, and a tap opens the music. Not on the first paint (a panel
-  // booting into a song is not news), not at rest, not over an open sheet.
+  // booting into a song is not news), not at rest, not over an open sheet,
+  // and not while the card already says it.
   let lastTrack;
   let trackChip = null;
   function paintNowPlaying(states) {
+    card?.paint(states);
     const np = nowPlaying(states);
     const key = np ? `${np.source}|${np.title}` : null;
     const first = lastTrack === undefined;
     if (key === lastTrack) return;
     lastTrack = key;
-    if (!np || first || isResting() || w.sheet || w.card) return;
+    if (!np || first || isResting() || w.sheet || w.card || card?.followed) return;
     clearTimeout(w.trackTimer);
     if (trackChip) (layerOf(trackChip) ?? createLayer(trackChip, { kind: 'track' })).detach({ converge: true });
     const art = el('span', { class: 'hd-win__track-art' });
@@ -125,5 +143,5 @@ export function installPlaying(w) {
     (layerOf(leaving) ?? createLayer(leaving, { kind: 'track' })).hide({ remove: true, leaveClass: 'is-leaving', maxMs: 300 });
   }
 
-  Object.assign(w, { paintStage, roomSpeaker, nowPlaying, paintNowPlaying });
+  Object.assign(w, { paintStage, roomSpeaker, nowPlaying, paintNowPlaying, releasePlaying: () => { released = true; card?.destroy(); } });
 }

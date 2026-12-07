@@ -1,0 +1,17 @@
+{
+  "nowPlaying.label": "يُشغَّل الآن",
+  "nowPlaying.open": "فتح الموسيقى: {title}",
+  "nowPlaying.openIn": "فتح الموسيقى: {title}، في {where}",
+  "nowPlaying.untitled": "قيد التشغيل",
+  "nowPlaying.paused": "متوقف مؤقتًا",
+  "nowPlaying.thisTablet": "هذا الجهاز اللوحي",
+  "nowPlaying.controls": "عناصر التحكم في التشغيل",
+  "nowPlaying.play": "تشغيل",
+  "nowPlaying.pause": "إيقاف مؤقت",
+  "nowPlaying.next": "المقطع التالي",
+  "nowPlaying.previous": "المقطع السابق",
+  "nowPlaying.volume": "مستوى الصوت في هذه الغرفة",
+  "nowPlaying.upNext": "التالي",
+  "nowPlaying.showQueue": "عرض ما سيُشغَّل تاليًا",
+  "nowPlaying.hideQueue": "إخفاء ما سيُشغَّل تاليًا"
+}

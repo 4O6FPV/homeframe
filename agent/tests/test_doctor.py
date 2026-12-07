@@ -238,3 +238,14 @@ def test_without_sudo_it_says_what_will_be_missing(tmp_path: Path) -> None:
     text = report(tmp_path, lambda argv, env=None: "", is_root=False)
     assert "Not run with sudo" in text
     assert "default target: unknown" in text
+
+
+def test_the_blanker_gives_back_labels_and_takes_the_longer_value_whole() -> None:
+    blank = doctor.blanker({"tok-123456": "[secret]", "tok-1234567890": "[key]", "den": "[hostname]"})
+    assert blank("tok-1234567890 then tok-123456") == "[key] then [secret]"
+    assert blank("den and garden and den-2") == "[hostname] and garden and den-2"
+    assert doctor.redact("at den", blank) == "at [hostname]"
+    assert doctor.blanker({})("nothing known") == "nothing known"
+    assert doctor.blanker({"": "[secret]"})("an empty value blanks nothing") == (
+        "an empty value blanks nothing"
+    )

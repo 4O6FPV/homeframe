@@ -34,6 +34,51 @@ class HelloMixin:
             }
         return rooms
 
+    def _players(self) -> dict[str, list[str]]:
+        """The speakers that are this screen's own, for Now Playing (#128):
+        `own` is the tablet itself where it is a speaker (models/panel.py
+        `TabletSpeaker`): the media player its ESPHome device gives Home
+        Assistant, and Music Assistant's player for it, which carries the
+        screen's name; `room` is every media player in the screen's room.
+        Only entities Home Assistant has, so a house without them (or without
+        Music Assistant) says none and the screen draws nothing."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        if panel is None:
+            return {"own": [], "room": []}
+        entities = self._ctx.registry.snapshot.entities
+
+        def known(entity_id: str) -> bool:
+            info = entities.get(entity_id)
+            return info is not None and info.domain == "media_player" and not info.disabled
+
+        own: list[str] = []
+        if getattr(getattr(panel, "tablet_speaker", None), "enabled", False):
+            slug = panel.tablet_voice.device_name(panel.id).replace("-", "_")
+            esphome = f"media_player.{slug}_media_player"
+            own = [esphome] if known(esphome) else []
+            wanted = panel.name.strip().casefold()
+            own += sorted(
+                info.entity_id
+                for info in entities.values()
+                if getattr(info, "platform", "") == "music_assistant"
+                and known(info.entity_id)
+                and wanted
+                in {
+                    str(getattr(info, "name", "") or "").strip().casefold(),
+                    str(getattr(info, "device_name", "") or "").strip().casefold(),
+                }
+            )
+        room: list[str] = []
+        if panel.room_id:
+            room = sorted(
+                info.entity_id
+                for info in entities.values()
+                if info.area_id == panel.room_id
+                and known(info.entity_id)
+                and info.entity_id not in own
+            )
+        return {"own": own, "room": room}
+
     def _night_window(self) -> dict | None:
         """The panel's own deep-night window, as `{start, end}` in HH:MM."""
         panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
@@ -240,6 +285,9 @@ class HelloMixin:
                 # edited one. Absent where a panel has no night schedule, in which
                 # case a board that enables `night` simply never reaches it.
                 "night_window": self._night_window(),
+                # The tablet's own player and its room's speakers: what Now
+                # Playing on this screen follows (the board context's `players`).
+                "players": self._players(),
                 # Larger text: the screen's step and its person's (text-size.js).
                 "text_size": self._text_size(),
                 # The turn the page draws itself in, where nothing else can

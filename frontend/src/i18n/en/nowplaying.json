@@ -1,0 +1,17 @@
+{
+  "nowPlaying.label": "Now playing",
+  "nowPlaying.open": "Open the music: {title}",
+  "nowPlaying.openIn": "Open the music: {title}, in {where}",
+  "nowPlaying.untitled": "Playing",
+  "nowPlaying.paused": "Paused",
+  "nowPlaying.thisTablet": "This tablet",
+  "nowPlaying.controls": "Playback controls",
+  "nowPlaying.play": "Play",
+  "nowPlaying.pause": "Pause",
+  "nowPlaying.next": "Next track",
+  "nowPlaying.previous": "Previous track",
+  "nowPlaying.volume": "Volume in this room",
+  "nowPlaying.upNext": "Up next",
+  "nowPlaying.showQueue": "Show what is up next",
+  "nowPlaying.hideQueue": "Hide what is up next"
+}

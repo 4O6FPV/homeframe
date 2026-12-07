@@ -84,6 +84,8 @@ export function wireServer(rt) {
     // entity's area is inherited from its device, and the panel only ever sees
     // state — so the server sends it, scoped to this panel's own entities.
     rt.registryInfo = message?.areas ?? {};
+    // The tablet's own player and its room's speakers, for Now Playing (#128).
+    rt.players = message?.players;
     theme.setDashboardTheme(connection.dashboard?.theme ?? 'auto');
     // Which phases this board uses — one means pinned, several and the schedule
     // picks among those and never a phase the room has turned off.

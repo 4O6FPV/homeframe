@@ -1,0 +1,73 @@
+/* Now Playing on a wall or a tablet (#128, window-nowplaying.js). Its own
+   stylesheet, fetched with the card and never at start: not in runtime.css,
+   so the screens' start-up budget does not carry it (NFR-2). The colors and
+   radii are the window's tokens (tokens/root.css, themes/window.css). */
+/* Now Playing on a wall or a tablet (#128, window-nowplaying.js): while music
+   plays in this room, a card over the photo just above the tiles. Its anchor
+   has no height and gives back the gap it would add, so the card coming and
+   going moves nothing on the face. */
+.hd-win__now-anchor { flex: none; height: 0; margin-top: auto; margin-bottom: calc(var(--hd-win-h) * -.03); z-index: 2; }
+.hd-win__now-anchor[hidden], .hd-win__now[hidden], .hd-win__now-next[hidden], .hd-win__now-line[hidden],
+.hd-win__now-transport[hidden], .hd-win__now-btn[hidden], .hd-win__now-volume[hidden] { display: none; }
+.hd-win__now {
+  position: absolute; inset-block-end: calc(var(--hd-win-h) * .03); inset-inline-start: 0;
+  width: max-content; max-width: min(46em, 100%);
+  display: flex; flex-direction: column;
+  border-radius: var(--hd-win-r-card); border: 1px solid var(--hd-win-fg-a16); background: var(--hd-win-track-a82);
+  color: inherit; animation: hd-win-now-in .3s ease both;
+}
+@keyframes hd-win-now-in { from { opacity: 0; transform: translateY(.8em); } }
+.hd-win__now-bar { display: flex; align-items: center; gap: .3em; padding-block: .35em; padding-inline: .45em .35em; min-width: 0; }
+.hd-win__now-open {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .7em; min-height: var(--hd-touch-min, 48px);
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.hd-win__now-art {
+  flex: none; width: 3.2em; height: 3.2em; display: grid; place-items: center;
+  border-radius: var(--hd-win-r-0_55em); background: var(--hd-win-fg-a10) center / cover no-repeat;
+}
+.hd-win__now-art svg { width: 45%; height: 45%; opacity: .6; }
+.hd-win__now-art.has-art svg { display: none; }
+.hd-win__now-text { display: flex; flex-direction: column; min-width: 6em; max-width: 18em; }
+.hd-win__now-title, .hd-win__now-sub, .hd-win__now-away { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-win__now-title { font-weight: 500; }
+.hd-win__now-sub, .hd-win__now-away { font-size: .85em; color: var(--hd-win-fg-a65); }
+.hd-win__now.is-house-away .hd-win__now-sub { display: none; }
+.hd-win__now-line { display: block; height: .22em; margin-top: .35em; border-radius: var(--hd-win-r-pill); background: var(--hd-win-fg-a16); overflow: hidden; }
+.hd-win__now-line i { display: block; height: 100%; width: 100%; background: var(--hd-win-fg-a85); transform-origin: left center; transform: scaleX(0); } /* rtl-physical: a track's timeline runs left to right (media.css) */
+.hd-win__now-transport { flex: none; display: flex; align-items: center; gap: .1em; }
+.hd-win__now-btn {
+  flex: none; width: max(2.8em, var(--hd-touch-min, 48px)); height: max(2.8em, var(--hd-touch-min, 48px));
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--hd-win-r-pill);
+  color: inherit; cursor: pointer;
+}
+/* Disjoint, so no rule here overrides another: play and an open queue carry a fill. */
+.hd-win__now-btn:not(.hd-win__now-btn--play):not([aria-expanded='true']) { background: none; }
+.hd-win__now-btn:is(.hd-win__now-btn--play, [aria-expanded='true']) { background: var(--hd-win-fg-a14); }
+.hd-win__now :is(.hd-win__now-open, .hd-win__now-btn, .hd-win__now-volume):focus-visible { outline: 2px solid var(--hd-win-fg-a85); outline-offset: 2px; }
+.hd-win__now-volume.hd-slider { flex: none; width: 8em; height: max(var(--hd-touch-min, 48px), 2.6em); margin-inline-start: .4em; background: var(--hd-win-fg-a14); box-shadow: none; }
+/* What is next, above the bar: the queue's next few songs, to read. */
+.hd-win__now-next { padding-block: .7em .3em; padding-inline: .9em; border-bottom: 1px solid var(--hd-win-fg-a16); }
+.hd-win__now-next-title { display: block; font-weight: 400; font-size: .8em; letter-spacing: .06em; text-transform: uppercase; color: var(--hd-win-fg-a65); }
+.hd-win__now-next-list { list-style: none; margin: .3em 0 0; padding: 0; display: flex; flex-direction: column; gap: .35em; }
+.hd-win__now-next-list li { display: flex; flex-direction: column; min-width: 0; }
+.hd-win__now-next-list :is(b, span) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-win__now-next-list b { font-weight: 500; }
+.hd-win__now-next-list span { font-size: .85em; color: var(--hd-win-fg-a65); }
+/* Home Assistant away: gray, with the reason in the card's own words (window-away.js). */
+.hd-win__now.is-house-away { border-style: dashed; filter: grayscale(1); }
+.hd-win__now.is-house-away :is(button, [role='slider']) { cursor: not-allowed; }
+:root[data-tier='low'] .hd-win__now.is-house-away { filter: none; }
+/* Night: as dim as the rest of the glass. */
+.hd-win.is-night .hd-win__now { background: var(--hd-win-night-track-a85); border-color: var(--hd-win-glow-a14); }
+.hd-win.is-night .hd-win__now-art { filter: brightness(.45); }
+.hd-win.is-night .hd-win__now-line i { background: var(--hd-win-glow-a45); }
+/* Media mode is its own now playing, and a resting face shows none. */
+.hd-win.is-media > .hd-win__now-anchor { display: none; }
+:root.hd-rest-window .hd-win__now-anchor { display: none; }
+/* A phone-sized glass scrolls (pocket.css): the card takes its place in the page. */
+.hd-win.is-pocket > .hd-win__now-anchor { height: auto; margin-block: 0; }
+.hd-win.is-pocket .hd-win__now { position: static; width: auto; max-width: none; }
+.hd-win.is-pocket .hd-win__now-volume { display: none; }
+@media (prefers-reduced-motion: reduce) { .hd-win__now { animation: none; } }
+:root[data-tier='low'] .hd-win__now { animation: none; }

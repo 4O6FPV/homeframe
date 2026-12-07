@@ -700,9 +700,11 @@ describe('a speaker tile through a quiet moment', () => {
 });
 
 describe('what is playing here', () => {
-  it('leads the lines, and a new track pops the now-playing chip, but not on the first paint', async () => {
+  it('leads the lines, and the Now Playing card says it for as long as it plays (#128)', async () => {
     const { default: widget } = await import('./window.js');
     (await import('../core/alerts.js')).resetAlerts(); // an earlier test's card would cover it
+    // The card is a part loaded on demand (core/lazy.js): in, as after a board's first moments.
+    (await (await import('./window-playing.js')).nowPlayingPart.load())._settleCardStyles();
     const song = (title) => ({ state: 'playing', attributes: { friendly_name: 'Kitchen', media_title: title, media_artist: 'Trio', app_id: 'music_assistant' } });
     const base = { 'media_player.kitchen': song('First') };
     const ctx = {
@@ -713,16 +715,25 @@ describe('what is playing here', () => {
     const root = widget.render(ctx);
     document.body.append(root);
     expect(root.querySelector('.hd-win__line').textContent).toBe('First · Trio');
+    // The part and its stylesheet are in: the card mounts in the same turn of the loop.
+    await new Promise((resolve) => setTimeout(resolve));
+    // The card says what plays from the first paint; the few-second chip is
+    // not drawn over it, on the first paint or on a new track.
+    const card = root.querySelector('.hd-win__now');
+    expect(card.hidden).toBe(false);
+    expect(card.querySelector('.hd-win__now-title').textContent).toBe('First');
     expect(root.querySelector('.hd-win__track')).toBeNull();
     widget.update(root, { ...ctx, states: { 'media_player.kitchen': song('Second') } });
-    const chip = root.querySelector('.hd-win__track');
-    expect(chip.textContent).toContain('Second');
-    expect(chip.textContent).toContain('Kitchen · Trio');
-    chip.click();
+    expect(root.querySelector('.hd-win__track')).toBeNull();
+    expect(card.querySelector('.hd-win__now-title').textContent).toBe('Second');
+    expect(card.querySelector('.hd-win__now-sub').textContent).toContain('Trio');
+    expect(card.querySelector('.hd-win__now-sub').textContent).toContain('Kitchen');
+    card.querySelector('.hd-win__now-open').click();
     expect(root.querySelector('.hd-win__sheet.is-media, .hd-win__overlay')).not.toBeNull();
     // The TV's sound is not a song.
     widget.update(root, { ...ctx, states: { 'media_player.kitchen': { state: 'playing', attributes: { media_title: 'TV Audio', app_id: 'com.sonos.tv' } } } });
     expect([...root.querySelectorAll('.hd-win__line')].map((l) => l.textContent)).not.toContain('TV Audio');
+    expect(card.hidden).toBe(true);
     root._destroy();
     root.remove();
   });

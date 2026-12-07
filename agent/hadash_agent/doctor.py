@@ -136,15 +136,40 @@ _MAC = re.compile(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b")
 _IPV4 = re.compile(r"\b(?!127\.)(?:\d{1,3}\.){3}\d{1,3}\b")
 
 
-def redact(text: str, known: dict[str, str] | None = None) -> str:
-    """The text with nothing in it that names a person, a house or a key."""
+def blanker(known: dict[str, str] | None = None) -> Callable[[str], str]:
+    """What turns each known value into its label, as one compiled matcher.
+
+    The values themselves (keys, Wi-Fi names, people) stay in here: they
+    become a pattern to look for and nothing else, and what comes back out is
+    picked by the matching group's number from `labels`, which holds only the
+    words in square brackets. So no path leads from a secret to the report,
+    for a reader or for a code scanner.
+    """
+    patterns: list[str] = []
+    labels: list[str] = []
+    # Longest first: a value that contains another is taken whole.
     for value in sorted(known or {}, key=len, reverse=True):
         label = (known or {})[value]
+        if not value:
+            continue
         if label in ("[user]", "[hostname]"):
             # A name, as a word of its own: never inside another word.
-            text = re.sub(rf"(?<![\w-]){re.escape(value)}(?![\w-])", label, text)
+            patterns.append(rf"((?<![\w-]){re.escape(value)}(?![\w-]))")
         else:
-            text = text.replace(value, label)
+            patterns.append(f"({re.escape(value)})")
+        labels.append(label)
+    if not patterns:
+        return lambda text: text
+    matcher = re.compile("|".join(patterns))
+    return lambda text: matcher.sub(lambda m: labels[(m.lastindex or 1) - 1], text)
+
+
+def redact(text: str, blank: Callable[[str], str] | dict[str, str] | None = None) -> str:
+    """The text with nothing in it that names a person, a house or a key.
+    `blank` is a `blanker` (or the known values to make one from)."""
+    if not callable(blank):
+        blank = blanker(blank)
+    text = blank(text)
     text = _URL.sub(lambda m: m.group(0) if _LOCAL.match(m.group(0)) else "[address]", text)
     text = _KEYED.sub(lambda m: f"{m.group(1)}{m.group(2)}[redacted]", text)
     text = _MAC.sub("[mac]", text)
@@ -391,7 +416,7 @@ def report(
     hostname: str | None = None,
     is_root: bool | None = None,
 ) -> str:
-    known = secrets(root, socket.gethostname() if hostname is None else hostname)
+    blank = blanker(secrets(root, socket.gethostname() if hostname is None else hostname))
     out: list[str] = ["Homeframe screen report (nothing here names you, your network or a key)"]
     if not (os.geteuid() == 0 if is_root is None else is_root):
         out.append("Not run with sudo: the journals and some states will be missing.")
@@ -417,7 +442,7 @@ def report(
     section(f"Agent journal (last {JOURNAL_LINES} lines)", _journal(run, "hadash-agent.service"))
     stands_out = findings(root, target=target, states=states, kiosk_journal=kiosk_journal)
     section("What stands out", [f"- {line}" for line in stands_out] or ["nothing obvious"])
-    return redact("\n".join(out), known) + "\n"
+    return redact("\n".join(out), blank) + "\n"
 
 
 def main() -> int:

@@ -193,6 +193,7 @@ export function createSurface(rt) {
       isUrlAllowed,
       api,
       registry: rt.registryInfo,
+      players: rt.players,
       templates: {
         subscribe: (widgetId, template) => connection.subscribeTemplate(widgetId, template),
         unsubscribe: (widgetId) => connection.unsubscribeTemplate(widgetId),

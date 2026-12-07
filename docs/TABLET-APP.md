@@ -829,6 +829,12 @@ The tablet joins the house's audio: Music Assistant plays on it in sync with the
 other speakers, and Home Assistant can play announcements, chimes and links on it.
 Off until the admin turns it on for that screen.
 
+While it plays, the tablet's own board shows Now Playing for it (#128,
+[MUSIC-MODE.md](MUSIC-MODE.md), Surfaces): the server's hello names the
+tablet's players (`players.own`: the ESPHome media player below, and the Music
+Assistant player that carries the screen's name) and the media players in its
+room (`players.room`), and the card follows the tablet first.
+
 - **The setting** (per tablet, `tablet_speaker`): `enabled` (default off) and
   `server_url`, Music Assistant's Sendspin server (default none: the Music
   Assistant connection's host on Sendspin's port, `ws://<host>:8927/sendspin`;
