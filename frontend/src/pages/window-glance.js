@@ -10,6 +10,7 @@ import { el, setText } from '../core/dom.js';
 import { formatTime, friendlyName, isolate } from '../core/format.js';
 import { t, formatLocale } from '../core/i18n.js';
 import { getNotes } from '../core/notes.js';
+import { haAway, needsHouse } from '../core/health.js';
 import { pictureFor } from '../widgets/people.js';
 import { glyph, idOf, idsOf } from './window-common.js';
 import {
@@ -143,6 +144,7 @@ export function installGlance(w) {
       w.alerts.filter((a) => !a.popup).map((a) => a.name || a.text),
       lockIds.map((id) => states?.[id]?.state),
       peopleIds.map((id) => [states?.[id]?.state, pictureFor(id, states?.[id])]),
+      haAway(),
     ]);
     if (!w.changed('quiet', signature)) return;
     const locks = idsOf(config.locks) ?? Object.keys(states ?? {}).filter((id) => id.startsWith('lock.'));
@@ -169,6 +171,18 @@ export function installGlance(w) {
             text: t('glance.attention', { name: needs[0].name || needs[0].text, more: needs.length - 1 }),
           })],
           on: { click: w.openAttention },
+        })
+      /* Home Assistant away (#180): the doors' states are the last it sent,
+       * and "All secure" from before is a claim nobody can make now. Unknown,
+       * said calmly: its own words and glyph and a dashed edge (not color
+       * alone), the reason as its description; a press opens the doors' sheet,
+       * which says why. Back to the truth when Home Assistant is. */
+      : known.length && haAway() && needsHouse(locks)
+      ? el('button', {
+          class: ['hd-win__pill', 'is-unknown'],
+          attrs: { type: 'button', 'data-control': '', 'aria-description': t('house.away') },
+          children: [glyph('helpCircle'), el('span', { text: t('glance.unknown') })],
+          on: { click: w.openLocks },
         })
       : known.length
       ? el('button', {

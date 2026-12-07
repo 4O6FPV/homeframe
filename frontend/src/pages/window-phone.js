@@ -516,7 +516,7 @@ export function installPhone(w, doc = globalThis.document) {
         charging && !['off', 'disconnected', 'stopped', 'complete'].includes(charging.state) ? 'Charging' : '',
       ].filter(Boolean).join(' · '));
     });
-    return card('', 'car', [node], 'hd-ph__car');
+    return houseCard(card('', 'car', [node], 'hd-ph__car'));
   }
 
   const builders = {

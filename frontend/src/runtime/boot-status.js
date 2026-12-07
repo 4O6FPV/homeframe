@@ -5,7 +5,7 @@
 
 import { ConnectionState } from '../core/connection.js';
 import { formatTime } from '../core/format.js';
-import { HOUSE_AFTER_MS, haConnected, onHaConnected, setHaConnected } from '../core/health.js';
+import { HOUSE_AFTER_MS, haConnected, onHaAway, onHaConnected, setHaConnected } from '../core/health.js';
 
 /** Subscribes the status pill to the connection, from the boot's shared `rt` (runtime/index.js). */
 export function wireStatus(rt) {
@@ -112,6 +112,10 @@ export function wireStatus(rt) {
     status.hidden = false;
   };
   onHaConnected(() => { if (lastState === ConnectionState.CONNECTED) paintHouse(); });
+  /* The tiles gray, and come back, with the pill (widgets/base.js
+   * tileHouseAway): with Home Assistant away no state batch arrives to
+   * repaint them, so every mounted widget is updated on that edge. */
+  onHaAway(() => rt.renderer?.refresh?.(connection.states));
 
   /* A screen whose device token the server refused (revoked, or the screen
    * re-added elsewhere): it keeps its last board, and "Reconnecting…" for ever

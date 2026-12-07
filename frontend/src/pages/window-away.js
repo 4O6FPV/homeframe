@@ -18,8 +18,10 @@ import { el, setText } from '../core/dom.js';
 import { haAway, needsHouse } from '../core/health.js';
 import { t } from '../core/i18n.js';
 
-/** The words, on the control and in the note a press gets. */
+/** The words, on the control and in the note a press gets: the pill's own. */
 export const awayWords = () => t('house.away');
+/** The same in two words, for a control with no room for the sentence (a small tile). */
+export const awayWordsShort = () => t('house.away.short');
 
 /** Whether a board tile's action goes through Home Assistant. */
 export function tileNeedsHouse(tile) {
@@ -30,14 +32,16 @@ export function tileNeedsHouse(tile) {
 }
 
 /** The reason's line: hidden until Home Assistant is away. The caller places it. */
-export function awayReason() {
-  return el('span', { class: 'hd-win__away', attrs: { hidden: '' } });
+export function awayReason(extraClass = null) {
+  return el('span', { class: ['hd-win__away', extraClass], attrs: { hidden: '' } });
 }
 
 let reasonIds = 0;
+/** What a finger drags rather than presses: held still while away (a click still says why). */
+const DRAGGED = '.hd-slider, [role="slider"], input[type="range"]';
 
 /**
- * One control, or a card of them, that follows Home Assistant.
+ * One control, or a card or sheet of them, that follows Home Assistant.
  *
  * `paint()` puts the state on: `is-house-away` on the node, the reason shown,
  * and `aria-disabled` on the controls (put back as it was when Home Assistant
@@ -45,47 +49,85 @@ let reasonIds = 0;
  * answered with the reason.
  *
  * A card (`own: false`) stops the presses of everything in it and says the
- * reason; its controls are described by the reason's line. A single button
- * (`own: true`) asks `blocked()` in its own click handler instead, where it
- * holds on every browser (listeners on the pressed node itself run in the
- * order they were added on an old WebKit, capture or not).
+ * reason; its controls are described by the reason's line. `skip` is a
+ * selector for what stays live in it (a sheet's Back and Close). A single
+ * button (`own: true`) asks `blocked()` in its own click handler instead,
+ * where it holds on every browser (listeners on the pressed node itself run
+ * in the order they were added on an old WebKit, capture or not). `short`
+ * shows the two-word form, with the sentence as the control's description.
  */
-export function houseGate(node, { reason = null, needs = true, own = false, say = null } = {}) {
+export function houseGate(node, { reason = null, needs = true, own = false, say = null, skip = null, short = false } = {}) {
   let shown = false;
-  const controls = () => (own ? [node] : [...node.querySelectorAll('button, [data-control], [role="button"]')]);
+  let holding = false;
+  const spared = (target) => Boolean(skip && target instanceof Element && target.closest(skip));
+  const controls = () => (own ? [node]
+    : [...node.querySelectorAll('button, [data-control], [role="button"], [role="slider"], input')].filter((c) => !spared(c)));
   if (!own) {
     node.addEventListener('click', (event) => {
-      if (!shown) return;
+      if (!shown || spared(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
       say?.(awayWords());
     }, true);
+    node.addEventListener('pointerdown', (event) => {
+      if (!shown || !(event.target instanceof Element) || !event.target.closest(DRAGGED)) return;
+      event.stopPropagation();
+    }, true);
   }
+  const hold = (control) => {
+    if (control._houseWas) return;
+    control._houseWas = {
+      disabled: control.getAttribute('aria-disabled'),
+      described: control.getAttribute('aria-describedby'),
+      description: control.getAttribute('aria-description'),
+    };
+    control.setAttribute('aria-disabled', 'true');
+    // A lone button holds the reason in its own name; a card's controls point at it.
+    if (!own && reason && !control._houseWas.described) control.setAttribute('aria-describedby', reason.id);
+    if (own && short && !control._houseWas.description) control.setAttribute('aria-description', awayWords());
+  };
+  const release = (control) => {
+    const was = control._houseWas;
+    if (!was) return;
+    control._houseWas = null;
+    if (was.disabled === null) control.removeAttribute('aria-disabled');
+    else control.setAttribute('aria-disabled', was.disabled);
+    if (!was.described && !own) control.removeAttribute('aria-describedby');
+    if (own && short && !was.description) control.removeAttribute('aria-description');
+  };
   function paint(away = haAway()) {
     const on = Boolean(needs && away);
     // The words again each time: the screen's language can change where it stands.
-    if (on && reason) setText(reason, awayWords());
-    if (on === shown) return;
-    shown = on;
-    node.classList.toggle('is-house-away', on);
-    if (reason) {
-      reason.hidden = !on;
-      if (!own && !reason.id) reason.id = `hd-away-${++reasonIds}`;
-    }
-    for (const control of controls()) {
-      if (on) {
-        control._houseWas = { disabled: control.getAttribute('aria-disabled'), described: control.getAttribute('aria-describedby') };
-        control.setAttribute('aria-disabled', 'true');
-        // A lone button holds the reason in its own name; a card's controls point at it.
-        if (!own && reason && !control._houseWas.described) control.setAttribute('aria-describedby', reason.id);
-      } else if (control._houseWas) {
-        const was = control._houseWas;
-        control._houseWas = null;
-        if (was.disabled === null) control.removeAttribute('aria-disabled');
-        else control.setAttribute('aria-disabled', was.disabled);
-        if (!was.described) control.removeAttribute('aria-describedby');
+    if (on && reason) setText(reason, short ? awayWordsShort() : awayWords());
+    if (on !== shown) {
+      shown = on;
+      node.classList.toggle('is-house-away', on);
+      if (reason) {
+        reason.hidden = !on;
+        if (!own && !reason.id) reason.id = `hd-away-${++reasonIds}`;
       }
+    }
+    // Every time while away: a row a sheet built since is held too.
+    if (on) {
+      holding = true;
+      controls().forEach(hold);
+    } else if (holding) {
+      holding = false;
+      for (const control of own ? [node] : node.querySelectorAll('[aria-disabled]')) release(control);
     }
   }
   return { paint, blocked: () => shown };
+}
+
+/**
+ * A sheet whose controls are all Home Assistant's (a light, a room, the
+ * doors): the reason at its top, everything in it held but Back and Close.
+ */
+export function sheetGate(overlay, say) {
+  const body = overlay.querySelector('.hd-win__sheet') ?? overlay;
+  const skip = '.hd-win__back, .hd-win__close';
+  const why = awayReason('hd-win__away--sheet');
+  const first = [...body.children].find((child) => !child.matches(skip)) ?? null;
+  body.insertBefore(why, first);
+  return houseGate(body, { reason: why, say, skip });
 }

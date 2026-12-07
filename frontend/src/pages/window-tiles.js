@@ -150,7 +150,8 @@ export function tileButton(tile, onClick, extraClass = null, say = null) {
       },
     },
   });
-  gate = houseGate(node, { reason: why, needs: tileNeedsHouse(tile), own: true });
+  // A small tile has room for two words; the sentence is its description.
+  gate = houseGate(node, { reason: why, needs: tileNeedsHouse(tile), own: true, short: tile.size === 's' });
   return { tile, node, value, bar, label, gate };
 }
 

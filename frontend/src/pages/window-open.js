@@ -26,6 +26,8 @@ import { createParking, detachOverlay } from './window-park.js';
 import { section as partSection, sheetFrame } from './window-parts.js';
 import { cameraSheet, locksSheet, sheetFor } from './window-sheets.js';
 import { createWindowNav } from './window-nav.js';
+import { needsHouse } from '../core/health.js';
+import { sheetGate } from './window-away.js';
 
 /** The next frame, or a timer where there are none. */
 const nextFrame = (fn) => {
@@ -70,21 +72,38 @@ export function installOpen(w) {
   }
 
   /** Put a frame on the glass. `page`: a task with depth even from the board. */
-  function present(overlay, { paint = null, destroy = null, route = null, page = false } = {}) {
-    const entry = { overlay, root: overlay, paint, destroy, route };
+  function present(overlay, { paint = null, destroy = null, route = null, page = false, house = false } = {}) {
+    /* `house`: everything in the sheet is Home Assistant's. While it is away
+     * the sheet says so at its top and holds its controls (window-away.js),
+     * whether it went away before the sheet opened or under it. */
+    const held = { paint, destroy };
+    if (house) {
+      const gate = sheetGate(overlay, (text) => w.showNote?.(text, 'info'));
+      const repaint = () => gate.paint();
+      held.paint = (states) => {
+        paint?.(states);
+        gate.paint();
+      };
+      held.destroy = () => {
+        w.awayPainters?.delete(repaint);
+        destroy?.();
+      };
+      w.awayPainters?.add(repaint);
+    }
+    const entry = { overlay, root: overlay, paint: held.paint, destroy: held.destroy, route };
     // Painted before it is put on the glass: a level painted after (the frame
     // was already styled by then) slid its fill up from the slider's minimum
     // on every open, a light's brightness or a speaker's volume sweeping in
     // under the push (crawl FRAME blank, 2026-11-28). Off the document the
     // values are simply there in the first frame.
-    paint?.(w.live.states);
+    held.paint?.(w.live.states);
     nav.open(entry, { page });
     return entry;
   }
 
   function activate(tile) {
     if (tile.kind === 'cover' && w.tileIds(tile).length && w.tileIds(tile).every(w.isDoorCover)) {
-      openBuilt(locksSheet(w.live, w.tileIds(tile), lockouts()));
+      openBuilt(locksSheet(w.live, w.tileIds(tile), lockouts()), { house: true });
       return;
     }
     if (tile.kind === 'light' || tile.kind === 'cover') {
@@ -116,7 +135,7 @@ export function installOpen(w) {
   /** One thing's sheet, in the window (window-sheets.js): never the classic detail.
    *  `back` says it was opened from something open (a room, the menu): pushed as
    *  a page over it, and Back is that level, kept, not rebuilt. */
-  function openBuilt(built, { back = null, route = null, page = false } = {}) {
+  function openBuilt(built, { back = null, route = null, page = false, house = false } = {}) {
     const { overlay } = frame({
       // Split sheets bring their own titled columns (the TV: its state, its
       // remote); a title section of their own was an empty third column.
@@ -134,11 +153,12 @@ export function installOpen(w) {
       destroy: built.destroy,
       route: route ?? built.route ?? null,
       page: page || Boolean(back) || Boolean(built.page),
+      house: house || Boolean(built.house),
     });
   }
 
   function openEntity(id, { back = null, room = null, reading = [] } = {}) {
-    openBuilt(sheetFor(w.live, id, { room, reading }), { back, route: `entity:${id}` });
+    openBuilt(sheetFor(w.live, id, { room, reading }), { back, route: `entity:${id}`, house: needsHouse([id]) });
   }
 
   // A garage opener's remote lockout: a switch of the door's, not a door to unlock.
@@ -146,7 +166,7 @@ export function installOpen(w) {
 
   function openLocks() {
     const locks = idsOf(config.locks) ?? Object.keys(w.live.states ?? {}).filter((x) => x.startsWith('lock.'));
-    if (locks.length) openBuilt(locksSheet(w.live, locks, lockouts(), { readOnly: config.locks?.read_only === true, ask: config.locks?.ask }), { route: 'locks' });
+    if (locks.length) openBuilt(locksSheet(w.live, locks, lockouts(), { readOnly: config.locks?.read_only === true, ask: config.locks?.ask }), { route: 'locks', house: true });
   }
 
   /** One camera's live picture (widgets/camera.js), for a sheet or the attention card. */
@@ -178,7 +198,7 @@ export function installOpen(w) {
     const music = mediaSheet(w.live, here, list, { onFind: (room) => openFindMusic(room) });
     const { overlay } = frame({ children: [music.root], extraClass: 'is-media',
       label: t('window.sheet.media', { room: roomName(w.live.states?.[here], here) }) });
-    present(overlay, { paint: music.paint, destroy: music.destroy, route: `media:${here}`, page: Boolean(back) });
+    present(overlay, { paint: music.paint, destroy: music.destroy, route: `media:${here}`, page: Boolean(back), house: needsHouse([here]) });
   }
 
   /* --- kept pages and their sheets (window-keep.js, window-park.js) -------

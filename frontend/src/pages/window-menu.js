@@ -31,6 +31,7 @@ import { hasVolume, volumeSheet } from './window-volume.js';
 import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
 import { dayWeatherLine } from './window-day.js';
 import { calendarPart, peopleSection, weatherSheet } from './window-house.js';
+import { awayReason, awayWords, houseGate } from './window-away.js';
 import { chip, optimistic, row, rowLevel, rowName, rows, section as partSection, switchButton } from './window-parts.js';
 
 /** The house-menu part of a window face: `w` is the face's shared state (pages/window.js). */
@@ -352,7 +353,7 @@ export function installMenu(w) {
       class: 'hd-win__house',
       children: w.houseRooms().map((r) => chip(r.label || 'Room', () => w.openRoom(r, () => openRooms(back)), { iconName: 'home' })),
     });
-    w.openBuilt({ title: 'Rooms', icon: 'home', sections: [list], paint: () => {} }, { back, route: 'rooms', page: true });
+    w.openBuilt({ title: 'Rooms', icon: 'home', sections: [list], paint: () => {} }, { back, route: 'rooms', page: true, house: true });
   }
 
   /** The calendar, where events are also added and changed (window-event.js):
@@ -435,13 +436,14 @@ export function installMenu(w) {
       // A phone's own: a photo from its camera roll onto the screens (window-photo.js).
       w.canSendPhoto?.() && entry('Send a photo', 'camera', () => w.openSendPhoto(openHouse), 'photo'),
       houseCameras().length && entry('Cameras', 'camera', openCameraGrid),
-      w.speakers().length && entry('Music', 'music', () => w.openFindMusic(w.roomSpeaker() ?? w.speakers()[0]), 'music'),
+      // `house`: what it opens is all Home Assistant's, so it grays while that is away (window-away.js).
+      w.speakers().length && entry('Music', 'music', () => w.openFindMusic(w.roomSpeaker() ?? w.speakers()[0]), 'music', { house: true }),
       // Music mode, full screen: the running session, or a new one with this
       // room's speaker preselected. Opt-in — nothing opens it but a tap. It is
       // a detail screen over this menu (the surface arbiter covers the menu and
       // hands it back when music mode closes).
       w.speakers().length && entry(getMusicMode().active ? musicModeLabel() : 'Music mode', 'music',
-        () => openMusicMode(...musicModeRequest()), 'music-mode', { intent: musicModeRequest }),
+        () => openMusicMode(...musicModeRequest()), 'music-mode', { intent: musicModeRequest, house: true }),
       entry('Watch', 'mediaPlayer', () => w.openWatch(), 'watch'),
       // Only where this screen has a microphone to call with (the tablet app, a phone).
       getIntercom().canCall && entry('Intercom', 'phone', () => w.openBuilt(intercomSheet(w), { back: openHouse, route: 'intercom' }), 'intercom'),
@@ -456,8 +458,8 @@ export function installMenu(w) {
       housePeople().length && entry('People', 'person', () => openPeople(openHouse), 'people'),
       shown('chores') && choresHere() && entry('Chores', 'checkboxMarked', openChores, 'chores'),
       shown('timers') && w.live.api?.cookTimerStart && entry(t('timers.title'), 'timer', openTimers, 'timers'),
-      w.houseClimate().length && entry('Heating & cooling', 'climate', () => w.openClimate(), 'climate'),
-      w.houseRooms().length && entry('Rooms', 'home', () => openRooms(), 'rooms'),
+      w.houseClimate().length && entry('Heating & cooling', 'climate', () => w.openClimate(), 'climate', { house: true }),
+      w.houseRooms().length && entry('Rooms', 'home', () => openRooms(), 'rooms', { house: true }),
       // Someone's own Homeframe app only (core/app-bridge.js): its Settings screen,
       // last and quiet. A room's screen has no bridge, so never this entry.
       canOpenAppSettings() && entry(t('app.settings'), 'tune', () => openAppSettings(), 'app-settings'),
@@ -471,16 +473,40 @@ export function installMenu(w) {
   function fillHouse(list) {
     const entries = houseEntries();
     const sig = entries.map((e) => `${e.key}:${e.label}`).join('|');
-    if (list._sig === sig) return;
+    if (list._sig === sig) {
+      paintHouseAway(list);
+      return;
+    }
     list._sig = sig;
-    list.replaceChildren(...entries.map((e) => {
-      const node = chip(e.label, () => e.open(), { iconName: e.iconName });
+    /* Home Assistant away (window-away.js): the entries that open only its
+     * things gray, each marked disabled and answering a press with why, under
+     * one line at the top of the menu that says it. The rest stay live. */
+    const why = awayReason('hd-win__away--menu');
+    const gates = [];
+    list.replaceChildren(why, ...entries.map((e) => {
+      let gate = null;
+      const node = chip(e.label, () => (gate?.blocked() ? w.showNote?.(awayWords(), 'info') : e.open()), { iconName: e.iconName });
       node.dataset.entry = e.key;
+      if (e.house) gates.push(gate = houseGate(node, { own: true }));
       // A press on its way to a tap builds what it opens ahead (music mode: ./music-mode/intent.js).
       if (e.intent) musicModePress(node, e.intent);
       return node;
     }));
+    list._away = { why, gates };
+    houseList = list;
+    paintHouseAway(list);
   }
+
+  let houseList = null;
+  function paintHouseAway(list) {
+    const { why, gates } = list._away ?? {};
+    if (!why) return;
+    for (const gate of gates) gate.paint();
+    const on = gates.some((gate) => gate.blocked());
+    if (on) setText(why, t('house.away.some'));
+    why.hidden = !on;
+  }
+  w.awayPainters?.add(() => houseList && paintHouseAway(houseList));
 
   /** The house menu as a kept page (window-open.js openKept): built once
    *  (ahead, in idle time), its sheet parked and rastered while closed.

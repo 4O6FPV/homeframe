@@ -10,6 +10,24 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Tablet alarms keep ringing however long the server is away (#151):** the
+  tablet app used to keep only the next two days of rings, so a tablet offline
+  for longer went quiet. The server now also sends each alarm as it is set
+  (time, days, on or off, a skipped next ring, sound and volume), and the app
+  works out the later rings itself: for weeks, across a restart and across the
+  clocks changing. Changes made elsewhere meanwhile take over when it
+  reconnects. Needs the server and the tablet app both from this release; an
+  older app or server keeps the two days as before. "Skip when away" cannot be
+  judged offline past the two days, so the tablet rings then. See
+  docs/OFFLINE.md.
+- **Home Assistant not answering, said everywhere (#178, #179, #180):** open
+  sheets, the house menu's Music, Heating & cooling and Rooms, a phone's car
+  card and player bar, and classic tiles now gray with the reason, as board
+  tiles do. One wording throughout: "Home Assistant isn't answering" ("Not
+  answering" on a small tile).
+- **Fixed: "All secure" from before an outage (#180):** while Home Assistant
+  isn't answering, the doors' pill says "Doors unknown" instead of repeating
+  the last state it heard, and returns to the truth when Home Assistant is back.
 - **Calendar on your phone (#146):** the house's calendar as a private link
   for any phone's calendar app (Apple Calendar, Google Calendar, Outlook),
   for the whole household or one person, read-only. Off until you turn it on

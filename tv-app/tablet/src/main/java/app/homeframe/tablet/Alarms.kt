@@ -5,9 +5,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -16,7 +21,8 @@ import kotlin.math.sin
  * Alarms, the native fallback (docs: the alarms contract, "Device (tablet agent) side").
  * The page rings alarms itself; the tablet keeps its own copy of the next rings so that
  * an alarm still sounds when the page is dead, the network is down or the tablet has
- * just rebooted. Everything here is pure, so the decisions are unit-tested; the Android
+ * just rebooted, and each alarm's rule so that it keeps ringing however long the server
+ * stays away ([AlarmRules]). Everything here is pure, so the decisions are unit-tested; the Android
  * side (AlarmScheduler, AlarmReceiver, AlarmRinging, AlarmActivity) only carries them out.
  */
 
@@ -75,38 +81,225 @@ data class AlarmRing(
 }
 
 /**
+ * One alarm as the server set it (#151): what the tablet needs to work out its rings
+ * by itself once the served ones ([AlarmsConfig.upcoming]) have run out, for as long
+ * as it stays offline. [time] ("06:30") and [days] (0 = Monday) are in the house's
+ * time zone ([AlarmsConfig.zone]), not the tablet's.
+ */
+data class AlarmRule(
+    val id: String,
+    /** False for an alarm that is off, and for a one-off that has had its ring. */
+    val enabled: Boolean = true,
+    val hour: Int = 0,
+    val minute: Int = 0,
+    /** The weekdays it repeats on, 0 = Monday to 6 = Sunday; none is a one-off, which rings at [onceAt]. */
+    val days: List<Int> = emptyList(),
+    /** A one-off's one ring (epoch ms), worked out by the server; null when it has passed. */
+    val onceAt: Long? = null,
+    /** The occurrence "skip next" passes (epoch ms); null when nothing is skipped. */
+    val skipAt: Long? = null,
+    val label: String = "",
+    val snoozeMinutes: Int = 9,
+    val sound: String = "gentle",
+    /** Several sounds taken in turn, a different one each day ([soundAt]); [sound] when empty. */
+    val sounds: List<String> = emptyList(),
+    val riseSeconds: Int = 60,
+    val volume: Int? = null,
+) {
+    /** The sound of the ring at [at], as the server picks it (alarms/model.py sound_at). */
+    fun soundAt(at: Long): String =
+        if (sounds.isEmpty()) sound else sounds[Math.floorMod(Math.floorDiv(at, AlarmRules.DAY_MS), sounds.size.toLong()).toInt()]
+
+    fun ringAt(at: Long): AlarmRing = AlarmRing(id, at, label, snoozeMinutes, soundAt(at), riseSeconds, volume)
+
+    fun toJson(): JsonObject = buildJsonObject {
+        put("id", id); put("enabled", enabled); put("time", "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}")
+        put("days", buildJsonArray { days.forEach { add(JsonPrimitive(it)) } })
+        onceAt?.let { put("once_at", it) }; skipAt?.let { put("skip_at", it) }
+        put("label", label); put("snooze_minutes", snoozeMinutes); put("sound", sound)
+        put("sounds", buildJsonArray { sounds.forEach { add(JsonPrimitive(it)) } })
+        put("rise_seconds", riseSeconds); volume?.let { put("volume", it) }
+    }
+
+    companion object {
+        private val TIME = Regex("^([01]\\d|2[0-3]):([0-5]\\d)$")
+
+        private fun ms(o: JsonObject, key: String): Long? =
+            ((o[key] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull)?.takeIf { it > 0 }
+
+        /** A rule off the wire; null when it has no usable id or time, so one bad rule never drops the rest. */
+        fun from(o: JsonObject): AlarmRule? {
+            val id = o.str("id")?.takeIf { it.isNotBlank() && it.length <= 64 } ?: return null
+            val time = TIME.matchEntire(o.str("time").orEmpty()) ?: return null
+            val days = (o["days"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.intOrNull }
+            // A day that is not a day makes the pattern unknown: better no rule than a wrong one.
+            if (days.any { it == null || it !in 0..6 }) return null
+            return AlarmRule(
+                id = id,
+                enabled = o.bool("enabled") ?: true,
+                hour = time.groupValues[1].toInt(),
+                minute = time.groupValues[2].toInt(),
+                days = days.filterNotNull().distinct().sorted(),
+                onceAt = ms(o, "once_at"),
+                skipAt = ms(o, "skip_at"),
+                label = o.str("label").orEmpty().take(80),
+                snoozeMinutes = o.int("snooze_minutes")?.coerceIn(1, 30) ?: 9,
+                sound = o.str("sound")?.takeIf { AlarmRing.SOUND_ID.matches(it) } ?: "gentle",
+                sounds = (o["sounds"] as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                    .filter { AlarmRing.SOUND_ID.matches(it) }.take(20),
+                riseSeconds = o.int("rise_seconds")?.coerceIn(0, 1800) ?: 60,
+                volume = o.int("volume")?.coerceIn(10, 100),
+            )
+        }
+    }
+}
+
+/**
  * The `alarms` block of the agent config: the rings due on this panel in the next 48 h,
  * and (contract v1.1) the alarms ringing on it right now. [ringing] is null when the
  * server does not say, which is not the same as "nothing rings": an older server must
  * never silence a native ring.
+ *
+ * Since #151 the server also sends each alarm's rule ([rules], in the house's [zone]),
+ * and says how far ahead [upcoming] reaches ([coveredMs]). [rules] is null from a
+ * server that does not send them: then [upcoming] is all the tablet has, as before.
  */
 data class AlarmsConfig(
     val revision: Int = 0,
     val upcoming: List<AlarmRing> = emptyList(),
     val ringing: List<String>? = null,
+    val rules: List<AlarmRule>? = null,
+    /** The house's time zone, an IANA name ("America/Chicago"); the rules' times are in it. */
+    val zone: String? = null,
+    /** How far past a reply [upcoming] reaches: within it the served rings are the whole truth. */
+    val coveredMs: Long = DEFAULT_COVERED_MS,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("revision", revision)
         put("upcoming", buildJsonArray { upcoming.forEach { add(it.toJson()) } })
         ringing?.let { r -> put("ringing", buildJsonArray { r.forEach { add(JsonPrimitive(it)) } }) }
+        rules?.let { r ->
+            put("rules", buildJsonArray { r.forEach { add(it.toJson()) } })
+            zone?.let { put("zone", it) }
+            put("covered_ms", coveredMs)
+        }
     }
 
-    override fun toString(): String = "AlarmsConfig(revision=$revision, upcoming=${upcoming.size}, ringing=${ringing?.size})"
+    override fun toString(): String =
+        "AlarmsConfig(revision=$revision, upcoming=${upcoming.size}, ringing=${ringing?.size}, rules=${rules?.size})"
 
     companion object {
         /** The server sends at most a couple of days of rings; a cap keeps a bad reply from scheduling hundreds. */
         const val MAX_RINGS = 50
+        /** The server has at most 50 alarms (alarms/model.py MAX_ALARMS). */
+        const val MAX_RULES = 50
+        const val DEFAULT_COVERED_MS = 48 * 60 * 60_000L
 
-        fun from(o: JsonObject): AlarmsConfig = AlarmsConfig(
-            revision = o.int("revision") ?: 0,
-            upcoming = (o["upcoming"] as? JsonArray).orEmpty()
-                .mapNotNull { (it as? JsonObject)?.let(AlarmRing::from) }
-                .distinctBy { it.key }.sortedBy { it.at }.take(MAX_RINGS),
-            ringing = (o["ringing"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.distinct(),
-        )
+        fun from(o: JsonObject): AlarmsConfig {
+            // Rules whose zone this tablet cannot look up are no use: without them it
+            // keeps to the served rings, which is what an older server gives it anyway.
+            val zone = o.str("zone")?.takeIf { AlarmRules.zoneOf(it) != null }
+            val rules = (o["rules"] as? JsonArray)?.takeIf { zone != null }
+                ?.mapNotNull { (it as? JsonObject)?.let(AlarmRule::from) }
+                ?.distinctBy { it.id }?.take(MAX_RULES)
+            return AlarmsConfig(
+                revision = o.int("revision") ?: 0,
+                upcoming = (o["upcoming"] as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonObject)?.let(AlarmRing::from) }
+                    .distinctBy { it.key }.sortedBy { it.at }.take(MAX_RINGS),
+                ringing = (o["ringing"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.distinct(),
+                rules = rules,
+                zone = zone.takeIf { rules != null },
+                coveredMs = (o.num("covered_ms")?.toLong() ?: DEFAULT_COVERED_MS)
+                    .coerceIn(60 * 60_000L, 7 * 24 * 60 * 60_000L).takeIf { rules != null } ?: DEFAULT_COVERED_MS,
+            )
+        }
 
         fun parse(text: String?): AlarmsConfig? = runCatching { from(json.parseToJsonElement(text!!).jsonObject) }.getOrNull()
     }
+}
+
+/**
+ * The rings an offline tablet works out from the alarms' rules (#151), so it keeps
+ * ringing after the served 48 hours have run out, for as long as the server is away.
+ *
+ * The line between the two is in time. Up to [AlarmsConfig.coveredMs] after the last
+ * reply, the served rings are the whole truth: the server knows who is away, what was
+ * snoozed and which occurrence it has already dealt with, and the tablet does not. Past
+ * that line the rules ring. With the server answering the line moves ahead with every
+ * reply, so a ring from a rule is always replaced by the served one (the same key, the
+ * same alarm in AlarmManager) two days before it goes off. What the server cannot say
+ * that far ahead is who will be home: a "skip when away" alarm rings past the line.
+ *
+ * The times match the server's (alarms/schedule.py): a wall-clock time on a date in
+ * the house's zone, the time the clock skips in spring taken an hour later, and the
+ * first of the two when the clock goes back, so the tablet's key for an occurrence is
+ * the server's and a ring is never set, or rung, twice.
+ */
+object AlarmRules {
+    const val DAY_MS = 24 * 60 * 60_000L
+    /**
+     * How many rings ahead are set for each repeating alarm. Every ring that goes off
+     * (and every boot or clock change) plans again, so a few are enough to never run
+     * out; more would only fill AlarmManager.
+     */
+    const val PER_ALARM = 3
+    /** A skipped occurrence can put the next one two weeks off; the walk gives up well past that. */
+    const val WALK_DAYS = 28L
+    /**
+     * The rules start this much before the line: the tablet's clock and the server's
+     * differ a little, and a ring neither side claims would be lost if the network
+     * went right then. One both claim has one key, so it is set once.
+     */
+    const val EDGE_MS = 5 * 60_000L
+
+    fun zoneOf(name: String?): ZoneId? = runCatching { ZoneId.of(name!!) }.getOrNull()
+
+    /**
+     * [hour]:[minute] on [day] in [zone], epoch ms. `ofLocal` without a preferred offset
+     * moves a time in the spring gap later by the gap and takes the earlier offset in
+     * the autumn overlap, which is what the server's `fold=0` does.
+     */
+    fun atOn(day: LocalDate, hour: Int, minute: Int, zone: ZoneId): Long =
+        ZonedDateTime.ofLocal(day.atTime(hour, minute), zone, null).toInstant().toEpochMilli()
+
+    /** The next [count] times [rule] rings strictly after [after], the skipped one left out. */
+    fun occurrences(rule: AlarmRule, after: Long, zone: ZoneId, count: Int = PER_ALARM): List<Long> {
+        if (!rule.enabled || count <= 0) return emptyList()
+        if (rule.days.isEmpty()) return listOfNotNull(rule.onceAt?.takeIf { it > after && it != rule.skipAt })
+        // From the day before: near midnight the house's date and the instant's can differ.
+        val start = Instant.ofEpochMilli(after).atZone(zone).toLocalDate().minusDays(1)
+        val out = ArrayList<Long>(count)
+        for (offset in 0L..WALK_DAYS) {
+            val day = start.plusDays(offset)
+            if (day.dayOfWeek.value - 1 !in rule.days) continue
+            val at = atOn(day, rule.hour, rule.minute, zone)
+            if (at <= after || at == rule.skipAt) continue
+            out.add(at)
+            if (out.size == count) break
+        }
+        return out
+    }
+
+    /**
+     * The rings worked out from [cfg]'s rules: those past what the server's list covered
+     * when it was last heard ([syncedAt], on this tablet's clock). None without rules or
+     * a zone (an older server): then the served rings are all there is.
+     */
+    fun rings(cfg: AlarmsConfig?, syncedAt: Long, now: Long): List<AlarmRing> {
+        val rules = cfg?.rules ?: return emptyList()
+        val zone = zoneOf(cfg.zone) ?: return emptyList()
+        // A reply "heard" in the future is a clock that was set back since: count it as now.
+        val line = minOf(syncedAt, now) + cfg.coveredMs - EDGE_MS
+        val after = maxOf(line, now - AlarmPlan.LATE_MS)
+        return rules.flatMap { rule -> occurrences(rule, after, zone).map(rule::ringAt) }
+            .sortedBy { it.at }.take(AlarmsConfig.MAX_RINGS)
+    }
+
+    /** Everything the tablet should ring as far as the server's word goes: its list, then the rules. */
+    fun expected(cfg: AlarmsConfig?, syncedAt: Long, now: Long): List<AlarmRing> =
+        (cfg?.upcoming.orEmpty() + rings(cfg, syncedAt, now)).distinctBy { it.key }
 }
 
 /** Which rings to put in AlarmManager, and which to take out. */

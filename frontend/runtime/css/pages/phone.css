@@ -114,9 +114,11 @@
 /* Home Assistant away (#151, pages/window-away.js): a card whose controls all
    need it says so under its title, greyed, with a dashed edge (not color
    alone, TXT-7). The words keep their own ink. */
-.hd-ph__card.is-house-away { border-style: dashed; filter: grayscale(1); }
+.hd-ph__card.is-house-away, .hd-ph-mini.is-house-away { border-style: dashed; filter: grayscale(1); }
+.hd-ph-mini__away { font-size: .8em; -webkit-line-clamp: 1; }
+.hd-ph-mini.is-house-away .hd-ph-mini__sub { display: none; }
 .hd-ph__card.is-house-away :is(button, [data-control]) { cursor: not-allowed; }
-:root[data-tier='low'] .hd-ph__card.is-house-away { filter: none; }
+:root[data-tier='low'] :is(.hd-ph__card.is-house-away, .hd-ph-mini.is-house-away) { filter: none; }
 
 /* Status: the quiet row (all secure or what needs you, the faces, ⋮), who is home, the lines. */
 .hd-ph__status .hd-win__quiet { gap: .5em; }

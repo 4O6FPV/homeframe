@@ -137,6 +137,11 @@
 
 .hd-tile.is-unavailable { opacity: 0.55; cursor: default; }
 .hd-tile.is-unavailable .hd-tile__value { font-style: italic; }
+/* Home Assistant away (#178, widgets/base.js): grayed with the reason in words
+   and a dashed edge, so it is not color alone; the text keeps its ink. */
+.hd-tile.is-house-away { border-style: dashed; filter: grayscale(1); cursor: not-allowed; }
+:root[data-tier='low'] .hd-tile.is-house-away { filter: none; }
+.hd-tile__away { font-size: .8em; line-height: 1.2; color: var(--hd-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .hd-tile--broken,
 .hd-tile--unconfigured {

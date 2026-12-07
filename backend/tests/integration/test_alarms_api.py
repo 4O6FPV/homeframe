@@ -173,7 +173,14 @@ def test_config_and_heartbeat_carry_this_panels_alarms(house) -> None:
         report = anon.post("/api/agent/report", json={},
                            headers={"X-Panel-Token": token}).json()
     for block in (config["alarms"], report["alarms"]):
-        assert set(block) == {"revision", "upcoming", "ringing"}
+        # The first three are all an app from before #151 reads; the rest is additive.
+        assert set(block) == {"revision", "upcoming", "ringing", "zone", "covered_ms", "rules"}
+        assert block["covered_ms"] == 48 * schedule.HOUR_MS
+        (rule,) = block["rules"]  # the hall's alarm is not this panel's
+        assert set(rule) == {"id", "label", "enabled", "time", "days", "once_at", "skip_at",
+                             "snooze_minutes", "sound", "sounds", "rise_seconds", "volume"}
+        assert (rule["time"], rule["enabled"]) == ("06:30", True)
+        assert rule["days"] == [0, 1, 2, 3, 4, 5, 6]
         assert block["ringing"] == []
         assert len(block["upcoming"]) == 2  # a daily alarm, twice in 48 hours
         entry = block["upcoming"][0]

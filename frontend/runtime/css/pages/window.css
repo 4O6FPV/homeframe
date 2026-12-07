@@ -188,7 +188,21 @@
    edge goes dashed, so it is not color alone (TXT-7); the hue goes, the inks
    stay the label's own, so the words keep their contrast (TXT-1). No
    transition: it changes once, after the pill's wait, and back at once. */
-.hd-win__away { display: block; font-size: .85em; line-height: 1.2; color: var(--hd-win-fg-a75); }
+/* Two lines at most, then an ellipsis: the sentence never pushes a tile's
+   value out. A small tile says it in two words (pages/window-away.js `short`). */
+.hd-win__away {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: .85em; line-height: 1.2; color: var(--hd-win-fg-a75); min-width: 0; max-width: 100%;
+}
+/* At the top of a sheet or the house menu: one line across it. */
+.hd-win__away--sheet, .hd-win__away--menu { grid-column: 1 / -1; font-size: 1em; }
+.hd-win__chip.is-house-away, .hd-win__sheet.is-house-away :is(.hd-win__section, .hd-win__house) { filter: grayscale(1); }
+.hd-win__chip.is-house-away { border-style: dashed; cursor: not-allowed; }
+.hd-win__sheet.is-house-away :is(button, [data-control]):not(.hd-win__back):not(.hd-win__close) { cursor: not-allowed; }
+:root[data-tier='low'] :is(.hd-win__chip.is-house-away, .hd-win__sheet.is-house-away :is(.hd-win__section, .hd-win__house)) { filter: none; }
+/* The doors' pill while nobody can say (#180): neither the green of secure
+   nor the alert, a dashed edge and its own words. */
+.hd-win__pill.is-unknown { border-style: dashed; }
 .hd-win__away[hidden] { display: none; }
 .hd-win__tile.is-house-away { cursor: not-allowed; border-style: dashed; filter: grayscale(1); }
 .hd-win__tile.is-house-away .hd-win__tile-value { color: var(--hd-win-fg-a75); }

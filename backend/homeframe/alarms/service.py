@@ -28,7 +28,8 @@ about everything through effects.py. Home Assistant's own voice alarms are
 mirrored in as `source: "voice"` alarms by voice_bridge.py, which owns them:
 a screen may snooze, dismiss or delete one, never edit it. The tablet app's
 heartbeat carries this panel's next 48 hours (`agent_block`) so its native
-fallback can ring even if the page in its WebView is wedged.
+fallback can ring even if the page in its WebView is wedged, and each alarm's
+rule so it keeps ringing past those 48 hours with the server away.
 
 Everything runs on the event loop, so there is no lock.
 """

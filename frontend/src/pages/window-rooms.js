@@ -154,7 +154,7 @@ export function installRooms(w) {
     const sections = [...lights, ...covers];
     const { overlay } = w.frame({ children: sections.map((x) => x.root), split: sections.length > 1,
       label: t('window.sheet.lights') });
-    w.present(overlay, { paint: (states) => sections.forEach((x) => x.paint(states)), route: 'room', page: true });
+    w.present(overlay, { paint: (states) => sections.forEach((x) => x.paint(states)), route: 'room', page: true, house: true });
   }
 
   const houseClimate = () => idsOf(config.climate) ?? w.allOf('climate');
@@ -221,7 +221,7 @@ export function installRooms(w) {
       wide: true,
       sections: parts,
       paint: (states) => lines.forEach((l) => l.paint(states)),
-    }, { back, route: 'climate', page: true });
+    }, { back, route: 'climate', page: true, house: true });
   }
 
   function openRoom(room, back) {
@@ -247,7 +247,9 @@ export function installRooms(w) {
     }
     // A room with nothing in it (not set up yet, or every device gone) is a
     // page with its name and a line that says so, not a blank page with Back.
-    if (!parts.length) {
+    // An empty room has nothing of Home Assistant's to hold (window-away.js).
+    const empty = !parts.length;
+    if (empty) {
       parts.push({
         root: partSection({ title: room.label || 'Room', icon: 'home',
           children: [el('p', { class: 'hd-win__room-empty', text: 'Nothing in this room yet' })] }),
@@ -261,7 +263,7 @@ export function installRooms(w) {
       label: room.label || t('window.sheet.room'),
       extraClass: parts.length > 2 ? 'is-three' : null,
     });
-    w.present(overlay, { paint: (states) => parts.forEach((x) => x.paint(states)), route: `room:${room.label ?? ''}`, page: true });
+    w.present(overlay, { paint: (states) => parts.forEach((x) => x.paint(states)), route: `room:${room.label ?? ''}`, page: true, house: !empty });
   }
 
   Object.assign(w, { isDoorCover, tileIds, openSheet, houseClimate, houseRooms, openClimate, openRoom });

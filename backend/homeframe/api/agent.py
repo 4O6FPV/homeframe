@@ -249,7 +249,9 @@ def _sleep_sound(ctx: AppContext, panel: Panel) -> dict:
 
 
 def _alarms(ctx: AppContext, panel: Panel) -> dict:
-    """`{"revision", "upcoming": [...], "ringing": [...]}`, in the config and every heartbeat reply.
+    """`{"revision", "upcoming": [...], "ringing": [...]}`, in the config and every heartbeat reply,
+    with each alarm's rule (`zone`, `covered_ms`, `rules`: alarms/agent_view.py) for a
+    tablet that stays offline past the 48 hours `upcoming` covers.
 
     In both because the tablet schedules its native fallback from whichever it
     heard last: a snooze pressed on the wall reaches the nightstand within one

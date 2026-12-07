@@ -17,6 +17,8 @@ import {
 import { NAME, el, icon as iconEl, setText } from '../core/dom.js';
 import { SHED_CLASS, keepFitted, overflowOf } from '../core/fit.js';
 import { formatState, friendlyName, isActive, isMissing, isUnavailable, isolate } from '../core/format.js';
+import { haAway, needsHouse } from '../core/health.js';
+import { t } from '../core/i18n.js';
 import { iconForEntity } from '../core/icons.js';
 import { motionProfile } from '../core/motion.js';
 import { rungOf } from '../core/rung.js';
@@ -542,6 +544,22 @@ export function tileAvailability(ctx) {
 }
 
 /**
+ * Whether this tile is held because Home Assistant is away (#151, #178): it
+ * names an entity of Home Assistant's, and Home Assistant has been unreachable
+ * for the pill's wait (core/health.js). Homeframe's own calendars, lists and
+ * weather, and a tile with no entity, are never held.
+ */
+export function tileHouseAway(ctx, entityId = null) {
+  if (!haAway()) return false;
+  const ids = [entityId, ctx?.config?.entity, ctx?.config?.entity_id];
+  for (const key of ['entities', 'entity_ids']) {
+    const value = ctx?.config?.[key];
+    if (Array.isArray(value)) ids.push(...value);
+  }
+  return needsHouse(ids);
+}
+
+/**
  * Name a tile's activator.
  *
  * A button is named by what it shows: the name and value lines ("Kitchen lights
@@ -621,9 +639,21 @@ export function updateTile(root, refs, ctx) {
 
   // FR-HA-9: an unavailable entity shows an unavailable state, and its
   // controls stop responding rather than firing calls into the void.
+  // Home Assistant away: the same treatment, with the reason in words under
+  // the value (not color alone), gone again when Home Assistant is back. The
+  // line exists only while it is needed, so a tile is otherwise as it was.
+  const away = tileHouseAway(ctx, entityId);
+  root.classList.toggle('is-house-away', away);
+  if (away && refs.labels) {
+    refs.awayNode ??= el('div', { class: 'hd-tile__away' });
+    setText(refs.awayNode, t('house.away'));
+    if (refs.awayNode.parentNode !== refs.labels) refs.labels.append(refs.awayNode);
+  } else {
+    refs.awayNode?.remove();
+  }
   const activator = refs.activator ?? root;
   activator._ctx = ctx;
-  activator.setAttribute('aria-disabled', availability.unavailable ? 'true' : 'false');
+  activator.setAttribute('aria-disabled', availability.unavailable || away ? 'true' : 'false');
   nameActivator(activator, refs.labels, friendlyName(state, config, entityId));
 
   // What changed may be how much room the content wants — a name that grew a
@@ -646,11 +676,17 @@ export function wireActions(element, entityId) {
   const actions = element._ctx?.actions ?? {};
   const hasDoubleTap = actions.double_tap && actions.double_tap.action !== 'none';
   const live = () => element._ctx;
+  // Home Assistant away: a press is answered with the reason, and goes nowhere.
+  const held = (ctx) => {
+    if (!tileHouseAway(ctx, entityId)) return false;
+    ctx.notify?.(t('house.away'), 'info');
+    return true;
+  };
 
   return attachGestures(element, {
     onTap: () => {
       const ctx = live();
-      if (!ctx) return;
+      if (!ctx || held(ctx)) return;
       // An unavailable entity never fires control calls into the void
       // (FR-HA-9) — but it used to swallow the tap outright, and a press
       // that is absorbed with zero feedback reads as a broken panel rather
@@ -665,12 +701,12 @@ export function wireActions(element, entityId) {
     },
     onHold: () => {
       const ctx = live();
-      if (ctx) runAction(ctx.actions?.hold ?? defaultHoldAction(entityId), ctx, entityId);
+      if (ctx && !held(ctx)) runAction(ctx.actions?.hold ?? defaultHoldAction(entityId), ctx, entityId);
     },
     onDoubleTap: hasDoubleTap
       ? () => {
           const ctx = live();
-          if (ctx) runAction(ctx.actions.double_tap, ctx, entityId);
+          if (ctx && !held(ctx)) runAction(ctx.actions.double_tap, ctx, entityId);
         }
       : undefined,
   });

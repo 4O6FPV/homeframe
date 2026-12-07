@@ -9,8 +9,9 @@ import android.os.Build
 import android.util.Log
 
 /**
- * Keeps AlarmManager in step with the served rings ([AlarmPlan] decides, this carries
- * it out). Each ring is an alarm clock (setAlarmClock): exact, delivered through doze,
+ * Keeps AlarmManager in step with the served rings and, past what those cover, the
+ * rings worked out from the alarms' rules ([AlarmPlan] and [AlarmRules] decide, this
+ * carries it out). Each ring is an alarm clock (setAlarmClock): exact, delivered through doze,
  * and shown as the system's alarm icon, so the tablet itself says an alarm is set.
  * Without exact alarms (refused "Alarms and reminders") each ring is a window that ends
  * at the ring plus a backup at it ([AlarmTiming]). State lives in [Prefs], because the
@@ -19,15 +20,27 @@ import android.util.Log
 object AlarmScheduler {
     private const val TAG = "HfAlarm"
 
+    /**
+     * With rules and nothing changed, the time of the last reply is written (and the plan
+     * looked at again) only this often: the line between served rings and rule rings
+     * ([AlarmRules]) need not move every heartbeat, and a tablet's storage is not written
+     * twice a minute for it. Within [AlarmRules.EDGE_MS], so no ring falls between.
+     */
+    private const val SYNCED_EVERY_MS = 3 * 60_000L
+
     /** The served block on a config or heartbeat reply; only a change touches AlarmManager. */
     @Synchronized
     fun served(ctx: Context, cfg: AlarmsConfig) {
         Prefs.init(ctx)
+        val now = System.currentTimeMillis()
+        val changed = AlarmsConfig.parse(Prefs.alarms) != cfg
+        val moved = cfg.rules != null && (changed || now - Prefs.alarmsSyncedAt !in 0..SYNCED_EVERY_MS)
+        if (moved) Prefs.alarmsSyncedAt = now
         // Every reply, not only a change: a sound that failed to download is tried again.
-        SoundCache.keep(ctx, cfg.upcoming)
-        if (AlarmsConfig.parse(Prefs.alarms) == cfg) return
-        Prefs.alarms = cfg.toJson().toString()
-        sync(ctx)
+        // The rules' rings too, so a tablet that goes offline has their sounds already.
+        SoundCache.keep(ctx, AlarmRules.expected(cfg, Prefs.alarmsSyncedAt, now))
+        if (changed) Prefs.alarms = cfg.toJson().toString()
+        if (changed || moved) sync(ctx)
     }
 
     /** The rings last served, for the agent's config before the server has answered. */
@@ -60,16 +73,21 @@ object AlarmScheduler {
         val pageSnoozes = AlarmPlan.pruneSnoozes(AlarmRing.parseList(Prefs.alarmPageSnoozes), fired, now)
         val served = AlarmsConfig.parse(Prefs.alarms)
         val scheduled = AlarmRing.parseList(Prefs.alarmsScheduled)
-        val server = served?.upcoming.orEmpty() + AlarmPlan.stillDue(scheduled, served?.ringing, fired, now)
+        // The server's rings as far as its list reaches, then the alarms' rules (#151):
+        // every ring that goes off, every boot and every clock change comes through here,
+        // so an offline tablet always has its next rings set.
+        val server = AlarmRules.expected(served, Prefs.alarmsSyncedAt, now) +
+            AlarmPlan.stillDue(scheduled, served?.ringing, fired, now)
         val wanted = AlarmPlan.wanted(server, snoozes + pageSnoozes, fired, now)
         val diff = AlarmPlan.diff(scheduled, wanted, everything)
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         diff.cancel.forEach { key -> cancel(ctx, am, key) }
         diff.schedule.forEach { set(ctx, am, it) }
-        Prefs.alarmsFired = fired
-        Prefs.alarmSnoozes = AlarmRing.listToJson(snoozes)
-        Prefs.alarmPageSnoozes = AlarmRing.listToJson(pageSnoozes)
-        Prefs.alarmsScheduled = AlarmRing.listToJson(wanted)
+        // Only what changed: with rules this runs every few minutes, mostly to find nothing new.
+        if (Prefs.alarmsFired != fired) Prefs.alarmsFired = fired
+        AlarmRing.listToJson(snoozes).let { if (Prefs.alarmSnoozes != it) Prefs.alarmSnoozes = it }
+        AlarmRing.listToJson(pageSnoozes).let { if (Prefs.alarmPageSnoozes != it) Prefs.alarmPageSnoozes = it }
+        AlarmRing.listToJson(wanted).let { if (Prefs.alarmsScheduled != it) Prefs.alarmsScheduled = it }
         if (diff.schedule.isNotEmpty() || diff.cancel.isNotEmpty()) {
             Log.i(TAG, "alarms: ${wanted.size} set (${diff.schedule.size} new, ${diff.cancel.size} cancelled)")
         }
@@ -87,6 +105,7 @@ object AlarmScheduler {
         AlarmRing.parseList(Prefs.alarmsScheduled).forEach { cancel(ctx, am, it.key) }
         Prefs.alarms = ""
         Prefs.alarmsScheduled = ""
+        Prefs.alarmsSyncedAt = 0
     }
 
     /**

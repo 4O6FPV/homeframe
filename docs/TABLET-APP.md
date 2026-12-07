@@ -967,6 +967,24 @@ An alarm set for a tablet's screen rings on its board, and the app keeps its own
 copy of the next 48 hours of rings (the `alarms` block of the config and every
 heartbeat reply), so it rings with no server, no network, or no page.
 
+- **Offline for longer than two days.** The block also carries each alarm's rule
+  (`rules`: `time`, `days` with 0 = Monday, `enabled`, a one-time alarm's
+  `once_at`, the occurrence "skip next" passes as `skip_at`, and the label,
+  snooze, sound(s), rise and volume), the house's time zone (`zone`, an IANA
+  name) and how far `upcoming` reaches (`covered_ms`). Up to `covered_ms` after
+  the last reply the app rings exactly what `upcoming` lists; past that it works
+  the rings out from the rules, in the house's zone, the same way the server
+  does (a time the clock skips in spring rings an hour later, a time that comes
+  twice in autumn rings the first time). It sets the next three rings of each
+  repeating alarm and plans again whenever one goes off, after a boot or an
+  update, and when the clock or the time zone is set, so it does not run out
+  however long the server is away. On reconnect the server's block replaces the
+  plan: rings from rules that changed are taken out, and an occurrence both
+  sides name is one Android alarm, so nothing rings twice. "Skip when away" is
+  the server's to decide; past `covered_ms` an offline tablet rings regardless.
+  The keys are additive: an older app ignores them, and without `rules` (an
+  older server, or a zone the tablet does not know) the app keeps to `upcoming`.
+
 - **On the minute.** Each ring is an Android alarm clock (exact, through doze,
   the system's alarm icon). The direct build holds `USE_EXACT_ALARM`; the Play
   build needs **Alarms & reminders**, which Android 14 and later leave off. While

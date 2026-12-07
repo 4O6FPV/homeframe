@@ -92,6 +92,7 @@ import { loadPeople, onPeopleLoaded } from '../core/people.js';
 import { pressFeedback } from './window-parts.js';
 import { idsOf } from './window-common.js';
 import { awayWords } from './window-away.js';
+import { onHaAway } from '../core/health.js';
 import { isNightFor, previewNight } from './window-day.js';
 import { installAttention } from './window-attention.js';
 import { installMessages } from './window-messages.js';
@@ -250,6 +251,9 @@ function createWindowFace(ctx) {
     snapshotTimer: null,
     popupTimer: null,
     noteTimer: null,
+    // Painters run when Home Assistant goes away or comes back (window-away.js):
+    // an open sheet, the house menu. With it away no state batch will run them.
+    awayPainters: new Set(),
     tvTimer: null,
     trackTimer: null,
   };
@@ -390,6 +394,12 @@ function createWindowFace(ctx) {
   const stopMessages = onMessages(w.messageList);
   const stopNotes = onNotes(() => w.paintLines(w.live.states));
   const stopPeople = onPeopleLoaded(() => w.paintQuiet(w.live.states));
+  // Home Assistant away or back: the doors' pill (it must not go on saying "All
+  // secure" from before, #180) and whatever registered itself, now.
+  const stopAway = onHaAway(() => {
+    w.paintQuiet(w.live.states);
+    for (const paint of [...w.awayPainters]) paint();
+  });
   // The day's lines are a wall's: a phone has its own weather and calendar.
   if (!w.phone) {
     w.refreshForecast();
@@ -491,6 +501,7 @@ function createWindowFace(ctx) {
       nightWindows.delete(root);
       document.documentElement.classList.toggle('hd-win-night', nightWindows.size > 0);
       stopPeople();
+      stopAway();
       w.stopPower();
       globalThis.removeEventListener?.('homeframe-preview', onPreview);
       stopOpenRequests();

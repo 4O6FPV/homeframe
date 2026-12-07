@@ -54,6 +54,13 @@ object Prefs {
     var alarms: String
         get() = p.getString("alarms", "") ?: ""
         set(v) = p.edit().putString("alarms", v).apply()
+    /**
+     * When the server last sent its alarms (epoch ms, this tablet's clock): the served
+     * rings cover two days from then, and the alarms' rules ring after that (AlarmRules).
+     */
+    var alarmsSyncedAt: Long
+        get() = p.getLong("alarms_synced_at", 0)
+        set(v) = p.edit().putLong("alarms_synced_at", v).apply()
     /** The rings set in AlarmManager now (JSON), so a removed one can be taken out after a restart. */
     var alarmsScheduled: String
         get() = p.getString("alarms_scheduled", "") ?: ""

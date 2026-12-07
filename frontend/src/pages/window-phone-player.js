@@ -24,6 +24,7 @@ import { createMusicModeController } from './music-mode/controller.js';
 import { musicModePress, openMusicMode } from './music-mode/index.js';
 import { roomName, shareable } from './window-media.js';
 import { optimistic } from './window-parts.js';
+import { awayReason, houseGate } from './window-away.js';
 
 /** A paused speaker keeps its bar this long (to press play again), then lets it go. */
 export const PAUSED_KEEP_MS = 10 * 60_000;
@@ -75,10 +76,12 @@ export function createMiniPlayer(w) {
   const art = el('span', { class: 'hd-ph-mini__art', attrs: { 'aria-hidden': 'true' }, children: [iconEl(ICONS.music ?? ICONS.sensor)] });
   const title = el('b', { class: 'hd-ph-mini__title', attrs: { ...NAME } });
   const sub = el('span', { class: 'hd-ph-mini__sub' });
+  // Home Assistant away: the bar grays and says why; a press says the same (window-away.js).
+  const why = awayReason('hd-ph-mini__away');
   const open = el('button', {
     class: 'hd-ph-mini__open',
     attrs: { type: 'button', 'data-control': '', 'aria-haspopup': 'dialog' },
-    children: [art, el('span', { class: 'hd-ph-mini__text', children: [title, sub] })],
+    children: [art, el('span', { class: 'hd-ph-mini__text', children: [title, sub, why] })],
     on: { click: () => openPlayer() },
   });
   let playIcon = iconEl(ICONS.pause, { size: 26 });
@@ -100,6 +103,8 @@ export function createMiniPlayer(w) {
     children: [open, toggleBtn, nextBtn],
   });
 
+  const gate = houseGate(root, { reason: why, say: (text) => w.showNote?.(text, 'info') });
+
   let source = null;
   let kept = null;
   let lastArt = null;
@@ -114,6 +119,7 @@ export function createMiniPlayer(w) {
       return;
     }
     root.hidden = false;
+    gate.paint();
     setText(title, source.title);
     setText(sub, [isolate(source.artist), source.where].filter(Boolean).join(' · '));
     open.setAttribute('aria-label', `Open the player: ${isolate(source.title)}${source.where ? `, in ${source.where}` : ''}`);

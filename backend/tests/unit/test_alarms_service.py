@@ -9,13 +9,13 @@ Assistant hears about each turn through hooks, events and sensors.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from homeframe.alarms import schedule
+from homeframe.alarms import agent_view, schedule
 from homeframe.alarms.model import AlarmError
 from homeframe.alarms.service import RING_TIMEOUT_MS, AlarmService
 from homeframe.storage.json_store import JsonStore
@@ -561,8 +561,93 @@ def test_the_agent_block_is_this_panels_next_48_hours(tmp_path) -> None:
     entries = service.agent_block("bedroom")["upcoming"]
     assert (snoozy, ms(2026, 11, 2, 5, 19)) in [(e["id"], e["at"]) for e in entries]
     assert service.agent_block("hall")["upcoming"][0]["at"] == ms(2026, 11, 2, 7, 0)
-    assert service.agent_block("kitchen") == {"revision": block["revision"] + 2,
-                                              "upcoming": [], "ringing": []}
+    assert service.agent_block("kitchen") == {
+        "revision": block["revision"] + 2, "upcoming": [], "ringing": [],
+        "zone": "America/Los_Angeles", "covered_ms": 48 * schedule.HOUR_MS, "rules": []}
+
+
+def rules_of(service, panel_id="bedroom") -> dict:
+    return {r["id"]: r for r in service.agent_block(panel_id)["rules"]}
+
+
+def test_the_agent_block_carries_each_alarms_rule(tmp_path) -> None:
+    service, _ctx, _clock, _fx, _col = make(tmp_path)  # Monday 2026-11-02 05:00
+    weekdays = add(service, label="Work", days=[0, 1, 2, 3, 4], sound="classic",
+                   sounds=["classic", "gentle"], snooze_minutes=5, rise_seconds=30, volume=70)
+    add(service, time="07:00", panels=["hall"])
+    once = add(service, time="05:10")
+    dated = add(service, time="08:00", date="2026-12-24")
+    off = add(service, time="09:00", days=[5, 6], enabled=False)
+    block = service.agent_block("bedroom")
+    assert block["zone"] == "America/Los_Angeles"
+    assert block["covered_ms"] == agent_view.HORIZON_MS
+    rules = rules_of(service)
+    assert sorted(rules) == sorted([weekdays, once, dated, off])  # not the hall's
+    assert rules[weekdays] == {
+        "id": weekdays, "label": "Work", "enabled": True, "time": "06:30",
+        "days": [0, 1, 2, 3, 4], "once_at": None, "skip_at": None, "snooze_minutes": 5,
+        "sound": "classic", "sounds": ["classic", "gentle"], "rise_seconds": 30, "volume": 70}
+    # A one-off has no pattern: it carries the one time it rings, however far off.
+    assert (rules[once]["days"], rules[once]["once_at"]) == ([], ms(2026, 11, 2, 5, 10))
+    assert rules[dated]["once_at"] == ms(2026, 12, 24, 8, 0)
+    assert (rules[off]["enabled"], rules[off]["days"]) == (False, [5, 6])
+    # What an app from before the rules reads is as it was.
+    assert [e["id"] for e in block["upcoming"]] == [once, weekdays, weekdays]
+
+
+def test_a_rule_names_the_occurrence_skip_next_passes(tmp_path) -> None:
+    service, _ctx, clock, _fx, _col = make(tmp_path)
+    sundays = add(service, time="09:00", days=[6])
+    once = add(service, time="08:00", date="2026-12-24")
+    assert rules_of(service)[sundays]["skip_at"] is None
+    service.toggle_skip_next(sundays)
+    service.toggle_skip_next(once)
+    rules = rules_of(service)
+    # Six days off, past the 48 hours `upcoming` covers: only the rule can say it.
+    assert rules[sundays]["skip_at"] == ms(2026, 11, 8, 9, 0)
+    assert rules[once]["skip_at"] == rules[once]["once_at"] == ms(2026, 12, 24, 8, 0)
+    # Once the skipped Sunday has passed, the rule is plain again.
+    clock.to(ms(2026, 11, 8, 9, 0))
+    service.tick()
+    assert rules_of(service)[sundays]["skip_at"] is None
+    assert service.agent_block("bedroom")["ringing"] == []
+
+
+def test_a_one_off_that_has_rung_has_no_rule_left_to_ring(tmp_path) -> None:
+    service, _ctx, clock, _fx, _col = make(tmp_path)
+    once = add(service, time="05:10")
+    clock.to(ms(2026, 11, 2, 5, 10))
+    service.tick()
+    service.snooze(once)
+    rule = rules_of(service)[once]
+    # Its snoozed ring is in `upcoming`; the rule must not ring it tomorrow as well.
+    assert (rule["enabled"], rule["once_at"]) == (False, None)
+    service.dismiss(once)
+    assert rules_of(service)[once]["enabled"] is False
+
+
+def test_an_alarm_changed_or_deleted_changes_its_rule(tmp_path) -> None:
+    service, _ctx, _clock, _fx, _col = make(tmp_path)
+    daily = add(service, days=[0, 1, 2, 3, 4, 5, 6])
+    service.update(daily, {"time": "07:15", "days": [0, 2]})
+    rule = rules_of(service)[daily]
+    assert (rule["time"], rule["days"]) == ("07:15", [0, 2])
+    service.update(daily, {"panels": ["hall"]})
+    assert rules_of(service) == {} and daily in rules_of(service, "hall")
+    service.delete(daily)
+    assert rules_of(service, "hall") == {}
+
+
+def test_a_zone_without_a_name_sends_no_rules(tmp_path) -> None:
+    """A fixed offset has no daylight-saving rules a tablet could look up: it keeps
+    to `upcoming`, as with a server from before the rules."""
+    service, ctx, clock, _fx, col = make(tmp_path)
+    add(service, days=[0, 1, 2, 3, 4, 5, 6])
+    fixed = AlarmService(ctx, col, clock=clock, zone=lambda: timezone(timedelta(hours=-8)),
+                         effects=Effects())
+    block = fixed.agent_block("bedroom")
+    assert set(block) == {"revision", "upcoming", "ringing"} and len(block["upcoming"]) == 2
+    assert agent_view.zone_name(UTC) == "UTC"
 
 
 def test_the_agent_block_names_what_rings_here_now(tmp_path) -> None:
