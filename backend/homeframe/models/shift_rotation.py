@@ -14,7 +14,7 @@ onto the wrong day.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -60,3 +60,23 @@ class ShiftRotation(BaseModel):
                 return step.label
             offset -= step.days
         return ""  # unreachable: the offset is below the cycle's length
+
+    def spans(self, first: date, last: date) -> list[tuple[date, date, str]]:
+        """Each named step that touches `first`..`last`, whole: (its first day,
+        the day after its last, its label). A step that began before `first`
+        keeps its own first day, so the same step reads the same whenever it
+        is asked for (the calendar feed's stable ids, #171)."""
+        offset = (first - date.fromisoformat(self.start)).days % self.length
+        index = 0
+        while offset >= self.steps[index].days:
+            offset -= self.steps[index].days
+            index += 1
+        day = first - timedelta(days=offset)
+        out: list[tuple[date, date, str]] = []
+        while day <= last:
+            step = self.steps[index]
+            after = day + timedelta(days=step.days)
+            if step.label:
+                out.append((day, after, step.label))
+            day, index = after, (index + 1) % len(self.steps)
+        return out

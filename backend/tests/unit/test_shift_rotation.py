@@ -62,3 +62,27 @@ def test_a_person_keeps_one_or_none() -> None:
     assert Person(id="person_alex", entity_id="person.alex").rotation is None
     kept = Person(id="person_alex", entity_id="person.alex", rotation=FOUR_ON.model_dump())
     assert kept.rotation == FOUR_ON
+
+
+def test_the_steps_that_touch_a_window_come_whole() -> None:
+    # The step under way on the first day keeps its own first day, so the
+    # same step reads the same from any window (the calendar feed's ids, #171).
+    assert FOUR_ON.spans(date(2026, 11, 3), date(2026, 11, 9)) == [
+        (date(2026, 11, 1), date(2026, 11, 5), "On"),
+        (date(2026, 11, 5), date(2026, 11, 9), "Off"),
+        (date(2026, 11, 9), date(2026, 11, 13), "On"),
+    ]
+    assert FOUR_ON.spans(date(2026, 11, 4), date(2026, 11, 4)) == [
+        (date(2026, 11, 1), date(2026, 11, 5), "On")]
+    assert FOUR_ON.spans(date(2026, 10, 30), date(2026, 10, 30)) == [
+        (date(2026, 10, 28), date(2026, 11, 1), "Off")]
+
+
+def test_a_step_with_no_name_has_no_span() -> None:
+    nights = ShiftRotation(
+        start="2026-11-01", steps=[{"label": "Nights", "days": 2}, {"label": "", "days": 3}]
+    )
+    assert nights.spans(date(2026, 11, 1), date(2026, 11, 8)) == [
+        (date(2026, 11, 1), date(2026, 11, 3), "Nights"),
+        (date(2026, 11, 6), date(2026, 11, 8), "Nights"),
+    ]

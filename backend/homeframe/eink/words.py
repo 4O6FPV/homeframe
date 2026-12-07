@@ -89,6 +89,14 @@ WORDS: dict[str, dict[str, str]] = {
         "sunny": "Sunny",
         "windy": "Windy",
         "windy-variant": "Windy",
+        # The calendar feed's (core/calendar_feed.py, #173): its name in a
+        # phone's calendar app, and what it calls a dinner, a chore and
+        # somebody's shift.
+        "feed_calendar": "Homeframe",
+        "feed_dinner": "Dinner: {title}",
+        "feed_chore": "Chore: {name}",
+        "feed_chore_for": "Chore for {person}: {name}",
+        "feed_shift_for": "{person}: {label}",
     },
     "ar": {
         "coming_up": "القادم",
@@ -136,6 +144,11 @@ WORDS: dict[str, dict[str, str]] = {
         "sunny": "مشمس",
         "windy": "عاصف",
         "windy-variant": "عاصف",
+        "feed_calendar": "تقويم المنزل",
+        "feed_dinner": "العشاء: {title}",
+        "feed_chore": "مهمة: {name}",
+        "feed_chore_for": "مهمة {person}: {name}",
+        "feed_shift_for": "{person}: {label}",
     },
 }
 
@@ -210,6 +223,13 @@ def word(tag: str | None, key: str, **values: object) -> str:
     if values:
         text = text.format(**{k: digits(str(v), tag) for k, v in values.items()})
     return digits(text, tag)
+
+
+def phrase(tag: str | None, key: str, **values: object) -> str:
+    """One of the words with what the household wrote put in as it wrote it:
+    a dinner's or a chore's name keeps its own digits (the calendar feed)."""
+    table = WORDS[language(tag)]
+    return (table.get(key) or WORDS["en"][key]).format(**values)
 
 
 def day_and_date(moment: datetime, tag: str | None) -> tuple[str, str]:

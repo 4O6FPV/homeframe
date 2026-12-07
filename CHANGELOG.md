@@ -15,6 +15,15 @@ would notice adds a line here; the release moves them under a new version.
   for the whole household or one person, read-only. Off until you turn it on
   under **People → Calendar on your phone**; a link can be reset, and the old
   one stops working at once. See docs/help/calendar-feed.md.
+- **Calendar on your phone: chores and shift rotations (#171, #170, #173):**
+  the calendar link now carries shift rotations and the next two weeks of
+  chores as all-day events. The whole household's link has everyone's chores
+  with whose each one is; a person's link has only their own. A calendar app
+  does not duplicate them when it reads the link again.
+  - Calendar on your phone is listed under Features with everything else, and
+    its switch there and under People is the same switch.
+  - "Dinner:", "Chore:" and the calendar's name follow the household's
+    language.
 - **Guides for the questions people ask (#139):** five honest guides on the
   docs site under **Guides**: a self-hosted alternative to Skylight or Hearth,
   managing several Home Assistant wall panels, turning old tablets and TVs

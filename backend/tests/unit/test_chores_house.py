@@ -16,7 +16,16 @@ from types import SimpleNamespace
 import pytest
 
 from homeframe.chores import house
-from homeframe.chores.model import Chore, ChoreSetup, Pet, Routine, Trigger, Unlock, Window
+from homeframe.chores.model import (
+    Chore,
+    ChoreSetup,
+    Pet,
+    Routine,
+    Schedule,
+    Trigger,
+    Unlock,
+    Window,
+)
 from homeframe.chores.publish import EVENT_FED, EVENT_OPENED, EVENT_UNLOCK
 from homeframe.chores.service import Actor, ChoreError, ChoreService
 from homeframe.models.person import Person
@@ -606,3 +615,49 @@ def test_likely_appliances_are_found_by_name_with_the_states_that_mean_finished(
         "trash", ["on"])
     # The one that lists its own states comes first.
     assert house.suggest_triggers(home.ctx, states)[0]["entity_id"] == DISHWASHER
+
+
+# --- the days ahead (the calendar feed, #171) ----------------------------------------
+
+
+def _ahead(service: ChoreService, days: int = 7) -> list[tuple[str, str, str | None]]:
+    return [(row["day"], row["id"], row["person"]) for row in service.upcoming(days)]
+
+
+def test_upcoming_puts_each_scheduled_chore_on_its_days(home) -> None:
+    service = home.service
+    service.save_setup(ChoreSetup(chores=[
+        chore("bins", name="Bins out", schedule=Schedule(kind="weekly", days=[3])),
+        chore("form", assignee="person_alex", schedule=Schedule(kind="once", date="2026-11-02")),
+        chore("party", schedule=Schedule(kind="once", date="2026-11-08")),
+        dishwasher(),
+        chore("paused", active=False),
+    ]))
+    # Wednesday the 4th: Thursday's bins, the one-off still not done (on
+    # today, as on the chart), the one-off to come. No sensor's chore, none paused.
+    assert _ahead(service) == [
+        ("2026-11-05", "bins", "person_sam"),
+        ("2026-11-04", "form", "person_alex"),
+        ("2026-11-08", "party", "person_sam"),
+    ]
+    assert service.upcoming(7)[0] == {
+        "day": "2026-11-05", "id": "bins", "name": "Bins out", "person": "person_sam",
+        "people": ["person_sam"],
+    }
+    service.set_done("form", True, WALL)
+    home.clock.at += timedelta(days=1)
+    assert [row for row in _ahead(service) if row[1] == "form"] == []
+
+
+def test_upcoming_names_only_the_next_turn_of_a_rotation(home) -> None:
+    service = home.service
+    service.save_setup(ChoreSetup(chores=[
+        chore("trash", rotation=["person_sam", "local_robin"],
+              schedule=Schedule(kind="weekly", days=[2, 4])),
+    ]))
+    # Today's is Sam's turn; who has Friday's depends on whether Sam does it.
+    assert _ahead(service) == [("2026-11-04", "trash", "person_sam"), ("2026-11-06", "trash", None)]
+    assert service.upcoming(7)[1]["people"] == ["person_sam", "local_robin"]
+    service.set_done("trash", True, WALL)
+    assert _ahead(service) == [
+        ("2026-11-04", "trash", "person_sam"), ("2026-11-06", "trash", "local_robin")]

@@ -1373,6 +1373,34 @@ features:
         user_explanation: Only calendars that allow changes in Home Assistant (Google, CalDAV, Local) can be edited.
         when_missing: Read-only calendars show events without the edit buttons.
 
+  - id: calendar_feed
+    name: Calendar on your phone
+    tier: optional
+    # A link anyone holding it can read: only a person switches it on, never
+    # an upgrade or the setup guide.
+    opt_in: true
+    maturity: stable
+    standalone: full
+    summary: >-
+      The household's calendar in your phone's own calendar app, by a private
+      read-only link: one for the whole household, or one for each person.
+    devices: [phone, admin]
+    builds_on: [calendar]
+    enable:
+      admin: "People → Calendar on your phone → Calendar links, then Make a link"
+    help_article: calendar-feed
+    depends_on:
+      - any_of: [ha_calendar, calendar_links, calendar_accounts]
+        required: false
+        adds: The events on your calendars.
+        user_explanation: The link carries the calendars your boards and people already use.
+        when_missing: The link has only chores, shifts and planned dinners on it.
+      - id: tls_domain
+        required: false
+        adds: Phones away from home, and Google Calendar, can read the link.
+        user_explanation: Open Homeframe at an HTTPS address to make links that work away from home.
+        when_missing: The link works on your home network only.
+
   - id: todo_lists
     name: Shopping and to-do lists
     tier: recommended

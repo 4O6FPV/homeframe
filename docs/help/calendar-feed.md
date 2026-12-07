@@ -20,9 +20,13 @@ In the admin: **People** → **Calendar on your phone**.
 - **A person**: the household's calendars and that person's own (People → their calendars). Nobody else's own calendar is in it. A child's link works the same way.
 - Events with words you chose to hide (Look → Calendar) are left out, as on the screens.
 - Each day's dinner from the [meal plan](mealie.md), as an all-day event, when you plan meals.
+- Shift rotations (People → a person → Shift rotation), as all-day events: "Nights" for four days, then "Off". The whole household's link has the rotation of anyone whose own calendar is one the household sees, as the family calendar does, with their name in front ("Alex: Nights"). A person's link has those and their own.
+- Chores, as all-day events on the day they are due, for the next two weeks, when Chores is turned on. The whole household's link has everyone's, with whose each one is ("Chore for Sam: Feed the cat"). A person's link has only their own. For a chore that takes turns, only the next turn is anyone's yet, so later days show the chore without a name, on the links of everyone it goes round. Chores started by a sensor have no day and are not in it.
 - Events from the past week to about 12 weeks ahead. A repeating event shows each time it happens in that window.
 
-Chores are not in it.
+The words Homeframe adds ("Dinner:", "Chore:") and the household calendar's name are in the household's language. Event titles, chore names and shift names stay as you wrote them.
+
+A calendar app does not show the same chore or shift twice when it reads the link again, and it cannot tick a chore off: do that on a screen or in Homeframe on your phone.
 
 ## Add it in Apple Calendar
 
@@ -62,4 +66,5 @@ Anyone who has the link can read that calendar, without signing in. Treat it lik
 - **It works at home but not away**: the link starts with your home network's address. Open the admin at the address you use away from home, reset the link there, and add the new one.
 - **A new event is not on the phone yet**: the calendar app decides how often it reads the link. Apple Calendar can be set to every 5 minutes; Google takes hours. Homeframe itself reads your calendars again every 5 minutes.
 - **An event is missing**: it is on a calendar that is not in this link (see "What is in it"), it has a hidden word in its title, or it is more than 12 weeks away.
+- **A chore is missing**: Chores is off under Features, the chore is paused or started by a sensor, it is more than two weeks away, or it belongs to someone else and this is a person's link.
 - **Events vanished from the phone for a while**: if Homeframe cannot read your calendars, it tells the phone to try again later and does not send an empty calendar. Some calendar apps hide a calendar they cannot refresh until the next try works.

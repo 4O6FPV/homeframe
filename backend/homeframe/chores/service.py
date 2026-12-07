@@ -420,6 +420,57 @@ class ChoreService:
             setup, days, now = self._load()
             return self._view(setup, days, now)
 
+    def upcoming(self, days: int) -> list[dict[str, Any]]:
+        """What the schedule puts on today and the days after it, `days` in
+        all, for the calendar feed (#171): `{day, id, name, person, people}`.
+
+        `person` is who it is under that day, as the chart has it; for a chore
+        that goes round, only its next turn is anyone's yet (the turn moves on
+        when it is done), so later days have `person` None and `people` says
+        who it may fall to. A one-off not yet done is on today once its date
+        has passed, as on the chart. A sensor's chore has no day until the
+        sensor makes it, so none is here.
+        """
+        with self._lock:
+            setup, held, now = self._load()
+        today = now.date()
+        record = {**_blank_day(), **(held["days"].get(today.isoformat()) or {})}
+        out: list[dict[str, Any]] = []
+        for chore in setup.chores:
+            if not chore.active or chore.trigger is not None:
+                continue
+            people = list(chore.rotation) or [chore.assignee]
+            person: str | None
+            first = chore.schedule.first_day()
+            if first is not None:
+                closed = held["closed"].get(chore.id)
+                due = max(first, today) if closed is None else date.fromisoformat(closed)
+                if today <= due < today + timedelta(days=days):
+                    person = (
+                        self._whose(chore, held, record) if due == today
+                        else self._turn(chore, held)
+                    )
+                    out.append({"day": due.isoformat(), "id": chore.id, "name": chore.name,
+                                "person": person, "people": people})
+                continue
+            turn_taken = False
+            for offset in range(days):
+                day = today + timedelta(days=offset)
+                if not chore.schedule.scheduled_on(day):
+                    continue
+                if offset == 0:
+                    person = self._whose(chore, held, record)
+                    turn_taken = chore.id not in record["done"]
+                elif not chore.rotation:
+                    person = chore.assignee
+                elif not turn_taken:
+                    person, turn_taken = self._turn(chore, held), True
+                else:
+                    person = None
+                out.append({"day": day.isoformat(), "id": chore.id, "name": chore.name,
+                            "person": person, "people": people})
+        return out
+
     # --- doing things -------------------------------------------------------
 
     def set_done(self, chore_id: str, done: bool, actor: Actor, *,

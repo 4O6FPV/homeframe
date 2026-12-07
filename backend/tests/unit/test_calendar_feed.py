@@ -8,7 +8,15 @@ from types import SimpleNamespace
 
 from icalendar import Calendar
 
-from homeframe.core.calendar_feed import build, house_calendars, meal_events, uid_of
+from homeframe.core.calendar_feed import (
+    build,
+    chore_events,
+    house_calendars,
+    meal_events,
+    shift_events,
+    uid_of,
+)
+from homeframe.models.shift_rotation import ShiftRotation
 
 NOW = datetime(2026, 11, 2, 9, 0, tzinfo=UTC)
 PRACTICE = {"summary": "Soccer practice", "start": "2026-11-03T16:00:00-08:00",
@@ -113,3 +121,88 @@ def test_the_house_calendars_are_the_boards_and_people_who_share_everywhere() ->
         ]),
     )
     assert house_calendars(ctx) == ["calendar.family", "calendar.school", "calendar.alex"]
+
+
+# --- shifts and chores (#171) ---------------------------------------------------
+
+FOUR_ON = ShiftRotation(
+    start="2026-11-01", steps=[{"label": "Nights", "days": 4}, {"label": "Off", "days": 4}]
+)
+ROWS = [
+    {"day": "2026-11-03", "id": "bins", "name": "Bins out", "person": "person_sam",
+     "people": ["person_sam"]},
+    {"day": "2026-11-04", "id": "trash", "name": "Trash", "person": None,
+     "people": ["person_sam", "local_robin"]},
+    {"day": "2026-11-04", "id": "plants", "name": "Water the plants", "person": "person_alex",
+     "people": ["person_alex"]},
+]
+
+
+def test_a_shift_is_one_all_day_event_for_each_step() -> None:
+    events = shift_events("person_alex", FOUR_ON, date(2026, 11, 2), date(2026, 11, 6))
+    assert [(e["summary"], e["start"], e["end"]) for e in events] == [
+        ("Nights", "2026-11-01", "2026-11-05"), ("Off", "2026-11-05", "2026-11-09")]
+    named = shift_events("person_alex", FOUR_ON, date(2026, 11, 2), date(2026, 11, 2), name="Alex")
+    assert named[0]["summary"] == "Alex: Nights"
+    read = _events(build("Homeframe", events, now=NOW))
+    assert read[0]["dtstart"].dt == date(2026, 11, 1)
+    assert read[0]["dtend"].dt == date(2026, 11, 5)
+
+
+def test_a_shifts_uid_is_the_same_from_any_day_and_under_any_name() -> None:
+    monday = shift_events("person_alex", FOUR_ON, date(2026, 11, 2), date(2026, 11, 20))
+    thursday = shift_events(
+        "person_alex", FOUR_ON, date(2026, 11, 5), date(2026, 11, 23), name="Alex")
+    assert monday[1]["uid"] == thursday[0]["uid"]
+    assert len({e["uid"] for e in monday}) == len(monday)
+    other = shift_events("person_mia", FOUR_ON, date(2026, 11, 2), date(2026, 11, 20))
+    assert not {e["uid"] for e in monday} & {e["uid"] for e in other}
+    assert "person_alex" not in monday[0]["uid"]
+
+
+def test_the_households_chores_say_whose_and_a_persons_are_only_theirs() -> None:
+    names = {"person_sam": "Sam", "person_alex": "Alex"}
+    house = chore_events(ROWS, names)
+    assert [(e["summary"], e["start"], e["end"]) for e in house] == [
+        ("Chore for Sam: Bins out", "2026-11-03", "2026-11-04"),
+        ("Chore: Trash", "2026-11-04", "2026-11-05"),
+        ("Chore for Alex: Water the plants", "2026-11-04", "2026-11-05"),
+    ]
+    # Sam's: Sam's own, and the one that may come round to Sam.
+    assert [e["summary"] for e in chore_events(ROWS, names, only="person_sam")] == [
+        "Chore: Bins out", "Chore: Trash"]
+    assert [e["summary"] for e in chore_events(ROWS, names, only="person_mia")] == []
+
+
+def test_a_chores_uid_survives_a_new_name_and_a_new_person() -> None:
+    before = chore_events(ROWS[:1], {"person_sam": "Sam"})[0]
+    renamed = chore_events(
+        [{**ROWS[0], "name": "Trash cans out", "person": "person_alex"}], {})[0]
+    assert before["uid"] == renamed["uid"]
+    assert before["uid"] != chore_events([{**ROWS[0], "day": "2026-11-10"}], {})[0]["uid"]
+    read = _events(build("Homeframe", [before, renamed], now=NOW))
+    assert [str(e["uid"]) for e in read] == [before["uid"]]
+
+
+# --- the house's language (#173) -------------------------------------------------
+
+
+def test_the_feeds_own_words_are_said_in_the_houses_language() -> None:
+    dinner = [{"date": "2026-11-03", "slot": "dinner", "title": "Tacos 2 ways", "note": ""}]
+    # What the household wrote stays as it wrote it, digits and all.
+    assert meal_events(dinner, locale="ar-EG")[0]["summary"] == "العشاء: Tacos 2 ways"
+    assert meal_events(dinner, locale="en-GB")[0]["summary"] == "Dinner: Tacos 2 ways"
+    names = {"person_sam": "Sam"}
+    assert [e["summary"] for e in chore_events(ROWS[:2], names, locale="ar")] == [
+        "مهمة Sam: Bins out", "مهمة: Trash"]
+    # The ids do not follow the language: a phone keeps the same events.
+    assert [e["uid"] for e in chore_events(ROWS, names, locale="ar")] == [
+        e["uid"] for e in chore_events(ROWS, names)]
+
+
+def test_every_word_the_feed_says_has_an_arabic() -> None:
+    from homeframe.eink.words import WORDS
+
+    said = [key for key in WORDS["en"] if key.startswith("feed_")]
+    assert len(said) == 5
+    assert all(WORDS["ar"].get(key) for key in said)

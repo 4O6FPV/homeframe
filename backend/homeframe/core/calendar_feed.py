@@ -5,6 +5,11 @@ This makes that address: iCalendar (RFC 5545) for the whole household, or for
 one person, read-only, behind a secret link that can be reset. Off until an
 admin turns it on.
 
+**One switch.** The feed is a feature like any other (features/registry.yaml
+`calendar_feed`, opt-in: never switched on by an upgrade), so its switch is
+the feature's: People → Calendar links and Features → Calendar on your phone
+are the same switch, and off at either stops every link.
+
 **The link is the credential.** Each one is 32 random bytes from `secrets`,
 shown once when it is made and kept only as a digest (auth/tokens.py), the
 way a webhook's id is (storage/api_tokens.py). A reset makes a new one and the
@@ -21,8 +26,20 @@ old address stops at once. A wrong, old or switched-off link is all the same
 
 Events whose title holds one of the house's hidden words are left out, as on
 every screen (core/calendar_filter.py). The day's dinner from the meal plan is
-an all-day event, as the family calendar shows it under each day. Chores are
-not on the family calendar, so they are not here.
+an all-day event, as the family calendar shows it under each day.
+
+**Shift rotations (#171)** are all-day events, one for each named step of the
+pattern ("Nights", four days). The household's feed has the rotation of each
+person whose own calendar is among the household's, which is when the family
+calendar shows their band (frontend widgets/calendar-people.js); a person's
+feed has those and their own.
+
+**Chores (#171)** are all-day events on the day the schedule puts them
+(chores/service.py `upcoming`), `CHORE_DAYS` ahead, while the Chores feature is
+on. The household's feed has everyone's, as the chore chart does, each with
+whose it is; a person's feed has only their own, and those that go round a
+rotation they are in whose turn is not settled yet. A sensor's chore has no
+day, so it is not here.
 
 **Repeats come expanded.** Home Assistant answers `calendar.get_events` with
 each occurrence in the window, never the rule, so the feed lists occurrences:
@@ -30,7 +47,16 @@ each occurrence in the window, never the rule, so the feed lists occurrences:
 allows a read). Timed events are written in UTC, all-day events as dates. An
 event has no id of its own in that answer, so its UID is a digest of its
 title, start and end: stable while it does not change, and the same event on
-two people's calendars comes out once.
+two people's calendars comes out once. A chore's UID is a digest of its id and
+day, a shift's of the person and the step's days: neither moves when it is
+renamed, and neither says whose it is.
+
+**The house's language (#173).** The words the feed writes itself ("Dinner:",
+"Chore:", the household calendar's name) are said in the house's language
+(core/locale.py `house_locale`) from the server's own word list
+(eink/words.py), English where that list has no such language. A feed is kept
+for `CACHE_SECONDS` under whose it is and that language, so a change of
+language is on the next read.
 """
 
 from __future__ import annotations
@@ -46,9 +72,15 @@ from icalendar import Calendar, Event
 from pydantic import BaseModel, Field
 
 from homeframe.auth.tokens import hash_token, verify_token
+from homeframe.chores.household import household
+from homeframe.chores.service import chores_of
 from homeframe.core.calendar_filter import shown
 from homeframe.core.calendar_read import get_events
+from homeframe.core.locale import house_locale
 from homeframe.core.logging import get_logger
+from homeframe.eink.words import phrase
+from homeframe.features import registry
+from homeframe.features.gates import FeatureGates
 from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION
 from homeframe.mealie.client import MealieError
 from homeframe.mealie.mealplan import entries_of
@@ -58,6 +90,8 @@ from homeframe.storage.json_store import RecordNotFound
 log = get_logger(__name__)
 
 RECORD_ID = "calendar_feed"
+#: The feature whose switch this is (features/registry.yaml).
+FEATURE = "calendar_feed"
 #: 256 bits; the acceptance floor is 128.
 TOKEN_BYTES = 32
 PAST_DAYS = 7
@@ -66,6 +100,10 @@ AHEAD_DAYS = 83
 MEAL_DAYS = 14
 #: A calendar app polls every few minutes to hours; one read serves them all.
 CACHE_SECONDS = 300
+#: Chores this far ahead: a daily chore for twelve weeks would bury the events.
+CHORE_DAYS = 14
+#: The feature chores are part of (features/registry.yaml).
+CHORES_FEATURE = "chores"
 HOUSE = "house"
 PRODID = "-//Homeframe//Calendar feed//EN"
 
@@ -73,6 +111,8 @@ Fetch = Callable[[list[str], datetime, datetime], Awaitable[list[dict[str, Any]]
 
 
 class FeedSettings(BaseModel):
+    #: The switch as it was kept before the feed was a listed feature; read
+    #: only until the feature's own switch has been set (`CalendarFeed.enabled`).
     enabled: bool = False
     #: The household link's digest; None until one is made.
     house: str | None = None
@@ -128,7 +168,9 @@ def uid_of(summary: str, start: str, end: str) -> str:
     return f"{digest[:32]}@homeframe"
 
 
-def meal_events(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def meal_events(
+    entries: list[dict[str, Any]], *, locale: str | None = None
+) -> list[dict[str, Any]]:
     """Each day's dinner as an all-day event."""
     out = []
     for entry in entries:
@@ -139,10 +181,52 @@ def meal_events(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         except ValueError:
             continue
         out.append({
-            "summary": f"Dinner: {entry['title']}",
+            "summary": phrase(locale, "feed_dinner", title=entry["title"]),
             "start": day.isoformat(),
             "end": (day + timedelta(days=1)).isoformat(),
             "description": entry.get("note") or "",
+        })
+    return out
+
+
+def shift_events(person_id: str, rotation: Any, first: date, last: date,
+                 *, name: str | None = None, locale: str | None = None) -> list[dict[str, Any]]:
+    """A rotation's named steps as all-day events; `name` is whose, where the
+    feed is not their own."""
+    out = []
+    for start, after, label in rotation.spans(first, last):
+        out.append({
+            "uid": uid_of(f"shift:{person_id}", start.isoformat(), after.isoformat()),
+            "summary": (
+                phrase(locale, "feed_shift_for", person=name, label=label) if name else label
+            ),
+            "start": start.isoformat(),
+            "end": after.isoformat(),
+        })
+    return out
+
+
+def chore_events(rows: list[dict[str, Any]], names: dict[str, str],
+                 *, only: str | None = None, locale: str | None = None) -> list[dict[str, Any]]:
+    """Chores (chores/service.py `upcoming`) as all-day events. For the
+    household each says whose it is; `only` keeps one person's, unnamed."""
+    out = []
+    for row in rows:
+        person = row.get("person")
+        if only is not None:
+            mine = person == only or (person is None and only in row.get("people", []))
+            if not mine:
+                continue
+        day = date.fromisoformat(row["day"])
+        name = names.get(person) if only is None and person else None
+        out.append({
+            "uid": uid_of(f"chore:{row['id']}", row["day"], ""),
+            "summary": (
+                phrase(locale, "feed_chore_for", person=name, name=row["name"]) if name
+                else phrase(locale, "feed_chore", name=row["name"])
+            ),
+            "start": day.isoformat(),
+            "end": (day + timedelta(days=1)).isoformat(),
         })
     return out
 
@@ -170,7 +254,8 @@ def build(name: str, events: list[dict[str, Any]], *, now: datetime) -> bytes:
             end = start + timedelta(days=1)
         if not all_day and end is not None and end < start:
             end = None
-        uid = uid_of(summary, str(raw.get("start", "")), str(raw.get("end", "")))
+        uid = raw.get("uid") or uid_of(
+            summary, str(raw.get("start", "")), str(raw.get("end", "")))
         if uid in seen:
             continue
         seen.add(uid)
@@ -193,10 +278,14 @@ class CalendarFeed:
     def __init__(self, ctx: Any, *, fetch: Fetch | None = None) -> None:
         self._ctx = ctx
         self.store = FeedStore(ctx)
+        self._gates = FeatureGates(
+            ctx.store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
+        )
         self._fetch: Fetch = fetch or self._ha_events
         self._now: Callable[[], datetime] = lambda: datetime.now().astimezone()
         self._calendars: Callable[[], list[str]] = lambda: house_calendars(ctx)
-        self._cache: dict[str, tuple[float, bytes]] = {}
+        #: By whose feed it is: when it lapses, the language it was said in, the file.
+        self._cache: dict[str, tuple[float, str, bytes]] = {}
 
     # --- the links ----------------------------------------------------------
 
@@ -205,15 +294,28 @@ class CalendarFeed:
         settings = self.store.get()
         known = {person.id for person in self._ctx.people.list()}
         return {
-            "enabled": settings.enabled,
+            "enabled": self.enabled(),
             "house": settings.house is not None,
             "people": sorted(pid for pid in settings.people if pid in known),
         }
+
+    def enabled(self) -> bool:
+        """Whether the links answer: the feature's switch. A house that turned
+        the feed on before it was a listed feature has no such switch yet, and
+        keeps what it chose."""
+        switched = self._gates.switches().get(FEATURE)
+        if switched is None:
+            return self.store.get().enabled
+        return bool(switched)
 
     def set_enabled(self, enabled: bool) -> None:
         settings = self.store.get()
         settings.enabled = enabled
         self.store.save(settings)
+        feature = registry.load().features[FEATURE]
+        # The switches' record has to exist before one of them is set.
+        self._gates.migrate(self._ctx, registry.load())
+        self._gates.set(feature, enabled)
         self._cache.clear()
 
     def new_link(self, person_id: str | None) -> str:
@@ -241,9 +343,9 @@ class CalendarFeed:
     def whose(self, token: str) -> str | None:
         """`HOUSE`, a person's id, or None: no such link (or the feed is off).
         Every stored digest is compared, in constant time each."""
-        settings = self.store.get()
-        if not settings.enabled:
+        if not self.enabled():
             return None
+        settings = self.store.get()
         found: str | None = None
         if settings.house and verify_token(settings.house, token):
             found = HOUSE
@@ -261,7 +363,8 @@ class CalendarFeed:
         key = self.whose(token)
         if key is None:
             return None
-        name = "Homeframe"
+        locale = house_locale(self._ctx.appearance.get())
+        name = phrase(locale, "feed_calendar")
         calendars = self._calendars()
         if key != HOUSE:
             person = self._ctx.people.get(key)
@@ -270,8 +373,8 @@ class CalendarFeed:
             name = person.display_name or name
             calendars = list(dict.fromkeys([*calendars, *person.own_calendars]))
         held = self._cache.get(key)
-        if held is not None and held[0] > time.monotonic():
-            return held[1]
+        if held is not None and held[0] > time.monotonic() and held[1] == locale:
+            return held[2]
         now = self._now()
         day = now.replace(hour=0, minute=0, second=0, microsecond=0)
         events: list[dict[str, Any]] = []
@@ -281,14 +384,51 @@ class CalendarFeed:
             )
         hide = list(self._ctx.appearance.get().calendar_hide)
         events = [event for event in events if shown(event, hide)]
-        events.extend(await self._meals(now.date()))
+        # The hidden words are for events: the family calendar shows a
+        # rotation's band whatever it is called, and so does the feed.
+        events.extend(self._shifts(key, now.date(), locale))
+        events.extend(self._chores(key, locale))
+        events.extend(await self._meals(now.date(), locale))
         body = build(name, events, now=now)
-        self._cache[key] = (time.monotonic() + CACHE_SECONDS, body)
+        self._cache[key] = (time.monotonic() + CACHE_SECONDS, locale, body)
         log.debug("calendar_feed_built", feed=HOUSE if key == HOUSE else "person",
                   events=len(events))
         return body
 
-    async def _meals(self, today: date) -> list[dict[str, Any]]:
+    def _shifts(self, key: str, today: date, locale: str) -> list[dict[str, Any]]:
+        """The shift rotations this feed's reader sees on the family calendar:
+        their own, and anyone's whose own calendar is among the household's."""
+        house = set(self._calendars())
+        first, last = today - timedelta(days=PAST_DAYS), today + timedelta(days=AHEAD_DAYS)
+        out: list[dict[str, Any]] = []
+        for person in self._ctx.people.list():
+            if person.rotation is None:
+                continue
+            own = person.id == key
+            if not own and not house.intersection(person.own_calendars):
+                continue
+            name = None if own else (person.display_name or None)
+            if not own and name is None:
+                continue  # nobody to say it is
+            out.extend(shift_events(
+                person.id, person.rotation, first, last, name=name, locale=locale))
+        return out
+
+    def _chores(self, key: str, locale: str) -> list[dict[str, Any]]:
+        """The scheduled chores, while the Chores feature is on."""
+        feature = registry.load().feature(CHORES_FEATURE)
+        if feature is None or not self._gates.enabled(feature):
+            return []
+        rows = chores_of(self._ctx).upcoming(CHORE_DAYS)
+        if not rows:
+            return []
+        if key != HOUSE:
+            return chore_events(rows, {}, only=key, locale=locale)
+        names = {p.id: p.display_name for p in self._ctx.people.list() if p.display_name}
+        names.update({member.id: member.name for member in household(self._ctx)})
+        return chore_events(rows, names, locale=locale)
+
+    async def _meals(self, today: date, locale: str) -> list[dict[str, Any]]:
         """The planned dinners; none when there is no meal plan or it will not answer."""
         if not self._ctx.mealie_config.is_configured:
             return []
@@ -299,7 +439,7 @@ class CalendarFeed:
             body = await self._ctx.mealie.mealplans(start.isoformat(), end.isoformat())
         except MealieError:
             return []
-        return meal_events(entries_of(body))
+        return meal_events(entries_of(body), locale=locale)
 
     async def _ha_events(
         self, calendars: list[str], start: datetime, end: datetime
