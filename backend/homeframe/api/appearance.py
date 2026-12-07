@@ -60,7 +60,7 @@ def put_appearance(
     # once per boot — the same shape as the ignore list — so a change reaches
     # nothing until the page reloads, and a setting that appears to do nothing is
     # worse than not having it.
-    reloaded = ctx.directives.reload_all()
+    reloaded = ctx.directives.reload_all(by="person")
     # The trip countdown's calendars, horizon or names may have changed: read
     # again, and tell the TVs if the line did (trips/service.py).
     from homeframe.trips.service import trips_of

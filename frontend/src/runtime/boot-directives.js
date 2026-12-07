@@ -337,7 +337,7 @@ export function wireDirectives(rt) {
         // A text-size change: the new step goes into the cache the reload
         // boots from, so its first paint is not the old size.
         if (directive.text_size) connection.rememberTextSize?.(directive.text_size);
-        reloader.schedule('directive');
+        reloader.schedule('directive', directive.by === 'person' ? { by: 'person' } : undefined);
         break;
 
       default:

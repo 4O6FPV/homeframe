@@ -10,15 +10,23 @@
  * So a reload waits until nobody is using the panel (core/activity.js),
  * optionally after a random delay, and refuses to run a fourth time inside
  * ten minutes — logged, so a loop is visible instead of invisible.
+ *
+ * A reload a person asked for (a theme picked, the admin's Refresh screen)
+ * says so (`by: 'person'`) and is not held to that limit: a person trying
+ * themes one after another is not a loop. It keeps its own log (a second key)
+ * and a much higher ceiling, so a stuck admin script still cannot reload a
+ * wall all day, and it never uses up the automatic budget.
  */
 
 const STORM_KEY = 'hd.reloads';
 export const STORM_WINDOW_MS = 10 * 60 * 1000;
 export const STORM_LIMIT = 3;
+const PERSON_KEY = 'hd.reloads.person';
+export const PERSON_LIMIT = 20;
 
-function readLog(storage, now) {
+function readLog(storage, now, key = STORM_KEY) {
   try {
-    const list = JSON.parse(storage?.getItem(STORM_KEY) ?? '[]');
+    const list = JSON.parse(storage?.getItem(key) ?? '[]');
     // Never a stamp from the future: a clock that went back (NTP on a Pi with
     // no RTC) kept it "recent" for as long as the jump, and refused reloads.
     return Array.isArray(list)
@@ -52,15 +60,17 @@ export function createReloader({
 } = {}) {
   let pending = null;
 
-  const run = (reason) => {
+  const run = (reason, by) => {
     const t = now();
-    const recent = readLog(storage, t);
-    if (recent.length >= STORM_LIMIT) {
-      log.warn?.(`homeframe: reload (${reason}) refused — ${recent.length} reloads in the last 10 minutes`);
+    const key = by === 'person' ? PERSON_KEY : STORM_KEY;
+    const limit = by === 'person' ? PERSON_LIMIT : STORM_LIMIT;
+    const recent = readLog(storage, t, key);
+    if (recent.length >= limit) {
+      log.warn?.(`homeframe: reload (${reason}) refused — ${recent.length} ${by === 'person' ? 'asked-for ' : ''}reloads in the last 10 minutes`);
       return false;
     }
     try {
-      storage?.setItem(STORM_KEY, JSON.stringify([...recent, t]));
+      storage?.setItem(key, JSON.stringify([...recent, t]));
     } catch {
       // Storage full or blocked: reload anyway, unguarded is better than stuck.
     }
@@ -75,13 +85,13 @@ export function createReloader({
      * `maxWaitMs` bounds how long somebody using the panel can hold it off.
      * A second request while one is pending keeps the first (same reload).
      */
-    schedule(reason, { jitterMs = 0, quietMs = 30_000, maxWaitMs = 15 * 60 * 1000 } = {}) {
+    schedule(reason, { jitterMs = 0, quietMs = 30_000, maxWaitMs = 15 * 60 * 1000, by } = {}) {
       if (pending) return false;
       pending = reason;
       const delay = jitterMs > 0 ? Math.round(random() * jitterMs) : 0;
       const wait = (ms) => setTimer(() => {
         activity.whenIdle('reload', () => {
-          if (run(reason)) {
+          if (run(reason, by)) {
             pending = null;
             return;
           }
@@ -89,7 +99,7 @@ export function createReloader({
            * dropped, and a deploy's new build then waited for the next
            * reconnect to be noticed at all. It is tried again once the oldest
            * reload in the window has aged out. */
-          const recent = readLog(storage, now());
+          const recent = readLog(storage, now(), by === 'person' ? PERSON_KEY : STORM_KEY);
           const oldest = recent.length ? Math.min(...recent) : now();
           wait(Math.max(1000, oldest + STORM_WINDOW_MS - now() + 1000));
         }, { quietMs, maxWaitMs });
@@ -98,9 +108,9 @@ export function createReloader({
       return true;
     },
     /** Reload now, still subject to the storm guard (a person pressed a button). */
-    now(reason) {
+    now(reason, { by } = {}) {
       pending = null;
-      return run(reason);
+      return run(reason, by);
     },
     get pending() {
       return pending;

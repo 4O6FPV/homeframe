@@ -49,5 +49,5 @@ def put_ignored(
     # one per render. The consequence is that a change here reaches nothing until
     # the page reloads, which is why hiding an entity appeared to do nothing at
     # all until somebody restarted the panel.
-    reloaded = ctx.directives.reload_all()
+    reloaded = ctx.directives.reload_all(by="person")
     return {**saved.model_dump(mode="json"), "panels_reloaded": reloaded}

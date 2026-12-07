@@ -398,7 +398,9 @@ def _reload_their_screens(ctx: AppContext, entity_id: str, text_size: str | None
     for user_id in ctx.users.list_ids():
         account = ctx.users.get(user_id)
         if account is not None and account.person_entity_id == entity_id:
-            ctx.directives.reload(viewer_key(account.id), text_size={"person": text_size})
+            ctx.directives.reload(
+                viewer_key(account.id), text_size={"person": text_size}, by="person"
+            )
 
 
 @router.delete("/{person_id}")

@@ -1083,4 +1083,13 @@ describe('a shell older than the server', () => {
     deliver({ type: 'hello', dashboard: DASHBOARD, profile: PROFILE, ha_connected: true, build: 'new-build' });
     expect(again).not.toHaveBeenCalledWith('bundle', expect.anything());
   });
+
+  it('a reload a person asked for says so to the reloader; an unmarked one does not', () => {
+    const rt = bootRuntime({ mountPoint, dashboardId: 'bedroom', build: 'b' });
+    const schedule = vi.spyOn(rt.reloader, 'schedule').mockReturnValue(true);
+    deliver({ type: 'reload', by: 'person' });
+    expect(schedule).toHaveBeenLastCalledWith('directive', { by: 'person' });
+    deliver({ type: 'reload' });
+    expect(schedule).toHaveBeenLastCalledWith('directive', undefined);
+  });
 });

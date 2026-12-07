@@ -69,12 +69,29 @@ def _worn(ctx: AppContext, theme_id: str) -> tuple[bool, bool]:
     return any(not k.startswith(TV_SCREEN) for k in own), any(k.startswith(TV_SCREEN) for k in own)
 
 
-async def _tell(ctx: AppContext, *, panels: bool, tvs: bool) -> int:
+async def _tell(
+    ctx: AppContext, *, panels: bool, tvs: bool, only: list[str] | None = None
+) -> int:
     """Reload the panels and resend the TVs' configs, each only when it changed:
-    one TV's theme never flashes every wall."""
+    one TV's theme never flashes every wall. `only` narrows the reload to those
+    panels (one screen's theme, one room's). A person chose this, so the page
+    does not hold it to the runaway-reload limit."""
     if tvs:
         await _tvs_follow()
-    return ctx.directives.reload_all() if panels else 0
+    if not panels:
+        return 0
+    if only is None:
+        return ctx.directives.reload_all(by="person")
+    return sum(ctx.directives.reload(pid, by="person") for pid in only)
+
+
+def _reach_panels(ctx: AppContext, scope: str, target: str | None) -> list[str] | None:
+    """The panels a theme for `scope` reaches, or None for all of them."""
+    if scope == "screen" and target and not target.startswith(TV_SCREEN):
+        return [target]
+    if scope == "room" and target:
+        return [p.id for p in ctx.panels.list() if p.room_id == target]
+    return None
 
 
 def _scope_reach(scope: str, target: str | None) -> tuple[bool, bool]:
@@ -130,7 +147,8 @@ async def assign(
         raise _err(exc) from None
     ctx.audit.record(actor=admin.id, action="themes.assign", detail=body.model_dump())
     panels, tvs = _scope_reach(body.scope, body.target)
-    return {**_public(a), "panels_reloaded": await _tell(ctx, panels=panels, tvs=tvs)}
+    only = _reach_panels(ctx, body.scope, body.target)
+    return {**_public(a), "panels_reloaded": await _tell(ctx, panels=panels, tvs=tvs, only=only)}
 
 
 @router.post("/assignments/revert")
@@ -143,7 +161,8 @@ async def revert_assignment(
         raise _err(exc) from None
     ctx.audit.record(actor=admin.id, action="themes.revert", detail=body.model_dump())
     panels, tvs = _scope_reach(body.scope, body.target)
-    return {**_public(a), "panels_reloaded": await _tell(ctx, panels=panels, tvs=tvs)}
+    only = _reach_panels(ctx, body.scope, body.target)
+    return {**_public(a), "panels_reloaded": await _tell(ctx, panels=panels, tvs=tvs, only=only)}
 
 
 @router.post("/check")

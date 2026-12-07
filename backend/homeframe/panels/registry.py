@@ -404,7 +404,7 @@ def update(
     # Larger text changes the type every tile was fitted at: the screen
     # reloads and fits again at the new size, rather than shedding live.
     if "text_size" in patch and patch["text_size"] != panel.text_size:
-        ctx.directives.reload(panel_id, text_size={"screen": updated.text_size})
+        ctx.directives.reload(panel_id, text_size={"screen": updated.text_size}, by="person")
     # Its own language: the screen switches its words (and its direction)
     # where it stands, with no reload (runtime/screen-language.js).
     if "locale" in patch and updated.locale != panel.locale:
@@ -452,7 +452,7 @@ def update(
             ctx.presence.note_shown(panel_id, resolved)
             ctx.directives.reassign(panel_id, resolved)
         else:
-            ctx.directives.reload(panel_id)
+            ctx.directives.reload(panel_id, by="person")
     elif "dashboard_id" in patch or "room_id" in patch:
         resolved = ctx.presence.resolve_for_panel(updated)
         if resolved:

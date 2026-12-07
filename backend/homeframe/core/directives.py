@@ -341,15 +341,28 @@ class DirectiveBus:
             return 0
         return self.send(panel_id, {"type": "navigate", "url": url})
 
-    def reload(self, panel_id: str, *, text_size: dict[str, str | None] | None = None) -> int:
+    def reload(
+        self,
+        panel_id: str,
+        *,
+        text_size: dict[str, str | None] | None = None,
+        by: str | None = None,
+    ) -> int:
         """Sent on publish so panels pick up a new dashboard version.
 
         `text_size` (a text-size change: `{"screen": step}` or `{"person": step}`,
         hello's shape) travels with it so the page writes the new step into its
         offline cache before it reloads: the reload boots from that cache, and
         without it the first paint is the old size until hello lands.
+
+        `by="person"` says a signed-in person asked for this reload (a theme
+        picked, Refresh screen): the page does not hold it to the runaway-reload
+        limit that automatic reloads get (core/reload.js). An older page ignores
+        the key, and so does the Pi agent.
         """
         directive: Directive = {"type": "reload"}
+        if by:
+            directive["by"] = by
         if text_size:
             directive["text_size"] = dict(text_size)
         return self.send(panel_id, directive)
@@ -361,7 +374,7 @@ class DirectiveBus:
         switches in place, fetching the catalog and turning its direction."""
         return self.send(panel_id, {"type": "language", "locale": locale})
 
-    def reload_all(self) -> int:
+    def reload_all(self, *, by: str | None = None) -> int:
         """For settings that are not scoped to one dashboard.
 
         The ignore list is the case this exists for: it is a single house-wide
@@ -370,7 +383,7 @@ class DirectiveBus:
         one board. Adding the Tesla to the list and watching it stay on the wall
         is what made the feature look broken.
         """
-        return self.send_all({"type": "reload"})
+        return self.send_all({"type": "reload", "by": by} if by else {"type": "reload"})
 
 
 def run_soon(coro: Any) -> None:

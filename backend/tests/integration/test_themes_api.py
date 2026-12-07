@@ -8,6 +8,7 @@ from homeframe.models.appearance import Appearance
 from homeframe.storage.json_store import JsonStore
 from homeframe.themes.store import ThemeService
 from tests.conftest import AdminClient
+from tests.doubles.boards import window_board
 
 
 def test_the_gallery_lists_the_eleven_shipped_themes(admin_client: AdminClient) -> None:
@@ -239,6 +240,39 @@ def test_one_tvs_theme_does_not_reload_the_walls(admin_client: AdminClient) -> N
     ).json()
     assert body["screens"]["tv:office"] == "cinema"
     assert body["panels_reloaded"] == 0
+
+
+def _two_screens(admin: AdminClient) -> tuple[list[dict], list[dict]]:
+    admin.put("/api/dashboards/kitchen", json=window_board("kitchen"))
+    admin.post("/api/dashboards/kitchen/publish")
+    bus = admin.raw.app.state.ctx.directives
+    seen: tuple[list[dict], list[dict]] = ([], [])
+    for pid, got in zip(("hall", "desk"), seen):
+        made = admin.post("/api/panels", json={"id": pid, "name": pid, "dashboard_id": "kitchen"})
+        assert made.status_code == 201, made.text
+        bus.subscribe(pid, got.append, kind="browser", dashboard_id="kitchen")
+    return seen
+
+
+def test_a_theme_for_one_screen_reloads_that_screen_only(admin_client: AdminClient) -> None:
+    hall, desk = _two_screens(admin_client)
+    body = admin_client.put(
+        "/api/themes/assignments", json={"scope": "screen", "target": "hall", "theme": "clear"}
+    ).json()
+    assert body["panels_reloaded"] == 1
+    assert hall == [{"type": "reload", "by": "person"}]
+    assert desk == []
+    admin_client.post("/api/themes/assignments/revert", json={"scope": "screen", "target": "hall"})
+    assert len(hall) == 2 and desk == []
+
+
+def test_a_house_theme_reloads_every_screen_as_a_persons_ask(admin_client: AdminClient) -> None:
+    hall, desk = _two_screens(admin_client)
+    body = admin_client.put(
+        "/api/themes/assignments", json={"scope": "house", "theme": "paper"}
+    ).json()
+    assert body["panels_reloaded"] == 2
+    assert hall == desk == [{"type": "reload", "by": "person"}]
 
 
 def test_an_unknown_theme_compares_as_not_found(admin_client: AdminClient) -> None:

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createReloader, STORM_LIMIT, STORM_WINDOW_MS } from './reload.js';
+import { createReloader, PERSON_LIMIT, STORM_LIMIT, STORM_WINDOW_MS } from './reload.js';
 
 function memoryStorage() {
   const data = new Map();
@@ -91,5 +91,57 @@ describe('the reloader', () => {
     h.timers.shift().fn();
     expect(h.reload).toHaveBeenCalledTimes(STORM_LIMIT + 1);
     expect(h.reloader.pending).toBe(null);
+  });
+
+  it('reloads a person asked for are not held to the runaway limit', () => {
+    const h = harness();
+    for (let i = 0; i < STORM_LIMIT + 3; i += 1) {
+      expect(h.reloader.now(`p${i}`, { by: 'person' })).toBe(true);
+      h.advance(1000);
+    }
+    expect(h.reload).toHaveBeenCalledTimes(STORM_LIMIT + 3);
+  });
+
+  it('automatic reloads still stop at the limit', () => {
+    const h = harness();
+    for (let i = 0; i < STORM_LIMIT; i += 1) h.reloader.now(`a${i}`);
+    expect(h.reloader.now('auto')).toBe(false);
+  });
+
+  it('a person-asked reload after the automatic budget is spent still runs, and spends none of it', () => {
+    const h = harness();
+    for (let i = 0; i < STORM_LIMIT; i += 1) h.reloader.now(`a${i}`);
+    expect(h.reloader.now('p', { by: 'person' })).toBe(true);
+    h.advance(STORM_WINDOW_MS);
+    expect(h.reloader.now('auto')).toBe(true);
+    h.reloader.now('p2', { by: 'person' });
+    h.reloader.now('p3', { by: 'person' });
+    h.reloader.now('p4', { by: 'person' });
+    expect(h.reloader.now('auto2')).toBe(true);
+  });
+
+  it('a person-asked scheduled reload runs through schedule', () => {
+    const h = harness();
+    for (let i = 0; i < STORM_LIMIT; i += 1) h.reloader.now(`a${i}`);
+    h.reloader.schedule('directive', { by: 'person' });
+    h.fire();
+    expect(h.reload).toHaveBeenCalledTimes(STORM_LIMIT + 1);
+  });
+
+  it('the person ceiling refuses, and logs it', () => {
+    const h = harness();
+    for (let i = 0; i < PERSON_LIMIT; i += 1) h.reloader.now(`p${i}`, { by: 'person' });
+    expect(h.reloader.now('p', { by: 'person' })).toBe(false);
+    expect(h.reload).toHaveBeenCalledTimes(PERSON_LIMIT);
+    expect(h.log.warn).toHaveBeenLastCalledWith(expect.stringContaining('refused'));
+  });
+
+  it('a storage that throws still reloads', () => {
+    const reload = vi.fn();
+    const storage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); } };
+    const r = createReloader({ activity: { whenIdle: (k, fn) => fn({}) }, storage, reload, log: { warn: vi.fn() } });
+    expect(r.now('a')).toBe(true);
+    expect(r.now('p', { by: 'person' })).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 });

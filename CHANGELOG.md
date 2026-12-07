@@ -10,6 +10,7 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A theme or Refresh screen always reaches the wall (#189):** trying several themes in a row, or pressing Refresh screen, is no longer ignored for ten minutes by the screen's reload-loop guard. Reloads a person asks for have their own, much higher limit; automatic reloads keep the old one. A theme for one screen now reloads only that screen, and a theme for a room only that room's screens.
 - **A Pi goes to its board as soon as it is paired (#189):** after you typed
   its code in the admin, a Pi could keep showing the code until it was
   restarted. It now opens its board at once.

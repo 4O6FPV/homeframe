@@ -48,7 +48,7 @@ def test_reload_reaches_a_connected_screen(admin_client: AdminClient) -> None:
     got: list[dict] = []
     bus.subscribe("hall", got.append, kind="browser", dashboard_id="kitchen")
     assert admin_client.post("/api/panels/hall/reload").json() == {"delivered": 1}
-    assert got[-1]["type"] == "reload"
+    assert got[-1] == {"type": "reload", "by": "person"}
 
 
 def test_reload_says_when_the_screen_is_not_connected(admin_client: AdminClient) -> None:

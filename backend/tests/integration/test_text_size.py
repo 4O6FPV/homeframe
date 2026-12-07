@@ -26,7 +26,9 @@ def test_a_screen_saves_its_text_size_and_reloads(
     steps: list[dict] = []
     monkeypatch.setattr(
         app.state.ctx.directives, "reload",
-        lambda panel_id, text_size=None: reloaded.append(panel_id) or steps.append(text_size) or 0,
+        lambda panel_id, text_size=None, by=None: (
+            reloaded.append(panel_id) or steps.append(text_size) or 0
+        ),
     )
     assert admin_client.get("/api/panels/hall").json()["text_size"] == "standard"
     saved = admin_client.patch("/api/panels/hall", json={"text_size": "larger"})
@@ -96,7 +98,8 @@ def test_a_persons_change_reloads_their_signed_in_screens(
     ctx.users.save(account)
     reloaded: list[tuple] = []
     monkeypatch.setattr(
-        ctx.directives, "reload", lambda key, text_size=None: reloaded.append((key, text_size)) or 0
+        ctx.directives, "reload",
+        lambda key, text_size=None, by=None: reloaded.append((key, text_size)) or 0,
     )
     admin_client.patch(
         "/api/people/person_robin", json={"entity_id": "person.robin", "text_size": "larger"}

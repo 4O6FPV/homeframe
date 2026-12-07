@@ -65,7 +65,7 @@ def require_window_board(ctx: AppContext, dashboard_id: str | None) -> None:
         refuse_grid(board)
 
 
-def _push_reload(ctx: AppContext, dashboard_ids: set[str]) -> int:
+def _push_reload(ctx: AppContext, dashboard_ids: set[str], *, by: str | None = None) -> int:
     """Tell every connected panel showing one of these dashboards to reload.
 
     `DirectiveEngine.reload` has always carried the docstring "sent on publish so
@@ -80,6 +80,9 @@ def _push_reload(ctx: AppContext, dashboard_ids: set[str]) -> int:
     camera streams, which is why this fires on publish and not on every keystroke
     in the builder.
 
+    `by="person"` when a signed-in person's publish, rollback or profile save
+    caused it; the publish watch's own rollback is automatic and stays unmarked.
+
     Panels are matched on the board the one rule gives them (their own or
     their room's), before presence rules.
     """
@@ -91,7 +94,7 @@ def _push_reload(ctx: AppContext, dashboard_ids: set[str]) -> int:
         showing = ctx.presence.choose_for_panel(panel).entry_id
         if showing in dashboard_ids:
             told.add(panel.id)
-            reloaded += ctx.directives.reload(panel.id)
+            reloaded += ctx.directives.reload(panel.id, by=by)
     # Presence resolution (#75) means what a screen is showing may be a rule's
     # *target* rather than its assignment — a wall assigned `kitchen` showing
     # `kitchen-away` still needs the reload when `kitchen-away` is published.
@@ -99,7 +102,7 @@ def _push_reload(ctx: AppContext, dashboard_ids: set[str]) -> int:
     for key, showing in ctx.presence.currently_shown().items():
         if key not in told and showing in dashboard_ids:
             told.add(key)
-            reloaded += ctx.directives.reload(key)
+            reloaded += ctx.directives.reload(key, by=by)
     log.info(
         "panels_reloaded",
         dashboards=sorted(dashboard_ids),
@@ -176,6 +179,7 @@ def save_profile(
     reloaded = _push_reload(
         ctx,
         {d.id for d in ctx.dashboards.list_drafts() if d.profile_id == profile_id},
+        by="person",
     )
     return {**_profile_public(saved), "panels_reloaded": reloaded}
 
@@ -442,7 +446,7 @@ async def publish_dashboard(
     await ctx.presence.refresh()
     await ctx.presence_switch.refresh()
     baseline = ctx.publish_watch.baseline(dashboard_id)
-    reloaded = _push_reload(ctx, {dashboard_id})
+    reloaded = _push_reload(ctx, {dashboard_id}, by="person")
     # Watched, and rolled back if the walls showing it start failing to render
     # it (rules/publish_watch.py). Nothing to roll back to on a first publish.
     if previous is not None:
@@ -493,7 +497,7 @@ async def rollback_dashboard(
     # about it too — otherwise undoing a bad layout leaves the bad layout up.
     await ctx.presence.refresh()
     await ctx.presence_switch.refresh()
-    reloaded = _push_reload(ctx, {dashboard_id})
+    reloaded = _push_reload(ctx, {dashboard_id}, by="person")
     return {
         "ok": True,
         "version": restored.version,

@@ -344,7 +344,7 @@ def reload_panel(
     registry.get(ctx, panel_id)
     if not ctx.directives.has_browser(panel_id):
         return {"delivered": 0}
-    return {"delivered": ctx.directives.reload(panel_id)}
+    return {"delivered": ctx.directives.reload(panel_id, by="person")}
 
 
 @router.get("/panels/{panel_id}/live")
