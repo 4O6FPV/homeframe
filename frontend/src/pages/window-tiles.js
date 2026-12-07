@@ -201,7 +201,28 @@ export function installTiles(w) {
     clearTimeout(w.ruleTimer);
     if (wait !== Infinity) w.ruleTimer = setTimeout(() => paintTiles(w.live.states), wait + 50);
   }
+  /* A phone-sized glass draws the tiles two to a row and gives one left alone
+   * at the end the whole row (pages/pocket.css `is-odd-out`). Counted among the
+   * tiles that show: a tile a rule hides takes no place (#149), and a large
+   * tile is a row of its own. */
+  function markOdd(list) {
+    let alone = null;
+    let column = 0;
+    for (const t of list) {
+      if (t.node.hidden) continue;
+      if (t.tile.size === 'l') {
+        alone = null;
+        column = 0;
+      } else {
+        alone = column === 0 ? t : null;
+        column = 1 - column;
+      }
+    }
+    for (const t of list) t.node.classList.toggle('is-odd-out', t === alone);
+  }
   applyRules([...w.roomTiles, ...w.handTiles], w.live?.states ?? {});
+  markOdd(w.roomTiles);
+  markOdd(w.handTiles);
 
 
   function paintHandheld(states) {
@@ -218,6 +239,7 @@ export function installTiles(w) {
 
   function paintTiles(states) {
     applyRules(w.tiles, states);
+    markOdd(w.tiles);
     for (const t of w.tiles) {
       // Home Assistant away: grayed, with why (window-away.js); back by itself.
       t.gate.paint();

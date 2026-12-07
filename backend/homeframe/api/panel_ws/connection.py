@@ -23,7 +23,12 @@ from homeframe.api.panel_ws.scope import _chrome_ids
 from homeframe.api.panel_ws.services import ServiceCallMixin
 from homeframe.api.panel_ws.templates import TemplateMixin
 from homeframe.core.context import AppContext
-from homeframe.models.dashboard import Dashboard, collect_entity_ids, control_scope
+from homeframe.models.dashboard import (
+    ENTITY_ID_RE,
+    Dashboard,
+    collect_entity_ids,
+    control_scope,
+)
 
 # One flush per 50 ms: well inside NFR-4's 500 ms budget, and it collapses a
 # burst of changes into a single frame.
@@ -40,6 +45,9 @@ MAX_PENDING_FRAMES = 256
 # where a screen's row starts to say "Clock is N min off": keep the two equal,
 # so the log and the admin speak up at the same offset.
 CLOCK_SKEW_WARN_S = 60
+# How many entities Arrange mode's preview may ask for beyond its draft's own:
+# a board holds 64 tile settings, each rule a handful of entities.
+PREVIEW_WATCH_MAX = 256
 
 
 def _clock_skew(value: Any) -> int | None:
@@ -64,8 +72,12 @@ class PanelConnection(HelloMixin, TemplateMixin, ServiceCallMixin):
         panel_id: str | None = None,
         viewer_key: str | None = None,
         viewer_user: str | None = None,
+        previewing: bool = False,
     ) -> None:
         self._ws = websocket
+        # The board editor's draft preview (an admin's session, `?draft=1`):
+        # the one socket that may ask for more entities (`preview_watch`).
+        self._previewing = previewing
         self._ctx = ctx
         self._dashboard = dashboard
         self._page_id = page_id
@@ -222,6 +234,29 @@ class PanelConnection(HelloMixin, TemplateMixin, ServiceCallMixin):
             alarms_of(self._ctx).resend(self._panel_id)
         except Exception:  # noqa: BLE001 - a connect must not fail on alarms
             package().log.exception("panel_alarms_resend_failed", panel=self._panel_id)
+
+    async def _handle_preview_watch(self, message: dict[str, Any]) -> None:
+        """Arrange mode's preview (#149): the entities an unsaved rule reads.
+
+        The draft the preview loaded does not name them yet, so the rule would
+        decide on nothing until the draft is saved. Only the editor's draft
+        preview may ask (an admin's session); a wall's subscription stays
+        exactly its published board's. Their states go back as a change."""
+        if not self._previewing:
+            return
+        asked = message.get("entity_ids")
+        if not isinstance(asked, list):
+            return
+        wanted = {
+            entity_id
+            for entity_id in asked[:PREVIEW_WATCH_MAX]
+            if isinstance(entity_id, str) and ENTITY_ID_RE.match(entity_id)
+        } - self._entity_ids
+        if not wanted:
+            return
+        await self._ctx.states.acquire(wanted)
+        self._entity_ids |= wanted
+        await self._send({"type": "state_changed", "states": self._ctx.states.get_many(wanted)})
 
     async def _call_service_task(self, message: dict[str, Any]) -> None:
         # A call outlives the socket it came on (it is the house acting); its
@@ -406,6 +441,8 @@ class PanelConnection(HelloMixin, TemplateMixin, ServiceCallMixin):
             await self._handle_subscribe_template(message)
         elif message_type == "unsubscribe_template":
             await self._handle_unsubscribe_template(message)
+        elif message_type == "preview_watch":
+            await self._handle_preview_watch(message)
         elif message_type == "activity":
             # Somebody touched this panel, said by the panel itself.
             #

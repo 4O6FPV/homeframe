@@ -52,12 +52,34 @@ The arrangement is `Dashboard.arrange` (`backend/homeframe/models/dashboard.py`)
 - **No layer, no change.** `arrange` is `null` on every board made before it, and `arrangeConfig` hands the runtime the very config it had: such a board is drawn exactly as before. No schema bump was needed: the field is optional and a server from before it ignores it.
 - **Surviving regeneration.** `compose_board` starts a board from its own settings, `arrange` among them, so republishing Tiles & scenes keeps it. A starter board's ledger fingerprint leaves `arrange` out, so an arranged starter board still counts as a starter: it can be brought up to date, and its arrangement stays.
 
+### One arrangement per shape (#149)
+
+`arrange.shapes` holds a whole layer (`order`, `tiles`, `copies`) for a screen shape, `phone` or `tv`:
+
+```json
+"arrange": {
+  "order": ["camera:front_door", "light"],
+  "tiles": {"camera:front_door": {"size": "l", "pinned": true}},
+  "shapes": {
+    "phone": {"order": ["light", "camera:front_door"], "tiles": {"timer:timer.oven": {"hidden": true}}}
+  }
+}
+```
+
+- **In place of, not merged.** `resolve(arrange, shape)` (`resolveArrange` on the frontend) gives the one layer a shape draws: the shape's own where there is one, else the board's. Nothing is merged, so removing a rule or showing a hidden tile on one shape never needs a way to "undo" the board's. A shape's layer that says nothing means the tiles as generated on that shape.
+- **Which shape a screen is.** `shape_of(form, device_class)`: `phone` when the Homeframe app paired as a phone (`Panel.form`) or the board's screen size has device class `phone`; `tv` when the board's screen size has device class `tv`; otherwise none, and the screen draws the board's layer. E-ink displays always draw the board's.
+- **The server resolves.** The panel socket's hello (`backend/homeframe/api/panel_ws/hello.py`) hands a screen `dashboard.arrange` already resolved, without `shapes`, so the runtime draws one layer as it always did. The admin resolves the same way for its preview. Both sides are tested against the `resolve` and `shape_of` cases in `backend/tests/fixtures/arrange_cases.json`.
+- **Stored as before.** `shapes` is left out of the record while empty, and a record without it resolves to the very same layer for every shape: boards saved before this load, store and draw unchanged.
+- **One subscription.** The rules of every shape's layer are in the board's subscription.
+- **In Arrange mode.** "Arrange for" picks all screens or a shape. A shape starts as a copy of the board's layer and is removed whole; "Restore to generated" clears everything.
+
 ### Sizes
 
 Still a flow, not a free grid. With any size set, the row is `is-sized`:
 
 - across: a small tile is half a medium one, a large one twice (1, 2 and 4 columns of a row of implicit tracks);
 - upright, off the dock and on a phone-sized glass: two to a row, a large tile the whole row, a small one shorter;
+- on a phone-sized glass, a tile left alone at the end of the two-to-a-row flow takes the whole row. The tiles mark it (`is-odd-out`, `markOdd` in `frontend/src/pages/window-tiles.js`) counting only the tiles that show now, so a tile a rule hides leaves no hole and a large tile counts as a row of its own;
 - in a theme's own grid: a large tile takes two of its cells.
 
 A row with no sizes has no `is-sized` and keeps its equal tiles.
@@ -79,7 +101,9 @@ The rules' entities are in the board's subscription (`collect_entity_ids`), so a
 
 ### The preview
 
-Arrange mode's preview is the real runtime in a device frame (`DevicePreview`) at the shape chosen: the board's own screen, an upright tablet (800 x 1280), a TV (1920 x 1080) or a phone-sized glass (412 x 915). It loads the board's saved draft with `?draft=1&arrange=draft`, and the admin posts the unsaved arrangement to it as it changes (`frontend/src/runtime/preview-arrange.js`): the board is drawn again with it at once. The pin is honored only on a draft load, which needs an admin's session, and only from the same-origin page that framed it; a wall never listens.
+Arrange mode's preview is the real runtime in a device frame (`DevicePreview`) at the shape chosen: the board's own screen, an upright tablet (800 x 1280), a TV (1920 x 1080) or a phone-sized glass (412 x 915). It loads the board's saved draft with `?draft=1&arrange=draft`, and the admin posts the unsaved arrangement to it as it changes (`frontend/src/runtime/preview-arrange.js`): the board is drawn again with it at once. The admin posts the layer the previewed shape draws (`resolveArrange`): "This screen" is the shape the board's screen size says. The pin is honored only on a draft load, which needs an admin's session, and only from the same-origin page that framed it; a wall never listens.
+
+A rule added in the editor decides before the draft is saved (#149): the preview asks the server, over its draft socket, for the entities the posted rules read (`{"type": "preview_watch", "entity_ids": [...]}`), their states come back as a `state_changed`, and the board is drawn again so the rule is decided before the paint. Only a draft preview's socket is answered (an admin's session); on any other socket the message is ignored, so a wall's subscription is always exactly its published board's.
 
 ## Saving, publishing and history
 

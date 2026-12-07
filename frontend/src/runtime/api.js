@@ -457,6 +457,8 @@ export function createApi() {
      * answers the asker's own view of the call. */
     intercom: () => getJson('/api/intercom', {}, 10_000),
     intercomCall: (target, urgent = false) => postJson('/api/intercom/calls', { target, urgent }),
+    /* The missed calls were looked at: the server forgets them. */
+    intercomMissedSeen: () => postJson('/api/intercom/missed/seen', {}),
     /* "Dinner's ready" (backend api/moments.py): everyone at home, where they are. */
     dinnerReady: () => postJson('/api/moments/dinner', {}),
     /* A Guest screen's Wi-Fi card (backend api/moments.py). */

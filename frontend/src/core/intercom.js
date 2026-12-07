@@ -7,9 +7,10 @@
  */
 
 import { isolate } from './format.js';
+import { t } from './i18n.js';
 
 const listeners = new Set();
-let state = { canCall: false, audio: 'native', call: null };
+let state = { canCall: false, canAnswer: true, audio: 'native', call: null, missed: [] };
 
 function emit() {
   listeners.forEach((fn) => fn(state));
@@ -29,7 +30,16 @@ export function setIntercomOverview(body) {
   const calls = Array.isArray(body.calls) ? body.calls : [];
   const live = calls.find(isActive) ?? null;
   state = { ...state, canCall: Boolean(body.can_call), audio: body.audio === 'browser' ? 'browser' : 'native',
+            canAnswer: body.can_answer !== false,
+            // The calls this screen did not get: unanswered, given up, or not rung in quiet hours.
+            missed: Array.isArray(body.missed) ? body.missed : [],
             ...(live ? { call: live } : {}) };
+  emit();
+}
+
+/** The missed calls, after the sheet cleared them or called one back. */
+export function setIntercomMissed(missed) {
+  state = { ...state, missed: Array.isArray(missed) ? missed : [] };
   emit();
 }
 
@@ -49,6 +59,11 @@ export function onIntercom(fn) {
 
 export function isActive(call) {
   return Boolean(call) && ['ringing', 'live', 'recording', 'sending', 'waiting'].includes(call.state);
+}
+
+/** An ended call nobody took: it rang out, or the caller gave up first. */
+export function isMissed(call) {
+  return call?.state === 'ended' && ['no_answer', 'withdrawn'].includes(call.reason);
 }
 
 const ENDED = {
@@ -88,6 +103,11 @@ export function callLine(call, now = Date.now()) {
       if (call.reply) return `${name}: ${isolate(call.reply)}`;
       // Turned down here: not "Bedroom said not now" on the screen that said it.
       if (call.reason === 'declined' && call.role === 'callee') return 'Call declined';
+      // Several screens rang and another one took it: it stops here, quietly.
+      if (call.reason === 'answered_elsewhere') return t('intercom.ended.elsewhere');
+      // Rang out here, or the caller gave up: a missed call on this screen.
+      if (call.role === 'callee' && isMissed(call)) return t('intercom.ended.missed', { name });
+      if (call.reason === 'withdrawn') return t('intercom.ended.withdrawn');
       return (ENDED[call.reason] ?? (() => 'Call ended'))(name);
     default:
       return '';

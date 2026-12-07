@@ -10,7 +10,6 @@
 
 import { previewPins } from './preview-pins.js';
 import { startThemePreview } from './preview-theme.js';
-import { arrangeRemount, startArrangePreview } from './preview-arrange.js';
 import { confirmDialog, withPinRetry } from '../core/actions.js';
 /* The bar's height, in the one place the runtime and the builder can both
  * read it: `index.js` boots a runtime the moment it is imported, so the
@@ -51,7 +50,7 @@ import { wireServer } from './boot-connection.js';
 import { wireDirectives } from './boot-directives.js';
 import { wireStatus } from './boot-status.js';
 import { createVoiceIndicator } from './voice-indicator.js';
-import { createIntercom } from './intercom.js';
+import { wireIntercom } from './intercom-boot.js';
 import { createPresence } from './presence.js';
 import { setIntercomCall } from '../core/intercom.js';
 import { setMusicAccess } from '../core/music-access.js';
@@ -196,7 +195,8 @@ export function bootRuntime({
   // A tablet's voice satellite listening and answering (the app's events).
   rt.voice = createVoiceIndicator({ host: layer, presence: rt.presence });
   // Intercom calls to and from this screen (the ring card and the call bar).
-  rt.intercom = createIntercom({ host: layer, api, notify: rt.notify, presence: rt.presence });
+  // Their code is on demand (intercom-boot.js): mounted at this screen's first call.
+  rt.intercom = wireIntercom({ host: layer, api, notify: rt.notify, presence: rt.presence });
   // The layout probe (?hd-probe in the URL) sets voice and call states by hand,
   // so every screen can be checked for overlaps without a call or a satellite.
   if (/[?&]hd-probe\b/.test(window.location.search)) {
@@ -207,7 +207,12 @@ export function bootRuntime({
   // The admin's theme gallery and editor (never on a wall: no pin with a token).
   startThemePreview({ pins: previewPins(), theme, screensaver });
   // Arrange mode's live preview (never on a wall: a draft pin needs an admin's session).
-  if (previewPins().arrange) startArrangePreview({ pins: previewPins(), apply: arrangeRemount(rt, pageId) });
+  // Loaded on demand: only the board editor's frame runs it, and start-up has no room for it.
+  if (previewPins().arrange) {
+    import('./preview-arrange.js').then(({ arrangeRemount, startArrangePreview }) => {
+      startArrangePreview({ pins: previewPins(), apply: arrangeRemount(rt, pageId) });
+    }).catch(() => {});
+  }
 
   connection.connect();
 

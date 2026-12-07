@@ -701,6 +701,18 @@ export class PanelConnection {
     this._socket.send(JSON.stringify({ type: 'activity' }));
   }
 
+  /**
+   * Arrange mode's preview (runtime/preview-arrange.js): ask for the entities
+   * an unsaved rule reads, which the saved draft does not name yet. Only a
+   * draft preview's socket is answered (an admin's session); their states
+   * arrive as a change. Whether it was sent.
+   */
+  previewWatch(entityIds) {
+    if (!entityIds?.length || this._socket?.readyState !== WebSocket.OPEN) return false;
+    this._socket.send(JSON.stringify({ type: 'preview_watch', entity_ids: entityIds }));
+    return true;
+  }
+
   unsubscribeTemplate(widgetId) {
     this._templateHandlers.delete(widgetId);
     this._templateSubs.delete(widgetId);

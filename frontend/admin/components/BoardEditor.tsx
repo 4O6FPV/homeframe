@@ -6,7 +6,7 @@
 
 import { THEMES, THEME_NAMES } from '../../src/core/theme.js';
 import { Appearance } from './Appearance';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, api, type DashboardValidation, type VersionSummary } from '../api';
 import { confirmDialog } from './ui/confirm';
 import { Button, Input, Segmented, Select, Status } from './ui/ad';
@@ -14,10 +14,11 @@ import { since } from './PanelHealth';
 import { DevicePreview, StageStrip, type DeviceKind, type Stage } from './ui/DevicePreview';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useEditor } from '../state/useEditor';
-import type { ArrangeContext, Dashboard, DeviceProfile } from '../types';
+import type { Arrange, ArrangeContext, Dashboard, DeviceProfile } from '../types';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
-import { BoardArrange } from './BoardArrange';
+import { resolveArrange, shapeOf } from '../../src/core/arrange.js';
+import { BoardArrange, type ArrangeScope } from './BoardArrange';
 
 /** Arrange mode's preview shapes (#121): the board's own screen, and the glasses
  *  one board must also fit. Sizes in CSS px, as those screens report them. */
@@ -88,6 +89,15 @@ export function BoardEditor({
   const [mode, setMode] = useState<'settings' | 'arrange'>('settings');
   /** The glass Arrange mode previews on. */
   const [shape, setShape] = useState<Shape>('board');
+  /** Which screens Arrange mode is arranging (#149): all of them, or one shape's own arrangement. */
+  const [scope, setScope] = useState<ArrangeScope>('all');
+  /** The arrangement the previewed shape draws (#149): a phone's or a TV's own where the board has
+   *  one, as the server picks it for a real screen; "This screen" is the shape the board was made for. */
+  const previewShape = shape === 'board' ? shapeOf({ deviceClass: profile?.device_class }) : shape;
+  const draftArrange = editor.dashboard.arrange ?? null;
+  const previewArrange = useMemo(function resolved() {
+    return resolveArrange(draftArrange, previewShape) as Arrange | null;
+  }, [draftArrange, previewShape]);
   /** What a tile's rule can name, read when Arrange mode first opens. */
   const [named, setNamed] = useState<ArrangeContext | null>(null);
   useEffect(() => {
@@ -451,6 +461,12 @@ export function BoardEditor({
               dashboard={editor.dashboard}
               context={named}
               onChange={(arrange) => editor.setMeta({ arrange })}
+              scope={scope}
+              onScope={(next) => {
+                setScope(next);
+                // The preview follows: a shape's arrangement is seen on that shape.
+                if (next !== 'all') setShape(next);
+              }}
             />
           ) : (
             <>
@@ -484,7 +500,7 @@ export function BoardEditor({
               stage={stage}
               title={t('admin.arrange.previewTitle', { name: isolate(editor.dashboard.name) })}
               query={{ draft: '1', arrange: 'draft' }}
-              arrange={editor.dashboard.arrange ?? null}
+              arrange={previewArrange}
             />
             <StageStrip value={stage} onChange={setStage} label={t('admin.arrange.stage')} />
             <p className="hda-apply">{t('admin.arrange.previewHint')}</p>

@@ -1,6 +1,6 @@
 # Intercom
 
-Call another room from a screen. The server (`backend/homeframe/intercom/`) knows who can be
+Call another room, a person wherever they are, or everyone, from a screen. The server (`backend/homeframe/intercom/`) knows who can be
 called, rings, relays the audio and ends the call; the screens draw it; nothing is recorded.
 
 ## Who can call and be called
@@ -12,30 +12,97 @@ called, rings, relays the audio and ends the call; the screens draw it; nothing 
 | A Home Assistant voice satellite (`assist_satellite.*` in an area) | no | message | The caller speaks a message, played there through `assist_satellite.announce`. "Okay Nabu, reply …" there comes back to the caller as text, spoken on a tablet. |
 | A Pi panel | no | no | It has no microphone. |
 
-A room is a Home Assistant area. Calling a room reaches a tablet in it first, and its speaker if there's no tablet.
+## Whom you can call
+
+| Target | Rings | When nothing there can ring |
+|---|---|---|
+| **A room** (a Home Assistant area) | Every tablet in the room, at once. | A spoken message on the room's speaker. With neither, the room is not offered. |
+| **A person**, wherever they are | The tablets of the room [Where is everyone](WHERE-IS-EVERYONE.md) puts them in, and their own phones with Homeframe open, at once. The Intercom sheet says which: "Call · in Kitchen", "Call · on their phone". | See the fallbacks below. |
+| **Everyone** | With voice speakers in two or more other rooms: one spoken message, played on all of them. Otherwise every tablet outside your room and every signed-in phone, at once ("Rings every screen"). | Not offered with fewer than two speakers or two screens to ring. |
+
+A person is found in this order:
+
+1. In a room with a tablet: that room's tablets and their phones ring together.
+2. Away, not placed in a room, or in a room without a tablet: their phones alone.
+3. No phone open, but in a room with a voice speaker: a spoken message there ("Message to the speaker in Kitchen").
+4. Otherwise nobody rings, and the caller is told why: "Sam is away", or "Homeframe doesn't know where Sam is". The whole house is never rung to find one person. A person who cannot be reached now is not listed in the sheet.
+
+Without Where is everyone, a person is their phone.
 
 ## A call
 
-1. **Call**: Menu → Intercom → a room or a phone. Or by voice: "Okay Nabu, call the kitchen".
-2. **Ring**: the callee shows a card ("Bedside is calling") with Answer and Decline, and chimes for 30 s.
+1. **Call**: Menu → Intercom → a room, a person or Everyone. Or by voice: "Okay Nabu, call the kitchen".
+2. **Ring**: each called screen shows a card ("Bedside is calling") with Answer and Decline, and chimes for 30 s. The caller's bar says "Calling Kitchen…".
 3. **Live**: both ends show the red bar ("On a call with Kitchen · 0:42") with Hang up. A phone also gets Mute.
 4. **End**: Hang up on either end, or "Okay Nabu, hang up". A call also ends after 10 minutes, and if an end has had no audio for 15 s.
 
-**Refusals:**
-- **Busy**: the callee is already in a call, or an alarm is ringing there.
-- **Asleep**: the callee's room sleep model says asleep, or its screen is in its night. **Urgent** in the Intercom sheet, or "urgently call …", rings anyway.
+### States
 
-**Auto-answer** (Admin → Screens → the tablet → Intercom, off by default): the call connects after the chime, and the red bar says "Intercom: Bedside is listening". No microphone is ever open without the chime and the bar.
+The server holds the one call; every screen draws its own view of it, sent again on every change. So when several screens ring, the first Answer takes the call and the others stop ringing in the same step.
+
+| State | The caller sees | A called screen sees |
+|---|---|---|
+| Ringing | "Calling Kitchen…" with Hang up | The card, Answer and Decline, the chime |
+| Answered (live) | The red bar, named after the screen that answered | The red bar on the screen that answered. Every other screen that was ringing: "Answered on another screen", no chime, gone in a few seconds |
+| Declined | "Kitchen said not now" | "Call declined" |
+| Missed (30 s with no answer) | "Kitchen didn't answer" | "Missed call from Bedside", and a missed call |
+| Given up (the caller hung up while it rang) | "Call canceled" | "Missed call from Bedside", and a missed call |
+| Ended | "Call ended", "Call ended after 10 minutes" or "The call dropped" | The same |
+
+- A second Answer that arrives after the first is refused (`409`, code `answered_elsewhere`); that screen is free for another call at once.
+- **Decline** on a call to a room or a person declines the call: they are one party. On a call to **everyone** it only stops the ringing in that room; the call is declined when every room has said no.
+- **Auto-answer** applies when a call rings exactly one tablet.
+
+### Missed calls
+
+A screen keeps the calls it did not get: nobody answered, the caller gave up, or it was not rung because of quiet hours. Menu → Intercom lists them above the rooms ("Kitchen · 7:42 AM · during quiet hours"); a tap calls back, **Clear** forgets them. The menu entry counts them ("Intercom · 2 missed calls"). They are kept in memory for a day (the newest 20 per screen) and are gone after a server restart.
+
+### Quiet hours
+
+A screen in its night, a room whose sleep model says asleep, and a person who is in a room that is asleep (their phone included) are **not rung and not lit**: no card, no chime, no light. Instead:
+
+- the caller is told at once ("Bedroom is asleep"), and the sheet already shows the room as asleep;
+- the quiet screen keeps a **missed call**, marked "during quiet hours", for the morning;
+- when only some of the called screens are quiet, the others ring as usual.
+
+**Urgent** in the Intercom sheet, or "urgently call …", rings anyway. This is the same rule a [message](MESSAGES.md) follows: nothing that is not urgent reaches a sleeping room.
+
+### Who may call and answer
+
+By the [permissions](PERMISSIONS.md#intercom) profile of the screen (or, on a phone, of the person):
+
+| Profile | Call a room or a person | Call everyone | Answer a call that rings there |
+|---|---|---|---|
+| Adult, Simple, or none set | yes | yes | yes |
+| Kid | yes | no | yes |
+| Guest | no (no Intercom entry) | no | yes |
+| Access that has ended | no | no | no: the screen is not rung |
+
+The server decides (`403`, code `not_permitted`), for a call placed by voice too.
+
+**Other refusals:**
+- **Busy**: everyone called is already in a call, or an alarm is ringing there. A busy screen among several is skipped.
+
+**Auto-answer** (Admin → Screens → the tablet → Intercom, off by default): a call that rings only that tablet connects after the chime, and the red bar says "Intercom: Bedside is listening". No microphone is ever open without the chime and the bar.
 
 ## Wire
 
 - **REST**, at `/api/intercom`:
-  - `GET /api/intercom`: who this end can call, and its calls.
-  - `POST /api/intercom/calls {target, urgent}`: place a call. The target is `room:<area>`, `user:<id>` or `panel:<id>`.
-  - `POST /api/intercom/calls/<id>/answer|decline|hangup|send`.
+  - `GET /api/intercom`: `{can_call, can_answer, audio, rooms, calls, missed}`.
+    - `rooms`: who this end can call. Each entry has `target`, `kind` (`everyone`, `room`, `person`), `name`, `how` (`live` or `walkie`), `busy` and `asleep`; a person also has `via` (`room`, `phone`, `speaker`), `room` and `where` (the room's name).
+    - `calls`: this end's calls in flight, each as its own view (below).
+    - `missed`: newest first, each `{id, from, target, why, urgent, at_ms}`. `why` is `no_answer`, `withdrawn` or `quiet`; `target` is what to call back.
+  - `POST /api/intercom/calls {target, urgent}`: place a call. The target is `room:<area>`, `person:<person entity id>` (`person:sam` is short for `person:person.sam`), `everyone`, `user:<id>` (that account's phone only) or `panel:<id>` (one screen).
+    - Refusals carry `detail: {error, code}`: `403 not_permitted`; `404 nobody`, `away`, `unplaced`; `409 busy`, `asleep`, `caller_busy`.
+  - `POST /api/intercom/calls/<id>/answer|decline|hangup|send`. `answer` on a call another screen took: `409 answered_elsewhere`.
+  - `POST /api/intercom/missed/seen`: forget this end's missed calls.
   - `POST /api/intercom/calls/<id>/clip`: the message as a WAV, at most 20 s.
   - `GET /api/intercom/clips/<token>.wav`: unauthenticated, for the satellite to fetch. The token is random and lasts ten minutes.
 - **Directive** `{"type":"intercom","call":{…}}`: the end's own view of the call, sent on every change to the page and the tablet app.
+  - `{id, role, peer, mode, state, reason, urgent, auto, reply, started_ms, answered_ms, max_seconds, ring_seconds}`.
+  - `state`: `ringing`, `live`, `recording`, `sending`, `waiting`, `ended`.
+  - `reason`, once ended: `declined`, `no_answer`, `withdrawn`, `answered_elsewhere` (only on a screen that stopped ringing), `hung_up`, `time_up`, `dropped`, and a message's `cancelled`, `delivered`, `replied`, `failed`.
+  - `peer` for the caller is the room, person or everyone (`kind`: `room`, `person`, `everyone`) while several screens ring, then the end that answered.
 - **Audio** on `WS /api/intercom/ws?call=<id>`: binary frames of 16 kHz mono PCM16, about 20 ms each, relayed to the other end and never stored.
 - **Voice**: Home Assistant publishes over MQTT:
   - `<prefix>/intercom/call {from_area, room, urgent}`
@@ -44,4 +111,9 @@ A room is a Home Assistant area. Calling a room reaches a tablet in it first, an
 
   The package is `voice_intercom.yaml` (in the house's HA config).
 
-A call is logged as `intercom` events in each screen's history: placed, answered, sent, ended, with the reason and length.
+A call is logged as `intercom` events in each screen's history: placed, answered, sent, missed, ended, with the reason and length.
+
+## Not yet
+
+- The tablet app follows the same directive for its audio and needs no change for any of this. It does not show missed calls outside the page.
+- A missed call is not sent to a phone that has Homeframe closed.

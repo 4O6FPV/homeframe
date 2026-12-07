@@ -1,8 +1,11 @@
 """The home intercom's door (intercom/calls.py).
 
-`GET /api/intercom`: who this screen or phone can call, and its calls now.
-`POST /api/intercom/calls` {target, urgent?}: ring someone. Answer, decline,
-hang up and `send` (a walkie-talkie message is done) under the call's id.
+`GET /api/intercom`: who this screen or phone can call (rooms, people,
+everyone), its calls now and the calls it missed.
+`POST /api/intercom/calls` {target, urgent?}: ring a room, a person wherever
+they are, or everyone. Answer, decline, hang up and `send` (a walkie-talkie
+message is done) under the call's id. `POST /api/intercom/missed/seen`
+forgets this end's missed calls.
 Every answer is the asker's own view of the call; the other end hears of it
 as an `intercom` directive.
 
@@ -50,14 +53,24 @@ def _asker(ctx: AppContext, who: Any):
 @router.get("")
 def overview(ctx: AppContext = Depends(get_context), who=Depends(require_viewer)) -> dict:
     service, end = _asker(ctx, who)
-    can_call = service.caller_ok(who)
+    rights = service.rights(end)
+    can_call = service.caller_ok(who) and rights["call"]
     return {
         "can_call": can_call,
+        "can_answer": rights["answer"],
         # Who does the audio: the tablet app natively, a phone in its browser.
         "audio": "browser" if end.kind == "phone" else "native",
         "rooms": service.directory(end) if can_call else [],
         "calls": service.calls_for(end),
+        "missed": service.missed(end),
     }
+
+
+@router.post("/missed/seen")
+def missed_seen(ctx: AppContext = Depends(get_context), who=Depends(require_viewer)) -> dict:
+    service, end = _asker(ctx, who)
+    service.clear_missed(end)
+    return {"missed": []}
 
 
 @router.post("/calls")

@@ -231,3 +231,136 @@ def test_the_arrange_context_names_the_people_and_the_rooms_sensors(
     people = [p["entity_id"] for p in body["people"]]
     assert people and all(p.startswith("person.") for p in people)
     assert [r["id"] for r in body["rooms"]] == ["kitchen"]
+
+
+# --- a shape's own arrangement (#149) -------------------------------------------------
+
+SHAPED = {
+    **LAYER,
+    "shapes": {
+        "phone": {
+            "order": ["timer:timer.oven", "light"],
+            "tiles": {"camera:front_door": {"hidden": True}},
+        },
+        "tv": {"order": [], "tiles": {"camera:front_door": {"size": "l"}}},
+    },
+}
+
+
+@pytest.fixture
+def small_house() -> Iterator[MockHA]:
+    with threaded_mock_ha() as runner:
+        yield runner.mock
+
+
+@pytest.fixture
+def lit(admin_client: AdminClient, small_house: MockHA) -> AdminClient:
+    r = admin_client.post(
+        "/api/setup/ha", json={"base_url": small_house.http_url, "token": VALID_TOKEN}
+    )
+    assert r.status_code == 200, r.text
+    return admin_client
+
+
+def _hello_arrange(admin: AdminClient, board_id: str, query: str = "") -> dict | None:
+    with admin.raw.websocket_connect(f"/ws/panel?dashboard_id={board_id}{query}") as ws:
+        hello = ws.receive_json()
+        assert hello["type"] == "hello"
+        return hello["dashboard"]["arrange"]
+
+
+def test_shapes_are_saved_published_and_stored_beside_the_boards_layer(
+    admin_client: AdminClient, app
+) -> None:
+    saved = _save(admin_client, arrange=SHAPED)
+    assert set(saved["arrange"]["shapes"]) == {"phone", "tv"}
+    assert saved["arrange"]["order"] == LAYER["order"]
+    _publish(admin_client)
+    published = app.state.ctx.dashboards.get_published("kitchen")
+    assert published.arrange.shapes["phone"].order == ["timer:timer.oven", "light"]
+    # Removing the last shape: stored as it was before there were any.
+    _save(admin_client, arrange=LAYER)
+    stored = app.state.ctx.dashboards.get_draft("kitchen").to_record()
+    assert set(stored["arrange"]) == {"order", "tiles"}
+
+
+def test_a_shape_nobody_arranges_for_is_refused(admin_client: AdminClient) -> None:
+    body = window_board("kitchen", tiles=TILES)
+    body["arrange"] = {"shapes": {"tablet": {"order": ["light"]}}}
+    assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 422
+    body["arrange"] = {"shapes": {"phone": {"tiles": {"light": {"size": "huge"}}}}}
+    assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 422
+
+
+def test_a_screen_is_handed_the_layer_its_shape_draws(lit: AdminClient) -> None:
+    """The hello resolves: a wall gets the board's layer, a board made for a
+    phone the phones' own, one made for a TV the TVs', and none carries `shapes`."""
+    made_for = (("kitchen", "pi-15in-1080p"), ("den", "tv-35in-4k"), ("mine", "iphone"))
+    for board_id, profile_id in made_for:
+        body = window_board(board_id, tiles=TILES, profile_id=profile_id)
+        body["arrange"] = SHAPED
+        assert lit.put(f"/api/dashboards/{board_id}", json=body).status_code == 200
+        _publish(lit, board_id)
+
+    wall = _hello_arrange(lit, "kitchen")
+    assert wall is not None and "shapes" not in wall
+    assert wall["order"] == LAYER["order"] and wall["tiles"]["camera:front_door"]["pinned"] is True
+
+    on_tv = _hello_arrange(lit, "den")
+    assert on_tv is not None and "shapes" not in on_tv
+    assert on_tv["order"] == [] and set(on_tv["tiles"]) == {"camera:front_door"}
+    assert on_tv["tiles"]["camera:front_door"]["size"] == "l"
+
+    on_phone = _hello_arrange(lit, "mine")
+    assert on_phone is not None and "shapes" not in on_phone
+    assert on_phone["order"] == ["timer:timer.oven", "light"]
+    assert on_phone["tiles"]["camera:front_door"]["hidden"] is True
+
+
+def test_a_board_without_shapes_is_handed_its_arrangement_as_before(lit: AdminClient) -> None:
+    body = window_board("mine", tiles=TILES, profile_id="iphone")
+    body["arrange"] = LAYER
+    assert lit.put("/api/dashboards/mine", json=body).status_code == 200
+    _publish(lit, "mine")
+    stored = lit.get("/api/dashboards/mine").json()["arrange"]
+    assert _hello_arrange(lit, "mine") == stored
+    assert "shapes" not in stored
+
+
+def test_the_draft_preview_hears_an_unsaved_rules_entity_and_a_wall_never_does(
+    lit: AdminClient,
+) -> None:
+    """Arrange mode's preview asks for the entities an unsaved rule reads
+    (`preview_watch`): answered on the editor's draft socket, ignored on any other."""
+    body = window_board("kitchen", tiles=[{"kind": "light", "entity": "light.kitchen_main"}])
+    assert lit.put("/api/dashboards/kitchen", json=body).status_code == 200
+    _publish(lit)
+    ask = {"type": "preview_watch", "entity_ids": ["switch.kitchen_kettle", "not an id", 7]}
+
+    with lit.raw.websocket_connect("/ws/panel?dashboard_id=kitchen&draft=1") as ws:
+        assert ws.receive_json()["type"] == "hello"
+        first = ws.receive_json()
+        assert first["type"] == "states" and "switch.kitchen_kettle" not in first["states"]
+        ws.send_json(ask)
+        for _ in range(20):
+            message = ws.receive_json()
+            if message.get("type") == "state_changed":
+                break
+        else:
+            raise AssertionError("no state_changed after preview_watch")
+        assert set(message["states"]) == {"switch.kitchen_kettle"}
+
+    with lit.raw.websocket_connect("/ws/panel?dashboard_id=kitchen") as ws:
+        assert ws.receive_json()["type"] == "hello"
+        assert ws.receive_json()["type"] == "states"
+        ws.send_json(ask)
+        ws.send_json({"type": "ping", "id": 1})
+        for _ in range(20):
+            message = ws.receive_json()
+            assert message.get("type") != "state_changed" or (
+                "switch.kitchen_kettle" not in message["states"]
+            )
+            if message.get("type") == "pong":
+                break
+        else:
+            raise AssertionError("no pong")

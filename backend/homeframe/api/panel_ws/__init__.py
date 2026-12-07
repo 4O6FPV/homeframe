@@ -197,6 +197,7 @@ async def panel_websocket(
             user if panel is None and not previewing
             else (panel.user_id if personal_owner(ctx, panel) is not None else None)
         ),
+        previewing=bool(previewing),
     )
     log.info(
         "panel_connected",

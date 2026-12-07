@@ -89,8 +89,10 @@ def window_config(ctx, board_id: str | None) -> dict[str, Any] | None:
                 if board.arrange is not None:
                     # The board's arrangement (#121): its order, pins and hidden
                     # tiles, as its walls draw them; the rules at draw time.
+                    # An e-ink display is no phone or TV: the board's own layer (#149).
                     config["tiles"] = arrange.apply(
-                        list(config.get("tiles") or []), board.arrange.model_dump(mode="json")
+                        list(config.get("tiles") or []),
+                        arrange.resolve(board.arrange.model_dump(mode="json"), None),
                     )
                 return config
     return None

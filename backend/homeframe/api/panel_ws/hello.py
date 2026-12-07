@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from homeframe.api.runtime import build_id
-from homeframe.core import frames
+from homeframe.core import arrange, frames
 from homeframe.core.languages import screen_choice
 from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import board_for_wall
@@ -94,6 +94,15 @@ class HelloMixin:
             self._ctx,
             panel,
         )
+        if record.get("arrange"):
+            # The arrangement this screen's shape draws (#149, core/arrange.py):
+            # a phone's or a TV's own where the board has one, else the board's.
+            profile = self._ctx.profiles.get(self._dashboard.profile_id)
+            shape = arrange.shape_of(
+                form=getattr(panel, "form", None),
+                device_class=getattr(profile, "device_class", None),
+            )
+            record = {**record, "arrange": arrange.resolve(record["arrange"], shape)}
         policies = self._policies()
         permissions = getattr(self._ctx, "permissions", None)
         if not policies or permissions is None:

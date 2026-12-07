@@ -283,12 +283,21 @@ export interface TileArrange {
   when?: TileWhen | null;
 }
 
-/** A board's own arrangement of its generated tiles, by tile key (#121). */
-export interface Arrange {
+/** One arrangement of a board's generated tiles, by tile key (#121). */
+export interface ArrangeLayer {
   order: string[];
   tiles: Record<string, TileArrange>;
   /** Tiles shown a second time (#149): a copy's own key → the key of the tile it shows again. */
   copies?: Record<string, string>;
+}
+
+/** The screen shapes that can have an arrangement of their own (#149, src/core/arrange.js `SHAPES`). */
+export type ArrangeShape = 'phone' | 'tv';
+
+/** A board's own arrangement, and each shape's own in place of it (#149). */
+export interface Arrange extends ArrangeLayer {
+  /** A phone's or a TV's own arrangement, whole, in place of the board's; a shape not named draws the board's. */
+  shapes?: Partial<Record<ArrangeShape, ArrangeLayer>>;
 }
 
 /** What a tile's rule can name for one board (`GET /api/dashboards/{id}/arrange`). */

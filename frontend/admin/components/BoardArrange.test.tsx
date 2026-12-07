@@ -262,6 +262,113 @@ describe('Duplicate a tile (#149)', () => {
   });
 });
 
+describe('An arrangement for one shape of screen (#149)', () => {
+  const BASE = ['light', 'timer:timer.oven', 'media:media_player.k'];
+  const scopes = () => screen.getByRole('group', { name: 'Arrange for' });
+  const pick = (name: string) => fireEvent.click(within(scopes()).getByRole('button', { name }));
+  const list = () => screen.queryByRole('list', { name: /Tiles, in the order/ });
+
+  it('arranges for all screens until a shape is picked', () => {
+    render(<Harness spy={() => undefined} />);
+    expect(within(scopes()).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]))
+      .toEqual([['All screens', 'true'], ['Phones', 'false'], ['TVs', 'false']]);
+  });
+
+  it('shows that a shape follows all screens, and changes nothing by looking', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: BASE, tiles: {} }} spy={spy} />);
+    pick('Phones');
+    expect(screen.getByText(/Phones show the arrangement for all screens/)).toBeTruthy();
+    expect(list()).toBeNull();
+    pick('TVs');
+    expect(screen.getByText(/TVs show the arrangement for all screens/)).toBeTruthy();
+    pick('All screens');
+    expect(order()).toEqual(BASE);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('starts a shape from the arrangement all screens have now, copies and all, and says so', () => {
+    const spy = vi.fn();
+    const start = { order: [], tiles: { 'light~2': { size: 'l' as const } }, copies: { 'light~2': 'light' } };
+    render(<Harness start={start} spy={spy} />);
+    pick('TVs');
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange TVs separately' }));
+    expect(spy).toHaveBeenLastCalledWith({ ...start, shapes: { tv: start } });
+    // Its own from here: not the same objects as the board's.
+    const made = spy.mock.calls.at(-1)![0] as Arrange;
+    expect(made.shapes!.tv!.tiles).not.toBe(made.tiles);
+    expect(order()).toEqual(['timer:timer.oven', 'light', 'light~2', 'media:media_player.k']);
+    expect(screen.getByText(/TVs have their own arrangement/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('TVs now have their own arrangement, started from the one for all screens.');
+  });
+
+  it('changes the shape and leaves all screens as they were', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: BASE, tiles: {}, shapes: { phone: { order: BASE, tiles: {} } } }} spy={spy} />);
+    pick('Phones');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Timer' }));
+    expect(spy).toHaveBeenLastCalledWith({
+      order: BASE, tiles: {}, shapes: { phone: { order: BASE, tiles: { 'timer:timer.oven': { hidden: true } } } },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Move Lights down' }));
+    expect(order()).toEqual(['timer:timer.oven', 'light', 'media:media_player.k']);
+    pick('All screens');
+    expect(order()).toEqual(BASE);
+    // TVs have none of their own: still what all screens have.
+    pick('TVs');
+    expect(list()).toBeNull();
+  });
+
+  it('changes all screens and leaves the shape as it was', () => {
+    const spy = vi.fn();
+    const phone = { order: BASE, tiles: { light: { pinned: true } } };
+    render(<Harness start={{ order: BASE, tiles: {}, shapes: { phone } }} spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Timer down' }));
+    expect(spy).toHaveBeenLastCalledWith({ order: ['light', 'media:media_player.k', 'timer:timer.oven'], tiles: {}, shapes: { phone } });
+    // All screens back as generated: the board's layer says nothing, the phones' stays.
+    fireEvent.click(screen.getByRole('button', { name: 'Move Timer up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Timer up' }));
+    expect(spy).toHaveBeenLastCalledWith({ order: [], tiles: {}, shapes: { phone } });
+  });
+
+  it('keeps a shape its own when its arrangement says nothing: the tiles as generated there', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: BASE, tiles: {}, shapes: { tv: { order: BASE, tiles: {} } } }} spy={spy} />);
+    pick('TVs');
+    fireEvent.click(screen.getByRole('button', { name: 'Move Lights down' }));
+    expect(spy).toHaveBeenLastCalledWith({ order: BASE, tiles: {}, shapes: { tv: { order: [], tiles: {} } } });
+    expect(screen.getByText(/TVs have their own arrangement/)).toBeTruthy();
+    expect(order()).toEqual(['timer:timer.oven', 'light', 'media:media_player.k']);
+  });
+
+  it('removes a shape\'s arrangement: it shows all screens\' again, stored as before there was one', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: BASE, tiles: {}, shapes: { phone: { order: [], tiles: { light: { hidden: true } } } } }} spy={spy} />);
+    pick('Phones');
+    fireEvent.click(screen.getByRole('button', { name: /Remove the phones/ }));
+    expect(spy).toHaveBeenLastCalledWith({ order: BASE, tiles: {} });
+    expect(screen.getByText(/Arrange them separately to give phones their own/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Phones show the arrangement for all screens again.');
+  });
+
+  it('removes the last thing an arrangement said: none at all', () => {
+    const spy = vi.fn();
+    render(<Harness start={{ order: [], tiles: {}, shapes: { tv: { order: [], tiles: {} } } }} spy={spy} />);
+    pick('TVs');
+    fireEvent.click(screen.getByRole('button', { name: /Remove the TVs/ }));
+    expect(spy).toHaveBeenLastCalledWith(null);
+  });
+
+  it('follows the editor\'s scope when it holds it, and tells it what was picked', () => {
+    const onScope = vi.fn();
+    render(<BoardArrange dashboard={board({ order: BASE, tiles: {} })} context={CONTEXT} onChange={() => undefined} scope="tv" onScope={onScope} />);
+    expect(within(scopes()).getByRole('button', { name: 'TVs' }).getAttribute('aria-pressed')).toBe('true');
+    pick('Phones');
+    expect(onScope).toHaveBeenLastCalledWith('phone');
+    expect(within(scopes()).getByRole('button', { name: 'TVs' }).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
 describe('Arrange mode helpers', () => {
   it('reads the window tiles and orders them as the screens do', () => {
     const tiles = windowTiles(board());

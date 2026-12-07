@@ -12,6 +12,21 @@ Three kinds of end, by what their microphone can do today:
 
 A Pi panel has no microphone and is no end at all.
 
+**Who is called** (`reach`): a room (`room:<id>`), a person wherever they are
+(`person:<person entity>`), one phone (`user:<id>`), one screen (`panel:<id>`)
+or everyone (`everyone`). A room is every tablet in it, a person is the tablets
+of the room Where is everyone puts them in and their own phones, and all of
+those ring at once: the call is one object here, so the first Answer takes it
+and every other end stops ringing ("answered elsewhere") in the same step.
+
+**Who may** (`rights`): the permissions profile of the screen or the person
+(permissions/policy.py). A Guest answers but does not call; a Kid calls rooms
+and people but not everyone; an end whose access has ended is not rung.
+
+**Quiet hours**: a screen in its night, or a room that is asleep, is not rung
+and not lit unless the call is urgent. The caller is told at once; the quiet
+end keeps a missed call (`missed`) for whoever opens Intercom there next.
+
 The server only relays audio (api/intercom.py, 16 kHz mono PCM16 frames) and
 keeps none of it: a call is logged — who, whom, how long — and never recorded.
 Nothing opens a microphone without the callee hearing a chime and seeing the
@@ -50,8 +65,14 @@ MAX_CLIP_BYTES = 20 * 32_000 + 1_024
 MAX_FRAME_BYTES = 8_192
 # Ended calls stay answerable to "what happened" this long, then go.
 ENDED_KEEP_SECONDS = 60
+# A missed call is offered for calling back this long, the newest few.
+MISSED_KEEP_SECONDS = 24 * 3600
+MISSED_KEEP = 20
+# Where is everyone's "not at home" (where/model.py AWAY).
+AWAY = "away"
 
-EndKind = Literal["screen", "phone", "puck"]
+# The last three are only what a caller sees while several ends ring.
+EndKind = Literal["screen", "phone", "puck", "room", "person", "everyone"]
 ACTIVE = ("ringing", "live", "recording", "sending", "waiting")
 
 
@@ -75,10 +96,35 @@ class End:
         return {"id": self.key, "kind": self.kind, "name": self.name, "room": self.room_id}
 
 
+@dataclass(frozen=True)
+class Reach:
+    """What a target comes to now: the ends to ring at once, else the speaker
+    a message goes to, else why nobody can be reached."""
+
+    kind: Literal["room", "person", "phone", "screen", "everyone"]
+    name: str
+    ends: tuple[End, ...] = ()
+    puck: End | None = None
+    # The room it is about: the room called, or the one the person is in.
+    room_id: str | None = None
+    # How a person is reached: "room" (the tablets where they are), "phone",
+    # "speaker" (a message to the room's speaker).
+    via: str = "room"
+    # With no ends and no puck: the refusal's code and words.
+    why: str = "nobody"
+    words: str = "There's nobody to call there"
+
+    @property
+    def how(self) -> str:
+        return "live" if self.ends else "walkie"
+
+
 @dataclass
 class Call:
     id: str
     caller: End
+    # Who has the call: the end that answered, the speaker of a message; until
+    # then the first end rung.
     callee: End
     mode: Literal["live", "walkie"]
     state: str
@@ -92,16 +138,47 @@ class Call:
     reply: str | None = None
     attached: dict[str, float] = field(default_factory=dict)
     detached: dict[str, float] = field(default_factory=dict)
+    target: str = ""
+    # Whom the caller sees: the room, person or "Everyone" while several ends
+    # ring, then the end that answered.
+    shown: End | None = None
+    # The ends ringing now (a live call before its answer), by key.
+    ringing: dict[str, End] = field(default_factory=dict)
+    # The ends that stopped ringing while the call went on, with why:
+    # "answered_elsewhere", "declined".
+    left: dict[str, tuple[End, str]] = field(default_factory=dict)
+    picked: bool = False
+    # "everyone": one end declining leaves the others ringing.
+    group: bool = False
 
     @property
     def active(self) -> bool:
         return self.state in ACTIVE
 
+    def party(self, end_key: str) -> bool:
+        """An end of the call itself: the caller, or the end that has it."""
+        if end_key == self.caller.key:
+            return True
+        return end_key == self.callee.key and (self.picked or self.mode == "walkie")
+
     def has(self, end_key: str) -> bool:
-        return end_key in (self.caller.key, self.callee.key)
+        return self.party(end_key) or end_key in self.ringing or end_key in self.left
+
+    def engaged(self, end_key: str) -> bool:
+        """In it now: a party, or still ringing."""
+        return self.party(end_key) or end_key in self.ringing
 
     def peer_of(self, end_key: str) -> End:
-        return self.callee if end_key == self.caller.key else self.caller
+        if end_key == self.caller.key:
+            return self.shown or self.callee
+        return self.caller
+
+    def ends(self) -> list[End]:
+        """Every end that follows the call now."""
+        out = {self.caller.key: self.caller, **self.ringing}
+        if self.party(self.callee.key):
+            out[self.callee.key] = self.callee
+        return list(out.values())
 
 
 def _puck_name(entity: Any) -> str:
@@ -124,6 +201,8 @@ class Intercom:
         self._audio: dict[tuple[str, str], Callable[[bytes], None]] = {}
         # token -> (wav bytes, expires at): clips a puck fetches once.
         self._clips: dict[str, tuple[bytes, float]] = {}
+        # end key -> its missed calls, oldest first (kept in memory only).
+        self._missed: dict[str, list[dict[str, Any]]] = {}
         self._task: asyncio.Task | None = None
         self._tasks: set[asyncio.Task] = set()
 
@@ -168,6 +247,31 @@ class Intercom:
         if hasattr(who, "password_hash"):
             return True
         return self.can_talk(who)
+
+    def rights(self, end: End) -> dict[str, bool]:
+        """What this end's permissions profile lets it do with the intercom
+        (docs/PERMISSIONS.md, as panels/quick.py `message_rights` for a
+        message): `call` anyone at all, call `everyone`, `answer` a call that
+        rings here. No profile restricts nothing; a speaker has none."""
+        policies: list[Any] = []
+        permissions = getattr(self._ctx, "permissions", None)
+        if permissions is not None and end.kind != "puck":
+            try:
+                policies = list(permissions.policies_for(end.key))
+            except Exception:  # noqa: BLE001 - a profile that cannot be read restricts nothing new
+                log.exception("intercom_policies_failed", end=end.key)
+        ended = any(getattr(p, "ended", False) for p in policies)
+        profiles = {str(getattr(p, "profile", "")) for p in policies}
+        call = not ended and "guest" not in profiles
+        return {"call": call, "everyone": call and "kid" not in profiles, "answer": not ended}
+
+    def _answers(self, ends: list[End], besides: str | None) -> tuple[End, ...]:
+        """Those of `ends` that may be rung, once each, the asker left out."""
+        seen: dict[str, End] = {}
+        for end in ends:
+            if end.key != besides and end.key not in seen and self.rights(end)["answer"]:
+                seen[end.key] = end
+        return tuple(seen.values())
 
     def _screens_in(self, room_id: str) -> list[Any]:
         return [p for p in self._ctx.panels.list() if p.room_id == room_id and self.can_talk(p)]
@@ -215,65 +319,213 @@ class Intercom:
                     out.append(puck.entity_id)
         return sorted(out)
 
-    def resolve(self, target: str, *, besides: str | None = None) -> End | None:
+    def _linked(self, entity_id: str | None = None) -> list[Any]:
+        """The accounts linked to a household person (to this one)."""
+        users = self._ctx.users
+        out = []
+        for user_id in users.list_ids():
+            user = users.get(user_id)
+            entity = getattr(user, "person_entity_id", None) if user is not None else None
+            if entity and entity_id in (None, entity):
+                out.append(user)
+        return out
+
+    def _people(self) -> dict[str, str]:
+        """`person.*` -> name: the household (messages/world.py), and anyone
+        an account is linked to."""
+        out: dict[str, str] = {}
+        try:
+            from homeframe.messages.world import household
+
+            out.update(dict(household(self._ctx)))
+        except Exception:  # noqa: BLE001, S110 - no people store: the linked accounts say
+            pass
+        for user in self._linked():
+            out.setdefault(user.person_entity_id, user.name)
+        return out
+
+    def _room_of(self, entity_id: str) -> str | None:
+        """Where is everyone's answer for a person: a room id, AWAY, or None."""
+        where = getattr(self._ctx, "where", None)
+        if where is None:
+            return None
+        try:
+            return where.placement(entity_id).room
+        except Exception:  # noqa: BLE001 - no answer is "not placed"
+            return None
+
+    def _phones_of(self, entity_id: str) -> list[End]:
+        """A person's own ends, reachable now: each signed-in phone, and each
+        Homeframe app paired as their personal app that can talk."""
+        directives = self._ctx.directives
+        out = []
+        for user in self._linked(entity_id):
+            if directives.is_connected(viewer_key(user.id)):
+                out.append(self.phone_end(user))
+            for panel in self._ctx.panels.list():
+                if (
+                    getattr(panel, "use", "room") == "personal"
+                    and getattr(panel, "user_id", None) == user.id
+                    and self.can_talk(panel)
+                ):
+                    out.append(self.screen_end(panel))
+        return out
+
+    def _room_asleep(self, room_id: str | None) -> bool:
+        if not room_id:
+            return False
+        try:
+            from homeframe.sleep.service import sleep_of
+
+            view = sleep_of(self._ctx).room_view(room_id)
+            return (view.get("sleep") or {}).get("state") == "asleep"
+        except Exception:  # noqa: BLE001 - no sleep model says nothing
+            return False
+
+    def _reach_person(self, entity_id: str, besides: str | None) -> Reach | None:
+        """A person, wherever they are. In order:
+
+        1. the tablets in the room Where is everyone puts them in, and their
+           own phones with Homeframe open, all at once;
+        2. else their phones alone (away, or not placed in a room);
+        3. else, in a room with only a speaker, a spoken message there;
+        4. else nobody: the refusal says they are away, or that Homeframe
+           does not know where they are. It never rings the whole house to
+           find one person.
+        """
+        name = self._people().get(entity_id)
+        if name is None:
+            return None
+        room = self._room_of(entity_id)
+        placed = room not in (None, AWAY)
+        screens = [self.screen_end(p) for p in self._screens_in(room)] if placed else []
+        here = self._answers(screens, besides)
+        ends = self._answers([*screens, *self._phones_of(entity_id)], besides)
+        room_id = room if placed else None
+        if ends:
+            return Reach("person", name, ends, None, room_id, "room" if here else "phone")
+        if placed:
+            for puck in self._pucks_in(room):
+                end = End(f"puck:{puck.entity_id}", "puck", _puck_name(puck), room, None)
+                return Reach("person", name, (), end, room_id, "speaker")
+        if room == AWAY:
+            return Reach("person", name, why="away", words=f"{name} is away")
+        if not placed:
+            return Reach("person", name, why="unplaced",
+                         words=f"Homeframe doesn't know where {name} is")
+        return Reach("person", name, room_id=room_id, why="nobody",
+                     words=f"There's no screen or speaker where {name} is")
+
+    def _everyone_live(self, caller: End) -> tuple[End, ...]:
+        """Every tablet outside the caller's room and every phone, for an
+        "everyone" call in a house without speakers."""
+        screens = [
+            self.screen_end(p)
+            for p in self._ctx.panels.list()
+            if self.can_talk(p) and not (caller.room_id and p.room_id == caller.room_id)
+        ]
+        return self._answers([*screens, *self._phones()], caller.key)
+
+    def reach(self, target: str, caller: End | None = None) -> Reach | None:
+        """What `target` comes to now, for this caller. None: no such target."""
+        besides = caller.key if caller is not None else None
         if target == EVERYONE:
-            return End(EVERYONE, "puck", "Everyone", None, None)
+            asker = caller or End("", "screen", "")
+            speakers = self._everyone(asker, urgent=True)
+            live = self._everyone_live(asker)
+            # Speakers in two rooms or more: one spoken message on all of them.
+            # A house without them rings every tablet and phone instead.
+            if len(speakers) >= 2 or (speakers and not live):
+                return Reach("everyone", "Everyone", (), End(EVERYONE, "puck", "Everyone"))
+            if live:
+                return Reach("everyone", "Everyone", live)
+            return None
         kind, _, ident = target.partition(":")
         if kind == "room":
-            for panel in self._screens_in(ident):
-                end = self.screen_end(panel)
-                if end.key != besides:
-                    return end
+            ends = self._answers([self.screen_end(p) for p in self._screens_in(ident)], besides)
+            name = next((r.name for r in self._ctx.panels.list_rooms() if r.id == ident), None)
+            if ends:
+                return Reach("room", name or ends[0].name, ends, None, ident)
             for puck in self._pucks_in(ident):
-                return End(f"puck:{puck.entity_id}", "puck", _puck_name(puck), ident, None)
+                end = End(f"puck:{puck.entity_id}", "puck", _puck_name(puck), ident, None)
+                return Reach("room", name or end.name, (), end, ident)
             return None
+        if kind == "person":
+            return self._reach_person(ident if "." in ident else f"person.{ident}", besides)
         if kind == "user":
-            return next((e for e in self._phones() if e.key == target and e.key != besides), None)
+            ends = self._answers([e for e in self._phones() if e.key == target], besides)
+            return Reach("phone", ends[0].name, ends) if ends else None
         if kind == "panel":
             panel = self._ctx.panels.get(ident)
-            if panel is not None and self.can_talk(panel) and target != besides:
-                return self.screen_end(panel)
+            if panel is not None and self.can_talk(panel):
+                ends = self._answers([self.screen_end(panel)], besides)
+                return Reach("screen", ends[0].name, ends, None, ends[0].room_id) if ends else None
         return None
 
+    def _quiet(self, reach: Reach, end: End) -> bool:
+        """Not to be rung unless urgent: its room asleep, its screen in its
+        night, or (a person's phone too) the person in a room that is asleep."""
+        if reach.kind == "person" and self._room_asleep(reach.room_id):
+            return True
+        return self._asleep(end)
+
+    def _entry(self, target: str, reach: Reach) -> dict[str, Any]:
+        ends = list(reach.ends) or ([reach.puck] if reach.puck else [])
+        return {
+            "target": target,
+            "kind": reach.kind,
+            "name": reach.name,
+            "how": reach.how,
+            "busy": bool(ends) and all(self._busy(e.key) for e in ends),
+            "asleep": bool(ends) and all(self._quiet(reach, e) for e in ends),
+        }
+
     def directory(self, asker: End) -> list[dict[str, Any]]:
-        """Who this end can call: everyone (a message to every room's speaker),
-        rooms (live or walkie-talkie), then phones."""
+        """Who this end can call: everyone, the rooms (live or walkie-talkie),
+        then the people who can be reached now, wherever they are."""
         out = []
-        if len(self._everyone(asker, urgent=True)) >= 2:
-            out.append({"target": EVERYONE, "name": "Everyone", "how": "walkie",
-                        "busy": False, "asleep": False})
+        rights = self.rights(asker)
+        if not rights["call"]:
+            return out
+        everyone = self.reach(EVERYONE, asker) if rights["everyone"] else None
+        if everyone is not None and (everyone.puck is not None or len(everyone.ends) >= 2):
+            # One speaker, or one tablet, would be that room by another name.
+            if everyone.ends or len(self._everyone(asker, urgent=True)) >= 2:
+                out.append({"target": EVERYONE, "kind": "everyone", "name": "Everyone",
+                            "how": everyone.how, "busy": False, "asleep": False})
         for room in sorted(self._ctx.panels.list_rooms(), key=lambda r: r.name.lower()):
             if asker.room_id and room.id == asker.room_id:
                 continue
-            end = self.resolve(f"room:{room.id}", besides=asker.key)
-            if end is None or end.key == asker.key:
+            reach = self.reach(f"room:{room.id}", asker)
+            if reach is None:
                 continue
-            out.append(
-                {
-                    "target": f"room:{room.id}",
-                    "name": room.name,
-                    "how": "walkie" if end.kind == "puck" else "live",
-                    "busy": self._busy(end.key),
-                    "asleep": self._asleep(end),
-                }
-            )
-        for phone in self._phones():
-            if phone.key != asker.key:
-                out.append(
-                    {
-                        "target": phone.key,
-                        "name": phone.name,
-                        "how": "live",
-                        "busy": self._busy(phone.key),
-                        "asleep": False,
-                    }
-                )
+            out.append(self._entry(f"room:{room.id}", reach))
+        mine = self._own_person(asker)
+        rooms = {room.id: room.name for room in self._ctx.panels.list_rooms()}
+        for entity_id, _name in sorted(self._people().items(), key=lambda p: p[1].casefold()):
+            if entity_id == mine:
+                continue
+            reach = self._reach_person(entity_id, asker.key)
+            if reach is None or not (reach.ends or reach.puck):
+                continue
+            entry = self._entry(f"person:{entity_id}", reach)
+            entry["via"] = reach.via
+            entry["room"] = reach.room_id
+            entry["where"] = rooms.get(reach.room_id) if reach.room_id else None
+            out.append(entry)
         return out
+
+    def _own_person(self, end: End) -> str | None:
+        """The household person a phone belongs to (nobody calls themselves)."""
+        if end.kind != "phone":
+            return None
+        user = self._ctx.users.get(end.key.removeprefix("user:"))
+        return getattr(user, "person_entity_id", None) if user is not None else None
 
     # --- refusals ----------------------------------------------------------------
 
     def _active_for(self, end_key: str) -> Call | None:
-        return next((c for c in self._calls.values() if c.active and c.has(end_key)), None)
+        return next((c for c in self._calls.values() if c.active and c.engaged(end_key)), None)
 
     def _busy(self, end_key: str) -> bool:
         if self._active_for(end_key) is not None:
@@ -293,15 +545,8 @@ class Intercom:
 
     def _asleep(self, end: End) -> bool:
         """The room is asleep, or its screen is in its night."""
-        if end.room_id:
-            try:
-                from homeframe.sleep.service import sleep_of
-
-                view = sleep_of(self._ctx).room_view(end.room_id)
-                if (view.get("sleep") or {}).get("state") == "asleep":
-                    return True
-            except Exception:  # noqa: BLE001, S110 - no sleep model says nothing
-                pass
+        if self._room_asleep(end.room_id):
+            return True
         if end.kind == "screen" and end.bus:
             panel = self._ctx.panels.get(end.bus)
             screens = getattr(self._ctx, "screens", None)
@@ -315,39 +560,66 @@ class Intercom:
     # --- placing and answering --------------------------------------------------
 
     def place(self, caller: End, target: str, *, urgent: bool = False) -> dict[str, Any]:
+        rights = self.rights(caller)
+        if not rights["call"]:
+            raise IntercomError(403, "This profile doesn't place calls", "not_permitted")
+        if target == EVERYONE and not rights["everyone"]:
+            raise IntercomError(403, "This profile doesn't call everyone", "not_permitted")
         if self._active_for(caller.key) is not None:
             raise IntercomError(409, "You're already on a call", "caller_busy")
-        callee = self.resolve(target, besides=caller.key)
-        if callee is None:
+        reach = self.reach(target, caller)
+        if reach is None:
             raise IntercomError(404, "There's nobody to call there", "nobody")
-        if callee.key == EVERYONE and not self._everyone(caller, urgent=urgent):
-            raise IntercomError(409, "Every room is asleep", "asleep")
-        if self._busy(callee.key):
-            raise IntercomError(409, f"{callee.name} is busy", "busy")
-        if not urgent and self._asleep(callee):
-            raise IntercomError(409, f"{callee.name} is asleep", "asleep")
+        if not reach.ends and reach.puck is None:
+            raise IntercomError(404, reach.words, reach.why)
         now = self._clock()
-        walkie = callee.kind == "puck"
-        call = Call(
-            id=secrets.token_hex(8),
-            caller=caller,
-            callee=callee,
-            mode="walkie" if walkie else "live",
-            state="recording" if walkie else "ringing",
-            urgent=urgent,
-            created=now,
-            started_ms=int(self._wall() * 1000),
-        )
-        if not walkie and callee.kind == "screen":
-            panel = self._ctx.panels.get(callee.bus)
-            if panel is not None and getattr(panel, "intercom_auto_answer", False):
-                call.state, call.answered, call.auto = "live", now, True
+        call_id = secrets.token_hex(8)
+        started_ms = int(self._wall() * 1000)
+        if reach.ends:
+            free = [e for e in reach.ends if not self._busy(e.key)]
+            if not free:
+                raise IntercomError(409, f"{reach.name} is busy", "busy")
+            rung = [e for e in free if urgent or not self._quiet(reach, e)]
+            # Quiet hours: not rung, not lit. Each quiet end keeps a missed
+            # call; the caller hears why at once when that was all of them.
+            for end in free:
+                if end not in rung:
+                    self._miss(end, caller, "quiet", call_id, started_ms, urgent)
+            if not rung:
+                raise IntercomError(409, f"{reach.name} is asleep", "asleep")
+            call = Call(
+                id=call_id, caller=caller, callee=rung[0], mode="live", state="ringing",
+                urgent=urgent, created=now, started_ms=started_ms, target=target,
+                ringing={e.key: e for e in rung}, group=reach.kind == "everyone",
+            )
+            if len(rung) == 1:
+                call.shown = rung[0]
+                panel = self._ctx.panels.get(rung[0].bus) if rung[0].kind == "screen" else None
+                if panel is not None and getattr(panel, "intercom_auto_answer", False):
+                    call.state, call.answered, call.auto = "live", now, True
+                    call.picked, call.ringing = True, {}
+            else:
+                call.shown = End(target, reach.kind, reach.name, reach.room_id, None)
+        else:
+            callee = reach.puck
+            assert callee is not None  # noqa: S101 - checked above: ends or a puck
+            if callee.key == EVERYONE and not self._everyone(caller, urgent=urgent):
+                raise IntercomError(409, "Every room is asleep", "asleep")
+            if self._busy(callee.key):
+                raise IntercomError(409, f"{callee.name} is busy", "busy")
+            if not urgent and self._quiet(reach, callee):
+                raise IntercomError(409, f"{callee.name} is asleep", "asleep")
+            call = Call(
+                id=call_id, caller=caller, callee=callee, mode="walkie", state="recording",
+                urgent=urgent, created=now, started_ms=started_ms, target=target, shown=callee,
+            )
         self._calls[call.id] = call
         log.info(
             "intercom_call_placed",
             call=call.id,
             caller=caller.key,
-            callee=callee.key,
+            target=target,
+            rung=sorted(call.ringing) or [call.callee.key],
             mode=call.mode,
             urgent=urgent,
             auto=call.auto,
@@ -362,32 +634,70 @@ class Intercom:
             raise IntercomError(404, "No such call", "no_call")
         return call
 
+    def _ringing_here(self, call: Call, end: End) -> None:
+        if call.state == "ringing" and end.key in call.ringing:
+            return
+        gone = call.left.get(end.key)
+        if gone is not None and gone[1] == "answered_elsewhere":
+            raise IntercomError(409, "Answered on another screen", "answered_elsewhere")
+        raise IntercomError(409, "That call isn't ringing here", "not_ringing")
+
     def answer(self, call_id: str, end: End) -> dict[str, Any]:
+        """The first Answer has the call. Every other end that was ringing is
+        told "answered elsewhere" in the same step, so a second Answer, however
+        close behind, finds nothing ringing (409 `answered_elsewhere`)."""
         call = self._get(call_id, end.key)
-        if call.callee.key != end.key or call.state != "ringing":
-            raise IntercomError(409, "That call isn't ringing here", "not_ringing")
+        self._ringing_here(call, end)
+        if not self.rights(end)["answer"]:
+            raise IntercomError(403, "This profile doesn't answer calls", "not_permitted")
+        call.callee = call.ringing.pop(end.key)
+        others = list(call.ringing.values())
+        call.left.update({e.key: (e, "answered_elsewhere") for e in others})
+        call.ringing = {}
+        call.shown, call.picked = call.callee, True
         call.state, call.answered = "live", self._clock()
-        log.info("intercom_call_answered", call=call.id)
+        log.info("intercom_call_answered", call=call.id, by=end.key)
         self._record(call, "answered")
-        self._push(call)
+        self._push(call, also=others)
         return self.view(call, end.key)
 
     def decline(self, call_id: str, end: End) -> dict[str, Any]:
+        """Not now. A room or a person is one party: the call is declined. A
+        call to everyone goes on ringing elsewhere (the decliner's own room
+        stops), and is declined when nobody is left."""
         call = self._get(call_id, end.key)
-        if call.callee.key != end.key or call.state != "ringing":
-            raise IntercomError(409, "That call isn't ringing here", "not_ringing")
+        self._ringing_here(call, end)
+        mine = [
+            e for e in call.ringing.values()
+            if e.key == end.key or (end.room_id and e.room_id == end.room_id)
+        ]
+        if call.group and len(mine) < len(call.ringing):
+            for gone in mine:
+                call.ringing.pop(gone.key, None)
+                call.left[gone.key] = (gone, "declined")
+            if call.callee.key not in call.ringing:
+                call.callee = next(iter(call.ringing.values()))
+            self._push(call, also=mine)
+            return self.view(call, end.key)
         self._end(call, "declined")
         return self.view(call, end.key)
 
     def hangup(self, call_id: str, end: End) -> dict[str, Any]:
         call = self._get(call_id, end.key)
-        if call.active:
-            self._end(call, "hung_up")
+        if not call.active or end.key in call.left:
+            return self.view(call, end.key)
+        if end.key in call.ringing:
+            return self.decline(call_id, end)
+        # The caller gave up before anyone answered: a missed call there.
+        self._end(call, "withdrawn" if call.state == "ringing" else "hung_up")
         return self.view(call, end.key)
 
     def _end(self, call: Call, reason: str) -> None:
         if not call.active:
             return
+        if call.state == "ringing" and reason in ("no_answer", "withdrawn"):
+            for end in call.ringing.values():
+                self._miss(end, call.caller, reason, call.id, call.started_ms, call.urgent)
         call.state, call.reason, call.ended = "ended", reason, self._clock()
         seconds = round(call.ended - call.answered) if call.answered else 0
         log.info("intercom_call_ended", call=call.id, reason=reason, seconds=seconds)
@@ -395,6 +705,37 @@ class Intercom:
         self._push(call)
         for key in [k for k in self._audio if k[0] == call.id]:
             self._audio.pop(key, None)
+
+    # --- missed calls ---------------------------------------------------------------
+
+    def _miss(self, end: End, caller: End, why: str, call_id: str, at_ms: int,
+              urgent: bool) -> None:
+        """A call this end did not get: nobody answered (`no_answer`), the
+        caller gave up (`withdrawn`), or it was not rung in quiet hours
+        (`quiet`). Kept for a day, in memory."""
+        if end.kind == "puck":
+            return
+        back = caller.key
+        if caller.kind == "screen" and caller.room_id:
+            back = f"room:{caller.room_id}"
+        kept = self._missed.setdefault(end.key, [])
+        kept.append({"id": call_id, "from": caller.public(), "target": back, "why": why,
+                     "urgent": urgent, "at_ms": at_ms, "_at": self._clock()})
+        del kept[:-MISSED_KEEP]
+        events = getattr(self._ctx, "events", None)
+        if events is not None and end.kind == "screen" and end.bus:
+            events.record(end.bus, "intercom", call=call_id, what="missed", peer=caller.name,
+                          mode="live", reason=why)
+
+    def missed(self, end: End) -> list[dict[str, Any]]:
+        """This end's missed calls, newest first."""
+        return [
+            {k: v for k, v in entry.items() if not k.startswith("_")}
+            for entry in reversed(self._missed.get(end.key, []))
+        ]
+
+    def clear_missed(self, end: End) -> None:
+        self._missed.pop(end.key, None)
 
     # --- the walkie-talkie leg ------------------------------------------------------
 
@@ -504,16 +845,16 @@ class Intercom:
     def voice_hangup(self, area_id: str) -> bool:
         caller = self._screen_in_area(area_id)
         call = self._active_for(caller.key) if caller else None
-        if call is None:
+        if call is None or caller is None:
             return False
-        self._end(call, "hung_up")
+        self.hangup(call.id, caller)
         return True
 
     # --- audio relay -------------------------------------------------------------
 
     def attach(self, call_id: str, end: End, push: Callable[[bytes], None]) -> Callable[[], None]:
         call = self._get(call_id, end.key)
-        if call.mode != "live" or not call.active:
+        if call.mode != "live" or not call.active or not call.party(end.key):
             raise IntercomError(409, "That call has ended", "ended")
         self._audio[(call.id, end.key)] = push
         call.attached[end.key] = self._clock()
@@ -529,7 +870,7 @@ class Intercom:
     def frame(self, call_id: str, end: End, data: bytes) -> bool:
         """One frame from `end`, to the other end. Never kept."""
         call = self._calls.get(call_id)
-        if call is None or call.state != "live" or not call.has(end.key):
+        if call is None or call.state != "live" or not call.party(end.key):
             return False
         if not data or len(data) > MAX_FRAME_BYTES:
             return False
@@ -572,6 +913,10 @@ class Intercom:
         for token, (_, expires) in list(self._clips.items()):
             if expires < now:
                 self._clips.pop(token, None)
+        for key, kept in list(self._missed.items()):
+            kept[:] = [m for m in kept if now - m["_at"] <= MISSED_KEEP_SECONDS]
+            if not kept:
+                self._missed.pop(key, None)
 
     async def start_ticking(self) -> None:
         if self._task is None:
@@ -597,16 +942,19 @@ class Intercom:
     # --- what each end sees ---------------------------------------------------------
 
     def view(self, call: Call, end_key: str) -> dict[str, Any]:
+        """The call as one end sees it. An end that stopped ringing while the
+        call went on (answered elsewhere, declined there) sees it ended."""
         peer = call.peer_of(end_key)
+        gone = call.left.get(end_key)
         return {
             "id": call.id,
             "role": "caller" if end_key == call.caller.key else "callee",
             "peer": peer.public(),
             "mode": call.mode,
-            "state": call.state,
+            "state": "ended" if gone else call.state,
             "urgent": call.urgent,
             "auto": call.auto,
-            "reason": call.reason,
+            "reason": gone[1] if gone else call.reason,
             "reply": call.reply,
             "started_ms": call.started_ms,
             "answered_ms": (
@@ -615,17 +963,18 @@ class Intercom:
                 else None
             ),
             "max_seconds": MAX_CALL_SECONDS,
+            "ring_seconds": RING_SECONDS,
         }
 
     def calls_for(self, end: End) -> list[dict[str, Any]]:
         return [
             self.view(c, end.key)
             for c in self._calls.values()
-            if c.has(end.key) and (c.active or c.reason == "replied")
+            if (c.active and c.engaged(end.key)) or (c.reason == "replied" and c.party(end.key))
         ]
 
-    def _push(self, call: Call) -> None:
-        for end in (call.caller, call.callee):
+    def _push(self, call: Call, also: list[End] | tuple[End, ...] = ()) -> None:
+        for end in (*call.ends(), *also):
             if end.bus:
                 self._ctx.directives.send(
                     end.bus, {"type": "intercom", "call": self.view(call, end.key)}
@@ -635,7 +984,7 @@ class Intercom:
         events = getattr(self._ctx, "events", None)
         if events is None:
             return
-        for end in (call.caller, call.callee):
+        for end in call.ends():
             if end.kind == "screen" and end.bus:
                 events.record(
                     end.bus,

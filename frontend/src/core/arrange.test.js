@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { MAX_COPIES, applyArrange, arrangeConfig, copyKey, decide, expandTiles, hasLayer, outsideTime, ruleEntities, tileKeys } from './arrange.js';
+import { MAX_COPIES, SHAPES, applyArrange, arrangeConfig, copyKey, decide, expandTiles, hasLayer, outsideTime, resolveArrange, ruleEntities, shapeOf, tileKeys } from './arrange.js';
 
 /* The server's cases (backend/tests/unit/test_arrange.py reads the same file):
  * a wall and the e-ink picture the server draws decide alike. */
@@ -27,6 +27,43 @@ describe('arrange: the shared cases', () => {
   });
   it.each(CASES.decide)('$name', (c) => {
     expect(decide(c.when, c.states, at(c.now))).toBe(c.decide);
+  });
+  it.each(CASES.resolve)('resolves: $name', (c) => {
+    const layer = resolveArrange(c.arrange, c.shape);
+    expect(layer).toEqual(c.layer);
+    if (c.tiles) expect(applyArrange(c.tiles, layer).map((t) => t.label)).toEqual(c.labels);
+  });
+  it.each(CASES.shape_of)('a screen of form $form and class $device_class is shape $shape', (c) => {
+    expect(shapeOf({ form: c.form, deviceClass: c.device_class })).toBe(c.shape);
+  });
+});
+
+describe('arrange: a shape\'s own arrangement (#149)', () => {
+  const board = { order: ['light'], tiles: { light: { size: 'l' } } };
+  it('hands back the very arrangement when no shape has its own', () => {
+    expect(resolveArrange(board, 'phone')).toBe(board);
+    expect(resolveArrange(board, null)).toBe(board);
+    expect(resolveArrange(null, 'tv')).toBe(null);
+    expect(resolveArrange(undefined, 'tv')).toBe(null);
+  });
+  it('never hands a screen the shapes', () => {
+    const shaped = { ...board, shapes: { phone: { order: [], tiles: { light: { hidden: true } } } } };
+    expect(resolveArrange(shaped, 'phone')).toEqual({ order: [], tiles: { light: { hidden: true } } });
+    expect(resolveArrange(shaped, 'tv')).toEqual(board);
+    expect(resolveArrange(shaped)).toEqual(board);
+    // The board's layer, unresolved, is still what a screen without the server's pick draws.
+    expect(arrangeConfig({ tiles: [{ kind: 'light', entity: 'light.a', label: 'L' }] }, shaped).tiles[0].size).toBe('l');
+  });
+  it('arranges for phones and TVs', () => {
+    expect(SHAPES).toEqual(['phone', 'tv']);
+    expect(shapeOf()).toBe(null);
+  });
+  it('reads the rule entities of every shape\'s layer', () => {
+    const shaped = {
+      tiles: { light: { when: { entity: 'input_boolean.guests', state: 'on' } } },
+      shapes: { tv: { tiles: { light: { when: { presence: 'home', people: ['person.alex'] } } } } },
+    };
+    expect(ruleEntities(shaped).sort()).toEqual(['input_boolean.guests', 'person.alex']);
   });
 });
 

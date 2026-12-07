@@ -20,9 +20,15 @@ key and no content of its own: it is the generated tile again, so it is always
 up to date with it, goes dormant when that tile leaves the board and comes back
 with it. Hiding the original does not hide its copies.
 
+One screen shape can have an arrangement of its own (#149): `arrange.shapes`
+(`phone`, `tv`) holds a whole layer that a screen of that shape draws in place
+of the board's (`resolve`). A shape without one draws the board's, exactly as
+before. The server picks the layer for the screen asking (`shape_of`, the
+panel socket's hello), so a screen only ever gets the one it draws.
+
 The same rules run on the screens (frontend/src/core/arrange.js) and here, for
 the e-ink pictures the server draws (eink/data.py). Both are tested against the
-same cases (backend/tests/data/arrange_cases.json), so a wall and an e-ink
+same cases (backend/tests/fixtures/arrange_cases.json), so a wall and an e-ink
 display in one room never disagree about which tiles a rule shows.
 
 Undecided is its own answer: a rule whose entity is missing or unavailable
@@ -39,6 +45,9 @@ from datetime import datetime
 from typing import Any
 
 SIZES = ("s", "m", "l")
+#: The screen shapes that can have their own arrangement (`arrange.shapes`).
+SHAPES = ("phone", "tv")
+_LAYER_KEYS = ("order", "tiles", "copies")
 UNSURE = ("unavailable", "unknown", "")
 _TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -109,6 +118,37 @@ def has_layer(arrange: Mapping[str, Any] | None) -> bool:
     )
 
 
+# --- a shape's own layer --------------------------------------------------------
+
+
+def shape_of(*, form: str | None = None, device_class: str | None = None) -> str | None:
+    """Which shape a screen is, for `resolve`: `phone` (the Homeframe app on a
+    phone, or a board made for a phone-sized screen), `tv` (a board made for a
+    TV), or None for every other screen (a wall, a tablet, an e-ink display).
+    `form` is what the app said it runs on, `device_class` the board's screen
+    size's."""
+    if form == "phone" or device_class == "phone":
+        return "phone"
+    if device_class == "tv":
+        return "tv"
+    return None
+
+
+def resolve(arrange: Mapping[str, Any] | None, shape: str | None) -> Mapping[str, Any] | None:
+    """The one layer a screen of this shape draws: the shape's own where the
+    board has one (whole, in place of the board's: nothing is merged), else the
+    board's. Never carries `shapes`. An arrangement without shapes comes back
+    as it is, the very same object."""
+    if not arrange:
+        return arrange
+    shapes = arrange.get("shapes")
+    if not shapes:
+        return arrange
+    own = shapes.get(shape) if isinstance(shapes, Mapping) and shape in SHAPES else None
+    source = own if isinstance(own, Mapping) else arrange
+    return {key: source[key] for key in _LAYER_KEYS if key in source}
+
+
 # --- the layer ----------------------------------------------------------------
 
 
@@ -146,9 +186,17 @@ def apply(tiles: list[dict[str, Any]], arrange: Mapping[str, Any] | None) -> lis
 
 
 def rule_entities(arrange: Mapping[str, Any] | None) -> set[str]:
-    """Every entity a rule of the layer reads (the board's subscription needs them)."""
+    """Every entity a rule of the arrangement reads, each shape's own layer
+    included (the board's subscription needs them)."""
     out: set[str] = set()
-    for own in ((arrange or {}).get("tiles") or {}).values():
+    arrange = arrange or {}
+    shapes = arrange.get("shapes") or {}
+    for shape in shapes.values() if isinstance(shapes, Mapping) else ():
+        # A shape's own rules too: one board, one subscription, whichever
+        # screen it is on.
+        if isinstance(shape, Mapping):
+            out |= rule_entities({"tiles": shape.get("tiles")})
+    for own in (arrange.get("tiles") or {}).values():
         when = (own or {}).get("when") or {}
         if isinstance(when.get("entity"), str):
             out.add(when["entity"])

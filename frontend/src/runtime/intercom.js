@@ -9,17 +9,26 @@
  * - A walkie-talkie message to a room's speaker: a card, "Speak your message",
  *   with Send and Cancel. A tablet app records it; a phone's browser does.
  * - Over: a line for a few seconds ("Kitchen didn't answer"), or the reply.
+ * - A room's tablets, or a person's room and phone, ring together and the
+ *   server gives the call to the first Answer: here the card just goes, with
+ *   "Answered on another screen". A ring nobody took leaves "Missed call from
+ *   Bedside" and a missed call in the Intercom sheet. In quiet hours nothing
+ *   arrives at all: only the missed call, at the next refresh.
  *
  * The bar and the notes sit in the shared presence layer (runtime/presence.js),
  * in the face's free space, with the edge light red while it rings or talks;
  * the two cards stay in the middle of the glass, where a hand goes to answer.
  * Over every sheet and the resting face, under a ringing alarm. A tablet's
  * audio is the app's own; on a phone it is the browser's (intercom-audio.js).
+ *
+ * Loaded on demand (intercom-boot.js): this file and the audio are not in the
+ * start-up bundle. The boot half asks who may call and passes its `refresh`;
+ * made without one (a test, a page of its own), this asks for itself.
  */
 
 import { el, setText } from '../core/dom.js';
 import {
-  callLine, getIntercom, isActive, onIntercom, setIntercomCall, setIntercomOverview,
+  callLine, getIntercom, isActive, isMissed, onIntercom, setIntercomCall, setIntercomOverview,
 } from '../core/intercom.js';
 import { getSurfaceManager, LAYER } from '../core/surface-manager.js';
 import { recordMessage, startCallAudio } from './intercom-audio.js';
@@ -64,6 +73,7 @@ export const CARD_PRIORITY = LAYER.alert + 5;
 
 export function createIntercom({
   host = document.body, api = null, win = window, notify = null, presence = null, manager = getSurfaceManager(),
+  refresh: askAgain = null,
 } = {}) {
   const line = el('span', { class: 'hd-intercom__line' });
   const actions = el('div', { class: 'hd-intercom__actions' });
@@ -182,6 +192,8 @@ export function createIntercom({
   // Ended calls whose note has had its time: every refresh repaints the last
   // call, and an ended one said "Message not sent" again each time (2026-11-03).
   const noted = new Set();
+  // Missed calls already asked after, so each asks the server once.
+  const missedAsked = new Set();
 
   function paint() {
     const { call } = getIntercom();
@@ -243,6 +255,11 @@ export function createIntercom({
     if (call.state === 'ended') {
       stopAudio();
       const id = call.id;
+      if (call.role === 'callee' && isMissed(call) && !missedAsked.has(id)) {
+        // The sheet's missed calls (and the menu's count) follow at once.
+        missedAsked.add(id);
+        refresh();
+      }
       hideTimer = setTimeout(() => {
         noted.add(id);
         if (shownId === id && !isActive(getIntercom().call)) root.hidden = true;
@@ -254,13 +271,15 @@ export function createIntercom({
     }
   }
 
+  function refresh() {
+    return askAgain ? askAgain() : api?.intercom?.().then(setIntercomOverview, () => {});
+  }
   const unlisten = onIntercom(paint);
-  const refresh = () => api?.intercom?.().then(setIntercomOverview, () => {});
-  refresh();
-  // Once more soon after: a page that loads before the tablet app has said it
-  // can talk asks too early and kept no Intercom entry for five minutes.
-  const soonTimer = setTimeout(refresh, 30_000);
-  const refreshTimer = setInterval(refresh, REFRESH_MS);
+  // Who may call, now, once more soon and every few minutes: the boot half's
+  // when it mounted this (intercom-boot.js), else this one's own.
+  if (!askAgain) refresh();
+  const soonTimer = askAgain ? null : setTimeout(refresh, 30_000);
+  const refreshTimer = askAgain ? null : setInterval(refresh, REFRESH_MS);
 
   return {
     root,

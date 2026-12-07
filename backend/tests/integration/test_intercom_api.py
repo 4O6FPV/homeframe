@@ -1,6 +1,8 @@
 """The intercom's routes end to end (api/intercom.py): a tablet that says it can
 talk is offered rooms, rings another, the other answers with its own token, the
-audio socket relays a frame, and a puck's clip is served once by its token."""
+audio socket relays a frame, and a puck's clip is served once by its token.
+A room's two tablets ring together and one answer stops the other; a person is
+called where they are; a missed call is kept; a Guest screen does not call."""
 
 from __future__ import annotations
 
@@ -52,6 +54,7 @@ def test_a_tablet_calls_another_and_the_audio_is_relayed(two_tablets) -> None:
         overview = anon.get("/api/intercom", headers=bedside).json()
         assert overview["can_call"] is True and overview["audio"] == "native"
         assert [r["target"] for r in overview["rooms"]] == ["room:living_room"]
+        assert overview["can_answer"] is True and overview["missed"] == []
 
         placed = anon.post(
             "/api/intercom/calls", json={"target": "room:living_room"}, headers=bedside
@@ -111,3 +114,139 @@ def test_the_app_sends_a_message_with_its_device_token_alone(two_tablets) -> Non
             headers={"X-Panel-Token": tokens["bedside"], "Content-Type": "audio/wav"},
         )
         assert sent.status_code != 403, sent.text
+
+
+def third_tablet(admin: AdminClient, app, tokens: dict) -> None:
+    """A second tablet in the living room, its app connected."""
+    created = admin.post(
+        "/api/panels", json={"id": "lounge2", "name": "Lounge 2", "room_id": "living_room"}
+    )
+    assert created.status_code == 201, created.text
+    tokens["lounge2"] = created.json()["token"]
+    app.state.ctx.directives.subscribe("lounge2", lambda directive: None, kind="agent")
+    with without_session(admin) as anon:
+        reported = anon.post(
+            "/api/agent/report",
+            json={"platform": "android", "intercom": True},
+            headers={"X-Panel-Token": tokens["lounge2"]},
+        )
+        assert reported.status_code == 200, reported.text
+
+
+def test_two_screens_answer_and_the_second_is_told_it_was_answered_elsewhere(
+    two_tablets, app
+) -> None:
+    admin, tokens = two_tablets
+    third_tablet(admin, app, tokens)
+    with without_session(admin) as anon:
+        bedside = as_panel(anon, tokens["bedside"])
+        lounge = as_panel(anon, tokens["lounge"])
+        lounge2 = as_panel(anon, tokens["lounge2"])
+        placed = anon.post(
+            "/api/intercom/calls", json={"target": "room:living_room"}, headers=bedside
+        ).json()
+        assert placed["state"] == "ringing" and placed["peer"]["id"] == "room:living_room"
+        for headers in (lounge, lounge2):
+            calls = anon.get("/api/intercom", headers=headers).json()["calls"]
+            assert [c["state"] for c in calls] == ["ringing"]
+        first = anon.post(f"/api/intercom/calls/{placed['id']}/answer", headers=lounge2)
+        assert first.status_code == 200 and first.json()["state"] == "live"
+        second = anon.post(f"/api/intercom/calls/{placed['id']}/answer", headers=lounge)
+        assert second.status_code == 409, second.text
+        assert second.json()["detail"]["code"] == "answered_elsewhere"
+        # The ringing stopped there: no call, and it is free to be called again.
+        assert anon.get("/api/intercom", headers=lounge).json()["calls"] == []
+        mine = anon.get("/api/intercom", headers=bedside).json()["calls"]
+        assert mine[0]["state"] == "live" and mine[0]["peer"]["id"] == "panel:lounge2"
+        # Its audio socket is refused; hanging up there changes nothing.
+        with pytest.raises(Exception), anon.websocket_connect(  # noqa: B017, PT011
+            f"/api/intercom/ws?call={placed['id']}",
+            headers={"X-Panel-Token": tokens["lounge"]},
+        ):
+            pass
+        late = anon.post(f"/api/intercom/calls/{placed['id']}/hangup", headers=lounge)
+        assert late.json()["reason"] == "answered_elsewhere"
+        assert anon.get("/api/intercom", headers=bedside).json()["calls"][0]["state"] == "live"
+
+
+def test_a_call_given_up_is_missed_until_seen(two_tablets) -> None:
+    admin, tokens = two_tablets
+    with without_session(admin) as anon:
+        bedside = as_panel(anon, tokens["bedside"])
+        lounge = as_panel(anon, tokens["lounge"])
+        placed = anon.post(
+            "/api/intercom/calls", json={"target": "room:living_room"}, headers=bedside
+        ).json()
+        hung = anon.post(f"/api/intercom/calls/{placed['id']}/hangup", headers=bedside)
+        assert hung.json()["reason"] == "withdrawn"
+        missed = anon.get("/api/intercom", headers=lounge).json()["missed"]
+        assert [(m["why"], m["target"], m["from"]["name"]) for m in missed] == [
+            ("withdrawn", "room:bedroom", "Bedroom")
+        ]
+        assert anon.get("/api/intercom", headers=bedside).json()["missed"] == []
+        seen = anon.post("/api/intercom/missed/seen", headers=lounge)
+        assert seen.status_code == 200 and seen.json() == {"missed": []}
+        assert anon.get("/api/intercom", headers=lounge).json()["missed"] == []
+
+
+def test_a_person_is_called_in_the_room_they_are_in(two_tablets, app, monkeypatch) -> None:
+    admin, tokens = two_tablets
+    service = intercom_of(app.state.ctx)
+    # Where is everyone's answer, standing in for the sensors behind it.
+    monkeypatch.setattr(service, "_people", lambda: {"person.sam": "Sam"})
+    where = {"person.sam": "living_room"}
+    monkeypatch.setattr(service, "_room_of", lambda entity: where.get(entity))
+    with without_session(admin) as anon:
+        bedside = as_panel(anon, tokens["bedside"])
+        lounge = as_panel(anon, tokens["lounge"])
+        rooms = anon.get("/api/intercom", headers=bedside).json()["rooms"]
+        sam = next(r for r in rooms if r["target"] == "person:person.sam")
+        assert (sam["kind"], sam["name"], sam["how"], sam["via"], sam["where"]) == (
+            "person", "Sam", "live", "room", "Living room"
+        )
+        placed = anon.post(
+            "/api/intercom/calls", json={"target": "person:person.sam"}, headers=bedside
+        )
+        assert placed.status_code == 200, placed.text
+        ringing = anon.get("/api/intercom", headers=lounge).json()["calls"]
+        assert ringing[0]["state"] == "ringing"
+        anon.post(f"/api/intercom/calls/{placed.json()['id']}/hangup", headers=bedside)
+        # Out of the house with no phone signed in: nobody rings, and it says why.
+        where["person.sam"] = "away"
+        away = anon.post(
+            "/api/intercom/calls", json={"target": "person:person.sam"}, headers=bedside
+        )
+        assert away.status_code == 404 and away.json()["detail"]["code"] == "away"
+        unknown = anon.post(
+            "/api/intercom/calls", json={"target": "person:person.nobody"}, headers=bedside
+        )
+        assert unknown.status_code == 404 and unknown.json()["detail"]["code"] == "nobody"
+
+
+def test_a_guest_screen_answers_but_does_not_call(two_tablets, app) -> None:
+    """Through the real permissions (docs/PERMISSIONS.md): the Guest profile on
+    a screen takes its Intercom entry away and refuses a call from it; a call
+    still rings there and is answered."""
+    from homeframe.permissions.model import Assignment, PermissionsConfig
+
+    admin, tokens = two_tablets
+    app.state.ctx.permissions.save(
+        PermissionsConfig(screens={"panel:lounge": Assignment(profile="guest")})
+    )
+    with without_session(admin) as anon:
+        bedside = as_panel(anon, tokens["bedside"])
+        lounge = as_panel(anon, tokens["lounge"])
+        overview = anon.get("/api/intercom", headers=lounge).json()
+        assert overview["can_call"] is False and overview["can_answer"] is True
+        assert overview["rooms"] == []
+        refused = anon.post(
+            "/api/intercom/calls", json={"target": "room:bedroom"}, headers=lounge
+        )
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["detail"]["code"] == "not_permitted"
+        placed = anon.post(
+            "/api/intercom/calls", json={"target": "room:living_room"}, headers=bedside
+        )
+        assert placed.status_code == 200, placed.text
+        answered = anon.post(f"/api/intercom/calls/{placed.json()['id']}/answer", headers=lounge)
+        assert answered.status_code == 200 and answered.json()["state"] == "live"

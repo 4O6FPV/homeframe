@@ -11,6 +11,12 @@
  * arrangement (`dashboard.arrange`, src/core/arrange.js), a layer kept
  * beside the generated tiles, so regenerating them keeps it.
  *
+ * One board, one arrangement, unless a shape is given its own (#149): "Arrange
+ * for" picks all screens, phones or TVs. A shape starts from the arrangement
+ * all screens have now and is its own from then on (`arrange.shapes`, drawn in
+ * place of the board's on that shape); removing it puts that shape back on
+ * the board's.
+ *
  * Not a free-form grid, on purpose: the screens still flow the tiles to fit
  * each glass, so one board works on a phone and on a wall. Every change here
  * goes through the editor's one `commit` (undo, redo, save, publish, history),
@@ -21,10 +27,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, GripVertical, Pin, PinOff, Trash2 } from 'lucide-react';
 
-import { MAX_COPIES, copyKey, expandTiles, hasLayer } from '../../src/core/arrange.js';
+import { MAX_COPIES, SHAPES, copyKey, expandTiles, hasLayer } from '../../src/core/arrange.js';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
-import type { Arrange, ArrangeContext, Dashboard, TileArrange, TileSize, TileWhen } from '../types';
+import type { Arrange, ArrangeContext, ArrangeLayer, ArrangeShape, Dashboard, TileArrange, TileSize, TileWhen } from '../types';
 import { EntityPicker } from './EntityPicker';
 import { HelpLink } from './help/HelpSheet';
 import { Button, Check, Input, Note, Segmented, Select } from './ui/ad';
@@ -48,7 +54,7 @@ export function windowTiles(dashboard: Dashboard): Tile[] {
 }
 
 /** Every tile in the order the screens draw them (pinned first), hidden ones in their place. */
-export function arrangedRows(tiles: Tile[], arrange: Arrange | null | undefined): Row[] {
+export function arrangedRows(tiles: Tile[], arrange: ArrangeLayer | null | undefined): Row[] {
   const per = arrange?.tiles ?? {};
   const rank = new Map((arrange?.order ?? []).map((key, index) => [key, index]));
   const seen = new Map<string, number>();
@@ -67,7 +73,7 @@ const naturalKeys = (tiles: Tile[], copies: Record<string, string>) =>
   (expandTiles(tiles, { copies }) as Expanded[]).map((item) => item.key);
 
 /** The layer with nothing set dropped: `null` when it says nothing at all. */
-function tidy(layer: Required<Arrange>, generated: Tile[]): Arrange | null {
+function tidy(layer: Required<ArrangeLayer>, generated: Tile[]): ArrangeLayer | null {
   const tiles: Record<string, TileArrange> = {};
   for (const [key, own] of Object.entries(layer.tiles)) {
     const kept: TileArrange = {};
@@ -80,8 +86,26 @@ function tidy(layer: Required<Arrange>, generated: Tile[]): Arrange | null {
   // The order only says something when it is not the generated one.
   const order = layer.order.join('\n') === naturalKeys(generated, layer.copies).join('\n') ? [] : layer.order;
   // No copies: the arrangement is written as it was before there were any.
-  const next: Arrange = Object.keys(layer.copies).length ? { order, tiles, copies: layer.copies } : { order, tiles };
+  const next: ArrangeLayer = Object.keys(layer.copies).length ? { order, tiles, copies: layer.copies } : { order, tiles };
   return hasLayer(next) ? next : null;
+}
+
+/** What Arrange mode is arranging: every screen, or one shape's own arrangement (#149). */
+export type ArrangeScope = 'all' | ArrangeShape;
+const SCOPES = ['all', ...(SHAPES as ArrangeShape[])] as ArrangeScope[];
+
+/** The board's own layer, without its shapes. */
+const baseOf = (arrange: Arrange | null | undefined): ArrangeLayer | null => {
+  if (!arrange) return null;
+  const { order, tiles, copies } = arrange;
+  return copies && Object.keys(copies).length ? { order: order ?? [], tiles: tiles ?? {}, copies } : { order: order ?? [], tiles: tiles ?? {} };
+};
+
+/** The arrangement from its parts: `null` when the board's layer says nothing and no shape has its own. */
+function joined(base: ArrangeLayer | null, shapes: Arrange['shapes']): Arrange | null {
+  const own = Object.fromEntries(Object.entries(shapes ?? {}).filter(([, layer]) => layer)) as NonNullable<Arrange['shapes']>;
+  if (!Object.keys(own).length) return base && hasLayer(base) ? base : null;
+  return { ...(base ?? { order: [], tiles: {} }), shapes: own };
 }
 
 const KINDS = ['light', 'cover', 'media', 'climate', 'fan', 'timer', 'camera', 'scene', 'page'];
@@ -106,17 +130,33 @@ export function ruleSummary(when: TileWhen | null | undefined, context: ArrangeC
   return parts.join(' · ');
 }
 
-export function BoardArrange({ dashboard, context, onChange }: {
+export function BoardArrange({ dashboard, context, onChange, scope: scopeProp, onScope }: {
   dashboard: Dashboard;
   /** What a rule can name (`GET /api/dashboards/{id}/arrange`); null while it loads. */
   context: ArrangeContext | null;
   /** The new arrangement, through the editor's commit: one undo step each. */
   onChange: (arrange: Arrange | null) => void;
+  /** Which screens are being arranged (#149), when the editor holds it (its preview follows); else kept here. */
+  scope?: ArrangeScope;
+  onScope?: (scope: ArrangeScope) => void;
 }) {
+  const [ownScope, setOwnScope] = useState('all' as ArrangeScope);
   const tiles = useMemo(() => windowTiles(dashboard), [dashboard]);
-  const layer: Required<Arrange> = useMemo(() => ({
-    order: dashboard.arrange?.order ?? [], tiles: dashboard.arrange?.tiles ?? {}, copies: dashboard.arrange?.copies ?? {},
-  }), [dashboard.arrange]);
+  const scope = scopeProp ?? ownScope;
+  const whole = dashboard.arrange ?? null;
+  /** The shape's own arrangement, when it has one. */
+  const override = scope === 'all' ? undefined : whole?.shapes?.[scope];
+  /** A shape without its own arrangement shows the board's, and is not arranged here until it has one. */
+  const follows = scope !== 'all' && !override;
+  const source: ArrangeLayer | null | undefined = scope === 'all' || follows ? whole : override;
+  const layer: Required<ArrangeLayer> = useMemo(() => ({
+    order: source?.order ?? [], tiles: source?.tiles ?? {}, copies: source?.copies ?? {},
+  }), [source]);
+  /** The scope's layer written back into the board's arrangement; the other layers stay as they are. */
+  const put = useCallback((next: ArrangeLayer | null) => {
+    if (scope === 'all') onChange(joined(next, whole?.shapes));
+    else onChange(joined(baseOf(whole), { ...(whole?.shapes ?? {}), [scope]: next ?? { order: [], tiles: {} } }));
+  }, [scope, whole, onChange]);
   const rows = useMemo(() => arrangedRows(tiles, layer), [tiles, layer]);
   /** Every key the board has now: its tiles and their copies. */
   const keys = useMemo(() => rows.map((row) => row.key), [rows]);
@@ -129,8 +169,30 @@ export function BoardArrange({ dashboard, context, onChange }: {
   const [drag, setDrag] = useState<{ key: string; from: number; to: number; dy: number; step: number; min: number; max: number } | null>(null);
 
   const write = useCallback((order: string[], per: Record<string, TileArrange>, copies: Record<string, string> = layer.copies) => {
-    onChange(tidy({ order, tiles: per, copies }, tiles));
-  }, [layer.copies, tiles, onChange]);
+    put(tidy({ order, tiles: per, copies }, tiles));
+  }, [layer.copies, tiles, put]);
+
+  const pickScope = (next: ArrangeScope) => {
+    setOwnScope(next);
+    onScope?.(next);
+    setOpened(null);
+  };
+  /** Give the shape its own arrangement, starting from the one all screens have now. */
+  const startOwn = () => {
+    if (scope === 'all') return;
+    const start = JSON.parse(JSON.stringify(baseOf(whole) ?? { order: [], tiles: {} })) as ArrangeLayer;
+    onChange(joined(baseOf(whole), { ...(whole?.shapes ?? {}), [scope]: start }));
+    setSaid(t(`admin.arrange.scope.startedSaid.${scope}`));
+  };
+  /** Take the shape's own arrangement away: it shows the board's again. */
+  const removeOwn = () => {
+    if (scope === 'all') return;
+    const shapes = { ...(whole?.shapes ?? {}) };
+    delete shapes[scope];
+    onChange(joined(baseOf(whole), shapes));
+    setOpened(null);
+    setSaid(t(`admin.arrange.scope.removedSaid.${scope}`));
+  };
 
   const setOwn = (key: string, patch: Partial<TileArrange>) => {
     const own = { ...(layer.tiles[key] ?? {}), ...patch };
@@ -218,6 +280,23 @@ export function BoardArrange({ dashboard, context, onChange }: {
       {/* What a move did, for a screen reader (a drag says nothing by itself). */}
       <p className="sr-only" role="status" aria-live="polite">{said}</p>
       <p className="sr-only" id="arrange-handle-hint">{t('admin.arrange.handleHint')}</p>
+      <Segmented<ArrangeScope>
+        label={t('admin.arrange.scope')}
+        value={scope}
+        options={SCOPES.map((value) => ({ value, label: t(`admin.arrange.scope.${value}`) }))}
+        onChange={pickScope}
+      />
+      {scope !== 'all' && (
+        <Note>
+          <span className="flex flex-wrap items-center gap-xs">
+            {t(follows ? `admin.arrange.scope.follows.${scope}` : `admin.arrange.scope.own.${scope}`)}
+            <Button size="tiny" variant={follows ? 'default' : 'quiet'} onClick={follows ? startOwn : removeOwn}>
+              {t(follows ? `admin.arrange.scope.start.${scope}` : `admin.arrange.scope.remove.${scope}`)}
+            </Button>
+          </span>
+        </Note>
+      )}
+      {!follows && (
       <ol className="m-0 grid list-none gap-2xs p-0" aria-label={t('admin.arrange.list')}>
         {rows.map((row, index) => {
           const [top, bottom] = groupBounds(row);
@@ -263,7 +342,8 @@ export function BoardArrange({ dashboard, context, onChange }: {
           );
         })}
       </ol>
-      {dormant.length > 0 && (
+      )}
+      {!follows && dormant.length > 0 && (
         <Note>
           <span className="flex flex-wrap items-center gap-xs">
             {t('admin.arrange.dormant', { count: dormant.length })}

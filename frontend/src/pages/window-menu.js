@@ -23,7 +23,6 @@ import { choresIo, choresSheet } from './window-chores.js';
 import { timersSheet } from './window-timers.js';
 import { t } from '../core/i18n.js';
 import { canOpenAppSettings, openAppSettings } from '../core/app-bridge.js';
-import { intercomSheet } from './window-intercom.js';
 import { callDinner } from './window-dinner.js';
 import { wifiSheet } from './window-wifi.js';
 import { hasWifiCard } from '../core/wifi-card.js';
@@ -31,8 +30,13 @@ import { hasVolume, volumeSheet } from './window-volume.js';
 import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
 import { dayWeatherLine } from './window-day.js';
 import { calendarPart, peopleSection, weatherSheet } from './window-house.js';
+import { lazyPart } from '../core/lazy.js';
 import { awayReason, awayWords, houseGate } from './window-away.js';
 import { chip, optimistic, row, rowLevel, rowName, rows, section as partSection, switchButton } from './window-parts.js';
+
+/* The Intercom sheet (window-intercom.js: rooms, people, missed calls) is code
+ * loaded on demand: opened by a person, fetched ahead in idle time (core/lazy.js). */
+export const intercomSheetPart = lazyPart('intercom sheet', () => import('./window-intercom.js'));
 
 /** The house-menu part of a window face: `w` is the face's shared state (pages/window.js). */
 export function installMenu(w) {
@@ -358,6 +362,20 @@ export function installMenu(w) {
 
   /** The calendar, where events are also added and changed (window-event.js):
    *  the event sheet's Back comes here, and so does a save. */
+  /* The Intercom sheet (window-intercom.js) is code on demand as well: in
+   * memory by now unless the tap beat the fetch ahead; then it opens once. */
+  let intercomWaiting = false;
+  function openIntercom() {
+    if (!intercomSheetPart.loaded) {
+      if (intercomWaiting) return;
+      intercomWaiting = true;
+      intercomSheetPart.load().then(() => openIntercom(), (error) => console.error('homeframe: the intercom sheet could not be loaded', error))
+        .finally(() => { intercomWaiting = false; });
+      return;
+    }
+    w.openBuilt(intercomSheetPart.loaded.intercomSheet(w), { back: openHouse, route: 'intercom' });
+  }
+
   let calendarWaiting = false;
   function openCalendar() {
     // Its code is on demand (window-calendar.js), and in memory by now unless
@@ -446,7 +464,7 @@ export function installMenu(w) {
         () => openMusicMode(...musicModeRequest()), 'music-mode', { intent: musicModeRequest }),
       entry('Watch', 'mediaPlayer', () => w.openWatch(), 'watch'),
       // Only where this screen has a microphone to call with (the tablet app, a phone).
-      getIntercom().canCall && entry('Intercom', 'phone', () => w.openBuilt(intercomSheet(w), { back: openHouse, route: 'intercom' }), 'intercom'),
+      getIntercom().canCall && entry(getIntercom().missed?.length ? t('intercom.menu.missed', { count: getIntercom().missed.length }) : 'Intercom', 'phone', openIntercom, 'intercom'),
       shown('dinner') && w.live.api?.dinnerReady && housePeople().length > 1 && entry(t('dinner.menu'), 'food', () => callDinner(w), 'dinner'),
       volumeNow !== null && entry('Volume', 'volumeHigh', openVolume, 'volume'),
       shown('shopping') && shoppingList() && entry('Shopping list', 'checkboxMarked', openShopping, 'shopping'),

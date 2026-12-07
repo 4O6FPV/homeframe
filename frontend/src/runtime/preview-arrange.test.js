@@ -60,4 +60,70 @@ describe('Arrange mode live preview (#121)', () => {
     expect(mount).toHaveBeenCalledTimes(2);
     expect(rt.connection.dashboard.arrange).toEqual({ order: ['light'] });
   });
+
+  describe('a rule added in the editor decides before it is saved (#149)', () => {
+    const when = { entity: 'input_boolean.guests', state: 'on' };
+    const layer = { tiles: { light: { when }, fan: { when: { presence: 'home', people: ['person.alex'] } } } };
+    function runtime(states = {}) {
+      const handlers = {};
+      const mount = vi.fn();
+      const previewWatch = vi.fn(() => true);
+      const rt = {
+        connection: {
+          dashboard: { id: 'kitchen', arrange: null }, profile: {}, states, previewWatch,
+          on: (type, fn) => { handlers[type] = fn; },
+        },
+        renderer: { mount, pageId: 'home' },
+        mountGate: { run: (_reason, fn) => fn() },
+      };
+      return { rt, handlers, mount, previewWatch };
+    }
+
+    it('asks the server for the entities the posted rules read, once', () => {
+      const { rt, previewWatch } = runtime({ 'person.alex': { state: 'home' } });
+      const apply = arrangeRemount(rt);
+      apply(layer);
+      expect(previewWatch).toHaveBeenCalledTimes(1);
+      expect(previewWatch.mock.calls[0][0].sort()).toEqual(['input_boolean.guests', 'person.alex']);
+      apply({ ...layer, order: ['fan'] });
+      expect(previewWatch).toHaveBeenCalledTimes(1);
+      // Another rule, another entity: only the new one is asked.
+      apply({ tiles: { ...layer.tiles, timer: { when: { entity: 'sensor.mode', state: 'party' } } } });
+      expect(previewWatch).toHaveBeenLastCalledWith(['sensor.mode']);
+      apply(null);
+      expect(previewWatch).toHaveBeenCalledTimes(2);
+    });
+
+    it('draws the board again when a state it waited for arrives, and not for any other', () => {
+      const { rt, handlers, mount } = runtime({ 'person.alex': { state: 'home' } });
+      arrangeRemount(rt)(layer);
+      expect(mount).toHaveBeenCalledTimes(1);
+      handlers.states({ 'light.kitchen': { state: 'on' }, 'person.alex': { state: 'not_home' } });
+      expect(mount).toHaveBeenCalledTimes(1);
+      handlers.states({ 'input_boolean.guests': { state: 'off' } });
+      expect(mount).toHaveBeenCalledTimes(2);
+      // Heard once: its later changes are the tiles' own to follow.
+      handlers.states({ 'input_boolean.guests': { state: 'on' } });
+      expect(mount).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again on a new socket, and again when the socket was not open', () => {
+      const { rt, handlers, previewWatch } = runtime();
+      previewWatch.mockReturnValueOnce(false);
+      const apply = arrangeRemount(rt);
+      apply(layer);
+      apply(layer);
+      expect(previewWatch).toHaveBeenCalledTimes(2);
+      handlers.hello();
+      expect(previewWatch).toHaveBeenCalledTimes(3);
+      expect(previewWatch.mock.calls[2][0].sort()).toEqual(['input_boolean.guests', 'person.alex']);
+    });
+
+    it('draws without asking where the connection cannot', () => {
+      const { rt, mount } = runtime();
+      delete rt.connection.previewWatch;
+      arrangeRemount(rt)(layer);
+      expect(mount).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -158,3 +158,41 @@ describe('a tile shown twice (#149)', () => {
     expect(phoneCameras(config)).toEqual([{ camera: 'front_door', label: 'Front door' }, { camera: 'yard', label: 'Yard' }]);
   });
 });
+
+describe('the tile left alone at the end of a phone-sized row (#149)', () => {
+  /* Two to a row on a phone-sized glass, and one left alone at the end takes the
+   * whole row (pages/pocket.css `is-odd-out`): counted among the tiles that show. */
+  const oddOut = (root) => tiles(root).filter((t) => t.classList.contains('is-odd-out'))
+    .map((t) => t.textContent.match(/^(Timer|Lights|Speaker|Fan)/)?.[1]);
+
+  it('is nobody when the tiles pair up', async () => {
+    const { root } = await mount(null);
+    expect(oddOut(root)).toEqual([]);
+  });
+
+  it('is the last tile showing: a tile a rule hides is not counted', async () => {
+    const when = { entity: 'input_boolean.guests', state: 'on' };
+    const { root, face } = await mount({ tiles: { 'fan:fan.f': { when } } });
+    // Four tiles in the row's markup, three showing: the third is alone.
+    expect(tiles(root)).toHaveLength(4);
+    expect(shown(root)).toEqual(['Timer', 'Lights', 'Speaker']);
+    expect(oddOut(root)).toEqual(['Speaker']);
+    // The rule shows its tile: four showing, nobody alone.
+    face.update({ ...STATES, 'input_boolean.guests': { state: 'on', attributes: {} } });
+    expect(oddOut(root)).toEqual([]);
+  });
+
+  it('follows a hidden tile in the middle of the row', async () => {
+    const { root } = await mount({ tiles: { light: { when: { after: '18:00', before: '23:00' } } } });
+    expect(shown(root)).toEqual(['Timer', 'Speaker', 'Fan']);
+    expect(oddOut(root)).toEqual(['Fan']);
+  });
+
+  it('counts a large tile as a row of its own', async () => {
+    const { root } = await mount({ tiles: { light: { size: 'l', pinned: true } } });
+    expect(shown(root)).toEqual(['Lights', 'Timer', 'Speaker', 'Fan']);
+    expect(oddOut(root)).toEqual(['Fan']);
+    const { root: paired } = await mount({ tiles: { light: { size: 'l', pinned: true }, 'fan:fan.f': { hidden: true } } });
+    expect(oddOut(paired)).toEqual([]);
+  });
+});

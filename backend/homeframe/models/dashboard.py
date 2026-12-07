@@ -473,6 +473,9 @@ TILE_KEY_PATTERN = r"^[^\x00-\x1f\x7f]{1,160}$"
 #: How many tiles one board may show a second time (#149). The room's row
 #: holds six tiles, so this is already more than a wall can show at once.
 MAX_TILE_COPIES = 8
+#: The screen shapes that can have an arrangement of their own (#149,
+#: core/arrange.py `SHAPES`, frontend/src/core/arrange.js `SHAPES`).
+ArrangeShape = Literal["phone", "tv"]
 
 
 class TileWhen(BaseModel):
@@ -529,9 +532,10 @@ class TileArrange(BaseModel):
     when: TileWhen | None = None
 
 
-class Arrange(BaseModel):
-    """A board's own arrangement of its generated tiles (#121, core/arrange.py).
-    Kept beside the tiles, so regenerating them never wipes it."""
+class ArrangeLayer(BaseModel):
+    """One arrangement of a board's generated tiles: their order, each tile's
+    place, and the tiles shown twice. The board's own (`Arrange`), or one
+    screen shape's in place of it (`Arrange.shapes`)."""
 
     # Tile keys in the household's order; a tile not listed follows, in the
     # generated order.
@@ -575,6 +579,17 @@ class Arrange(BaseModel):
             if source in value:
                 raise ValueError(f"A copy of a copy: {copy!r} (copy the tile itself)")
         return value
+
+
+class Arrange(ArrangeLayer):
+    """A board's own arrangement of its generated tiles (#121, core/arrange.py).
+    Kept beside the tiles, so regenerating them never wipes it."""
+
+    # One screen shape's own arrangement (#149): a phone or a TV draws this
+    # layer in place of the board's, whole (core/arrange.py `resolve`). A shape
+    # not named here draws the board's, as every screen did before. Left out of
+    # the record while empty: a board without one is stored as it was.
+    shapes: dict[ArrangeShape, ArrangeLayer] = Field(default_factory=dict)
 
 
 class Dashboard(BaseModel):
@@ -756,10 +771,15 @@ class Dashboard(BaseModel):
 
     def to_record(self) -> dict[str, Any]:
         record = self.model_dump(mode="json")
-        # No copies (#149): the arrangement is stored as it was before them.
+        # No copies, no shape of its own (#149): the arrangement is stored as
+        # it was before them.
         layer = record.get("arrange")
-        if layer is not None and not layer.get("copies"):
-            layer.pop("copies", None)
+        if layer is not None:
+            for one in (layer, *(layer.get("shapes") or {}).values()):
+                if not one.get("copies"):
+                    one.pop("copies", None)
+            if not layer.get("shapes"):
+                layer.pop("shapes", None)
         return record
 
     @property

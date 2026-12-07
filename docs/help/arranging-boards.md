@@ -16,20 +16,35 @@ Boards → open a board → **Arrange tiles**. Which tiles a room has comes from
 
 - **Duplicate.** Shows the tile a second time, right after the first. The copy starts with the same size, pin and rule, and from then on its size, pin, place and rule are its own: keep the front door camera small all day, and give its copy size L and "only show when" 21:00 to 06:00. A copy always shows what its tile shows, live, because it is the same tile drawn again. **Remove** (on a copy only) takes the copy away and leaves the tile as it was. A board can have up to 8 copies.
 
-The preview beside the list is the real board at the shape you choose: this screen, an upright tablet, a TV or a phone. It changes as you do. Save and publish as with any other change to the board; Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) and the board's History work the same way.
+- **Arrange for.** One arrangement serves every screen unless you give phones or TVs their own. Choose **Phones** or **TVs**, then **Arrange phones separately** (or TVs): that shape starts from the arrangement all screens have now, and from then on its order, sizes, pins, hidden tiles, rules and copies are its own. See "One arrangement per shape" below.
 
-**Restore to generated** puts the board back to the room's order and sizes, with no pins, hidden tiles, rules or copies. **Duplicate board** makes an unpublished copy, arrangement and all, to try a variant or to give another screen.
+The preview beside the list is the real board at the shape you choose: this screen, an upright tablet, a TV or a phone. It changes as you do, and a rule you just added decides on the house's live states right away, before you save. Save and publish as with any other change to the board; Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) and the board's History work the same way.
+
+**Restore to generated** puts the board back to the room's order and sizes on every screen, with no pins, hidden tiles, rules or copies, and no arrangement of their own for phones or TVs. **Duplicate board** makes an unpublished copy, arrangement and all, to try a variant or to give another screen.
+
+## One arrangement per shape
+
+A wall, a phone and a TV are read differently: the camera that leads on the wall may be the last thing you want first on a phone. **Arrange for** lets one board keep a different arrangement for phones, for TVs, or both.
+
+- **All screens** is the board's arrangement. Every screen shows it, as before, until a shape has its own.
+- **Phones** and **TVs** show the arrangement for all screens until you press **Arrange phones separately** (or TVs). The shape then starts as a copy of what all screens have now.
+- From then on the shape's arrangement stands in place of the board's, whole. A change you make for all screens no longer reaches that shape, and a change for the shape reaches nothing else. A tile hidden for all screens can show on phones, and the other way round.
+- **Remove the phones' arrangement** (or the TVs') puts that shape back on the arrangement for all screens. Undo brings it back.
+- Choosing a shape also turns the preview to that shape, so you see what you are arranging.
+
+Which screens count: a **phone** is the Homeframe app on a phone, or a board whose screen size is a phone's; a **TV** is a board whose screen size is a TV's. Tablets, wall screens and e-ink displays always show the arrangement for all screens. A wall board opened in a phone's browser also shows the arrangement for all screens.
 
 ## How rules behave on the screens
 
 - A tile shows as soon as its rule holds, and goes a minute after it stops holding, so a motion sensor that blinks off for a few seconds does not make the row jump. A time window opens and closes on the minute.
-- While Home Assistant cannot say (a sensor unavailable while it restarts), the tile stays as it was. A new rule whose entity a screen does not know yet shows its tile.
+- While Home Assistant cannot say (a sensor unavailable while it restarts), the tile stays as it was. A rule whose entity does not exist shows its tile.
 - A screen decides by its own clock. The e-ink displays decide the same way when the server draws their picture.
 
 ## How copies behave
 
 - A copy and its tile are independent in everything Arrange mode sets. Hiding the tile does not hide its copy, so you can hide the original and keep only a copy with a rule.
 - A board's own tiles come from its room and cannot be removed here, only hidden. If the room stops having a tile (Rooms → the room → **Tiles & scenes**), its copies go with it. Their settings are kept, and they come back if the tile does; Arrange mode lists them and can forget them.
+- Copies belong to the arrangement they were made in: a copy made for phones shows on phones only.
 - A copy counts as a tile: a wall's row holds six, so a copy can push the last tile off the row. On a phone, a copied camera is still listed once among the cameras.
 - **Duplicate board** takes copies along, like the rest of the arrangement. A board shared as a file does not carry its arrangement, so it does not carry copies.
 
@@ -41,6 +56,7 @@ Homeframe draws one board on very different screens: a 15-inch wall, an upright 
 
 - **A tile I arranged went back to normal after I changed the room's tiles**: arrangements follow a tile by what it is (its light, camera or speaker), not by its name. A tile that now points at a different device is a new tile. Settings for tiles a board no longer has are kept, in case the tile comes back; Arrange mode lists them and can forget them.
 - **"Someone is in this room" is grayed out**: the board's room has no presence sensor. Add one under Rooms & people → Rooms, or set up [room presence](room-presence.md).
+- **I changed the arrangement and my phone (or TV) did not follow**: that shape has its own arrangement. Choose it under **Arrange for** and change it there, or remove its arrangement to have it follow all screens again.
 - **A rule never shows its tile**: check the entity's state in Home Assistant (Developer tools → States). The state is matched without regard to case, so `On` and `on` are the same.
 
 More detail: [Boards](../BOARDS.md).

@@ -10,6 +10,33 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **An arrangement per screen shape (#149):** Arrange mode's new **Arrange
+  for** gives phones or TVs their own arrangement of a board's tiles (order,
+  sizes, pins, hidden tiles, rules and copies), started from the one all
+  screens have and removable at any time. A shape without its own shows the
+  board's arrangement exactly as before, and saved arrangements load unchanged.
+- **Arrange mode's preview decides a new rule at once (#149):** a rule added
+  in the editor reads the house's live states before the draft is saved.
+- **Phone-sized screens (#149):** the tile left alone at the end of the row
+  takes the whole row counting only the tiles that show, so a tile hidden by a
+  rule no longer leaves a hole or a stretched tile in the wrong place.
+- **Intercom: call a person, ring every screen, missed calls (#135):** the
+  Intercom sheet now lists people as well as rooms. A person is called
+  wherever they are: the tablets of the room they are in and their phone ring
+  together, and the first to answer takes the call; the others stop ringing
+  ("Answered on another screen"). A room with several tablets rings them all
+  the same way, and a house without voice speakers can call everyone.
+  - A call nobody took, or one the caller gave up, is a missed call on the
+    screen that rang; Menu → Intercom lists them and calls back with a tap.
+  - Quiet hours: a sleeping room or a screen in its night is not rung or lit.
+    The caller is told at once and the room keeps a missed call for the
+    morning; Urgent still rings.
+  - Permissions: a Guest screen answers but does not call, a Kid does not
+    call everyone, and a screen whose access has ended is not rung.
+  - API: `GET /api/intercom` adds `can_answer`, `missed` and people in
+    `rooms`; new target `person:<id>`; new `POST /api/intercom/missed/seen`.
+    A ring the caller hangs up now ends with the reason `withdrawn`
+    (it was `hung_up`). See docs/INTERCOM.md.
 - **A Pi that already runs the Raspberry Pi OS desktop (#189):** the one line
   from Add a screen used to install Homeframe beside the desktop, and the
   screen showed only a text cursor and never its code. The installer now sees

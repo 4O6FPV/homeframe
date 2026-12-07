@@ -1,5 +1,7 @@
-"""The intercom's calls (intercom/calls.py): who can be called, the ring, the
-call and its end, the walkie-talkie leg, and the relay that keeps nothing."""
+"""The intercom's calls (intercom/calls.py): who can be called (a room, a
+person wherever they are, everyone), the ring on several screens with one
+answer, the call and its end, missed calls, quiet hours, who may call and
+answer, the walkie-talkie leg, and the relay that keeps nothing."""
 
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ from homeframe.core.directives import DirectiveBus
 from homeframe.intercom.calls import (
     AUDIO_GRACE_SECONDS,
     MAX_CALL_SECONDS,
+    MISSED_KEEP_SECONDS,
     RING_SECONDS,
     Intercom,
     IntercomError,
@@ -127,7 +130,15 @@ def house():
     operator = SimpleNamespace(id="ops", name="Ops", password_hash="x", person_entity_id=None)
     bus.subscribe(viewer_key("ops"), lambda d: None, kind="browser")
     asleep: set[str] = set()
+    # Where is everyone: person entity -> a room id, "away", or absent (not placed).
+    placed: dict[str, str] = {}
+    # The permissions service: caller key -> the profiles that apply.
+    profiles: dict[str, list] = {}
     ctx = SimpleNamespace(
+        where=SimpleNamespace(
+            placement=lambda entity: SimpleNamespace(room=placed.get(entity))
+        ),
+        permissions=SimpleNamespace(policies_for=lambda key: profiles.get(key, [])),
         directives=bus,
         panels=panels,
         users=Users(alex, operator),
@@ -151,8 +162,30 @@ def house():
     clock = Clock()
     service = Intercom(ctx, clock=clock, wall=lambda: 1_700_000_000.0)
     return SimpleNamespace(
-        service=service, ctx=ctx, heard=heard, clock=clock, alex=alex, asleep=asleep
+        service=service, ctx=ctx, heard=heard, clock=clock, alex=alex, asleep=asleep,
+        placed=placed, profiles=profiles, bus=bus,
     )
+
+
+def add_tablet(h, panel_id: str, room: str):
+    """One more tablet with its app connected; its end."""
+    h.ctx.panels.panels[panel_id] = tablet(panel_id, room)
+    h.bus.subscribe(
+        panel_id, lambda d, p=panel_id: h.heard.setdefault(p, []).append(d), kind="agent"
+    )
+    return h.service.screen_end(h.ctx.panels.get(panel_id))
+
+
+def profile(name: str, *, ended: bool = False) -> list:
+    return [SimpleNamespace(profile=name, ended=ended)]
+
+
+def phone(h):
+    return h.service.phone_end(h.alex)
+
+
+def rang(heard, who) -> list[dict]:
+    return [d["call"] for d in heard.get(who, []) if d["type"] == "intercom"]
 
 
 def last(heard, who):
@@ -171,9 +204,14 @@ def test_the_directory_is_rooms_with_a_microphone_or_a_puck_and_phones(house) ->
     rooms = house.service.directory(bedside(house))
     by_target = {r["target"]: r for r in rooms}
     # Not its own room; the Pi-only room is reached through its puck; a room
-    # with nothing is not offered; the phone of a signed-in person is, an
-    # account linked to nobody (the operator) is not.
-    assert set(by_target) == {"room:living_room", "room:kitchen", "user:alex"}
+    # with nothing is not offered; a person who can be reached is (here on
+    # their signed-in phone), an account linked to nobody (the operator) is
+    # not; with a tablet and a phone to ring, so is everyone.
+    assert set(by_target) == {
+        "everyone", "room:living_room", "room:kitchen", "person:person.alex"
+    }
+    assert by_target["person:person.alex"]["via"] == "phone"
+    assert by_target["everyone"]["how"] == "live"
     assert by_target["room:living_room"]["how"] == "live"
     assert by_target["room:kitchen"]["how"] == "walkie"
     assert house.service.can_talk(house.ctx.panels.get("kitchenpi")) is False
@@ -310,7 +348,8 @@ def test_home_assistants_voice_commands_arrive_over_mqtt(house) -> None:
     heard["fn"]("house/intercom/call", '{"from_area": "bedroom", "room": "living room"}')
     assert last(house.heard, "lounge")["state"] == "ringing"
     heard["fn"]("house/intercom/hangup", '{"area": "bedroom"}')
-    assert last(house.heard, "lounge")["reason"] == "hung_up"
+    # Given up before anyone answered: a missed call in the living room.
+    assert last(house.heard, "lounge")["reason"] == "withdrawn"
     heard["fn"]("house/intercom/call", "not json")  # logged, ignored
     heard["fn"]("house/intercom/call", '{"from_area": "garage", "room": "bedroom"}')  # refused
 
@@ -318,10 +357,14 @@ def test_home_assistants_voice_commands_arrive_over_mqtt(house) -> None:
 def test_everyone_is_one_message_on_every_rooms_speaker(house) -> None:
     s, h = house.service, house
     entities = h.ctx.registry.snapshot.entities
-    # One speaker: no "Everyone" — it would be the kitchen by another name.
-    assert "everyone" not in {r["target"] for r in s.directory(bedside(h))}
+    # One speaker is the kitchen by another name: everyone is the tablets and
+    # phones, rung at once. Speakers in two rooms: one message on all of them.
+    assert s.directory(bedside(h))[0] == {
+        "target": "everyone", "kind": "everyone", "name": "Everyone", "how": "live",
+        "busy": False, "asleep": False,
+    }
     entities["assist_satellite.garage_puck"] = puck("assist_satellite.garage_puck", "garage")
-    assert s.directory(bedside(h))[0]["target"] == "everyone"
+    assert s.directory(bedside(h))[0]["how"] == "walkie"
     call = s.place(bedside(h), "everyone")
     assert call["mode"] == "walkie" and call["state"] == "recording"
     s.finish_recording(call["id"], bedside(h))
@@ -333,3 +376,263 @@ def test_everyone_is_one_message_on_every_rooms_speaker(house) -> None:
     assert target == {
         "entity_id": ["assist_satellite.garage_puck", "assist_satellite.kitchen_puck"]
     }
+
+
+# --- who is called -------------------------------------------------------------
+
+
+def test_a_room_rings_every_tablet_in_it_and_the_first_answer_takes_the_call(house) -> None:
+    s, h = house.service, house
+    second = add_tablet(h, "lounge2", "living_room")
+    call = s.place(bedside(h), "room:living_room")
+    # The caller sees the room while both ring.
+    assert call["state"] == "ringing"
+    assert call["peer"] == {
+        "id": "room:living_room", "kind": "room", "name": "Living room", "room": "living_room"
+    }
+    assert last(h.heard, "lounge")["state"] == last(h.heard, "lounge2")["state"] == "ringing"
+
+    # Two answers at once: the first has the call, the second is told so.
+    assert s.answer(call["id"], second)["state"] == "live"
+    with pytest.raises(IntercomError) as late:
+        s.answer(call["id"], lounge(h))
+    assert (late.value.status, late.value.code) == (409, "answered_elsewhere")
+    stopped = last(h.heard, "lounge")
+    assert (stopped["state"], stopped["reason"]) == ("ended", "answered_elsewhere")
+    assert last(h.heard, "lounge2")["state"] == "live"
+    assert last(h.heard, "bedside")["peer"]["id"] == "panel:lounge2"
+
+    # The screen that lost carries no audio, is free for another call, and
+    # hears nothing more of this one.
+    with pytest.raises(IntercomError):
+        s.attach(call["id"], lounge(h), lambda d: None)
+    assert s.frame(call["id"], lounge(h), b"\x01") is False
+    assert s.calls_for(lounge(h)) == []
+    heard_before = len(h.heard["lounge"])
+    s.hangup(call["id"], bedside(h))
+    assert len(h.heard["lounge"]) == heard_before
+    assert last(h.heard, "lounge2")["reason"] == "hung_up"
+
+
+def test_a_person_is_called_where_they_are(house) -> None:
+    s, h = house.service, house
+    # In the living room: its tablet and their phone ring together.
+    h.placed["person.alex"] = "living_room"
+    reach = s.reach("person:person.alex", bedside(h))
+    assert [e.key for e in reach.ends] == ["panel:lounge", "user:alex"]
+    assert (reach.via, reach.room_id) == ("room", "living_room")
+    call = s.place(bedside(h), "person:person.alex")
+    assert call["peer"]["name"] == "Alex" and call["peer"]["kind"] == "person"
+    assert last(h.heard, "lounge")["state"] == last(h.heard, "alex")["state"] == "ringing"
+    s.answer(call["id"], phone(h))
+    assert last(h.heard, "lounge")["reason"] == "answered_elsewhere"
+    assert last(h.heard, "bedside")["peer"]["name"] == "Alex's phone"
+    s.hangup(call["id"], phone(h))
+
+    # The short form of the target is the same person.
+    assert s.reach("person:alex", bedside(h)).ends == reach.ends
+    # Their own phone does not ring itself, and does not list them.
+    assert [e.key for e in s.reach("person:person.alex", phone(h)).ends] == ["panel:lounge"]
+    assert "person:person.alex" not in {r["target"] for r in s.directory(phone(h))}
+
+    # Away, or not placed: their phone alone.
+    for where in ("away", None):
+        h.placed.pop("person.alex", None)
+        if where:
+            h.placed["person.alex"] = where
+        reach = s.reach("person:person.alex", bedside(h))
+        assert [e.key for e in reach.ends] == ["user:alex"] and reach.via == "phone"
+
+
+def test_a_person_with_no_phone_open_falls_back_to_the_speaker_or_says_why(house) -> None:
+    s, h = house.service, house
+    # Their phone is not signed in any more.
+    h.ctx.directives._subscribers.pop(viewer_key("alex"), None)  # noqa: SLF001
+    # In a room with only a speaker: a spoken message there.
+    h.placed["person.alex"] = "kitchen"
+    entry = next(r for r in s.directory(bedside(h)) if r["target"] == "person:person.alex")
+    assert (entry["how"], entry["via"], entry["room"]) == ("walkie", "speaker", "kitchen")
+    assert entry["where"] == "Kitchen"
+    call = s.place(bedside(h), "person:person.alex")
+    assert (call["mode"], call["state"]) == ("walkie", "recording")
+    s.hangup(call["id"], bedside(h))
+    # In a room with nothing, away, or not placed: nobody rings, and the
+    # refusal says which. The whole house is never rung to find one person.
+    for where, code in (("garage", "nobody"), ("away", "away"), (None, "unplaced")):
+        h.placed.pop("person.alex", None)
+        if where:
+            h.placed["person.alex"] = where
+        with pytest.raises(IntercomError) as refused:
+            s.place(bedside(h), "person:person.alex")
+        assert (refused.value.status, refused.value.code) == (404, code)
+        assert "person:person.alex" not in {r["target"] for r in s.directory(bedside(h))}
+    with pytest.raises(IntercomError) as unknown:
+        s.place(bedside(h), "person:person.nobody")
+    assert unknown.value.code == "nobody"
+
+
+def test_everyone_without_speakers_rings_every_screen_and_one_decline_is_not_all(house) -> None:
+    s, h = house.service, house
+    den = add_tablet(h, "den", "garage")
+    call = s.place(bedside(h), "everyone")
+    assert call["mode"] == "live" and call["peer"]["name"] == "Everyone"
+    for who in ("lounge", "den", "alex"):
+        assert last(h.heard, who)["state"] == "ringing"
+    # One room says not now: it stops there, and rings on elsewhere.
+    declined = s.decline(call["id"], den)
+    assert (declined["state"], declined["reason"]) == ("ended", "declined")
+    assert last(h.heard, "den")["reason"] == "declined"
+    assert last(h.heard, "bedside")["state"] == "ringing"
+    assert last(h.heard, "lounge")["state"] == "ringing"
+    with pytest.raises(IntercomError):
+        s.answer(call["id"], den)
+    # The last ones decline: the call is declined.
+    s.decline(call["id"], lounge(h))
+    s.decline(call["id"], phone(h))
+    assert last(h.heard, "bedside")["reason"] == "declined"
+
+    # A call to one room is one party: its decline ends the call at once.
+    add_tablet(h, "lounge2", "living_room")
+    call = s.place(bedside(h), "room:living_room")
+    s.decline(call["id"], lounge(h))
+    assert last(h.heard, "lounge2")["reason"] == "declined"
+    assert last(h.heard, "bedside")["reason"] == "declined"
+
+
+# --- missed calls and quiet hours -------------------------------------------------
+
+
+def test_a_ring_that_runs_out_or_is_given_up_is_a_missed_call(house) -> None:
+    s, h = house.service, house
+    add_tablet(h, "lounge2", "living_room")
+    call = s.place(bedside(h), "room:living_room")
+    h.clock.t += RING_SECONDS + 1
+    s.tick()
+    for who in ("bedside", "lounge", "lounge2"):
+        assert last(h.heard, who)["reason"] == "no_answer"
+    missed = s.missed(lounge(h))
+    assert missed == [{
+        "id": call["id"],
+        "from": {"id": "panel:bedside", "kind": "screen", "name": "Bedside", "room": "bedroom"},
+        "target": "room:bedroom", "why": "no_answer", "urgent": False,
+        "at_ms": 1_700_000_000_000,
+    }]
+    assert len(s.missed(h.service.screen_end(h.ctx.panels.get("lounge2")))) == 1
+    assert s.missed(bedside(h)) == []
+    assert ("lounge", "missed") in [
+        (p, d["what"]) for p, k, d in h.ctx.events.recorded if k == "intercom"
+    ]
+
+    # The caller hangs up while it rings: missed there too, newest first.
+    call = s.place(phone(h), "room:living_room")
+    s.hangup(call["id"], phone(h))
+    assert last(h.heard, "lounge")["reason"] == "withdrawn"
+    assert [(m["why"], m["target"]) for m in s.missed(lounge(h))] == [
+        ("withdrawn", "user:alex"), ("no_answer", "room:bedroom")
+    ]
+    # An answered or declined call is not missed.
+    call = s.place(bedside(h), "room:living_room")
+    s.decline(call["id"], lounge(h))
+    assert len(s.missed(lounge(h))) == 2
+
+    # Seen, they go; unseen, they go after a day.
+    s.clear_missed(lounge(h))
+    assert s.missed(lounge(h)) == []
+    h.clock.t += MISSED_KEEP_SECONDS + 1
+    s.tick()
+    assert s._missed == {}  # noqa: SLF001
+
+
+def test_quiet_hours_do_not_ring_or_light_the_screen_and_leave_a_missed_call(house) -> None:
+    s, h = house.service, house
+    h.asleep.add("lounge")
+    with pytest.raises(IntercomError) as asleep:
+        s.place(bedside(h), "room:living_room")
+    assert (asleep.value.status, asleep.value.code) == (409, "asleep")
+    # Nothing reached the sleeping screen: no card, no chime, no light.
+    assert rang(h.heard, "lounge") == []
+    assert [(m["why"], m["from"]["name"]) for m in s.missed(lounge(h))] == [("quiet", "Bedside")]
+    assert s.calls_for(bedside(h)) == []
+    entry = next(r for r in s.directory(bedside(h)) if r["target"] == "room:living_room")
+    assert entry["asleep"] is True
+
+    # One tablet of the room asleep, one awake: only the awake one rings.
+    add_tablet(h, "lounge2", "living_room")
+    call = s.place(bedside(h), "room:living_room")
+    assert last(h.heard, "lounge2")["state"] == "ringing"
+    assert rang(h.heard, "lounge") == []
+    assert call["peer"]["id"] == "panel:lounge2"
+    s.hangup(call["id"], bedside(h))
+
+    # Urgent rings both.
+    call = s.place(bedside(h), "room:living_room", urgent=True)
+    assert last(h.heard, "lounge")["state"] == "ringing"
+    assert last(h.heard, "lounge")["urgent"] is True
+
+
+def test_a_person_asleep_is_not_rung_on_their_phone_either(house, monkeypatch) -> None:
+    s, h = house.service, house
+    h.placed["person.alex"] = "living_room"
+    monkeypatch.setattr(s, "_room_asleep", lambda room: room == "living_room")
+    with pytest.raises(IntercomError) as asleep:
+        s.place(bedside(h), "person:person.alex")
+    assert asleep.value.code == "asleep"
+    assert rang(h.heard, "alex") == [] and rang(h.heard, "lounge") == []
+    assert [m["why"] for m in s.missed(phone(h))] == ["quiet"]
+    call = s.place(bedside(h), "person:person.alex", urgent=True)
+    assert call["state"] == "ringing" and last(h.heard, "alex")["state"] == "ringing"
+
+
+# --- who may call and answer ---------------------------------------------------------
+
+
+def test_a_guest_answers_but_does_not_call_and_a_kid_does_not_call_everyone(house) -> None:
+    s, h = house.service, house
+    h.profiles["panel:bedside"] = profile("guest")
+    assert s.rights(bedside(h)) == {"call": False, "everyone": False, "answer": True}
+    assert s.directory(bedside(h)) == []
+    with pytest.raises(IntercomError) as refused:
+        s.place(bedside(h), "room:living_room")
+    assert (refused.value.status, refused.value.code) == (403, "not_permitted")
+    assert rang(h.heard, "lounge") == []
+    # By voice from that room as well.
+    with pytest.raises(IntercomError) as by_voice:
+        s.voice_call("bedroom", "Living room")
+    assert by_voice.value.code == "not_permitted"
+    # It still rings there, and the guest answers.
+    call = s.place(lounge(h), "room:bedroom")
+    assert s.answer(call["id"], bedside(h))["state"] == "live"
+    s.hangup(call["id"], bedside(h))
+
+    h.profiles["panel:bedside"] = profile("kid")
+    assert "everyone" not in {r["target"] for r in s.directory(bedside(h))}
+    with pytest.raises(IntercomError) as everyone:
+        s.place(bedside(h), "everyone")
+    assert everyone.value.code == "not_permitted"
+    assert s.place(bedside(h), "room:living_room")["state"] == "ringing"
+
+    # A person's profile is their phone's.
+    h.profiles["user:alex"] = profile("guest")
+    with pytest.raises(IntercomError) as from_phone:
+        s.place(phone(h), "room:kitchen")
+    assert from_phone.value.code == "not_permitted"
+
+
+def test_a_screen_whose_access_has_ended_is_not_rung_and_cannot_answer(house) -> None:
+    s, h = house.service, house
+    second = add_tablet(h, "lounge2", "living_room")
+    h.profiles["panel:lounge"] = profile("guest", ended=True)
+    assert s.rights(lounge(h)) == {"call": False, "everyone": False, "answer": False}
+    call = s.place(bedside(h), "room:living_room")
+    assert rang(h.heard, "lounge") == [] and last(h.heard, "lounge2")["state"] == "ringing"
+    # Access that ends while it rings: Answer is refused, the ring goes on.
+    h.profiles["panel:lounge2"] = profile("guest", ended=True)
+    with pytest.raises(IntercomError) as refused:
+        s.answer(call["id"], second)
+    assert (refused.value.status, refused.value.code) == (403, "not_permitted")
+    assert last(h.heard, "bedside")["state"] == "ringing"
+    s.hangup(call["id"], bedside(h))
+    # With nobody left who may answer, the room is nobody to call.
+    with pytest.raises(IntercomError) as nobody:
+        s.place(bedside(h), "room:living_room")
+    assert nobody.value.code == "nobody"

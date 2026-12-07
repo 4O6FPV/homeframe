@@ -55,6 +55,21 @@ def test_decide(case: dict) -> None:
     assert arrange.decide(case["when"], case["states"], _at(case["now"])) is case["decide"]
 
 
+@pytest.mark.parametrize("case", CASES["resolve"], ids=lambda c: c["name"])
+def test_resolve(case: dict) -> None:
+    layer = arrange.resolve(case["arrange"], case["shape"])
+    assert layer == case["layer"]
+    if "tiles" in case:
+        assert [t["label"] for t in arrange.apply(case["tiles"], layer)] == case["labels"]
+
+
+@pytest.mark.parametrize(
+    "case", CASES["shape_of"], ids=lambda c: f"{c['form']}/{c['device_class']}"
+)
+def test_shape_of(case: dict) -> None:
+    assert arrange.shape_of(form=case["form"], device_class=case["device_class"]) == case["shape"]
+
+
 def test_no_layer_leaves_the_tiles_themselves() -> None:
     tiles = [{"kind": "light", "entity": "light.a", "label": "Lights"}]
     assert arrange.apply(tiles, None) == tiles
@@ -209,3 +224,125 @@ def test_eink_states_follow_the_rules() -> None:
     by_night = [s.label for s in states_from(states, {"tiles": tiles}, now=_at("19:00"))]
     assert "Fan" not in by_day and "Lights" in by_day
     assert "Fan" in by_night
+
+
+# --- a shape's own arrangement (#149) ---------------------------------------------
+
+SHAPED = {
+    "order": ["light", "timer:timer.oven"],
+    "tiles": {"light": {"size": "l"}},
+    "shapes": {
+        "phone": {
+            "order": ["timer:timer.oven"],
+            "tiles": {"light": {"when": {"entity": "input_boolean.guests", "state": "on"}}},
+            "copies": {"light~2": "light"},
+        },
+        "tv": {"order": [], "tiles": {"timer:timer.oven": {"hidden": True}}},
+    },
+}
+
+#: Arrangements as boards stored them before shapes: (what is on disk, the tiles in order).
+STORED_BEFORE_SHAPES = [
+    None,
+    {"order": ["light", "timer:timer.oven"], "tiles": {}},
+    {
+        "order": [],
+        "tiles": {
+            "light": {"size": "s", "pinned": True, "hidden": False, "when": None},
+            "timer:timer.oven": {
+                "size": None, "pinned": False, "hidden": False,
+                "when": {
+                    "after": "18:00", "before": "23:00", "presence": None, "people": [],
+                    "sensors": [], "room": None, "entity": None, "state": None, "invert": False,
+                },
+            },
+        },
+    },
+    {
+        "order": ["timer:timer.oven~2", "light"],
+        "tiles": {
+            "timer:timer.oven~2": {"size": "l", "pinned": False, "hidden": False, "when": None}
+        },
+        "copies": {"timer:timer.oven~2": "timer:timer.oven"},
+    },
+]
+
+
+@pytest.mark.parametrize("stored", STORED_BEFORE_SHAPES)
+def test_an_arrangement_stored_before_shapes_loads_and_is_stored_unchanged(stored) -> None:
+    """Stored-data compatibility: a record from before `shapes` loads, has no
+    shape of its own, is written back as it was, and every shape of screen
+    draws it exactly as before."""
+    tiles = [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"},
+    ]
+    board = Dashboard.model_validate({**window_board("kitchen", tiles=tiles), "arrange": stored})
+    record = board.to_record()["arrange"]
+    if stored is None:
+        assert board.arrange is None and record is None
+    else:
+        assert board.arrange is not None and board.arrange.shapes == {}
+        assert "shapes" not in record
+        assert set(record) == set(stored)
+        assert record["order"] == stored["order"]
+        assert record.get("copies") == stored.get("copies")
+        assert set(record["tiles"]) == set(stored["tiles"])
+    before = arrange.apply(tiles, stored)
+    for shape in (None, "phone", "tv", "tablet"):
+        layer = arrange.resolve(record, shape)
+        assert layer is record
+        assert arrange.apply(tiles, layer) == before
+
+
+def test_shapes_round_trip_each_stored_as_a_layer() -> None:
+    board = Dashboard.model_validate({**window_board("kitchen"), "arrange": SHAPED})
+    assert board.arrange is not None
+    record = board.to_record()["arrange"]
+    assert set(record["shapes"]) == {"phone", "tv"}
+    # A shape without copies is stored without the field, like the board's own layer.
+    assert record["shapes"]["phone"]["copies"] == {"light~2": "light"}
+    assert "copies" not in record["shapes"]["tv"] and "copies" not in record
+    assert Dashboard.model_validate({**window_board("kitchen"), "arrange": record}).arrange == (
+        board.arrange
+    )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        # Not a shape a board can arrange for.
+        {"shapes": {"tablet": {"order": []}}},
+        {"shapes": {"watch": {}}},
+        # A shape's layer is checked like the board's.
+        {"shapes": {"phone": {"tiles": {"light": {"size": "huge"}}}}},
+        {"shapes": {"phone": {"copies": {"light": "light"}}}},
+        {"shapes": {"tv": {"order": ["bad\nkey"]}}},
+        {"shapes": {"phone": []}},
+    ],
+)
+def test_bad_shapes_are_refused(bad: dict) -> None:
+    with pytest.raises(ValidationError):
+        Arrange.model_validate(bad)
+
+
+def test_a_shapes_own_layer_has_no_shapes_of_its_own() -> None:
+    nested = {"order": ["light"], "shapes": {"tv": {}}}
+    layer = Arrange.model_validate({"shapes": {"phone": nested}})
+    assert "shapes" not in layer.model_dump(mode="json")["shapes"]["phone"]
+
+
+def test_a_shapes_rules_are_in_the_boards_subscription() -> None:
+    board = Dashboard.model_validate({**window_board("kitchen"), "arrange": SHAPED})
+    assert "input_boolean.guests" in collect_entity_ids(board)
+    assert arrange.rule_entities(SHAPED) == {"input_boolean.guests"}
+
+
+def test_eink_draws_the_boards_own_layer_never_a_shapes() -> None:
+    tiles = [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"},
+    ]
+    out = arrange.apply(tiles, arrange.resolve(SHAPED, None))
+    assert [t["label"] for t in out] == ["Lights", "Timer"]
+    assert out[0]["size"] == "l" and "when" not in out[0]

@@ -123,4 +123,11 @@ describe('the wall face on a phone-sized glass (#89)', () => {
     expect(presets).not.toMatch(/\.hd-win:not\(\.hd-win--phone\)/);
     expect(presets).toMatch(/\.hd-win:not\(\.hd-win--phone, \.is-pocket\)/);
   });
+
+  it('gives the whole row to the tile the tiles marked alone, not to the last in the markup (#149)', () => {
+    // A tile a rule hides is still the row's child: `:last-child:nth-child(odd)` counted it.
+    const css = readFileSync(runtimeCssFiles().find((file) => file.endsWith('/pages/pocket.css')), 'utf8');
+    expect(css).toMatch(/\.hd-win\.is-pocket \.hd-win__tile\.is-odd-out \{ grid-column: 1 \/ -1; \}/);
+    expect(css).not.toMatch(/hd-win__tile:last-child:nth-child\(odd\)/);
+  });
 });

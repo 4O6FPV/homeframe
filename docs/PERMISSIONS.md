@@ -399,6 +399,18 @@ read and a search to add songs, with "Guest · you can add songs"; transport,
 seek, volume, rooms, the queue's own controls, End and the playlists are not
 drawn. Homeframe for TV is checked on the server the same way.
 
+## Intercom
+
+Who may place and answer an [intercom](INTERCOM.md#who-may-call-and-answer)
+call follows the profile of the screen, or of the person on their phone:
+
+- **Kid**: calls rooms and people, not everyone at once.
+- **Guest**: answers a call that rings on its screen, and places none; the
+  screen has no Intercom entry.
+- **Access that has ended**: the screen is not rung at all.
+
+The server refuses the rest (`403`, `not_permitted`), by voice as well.
+
 ## Voice
 
 A tablet's wake word talks to Home Assistant's Assist, and Assist acts as Home

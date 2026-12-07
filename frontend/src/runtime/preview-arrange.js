@@ -11,11 +11,18 @@
  * caches nothing (core/connection.js), so an arrangement posted here never
  * becomes what this browser paints first on an ordinary load.
  *
+ * A rule added in the editor decides at once (#149): the entities the posted
+ * arrangement's rules read are asked of the server over this draft's socket
+ * (`connection.previewWatch`, answered for a draft preview only), and the
+ * board is drawn again when their states arrive, so the rule is decided
+ * before the paint like any saved one.
+ *
  * The message is `{ type: 'homeframe:preview', arrange }` (an arrangement, or
  * null for none). On start this page posts `{ type: 'homeframe:preview-ready' }`
  * so the editor can send the arrangement it has.
  */
 
+import { ruleEntities } from '../core/arrange.js';
 import { PREVIEW_MESSAGE, READY_MESSAGE } from './preview-theme.js';
 
 export function startArrangePreview({ pins, apply, win = typeof window !== 'undefined' ? window : null } = {}) {
@@ -41,6 +48,9 @@ export function startArrangePreview({ pins, apply, win = typeof window !== 'unde
  */
 export function arrangeRemount(rt, pageId = null) {
   let wanted;
+  /** Rule entities asked of the server on this socket, and those still unheard of. */
+  let asked = new Set();
+  const awaited = new Set();
   const draw = () => {
     const { connection, renderer, mountGate } = rt;
     if (!connection.dashboard || wanted === undefined) return;
@@ -49,11 +59,33 @@ export function arrangeRemount(rt, pageId = null) {
       renderer.mount(connection.dashboard, connection.profile, connection.states, renderer.pageId ?? pageId);
     });
   };
+  /* What the unsaved rules read, asked once a socket (the server skips what the draft already names). */
+  const watch = () => {
+    const { connection } = rt;
+    if (!wanted || typeof connection.previewWatch !== 'function') return;
+    const fresh = ruleEntities(wanted).filter((id) => !asked.has(id));
+    if (!fresh.length || !connection.previewWatch(fresh)) return;
+    for (const id of fresh) {
+      asked.add(id);
+      if (!connection.states?.[id]) awaited.add(id);
+    }
+  };
   rt.connection.on('hello', () => {
+    // A new socket knows only the saved draft's entities again.
+    asked = new Set();
+    awaited.clear();
+    watch();
     if (wanted !== undefined && rt.connection.dashboard?.arrange !== wanted) draw();
+  });
+  rt.connection.on('states', (changed) => {
+    // A state the new rule was waiting on: decided before the paint, on a fresh mount.
+    let heard = false;
+    for (const id of Object.keys(changed ?? {})) heard = awaited.delete(id) || heard;
+    if (heard) draw();
   });
   return (layer) => {
     wanted = layer;
+    watch();
     draw();
   };
 }

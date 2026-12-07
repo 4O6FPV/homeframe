@@ -1,5 +1,5 @@
 {
-  "about": "Arrange mode (#121): the same cases for the server (core/arrange.py, tests/unit/test_arrange.py) and the screens (frontend/src/core/arrange.js, arrange.test.js), so a wall and an e-ink display in one room never disagree. `now` is the screen's own clock, HH:MM. `decide` is true (shows), false (hidden) or null (undecided: the screen keeps what it showed; with nothing shown yet, it shows).",
+  "about": "Arrange mode (#121, #149): the same cases for the server (core/arrange.py, tests/unit/test_arrange.py) and the screens (frontend/src/core/arrange.js, arrange.test.js), so a wall and an e-ink display in one room never disagree. `now` is the screen's own clock, HH:MM. `decide` is true (shows), false (hidden) or null (undecided: the screen keeps what it showed; with nothing shown yet, it shows).",
   "keys": [
     {
       "tiles": [
@@ -112,6 +112,109 @@
       "labels": ["Timer", "Lights"],
       "keys": ["timer:timer.oven", "light"]
     }
+  ],
+  "resolve": [
+    {
+      "name": "no arrangement: none, whatever the shape",
+      "arrange": null, "shape": "phone", "layer": null
+    },
+    {
+      "name": "no shapes: the board's layer, for a wall",
+      "arrange": {"order": ["light"], "tiles": {"light": {"size": "l"}}},
+      "shape": null,
+      "layer": {"order": ["light"], "tiles": {"light": {"size": "l"}}}
+    },
+    {
+      "name": "no shapes: the board's layer, for a phone too",
+      "arrange": {"order": ["light"], "tiles": {"light": {"size": "l"}}},
+      "shape": "phone",
+      "layer": {"order": ["light"], "tiles": {"light": {"size": "l"}}}
+    },
+    {
+      "name": "empty shapes are no shapes",
+      "arrange": {"order": ["light"], "tiles": {}, "shapes": {}},
+      "shape": "tv",
+      "layer": {"order": ["light"], "tiles": {}, "shapes": {}}
+    },
+    {
+      "name": "a phone draws its own layer, whole: nothing of the board's is merged in",
+      "arrange": {
+        "order": ["light", "timer:timer.oven"],
+        "tiles": {"light": {"size": "l", "when": {"after": "18:00"}}, "timer:timer.oven": {"hidden": true}},
+        "copies": {"light~2": "light"},
+        "shapes": {"phone": {"order": ["timer:timer.oven"], "tiles": {"light": {"pinned": true}}}}
+      },
+      "shape": "phone",
+      "layer": {"order": ["timer:timer.oven"], "tiles": {"light": {"pinned": true}}},
+      "tiles": [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"}
+      ],
+      "labels": ["Lights", "Timer"]
+    },
+    {
+      "name": "a wall beside it draws the board's, without the shapes",
+      "arrange": {
+        "order": ["light", "timer:timer.oven"],
+        "tiles": {"light": {"size": "l", "when": {"after": "18:00"}}, "timer:timer.oven": {"hidden": true}},
+        "copies": {"light~2": "light"},
+        "shapes": {"phone": {"order": ["timer:timer.oven"], "tiles": {"light": {"pinned": true}}}}
+      },
+      "shape": null,
+      "layer": {
+        "order": ["light", "timer:timer.oven"],
+        "tiles": {"light": {"size": "l", "when": {"after": "18:00"}}, "timer:timer.oven": {"hidden": true}},
+        "copies": {"light~2": "light"}
+      },
+      "tiles": [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"}
+      ],
+      "labels": ["Lights", "Lights"]
+    },
+    {
+      "name": "a TV without its own draws the board's, though phones have theirs",
+      "arrange": {"order": ["light"], "tiles": {}, "shapes": {"phone": {"order": [], "tiles": {"light": {"hidden": true}}}}},
+      "shape": "tv",
+      "layer": {"order": ["light"], "tiles": {}}
+    },
+    {
+      "name": "a TV's own layer, with its own copies",
+      "arrange": {"order": [], "tiles": {}, "shapes": {"tv": {"order": [], "tiles": {"light~2": {"size": "l"}}, "copies": {"light~2": "light"}}}},
+      "shape": "tv",
+      "layer": {"order": [], "tiles": {"light~2": {"size": "l"}}, "copies": {"light~2": "light"}},
+      "tiles": [{"kind": "light", "entity": "light.a", "label": "Lights"}],
+      "labels": ["Lights", "Lights"]
+    },
+    {
+      "name": "a shape's own layer that says nothing: the tiles as generated on that shape",
+      "arrange": {"order": ["light"], "tiles": {"timer:timer.oven": {"hidden": true}}, "shapes": {"phone": {"order": [], "tiles": {}}}},
+      "shape": "phone",
+      "layer": {"order": [], "tiles": {}},
+      "tiles": [
+        {"kind": "timer", "entity": "timer.oven", "label": "Timer"},
+        {"kind": "light", "entity": "light.a", "label": "Lights"}
+      ],
+      "labels": ["Timer", "Lights"]
+    },
+    {
+      "name": "a shape nobody arranges for (a tablet) draws the board's",
+      "arrange": {"order": ["light"], "tiles": {}, "shapes": {"phone": {"order": [], "tiles": {}}}},
+      "shape": "tablet",
+      "layer": {"order": ["light"], "tiles": {}}
+    }
+  ],
+  "shape_of": [
+    {"form": null, "device_class": "pi-hdmi", "shape": null},
+    {"form": null, "device_class": "tablet", "shape": null},
+    {"form": "tablet", "device_class": "tablet", "shape": null},
+    {"form": null, "device_class": "other", "shape": null},
+    {"form": null, "device_class": null, "shape": null},
+    {"form": null, "device_class": "phone", "shape": "phone"},
+    {"form": "phone", "device_class": "pi-hdmi", "shape": "phone"},
+    {"form": "phone", "device_class": "tv", "shape": "phone"},
+    {"form": "tablet", "device_class": "phone", "shape": "phone"},
+    {"form": null, "device_class": "tv", "shape": "tv"}
   ],
   "decide": [
     {"name": "no rule", "when": null, "now": "12:00", "states": {}, "decide": true},

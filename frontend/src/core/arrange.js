@@ -16,6 +16,12 @@
  * generated tile's key): its own place, size, pin and rule, and no content of
  * its own, so it is always the generated tile as it is now.
  *
+ * One screen shape can have an arrangement of its own (#149):
+ * `arrange.shapes` (`phone`, `tv`) holds a whole layer drawn in place of the
+ * board's (`resolveArrange`). The server picks the layer for the screen asking,
+ * so a screen is only ever handed the one it draws; the admin resolves the
+ * same way for its preview and its list.
+ *
  * The same rules run on the server for the e-ink pictures it draws
  * (backend/homeframe/core/arrange.py); both are tested against one set of cases
  * (backend/tests/fixtures/arrange_cases.json), so a wall and an e-ink display
@@ -102,6 +108,46 @@ export function hasLayer(arrange) {
     || Object.keys(arrange.copies ?? {}).length);
 }
 
+/* --- a shape's own layer -------------------------------------------------- */
+
+/** The screen shapes that can have their own arrangement (`arrange.shapes`). */
+export const SHAPES = ['phone', 'tv'];
+const LAYER_KEYS = ['order', 'tiles', 'copies'];
+
+/**
+ * Which shape a screen is, for `resolveArrange`: `phone` (the Homeframe app on
+ * a phone, or a board made for a phone-sized screen), `tv` (a board made for a
+ * TV), or null for every other screen. `form` is what the app said it runs
+ * on, `deviceClass` the board's screen size's.
+ *
+ * @param {{ form?: string | null, deviceClass?: string | null }} [screen]
+ * @returns {'phone' | 'tv' | null}
+ */
+export function shapeOf({ form = null, deviceClass = null } = {}) {
+  if (form === 'phone' || deviceClass === 'phone') return 'phone';
+  if (deviceClass === 'tv') return 'tv';
+  return null;
+}
+
+/**
+ * The one layer a screen of this shape draws: the shape's own where the board
+ * has one (whole, in place of the board's: nothing is merged), else the
+ * board's. Never carries `shapes`. An arrangement without shapes comes back
+ * as it is, the very same object.
+ *
+ * @param {object | null | undefined} arrange
+ * @param {string | null} [shape]
+ * @returns {object | null}
+ */
+export function resolveArrange(arrange, shape = null) {
+  if (!arrange) return arrange ?? null;
+  const shapes = arrange.shapes;
+  if (!shapes || typeof shapes !== 'object' || !Object.keys(shapes).length) return arrange;
+  const own = SHAPES.includes(shape) ? shapes[shape] : null;
+  const source = own && typeof own === 'object' ? own : arrange;
+  return Object.fromEntries(LAYER_KEYS.filter((key) => key in source).map((key) => [key, source[key]]));
+}
+
 /* --- the layer ----------------------------------------------------------- */
 
 /**
@@ -138,13 +184,17 @@ export function arrangeConfig(config = {}, arrange = null) {
   return { ...config, tiles: applyArrange(config.tiles ?? [], arrange) };
 }
 
-/** Every entity a rule of the layer reads. */
+/** Every entity a rule of the arrangement reads, each shape's own layer included. */
 export function ruleEntities(arrange) {
   const out = new Set();
-  for (const own of Object.values(arrange?.tiles ?? {})) {
-    const when = own?.when ?? {};
-    if (typeof when.entity === 'string' && when.entity) out.add(when.entity);
-    for (const id of [...(when.people ?? []), ...(when.sensors ?? [])]) if (typeof id === 'string') out.add(id);
+  // A shape's own rules too: one board, one subscription, whichever screen it is on.
+  const layers = [arrange, ...Object.values(arrange?.shapes ?? {})];
+  for (const layer of layers) {
+    for (const own of Object.values(layer?.tiles ?? {})) {
+      const when = own?.when ?? {};
+      if (typeof when.entity === 'string' && when.entity) out.add(when.entity);
+      for (const id of [...(when.people ?? []), ...(when.sensors ?? [])]) if (typeof id === 'string') out.add(id);
+    }
   }
   return [...out];
 }
