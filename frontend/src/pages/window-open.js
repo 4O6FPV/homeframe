@@ -27,7 +27,7 @@ import { section as partSection, sheetFrame } from './window-parts.js';
 import { cameraSheet, locksSheet, sheetFor } from './window-sheets.js';
 import { createWindowNav } from './window-nav.js';
 import { needsHouse } from '../core/health.js';
-import { sheetGate } from './window-away.js';
+import { sheetGate, sheetNotice } from './window-away.js';
 
 /** The next frame, or a timer where there are none. */
 const nextFrame = (fn) => {
@@ -246,7 +246,16 @@ export function installOpen(w) {
   }
 
   function frameFor(spec, page) {
-    page.frame ??= keptFrame(spec, page.node);
+    if (!page.frame) {
+      page.frame = keptFrame(spec, page.node);
+      // A page that mostly works without Home Assistant says what will not
+      // while it is away, and holds nothing (window-away.js sheetNotice).
+      if (spec.notice) {
+        const notice = sheetNotice(page.frame.overlay, spec.notice);
+        notice.paint();
+        w.awayPainters?.add(() => notice.paint());
+      }
+    }
     parked.observe(page);
     return page.frame;
   }
@@ -518,7 +527,8 @@ export function installOpen(w) {
   /** Something to watch (widgets/media-center.js): Plex search and New on Plex,
    *  play on a TV, and an Overseerr request for what is not on Plex yet. */
   function watchPage() {
-    return { key: 'watch', className: 'hd-win__findmusic', title: 'Watch something', icon: 'mediaPlayer', build: () => {
+    // Searching Plex and asking for a title are Homeframe's own; only playing on a TV goes through Home Assistant.
+    return { key: 'watch', className: 'hd-win__findmusic', title: 'Watch something', icon: 'mediaPlayer', notice: () => t('house.away.play'), build: () => {
       // Its Find music is the window's own page, pushed over Watch: one music
       // screen for one task, not a second full-screen one (uiqa crawl 2026-11-27).
       const watchCtx = { ...w.live, config: { name: 'Watch something' }, pageId: null, widgetId: null, openFindMusic: () => openFindMusic() };

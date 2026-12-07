@@ -61,8 +61,9 @@ you can see it will not work before you press it:
 - **Sheets** that were open or that you open: a light's, a room's, the doors',
   a speaker's, Heating & cooling. The words are at the top; Back and Close
   still work.
-- **The house menu:** Music, Music mode, Heating & cooling and Rooms go gray
-  under one line that says why. The rest of the menu works.
+- **The house menu:** Heating & cooling and Rooms go gray under one line that
+  says why. The rest of the menu works.
+- **Classic tiles and the buttons inside them**, and the car's sheet.
 - **On a phone:** the Security, Rooms, Climate, Lights and car cards, and the
   player bar at the foot.
 
@@ -72,7 +73,14 @@ nothing spins.
 
 The doors' pill does not go on saying **All secure**: nobody can know that
 while Home Assistant is silent. It says **Doors unknown** until Home Assistant
-is back, then the truth again.
+is back, then the truth again. A classic doors tile says **Unknown** the same
+way.
+
+Some things stay usable because Homeframe does them itself: **Music** and
+**Music mode** (Homeframe talks to the music server directly), **Sleep
+sounds** and **Volume** (the tablet plays and sets them), and searching or
+requesting in **Watch**. Watch says at its top that playing on a TV needs Home
+Assistant.
 
 What Homeframe serves itself is not grayed and keeps working: a page tile, a
 camera Homeframe reads from Frigate, Homeframe's own calendars, lists and

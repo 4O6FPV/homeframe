@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOUSE_AFTER_MS, _resetHealth, setHaConnected } from '../core/health.js';
 import { el } from '../core/dom.js';
 import { readRuntimeCss } from '../../tools/runtime-css.mjs';
-import { awayReason, houseGate, sheetGate, tileNeedsHouse } from './window-away.js';
+import { awayReason, houseGate, sheetGate, sheetNotice, tileNeedsHouse } from './window-away.js';
+import { summaryText } from '../widgets/entity-group.js';
 import { createTile, tileHouseAway, updateTile } from '../widgets/base.js';
 import { _resetSurfaceManager } from '../core/surface-manager.js';
 import { installTiles } from './window-tiles.js';
@@ -333,6 +334,89 @@ describe('the doors\' pill does not claim "All secure" from before (#180)', () =
     expect(root.querySelector('.hd-win__pill').textContent).toBe('All secure');
     setHaConnected(true);
     root._destroy();
+  });
+});
+
+describe('the last places (#185)', () => {
+  it('a button inside a classic tile is held, described by the reason, and a press says why', () => {
+    const pressed = vi.fn();
+    const notify = vi.fn();
+    const inner = el('button', { attrs: { type: 'button' }, on: { click: pressed } });
+    const light = { entity_id: 'light.kitchen', state: 'on', attributes: { friendly_name: 'Kitchen' } };
+    const ctx = () => ({ config: { entity_id: 'light.kitchen' }, state: light, states: { 'light.kitchen': light }, notify });
+    const { root, refs } = createTile(ctx(), { body: el('div', { children: [inner] }) });
+    document.body.append(root);
+    inner.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+
+    goAway();
+    updateTile(root, refs, ctx());
+    expect(inner.getAttribute('aria-disabled')).toBe('true');
+    expect(inner.getAttribute('aria-describedby')).toBe(root.querySelector('.hd-tile__away').id);
+    inner.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(REASON, 'info');
+
+    setHaConnected(true);
+    updateTile(root, refs, ctx());
+    expect(inner.hasAttribute('aria-disabled')).toBe(false);
+    inner.click();
+    expect(pressed).toHaveBeenCalledTimes(2);
+  });
+
+  it('a tile is not held for an entity it only browses through (Watch)', () => {
+    goAway();
+    expect(tileHouseAway({ config: { entity_id: 'media_player.plex' } }, '')).toBe(false);
+  });
+
+  it('a classic doors tile says Unknown, not All secure, while Home Assistant is away', () => {
+    const all = { total: 2, open: 0, unavailable: 0, known: 2 };
+    expect(summaryText(all, { domain: 'lock' })).toBe('All secure');
+    expect(summaryText(all, { domain: 'lock', away: true })).toBe('Unknown');
+    expect(summaryText(all, { domain: 'binary_sensor', away: true })).toBe('Unknown');
+    // Lights keep their last count: it claims nothing about safety.
+    expect(summaryText({ total: 3, open: 2, unavailable: 0, known: 3 }, { away: true })).toBe('2 of 3 on');
+  });
+
+  it('a gate asks what it needs at each paint (the player bar: a speaker, not a music mode session)', () => {
+    let speaker = false;
+    const node = el('div', { children: [el('button', { attrs: { type: 'button' } })] });
+    const gate = houseGate(node, { reason: awayReason(), needs: () => speaker });
+    goAway();
+    gate.paint();
+    expect(node.classList.contains('is-house-away')).toBe(false);
+    speaker = true;
+    gate.paint();
+    expect(node.classList.contains('is-house-away')).toBe(true);
+    speaker = false;
+    gate.paint();
+    expect(node.classList.contains('is-house-away')).toBe(false);
+    expect(node.querySelector('button').hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('a notice says what will not work and holds nothing (Watch)', () => {
+    const pressed = vi.fn();
+    const button = el('button', { attrs: { type: 'button' }, on: { click: pressed } });
+    const body = el('div', { class: 'hd-win__sheet', children: [el('button', { class: 'hd-win__close' }), button] });
+    const overlay = el('div', { children: [body] });
+    const notice = sheetNotice(overlay, () => 'Playing on a TV needs Home Assistant');
+    notice.paint();
+    expect(body.querySelector('.hd-win__away').hidden).toBe(true);
+    goAway();
+    notice.paint();
+    expect(body.querySelector('.hd-win__away').textContent).toBe('Playing on a TV needs Home Assistant');
+    button.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('in a themed window the reason is the dim ink, which every theme holds at 4.5:1 (backend themes/contrast.py)', () => {
+    const css = readRuntimeCss().replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/:root\[data-th-window='theme'\] \.hd-win__away \{ color: var\(--hd-text-dim\); \}/);
+    // And nothing fades it after that: no opacity on the reason or the grayed tile.
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      if (/hd-win__away|is-house-away/.test(selector)) expect(body, selector).not.toMatch(/opacity/);
+    }
   });
 });
 

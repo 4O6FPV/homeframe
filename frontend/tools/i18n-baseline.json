@@ -1,5 +1,5 @@
 {
- "total": 3605,
+ "total": 3604,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -193,7 +193,7 @@
   "src/runtime/alarm-ring.js": 3,
   "src/runtime/ambient.js": 2,
   "src/runtime/api.js": 8,
-  "src/runtime/boot-status.js": 3,
+  "src/runtime/boot-status.js": 2,
   "src/runtime/boot-theme.js": 1,
   "src/runtime/frigate.js": 1,
   "src/runtime/intercom-audio.js": 1,

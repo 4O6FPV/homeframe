@@ -50,7 +50,8 @@ const DRAGGED = '.hd-slider, [role="slider"], input[type="range"]';
  *
  * A card (`own: false`) stops the presses of everything in it and says the
  * reason; its controls are described by the reason's line. `skip` is a
- * selector for what stays live in it (a sheet's Back and Close). A single
+ * selector (or a test of the pressed node) for what stays live in it (a
+ * sheet's Back and Close); `needs` may be a function, asked at each paint. A single
  * button (`own: true`) asks `blocked()` in its own click handler instead,
  * where it holds on every browser (listeners on the pressed node itself run
  * in the order they were added on an old WebKit, capture or not). `short`
@@ -59,7 +60,7 @@ const DRAGGED = '.hd-slider, [role="slider"], input[type="range"]';
 export function houseGate(node, { reason = null, needs = true, own = false, say = null, skip = null, short = false } = {}) {
   let shown = false;
   let holding = false;
-  const spared = (target) => Boolean(skip && target instanceof Element && target.closest(skip));
+  const spared = (target) => Boolean(skip && target instanceof Element && (typeof skip === 'function' ? skip(target) : target.closest(skip)));
   const controls = () => (own ? [node]
     : [...node.querySelectorAll('button, [data-control], [role="button"], [role="slider"], input')].filter((c) => !spared(c)));
   if (!own) {
@@ -96,7 +97,7 @@ export function houseGate(node, { reason = null, needs = true, own = false, say 
     if (own && short && !was.description) control.removeAttribute('aria-description');
   };
   function paint(away = haAway()) {
-    const on = Boolean(needs && away);
+    const on = Boolean(away && (typeof needs === 'function' ? needs() : needs));
     // The words again each time: the screen's language can change where it stands.
     if (on && reason) setText(reason, short ? awayWordsShort() : awayWords());
     if (on !== shown) {
@@ -130,4 +131,23 @@ export function sheetGate(overlay, say) {
   const first = [...body.children].find((child) => !child.matches(skip)) ?? null;
   body.insertBefore(why, first);
   return houseGate(body, { reason: why, say, skip });
+}
+
+/**
+ * A line at the top of a sheet that mostly works without Home Assistant (Watch:
+ * searching and requesting are Homeframe's own, playing on a TV is not): it
+ * says what will not work, and holds nothing. `paint()` shows and hides it.
+ */
+export function sheetNotice(overlay, words) {
+  const body = overlay.querySelector('.hd-win__sheet') ?? overlay;
+  const why = awayReason('hd-win__away--sheet');
+  why.setAttribute('role', 'status');
+  const first = [...body.children].find((child) => !child.matches('.hd-win__back, .hd-win__close')) ?? null;
+  body.insertBefore(why, first);
+  return {
+    paint(away = haAway()) {
+      if (away) setText(why, words());
+      why.hidden = !away;
+    },
+  };
 }

@@ -22,6 +22,10 @@ import { t } from '../core/i18n.js';
 import { iconForEntity } from '../core/icons.js';
 import { motionProfile } from '../core/motion.js';
 import { rungOf } from '../core/rung.js';
+import { houseGate } from '../pages/window-away.js';
+
+/** What inside a card is a control of its own, apart from the card. */
+const INNER_CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="slider"]';
 
 /**
  * Build a standard entity tile.
@@ -551,7 +555,9 @@ export function tileAvailability(ctx) {
  */
 export function tileHouseAway(ctx, entityId = null) {
   if (!haAway()) return false;
-  const ids = [entityId, ctx?.config?.entity, ctx?.config?.entity_id];
+  // The tile's own entity and its members: not every entity its config names
+  // (Watch browses through one, and searches and requests without it).
+  const ids = [entityId];
   for (const key of ['entities', 'entity_ids']) {
     const value = ctx?.config?.[key];
     if (Array.isArray(value)) ids.push(...value);
@@ -651,6 +657,21 @@ export function updateTile(root, refs, ctx) {
   } else {
     refs.awayNode?.remove();
   }
+  // The buttons inside the card too (an icon that toggles, a row of chips, a
+  // slider): marked disabled, described by the reason, and a press on one says
+  // why (pages/window-away.js). The card's own press is `wireActions`'.
+  if (away && !refs.houseGate && refs.awayNode) {
+    refs.houseGate = houseGate(root, {
+      reason: refs.awayNode,
+      say: (text) => root._ctx?.notify?.(text, 'info'),
+      needs: () => tileHouseAway(root._ctx, entityId),
+      skip: (target) => {
+        const control = target.closest(INNER_CONTROLS);
+        return !control || control === root || control === (refs.activator ?? root) || !root.contains(control);
+      },
+    });
+  }
+  refs.houseGate?.paint();
   const activator = refs.activator ?? root;
   activator._ctx = ctx;
   activator.setAttribute('aria-disabled', availability.unavailable || away ? 'true' : 'false');

@@ -559,6 +559,9 @@
 :root[data-th-window='theme'][data-th-value-text='dim'] .hd-win__tile-value { color: var(--hd-text-dim); }
 :root[data-th-window='theme'][data-th-value-text='hue'] .hd-win__tile.is-on .hd-win__tile-value { color: color-mix(in srgb, var(--tile-hue) 70%, var(--hd-text)); }
 :root[data-th-window='theme'] .hd-win__tile-value small { color: var(--hd-text-dim); }
+/* The reason on a grayed tile (pages/window-away.js) is the theme's dim ink:
+   4.5:1 on paper and card in every theme and stage (backend themes/contrast.py). */
+:root[data-th-window='theme'] .hd-win__away { color: var(--hd-text-dim); }
 /* At night a lit tile's tint is outside the theme check (contrast.py judges
    the tinted tile by day only): the dim ink on it was 3.0:1 (Playroom's 78 %)
    and 4.1:1 (Mono's unit). Its value and unit take the ink. */

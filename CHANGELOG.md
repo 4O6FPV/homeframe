@@ -10,6 +10,11 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Home Assistant not answering, the last places (#185):** the car's sheet
+  and the buttons inside classic tiles gray with the reason; a classic doors
+  tile says "Unknown" instead of "All secure"; Watch says that playing on a TV
+  needs Home Assistant. Music, Music mode, Sleep sounds and Volume stay usable,
+  since Homeframe runs them itself (the menu no longer grays Music).
 - **Arabic admin (#74):** the admin speaks Arabic, right to left, beside the
   screens. A house that speaks Arabic sets up its screens in Arabic; messages
   English added since are said in English until a later pass.

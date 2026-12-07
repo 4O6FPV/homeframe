@@ -65,7 +65,7 @@ export function installMenu(w) {
   // Its shopping button feeds this board's list; a different list is a different page.
   const mealsPage = () => hosted(`meals:${shoppingList() ?? ''}`, mealsWidget, { todo: shoppingList() }, 'Meals', 'food', kitchen);
 
-  function openHosted(title, icon, parts, back = openHouse, route = null) {
+  function openHosted(title, icon, parts, back = openHouse, route = null, house = false) {
     w.openBuilt({
       title,
       icon,
@@ -73,7 +73,7 @@ export function installMenu(w) {
       sections: parts.map((p) => p.node),
       paint: (states) => parts.forEach((p) => p.paint?.(states)),
       destroy: () => parts.forEach((p) => p.destroy?.()),
-    }, { back, route, page: true });
+    }, { back, route, page: true, house });
   }
 
   // The faces drawn so far, by person and picture (faceImage).
@@ -436,14 +436,14 @@ export function installMenu(w) {
       // A phone's own: a photo from its camera roll onto the screens (window-photo.js).
       w.canSendPhoto?.() && entry('Send a photo', 'camera', () => w.openSendPhoto(openHouse), 'photo'),
       houseCameras().length && entry('Cameras', 'camera', openCameraGrid),
-      // `house`: what it opens is all Home Assistant's, so it grays while that is away (window-away.js).
-      w.speakers().length && entry('Music', 'music', () => w.openFindMusic(w.roomSpeaker() ?? w.speakers()[0]), 'music', { house: true }),
+      // Music and music mode stay live with Home Assistant away: Homeframe talks to the music server itself.
+      w.speakers().length && entry('Music', 'music', () => w.openFindMusic(w.roomSpeaker() ?? w.speakers()[0]), 'music'),
       // Music mode, full screen: the running session, or a new one with this
       // room's speaker preselected. Opt-in — nothing opens it but a tap. It is
       // a detail screen over this menu (the surface arbiter covers the menu and
       // hands it back when music mode closes).
       w.speakers().length && entry(getMusicMode().active ? musicModeLabel() : 'Music mode', 'music',
-        () => openMusicMode(...musicModeRequest()), 'music-mode', { intent: musicModeRequest, house: true }),
+        () => openMusicMode(...musicModeRequest()), 'music-mode', { intent: musicModeRequest }),
       entry('Watch', 'mediaPlayer', () => w.openWatch(), 'watch'),
       // Only where this screen has a microphone to call with (the tablet app, a phone).
       getIntercom().canCall && entry('Intercom', 'phone', () => w.openBuilt(intercomSheet(w), { back: openHouse, route: 'intercom' }), 'intercom'),
@@ -458,6 +458,7 @@ export function installMenu(w) {
       housePeople().length && entry('People', 'person', () => openPeople(openHouse), 'people'),
       shown('chores') && choresHere() && entry('Chores', 'checkboxMarked', openChores, 'chores'),
       shown('timers') && w.live.api?.cookTimerStart && entry(t('timers.title'), 'timer', openTimers, 'timers'),
+      // `house`: what it opens is all Home Assistant's, so it grays while that is away (window-away.js).
       w.houseClimate().length && entry('Heating & cooling', 'climate', () => w.openClimate(), 'climate', { house: true }),
       w.houseRooms().length && entry('Rooms', 'home', () => openRooms(), 'rooms', { house: true }),
       // Someone's own Homeframe app only (core/app-bridge.js): its Settings screen,
@@ -581,7 +582,8 @@ export function installMenu(w) {
   /** The car on its own (a phone's car card): what the People sheet has under the family. */
   function openCar() {
     const part = carPart();
-    if (part) openHosted(config.car?.name ?? 'Car', 'car', [part], null);
+    // Every line and the charge switch are Home Assistant's: held while it is away.
+    if (part) openHosted(config.car?.name ?? 'Car', 'car', [part], null, null, true);
   }
 
   Object.assign(w, { allOf, openHouse, openPeople, openRooms, openCar, openPath, personName, faceImage, moreButton });

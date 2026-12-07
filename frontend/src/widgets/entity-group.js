@@ -25,6 +25,8 @@ import { NAME, el, icon as iconEl, setText } from '../core/dom.js';
 import { memberBrightnessCalls } from '../core/effects.js';
 import { tweenNumber } from '../core/tween.js';
 import { entityList, formatState, friendlyName, isActive, isUnavailable } from '../core/format.js';
+import { haAway } from '../core/health.js';
+import { t } from '../core/i18n.js';
 import { iconForEntity, ICONS } from '../core/icons.js';
 import {
   groupCloseCalls, groupOpenCalls, loadCoverLimits, memberPositionCalls,
@@ -113,8 +115,8 @@ export function summarise(entityIds, states, spec) {
   };
 }
 
-export function summaryText(summary, { position = null, domain = null } = {}) {
-  return summaryParts(summary, { position, domain }).join(' · ');
+export function summaryText(summary, { position = null, domain = null, away = false } = {}) {
+  return summaryParts(summary, { position, domain, away }).join(' · ');
 }
 
 /**
@@ -133,10 +135,13 @@ function securityParts(summary) {
   return parts;
 }
 
-export function summaryParts(summary, { position = null, domain = null } = {}) {
+export function summaryParts(summary, { position = null, domain = null, away = false } = {}) {
   if (!summary.total) return ['No entities'];
   if (summary.unavailable === summary.total) return ['All unavailable'];
   if (domain === 'lock' || domain === 'binary_sensor') {
+    // Home Assistant away: the count is from before, and "All secure" is a claim
+    // nobody can make now (#180). Unknown, until it is back.
+    if (away) return [t('house.unknown')];
     const parts = securityParts(summary);
     if (summary.unavailable) parts.push(`${summary.unavailable} unavailable`);
     return parts;
@@ -504,7 +509,7 @@ function paintSummary(refs, stats, { withPosition = true } = {}) {
   // The domain the tile resolved at render, not re-sniffed here: `domainOf`
   // takes the whole list and a single id would silently give ''.
   const position = withPosition ? stats.position : null;
-  const parts = summaryParts(stats, { position, domain: refs.domain });
+  const parts = summaryParts(stats, { position, domain: refs.domain, away: haAway() });
   const positionAt = withPosition && hasPosition(stats, stats.position) ? 1 : -1;
   const signature = `${parts.length}:${positionAt}`;
 

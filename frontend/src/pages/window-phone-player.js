@@ -103,7 +103,9 @@ export function createMiniPlayer(w) {
     children: [open, toggleBtn, nextBtn],
   });
 
-  const gate = houseGate(root, { reason: why, say: (text) => w.showNote?.(text, 'info') });
+  // Only a speaker's bar: a music mode session is Homeframe's own (it talks to
+  // the music server itself) and stays live.
+  const gate = houseGate(root, { reason: why, say: (text) => w.showNote?.(text, 'info'), needs: () => source?.kind === 'speaker' });
 
   let source = null;
   let kept = null;

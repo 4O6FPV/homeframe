@@ -5,6 +5,7 @@
 
 import { ConnectionState } from '../core/connection.js';
 import { formatTime } from '../core/format.js';
+import { t } from '../core/i18n.js';
 import { HOUSE_AFTER_MS, haConnected, onHaAway, onHaConnected, setHaConnected } from '../core/health.js';
 
 /** Subscribes the status pill to the connection, from the boot's shared `rt` (runtime/index.js). */
@@ -107,7 +108,7 @@ export function wireStatus(rt) {
       return;
     }
     status.dataset.level = 'quiet';
-    const text = `Home Assistant isn't answering · as of ${formatTime(new Date(houseDownSince))}`;
+    const text = t('house.pill', { time: formatTime(new Date(houseDownSince)) });
     if (status.textContent !== text) status.textContent = text;
     status.hidden = false;
   };
