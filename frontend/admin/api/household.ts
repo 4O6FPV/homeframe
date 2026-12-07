@@ -32,6 +32,24 @@ export const ignoredApi = {
     request<{ entity_ids: string[] }>('PUT', '/api/ignored', { entity_ids: entityIds }),
 };
 
+/** The calendar feed (backend api/calendar_feed.py): on or off, and who has a link. */
+export interface CalendarFeedStatus {
+  enabled: boolean;
+  house: boolean;
+  /** The ids of the people who have a link of their own. */
+  people: string[];
+}
+
+export const calendarFeedApi = {
+  calendarFeed: () => request<CalendarFeedStatus>('GET', '/api/calendar-feed'),
+  setCalendarFeed: (enabled: boolean) => request<CalendarFeedStatus>('PUT', '/api/calendar-feed', { enabled }),
+  /** Makes or resets a link (`null`: the household's). `path` is sent this once and never again. */
+  newCalendarFeedLink: (person: string | null) =>
+    request<CalendarFeedStatus & { path: string }>('POST', '/api/calendar-feed/link', { person }),
+  removeCalendarFeedLink: (person: string | null) =>
+    request<CalendarFeedStatus>('DELETE', `/api/calendar-feed/link${person ? `?person=${encodeURIComponent(person)}` : ''}`),
+};
+
 export const peopleApi = {
   // --- people -----------------------------------------------------------
   listPeople: () => request<{ people: PersonInfo[] }>('GET', '/api/people'),

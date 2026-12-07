@@ -11,6 +11,7 @@ import type { DashboardSummary } from '../api';
 import { Account } from './Account';
 import { Alarms } from './Alarms';
 import { Alerts } from './Alerts';
+import { CalendarFeed } from './CalendarFeed';
 import { AuditTrail, Backup, DashboardTransfer } from './Backup';
 import { ApiTokens, FrigateAndCameras, HaHooks, HomeAssistant, Immich, Mealie, Mqtt, MusicAssistant, Overseerr, Plex, WatchTargets } from './Connections';
 import { Chores } from './Chores';
@@ -110,7 +111,7 @@ export function SettingsSection({
       return tab === 'where' ? <><DependencyBadge feature="room_presence" /><Where /></>
         : tab === 'accounts' ? <Users dashboards={dashboards} />
         : tab === 'permissions' ? <Permissions dashboards={dashboards} />
-        : <><People /><Groups /></>;
+        : <><People /><CalendarFeed /><Groups /></>;
     case 'design':
       // The Boards list itself is App's (it opens the editor); these are the rest.
       if (tab === 'themes') {

@@ -1,0 +1,65 @@
+# Calendar on your phone
+
+Homeframe's calendar in your phone's own calendar app: a private link that Apple Calendar, Google Calendar, Outlook and others subscribe to. One link for the whole household, or one for each person. It is read-only: the phone shows the events and cannot change them.
+
+## Do you need it?
+
+Optional, and off until you turn it on. It is for seeing the family's plans in the calendar app you already use, without opening Homeframe.
+
+## Turn it on
+
+In the admin: **People** → **Calendar on your phone**.
+
+1. Turn on **Calendar links**.
+2. Press **Make a link** beside **Whole household** or beside a person.
+3. Press **Copy link**. The link is shown only once. If you lose it, press **Reset link** for a new one.
+
+## What is in it
+
+- **Whole household**: the calendars your boards show, and those of anyone whose morning brief shows on every screen. It is what the screens in the house already show.
+- **A person**: the household's calendars and that person's own (People → their calendars). Nobody else's own calendar is in it. A child's link works the same way.
+- Events with words you chose to hide (Look → Calendar) are left out, as on the screens.
+- Each day's dinner from the [meal plan](mealie.md), as an all-day event, when you plan meals.
+- Events from the past week to about 12 weeks ahead. A repeating event shows each time it happens in that window.
+
+Chores are not in it.
+
+## Add it in Apple Calendar
+
+**iPhone or iPad**
+
+1. Open **Calendar** and tap **Calendars** at the bottom.
+2. Tap **Add Calendar** → **Add Subscription Calendar**.
+3. Paste the link and tap **Subscribe**, then **Add**.
+
+**Mac**
+
+1. In Calendar, choose **File** → **New Calendar Subscription…**.
+2. Paste the link and click **Subscribe**.
+3. Set **Auto-refresh** to **Every hour** or less, and click **OK**.
+
+## Add it in Google Calendar
+
+On a computer (the phone app cannot add a link, but shows the calendar once it is added):
+
+1. Open calendar.google.com.
+2. Beside **Other calendars**, press **+** → **From URL**.
+3. Paste the link and press **Add calendar**.
+
+Google reads the link from its own servers, so Homeframe has to be reachable from the internet at the address in the link ([Remote access](remote-access.md)). Make the link while you have the admin open at that address, so the link starts with it. Google reads a link only every several hours, sometimes once a day; Homeframe cannot make it read sooner.
+
+## Keep the link private
+
+Anyone who has the link can read that calendar, without signing in. Treat it like a password: send it only to the person it is for.
+
+- **Reset link** makes a new link. The old one stops working at once, on every phone that uses it, and those phones need the new link.
+- **Remove** takes a link away without making a new one.
+- Turning **Calendar links** off stops every link until you turn it on again.
+
+## Common problems
+
+- **The phone says the calendar cannot be found**: the link was reset or removed, or Calendar links is off. Make a new link and add it again.
+- **It works at home but not away**: the link starts with your home network's address. Open the admin at the address you use away from home, reset the link there, and add the new one.
+- **A new event is not on the phone yet**: the calendar app decides how often it reads the link. Apple Calendar can be set to every 5 minutes; Google takes hours. Homeframe itself reads your calendars again every 5 minutes.
+- **An event is missing**: it is on a calendar that is not in this link (see "What is in it"), it has a hidden word in its title, or it is more than 12 weeks away.
+- **Events vanished from the phone for a while**: if Homeframe cannot read your calendars, it tells the phone to try again later and does not send an empty calendar. Some calendar apps hide a calendar they cannot refresh until the next try works.

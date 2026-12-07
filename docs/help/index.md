@@ -14,7 +14,7 @@
 
 ## The day
 - [Without Home Assistant](without-home-assistant.md) · [Calendar links](calendar-links.md) · [Calendars by signing in](calendar-sign-in.md) · [Weather without Home Assistant](weather-open-meteo.md) · [Weather services](weather-providers.md)
-- [Weather](weather.md) · [Calendars](calendars.md) · [Household inbox](household-inbox.md) · [Shopping and to-do lists](todo-lists.md) · [Travel time](travel-time.md) · [Your car](car.md)
+- [Weather](weather.md) · [Calendars](calendars.md) · [Calendar on your phone](calendar-feed.md) · [Household inbox](household-inbox.md) · [Shopping and to-do lists](todo-lists.md) · [Travel time](travel-time.md) · [Your car](car.md)
 - Your own accounts: [Apple iCloud calendars](icloud-calendar.md) · [Nextcloud](nextcloud.md) · [CalDAV accounts](caldav.md) · [Todoist](todoist.md) · [Microsoft To Do](microsoft-to-do.md) · [Paperless-ngx](paperless.md)
 
 ## The home

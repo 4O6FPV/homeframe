@@ -18,7 +18,7 @@ import { setupGuideApi } from './api/setup';
 import { panelsApi, fullyApi, kioskApi, provisioningApi, tabletApi, pairingApi, screenSoftwareApi } from './api/panels';
 import { framesApi } from './api/frames';
 import {
-  groupsApi, coverLimitsApi, ignoredApi, peopleApi, usersApi, roomsApi, roomWindowApi, whereApi,
+  calendarFeedApi, groupsApi, coverLimitsApi, ignoredApi, peopleApi, usersApi, roomsApi, roomWindowApi, whereApi,
 } from './api/household';
 import { alertsApi, rulesApi } from './api/automation';
 import { automationKeysApi } from './api/automationKeys';
@@ -69,6 +69,7 @@ export const api = {
   ...coverLimitsApi,
   ...ignoredApi,
   ...peopleApi,
+  ...calendarFeedApi,
   ...usersApi,
   ...alertsApi,
   ...rulesApi,
@@ -248,6 +249,7 @@ export type {
   CoverLimits,
   GroupInfo,
   PhotoCrop,
+  CalendarFeedStatus,
   PersonInfo,
   PersonBrief,
   Commute,

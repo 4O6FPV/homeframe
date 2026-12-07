@@ -10,6 +10,11 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Calendar on your phone (#146):** the house's calendar as a private link
+  for any phone's calendar app (Apple Calendar, Google Calendar, Outlook),
+  for the whole household or one person, read-only. Off until you turn it on
+  under **People → Calendar on your phone**; a link can be reset, and the old
+  one stops working at once. See docs/help/calendar-feed.md.
 - **Guides for the questions people ask (#139):** five honest guides on the
   docs site under **Guides**: a self-hosted alternative to Skylight or Hearth,
   managing several Home Assistant wall panels, turning old tablets and TVs

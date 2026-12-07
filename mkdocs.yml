@@ -192,6 +192,7 @@ nav:
       - The day:
           - Weather: help/weather.md
           - Calendars: help/calendars.md
+          - Calendar on your phone: help/calendar-feed.md
           - Household inbox: help/household-inbox.md
           - Without Home Assistant: help/without-home-assistant.md
           - Calendar links: help/calendar-links.md
