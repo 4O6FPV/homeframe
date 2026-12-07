@@ -10,6 +10,12 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Guides for the questions people ask (#139):** five honest guides on the
+  docs site under **Guides**: a self-hosted alternative to Skylight or Hearth,
+  managing several Home Assistant wall panels, turning old tablets and TVs
+  into smart displays, getting your family to use Home Assistant, and the
+  best self-hosted family hub. Each says where another product is the better
+  choice and ends with the steps to a first working screen.
 - **The phone app sends messages, adds tasks and takes shared text (#127,
   tablet app 0.22.0):** on someone's own Homeframe app, the **+** has
   **Message**: to someone in the household or a room, where they are, on

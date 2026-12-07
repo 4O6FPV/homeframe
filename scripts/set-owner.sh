@@ -27,6 +27,7 @@
 #   README.md                               the clone command
 #   docs/INSTALL.md                         the release image name
 #   docs/DEMO.md                            the demo image's name
+#   docs/guides/*.md                        the live demo's address and the demo image's name
 #   agent/systemd/hadash-agent.service      Documentation= on every Pi
 #   .github/ISSUE_TEMPLATE/config.yml       the security-report and Discussions links
 #   .github/ISSUE_TEMPLATE/feature.yml      the roadmap link
@@ -70,6 +71,12 @@ FILES=(
   README.md
   docs/INSTALL.md
   docs/DEMO.md
+  docs/guides/best-family-hub.md
+  docs/guides/family-uses-home-assistant.md
+  docs/guides/index.md
+  docs/guides/manage-wall-panels.md
+  docs/guides/old-tablets-and-tvs.md
+  docs/guides/skylight-hearth-alternative.md
   frontend/demo/fixtures/capture.json
   docs/help/hardware-guide.md
   docs/ROADMAP.md

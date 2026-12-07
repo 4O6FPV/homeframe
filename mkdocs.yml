@@ -113,6 +113,13 @@ nav:
       - People: help/people.md
       - Chores the house knows about: help/chores.md
       - All help articles: help/index.md
+  - Guides:
+      - Guides: guides/index.md
+      - A self-hosted alternative to Skylight or Hearth: guides/skylight-hearth-alternative.md
+      - Manage several Home Assistant wall panels: guides/manage-wall-panels.md
+      - Turn old tablets and TVs into smart displays: guides/old-tablets-and-tvs.md
+      - Get your family to use Home Assistant: guides/family-uses-home-assistant.md
+      - The best self-hosted family hub: guides/best-family-hub.md
   - Install paths:
       - Install paths: INSTALL-PATHS.md
       - Which install is for me: help/install-paths.md

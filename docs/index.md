@@ -65,6 +65,7 @@ Filmed by a script on the demo house, never by hand (`tools/media/record.py`).
 | I want to… | Read |
 | --- | --- |
 | Install Homeframe and add my first screen | [Getting started](help/getting-started.md) |
+| Find answers to common questions: Skylight alternatives, old tablets, managing wall panels | [Guides](guides/index.md) |
 | See what I need for the features I want | [Install paths](INSTALL-PATHS.md) · [Choosing your features](help/choosing-your-features.md) |
 | Run it as a Home Assistant add-on, or use the integration (HACS) | [Home Assistant and Homeframe](HOME-ASSISTANT.md) |
 | Pick hardware | [Hardware guide](help/hardware-guide.md) · [Tested hardware](HARDWARE.md) |
