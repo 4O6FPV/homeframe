@@ -1050,7 +1050,16 @@
   "shipped": true,
   "url": "http://github.com/tink-crypto/tink-java",
   "version": "1.24.0",
-  "where": "TV app (APK), tablet app (APK)"
+  "where": "tablet app (APK)"
+ },
+ {
+  "ecosystem": "gradle",
+  "licence": "Apache-2.0",
+  "name": "com.google.crypto.tink:tink-android",
+  "shipped": true,
+  "url": "http://github.com/tink-crypto/tink-java",
+  "version": "1.8.0",
+  "where": "TV app (APK)"
  },
  {
   "ecosystem": "gradle",

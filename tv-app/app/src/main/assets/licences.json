@@ -743,7 +743,7 @@
     },
     {
      "name": "com.google.crypto.tink:tink-android",
-     "version": "1.24.0",
+     "version": "1.8.0",
      "licence": "Apache-2.0",
      "copyright": "",
      "url": "http://github.com/tink-crypto/tink-java"

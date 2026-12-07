@@ -1164,7 +1164,7 @@ run_steps() {
   if [ "$CI_ADMIN_CRAWL" -eq 1 ]; then
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && step npm-deps fe_deps
     step admin-crawl admin_crawl
-    last_step_ok && RUNTIME_BUILT=admin-crawl
+    last_step_ok && RUNTIME_BUILT="admin-crawl"
   fi
   if [ "${CI_DEMO_SITE:-0}" -eq 1 ]; then
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && [ "$CI_ADMIN_CRAWL" -ne 1 ] \
@@ -1173,7 +1173,7 @@ run_steps() {
   fi
   if [ "${CI_DEMO_DRIFT:-}" = 1 ]; then
     step demo-drift demo_drift
-    [ -z "$RUNTIME_BUILT" ] && last_step_ok && RUNTIME_BUILT=demo-drift
+    [ -z "$RUNTIME_BUILT" ] && last_step_ok && RUNTIME_BUILT="demo-drift"
   fi
   # A screen with its server, then Home Assistant, stopped under it (#134).
   [ "${CI_OUTAGE:-}" = 1 ] && step outage env CI_CPU_SHARES="$CPU_SHARES" scripts/uiqa-outage.sh "$LOGDIR/outage"
