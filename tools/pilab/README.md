@@ -1,0 +1,140 @@
+# pilab: the Pi kiosk, without a Pi
+
+A lab for the problems a Raspberry Pi screen has before it shows a board:
+the compositor dying, taps going nowhere, the installer on a Pi that already
+boots into a desktop. It runs Raspberry Pi OS Trixie's own packages (arm64,
+from `archive.raspberrypi.com` and Debian), emulated on any Linux box with
+Docker; nobody's wall is needed to try a theory.
+
+Built for [#189](https://github.com/homeframe/homeframe/issues/189).
+
+## What you need
+
+- Linux with Docker, and arm64 emulation for containers:
+  `sudo apt install qemu-user-static binfmt-support`.
+- For the VM: `qemu-system-x86` and `/dev/kvm` (or `qemu-system-arm` for the
+  emulated arm64 guest), `e2fsprogs`, root for a loop mount, and about 2 GB of
+  disk or tmpfs plus 1.5 GB of RAM.
+- A browser for the host's own architecture in an image, for example
+  `mcr.microsoft.com/playwright/python` (used for the tap check, and as the
+  kiosk's browser when the Pi OS one is too slow under emulation).
+
+## 1. The kiosk on Raspberry Pi OS's userland
+
+```sh
+docker build --platform linux/arm64 -f Dockerfile.pios -t pilab-pios:trixie .
+# --build-arg WITH_CHROMIUM=0 leaves Raspberry Pi OS's Chromium out (0.5 GB less)
+
+BROWSER_IMAGE=mcr.microsoft.com/playwright/python:v1.62.0-noble ./run-scenario.sh
+BROWSER_IMAGE=... ./matrix.sh
+```
+
+The image holds what a Pi has: `labwc`, `cage`, `seatd`, `wlopm`, `wlr-randr`,
+`wlrctl`, the debug symbols for labwc and wlroots, `gdb`. `kiosk-scenario.sh`
+(inside the container) installs the repo's `rc.xml`, the blank cursor theme
+and `hadash-browser` where `install.sh` puts them and starts the kiosk the way
+the unit does, on wlroots' headless backend with an 800x480 output that has no
+make or model (as a DSI panel reports). `run-scenario.sh` runs it from the
+host, with the browser in the same container or, with `BROWSER_IMAGE`, a
+native one that talks to the emulated compositor over the shared Wayland
+socket (much faster, and the compositor cannot tell).
+
+A scenario is set by environment variables (the head of `kiosk-scenario.sh`
+lists them): compositor, which `rc.xml` (ours, the one v0.2.0 shipped in
+`fixtures/`, or none), the browser flags (empty, or what the server sends a
+paired screen), the cursor theme, how many outputs, and the commands the Pi
+agent and the unit's drop-ins run against a live compositor (screen power,
+parking the pointer, turning the output, an output going away).
+
+`matrix.sh` runs every combination suspected in #189 and prints one `RESULT`
+line each; a compositor killed by a signal prints its log and a backtrace
+from its core file.
+
+**What it cannot cover:** the DRM backend on the Pi's own display driver (a
+DSI panel, its backlight controller on I2C), the Pi kernel, the GPU. A crash
+that needs one of those does not happen here. `capture-labwc-crash.sh` is for
+that case: run on the Pi, it starts labwc once by hand with its debug log on
+and prints the versions, the outputs' state, labwc's last lines and a
+backtrace, then starts the kiosk again.
+
+## 2. Does a tap still reach the tile?
+
+```sh
+docker run -d -p 127.0.0.1:8080:8080 ghcr.io/homeframe/homeframe-demo      # or a build of this tree
+docker run -d --network host --shm-size 512m --entrypoint <chromium> <browser image> \
+  --no-sandbox --remote-debugging-port=9222 --user-data-dir=/tmp/ud about:blank
+./taps.py --server http://127.0.0.1:8080 --cdp 127.0.0.1:9222 --screen living-room --token <token>
+```
+
+(The demo's screen tokens are in its data directory, `demo-screens.json`.)
+
+`taps.py` loads a screen's page as a 5-inch touch panel would (800x480, touch
+only) and runs one errand over and over with real touch events: tap the
+lights tile, flip a switch in the sheet it opens, close the sheet. It does so
+on the first load, after each theme is assigned (the page reloads), while the
+page's reload limit refuses further reloads, and after the limit lifts. For
+each tap it says where it landed, whether a listener stopped it before the
+page's own handlers, and whether a service call left the page. `--sweep`
+wears each theme in turn instead. `--skip-window` ages the reload log rather
+than waiting ten minutes.
+
+## 3. A whole Pi: boot, display, touch, backlight, pairing
+
+```sh
+vm/build-rootfs.sh /dev/shm/pilab            # the lab disk (amd64), about 10 minutes
+vm/run-vm.sh /dev/shm/pilab &                # KVM; console in /dev/shm/pilab/console.log
+vm/boot-check.sh /dev/shm/pilab http://10.0.2.2:8080     # the server on the host's 127.0.0.1:8080
+vm/panel_check.py --work /dev/shm/pilab --server http://127.0.0.1:8080 --server-container <name>
+```
+
+The disk is the same Raspberry Pi OS userland made bootable on Debian's
+kernel (a Pi's own kernel does not boot on QEMU's generic machines), with a
+desktop that logs in by itself as a Pi's does: lightdm, autologin, a labwc
+session. By default it is amd64 under KVM: Raspberry Pi's archive publishes
+the same versions of labwc, wlroots, cage and lightdm for amd64, so the code
+is the same and the guest runs at full speed. `arm64` as a second argument
+builds and boots the Pi's own binaries under emulation (ten or more times
+slower, one host core flat out per guest CPU).
+
+The guest has systemd as PID 1, a getty on tty1, a seat from seatd, and a
+real DRM/KMS output (virtio-gpu): one connector, 800x480, no EDID, so
+`wlr-randr` prints no make or model, as it does for a DSI panel. The
+connector is called `Virtual-1`; it cannot be named `DSI-1`.
+
+`boot-check.sh` does what a person does: runs the admin's one line (`--pair`)
+against the lab server, restarts once, and asserts that the display manager
+is off, seatd is running, the kiosk unit is active and never restarted, and
+the pairing code page is on the browser.
+
+`panel_check.py` then uses the machine as a wall panel, a stage at a time:
+
+| Stage | What it does | What it proves | What it does not |
+|---|---|---|---|
+| `devices` | `guest/setup-devices.sh`: a uinput multitouch screen (`touchscreen.py`), and a FUSE directory shown to the agent in place of `/sys/class/backlight` (`fake-backlight.py`) | libinput, the compositor and the agent's touch watcher see a touchscreen; the agent finds a backlight | nothing about a real panel's controller or its driver |
+| `pair` | reads the code off the screen, adopts it through the server's API, times the board's arrival | the whole pairing path, and that the board follows adoption at once | the setup key typed by a person |
+| `themes` | five themes in a row | each is worn by the page, the reload limit notwithstanding | how a theme looks |
+| `touch` | a finger on the virtual touchscreen: tile, switch in the sheet, close | a tap travels evdev, libinput, cage or labwc, Chromium, the page, and the agent's watcher sees the same finger | a real panel's calibration, rotation or a dead digitizer |
+| `backlight` | sets the fake to `hang` (a write blocks 40 s, then ETIMEDOUT) and switches the screen off and on | the agent keeps reporting while writes hang, and the server is told `backlight-write-failed` | why a real controller stops answering |
+| `fallback` | swaps labwc for a program that dies of SIGSEGV at every start | the agent leaves its fallback file and the kiosk comes up under cage, with systemd doing the restarts | why labwc died on the reporter's Pi |
+
+Run nothing here beside a CI run or anything else that is timed: `run-vm.sh`
+and `run-scenario.sh` keep to two cores at the lowest priority
+(`PILAB_CORES`), but an emulated guest still takes those two whole.
+
+## What only the hardware can say
+
+- labwc on the Pi's own display driver (vc4, a DSI panel that is powered
+  down or not answering): `capture-labwc-crash.sh` on the Pi.
+- The panel's backlight controller on I2C: why its writes time out.
+- Where a finger lands on the real digitizer (calibration, rotation).
+- The GPU: video decode, the compositor's GL renderer.
+
+## As a nightly check
+
+`matrix.sh` and `taps.py --skip-window` are deterministic and need no
+hardware: about ten minutes and five minutes on four cores. Both could run
+nightly on a runner with Docker and qemu-user (build the image once, keep it
+cached), in a slot of their own, never beside the test lanes; a red `RESULT`
+line or a tap that is not `ok` fails the job. The VM checks under KVM take
+about a quarter of an hour and suit the same slot, or a run by hand before a
+release that touches `agent/install.sh`.

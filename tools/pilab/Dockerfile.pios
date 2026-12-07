@@ -1,0 +1,31 @@
+# Raspberry Pi OS Trixie's userland (arm64) for the kiosk lab: the compositors,
+# Chromium and the tools the Pi agent calls, from the same archives a Pi uses,
+# with debug symbols for the two packages a backtrace needs.
+#
+# Build on any Linux box with Docker and qemu-user binfmt:
+#   docker build --platform linux/arm64 -f Dockerfile.pios -t pilab-pios:trixie .
+FROM debian:trixie-slim
+ENV DEBIAN_FRONTEND=noninteractive
+ARG KEYRING=raspberrypi-archive-keyring_2025.1+rpt1_all.deb
+# The key behind raspberrypi.gpg.key is bound with SHA-1, which Trixie's apt
+# refuses; the keyring package is what Raspberry Pi OS itself installs.
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends ca-certificates curl >/dev/null \
+ && curl -fsSLo /tmp/k.deb "https://archive.raspberrypi.com/debian/pool/main/r/raspberrypi-archive-keyring/${KEYRING}" \
+ && dpkg -i /tmp/k.deb && rm /tmp/k.deb \
+ && echo "deb [signed-by=/usr/share/keyrings/raspberrypi-archive-keyring.pgp] http://archive.raspberrypi.com/debian/ trixie main" > /etc/apt/sources.list.d/raspi.list \
+ && echo "deb http://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/backports.list \
+ && apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends \
+      labwc cage seatd wlr-randr wlopm wlrctl grim \
+      labwc-dbgsym libwlroots-0.20-dbgsym gdb procps python3 >/dev/null \
+ && rm -rf /var/lib/apt/lists/* \
+ && dpkg-query -W labwc cage libwlroots-0.20 seatd
+# Chromium is its own layer: the labwc scenarios can also be driven by a
+# browser in another container over the shared Wayland socket.
+ARG WITH_CHROMIUM=1
+RUN if [ "$WITH_CHROMIUM" = 1 ]; then apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends chromium fonts-dejavu-core >/dev/null \
+ && rm -rf /var/lib/apt/lists/* && dpkg-query -W chromium; fi
+RUN useradd -m -u 990 hadash && mkdir -p /var/lib/hadash-kiosk /run/user/990 \
+ && chown hadash: /var/lib/hadash-kiosk /run/user/990 && chmod 700 /run/user/990

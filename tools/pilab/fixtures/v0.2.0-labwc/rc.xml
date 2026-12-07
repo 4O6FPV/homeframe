@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+  labwc for a wall panel: one fullscreen browser, nothing else.
+
+  Why labwc and not cage: cage has no wlr-output-power-management, so on a
+  Pi 5 (vcgencmd is dead under KMS, DRM's dpms sysfs is read-only) "screen
+  off" was black pixels with the backlight lit. labwc speaks the protocol and
+  the agent's existing `wlopm` rung powers the HDMI output down for real.
+-->
+<labwc_config>
+  <core>
+    <decoration>client</decoration>
+    <gap>0</gap>
+  </core>
+  <theme>
+    <titlebar><layout></layout><showTitle>no</showTitle></titlebar>
+  </theme>
+  <!-- One inert binding: any <keybind> stops labwc loading its defaults
+       (Alt-Tab, Super-key launchers, the root menu's terminal entry). -->
+  <keyboard>
+    <keybind key="W-F24"><action name="None"/></keybind>
+  </keyboard>
+  <!-- Chromium's own kiosk flag makes it fullscreen; the rule only makes sure
+       labwc never draws a frame around it. -->
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no" skipTaskbar="yes"/>
+  </windowRules>
+</labwc_config>

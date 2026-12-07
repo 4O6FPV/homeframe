@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""The lab VM as a wall panel, after boot-check.sh: pair it, use it, break it.
+
+Each stage prints `ok` or `FAIL` lines; run one, several or all:
+
+    panel_check.py --work DIR --server http://127.0.0.1:8080 [stage ...]
+
+    devices    install the virtual touchscreen and the fake backlight (guest/setup-devices.sh)
+    pair       read the code off the screen, adopt it through the server's API,
+               and time how long until the board is on the glass
+    themes     assign five themes in a row; each must be worn by the page
+    touch      a finger on the virtual touchscreen: libinput, the compositor,
+               Chromium, the tile (taps.py --attach --touch-cmd), and the
+               agent's own touch watcher seeing the same finger
+    backlight  make backlight writes hang 40 s and fail; the agent must keep
+               reporting, and the server must be told `backlight-write-failed`
+    fallback   make labwc die at every start; the agent must leave its fallback
+               file and the kiosk must come up under cage
+
+The guest is reached over SSH on 127.0.0.1:$SSH_PORT (run-vm.sh) and its
+browser's debugging port through an SSH tunnel. Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent.parent / "uiqa"))
+import cdp  # noqa: E402
+import taps  # noqa: E402
+
+FAILS = 0
+CDP_PORT = int(os.environ.get("PILAB_CDP_PORT", "19229"))
+
+
+def say(ok: bool, what: str, detail: object = "") -> bool:
+    global FAILS
+    FAILS += 0 if ok else 1
+    print(f"{'ok   ' if ok else 'FAIL '} {what}{': ' + str(detail) if detail != '' else ''}", flush=True)
+    return ok
+
+
+class Guest:
+    def __init__(self, work: Path, port: int) -> None:
+        self.base = ["ssh", "-q", "-i", str(work / "id"), "-p", str(port), "-o", "StrictHostKeyChecking=no",
+                     "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=60"]
+        self.work, self.port = work, port
+        self.tunnel: subprocess.Popen | None = None
+
+    def run(self, command: str, timeout: int = 600) -> str:
+        r = subprocess.run([*self.base, "root@127.0.0.1", command], capture_output=True, text=True, timeout=timeout)
+        return (r.stdout + r.stderr).strip()
+
+    def push(self, src: Path, dest: str) -> None:
+        subprocess.run(["scp", "-q", "-r", "-i", str(self.work / "id"), "-P", str(self.port),
+                        "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+                        str(src), f"root@127.0.0.1:{dest}"], check=True, timeout=300)
+
+    def open_tunnel(self) -> None:
+        if self.tunnel and self.tunnel.poll() is None:
+            return
+        self.tunnel = subprocess.Popen([*self.base, "-N", "-L", f"127.0.0.1:{CDP_PORT}:127.0.0.1:9222", "root@127.0.0.1"])
+        time.sleep(3)
+
+    def page(self, match: str = "", wait: int = 240) -> cdp.Conn | None:
+        """The kiosk's page, once the browser answers (it restarts on its own)."""
+        self.open_tunnel()
+        end = time.time() + wait
+        while time.time() < end:
+            try:
+                tab = cdp.pick(cdp.pages("127.0.0.1", CDP_PORT, timeout=20), match)
+                return cdp.Conn(tab["webSocketDebuggerUrl"], host="127.0.0.1", port=CDP_PORT, timeout=60)
+            except Exception:  # noqa: BLE001 - not up yet
+                time.sleep(5)
+        return None
+
+    def touch_cmd(self) -> str:
+        return " ".join([*self.base, "root@127.0.0.1"]) + " /opt/pilab/touchscreen.py tap {x} {y}"
+
+
+def shot(conn: cdp.Conn, path: Path) -> None:
+    try:
+        data = conn.call("Page.captureScreenshot", {"format": "png"}, timeout=120)["data"]
+        path.write_bytes(base64.b64decode(data))
+        print(f"      screenshot: {path}", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"      no screenshot: {exc}", flush=True)
+
+
+def devices(g: Guest, _a: taps.Admin, _args) -> None:
+    g.run("rm -rf /root/pilab-guest")
+    g.push(HERE / "guest", "/root/pilab-guest")
+    out = g.run("bash /root/pilab-guest/setup-devices.sh 2>&1 | tail -n 8", timeout=1200)
+    say("pilab touchscreen" in out, "virtual touchscreen is an input device", out.replace("\n", " | ")[:300])
+    say("brightness" in out, "fake backlight is mounted", "")
+    out = g.run("systemctl restart hadash-agent hadash-kiosk; sleep 45; "
+                "sudo -u hadash ls /sys/class/backlight 2>&1; "
+                "journalctl -b -u hadash-agent --no-pager | grep -E 'backlight_mechanism|touch' | tail -n 4")
+    say("10-0045" in out or "backlight_mechanism" in out, "the agent found the backlight and the touchscreen", out[-400:])
+    out = g.run("journalctl -b -u hadash-kiosk --no-pager | grep -iE 'pilab touchscreen|touch' | tail -n 3; "
+                "systemctl show -p NRestarts --value hadash-kiosk")
+    print("      kiosk on the touchscreen:", out.replace("\n", " | ")[-300:], flush=True)
+
+
+def pair(g: Guest, admin: taps.Admin, args) -> None:
+    conn = g.page()
+    if not say(conn is not None, "the kiosk's browser answers"):
+        return
+    code = key = ""
+    end = time.time() + 300
+    while time.time() < end and not code:
+        try:
+            # The server's code page carries the code in its address; the
+            # agent's own page (no server yet) in #codeText, with a setup key.
+            code = conn.evaluate("(location.hash || '').slice(1) || document.getElementById('codeText')?.textContent"
+                                 " || document.getElementById('code')?.textContent || ''") or ""
+            key = conn.evaluate("document.getElementById('setupText')?.textContent || ''") or ""
+        except Exception:  # noqa: BLE001
+            conn = g.page() or conn
+        if not code:
+            time.sleep(5)
+    say(bool(code), "a pairing code is on the screen", f"{len(code)} characters")
+    shot(conn, g.work / "code-page.png")
+    if not code:
+        print("      page:", conn.evaluate("location.href + ' | ' + document.body.innerText.slice(0, 200)"))
+        return
+    waiting = admin.call("GET", "/api/pair/waiting").get("waiting", [])
+    say(bool(waiting), "the server lists a screen waiting to be set up", len(waiting))
+    body = {"code": code.strip(), "id": args.screen, "name": "Lab Pi", "room_id": args.room, "dashboard_id": args.board}
+    if key.strip():
+        body["setup_key"] = re.sub(r"\s", "", key)
+    t0 = time.time()
+    try:
+        admin.call("POST", "/api/pair/claim", body)
+        say(True, "adopted through the server's API")
+    except RuntimeError as exc:
+        say(False, "adopted through the server's API", exc)
+        return
+    board = None
+    while time.time() - t0 < 600 and not board:
+        try:
+            c = g.page(wait=30)
+            href = c.evaluate("location.href") if c else ""
+            if c and ("/dashboards/" in href or "/panel" in href) and c.evaluate("!!document.querySelector('.hd-root')"):
+                board, conn = href, c
+        except Exception:  # noqa: BLE001 - the browser restarts with its new flags
+            pass
+        if not board:
+            time.sleep(5)
+    took = round(time.time() - t0)
+    say(bool(board), "the board is on the glass after adoption", f"{took} s" if board else "not within 10 minutes")
+    say(bool(board) and took < 180, "without waiting ten minutes (under 3)", f"{took} s")
+    if board:
+        time.sleep(15)
+        shot(conn, g.work / "board.png")
+    out = g.run("systemctl show -p NRestarts --value hadash-kiosk; systemctl is-active hadash-kiosk; "
+                "ps -o comm= -C labwc,cage | sort -u | tr '\\n' ' '; grep -c . /etc/hadash-kiosk.env")
+    print("      kiosk after pairing (restarts, state, compositor):", out.replace("\n", " | "), flush=True)
+
+
+def themes(g: Guest, admin: taps.Admin, args) -> None:
+    conn = g.page("/dashboards/") or g.page()
+    if not say(conn is not None, "the board's page answers"):
+        return
+    for theme in args.themes.split(","):
+        t0 = time.time()
+        admin.call("PUT", "/api/themes/assignments", {"scope": "screen", "target": args.screen, "theme": theme})
+        worn = None
+        while time.time() - t0 < 150:
+            try:
+                worn = conn.evaluate("document.documentElement.getAttribute('data-th-world')")
+            except Exception:  # noqa: BLE001 - mid-reload
+                conn = g.page("/dashboards/", wait=60) or conn
+            if worn == theme:
+                break
+            time.sleep(4)
+        say(worn == theme, f"theme {theme} applied", f"{round(time.time() - t0)} s" if worn == theme else f"still wearing {worn}")
+
+
+def touch(g: Guest, _a: taps.Admin, args) -> None:
+    g.open_tunnel()
+    before = g.run("journalctl -b -u hadash-agent --no-pager | grep -ciE 'touch'")
+    try:
+        panel = taps.Panel(f"127.0.0.1:{CDP_PORT}", None, args.tile, (800, 480), touch_cmd=g.touch_cmd())
+    except Exception as exc:  # noqa: BLE001
+        say(False, "the board's page answers", exc)
+        return
+    print("      window:", panel.ev("[innerWidth, innerHeight, devicePixelRatio]"), flush=True)
+    results = [panel.tap(f"finger on the virtual touchscreen, errand {n}") for n in (1, 2)]
+    for r in results:
+        say(r["verdict"].startswith("ok"), r["label"], r["verdict"])
+    after = g.run("journalctl -b -u hadash-agent --no-pager | grep -ciE 'touch'; "
+                  "journalctl -b -u hadash-agent --no-pager | grep -iE 'touch' | tail -n 3")
+    say(after.split("\n")[0] != before, "the agent's touch watcher saw the finger", after.replace("\n", " | ")[-300:])
+
+
+def backlight(g: Guest, admin: taps.Admin, args) -> None:
+    print("      before:", g.run("cat /run/pilab-backlight/mode; tail -n 3 /run/pilab-backlight/writes").replace("\n", " | "))
+    g.run("echo hang > /run/pilab-backlight/mode")
+    t0 = time.time()
+    # A change of screen state, which is what makes the agent write: off, then on.
+    for state in ("off", "on"):
+        try:
+            admin.call("POST", f"/api/panels/{args.screen}/screen", {"on": state == "on"})
+        except RuntimeError as exc:
+            print(f"      (screen {state}: {str(exc)[:120]})", flush=True)
+        time.sleep(50)
+    told = ""
+    while time.time() - t0 < 300 and not told:
+        if args.server_container:
+            logs = subprocess.run(["docker", "logs", "--since", "8m", args.server_container],
+                                  capture_output=True, text=True, check=False)
+            plain = re.sub(r"\x1b\[[0-9;]*m", "", logs.stdout + logs.stderr)
+            told = next((line.strip()[:200] for line in plain.splitlines()
+                         if "screen_not_shown" in line and "backlight-write-failed" in line), "")
+        else:
+            events = json.dumps(admin.call("GET", f"/api/panels/{args.screen}/events"))
+            told = "backlight-write-failed" if "backlight-write-failed" in events else ""
+        if not told:
+            time.sleep(15)
+    say(bool(told), "the server is told backlight-write-failed", told)
+    log = g.run("journalctl -b -u hadash-agent --since '-6 min' --no-pager | grep -E 'backlight|report|watchdog' | tail -n 12")
+    print("      agent:", log.replace("\n", "\n             ")[-1500:], flush=True)
+    writes = g.run("cat /run/pilab-backlight/writes | tail -n 8")
+    print("      writes:", writes.replace("\n", " | "), flush=True)
+    say("ETIMEDOUT" in writes, "writes really hung and failed", "")
+    # The report above reached the server while writes were still hanging:
+    # that is the evidence the agent kept talking. Its journal is not (an
+    # agent with nothing to say logs nothing).
+    say(bool(told) and "backlight_write_slow" in log, "the agent carried on past a hung write",
+        "backlight_write_slow logged, report delivered")
+    say(g.run("systemctl show -p NRestarts --value hadash-agent") == "0", "the agent was not restarted by its watchdog")
+    g.run("echo ok > /run/pilab-backlight/mode")
+
+
+def fallback(g: Guest, _a: taps.Admin, _args) -> None:
+    comp = g.run("ps -o comm= -C labwc,cage | sort -u | tr '\\n' ' '")
+    print("      compositor before:", comp, flush=True)
+    # labwc that dies of SIGSEGV at every start, as on the reporter's Pi.
+    g.run("cp -p /usr/bin/labwc /usr/bin/labwc.real && printf '#!/bin/sh\\nsleep 0.5\\nkill -SEGV $$\\n' > /usr/bin/labwc.stub "
+          "&& chmod 755 /usr/bin/labwc.stub && mv -f /usr/bin/labwc.stub /usr/bin/labwc && rm -f /var/lib/hadash-agent/display/compositor-fallback /var/lib/hadash-agent/display/labwc-worked "
+          "&& systemctl restart hadash-agent hadash-kiosk")
+    t0 = time.time()
+    marker = ""
+    while time.time() - t0 < 600 and not marker:
+        time.sleep(15)
+        marker = g.run("cat /var/lib/hadash-agent/display/compositor-fallback 2>/dev/null")
+    say(bool(marker), "the agent left its fallback file", f"after {round(time.time() - t0)} s: {marker[:160]}")
+    time.sleep(60)
+    out = g.run("ps -o comm= -C cage | sort -u; systemctl is-active hadash-kiosk; "
+                "curl -fs -m 20 http://127.0.0.1:9222/json/version | grep -c Browser")
+    say(out.split("\n")[0] == "cage" and out.endswith("1"), "the kiosk runs under cage and its browser answers", out.replace("\n", " | "))
+    print("     ", g.run("journalctl -b -u hadash-kiosk --no-pager | grep -cE 'SEGV|dumped'") + " labwc deaths in the journal;",
+          g.run("journalctl -b -u hadash-agent --no-pager | grep -iE 'compositor|fallback' | tail -n 2")[-300:], flush=True)
+    g.run("mv /usr/bin/labwc.real /usr/bin/labwc")
+    print("      (labwc put back; the fallback file stays until the agent or labwc changes, or it is deleted)", flush=True)
+
+
+STAGES = {"devices": devices, "pair": pair, "themes": themes, "touch": touch, "backlight": backlight, "fallback": fallback}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--work", required=True, type=Path)
+    ap.add_argument("--server", required=True, help="the lab server as this host reaches it")
+    ap.add_argument("--ssh-port", type=int, default=int(os.environ.get("SSH_PORT", "12222")))
+    ap.add_argument("--screen", default="lab-pi")
+    ap.add_argument("--room", default="living_room")
+    ap.add_argument("--board", default="livingroom-window")
+    ap.add_argument("--tile", default="lights")
+    ap.add_argument("--themes", default="bloom,mono,paper,cinema,artifact")
+    ap.add_argument("--server-container", help="the lab server's Docker container, to read its log")
+    ap.add_argument("--user", default="demo")
+    ap.add_argument("--password", default="homeframe-demo")
+    ap.add_argument("stages", nargs="*", default=list(STAGES))
+    args = ap.parse_args()
+    guest = Guest(args.work, args.ssh_port)
+    admin = taps.Admin(args.server, args.user, args.password)
+    try:
+        for name in args.stages:
+            print(f"== {name}", flush=True)
+            STAGES[name](guest, admin, args)
+    finally:
+        if guest.tunnel:
+            guest.tunnel.terminate()
+    print(f"== {'PASS' if not FAILS else f'FAIL ({FAILS})'}")
+    return FAILS
+
+
+if __name__ == "__main__":
+    sys.exit(main())
