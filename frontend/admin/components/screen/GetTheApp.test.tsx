@@ -15,7 +15,7 @@ vi.mock('qrcode', () => ({ default: { toCanvas: mocks.toCanvas } }));
 
 import { appUrl, GetTheApp, megabytes } from './GetTheApp';
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 
 registerCatalog('en', adminWords);
 

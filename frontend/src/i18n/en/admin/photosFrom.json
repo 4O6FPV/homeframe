@@ -1,0 +1,10 @@
+{
+  "admin.photosFrom.label": "Photos",
+  "admin.photosFrom.hint": "A screen shows its own Frame albums, else its room’s photos (Setup → Rooms), else its screensaver’s. “Same as” follows another room or screen, rules and all.",
+  "admin.photosFrom.auto": "Its own, then its room’s",
+  "admin.photosFrom.own": "Its own only, never the room’s",
+  "admin.photosFrom.sameAs": "Same as {name}",
+  "admin.photosFrom.rooms": "A room",
+  "admin.photosFrom.screens": "Another screen",
+  "admin.photosFrom.saved": "{name} now shows: {what}."
+}

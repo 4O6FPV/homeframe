@@ -37,7 +37,7 @@ class Item:
 
 
 #: The checklist, in the order the guide shows it. The words are the admin's
-#: (admin.json `admin.have.<id>.*`).
+#: (admin/have.json `admin.have.<id>.*`).
 ITEMS: tuple[Item, ...] = (
     Item("cameras", ("cameras",), ("frigate",)),
     Item("plex", ("watch_on_tv", "plex_rows"), ("media",)),

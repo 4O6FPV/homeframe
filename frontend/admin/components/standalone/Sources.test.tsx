@@ -11,7 +11,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 import type { FeatureCatalog, FeatureInfo } from '../../api/features';
 import type { StandaloneState } from '../../api/standalone';
 

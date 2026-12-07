@@ -1,0 +1,12 @@
+{
+  "admin.guide.step.have": "What do you have?",
+  "admin.guide.screen.boards": "When you put a screen in a room, Homeframe shows you a starter board for it, made from what Home Assistant has there, before anything is saved.",
+  "admin.guide.rooms.none.title": "Home Assistant has no areas yet",
+  "admin.guide.rooms.none.why": "Areas are how a screen knows it’s “the kitchen one”. Add them in Home Assistant (Settings → Areas, labels & zones), then come back. You can skip this for now.",
+  "admin.guide.rooms.none.action": "How to add areas",
+  "admin.guide.people.none.title": "Home Assistant has no people yet",
+  "admin.guide.people.none.why": "People let screens show who’s home. Add them in Home Assistant (Settings → People), or skip this for now.",
+  "admin.guide.people.none.action": "How to add people",
+  "admin.guide.connections.skipped": "Not asked: you didn’t tick it under What do you have?",
+  "admin.guide.step.sources": "Calendars & weather"
+}

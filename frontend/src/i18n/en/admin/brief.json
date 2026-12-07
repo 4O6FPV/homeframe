@@ -1,0 +1,15 @@
+{
+  "admin.brief.commutes.legend": "Commutes",
+  "admin.brief.commutes.hint": "The places each person goes, with a Home Assistant travel-time sensor for each (Waze or Google Maps travel time). The brief shows every drive time, and puts first the place today’s calendar names in an event’s place or title.",
+  "admin.brief.commutes.for": "Commutes for {name}",
+  "admin.brief.commutes.none": "No commutes yet.",
+  "admin.brief.commutes.place": "Place",
+  "admin.brief.commutes.placeExample": "Office",
+  "admin.brief.commutes.sensor": "Travel time sensor",
+  "admin.brief.commutes.words": "Calendar words (comma separated)",
+  "admin.brief.commutes.wordsExample": "office, Main St",
+  "admin.brief.commutes.remove": "Remove the commute to {place}",
+  "admin.brief.commutes.add": "Add a commute",
+  "admin.brief.commutes.save": "Save commutes",
+  "admin.brief.commutes.wrong": "Each commute needs a place and an entity id, like sensor.name"
+}

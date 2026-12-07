@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 import type { Proposal } from '../../api/inbox';
 import { eventEdits, eventForm, sureness, waitingLine, whenText } from './proposalForm';
 

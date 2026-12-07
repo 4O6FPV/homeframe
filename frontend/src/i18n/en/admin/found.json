@@ -1,0 +1,15 @@
+{
+  "admin.found.kioskSatellite.kind": "Android tablet running Kiosk Satellite",
+  "admin.found.kioskSatellite.action": "Adopt it as it is",
+  "admin.found.waiting.app": "Homeframe app on {label}",
+  "admin.found.waiting.appBare": "Homeframe app",
+  "admin.found.waiting.tv": "Homeframe TV app on {label}",
+  "admin.found.waiting.tvBare": "Homeframe TV app",
+  "admin.found.waiting.browser": "Browser: {label}",
+  "admin.found.waiting.code": "code",
+  "admin.found.waiting.scannedHere": "scanned the code on this page",
+  "admin.found.waiting.scanned": "scanned an Add a screen code",
+  "admin.found.waiting.setUp": "Set it up",
+  "admin.found.waiting.setUpLabel": "Set up {title}",
+  "admin.found.waiting.list": "Showing a pairing code"
+}

@@ -1,0 +1,11 @@
+{
+  "admin.speaker.title": "Speaker",
+  "admin.speaker.about": "Music Assistant can play on this tablet in sync with your other speakers: it shows up there as “{player}”. Home Assistant gets a media player for announcements, chimes and links: add the tablet under the ESPHome integration as {device} if it is not there yet. Music gets quieter while the voice assistant listens or speaks, during an announcement and when a message chimes, and is silent during an intercom call or an alarm.",
+  "admin.speaker.use": "Use as a speaker",
+  "admin.speaker.address": "Music Assistant address (optional)",
+  "admin.speaker.addressHint": "Leave the address empty to use the Music Assistant connected under Settings, or to let the tablet find it on your network.",
+  "admin.speaker.addressBad": "The address starts with ws:// and has no spaces, for example ws://music-assistant.local:8927/sendspin.",
+  "admin.speaker.saving": "Saving…",
+  "admin.speaker.saved": "Saved. The tablet picks it up at once.",
+  "admin.speaker.save": "Save speaker"
+}

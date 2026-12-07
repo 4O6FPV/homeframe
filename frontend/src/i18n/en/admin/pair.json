@@ -1,0 +1,8 @@
+{
+  "admin.pair.shows.label": "What it shows",
+  "admin.pair.shows.board": "A board (touch screen)",
+  "admin.pair.shows.frame": "A Frame (photos, nothing to touch)",
+  "admin.pair.shows.frameHint": "Photos full screen, with the time or the weather in a corner if you like. Nobody touches it.",
+  "admin.pair.paired.frame": "{name} is paired as a Frame. Choose its photos on its page under Screens.",
+  "admin.pair.handedCheck": "Check that it shows {code}: that is the device you are setting up."
+}

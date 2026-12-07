@@ -24,7 +24,7 @@ vi.mock('../../api', async (importOriginal) => {
 
 import { CommunityGallery } from './CommunityGallery';
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 
 registerCatalog('en', adminWords);
 import { galleryFolder, galleryStub } from './stub';

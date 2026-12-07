@@ -17,7 +17,7 @@ vi.mock('../api', async (importOriginal) => {
 
 import { FoundOnNetwork, prefillFor, waitingTitle, waitingWithCode } from './FoundOnNetwork';
 import { registerCatalog } from '../../src/core/i18n.js';
-import adminWords from '../../src/i18n/en/admin.json';
+import adminWords from '../../src/i18n/en/admin';
 
 registerCatalog('en', adminWords);
 

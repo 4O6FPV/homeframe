@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { build, I18N, languagesPlugin, serialize, VIRTUAL_ID } from './i18n-languages.js';
+import { build, catalogFiles, I18N, languagesPlugin, serialize, VIRTUAL_ID } from './i18n-languages.js';
 import { directionOf, LANGUAGES } from '../src/core/i18n.js';
 
 const made = [];
@@ -56,6 +56,23 @@ describe('the languages manifest generator', () => {
     expect(manifest.messages.screens).toBe(2);
     expect(manifest.languages['en-US'].screens).toBe(2);
     expect(manifest.languages.ar.screens).toBe(1);
+  });
+
+  it('reads a catalog kept as a folder of files, one per feature, as one catalog', () => {
+    const dir = catalogs({ en: { screens: { a: 'A' } }, de: { admin: { 'admin.x.one': 'Eins', 'admin.y.one': 'Eins', stale: 'gone' } } });
+    mkdirSync(join(dir, 'en', 'admin'));
+    writeFileSync(join(dir, 'en', 'admin', 'x.json'), JSON.stringify({ 'admin.x.one': 'One', 'admin.x.two': 'Two' }));
+    writeFileSync(join(dir, 'en', 'admin', 'y.json'), JSON.stringify({ 'admin.y.one': 'One' }));
+    writeFileSync(join(dir, 'en', 'admin', 'notes.txt'), 'not a catalog');
+    const manifest = build(dir);
+    expect(manifest.messages.admin).toBe(3);
+    expect(manifest.languages.de.admin).toBe(2);
+    expect(catalogFiles(dir, 'en', 'admin')).toEqual([join(dir, 'en', 'admin', 'x.json'), join(dir, 'en', 'admin', 'y.json')]);
+    const watched = [];
+    const plugin = languagesPlugin({ dir });
+    plugin.load.call({ addWatchFile: (file) => watched.push(file) }, plugin.resolveId(VIRTUAL_ID));
+    expect(watched).toContain(join(dir, 'en', 'admin', 'y.json'));
+    expect(watched).toContain(join(dir, 'de', 'admin.json'));
   });
 
   it('serves the manifest as a module through the plugin', () => {

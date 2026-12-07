@@ -1,0 +1,16 @@
+{
+  "admin.photoRules.which.label": "Which photos",
+  "admin.photoRules.which.hint": "These judge Immich’s photos and clips by its favorites, stars and archive. Uploads and the built-in scenes always show.",
+  "admin.photoRules.favorites": "Favorites only",
+  "admin.photoRules.archived": "Leave out archived photos",
+  "admin.photoRules.rating.label": "Rating",
+  "admin.photoRules.rating.any": "Any rating",
+  "admin.photoRules.rating.atLeast": "{count, plural, one {# star or more} other {# stars or more}}",
+  "admin.photoRules.first.label": "What comes first",
+  "admin.photoRules.first.hint": "No repeats remembers what this screen showed, so a photo does not come back until every one has had its turn. Memories are photos from this collection taken on this day in earlier years.",
+  "admin.photoRules.first.hintTvs": "No repeats remembers what each screen showed, so a photo does not come back until every one has had its turn. Memories are photos from this collection taken on this day in earlier years. TVs take the filters above and draw their own slideshow.",
+  "admin.photoRules.noRepeats": "No repeats",
+  "admin.photoRules.recent": "Favor recent photos",
+  "admin.photoRules.memories": "On this day",
+  "admin.photoRules.birthdays": "Birthdays"
+}

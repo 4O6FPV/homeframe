@@ -171,6 +171,11 @@ docker compose up -d --build      # then http://localhost:8080/admin
 - **Words a person reads are plain.** Errors say what to do next, not the
   exception. Buttons and headings in the admin use the same names the guides
   in `docs/` use — change both together.
+- **The admin's words go in the file for their feature.** Its English catalog
+  is one file per feature, `frontend/src/i18n/en/admin/<group>.json`, holding
+  the ids that start `admin.<group>.`. Add your strings to the file for your
+  feature, or to a new file for a new one (nothing lists the files); see
+  [docs/TRANSLATING.md](docs/TRANSLATING.md).
 - **The runtime stays light.** It must run on a Raspberry Pi 3. Nothing from
   the admin (React and friends) may reach the runtime bundle; the budget script
   enforces its size.

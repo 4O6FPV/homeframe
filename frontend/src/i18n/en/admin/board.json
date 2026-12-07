@@ -1,0 +1,4 @@
+{
+  "admin.board.calendarHidden": "Calendars hidden at first",
+  "admin.board.calendarHiddenHint": "The screens showing this board start with these calendars hidden. A tap on a name in the calendar’s legend shows one again on that screen, until the screen next rests."
+}

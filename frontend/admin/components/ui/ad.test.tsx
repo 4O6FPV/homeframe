@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 import { Button, Table } from './ad';
 
 registerCatalog('en', adminWords);

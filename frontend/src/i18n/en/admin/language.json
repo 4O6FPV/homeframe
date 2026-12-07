@@ -1,0 +1,21 @@
+{
+  "admin.language.title": "Language and units",
+  "admin.language.hint": "How every screen spells, writes the date and measures. Home Assistant’s own readings keep Home Assistant’s units.",
+  "admin.language.language": "Language",
+  "admin.language.en_us": "English (US) · Monday, December 1, 3:30 PM",
+  "admin.language.en_gb": "English (UK) · Monday 1 December, 15:30",
+  "admin.language.auto": "Each device’s language",
+  "admin.language.auto_hint": "Each device’s language: British English where a browser asks for it, US English everywhere else. A person can choose their own under Account.",
+  "admin.language.named": "{own} · {ours}",
+  "admin.language.partial": "{share, number, percent} translated",
+  "admin.language.digits": "{name}, digits {sample}",
+  "admin.language.coverage": "Partly translated: {screens, number, percent} of the screens’ words and {admin, number, percent} of the admin’s. The rest is said in English until it is translated.",
+  "admin.language.rtl": "Written right to left: the screens and the e-ink faces are laid out from the right, and so is the admin once its words are translated.",
+  "admin.language.temperature": "Temperature",
+  "admin.language.as_language": "As the language uses",
+  "admin.language.temperature_hint": "For temperatures Homeframe reports itself, such as its own weather and a tablet’s battery.",
+  "admin.language.distance": "Distance",
+  "admin.language.miles": "Miles",
+  "admin.language.km": "Kilometers",
+  "admin.language.clock_auto": "As the language writes it"
+}

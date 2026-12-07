@@ -15,7 +15,7 @@ vi.mock('../../api', async (importOriginal) => {
 
 import type { PanelInfo } from '../../api';
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 import { HandledByApp, SatelliteRemote } from './AdoptedExtras';
 
 registerCatalog('en', adminWords);

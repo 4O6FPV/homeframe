@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { PersonInfo } from '../../api';
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 
 vi.mock('../../api', () => ({
   api: { updatePerson: vi.fn(async (_id: string, body: Partial<PersonInfo>) => ({ ...PERSON, ...body, revision: 4 })) },

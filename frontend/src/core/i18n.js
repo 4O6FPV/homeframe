@@ -31,7 +31,8 @@
  * ("pt-BR" -> "pt"), then US English, then the id itself (a test catches that).
  *
  * Every other language is one file per surface, i18n/<tag>/screens.json (and
- * the admin's i18n/<tag>/admin.json), found when the bundle is built
+ * the admin's i18n/<tag>/admin.json; its English is one file per feature,
+ * i18n/en/admin/, merged by i18n/en/admin.ts), found when the bundle is built
  * (import.meta.glob) and fetched only when a screen first says that language:
  * a wall carries English, and the words of the one language it speaks.
  * Until they arrive it says English; `onWords` tells the runtime to redraw.

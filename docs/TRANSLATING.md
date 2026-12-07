@@ -7,7 +7,7 @@ Homeframe is written in US English, and speaks British English too. Its screens 
 | Surface | Catalog | Format |
 | --- | --- | --- |
 | Screens (walls, tablets, phones) | `frontend/src/i18n/en/screens.json` | ICU message subset (below) |
-| Admin | `frontend/src/i18n/en/admin.json` | the same |
+| Admin | `frontend/src/i18n/en/admin/<feature>.json`, one file per feature (below) | the same |
 | TV app | `tv-app/app/src/main/res/values/strings.xml` | Android string resources |
 | Tablet app | `tv-app/tablet/src/main/res/values/strings.xml` | Android string resources |
 
@@ -63,6 +63,17 @@ el('b', { text: t('window.lights.count', { count: on.length }) });
 ```
 
 On Android, use `stringResource(R.string.…)` in Compose and `getString` elsewhere, with `plurals` resources for counts.
+
+## The admin's words: one file per feature
+
+The admin's English catalog is a folder, `frontend/src/i18n/en/admin/`, with one file per feature. The file is named for the second part of the id: `admin.health.check.title` lives in `health.json`, `admin.photoRules.add` in `photoRules.json`. Two branches that add words to different features then never edit the same file.
+
+- **Adding words to a feature that has a file:** add them to that file.
+- **A new feature:** make a new file, `frontend/src/i18n/en/admin/<group>.json`, and start every id in it with `admin.<group>.`. That is all: the file is found on its own (`frontend/src/i18n/en/admin.ts` merges the folder with `import.meta.glob`, and the languages manifest reads the same folder), with no list to add it to.
+- **Code and tests** import the merged catalog, never a part: `import adminWords from '…/src/i18n/en/admin';`.
+- There is no `frontend/src/i18n/en/admin.json` anymore. A branch cut before the split that still adds words to it moves them to the file for their feature.
+
+`frontend/src/i18n/en/admin.test.js` holds the folder to this: every file is non-empty JSON whose ids all start with its own `admin.<group>.`, no id is written twice (in one file or in two), and the merged catalog is what the admin registers and what every other language's coverage is counted against. Other languages keep a single `admin.json` each.
 
 ## The rule for new code
 
@@ -131,7 +142,7 @@ Numbers and dates are Intl's for the chosen tag. For bare `ar`, current browsers
 
 1. Make your language's folder, named for its locale: `frontend/src/i18n/<locale>/` (`ar`, `de`, `pt-BR`). Use the language alone unless the words differ by region; `pt-BR` falls back to `pt`, then to English.
 2. Copy `frontend/src/i18n/en/screens.json` into it and translate the values. Keep every id and `{placeholder}`. Leave out an id you are not sure of: it is said in English. That is all the code there is: the file is found and loaded on its own, with nothing to register.
-3. Optionally, do the same for `admin.json`. It is large, and fine as a pull request of its own.
+3. Optionally, translate the admin too, as one file: `frontend/src/i18n/<locale>/admin.json`, holding the ids of every file in `frontend/src/i18n/en/admin/` together. It is large, and fine as a pull request of its own.
 4. Add the tag to `CATALOGS` in `backend/homeframe/core/languages.py` (a test holds it the same as the catalog folders). The languages manifest (each language, its direction and how much of English it covers) is made from the catalogs whenever the frontend is built or tested (`frontend/tools/i18n-languages.js`), so there is no file to regenerate; `node tools/i18n-languages.js` in `frontend/` prints it. The admin's language pickers then list it, with its coverage while it is partial. Try it with `?locale=<locale>` on a screen's address.
 5. For the Android apps, copy each `strings.xml` to `values-<lang>/strings.xml` and translate.
 6. Run the i18n tests (`npx vitest run src/core/i18n.test.js` in `frontend/`), add a changelog fragment (`changelog.d/<short-name>.md`, see `changelog.d/README.md`), and open a pull request.

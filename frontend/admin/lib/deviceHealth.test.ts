@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { HealthCheck, HealthVitals, ScreenHealth } from '../api';
 import { registerCatalog } from '../../src/core/i18n.js';
-import adminWords from '../../src/i18n/en/admin.json';
+import adminWords from '../../src/i18n/en/admin';
 import {
   batteryWords, checkFix, checkSentence, duration, errorWords, filterScreens, seenWords, sortScreens, storageAmount,
   summaryLine, tempWords, versionWords, wifiQuality, wifiWords,

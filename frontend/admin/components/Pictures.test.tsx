@@ -22,7 +22,7 @@ vi.mock('../tvhub', async (importOriginal) => {
 vi.mock('./standalone/LinkedAlbum', () => ({ LinkedAlbum: () => null }));
 
 import { registerCatalog } from '../../src/core/i18n.js';
-import adminWords from '../../src/i18n/en/admin.json';
+import adminWords from '../../src/i18n/en/admin';
 import { Pictures } from './Pictures';
 
 registerCatalog('en', adminWords);

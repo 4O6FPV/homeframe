@@ -1,0 +1,17 @@
+{
+  "admin.pictures.kind.immichFavorites": "Immich favorites",
+  "admin.pictures.kind.immichPerson": "Immich person",
+  "admin.pictures.unlinkPhotos": "Only the link goes; the photos stay in Immich.",
+  "admin.pictures.favorites.note": "Photos marked favorite in Immich show up on the screens automatically.",
+  "admin.pictures.person.note": "New photos of this person in Immich show up on the screens automatically.",
+  "admin.pictures.follow.busy": "Adding…",
+  "admin.pictures.follow.favorites.label": "Or follow Immich favorites",
+  "admin.pictures.follow.favorites.button": "Follow favorites",
+  "admin.pictures.follow.favorites.followed": "Favorites are followed",
+  "admin.pictures.follow.favorites.name": "Favorites",
+  "admin.pictures.follow.favorites.done": "Added “{name}”: the photos marked favorite in Immich.",
+  "admin.pictures.follow.person.label": "Or follow a person",
+  "admin.pictures.follow.person.choose": "Follow a person",
+  "admin.pictures.follow.person.placeholder": "Follow a person…",
+  "admin.pictures.follow.person.done": "Added “{name}”: every photo of them in Immich."
+}

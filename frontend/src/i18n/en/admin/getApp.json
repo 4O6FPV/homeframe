@@ -1,0 +1,10 @@
+{
+  "admin.getApp.title": "Download the app",
+  "admin.getApp.hint": "For a first install on a phone or tablet: the Homeframe app this server holds. After that it updates itself as someone's personal app, or from the server as a room's screen.",
+  "admin.getApp.qrLabel": "QR code to download the Homeframe app",
+  "admin.getApp.link": "Download Homeframe {version} ({size})",
+  "admin.getApp.how": "Scan the code with the phone's camera, or open the link on it, and install the file. Android asks to allow installs from the browser the first time.",
+  "admin.getApp.where": "Works on the home network without signing in; away from home, sign in to Homeframe in the phone's browser first.",
+  "admin.getApp.none": "No Homeframe app on this server yet. Upload one in the tablet guide (Or choose the device → Tablet).",
+  "admin.getApp.error": "Could not ask the server."
+}

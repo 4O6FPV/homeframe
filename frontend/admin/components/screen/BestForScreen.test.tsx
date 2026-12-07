@@ -20,7 +20,7 @@ vi.mock('../../api', async (importOriginal) => {
 });
 
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 import { BestForScreen, targetsFor } from './BestForScreen';
 
 registerCatalog('en', adminWords);

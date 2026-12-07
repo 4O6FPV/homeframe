@@ -1,0 +1,6 @@
+{
+  "admin.voice.held.profile_off": "The voice assistant is off because this screen has the {profile} profile, and that profile’s voice is off. Turn it on under People → Permissions.",
+  "admin.voice.held.ended": "The voice assistant is off because this guest’s stay has ended.",
+  "admin.voice.held.routing": "This screen has the {profile} profile, so its voice runs only through the Homeframe integration’s scoped assistant. It is off until Home Assistant has routed it there (People → Permissions → Scoped voice says why).",
+  "admin.voice.scoped": "This screen has the {profile} profile: its voice assistant does only what that profile allows (People → Permissions)."
+}

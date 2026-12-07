@@ -1,0 +1,23 @@
+{
+  "admin.roomPhotos.title": "Photos in this room",
+  "admin.roomPhotos.open": "Change",
+  "admin.roomPhotos.close": "Close",
+  "admin.roomPhotos.legend": "Photos in {name}",
+  "admin.roomPhotos.hint": "What every screen in this room shows on its Frame or at rest, unless the screen has albums of its own or says otherwise on its page. A TV in the room shows them too.",
+  "admin.roomPhotos.mode.label": "This room shows",
+  "admin.roomPhotos.mode.none": "Each screen’s own photos",
+  "admin.roomPhotos.mode.own": "Its own albums and rules",
+  "admin.roomPhotos.mode.same": "The same as another room",
+  "admin.roomPhotos.same.label": "Same as",
+  "admin.roomPhotos.same.hint": "That room’s albums and rules, whatever they become.",
+  "admin.roomPhotos.same.choose": "Choose a room",
+  "admin.roomPhotos.albums.hint": "Albums are made in Pictures. Choose at least one.",
+  "admin.roomPhotos.leaveOut.hint": "Photos and clips Immich has tagged with any of them never show on this room’s screens.",
+  "admin.roomPhotos.save.button": "Save the room’s photos",
+  "admin.roomPhotos.save.busy": "Saving…",
+  "admin.roomPhotos.save.done": "Saved. {name}’s screens pick the photos up within a few minutes.",
+  "admin.roomPhotos.save.cleared": "Saved. Each screen in {name} shows its own photos again.",
+  "admin.roomPhotos.summary.none": "each screen’s own",
+  "admin.roomPhotos.summary.same": "the same as {name}",
+  "admin.roomPhotos.summary.own": "{count, plural, one {# album} other {# albums}}"
+}

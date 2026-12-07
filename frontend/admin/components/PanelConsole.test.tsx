@@ -30,7 +30,7 @@ vi.mock('./EntityPicker', () => ({
 
 import { PanelConsole, builtinStatus } from './PanelConsole';
 import { registerCatalog } from '../../src/core/i18n.js';
-import adminWords from '../../src/i18n/en/admin.json';
+import adminWords from '../../src/i18n/en/admin';
 import type { PanelInfo } from '../api';
 
 const PANEL = {

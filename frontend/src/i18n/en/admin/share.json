@@ -1,0 +1,12 @@
+{
+  "admin.share.back.themes": "Back to themes",
+  "admin.share.theme.menu": "Share…",
+  "admin.share.theme.hint": "This makes a .homeframe file of the theme: its colors, type and shapes. Whoever imports it adds it to their themes.",
+  "admin.share.theme.description": "Optional. What the theme feels like, and where it suits.",
+  "admin.share.license.label": "License",
+  "admin.share.license.hint": "CC0 lets anyone use it without conditions; CC BY asks them to credit you. The community gallery takes these two; choose one to export for it.",
+  "admin.share.license.cc0": "CC0: no conditions",
+  "admin.share.license.ccby": "CC BY: credit me",
+  "admin.share.gallery.button": "Export for the gallery",
+  "admin.share.gallery.hint": "Export for the gallery downloads a folder for the community gallery: this file and a gallery.json to finish. The gallery’s guide on the Homeframe website says how to add a picture and send it in."
+}

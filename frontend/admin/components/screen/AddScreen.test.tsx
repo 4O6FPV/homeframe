@@ -26,7 +26,7 @@ vi.mock('../TvSetup', () => ({ AddTv: () => <p>the TV guide</p> }));
 vi.mock('./AdoptKiosk', () => ({ AdoptKiosk: () => <p>the kiosk app guide</p> }));
 
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 import { AddScreen } from './AddScreen';
 
 registerCatalog('en', adminWords);

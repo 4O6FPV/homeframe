@@ -38,7 +38,7 @@ vi.mock('../EntityPicker', () => ({
 }));
 
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 import { NO_RULES } from '../../api';
 import { RoomPhotosEditor } from '../RoomPhotos';
 import { FrameSection } from './FrameSettings';

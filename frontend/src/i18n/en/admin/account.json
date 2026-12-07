@@ -1,0 +1,8 @@
+{
+  "admin.account.language.title": "Your language",
+  "admin.account.language.hint": "How this admin and your phone spell and write the date. Screens on the walls say their own language, chosen on each screen’s page, or the house’s (Design → Look).",
+  "admin.account.language.house": "The house’s",
+  "admin.account.language.saving": "Saving…",
+  "admin.account.language.saved": "Saved.",
+  "admin.account.language.failed": "Could not save your language"
+}

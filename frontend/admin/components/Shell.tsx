@@ -31,7 +31,7 @@ import { Blocks, DoorOpen, Ellipsis, House, Monitor, Palette, Search, Settings a
 import { isOn, useFeatures } from './features/useFeatures';
 import { isolate } from '../../src/core/format.js';
 import { registerCatalog, registerCatalogLoaders, setSurface, t } from '../../src/core/i18n.js';
-import adminWords from '../../src/i18n/en/admin.json';
+import adminWords from '../../src/i18n/en/admin';
 
 // The admin's words (docs/TRANSLATING.md); the screens' are bundled with core/i18n.js.
 registerCatalog('en', adminWords);

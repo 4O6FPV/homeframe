@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DeviceHealthFleet, Diagnosis, HealthVitals, ScreenHealth } from '../../api';
 import { registerCatalog } from '../../../src/core/i18n.js';
-import adminWords from '../../../src/i18n/en/admin.json';
+import adminWords from '../../../src/i18n/en/admin';
 
 registerCatalog('en', adminWords);
 

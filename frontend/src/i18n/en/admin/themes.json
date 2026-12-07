@@ -1,0 +1,7 @@
+{
+  "admin.themes.gallery": "Browse the gallery",
+  "admin.themes.colour.onPhoto": "Text on photos",
+  "admin.themes.pair.inkOnBrightPhoto": "Text on a bright photo",
+  "admin.themes.pair.quietOnBrightPhoto": "Quiet text on a bright photo",
+  "admin.themes.pair.inkOnDarkPhoto": "Text on a dark photo"
+}

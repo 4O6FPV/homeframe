@@ -74,7 +74,7 @@ vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(async () => undefined) } }
 
 import { api, ApiError, type SetupProgress } from '../api';
 import { registerCatalog } from '../../src/core/i18n.js';
-import adminWords from '../../src/i18n/en/admin.json';
+import adminWords from '../../src/i18n/en/admin';
 import { haProblem } from './Connections';
 import { plainError, SetupGuide } from './SetupGuide';
 

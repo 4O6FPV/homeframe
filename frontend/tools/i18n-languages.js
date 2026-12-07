@@ -6,7 +6,8 @@
  * languages (backend/homeframe/core/languages.py CATALOGS; a backend test holds
  * the two the same from the catalog folders).
  *
- * It is made from the catalogs (frontend/src/i18n/<tag>/) whenever something
+ * It is made from the catalogs (frontend/src/i18n/<tag>/; English's admin
+ * words are a folder of files, one per feature) whenever something
  * builds or tests the frontend, never committed: `languagesPlugin()` below
  * serves it as the module `virtual:homeframe/languages`, and every Vite config
  * (the runtime, the admin, the crawl page, the demo) and vitest's use the
@@ -17,7 +18,7 @@
  * coverage; `--json` prints the manifest itself.
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,9 +36,25 @@ const RTL = new Set(['ar', 'he', 'iw', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'ckb'
 // language: a second picker entry, `<tag>-u-nu-<system>` (docs/TRANSLATING.md).
 const NATIVE_DIGITS = { ar: 'arab', fa: 'arabext', ur: 'arabext' };
 
+/**
+ * The files a catalog is made of: `<surface>.json`, or one file per feature in
+ * a `<surface>/` folder (English's admin words: src/i18n/en/admin.ts), by name.
+ */
+export function catalogFiles(dir, locale, surface) {
+  const files = [];
+  const single = join(dir, locale, `${surface}.json`);
+  if (existsSync(single)) files.push(single);
+  const folder = join(dir, locale, surface);
+  if (existsSync(folder) && statSync(folder).isDirectory()) {
+    for (const name of readdirSync(folder).filter((entry) => entry.endsWith('.json')).sort()) files.push(join(folder, name));
+  }
+  return files;
+}
+
 function read(dir, locale, surface) {
-  const file = join(dir, locale, `${surface}.json`);
-  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+  const files = catalogFiles(dir, locale, surface);
+  if (!files.length) return null;
+  return Object.assign({}, ...files.map((file) => JSON.parse(readFileSync(file, 'utf8'))));
 }
 
 /** How many of English's ids `catalog` holds as a string. */
@@ -95,8 +112,7 @@ export function languagesPlugin({ dir = I18N } = {}) {
       const manifest = build(dir);
       for (const tag of readdirSync(dir)) {
         for (const surface of SURFACES) {
-          const file = join(dir, tag, `${surface}.json`);
-          if (existsSync(file)) this.addWatchFile?.(file);
+          for (const file of catalogFiles(dir, tag, surface)) this.addWatchFile?.(file);
         }
       }
       return `export default ${JSON.stringify(manifest)};\n`;

@@ -248,7 +248,7 @@ def _notes(
     plan: dict[str, Any],
     doors: set[str] = frozenset(),  # type: ignore[assignment]
 ) -> list[str]:
-    """What the board does beyond its tiles, as ids the admin words (admin.json
+    """What the board does beyond its tiles, as ids the admin words (admin/starter.json
     `admin.starter.note.*`)."""
     notes: list[str] = []
     tiles = config.get("tiles") or []

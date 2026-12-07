@@ -14,7 +14,7 @@ Integrations page can list them side by side:
 - `version`: what the service says it runs, when it says.
 
 Nothing here talks to a service. The words a person reads are the admin's
-(frontend/src/i18n/en/admin.json `admin.integrations.problem.*`); the
+(frontend/src/i18n/en/admin/integrations.json `admin.integrations.problem.*`); the
 English `detail` is only for a problem no code fits, and is cleaned first:
 no address but the host, nothing that looks like a key.
 """

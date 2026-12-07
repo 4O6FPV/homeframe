@@ -1,0 +1,23 @@
+{
+  "admin.showNow.title": "Show a photo now",
+  "admin.showNow.what": "Pick a photo from the house’s albums and it is on this screen in a moment, then the screen goes back to what it was showing. Nothing is copied or changed.",
+  "admin.showNow.open": "Choose a photo",
+  "admin.showNow.album": "Album",
+  "admin.showNow.allOfImmich": "All of Immich, newest first",
+  "admin.showNow.for": "Show it for",
+  "admin.showNow.minutes": "{count, plural, one {# minute} other {# minutes}}",
+  "admin.showNow.caption": "Caption (optional)",
+  "admin.showNow.loading": "Finding the photos…",
+  "admin.showNow.empty": "No photos in this album.",
+  "admin.showNow.noAlbums": "There are no albums yet. Add one under Pictures.",
+  "admin.showNow.photos": "Photos to choose from",
+  "admin.showNow.photo": "Photo {n}",
+  "admin.showNow.photoTaken": "Photo {n}, taken {date}",
+  "admin.showNow.show": "Show",
+  "admin.showNow.more": "{left, plural, one {# more} other {# more}}",
+  "admin.showNow.busy": "Putting it on the screen…",
+  "admin.showNow.done": "It is on {name} now.",
+  "admin.showNow.held": "It is night on {name}, so it stayed dark.",
+  "admin.showNow.notConnected": "{name} is not connected right now, so nothing showed.",
+  "admin.showNow.failed": "Could not list the photos: {error}"
+}

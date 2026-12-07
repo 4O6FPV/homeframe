@@ -109,7 +109,7 @@ Each integration is a class in `backend/homeframe/integrations/services.py`
 or `sources.py` with the common `integration_status()`: it answers from the
 state the service's own code keeps, never with a request. `probe()` is the
 live check that **Test** runs. What it powers is in `powers.py`; the words
-are the admin's (`frontend/src/i18n/en/admin.json`,
+are the admin's (`frontend/src/i18n/en/admin/integrations.json`,
 `admin.integrations.*`), so the server sends codes, not sentences. The API
 is `GET /api/integrations` and `POST /api/integrations/{id}/test` (admin
 only).

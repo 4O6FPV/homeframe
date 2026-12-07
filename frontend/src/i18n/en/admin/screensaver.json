@@ -1,0 +1,17 @@
+{
+  "admin.screensaver.fit.label": "Fit to each screen",
+  "admin.screensaver.fit.hint": "Photos whose shape and size suit the wall resting on them fill it, with no blurred fill. Prefer shows the others only when none fit.",
+  "admin.screensaver.order.label": "Order",
+  "admin.screensaver.order.shuffle": "Shuffled",
+  "admin.screensaver.order.newest": "Newest first",
+  "admin.screensaver.order.oldest": "Oldest first",
+  "admin.screensaver.videos.label": "Videos",
+  "admin.screensaver.videos.include": "Include videos (walls and tablets)",
+  "admin.screensaver.videos.hint": "Short clips from Immich, up to 30 seconds, play muted among the photos. Screens too slow for video show only the photos.",
+  "admin.screensaver.leaveOut.label": "Leave these people out",
+  "admin.screensaver.leaveOut.hint": "Photos Immich has tagged with any of them never show on a screen or TV resting on this screensaver.",
+  "admin.screensaver.caption.label": "Caption",
+  "admin.screensaver.caption.hint": "Under the clock of a wall or tablet resting on these photos. Only Immich’s photos carry a date and a place.",
+  "admin.screensaver.caption.date": "When the photo was taken",
+  "admin.screensaver.caption.place": "And where"
+}

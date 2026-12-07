@@ -53,7 +53,7 @@ import { api } from '../api';
 import type { AccountInfo, DashboardSummary } from '../api';
 import { Users } from './Users';
 import { registerCatalog } from '../../src/core/i18n.js';
-import adminWords from '../../src/i18n/en/admin.json';
+import adminWords from '../../src/i18n/en/admin';
 
 registerCatalog('en', adminWords);
 
