@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import Any
 
 from hadash_agent.logging import get_logger
-from hadash_agent.restarts import RestartLedger, unit_nrestarts
+from hadash_agent.restarts import RestartLedger, unit_last_exit, unit_nrestarts
 from hadash_agent.safemode import RecoveryLedger
 
 log = get_logger(__name__)
@@ -99,6 +99,10 @@ class KioskController:
         # on entering safe mode (write the conservative flags before the
         # reboot that applies them). Both optional: a dev checkout has none.
         self._ledger = ledger
+        # crash_loop(): the unit's restart count at the last look, and
+        # whether the loop has been said in the log.
+        self._loop_seen: int | None = None
+        self._loop_logged = False
         self._on_safe_mode = on_safe_mode
         # Set while the watchdog itself is recovering, so only *its* reboots
         # are counted — a served flag change also ends in a reboot here.
@@ -181,6 +185,55 @@ class KioskController:
             return None
         return unit_nrestarts(
             self._service, user_service=self._user_service, runner=self._runner
+        )
+
+    def unit_exit(self) -> str | None:
+        """How the kiosk unit's main program (the compositor) last ended, when
+        not cleanly: "killed by SIGSEGV" (restarts.unit_last_exit)."""
+        if self._restart_strategy == "signal":
+            return None
+        return unit_last_exit(
+            self._service, user_service=self._user_service, runner=self._runner
+        )
+
+    #: Restarts by systemd in this boot from which a kiosk that is still
+    #: being restarted, and ends badly each time, is called a crash loop.
+    CRASH_LOOP_RESTARTS = 3
+
+    def crash_loop(self) -> str | None:
+        """`kiosk-crashing:<how>` while the kiosk keeps dying and being
+        started again, else None. Asked only while the browser is not
+        answering.
+
+        #189: labwc was killed by SIGSEGV within a second of every start, 39
+        times in two minutes. Nothing the agent watched said so: there was no
+        browser to probe, the watchdog leaves a missing browser to systemd,
+        and the admin read "the screen isn't showing its board". Two looks
+        are needed: the count has to have grown since the last one, so a
+        kiosk that crashed three times this morning and runs now is not one.
+        """
+        restarts = self.unit_restarts()
+        seen, self._loop_seen = self._loop_seen, restarts
+        if restarts is None or seen is None:
+            return None
+        if restarts < self.CRASH_LOOP_RESTARTS or restarts <= seen:
+            return None
+        how = self.unit_exit()
+        if not how:
+            return None
+        if not self._loop_logged:
+            self._loop_logged = True
+            log.error(
+                "kiosk_crash_loop",
+                service=self._service,
+                restarts=restarts,
+                how=how,
+                hint="the kiosk's compositor dies as it starts and systemd keeps "
+                "starting it: nothing is drawn, and the screen shows the text "
+                "console. `sudo hadash-doctor` has the kiosk's last lines.",
+            )
+        return "kiosk-crashing:" + how.removeprefix("killed by ").replace(
+            "exited with status ", "exit-"
         )
 
     # --- DevTools ---------------------------------------------------------
@@ -531,7 +584,14 @@ class KioskController:
                     floor=int(self.REBOOT_MIN_UPTIME_SECONDS),
                 )
             return False
-        counted = self._recovering and self._ledger is not None
+        # The watchdog's own reboot: asked for now, or held behind the uptime
+        # floor and re-touched now. The second kind used to go uncounted (the
+        # re-touch is not made from inside a recovery): a page convicted a
+        # few minutes after every boot (#189) rebooted its Pi each time the
+        # floor passed, with the ledger never told, so safe mode and its
+        # spacing never came and the loop had no end.
+        by_watchdog = self._recovering or (deferred and self._deferred_by_watchdog)
+        counted = by_watchdog and self._ledger is not None
         if counted and not self._ledger.may_reboot():
             # Safe mode spaces reboots out: a panel that wedges even with the
             # GPU path off is not helped by rebooting every ten minutes.
@@ -545,10 +605,7 @@ class KioskController:
             # before the reboot that will start the browser on them.
             self._on_safe_mode()
         log.warning("kiosk_reboot_requested", reason=reason, after_deferral=deferred)
-        # The watchdog's own reboot — asked for now, or held behind the
-        # uptime floor and re-touched now — is a restart the screen made;
-        # one for new flags is not.
-        by_watchdog = self._recovering or (deferred and self._deferred_by_watchdog)
+        # A restart the screen made; one for new flags is not.
         if self._request_restart():
             if by_watchdog and self._restarts is not None:
                 try:
@@ -994,6 +1051,16 @@ def ensure_kiosk_home(
         # No browser to steer. The watchdog owns that condition; navigating a
         # browser that is not there just logs an error a minute.
         return "no-browser"
+    if _on_code_page(current, server_url):
+        # The pairing code's page (adopt.py) is the server's own, so it used
+        # to pass for "home": a Pi adopted from the admin kept its code on the
+        # screen until something restarted its browser (#189: the only thing
+        # that tried was a restart for new flags, which a young Pi defers).
+        # This runs only with a token, which is to say after the adoption:
+        # the code has done its work, and the page is nowhere, like a blank
+        # one. The board is opened over DevTools; nothing restarts.
+        log.info("kiosk_code_page_done")
+        current = "about:blank"
     if server_down and can_go_offline and current.startswith(server_url):
         # Listed on our server, but with the server down that is very likely
         # Chromium's error page for it (the target keeps the URL it failed
@@ -1043,6 +1110,18 @@ _REBOOT_REASONS = {
     "kiosk-restart-ineffective": "restarting the browser did not bring the page back",
     "unit-refused": "the browser could not be restarted on its own",
 }
+
+
+#: The server's page that draws a pairing code (adopt.code_url).
+CODE_PAGE_PATH = "/agent/code"
+
+
+def _on_code_page(current: str, server_url: str) -> bool:
+    base = server_url.rstrip("/")
+    if not current.startswith(base + "/"):
+        return False
+    path = current[len(base):].split("#", 1)[0].split("?", 1)[0]
+    return path.rstrip("/") == CODE_PAGE_PATH
 
 
 #: Where Chromium puts a page it could not load.

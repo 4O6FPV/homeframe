@@ -30,6 +30,7 @@ from homeframe.auth.deps import get_context, get_ws_context, ws_origin_allowed
 from homeframe.core.context import AppContext
 from homeframe.core.discovery import discovery_secret, proof
 from homeframe.core.logging import get_logger
+from homeframe.core.screen_status import SYSFS_BACKLIGHTS
 from homeframe.models.panel import (
     DISK_LOW_MB,
     AndroidHealth,
@@ -804,15 +805,30 @@ async def agent_report(
         # Once, on the transition — not on every heartbeat of a permanently
         # broken rung. The condition is structural (a compositor without a
         # power protocol), so the fix is topological, not a retry.
-        log.warning(
-            "display_power_uncontrollable",
-            panel=panel.id,
-            hint=(
-                "software cannot power this display; 'off' is black pixels "
-                "over a lit backlight. Needs a compositor that implements "
-                "wlr-output-power-management (cage does not)."
-            ),
-        )
+        if (body.mechanism or panel.health.backlight) in SYSFS_BACKLIGHTS:
+            # A display with a backlight of its own (agent backlight.py,
+            # #189): the writes keep failing, and the agent leaves it lit.
+            log.warning(
+                "display_backlight_uncontrollable",
+                panel=panel.id,
+                hint=(
+                    "writes to this display's backlight fail: it may be dark "
+                    "while it reads on. The agent writes 'on' again until one "
+                    "goes through and stops dimming a display that keeps "
+                    "refusing. Check the display's cable and power; on the Pi: "
+                    "sudo hadash-doctor"
+                ),
+            )
+        else:
+            log.warning(
+                "display_power_uncontrollable",
+                panel=panel.id,
+                hint=(
+                    "software cannot power this display; 'off' is black pixels "
+                    "over a lit backlight. Needs a compositor that implements "
+                    "wlr-output-power-management (cage does not)."
+                ),
+            )
 
     if body.touched:
         ctx.screens.note_activity(panel.id, source="agent_touched")

@@ -26,8 +26,10 @@ from datetime import datetime
 from pathlib import Path
 
 from hadash_agent import __version__, screen_cycle, vitals
+from hadash_agent import backlight as backlight_module
 from hadash_agent.adopt import hardware
 from hadash_agent.backlight import BacklightController, discover
+from hadash_agent.compositor import Fallback
 from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
 from hadash_agent.discovery import (
     UNREACHABLE_BEFORE_DISCOVERY,
@@ -42,7 +44,7 @@ from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
 from hadash_agent.logging import get_logger, set_level
 from hadash_agent.offline import OfflinePage
-from hadash_agent.onscreen import Watch
+from hadash_agent.onscreen import BACKLIGHT_UNKNOWN, Watch
 from hadash_agent.policy import AWAKE, ScreenPolicy, load_cached, save_cached
 from hadash_agent.restarts import RestartLedger
 from hadash_agent.safemode import RecoveryLedger, with_safe_flags
@@ -199,6 +201,7 @@ class ScreenAgent:
         self.restarts = RestartLedger(
             config.cache_dir / "restarts.json",
             unit_restarts=self._kiosk_unit_restarts,
+            unit_exit=self._kiosk_unit_exit,
         )
         # Present while this run is going; found at the next start in the
         # same boot, the run ended without a clean stop (restarts.py).
@@ -229,6 +232,10 @@ class ScreenAgent:
         # Running, but can it be seen (onscreen.py, #189): a desktop that has
         # the display, seatd not running, a desktop set to start at boot.
         self.onscreen = Watch(monotonic=monotonic)
+        # labwc killed by a signal at every start: the kiosk under cage
+        # instead (compositor.py, #189). An update gets labwc another try.
+        self.compositor = Fallback(config.cache_dir)
+        self.compositor.expire()
         # Set when the backlight comes back on: the picture's way up is read
         # back at once rather than at the next half-minute check.
         self._woke = False
@@ -393,6 +400,16 @@ class ScreenAgent:
     def _kiosk_unit_restarts(self) -> int | None:
         ask = getattr(self.kiosk, "unit_restarts", None)
         return ask() if callable(ask) else None
+
+    def _kiosk_unit_exit(self) -> str | None:
+        ask = getattr(self.kiosk, "unit_exit", None)
+        how = ask() if callable(ask) else None
+        fallback = self.compositor.active()
+        if how and fallback and how == f"killed by {fallback.get('signal')}":
+            # Kept with the restart in the screen's Activity: why this Pi's
+            # kiosk is under cage now.
+            how += " under labwc, so it now runs under cage,"
+        return how
 
     def _restart_fields(self) -> dict:
         """`restarts` and `last_restart` for the report (restarts.py)."""
@@ -559,8 +576,25 @@ class ScreenAgent:
     def _screen_fields(self) -> dict:
         try:
             if not self.kiosk.is_alive():
+                # No browser to vouch for. Said only when the reason is
+                # known: the kiosk keeps dying as it starts (#189), with how.
+                loop = getattr(self.kiosk, "crash_loop", None)
+                crashing = loop() if callable(loop) else None
+                self.compositor.consider(crashing)
+                if crashing:
+                    return {"screen_shown": False, "screen_why_not": crashing[:64]}
                 return {}
+            self.compositor.note_working(backlight_module.wayland_compositor())
             reason = self.onscreen.check()
+            if (
+                reason is None
+                and self.backlight.is_on
+                and getattr(self.backlight, "state_unknown", False)
+            ):
+                # Meant to be lit, and the last write to the backlight
+                # failed: sysfs reads "on" either way (#189), so the screen
+                # is not vouched for until a write goes through.
+                reason = BACKLIGHT_UNKNOWN
             return {"screen_shown": reason is None, "screen_why_not": reason}
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("screen_report_failed", error=str(exc))

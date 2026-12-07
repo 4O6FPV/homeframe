@@ -27,6 +27,9 @@ import glob
 import os
 import shutil
 import subprocess
+import threading
+import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
@@ -41,6 +44,39 @@ SYSFS_BACKLIGHT = Path("/sys/class/backlight")
 # bl_power follows the FB_BLANK convention: 0 is unblanked, 4 is powered down.
 BL_POWER_ON = 0
 BL_POWER_OFF = 4
+
+#: How long a caller waits for a sysfs write before it carries on without it.
+#: A healthy write returns in microseconds. One display's controller answered
+#: every brightness write with ETIMEDOUT after 35-40 s (#189): on the agent's
+#: main thread that was over a minute with no report, no directive served and
+#: no watchdog pet, for every change of screen state.
+WRITE_DEADLINE_S = 2.0
+
+#: Writes that failed in a row before this backlight is called unreliable.
+#: From then on it is not dimmed or switched off through sysfs any more: it is
+#: asked to be lit, at full brightness, and left there. A wall that cannot dim
+#: is a nuisance; a wall that is black is broken.
+UNRELIABLE_AFTER = 3
+
+#: The wait before each retry of a state that was not reached; the last one
+#: repeats.
+RETRY_DELAYS_S = (2.0, 5.0, 15.0, 30.0, 60.0)
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.write_text(text)
+
+
+def raw_brightness(max_brightness: int, percent: int) -> int:
+    """`percent` of `max_brightness`, and never 0 for a percent above 0.
+
+    Drivers count to 255, or to 31: 1% of 31 rounds to 0, which is the
+    backlight off under a screen that is meant to be dimmed, not dark.
+    """
+    percent = max(0, min(100, int(percent)))
+    if percent == 0:
+        return 0
+    return max(1, round(max_brightness * percent / 100))
 
 
 DRM_CONNECTORS = "/sys/class/drm/*/dpms"
@@ -243,8 +279,35 @@ class BacklightController:
         runner=subprocess.run,
         state_reader=display_state,
         compositor_probe: Callable[[], str | None] | None = None,
+        sysfs_write: Callable[[Path, str], None] = _write_text,
+        write_deadline: float = WRITE_DEADLINE_S,
+        retry_delays: tuple[float, ...] = RETRY_DELAYS_S,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._device = device
+        # The sysfs writer (see `_request`): one thread, the latest wanted
+        # state, a short wait for the caller.
+        self._sysfs_write = sysfs_write
+        self._write_deadline = write_deadline
+        self._retry_delays = retry_delays or RETRY_DELAYS_S
+        self._monotonic = monotonic
+        self._cond = threading.Condition()
+        self._writer: threading.Thread | None = None
+        self._closed = False
+        self._asked = 0  # requests made
+        self._done = 0  # the newest request the writer has finished with
+        self._done_ok = False
+        self._busy_since: float | None = None
+        self._retry_at: float | None = None
+        self._failures = 0
+        self._unreliable = False
+        self._held_lit = False
+        # Whether the last pass of the writer left the device somewhere
+        # unknown (see `state_unknown`).
+        self._unknown = False
+        self._slow_logged = False
+        #: The last few write errors, newest last, for the log and the tests.
+        self.write_errors: deque[str] = deque(maxlen=5)
         # Resolved here rather than in the signature so a test that patches
         # the module's `wayland_compositor` is patching the one that runs.
         self._compositor_probe = compositor_probe or wayland_compositor
@@ -357,6 +420,27 @@ class BacklightController:
         """
         return self._power_ok
 
+    @property
+    def state_unknown(self) -> bool:
+        """Whether the backlight may not be where it was asked to be: the
+        last write to it failed, and none has gone through since.
+
+        Not answerable from sysfs. One display (#189) was black while it read
+        `brightness=255 actual_brightness=255 bl_power=0`: a write had timed
+        out half way, the kernel kept the value it was asked for and the
+        hardware never got it. So after a failed write nothing read back is
+        believed; the wanted state is written again until a write goes
+        through, and until then this says the screen cannot be vouched for.
+        """
+        return self._unknown
+
+    @property
+    def unreliable(self) -> bool:
+        """Whether writes to this backlight keep failing (`UNRELIABLE_AFTER`
+        in a row). Then it is left lit: no dimming and no switching off
+        through it until the agent starts again."""
+        return self._unreliable
+
     # --- control ----------------------------------------------------------
 
     def disown_x_blanking(self) -> None:
@@ -430,20 +514,18 @@ class BacklightController:
 
     def set_power(self, on: bool) -> bool:
         """Turn the panel on or off. Returns whether the hardware was touched."""
-        self._on = on
+        sysfs = self.mechanism in (Mechanism.BL_POWER, Mechanism.BRIGHTNESS)
+        with self._cond:
+            # A backlight that cannot be relied on is not switched off: the
+            # screen stays lit, and `is_on` says so.
+            self._on = on or (sysfs and self._unreliable)
         if on:
             # Asserted on the way *up*: if anything re-enabled X's own blanking
             # while the screen was off, this is the moment before it could bite.
             self.disown_x_blanking()
 
-        if self.mechanism is Mechanism.BL_POWER:
-            ok = self._write("bl_power", BL_POWER_ON if on else BL_POWER_OFF)
-            if on and ok:
-                # bl_power alone does not restore the level on every driver.
-                self._write_brightness(self._brightness_percent)
-            return ok
-        if self.mechanism is Mechanism.BRIGHTNESS:
-            return self._write_brightness(self._brightness_percent if on else 0)
+        if sysfs:
+            return self._request()
         if self.mechanism is Mechanism.DPMS:
             return self._run_dpms(on)
         return False
@@ -457,32 +539,236 @@ class BacklightController:
         `switch.<panel>_screen`, which has a wake path.
         """
         percent = max(1, min(100, int(percent)))
-        self._brightness_percent = percent
-        if not self._on:
+        with self._cond:
+            self._brightness_percent = percent
+            on = self._on
+        if not on:
             # Remembered for the next wake rather than turning the screen on as
             # a side effect of a brightness change.
             return True
-        return self._write_brightness(percent)
+        if self._device is None:
+            return False
+        return self._request()
+
+    def close(self) -> None:
+        """Stop the sysfs writer (a retry it was waiting to make is dropped)."""
+        with self._cond:
+            self._closed = True
+            self._cond.notify_all()
 
     # --- mechanisms -------------------------------------------------------
+
+    def _request(self) -> bool:
+        """Ask for the wanted state (`_on`, `_brightness_percent`) on the
+        backlight device, and wait a moment for it.
+
+        The write itself is made by one writer thread, never by the caller: a
+        write to sysfs is a call into the display's driver, and it can block
+        for as long as the driver likes (#189: 35-40 s, then ETIMEDOUT, on
+        every write). The callers are the agent's main loop, the directive
+        listener and the touch watcher, and none of them may wait that long.
+        So a caller waits `write_deadline` at most, and not at all behind a
+        write that has already taken longer; the writer carries on, always
+        toward the newest wanted state, and writes it again
+        (`RETRY_DELAYS_S`, the last delay repeating for as long as it takes)
+        when a write failed: a write that failed leaves the hardware in a
+        state nobody knows, whatever sysfs reads afterwards.
+
+        True when every write went through within the wait.
+        """
+        with self._cond:
+            if self._closed:
+                return False
+            self._asked += 1
+            mine = self._asked
+            if self._writer is None:
+                self._writer = threading.Thread(
+                    target=self._write_until_idle, name="backlight", daemon=True
+                )
+                self._writer.start()
+            self._cond.notify_all()
+            now = self._monotonic()
+            deadline = now + self._write_deadline
+            if self._busy_since is not None and now - self._busy_since >= self._write_deadline:
+                # A write is stuck in the driver: nothing is gained by waiting
+                # behind it. The writer takes this request when it comes back.
+                return False
+            while self._done < mine:
+                remaining = deadline - self._monotonic()
+                if remaining <= 0 or self._closed:
+                    if not self._slow_logged:
+                        self._slow_logged = True
+                        log.warning(
+                            "backlight_write_slow",
+                            waited=self._write_deadline,
+                            hint="the display's driver has not answered; the agent "
+                            "carries on and the write is finished in the background",
+                        )
+                    return False
+                self._cond.wait(remaining)
+            return self._done_ok
+
+    def _write_until_idle(self) -> None:
+        """The writer thread: drive the newest wanted state, retry what was
+        not reached, and end when there is nothing left to do."""
+        while True:
+            with self._cond:
+                while not self._closed and self._asked == self._done:
+                    if self._retry_at is None:
+                        self._writer = None
+                        return
+                    wait = self._retry_at - self._monotonic()
+                    if wait <= 0:
+                        break
+                    self._cond.wait(wait)
+                if self._closed:
+                    self._writer = None
+                    return
+                taken = self._asked
+                self._retry_at = None
+                unreliable = self._unreliable
+                if unreliable:
+                    # Not dimmed and not switched off any more: lit, and full.
+                    on, percent = True, 100
+                else:
+                    on, percent = self._on, self._brightness_percent
+                if unreliable and self._held_lit:
+                    # Already read back lit. Left alone: every further write
+                    # is one more chance to end up dark.
+                    self._done, self._done_ok = taken, False
+                    self._cond.notify_all()
+                    continue
+                self._busy_since = self._monotonic()
+            try:
+                ok = self._drive(on, percent)
+            except Exception as exc:  # noqa: BLE001 - the writer must outlive it
+                log.error("backlight_writer_failed", error=str(exc))
+                ok = False
+            with self._cond:
+                self._busy_since = None
+                self._note(ok, on=on, unreliable=unreliable)
+                self._done, self._done_ok = max(self._done, taken), ok and not unreliable
+                self._cond.notify_all()
+
+    def _note(self, ok: bool, *, on: bool, unreliable: bool) -> None:
+        """Keep count after one pass of the writer (called under the lock)."""
+        self._unknown = not ok
+        if ok:
+            self._failures = 0
+            self._slow_logged = False
+            if unreliable:
+                self._held_lit = True
+                log.warning("backlight_left_lit", path=str(self._device.path))
+            else:
+                self._power_ok = True
+            return
+        # Before the count says "unreliable": the server should not be told
+        # this display is under control while it may be dark.
+        self._power_ok = False
+        self._failures += 1
+        delay = self._retry_delays[min(self._failures, len(self._retry_delays)) - 1]
+        self._retry_at = self._monotonic() + delay
+        if self._failures >= UNRELIABLE_AFTER and not self._unreliable:
+            self._unreliable = True
+            self._power_ok = False
+            # The screen is lit from here on, and everything that reads
+            # `is_on` (the report, the watchdog's glass rung) is told so.
+            self._on = True
+            log.error(
+                "backlight_unreliable",
+                path=str(self._device.path),
+                failures=self._failures,
+                errors=list(self.write_errors),
+                hint="writes to this display's backlight keep failing, so it is "
+                "no longer dimmed or switched off: it is asked to be lit at full "
+                "brightness and left there. Check the display's cable and power; "
+                "`sudo hadash-doctor` shows the readings.",
+            )
+
+    def _drive(self, on: bool, percent: int) -> bool:
+        """Write one wanted state to the device. True when every write went
+        through, and nothing read back says otherwise.
+
+        The reading back can only ever say "no": a driver keeps the value it
+        was asked for even when the hardware never took it, so "reads on" is
+        proof of nothing (`state_unknown`), while "reads off" after an "on"
+        is worth one more write."""
+        if self.mechanism is Mechanism.BL_POWER:
+            if not on:
+                return self._write("bl_power", BL_POWER_OFF) and self._reads_off()
+            power = self._write("bl_power", BL_POWER_ON)
+            # bl_power alone does not restore the level on every driver. And
+            # the level is written whatever the power write said: when "on" is
+            # wanted, each of the two is worth having on its own.
+            level = self._write_brightness(percent)
+            return power and level and self._reads_lit()
+        if not on:
+            return self._write_brightness(0) and self._reads_off()
+        return self._write_brightness(percent) and self._reads_lit()
+
+    def _read_int(self, name: str) -> int | None:
+        if self._device is None:
+            return None
+        try:
+            return int((self._device.path / name).read_text().strip())
+        except (OSError, ValueError):
+            return None
+
+    def _level(self) -> int | None:
+        """The driver's own reading where it has one, else the last value
+        written."""
+        level = self._read_int("actual_brightness")
+        return self._read_int("brightness") if level is None else level
+
+    def _reads_lit(self) -> bool:
+        """Whether what was just written reads back as off, which fails the
+        pass. Reading back as on is not evidence (see `_drive`), and a
+        reading that cannot be made is not a failure."""
+        power = self._read_int("bl_power") if self.mechanism is Mechanism.BL_POWER else None
+        level = self._level()
+        lit = power in (None, BL_POWER_ON) and level != 0
+        if not lit:
+            self.write_errors.append(f"read back dark: bl_power={power} brightness={level}")
+            log.error(
+                "backlight_not_lit",
+                path=str(self._device.path),
+                bl_power=power,
+                brightness=level,
+                hint="the writes were accepted and the backlight still reads off",
+            )
+        return lit
+
+    def _reads_off(self) -> bool:
+        if self.mechanism is Mechanism.BL_POWER:
+            power = self._read_int("bl_power")
+            return power is None or power != BL_POWER_ON
+        level = self._read_int("brightness")
+        return level is None or level == 0
 
     def _write_brightness(self, percent: int) -> bool:
         if self._device is None:
             return False
-        raw = round(self._device.max_brightness * max(0, min(100, percent)) / 100)
-        return self._write("brightness", raw)
+        return self._write("brightness", raw_brightness(self._device.max_brightness, percent))
 
     def _write(self, name: str, value: int) -> bool:
         if self._device is None:
             return False
         target = self._device.path / name
+        started = self._monotonic()
         try:
-            target.write_text(f"{value}\n")
+            self._sysfs_write(target, f"{value}\n")
             return True
         except OSError as exc:
-            # Almost always a permissions problem, and almost always fixed by
-            # the udev rule the installer ships — so say which file.
-            log.error("backlight_write_failed", path=str(target), error=str(exc))
+            # A permissions problem is fixed by the udev rule the installer
+            # ships; a timeout is the display's controller not answering. So
+            # say which file, and how long the driver took to say no.
+            self.write_errors.append(f"{name}: {exc}")
+            log.error(
+                "backlight_write_failed",
+                path=str(target),
+                error=str(exc),
+                took=round(self._monotonic() - started, 1),
+            )
             return False
 
     def _run_dpms(self, on: bool) -> bool:

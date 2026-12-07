@@ -307,3 +307,24 @@ def test_install_ships_the_doctor() -> None:
     assert 'install -m 0755 "$SOURCE_DIR/kiosk/hadash-doctor" /usr/local/sbin/hadash-doctor' in install
     wrapper = (AGENT_DIR / "kiosk" / "hadash-doctor").read_text()
     assert "exec /opt/hadash-agent/venv/bin/python -m hadash_agent.doctor" in wrapper
+
+
+def test_a_desktop_still_running_is_seen(tmp_path: Path) -> None:
+    """Turned off at boot is not stopped: the session keeps the display until
+    the Pi restarts."""
+    (tmp_path / "home").mkdir()
+    assert _run(tmp_path, "hadash_desktop_running").returncode == 1
+    (tmp_path / "lightdm.active").write_text("")
+    assert _run(tmp_path, "hadash_desktop_running").returncode == 0
+
+
+def test_replace_desktop_by_hand_restarts_the_pi_too() -> None:
+    """#189: --replace-desktop given by hand skipped the restart the pairing
+    line's own takeover gets, so the kiosk was started beside the live desktop
+    and the two took the screen in turns until a second restart."""
+    install = (AGENT_DIR / "install.sh").read_text()
+    taken = install.index("if hadash_desktop_at_boot || hadash_desktop_running; then")
+    replaced = install.index('hadash_replace_desktop "$REPLACE_DESKTOP"')
+    assert taken < replaced, "read before the desktop is turned off at boot"
+    assert "DESKTOP_TAKEN=1" in install[taken:replaced]
+    assert replaced < install.index('"$FRESH" -eq 1 || "$DESKTOP_TAKEN" -eq 1')

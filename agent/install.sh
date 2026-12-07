@@ -664,6 +664,15 @@ fi
 # A Pi that starts a desktop at boot, made a screen only (lib/desktop.sh):
 # turned off at boot before our own kiosk is set to start, copies kept.
 if [[ -n "${REPLACE_DESKTOP:-}" && "$IMAGE" -eq 0 ]]; then
+  # --replace-desktop given by hand is the same takeover as the one the
+  # pairing line decides on, and needs the same restart: the desktop that is
+  # running now (or one an earlier run turned off at boot and left running)
+  # holds the display until then. Without it the kiosk was restarted beside
+  # the live desktop, and the two took the screen from each other in turns
+  # until somebody restarted the Pi a second time (#189).
+  if hadash_desktop_at_boot || hadash_desktop_running; then
+    DESKTOP_TAKEN=1
+  fi
   echo "    turning off ${REPLACE_DESKTOP}'s desktop at boot"
   hadash_replace_desktop "$REPLACE_DESKTOP"
   # The way back stays on the Pi, whatever happens to this copy of the source.
@@ -673,6 +682,9 @@ if [[ -n "${REPLACE_DESKTOP:-}" && "$IMAGE" -eq 0 ]]; then
     > /usr/local/sbin/hadash-restore-desktop
   chmod 0755 /usr/local/sbin/hadash-restore-desktop
   echo "    to put the desktop back: sudo hadash-restore-desktop"
+  if [[ "$DESKTOP_TAKEN" -eq 1 && "$PAIR" -ne 1 ]]; then
+    echo "    the desktop keeps the screen until this Pi restarts: sudo reboot"
+  fi
 fi
 
 echo "==> units"
@@ -784,10 +796,12 @@ if [[ "$KIOSK_MODE" != "desktop" ]]; then
   # Debian points at Adwaita, so the desk showed an arrow (2026-10-28). The kiosk
   # user's own "default" theme inherits the blank one (nothing system-wide changes).
   # ...and cage draws its built-in arrow regardless: park it off-screen at each start.
-  if ! command -v labwc >/dev/null; then
-    command -v wlrctl >/dev/null || "${APT[@]}" install -y -qq wlrctl >/dev/null
-    install -m 0644 "$SOURCE_DIR/systemd/31-park-cursor.conf" /etc/systemd/system/hadash-kiosk.service.d/
-  fi
+  # On every Pi, labwc installed or not: the drop-in acts only when cage is what
+  # runs, and a Pi with labwc can end up under cage (#189: labwc crashing at
+  # every start, the agent's fallback) with the arrow in the middle of the screen.
+  command -v wlrctl >/dev/null || "${APT[@]}" install -y -qq wlrctl >/dev/null \
+    || echo "    wlrctl not available here: under cage the pointer's arrow may show"
+  install -m 0644 "$SOURCE_DIR/systemd/31-park-cursor.conf" /etc/systemd/system/hadash-kiosk.service.d/
   KIOSK_HOME=$(getent passwd "$AGENT_USER" | cut -d: -f6)
   if [[ -n "$KIOSK_HOME" ]]; then
     # Written as the kiosk user, never as root: its home is its own (and the

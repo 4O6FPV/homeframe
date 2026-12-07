@@ -158,6 +158,58 @@ def test_unknown_readings_are_never_faults() -> None:
     assert s.state == "working"
 
 
+def test_a_backlight_that_cannot_be_controlled_is_said_in_those_words() -> None:
+    """#189: the agent reports power_ok false for a display whose own
+    backlight keeps refusing writes, and leaves it lit. The list says that,
+    not the line for a screen that only goes black at night."""
+    for mechanism in ("bl_power", "brightness"):
+        s = ss.panel_status(
+            panel(
+                agent_last_seen=iso(5),
+                last_seen=iso(5),
+                screen_connected=True,
+                health={"power_ok": False, "backlight": mechanism},
+            ),
+            NOW,
+        )
+        assert s.state == "attention"
+        assert "brightness can’t be controlled" in s.detail
+    dpms = ss.panel_status(
+        panel(
+            agent_last_seen=iso(5),
+            last_seen=iso(5),
+            screen_connected=True,
+            health={"power_ok": False, "backlight": "dpms"},
+        ),
+        NOW,
+    )
+    assert "only goes black" in dpms.detail
+
+
+def test_a_kiosk_that_keeps_crashing_is_said_with_its_signal() -> None:
+    """#189: the compositor was killed by SIGSEGV at every start. The agent's
+    last restart says how; "restart the screen" is not the advice."""
+    crashed = {"kind": "app", "at": int(NOW.timestamp()) - 120,
+               "reason": "the kiosk was killed by SIGSEGV and systemd started it again"}
+    s = ss.panel_status(
+        panel(agent_last_seen=iso(5), last_seen=iso(5), screen_connected=False,
+              health={"last_restart": crashed}),
+        NOW,
+    )
+    assert s.state == "attention"
+    assert "keeps crashing as it starts (SIGSEGV)" in s.detail
+    # An old crash, or a restart of another kind, is not why it is dark now.
+    for last in ({**crashed, "at": int(NOW.timestamp()) - 3600},
+                 {**crashed, "kind": "kiosk"},
+                 {**crashed, "reason": "the browser exited on its own"}):
+        s = ss.panel_status(
+            panel(agent_last_seen=iso(5), last_seen=iso(5), screen_connected=False,
+                  health={"last_restart": last}),
+            NOW,
+        )
+        assert "isn’t showing its board. Restart the screen" in s.detail
+
+
 # --- tablets -------------------------------------------------------------------
 
 

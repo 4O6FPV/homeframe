@@ -26,6 +26,7 @@ and the fixtures in tests/unit/test_screen_status.py are the contract.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -48,6 +49,9 @@ WORDS: dict[str, str] = {
 SILENT_AFTER_S = 90
 # Below this a tablet off its charger is running down. Only ever a warning.
 LOW_BATTERY = 15
+#: The agent's backlight mechanisms that write to a backlight device of the
+#: display's own (agent backlight.py); `dpms` only powers the output.
+SYSFS_BACKLIGHTS = ("bl_power", "brightness")
 # An e-ink display sleeps between refreshes; it is offline after missing three
 # of its longest ones.
 EINK_MISSED_REFRESHES = 3
@@ -219,6 +223,28 @@ def _personal_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
     )
 
 
+#: How recent the agent's last `app` restart must be to be why the board is
+#: not showing now (the agent looks at the kiosk's restarts every 5 minutes).
+KIOSK_CRASH_FRESH_S = 15 * 60
+
+
+def _kiosk_crash(health: Any, now: datetime) -> str | None:
+    """The signal (or exit status) the kiosk last died of, when that was
+    moments ago: "SIGSEGV", "status 1". None otherwise."""
+    last = _get(health, "last_restart")
+    reason = _get(last, "reason")
+    at = _get(last, "at")
+    if _get(last, "kind") != "app" or not isinstance(reason, str):
+        return None
+    if not isinstance(at, (int, float)) or abs(now.timestamp() - at) > KIOSK_CRASH_FRESH_S:
+        return None
+    killed = re.search(r"killed by (\w+(?: \d+)?)", reason)
+    if killed:
+        return killed.group(1)
+    exited = re.search(r"exited with (status \d+)", reason)
+    return exited.group(1) if exited else None
+
+
 def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> ScreenStatus:
     agent_seen = panel.get("agent_last_seen") or panel.get("last_seen")
     browser_seen = panel.get("browser_last_seen")
@@ -245,6 +271,20 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
         )
 
     if connected is False:
+        crashed = _kiosk_crash(health, now) if not tablet else None
+        if crashed:
+            # The agent's last restart says how the kiosk ended (agent
+            # restarts.py, #189): a compositor killed at every start leaves
+            # the text console on the screen, and "restart the screen" does
+            # not help.
+            return _status(
+                "attention",
+                "alert",
+                f"The screen’s browser keeps crashing as it starts ({crashed}), so the "
+                "screen isn’t showing its board. On the Pi, run sudo hadash-doctor "
+                "and report what it prints.",
+                agent_seen,
+            )
         return _status(
             "attention",
             "alert",
@@ -262,6 +302,23 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
     if not tablet and _get(health, "cdp_ok") is False:
         return _status(
             "attention", "warn", "Homeframe can’t reload this screen until it restarts.", agent_seen
+        )
+    if (
+        not tablet
+        and _get(health, "power_ok") is False
+        and _get(health, "backlight") in SYSFS_BACKLIGHTS
+    ):
+        # A Pi display with a backlight of its own whose writes fail (agent
+        # backlight.py, #189). After a failed write nobody knows where the
+        # backlight is (it can be dark and read "on"); the agent writes "on"
+        # again until one goes through, and stops dimming a display that
+        # keeps refusing.
+        return _status(
+            "attention",
+            "warn",
+            "This display’s brightness can’t be controlled: its screen may be dark, "
+            "or stay on at full brightness. Check the display’s cable and power.",
+            agent_seen,
         )
     if _get(health, "power_ok") is False:
         detail = (

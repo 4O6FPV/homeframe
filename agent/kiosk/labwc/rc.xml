@@ -12,8 +12,12 @@
     <decoration>client</decoration>
     <gap>0</gap>
   </core>
+  <!-- No <layout> here: an empty one is not valid (labwc 0.8.2 and later log
+       "Empty string is not allowed for layout.titlebar.theme" and ignore it),
+       and no title bar is drawn anyway (client decorations above, the window
+       rule below). -->
   <theme>
-    <titlebar><layout></layout><showTitle>no</showTitle></titlebar>
+    <titlebar><showTitle>no</showTitle></titlebar>
   </theme>
   <!-- One inert binding: any <keybind> stops labwc loading its defaults
        (Alt-Tab, Super-key launchers, the root menu's terminal entry). -->

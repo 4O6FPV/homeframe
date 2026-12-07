@@ -312,6 +312,35 @@ def test_the_labwc_drop_in_replaces_exec_start_and_exits_with_the_browser() -> N
     assert 'c=/var/lib/hadash-agent/display/labwc; [ -s "$$c/rc.xml" ] || c=/etc/hadash-kiosk/labwc' in command
     assert 'exec /usr/bin/labwc -C "$$c" -S /usr/lib/hadash-kiosk/hadash-browser' in command
     assert "$c" not in command.replace("$$c", ""), "a bare $ is expanded by systemd itself"
+    # cage first when the agent left its fallback file (compositor.py, #189:
+    # labwc killed by a signal at every start), and only where cage is there.
+    cage = command.index("exec /usr/bin/cage -d -- /usr/lib/hadash-kiosk/hadash-browser")
+    assert cage < command.index("exec /usr/bin/labwc")
+    assert (
+        'f=/var/lib/hadash-agent/display/compositor-fallback; '
+        'if [ -s "$$f" ] && [ -x /usr/bin/cage ]; then exec /usr/bin/cage'
+    ) in command
+    assert "$f" not in command.replace("$$f", "")
+
+
+def test_the_fallback_file_the_drop_in_reads_is_the_one_the_agent_writes() -> None:
+    from hadash_agent.compositor import LABWC_DROPIN, MARKER
+
+    text = (AGENT_DIR / "systemd" / "20-hadash-kiosk-labwc.conf").read_text()
+    assert f"/var/lib/hadash-agent/display/{MARKER}" in text
+    assert LABWC_DROPIN.name == "20-hadash-kiosk-labwc.conf"
+
+
+def test_the_labwc_config_has_no_empty_titlebar_layout() -> None:
+    """labwc 0.8.2 and later refuse an empty <layout> ("Empty string is not
+    allowed for layout.titlebar.theme"); older ones do not know the element."""
+    import xml.etree.ElementTree as ET
+
+    root = ET.parse(AGENT_DIR / "kiosk" / "labwc" / "rc.xml").getroot()
+    for element in root.iter():
+        if element.tag == "layout":
+            assert (element.text or "").strip(), "an empty <layout> is not valid"
+    assert root.find("./theme/titlebar/showTitle").text == "no"
 
 
 def test_the_labwc_config_suppresses_the_default_keybinds() -> None:
@@ -345,6 +374,10 @@ def test_the_kiosk_has_no_pointer() -> None:
     assert ".icons/default/index.theme" in installer and "Inherits=hadash-none" in installer
     park = (root / "systemd" / "31-park-cursor.conf").read_text()
     assert "wlrctl pointer move" in park and "31-park-cursor.conf" in installer
+    # On every Pi, and acting only under cage: a Pi with labwc installed can
+    # still run cage (#189) and showed the arrow in the middle of the screen.
+    assert "pgrep -x cage >/dev/null || exit 0" in park
+    assert "if ! command -v labwc >/dev/null; then" not in installer
 
 
 # --- what the admin's guide used to leave to a person ------------------------

@@ -178,3 +178,38 @@ def test_the_watchdogs_reboot_is_counted(tmp_path) -> None:
     clock.now = 200.0
     assert kiosk.check() == "restarted"
     assert book.counts == {"reboot": 1}
+
+
+def test_how_the_kiosk_ended_is_read_from_systemd() -> None:
+    """#189: a compositor killed by SIGSEGV at every start."""
+    from types import SimpleNamespace
+
+    from hadash_agent.restarts import unit_last_exit
+
+    def answers(text, returncode=0):
+        return lambda argv, **_k: SimpleNamespace(stdout=text, returncode=returncode)
+
+    ask = {"user_service": False}
+    assert unit_last_exit(
+        "hadash-kiosk.service", runner=answers("Result=signal\nExecMainStatus=11\n"), **ask
+    ) == "killed by SIGSEGV"
+    assert unit_last_exit(
+        "hadash-kiosk.service", runner=answers("Result=core-dump\nExecMainStatus=6\n"), **ask
+    ) == "killed by SIGABRT"
+    assert unit_last_exit(
+        "hadash-kiosk.service", runner=answers("Result=exit-code\nExecMainStatus=1\n"), **ask
+    ) == "exited with status 1"
+    assert unit_last_exit(
+        "hadash-kiosk.service", runner=answers("Result=success\nExecMainStatus=0\n"), **ask
+    ) is None
+    assert unit_last_exit("hadash-kiosk.service", runner=answers("", 1), **ask) is None
+
+
+def test_an_app_restart_says_how_the_kiosk_ended(tmp_path) -> None:
+    book = ledger(
+        tmp_path, unit_restarts=lambda: 4, unit_exit=lambda: "killed by SIGSEGV",
+        boot=lambda: "boot-1",
+    )
+    book.refresh()
+    assert book.counts == {"app": 4}
+    assert book.last["reason"] == "the kiosk was killed by SIGSEGV and systemd started it again"

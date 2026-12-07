@@ -10,6 +10,35 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A Pi goes to its board as soon as it is paired (#189):** after you typed
+  its code in the admin, a Pi could keep showing the code until it was
+  restarted. It now opens its board at once.
+- **A display whose brightness cannot be set no longer goes dark or stalls
+  its Pi (#189):** on some ribbon (DSI) displays every brightness change took
+  most of a minute and then failed. The Pi stopped reporting while it waited,
+  and a failed change could leave the screen dark while it read as on. Changes
+  are now made in the background, "on" is written again until it goes through,
+  1% brightness is never rounded down to off, and a display that keeps
+  refusing is left on at full brightness. Screens says "This display's
+  brightness can't be controlled", and `sudo hadash-doctor` shows the
+  backlight's readings and the errors.
+- **A Pi whose page keeps being judged dead no longer restarts every ten
+  minutes for good (#189):** a restart held back until the Pi had been up ten
+  minutes was not counted, so safe mode never spaced the restarts out.
+- **`sudo hadash-doctor` says when the text console has the screen (#189):**
+  the board can be drawn while the glass shows a login prompt.
+- **`--replace-desktop` restarts the Pi once (#189):** given by hand on a Pi
+  that already had Homeframe, it left the old desktop running beside the
+  kiosk, and the two took the screen in turns until a second restart.
+- **A screen whose browser keeps crashing as it starts says so (#189):**
+  Screens names the crash (for example SIGSEGV) instead of "the screen isn't
+  showing its board", the screen's Activity keeps how it ended, and
+  `sudo hadash-doctor` counts the restarts.
+- **A Pi whose labwc crashes at every start shows its board under cage
+  (#189):** the agent switches the kiosk to cage by itself, says so in
+  `sudo hadash-doctor`, and tries labwc again after an update. The shipped
+  labwc config no longer has the empty title bar layout newer labwc versions
+  refuse, and under cage the pointer's arrow is parked off screen on every Pi.
 - **Now Playing on walls and tablets (#128):** while music plays in a
   screen's room, or on a tablet that is a speaker, a card above the tiles
   shows the cover, the track and artist, a progress line, previous,

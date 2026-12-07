@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import time
 from collections.abc import Callable
@@ -76,7 +77,11 @@ class RestartLedger:
         wifi_counter: Path | None = WIFI_RESETS,
         boot: Callable[[], str | None] = boot_id,
         unit_restarts: Callable[[], int | None] | None = None,
+        unit_exit: Callable[[], str | None] | None = None,
     ) -> None:
+        # How the kiosk unit's main program last ended ("killed by SIGSEGV"),
+        # when the caller can ask: the reason kept with an `app` restart.
+        self._unit_exit = unit_exit
         self.path = Path(path)
         self._clock = clock
         self._monotonic = monotonic
@@ -263,9 +268,19 @@ class RestartLedger:
         grown = restarts - self._unit_seen if restarts >= self._unit_seen else restarts
         self._unit_seen = restarts
         if grown > 0:
+            how = None
+            if self._unit_exit is not None:
+                try:
+                    how = self._unit_exit()
+                except Exception as exc:  # noqa: BLE001 - never lose a report over it
+                    log.debug("kiosk_exit_failed", error=str(exc))
             self.note(
                 "app",
-                "the browser exited on its own and systemd started it again",
+                # With how it ended when systemd says (#189: a compositor
+                # killed by SIGSEGV at every start read as "exited on its own").
+                f"the kiosk was {how} and systemd started it again"
+                if how
+                else "the browser exited on its own and systemd started it again",
                 count=grown,
             )
         else:
@@ -279,6 +294,45 @@ class RestartLedger:
             "restarts": dict(self.counts),
             "last_restart": dict(self.last) if self.last else None,
         }
+
+
+def unit_last_exit(
+    service: str,
+    *,
+    user_service: bool,
+    runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> str | None:
+    """How the kiosk unit's main program last ended, when it did not end
+    well: "killed by SIGSEGV", "exited with status 1". None when it ended
+    cleanly, has not ended, or systemd cannot be asked. The main program is
+    the compositor (labwc or cage), so this is the compositor's own end."""
+    argv = ["systemctl"]
+    if user_service:
+        argv.append("--user")
+    argv += ["show", "-p", "Result", "-p", "ExecMainStatus", service]
+    try:
+        result = runner(argv, capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if getattr(result, "returncode", 1) != 0:
+        return None
+    shown = dict(
+        line.split("=", 1) for line in str(result.stdout).splitlines() if "=" in line
+    )
+    try:
+        status = int(shown.get("ExecMainStatus", "").strip())
+    except ValueError:
+        return None
+    how = shown.get("Result", "").strip()
+    if how in ("signal", "core-dump"):
+        try:
+            name = signal.Signals(status).name
+        except ValueError:
+            name = f"signal {status}"
+        return f"killed by {name}"
+    if how == "exit-code":
+        return f"exited with status {status}"
+    return None
 
 
 def unit_nrestarts(

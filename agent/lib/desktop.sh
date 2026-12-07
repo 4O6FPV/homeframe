@@ -164,6 +164,22 @@ hadash_display_managers() {
   } | sort -u
 }
 
+# Whether a display manager is running right now (in a scratch root:
+# <root>/<name>.active). Turning it off at boot does not stop it: its session
+# keeps the display and the touch input until this Pi restarts.
+hadash_desktop_running() {
+  local root dm
+  root="$(hadash_desktop_root)"
+  for dm in $HADASH_DISPLAY_MANAGERS; do
+    if [[ -n "$root" ]]; then
+      [[ -e "$root/$dm.active" ]] && return 0
+    elif systemctl is-active --quiet "$dm.service" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 hadash_default_target() {
   local root
   root="$(hadash_desktop_root)"

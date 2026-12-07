@@ -478,6 +478,38 @@ def test_a_deferred_reboot_is_retouched_once_past_the_floor(tmp_path) -> None:
     assert not request.exists(), "once per episode"
 
 
+def test_a_deferred_watchdog_reboot_is_counted_so_the_loop_ends(tmp_path) -> None:
+    """#189: a page convicted a few minutes after every boot. The reboot is
+    held behind the uptime floor and re-touched when it passes, and that
+    re-touch went uncounted: the ledger never heard of it, safe mode never
+    came, and the Pi restarted every ten minutes for good. Counted, the
+    third one enters safe mode and the next is held for its two hours."""
+    from hadash_agent.safemode import RecoveryLedger
+
+    wall = {"now": 1_000_000.0}
+    ledger = RecoveryLedger(tmp_path / "recovery.json", clock=lambda: wall["now"])
+    entered = []
+    for boot in range(4):
+        uptime = {"seconds": 45.0}
+        kiosk, _runner, clock, request = own_mode_controller(
+            tmp_path, uptime=lambda uptime=uptime: uptime["seconds"], fail=True,
+            ledger=ledger, on_safe_mode=lambda: entered.append(True),
+        )
+        assert kiosk.check() == "waiting"
+        clock.now = 200.0
+        assert kiosk.check() == "reboot-deferred"
+        uptime["seconds"] = 700.0
+        kiosk.check()
+        if boot < 3:
+            assert request.exists(), f"boot {boot}: re-touched past the floor"
+            assert len(ledger.reboots) == boot + 1
+            request.unlink()
+        else:
+            assert not request.exists(), "safe mode spaces the reboots out"
+        wall["now"] += 700.0
+    assert ledger.safe and entered == [True]
+
+
 def test_a_watchdog_deferral_is_dropped_when_the_page_comes_back(tmp_path) -> None:
     # The other half: a hang convicted inside the floor (a slow cold start
     # on a Pi 3) that clears on its own must not reboot a healthy panel at
@@ -702,6 +734,36 @@ class TestEnsureKioskHome:
                 token="tok",
             ) == "home"
             assert kiosk.navigated == []
+
+    def test_the_pairing_code_page_is_not_home_once_adopted(self):
+        """#189: the code's page is the server's own, so it passed for home
+        and a just-adopted Pi kept showing its code. With a token (after the
+        adoption) it is sent to its board, over DevTools."""
+        from hadash_agent.kiosk import ensure_kiosk_home
+
+        for url in (
+            "http://192.0.2.71:8080/agent/code#AB12-CD34",
+            "http://192.0.2.71:8080/agent/code",
+        ):
+            kiosk = self._kiosk(url)
+            assert ensure_kiosk_home(
+                kiosk,
+                server_url="http://192.0.2.71:8080",
+                kiosk_path="/panel",
+                token="tok",
+            ) == "sent-home"
+            assert kiosk.navigated == ["http://192.0.2.71:8080/panel?token=tok"]
+        # Not adopted yet (no token): the code stays up.
+        waiting = self._kiosk("http://192.0.2.71:8080/agent/code#AB12-CD34")
+        assert ensure_kiosk_home(
+            waiting, server_url="http://192.0.2.71:8080", kiosk_path="/panel", token=None
+        ) == "unconfigured"
+        assert waiting.navigated == []
+        # A board whose address merely starts the same way is home.
+        board = self._kiosk("http://192.0.2.71:8080/agent/codebook")
+        assert ensure_kiosk_home(
+            board, server_url="http://192.0.2.71:8080", kiosk_path="/panel", token="tok"
+        ) == "home"
 
     def test_a_foreign_page_is_brought_home(self):
         # A crashed renderer's error page, a chrome:// screen, or a page some
@@ -1007,3 +1069,32 @@ def test_navigate_keeps_the_fragment(monkeypatch) -> None:
     monkeypatch.setattr(kiosk, "_opener", lambda url, *_a, **_k: opened.append(url))
     assert kiosk.navigate("http://127.0.0.1:41234/#tok-EN_1")
     assert opened == ["http://127.0.0.1:9222/json/new?http://127.0.0.1:41234/%23tok-EN_1"]
+
+
+def test_a_kiosk_that_keeps_dying_is_called_a_crash_loop_with_its_signal() -> None:
+    """#189: labwc killed by SIGSEGV within a second of every start, 39
+    times in two minutes, and nothing said so. Two looks: the restart count
+    has to be growing, so a kiosk that crashed earlier and runs now is not
+    in a loop."""
+    from types import SimpleNamespace
+
+    state = {"restarts": 12, "shown": "Result=signal\nExecMainStatus=11\n"}
+
+    def runner(argv, **_kwargs):
+        if "NRestarts" in argv:
+            return SimpleNamespace(stdout=f"{state['restarts']}\n", returncode=0)
+        return SimpleNamespace(stdout=state["shown"], returncode=0)
+
+    kiosk = KioskController(
+        runner=runner, opener=lambda *_a, **_k: b"[]", clock=Clock(),
+        service="hadash-kiosk.service", user_service=False,
+    )
+    assert kiosk.crash_loop() is None, "one look cannot tell a loop from a morning's crashes"
+    assert kiosk.crash_loop() is None, "not growing"
+    state["restarts"] = 39
+    assert kiosk.crash_loop() == "kiosk-crashing:SIGSEGV"
+    state["restarts"], state["shown"] = 41, "Result=exit-code\nExecMainStatus=1\n"
+    assert kiosk.crash_loop() == "kiosk-crashing:exit-1"
+    # Growing, and it ended cleanly each time (somebody restarting it): no.
+    state["restarts"], state["shown"] = 43, "Result=success\nExecMainStatus=0\n"
+    assert kiosk.crash_loop() is None

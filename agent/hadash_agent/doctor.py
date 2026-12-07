@@ -2,9 +2,10 @@
 
 One command instead of seven: the system, what starts at boot (and whether
 seatd is running), who has the display, what the kernel says is plugged in,
-the boot config, the compositor, its outputs and the last lines of the
-kiosk's, seatd's and the agent's journals. At the
-end, what stands out, in plain words.
+the boot config, the compositor, its outputs, the display's backlight (its
+readings, and the agent's recent write errors) and the last lines of the
+kiosk's, seatd's and the agent's journals. At the end, what stands out, in
+plain words.
 
 Read-only: it reads small files and runs a few listing commands, and changes
 nothing. Made to be pasted into a public issue, so everything printed goes
@@ -17,18 +18,22 @@ Every reader takes a `root` and a `run`, so the tests hand it a made-up Pi.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import platform
 import pwd
 import re
 import socket
+import struct
 import subprocess
 import sys
+import threading
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from hadash_agent import __version__, hwinfo, onscreen
+from hadash_agent.restarts import unit_last_exit, unit_nrestarts
 
 Run = Callable[..., str]
 
@@ -41,6 +46,15 @@ UNITS = (
     "hadash-agent.service",
 )
 JOURNAL_LINES = 40
+#: The backlight's files, as the kernel names them.
+BACKLIGHT_READINGS = ("max_brightness", "brightness", "actual_brightness", "bl_power")
+#: How long one backlight file may take to answer. A reading is a call into
+#: the display's driver, and a display that is not answering holds it for
+#: most of a minute.
+BACKLIGHT_READ_SECONDS = 3.0
+#: How far back in the agent's journal its backlight lines are looked for.
+BACKLIGHT_JOURNAL_LINES = 400
+BACKLIGHT_ERRORS_SHOWN = 8
 LABWC_DROPIN = "etc/systemd/system/hadash-kiosk.service.d/20-hadash-kiosk-labwc.conf"
 #: Account names too ordinary to say anything about anybody, and short enough
 #: to be part of other words.
@@ -198,6 +212,29 @@ def _system(root: Path) -> list[str]:
     ]
 
 
+#: KDGETMODE (linux/kd.h): whether a console draws text or has been handed
+#: to a program that draws for itself (a compositor).
+_KDGETMODE = 0x4B3B
+_KD_MODES = {0: "text", 1: "graphics"}
+
+
+def console_mode(root: Path = Path("/")) -> str | None:
+    """"text" or "graphics" for the console that is in front, None when it
+    cannot be asked (not root, no consoles, or a scratch root in the tests).
+    Read-only: one ioctl that changes nothing."""
+    if root != Path("/"):
+        return None
+    try:
+        fd = os.open("/dev/tty0", os.O_RDONLY | os.O_NOCTTY)
+        try:
+            raw = fcntl.ioctl(fd, _KDGETMODE, struct.pack("i", 0))
+        finally:
+            os.close(fd)
+        return _KD_MODES.get(struct.unpack("i", raw)[0])
+    except (OSError, struct.error):
+        return None
+
+
 def _boot(root: Path, run: Run) -> tuple[list[str], dict[str, tuple[str, str]]]:
     target = run(["systemctl", "get-default"]) or "unknown"
     lines = [f"default target: {target}"]
@@ -213,6 +250,27 @@ def _boot(root: Path, run: Run) -> tuple[list[str], dict[str, tuple[str, str]]]:
         lines.append(f"{unit}: {enabled}, {active}")
     lines.append(f"active console: {_read(root, 'sys/class/tty/tty0/active') or 'unknown'}")
     return lines, states
+
+
+class _Shown:
+    """A `run` answer in the shape restarts.py's readers take."""
+
+    def __init__(self, stdout: str) -> None:
+        self.stdout = stdout
+        self.returncode = 0 if stdout else 1
+
+
+def kiosk_crashes(run: Run) -> tuple[int | None, str | None]:
+    """How many times systemd has started the kiosk again this boot, and how
+    its main program (the compositor) last ended when not cleanly."""
+
+    def runner(argv, **_kwargs):
+        return _Shown(run(list(argv)))
+
+    return (
+        unit_nrestarts("hadash-kiosk.service", user_service=False, runner=runner),
+        unit_last_exit("hadash-kiosk.service", user_service=False, runner=runner),
+    )
 
 
 def _sessions(root: Path) -> list[str]:
@@ -237,6 +295,79 @@ def _displays(root: Path) -> list[str]:
             f"{connector.name}: {connector.status or 'unknown'}, {connector.enabled or 'unknown'}"
         )
     return lines or ["no display connectors (no graphics driver loaded)"]
+
+
+def _read_within(path: Path, seconds: float) -> str | None:
+    """A small file's text; "" when it cannot be read, None when the read
+    itself did not come back in `seconds`."""
+    got: list[str] = []
+
+    def read() -> None:
+        try:
+            got.append(path.read_text(errors="replace").strip())
+        except OSError:
+            got.append("")
+
+    reader = threading.Thread(target=read, name="doctor-read", daemon=True)
+    reader.start()
+    reader.join(seconds)
+    return got[0] if got else None
+
+
+def backlight_readings(
+    root: Path, seconds: float = BACKLIGHT_READ_SECONDS
+) -> list[tuple[str, dict[str, str | None]]]:
+    """Each backlight device and what its files say ("" for a file that is
+    not there, None for one that did not answer)."""
+    try:
+        devices = sorted(p for p in (root / "sys/class/backlight").iterdir() if p.is_dir())
+    except OSError:
+        return []
+    found = []
+    for device in devices:
+        readings: dict[str, str | None] = {}
+        for name in BACKLIGHT_READINGS:
+            readings[name] = (
+                _read_within(device / name, seconds) if (device / name).exists() else ""
+            )
+        found.append((device.name, readings))
+    return found
+
+
+def backlight_errors(run: Run) -> list[str]:
+    """The agent's own lines about the backlight in this boot's journal."""
+    out = run(
+        ["journalctl", "-u", "hadash-agent.service", "-b", "-n", str(BACKLIGHT_JOURNAL_LINES),
+         "--no-pager", "--no-hostname", "-o", "short-monotonic"]
+    )
+    return [
+        line for line in out.splitlines()
+        if re.search(r"backlight_(write_failed|write_slow|not_lit|unreliable|left_lit)", line)
+    ][-BACKLIGHT_ERRORS_SHOWN:]
+
+
+def _backlight(
+    devices: list[tuple[str, dict[str, str | None]]], errors: list[str]
+) -> list[str]:
+    if not devices:
+        lines = ["no backlight device (an HDMI screen has none: its power is the output's)"]
+    else:
+        lines = []
+        for name, readings in devices:
+            said = " ".join(
+                f"{key}={'no answer' if value is None else value}"
+                for key, value in readings.items()
+                if value != ""
+            )
+            lines.append(f"{name}: {said or 'nothing readable'}")
+        lines.append("(bl_power 0 is on, 4 is off; brightness counts up to max_brightness)")
+        lines.append("(these are what the kernel was last asked for, not proof of the light)")
+    if errors:
+        lines.append("the agent's recent lines about it:")
+        lines.extend(f"  {line}" for line in errors)
+    else:
+        lines.append("the agent has logged no backlight error in this boot")
+    return lines
 
 
 def _config_lines(root: Path) -> tuple[str, list[str]]:
@@ -291,6 +422,17 @@ def _compositor(root: Path) -> list[str]:
         + ("" if (root / "etc/systemd/system/hadash-kiosk.service").is_file()
            else " (the kiosk unit is not installed)")
     ]
+    fallback = _read(root, "var/lib/hadash-agent/display/compositor-fallback")
+    if fallback:
+        try:
+            why = str(json.loads(fallback).get("why") or "")
+        except (ValueError, AttributeError):
+            why = ""
+        lines.append(
+            f"fallback: the kiosk is started under cage ({why or 'labwc kept crashing'}). "
+            "To try labwc again: sudo rm /var/lib/hadash-agent/display/compositor-fallback "
+            "&& sudo systemctl restart hadash-kiosk"
+        )
     running = _processes(root, ("labwc", "cage", "Xorg", "X", "wayfire", "chromium"))
     # One chromium is enough to say the browser is up.
     seen: set[str] = set()
@@ -365,6 +507,10 @@ def findings(
     target: str,
     states: dict[str, tuple[str, str]],
     kiosk_journal: list[str],
+    console: tuple[str, str | None] | None = None,
+    crashes: tuple[int | None, str | None] | None = None,
+    backlight: list[tuple[str, dict[str, str | None]]] | None = None,
+    backlight_errors: list[str] | None = None,
 ) -> list[str]:
     found: list[str] = []
     managers = [
@@ -406,6 +552,51 @@ def findings(
             f"The compositor could not draw on {', '.join(failed)}: another program "
             "(usually a desktop session) has the display."
         )
+    restarts, how = crashes or (None, None)
+    if kiosk_on and how and (restarts or 0) >= 3:
+        # #189: labwc killed by SIGSEGV within a second of every start.
+        found.append(
+            f"Homeframe's kiosk keeps crashing as it starts ({how}; started again "
+            f"{restarts} times this boot): nothing is drawn, and the screen shows the text "
+            "console. The kiosk journal above has its last lines; the kernel's line "
+            "about it: sudo dmesg | grep -i segfault"
+        )
+    tty, mode = console or ("", None)
+    compositor = bool(_processes(root, ("labwc", "cage")))
+    if kiosk_on and compositor and mode == "text":
+        # #189: the browser draws (a screenshot over DevTools shows the
+        # board) while the glass shows a text login.
+        found.append(
+            f"The console in front ({tty or 'unknown'}) is in text mode while Homeframe's "
+            "kiosk is running: the screen shows the text console (a login prompt), not "
+            "the board. The kiosk's compositor does not have the display (it is not "
+            "running, or it keeps crashing): the seatd and kiosk journals above say why."
+        )
+    for name, readings in backlight or []:
+        if any(value is None for value in readings.values()):
+            found.append(
+                f"The display's backlight ({name}) did not answer when read: its "
+                "controller is not responding. Check the display's ribbon cable and power."
+            )
+        elif readings.get("bl_power") not in ("", "0") or "0" in (
+            readings.get("actual_brightness"), readings.get("brightness")
+        ):
+            found.append(
+                f"The display's backlight ({name}) reads off or at 0. If the screen "
+                "should be on now, the backlight is why it is dark."
+            )
+    if backlight_errors:
+        timed_out = any("timed out" in line.lower() for line in backlight_errors)
+        found.append(
+            "The agent could not set the display's brightness"
+            + (
+                " (the writes timed out: the display's controller is not answering; "
+                "check its ribbon cable and power). After a write that failed the "
+                "screen can be dark while the readings above say it is on."
+                if timed_out
+                else " (see the Backlight section)."
+            )
+        )
     return found
 
 
@@ -415,6 +606,7 @@ def report(
     *,
     hostname: str | None = None,
     is_root: bool | None = None,
+    vt_mode: Callable[[], str | None] | None = None,
 ) -> str:
     blank = blanker(secrets(root, socket.gethostname() if hostname is None else hostname))
     out: list[str] = ["Homeframe screen report (nothing here names you, your network or a key)"]
@@ -429,6 +621,15 @@ def report(
     section("System", _system(root))
     boot, states = _boot(root, run)
     target = boot[0].split(": ", 1)[1]
+    tty = _read(root, "sys/class/tty/tty0/active")
+    mode = console_mode(root) if vt_mode is None else vt_mode()
+    boot.append(f"console mode: {mode or 'unknown'} (graphics when a compositor has the screen)")
+    crashes = kiosk_crashes(run)
+    if crashes[0] is not None:
+        boot.append(
+            f"kiosk started again by systemd this boot: {crashes[0]} time(s)"
+            + (f"; it last ended: {crashes[1]}" if crashes[1] else "")
+        )
     section("Boot", boot)
     section("Login sessions", _sessions(root))
     section("Displays the kernel sees (connected or not, switched on or not)", _displays(root))
@@ -436,11 +637,17 @@ def report(
     section(f"/{path} (lines that are not comments)", config or ["not found, or empty"])
     section("Kiosk", _compositor(root))
     section("Compositor outputs (wlr-randr)", _wlr_randr(root, run))
+    backlight = backlight_readings(root)
+    errors = backlight_errors(run)
+    section("Backlight (the display's own brightness and power)", _backlight(backlight, errors))
     section("seatd journal (last 15 lines)", _journal(run, "seatd.service", 15))
     kiosk_journal = _journal(run, "hadash-kiosk.service")
     section(f"Kiosk journal (last {JOURNAL_LINES} lines)", kiosk_journal)
     section(f"Agent journal (last {JOURNAL_LINES} lines)", _journal(run, "hadash-agent.service"))
-    stands_out = findings(root, target=target, states=states, kiosk_journal=kiosk_journal)
+    stands_out = findings(
+        root, target=target, states=states, kiosk_journal=kiosk_journal,
+        console=(tty, mode), crashes=crashes, backlight=backlight, backlight_errors=errors,
+    )
     section("What stands out", [f"- {line}" for line in stands_out] or ["nothing obvious"])
     return redact("\n".join(out), blank) + "\n"
 

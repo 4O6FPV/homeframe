@@ -638,3 +638,199 @@ def test_an_operator_configured_command_is_never_filtered() -> None:
     )
     assert controller.set_power(False) is True
 
+
+
+# --- writes that are slow, or fail (#189) -------------------------------------
+
+
+def _until(condition, seconds: float = 5.0) -> bool:
+    import time
+
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return bool(condition())
+
+
+def test_one_percent_of_a_short_scale_is_not_zero(sysfs: Path) -> None:
+    """Some drivers count to 31: 1% of that rounds to 0, which is the
+    backlight off under a screen that was only meant to be dim."""
+    from hadash_agent.backlight import raw_brightness
+
+    assert raw_brightness(31, 1) == 1
+    assert raw_brightness(255, 1) == 3
+    assert raw_brightness(31, 100) == 31
+    assert raw_brightness(31, 0) == 0
+    device = make_backlight_sysfs(sysfs, max_brightness=31)
+    controller = BacklightController(discover(sysfs))
+    assert controller.set_brightness(1) is True
+    assert (device / "brightness").read_text().strip() == "1"
+
+
+def test_a_write_the_driver_sits_on_does_not_hold_the_caller(sysfs: Path) -> None:
+    """One display answered every brightness write after 35-40 s. The caller
+    (the agent's main loop) waits a moment and carries on; the write is
+    finished behind it, and a second caller does not queue up behind it."""
+    import threading
+    import time
+
+    device = make_backlight_sysfs(sysfs)
+    entered, release = threading.Event(), threading.Event()
+
+    def slow(path: Path, text: str) -> None:
+        if path.name == "brightness":
+            entered.set()
+            release.wait(10)
+        path.write_text(text)
+
+    controller = BacklightController(discover(sysfs), sysfs_write=slow, write_deadline=0.05)
+    try:
+        started = time.monotonic()
+        assert controller.set_power(True) is False
+        assert entered.wait(5)
+        assert controller.set_brightness(40) is False
+        assert time.monotonic() - started < 5, "the callers must not wait for the driver"
+        release.set()
+        # The writer went on to the newest wanted state.
+        assert _until(lambda: (device / "brightness").read_text().strip() == "102")
+        assert controller.is_on is True
+    finally:
+        release.set()
+        controller.close()
+
+
+def test_a_wake_that_fails_is_tried_again_until_the_panel_is_lit(sysfs: Path) -> None:
+    """Off was written; the write back on fails once. Nothing else would ask
+    again (the agent's target has not changed), so the writer does."""
+    device = make_backlight_sysfs(sysfs)
+    refuse = {"left": 0}
+
+    def flaky(path: Path, text: str) -> None:
+        if refuse["left"] > 0:
+            refuse["left"] -= 1
+            raise TimeoutError(110, "Connection timed out")
+        path.write_text(text)
+
+    controller = BacklightController(discover(sysfs), sysfs_write=flaky, retry_delays=(0.01,))
+    try:
+        assert controller.set_power(False) is True
+        assert (device / "bl_power").read_text().strip() == str(BL_POWER_OFF)
+        refuse["left"] = 1  # the bl_power write of the wake
+        assert controller.set_power(True) is False
+        assert _until(lambda: (device / "bl_power").read_text().strip() == str(BL_POWER_ON))
+        assert controller.unreliable is False
+        assert any("timed out" in line for line in controller.write_errors)
+    finally:
+        controller.close()
+
+
+def test_the_level_is_written_even_when_the_power_write_fails(sysfs: Path) -> None:
+    device = make_backlight_sysfs(sysfs)
+    (device / "brightness").write_text("0\n")
+
+    def no_power(path: Path, text: str) -> None:
+        if path.name == "bl_power":
+            raise PermissionError(13, "Permission denied")
+        path.write_text(text)
+
+    controller = BacklightController(
+        discover(sysfs), sysfs_write=no_power, retry_delays=(60.0,)
+    )
+    try:
+        assert controller.set_power(True) is False
+        assert (device / "brightness").read_text().strip() == "255"
+    finally:
+        controller.close()
+
+
+def test_a_backlight_that_reads_back_dark_was_not_lit(sysfs: Path) -> None:
+    """The write was accepted and the driver's own reading says 0."""
+    device = make_backlight_sysfs(sysfs)
+    (device / "actual_brightness").write_text("0\n")
+    controller = BacklightController(discover(sysfs), retry_delays=(60.0,))
+    try:
+        assert controller.set_power(True) is False
+        assert controller.power_ok is False and controller.state_unknown is True
+        (device / "actual_brightness").write_text("255\n")
+        assert controller.set_power(True) is True
+        assert controller.power_ok is True and controller.state_unknown is False
+    finally:
+        controller.close()
+
+
+def test_a_backlight_that_keeps_failing_is_left_lit_and_says_so(sysfs: Path) -> None:
+    """The reporter's display: every brightness write times out. After three
+    in a row the backlight is no longer dimmed or switched off through sysfs:
+    "off" is not written, the screen counts as on, and power_ok is false."""
+    device = make_backlight_sysfs(sysfs)
+    written: list[tuple[str, str]] = []
+    broken = {"now": True}
+
+    def write(path: Path, text: str) -> None:
+        if path.name == "brightness" and broken["now"]:
+            raise TimeoutError(110, "Connection timed out")
+        written.append((path.name, text.strip()))
+        path.write_text(text)
+
+    controller = BacklightController(discover(sysfs), sysfs_write=write, retry_delays=(0.01,))
+    try:
+        assert controller.set_power(True) is False
+        assert _until(lambda: controller.unreliable)
+        assert controller.power_ok is False
+
+        written.clear()
+        assert controller.set_power(False) is False
+        assert controller.is_on is True
+        assert controller.set_brightness(5) is False
+        # The display answers again: lit at full brightness, then left alone.
+        broken["now"] = False
+        assert _until(lambda: ("brightness", "255") in written)
+        assert _until(lambda: controller._held_lit)
+        written.clear()
+        controller.set_power(False)
+        controller.set_brightness(5)
+        assert ("bl_power", str(BL_POWER_OFF)) not in written
+        assert (device / "bl_power").read_text().strip() == str(BL_POWER_ON)
+        assert (device / "brightness").read_text().strip() == "255"
+        assert controller.unreliable is True and controller.power_ok is False
+    finally:
+        controller.close()
+
+
+def test_sysfs_reading_on_is_not_believed_after_a_failed_write(sysfs: Path) -> None:
+    """The reporter's display was black while sysfs read brightness=255,
+    actual_brightness=255, bl_power=0: a write had timed out half way and the
+    kernel kept the value it was asked for. So after a failed write the state
+    is unknown whatever reads back, and "on" is written again (and again)
+    until a write goes through."""
+    device = make_backlight_sysfs(sysfs)
+    (device / "actual_brightness").write_text("255\n")
+    attempts: list[str] = []
+    broken = {"now": True}
+
+    def write(path: Path, text: str) -> None:
+        if path.name == "brightness":
+            attempts.append(text.strip())
+            if broken["now"]:
+                # The kernel keeps what it was asked for; the light is off.
+                path.write_text(text)
+                raise TimeoutError(110, "Connection timed out")
+        path.write_text(text)
+
+    controller = BacklightController(discover(sysfs), sysfs_write=write, retry_delays=(0.01,))
+    try:
+        assert controller.set_power(True) is False
+        assert (device / "brightness").read_text().strip() == "255"
+        assert (device / "bl_power").read_text().strip() == str(BL_POWER_ON)
+        assert controller.state_unknown is True
+        assert controller.power_ok is False
+        # Written again without anybody asking, past the "unreliable" count.
+        assert _until(lambda: len(attempts) >= 5)
+        assert controller.state_unknown is True
+        broken["now"] = False
+        assert _until(lambda: not controller.state_unknown)
+        assert controller.is_on is True
+    finally:
+        controller.close()

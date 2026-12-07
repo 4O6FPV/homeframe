@@ -2015,3 +2015,122 @@ def test_nothing_is_said_about_the_screen_while_the_browser_is_down(tmp_path, sy
     agent.sync()
     agent.report()
     assert "screen_shown" not in server.reports[-1]
+
+
+# --- #189: straight to the board after adoption; a backlight that hangs --------
+
+
+def test_a_just_adopted_screen_leaves_its_code_for_its_board_in_the_first_tick(
+    tmp_path, sysfs
+) -> None:
+    """The code's page is on the server, so the homing check called it home:
+    the admin said "paired" and the Pi kept its code up. The first tick after
+    the adoption opens the board over DevTools; the kiosk is not restarted."""
+    agent, _server, _clock = build(tmp_path, sysfs)
+    agent.kiosk.current_url = lambda: "https://homeframe.lan/agent/code#AB12-CD34"
+    agent.sync()
+    agent.tick()
+    assert agent.kiosk.navigated == ["https://homeframe.lan/dashboards/kitchen?token=tok"]
+    assert getattr(agent.kiosk, "restarts", 0) == 0
+    agent.backlight.close()
+
+
+def test_a_backlight_write_that_hangs_does_not_stall_the_tick_or_the_report(
+    tmp_path, sysfs
+) -> None:
+    """Every write to one display's brightness blocked for 35-40 s (#189), on
+    the thread that reports, homes the browser and pets the watchdog. The
+    tick and the report go on while the write is still in the driver."""
+    import threading
+
+    make_backlight_sysfs(sysfs)
+    release = threading.Event()
+
+    def stuck(path, text):
+        if path.name == "brightness":
+            release.wait(30)
+            raise TimeoutError(110, "Connection timed out")
+        path.write_text(text)
+
+    clock = Clock()
+    config = AgentConfig(
+        server_url="https://homeframe.lan", device_token="tok", cache_dir=tmp_path,
+        touch_devices=["/dev/null"],
+    )
+    server = FakeServer(KITCHEN_CONFIG)
+    agent = ScreenAgent(
+        config, server=server, kiosk=FakeKiosk(), clock=clock.wall, monotonic=clock.monotonic,
+        backlight=BacklightController(
+            discover(sysfs), sysfs_write=stuck, write_deadline=0.05, retry_delays=(0.01,)
+        ),
+    )
+    try:
+        agent.sync()
+        done = threading.Event()
+
+        def work():
+            agent.tick()
+            agent.report()
+            done.set()
+
+        threading.Thread(target=work, daemon=True).start()
+        assert done.wait(10), "the tick must not wait for the backlight's driver"
+        assert server.reports and server.reports[-1]["screen_state"] == "on"
+        assert agent.kiosk.navigated, "the browser was still sent to its board"
+        # The display keeps refusing: said in the report, and the screen is
+        # no longer switched off through it.
+        release.set()
+        import time
+
+        end = time.monotonic() + 5
+        while not agent.backlight.unreliable and time.monotonic() < end:
+            time.sleep(0.01)
+        agent.report()
+        assert server.reports[-1]["power_ok"] is False
+        assert server.reports[-1]["mechanism"] == "bl_power"
+        # Meant to be on, and no write has gone through: sysfs would read
+        # "on", and the report does not vouch for the screen.
+        assert server.reports[-1]["screen_shown"] is False
+        assert server.reports[-1]["screen_why_not"] == "backlight-write-failed"
+        agent.on_directive({"type": "screen_power", "on": False})
+        assert agent.backlight.is_on is True
+    finally:
+        release.set()
+        agent.backlight.close()
+
+
+def test_a_crash_looping_kiosk_is_reported_with_how_it_dies(tmp_path, sysfs) -> None:
+    """No browser answers, so nothing vouched for the screen and nothing said
+    why (#189). The report now carries the kiosk's crash loop and its signal."""
+    agent, server, _clock = build(tmp_path, sysfs)
+    agent.kiosk.alive = False
+    agent.report()
+    assert "screen_shown" not in server.reports[-1], "a missing browser alone says nothing"
+    agent.kiosk.crash_loop = lambda: "kiosk-crashing:SIGSEGV"
+    agent.report()
+    assert server.reports[-1]["screen_shown"] is False
+    assert server.reports[-1]["screen_why_not"] == "kiosk-crashing:SIGSEGV"
+    agent.backlight.close()
+
+
+def test_labwc_crashing_at_every_start_puts_the_kiosk_under_cage(
+    tmp_path, sysfs, monkeypatch
+) -> None:
+    """The reports that find the crash loop are what count it (compositor.py)."""
+    from hadash_agent import compositor
+
+    dropin = tmp_path / "20-hadash-kiosk-labwc.conf"
+    dropin.write_text(f"ExecStart=/bin/sh -c 'f=.../{compositor.MARKER}'\n")
+    monkeypatch.setattr(compositor, "LABWC_DROPIN", dropin)
+    agent, server, _clock = build(tmp_path, sysfs)
+    agent.compositor = compositor.Fallback(tmp_path, dropin=dropin, labwc=tmp_path / "labwc")
+    agent.kiosk.alive = False
+    agent.kiosk.crash_loop = lambda: "kiosk-crashing:SIGSEGV"
+    agent.kiosk.unit_exit = lambda: "killed by SIGSEGV"
+    for _ in range(compositor.LOOKS):
+        assert agent.compositor.active() is None
+        agent.report()
+    assert agent.compositor.active()["compositor"] == "cage"
+    assert server.reports[-1]["screen_why_not"] == "kiosk-crashing:SIGSEGV"
+    assert "under labwc, so it now runs under cage" in agent._kiosk_unit_exit()
+    agent.backlight.close()

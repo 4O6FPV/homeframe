@@ -230,7 +230,8 @@ def test_it_reads_and_lists_and_changes_nothing(tmp_path: Path) -> None:
     for argv in run.calls:
         assert argv[0] in ("systemctl", "journalctl", "wlr-randr")
         if argv[0] == "systemctl":
-            assert argv[1] in ("get-default", "is-enabled", "is-active")
+            # `show` lists a unit's properties (how the kiosk last ended).
+            assert argv[1] in ("get-default", "is-enabled", "is-active", "show")
 
 
 def test_without_sudo_it_says_what_will_be_missing(tmp_path: Path) -> None:
@@ -249,3 +250,112 @@ def test_the_blanker_gives_back_labels_and_takes_the_longer_value_whole() -> Non
     assert doctor.blanker({"": "[secret]"})("an empty value blanks nothing") == (
         "an empty value blanks nothing"
     )
+
+
+def test_the_backlight_its_readings_and_the_agents_errors(tmp_path: Path) -> None:
+    """#189: a display whose brightness writes time out. The report shows the
+    device, what it reads, the agent's lines about it, and says what it means."""
+    pi(tmp_path, desktop=False)
+    for name, value in (("max_brightness", "255"), ("brightness", "255"),
+                        ("actual_brightness", "0"), ("bl_power", "0")):
+        put(tmp_path, f"sys/class/backlight/10-0045/{name}", value + "\n")
+
+    class WithErrors(Runner):
+        def __call__(self, argv, env=None) -> str:
+            out = super().__call__(argv, env)
+            if argv[0] == "journalctl" and "hadash-agent.service" in argv:
+                return out + (
+                    "[   95.000000] python[900]: ERROR hadash_agent.backlight "
+                    "backlight_write_failed error='[Errno 110] Connection timed out' "
+                    "path='/sys/class/backlight/10-0045/brightness' took=38.2\n"
+                )
+            return out
+
+    text = report(tmp_path, WithErrors(desktop=False))
+    assert "== Backlight (the display's own brightness and power) ==" in text
+    assert "10-0045: max_brightness=255 brightness=255 actual_brightness=0 bl_power=0" in text
+    assert "backlight_write_failed error='[Errno 110] Connection timed out'" in text
+    assert "reads off or at 0" in text
+    assert "The agent could not set the display's brightness (the writes timed out" in text
+
+
+def test_a_screen_with_no_backlight_device_says_so(tmp_path: Path) -> None:
+    pi(tmp_path, desktop=False)
+    text = report(tmp_path, Runner(desktop=False))
+    assert "no backlight device" in text
+    assert "the agent has logged no backlight error in this boot" in text
+    assert "could not set the display's brightness" not in text
+
+
+def test_a_backlight_file_that_does_not_answer_does_not_hang_the_report(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import threading
+
+    put(tmp_path, "sys/class/backlight/10-0045/max_brightness", "255\n")
+    put(tmp_path, "sys/class/backlight/10-0045/actual_brightness", "0\n")
+    release = threading.Event()
+    real = Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if self.name == "actual_brightness":
+            release.wait(10)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    try:
+        readings = doctor.backlight_readings(tmp_path, seconds=0.05)
+    finally:
+        release.set()
+    assert readings == [("10-0045", {
+        "max_brightness": "255", "brightness": "", "actual_brightness": None, "bl_power": "",
+    })]
+    found = doctor.findings(
+        tmp_path, target="multi-user.target", states={}, kiosk_journal=[], backlight=readings
+    )
+    assert any("did not answer when read" in line for line in found)
+
+
+def test_a_text_console_in_front_of_a_running_kiosk_stands_out(tmp_path: Path) -> None:
+    """#189: the board is drawn (a screenshot over DevTools shows it) and the
+    glass shows a text login. The console's mode says which has the screen."""
+    pi(tmp_path, desktop=False)
+    put(tmp_path, "sys/class/tty/tty0/active", "tty1\n")
+    text = doctor.report(tmp_path, Runner(desktop=False), hostname=HOST, is_root=True,
+                         vt_mode=lambda: "text")
+    assert "console mode: text" in text
+    assert "The console in front (tty1) is in text mode while Homeframe's kiosk is running" in text
+    fine = doctor.report(tmp_path, Runner(desktop=False), hostname=HOST, is_root=True,
+                         vt_mode=lambda: "graphics")
+    assert "console mode: graphics" in fine and "is in text mode" not in fine
+    # A scratch root (and a Pi where it cannot be asked) says nothing.
+    assert "console mode: unknown" in report(tmp_path, Runner(desktop=False))
+
+
+def test_a_kiosk_that_keeps_crashing_stands_out_with_its_signal(tmp_path: Path) -> None:
+    """#189: labwc killed by SIGSEGV within a second of every start."""
+    pi(tmp_path, desktop=False)
+
+    class Crashing(Runner):
+        def __call__(self, argv, env=None) -> str:
+            if argv[:2] == ["systemctl", "show"]:
+                self.calls.append(list(argv))
+                if "NRestarts" in argv:
+                    return "39"
+                return "Result=signal\nExecMainStatus=11"
+            return super().__call__(argv, env)
+
+    text = report(tmp_path, Crashing(desktop=False))
+    assert "kiosk started again by systemd this boot: 39 time(s); it last ended: killed by SIGSEGV" in text
+    assert "Homeframe's kiosk keeps crashing as it starts (killed by SIGSEGV; started again 39 times" in text
+    # A Pi where systemd says nothing about it stays quiet.
+    assert "keeps crashing" not in report(tmp_path, Runner(desktop=False))
+
+
+def test_a_kiosk_put_under_cage_by_the_agent_is_said_with_the_way_back(tmp_path: Path) -> None:
+    pi(tmp_path, desktop=False)
+    put(tmp_path, "var/lib/hadash-agent/display/compositor-fallback",
+        json.dumps({"compositor": "cage", "why": "labwc was killed by SIGSEGV at every start"}))
+    text = report(tmp_path, Runner(desktop=False))
+    assert "fallback: the kiosk is started under cage (labwc was killed by SIGSEGV" in text
+    assert "sudo rm /var/lib/hadash-agent/display/compositor-fallback" in text

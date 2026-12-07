@@ -56,6 +56,13 @@ GRAPHICAL = ("x11", "wayland", "mir")
 DESKTOP_SESSION = "desktop-session"
 NO_SEATD = "seatd-not-running"
 DESKTOP_AT_BOOT = "desktop-at-boot"
+#: The last write to the display's backlight failed while the screen is meant
+#: to be on (backlight.py `state_unknown`): it may be dark, whatever it reads.
+BACKLIGHT_UNKNOWN = "backlight-write-failed"
+
+#: The kiosk keeps dying as it starts (kiosk.py `crash_loop`); how follows a
+#: colon ("kiosk-crashing:SIGSEGV").
+KIOSK_CRASHING = "kiosk-crashing"
 
 #: The account Homeframe's own kiosk (and then its agent) runs as.
 KIOSK_USER = "hadash"
@@ -68,6 +75,14 @@ _PLAIN = {
     NO_SEATD: (
         "seatd is not running, so Homeframe's kiosk cannot take the display or "
         "open the touchscreen"
+    ),
+    BACKLIGHT_UNKNOWN: (
+        "the last write to this display's backlight failed, so the screen may be "
+        "dark even though it is meant to be on (and reads as on)"
+    ),
+    KIOSK_CRASHING: (
+        "Homeframe's kiosk keeps crashing as it starts, so nothing is drawn and "
+        "the screen shows the text console"
     ),
     DESKTOP_AT_BOOT: (
         "this Pi is set to start a desktop at boot, which takes the display from "
