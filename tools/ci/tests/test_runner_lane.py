@@ -53,6 +53,7 @@ class RunnerLaneTests(unittest.TestCase):
         (self.lane / "repo" / "scripts").mkdir(parents=True)
         (self.lane / "logs").mkdir()
         shutil.copy(REPO / "scripts" / "ci.sh", self.lane / "repo" / "scripts" / "ci.sh")
+        shutil.copy(REPO / "scripts" / "ci_flaky.py", self.lane / "repo" / "scripts" / "ci_flaky.py")
         (self.lane / "files.list").write_bytes(b"scripts/ci.sh\0")
         plan = subprocess.run(["python3", "scripts/ci_select.py", "--format", "sh"], cwd=REPO, input="",
                               capture_output=True, text=True, check=True).stdout

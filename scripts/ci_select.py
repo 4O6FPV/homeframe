@@ -33,9 +33,12 @@ uiqa crawl (tools/uiqa/crawl, scripts/uiqa-crawl.sh): the UI regression gate,
   have changed: frontend source or CSS other than tests, the crawl page, the gate
   itself. `--full` (on demand, before a release or after a big UI change) runs
   its full set (every board and tier, frames judged).
-tv-app/app, tv-app/tablet: that Gradle module's debug unit tests and lint; also
-  when what its bundled demo house is made from changes (APP_DEMO: the web demo's
-  capture, its board, tools/demo/app_house.py).
+tv-app/app, tv-app/tablet: that Gradle module's debug unit tests and lint. When
+  only what its bundled demo house is made from changes (APP_DEMO: the web demo's
+  capture, its board, tools/demo/app_house.py), not the module: mode "demo", the
+  part that reads it (the TV: DemoHouseTest on the real house.json; the tablet:
+  its demo board built), not the module's lint and release bundle; `--full` and
+  the nightly run build both modules whatever changed.
 custom_components/, ha_tests/: the HA integration suite (it is small).
 docs site (mkdocs.yml, docs/, tools/mkdocs/, the root CONTRIBUTING, SECURITY and
   CODE_OF_CONDUCT it includes): `mkdocs build --strict`, so a broken link is red.
@@ -93,6 +96,17 @@ ESCALATE: list[tuple[str, tuple[str, ...], str]] = [
     ("backend/homeframe/models/*", ("backend",), "shared schema (pydantic models)"),
     ("backend/tests/conftest.py", ("backend",), "conftest"),
     ("backend/tests/doubles/*", ("backend",), "shared test doubles"),
+    # Who may do what, and what is kept: a targeted run would trust the import
+    # scan with the routes these guard, and a deploy cannot take a bad one back
+    # (a migrated store stays migrated).
+    ("backend/homeframe/auth/*", ("backend",), "sign-in, sessions and tokens every route relies on"),
+    ("backend/homeframe/permissions/*", ("backend",), "permissions every route checks"),
+    ("backend/homeframe/storage/*", ("backend",), "the stores every module keeps its data in"),
+    ("backend/homeframe/core/security_headers.py", ("backend",), "headers on every answer"),
+    ("backend/homeframe/core/safepath.py", ("backend",), "path checks every file route uses"),
+    ("backend/homeframe/*migrat*.py", ("backend",), "a data migration"),
+    # The image the deploy builds (its Docker build runs the bundle budget and installs the lockfiles).
+    ("deploy/Dockerfile", ("backend", "frontend"), "the image the deploy builds"),
     # agent
     ("agent/pyproject.toml", ("agent",), "agent project/pytest config"),
     ("agent/tests/conftest.py", ("agent",), "conftest"),
@@ -345,6 +359,7 @@ class Plan:
         self.fe_tsc: list[str] = []
         self.fe_why: list[str] = []
         self.android: dict[str, list[str]] = {"tv": [], "tablet": []}
+        self.android_demo: dict[str, list[str]] = {"tv": [], "tablet": []}
         self.ha: list[str] = []
         self.docs: list[str] = []
         self.image: list[str] = []
@@ -452,7 +467,8 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             plan.docs.append(path)
         if is_licence_trigger(path):
             plan.tools.add("licences")   # third-party licenses: inventory and policy (docs/LICENSING.md)
-        if path in ("scripts/ci.sh", "scripts/ci_select.py", "scripts/set-owner.sh"):
+        if path in ("scripts/ci.sh", "scripts/ci_select.py", "scripts/ci_reuse.py", "scripts/ci_flaky.py",
+                    "scripts/ci-nightly.sh", "scripts/set-owner.sh"):
             plan.tools.add("ci")         # its lanes, locks and plan; set-owner's list check (tools/ci/tests)
         if is_bundle_trigger(path):
             plan.bundle.append(path)
@@ -464,7 +480,7 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
         for pattern, modules in APP_DEMO:
             if match(path, pattern):
                 for module in modules:
-                    plan.android[module].append(path)
+                    plan.android_demo[module].append(path)
         if is_uiqa_trigger(path):
             plan.uiqa.append(path)
         if is_outage_trigger(path):
@@ -715,6 +731,11 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
         elif plan.android[mod]:
             data[f"{mod}_mode"] = "targeted"
             why.append(f"{mod} app: unit tests + lint ({len(plan.android[mod])} changed file(s))")
+        elif plan.android_demo[mod]:
+            data[f"{mod}_mode"] = "demo"
+            what = "DemoHouseTest on the rebuilt house.json" if mod == "tv" else "its demo board rebuilt"
+            why.append(f"{mod} app: demo house only ({what}; {', '.join(sorted(set(plan.android_demo[mod]))[:3])}); "
+                       "the module's own tests, lint and bundle wait for --full")
         else:
             data[f"{mod}_mode"] = "none"
     if plan.full.get("ha") or plan.ha:

@@ -123,6 +123,131 @@ lanes on two lockfiles never reinstall a venv under each other, and two Gradle
 builds never meet on one Gradle home's cache locks. A lane's Gradle home starts
 as a copy of the shared one (its downloads), made the first time the lane builds.
 
+## Speed: two gates, reuse, flaky steps
+
+A default `scripts/ci.sh` run is the **deploy gate**: what the change touches,
+lint, types, the crawls whose inputs changed. `scripts/ci.sh --full` is the
+**publish gate**: every suite, the full crawl set, both apps built.
+`publish-public.sh` is to refuse a tree without a green `--full` record
+(`scripts/ci.sh --check-publish` exits 0 only then), and the nightly run
+(below) makes one every night. The deploy gate stays absolute: a red run
+never deploys.
+
+**Fail fast.** The deploy gate runs the cheap, deterministic checks first
+(check-private, us-spelling, owner-files, ruff, eslint, `tsc`, and `secrets`:
+gitleaks with `.gitleaks.toml` over the changed files, as GitHub's job and
+`publish-public.sh` run it), then the suites, then the crawls and the apps,
+and stops at the first red step. `--keep-going` holds only for `--full` (the
+nightly run, the publish gate) or with `CI_KEEP_GOING=1`: a release on
+2026-12-05 failed ruff in 2 s and ran on for an hour before saying red.
+
+**Preflight.** `scripts/ci.sh --preflight` runs only the cheap part: the
+checks above plus the targeted pytest files (not a full suite, not vitest,
+no crawl, no app), in a minute or two, before a full run. Its record is
+`runs/<sha>.preflight.json` with its logs in `logs/<sha>-preflight/`, never
+green for the deploy gate, and it never touches a real run's record or logs.
+
+**Caches** were measured warm already: of the step logs kept on 12-05, the
+backend venv was reinstalled in 42 of 630 runs, `npm ci` ran in 39 of 675
+(13-21 s each), MkDocs in 19 of 299, and a lane's Gradle home was seeded
+once. That is a few seconds a run on average, so no prebuilt image was added.
+
+**The nearest green tree.** A run diffs against the requested base (the
+deployed build, or `--base`) unless an earlier green run's commit is an
+ancestor of HEAD and nearer (fewer changed files): then it diffs against that
+commit (`scripts/ci_reuse.py base`). The record's `base` stays the oldest
+commit whose changes are covered, so the deploy gate in `homelab.sh` reads it
+unchanged; `diff_base` says what the run diffed against, `reused_from` which
+record. An identical tree diffs to nothing: only check-private, us-spelling
+and owner-files run, here, in seconds, no lane taken, and the line names the
+earlier run's logs. This is as sound as targeted selection itself: a test no
+file of diff(green, HEAD) selects sees the inputs it passed on. A record is
+only used when it is green on a clean tree, at most `CI_REUSE_MAX_AGE_H` (72)
+hours since its tests ran, made by the same `ci.sh`, `ci_select.py`,
+`ci_reuse.py` and `ci_flaky.py`, with no coverage-reducing override
+(`CI_UIQA_SET`, `UIQA_BOARDS`, `CI_VITEST_ARGS`), and covering at least what
+was asked (a full run, or its own `base` no newer than the requested one).
+`--full`, `--no-reuse` and `CI_REUSE=0` never reuse.
+
+**Content-addressed crawls.** The UI crawl, the admin crawl and the demo site
+run exactly when the inputs they read have not passed them yet, on any
+branch: `scripts/ci_reuse.py input-key <step>` hashes `git ls-tree` of their
+paths (tests and docs left out; the crawl's key also names its set and the
+frontend lockfile) and a pass writes `$STATE/passed/<step>/<key>`. Before, one
+"last passed tree" file was shared by every worktree, so two agents on two
+branches made each other crawl again.
+
+**The apps' demo house.** A change to only what the apps' demo house is built
+from (the demo capture, `tools/demo/app_house.py`, the demo shim) runs the
+part that reads it: the TV's `DemoHouseTest` on the rebuilt `house.json`, and
+the tablet's demo board built. The modules' own tests, lint and release
+bundle run when `tv-app/` changes, in `--full` and every night.
+
+**Escalation** also covers sign-in (`auth/`), `permissions/`, `storage/`,
+`core/safepath.py`, `core/security_headers.py`, any `*migrat*.py`, and the
+image the deploy builds (`deploy/Dockerfile`: backend and frontend in full).
+
+**Flaky steps.** A failed step retries once, only what failed
+(`scripts/ci_flaky.py`): the failed pytest ids (at most 25), the failed vitest
+files (at most 10), the crawl's failed boards (at most 3; never a theme, the
+board check or the theme check), or for the admin crawl, demo site, outage
+check and app builds the whole step when the host failed it (a connection
+reset or refused, a browser or Gradle daemon gone, out of memory; not a
+timeout). Lint, types, drift and notices never retry. A step that passes its
+retry is `FLAKY`: the run is green, the step is `flaky` in the record, the end
+line says so, the first try's log stays next to it, and a line goes to
+`$STATE/flaky.log` to be fixed. `CI_RETRY=0` turns retries off.
+
+### Where the time went (measured 2026-12-05)
+
+From the 391 runs on the runner from 2026-12-01 to 12-05 (records in
+`runs/*.json`, 186 green):
+
+| Step | Runs | Median s | p90 s | Share of all step time |
+|---|---|---|---|---|
+| uiqa-crawl | 260 | 1131 | 3007 | 41.1% |
+| admin-crawl | 218 | 745 | 1329 | 19.4% |
+| pytest-backend | 340 | 303 | 624 | 12.1% |
+| demo-drift | 224 | 216 | 233 | 5.5% |
+| android-tv | 180 | 200 | 395 | 4.5% |
+| vitest | 304 | 102 | 172 | 3.9% |
+| vitest-clock | 276 | 89 | 175 | 3.3% |
+| android-tablet | 185 | 129 | 291 | 3.2% |
+| demo-site | 235 | 102 | 124 | 2.7% |
+| everything else | | | | 4.3% |
+
+A run's wall time: median 2375 s, p90 4298 s. A release (the lead's step on
+shore-up, batches 30-39 on 12-04/05): CI 2076-5463 s (median about 3150 s), and
+35-132 min from the demo capture to the deploy, after the branch's own run of
+similar length.
+
+Why nearly everything ran:
+
+- **Crawls again on inputs that had passed:** 68 UI crawls (24.9 h of 99.8 h)
+  and 39 admin crawls (8.1 h of 47.1 h) ran on exactly the inputs an earlier
+  run had passed, because the "last passed" marker was one file for every
+  worktree. Fixed by the content-addressed crawls.
+- **The demo capture rebuilt both apps:** the lead commits a fresh capture
+  after every merge; `capture.json` alone sent both Gradle builds (about 330 s,
+  one Gradle slot for the whole runner) in 78 runs. Fixed by the demo-house mode.
+- **The backend went full in 245 of 391 runs** (`app.py` 126 times,
+  `models/panel.py` 115, `core/context.py` 53): shared files, so this stays.
+- **Contention:** the crawl's own log of the host's load reads median 9.9 and
+  p90 21.4 on 11 cores. Under it the same step takes two to three times as
+  long (pytest-backend 300 s alone, 880 s beside three crawls), and the crawl's
+  timing checks go red: sampled red crawls were `LONG ... ms task` at host load
+  15-35. So steps are not run side by side inside a lane (the CPU is the limit,
+  not the step order), and the crawl retries its failed boards once (FLAKY).
+- **The shore-up run is not the branch's tree:** no run in the period had an
+  identical tree to an earlier green run (the lead's merge commit plus the
+  capture commit always change it). Diffing against the nearest green ancestor
+  instead of the deployed build applies to 138 of 385 runs and cuts their
+  modeled test time by 9% (168.9 h to 153.7 h); the identical-tree case pays
+  off for repeated runs, and for the release step once it re-captures the demo
+  only when the merge touched what the capture reads.
+- **No nightly:** `scripts/ci-nightly.sh` was never scheduled (no cron line, no
+  `nightly.json`), so `--full` ran 3 times in five days.
+
 ## Demo drift
 
 The in-browser demo replays `frontend/demo/fixtures/capture.json`, what the
@@ -374,11 +499,26 @@ not gated. A `--force` override deploys anyway and prints a warning.
 
 ## Nightly: `scripts/ci-nightly.sh`
 
-It runs `ci.sh --full --keep-going` under `nice -n 15 ionice -c3`, with the
-containers at the lowest CPU weight. It skips the run (`result: skipped`) when
-the 15-minute load average is above `HOMEFRAME_CI_MAX_LOAD`, which defaults to
-half the CPU count. `--force` runs it regardless. The result goes to
-`nightly.json` and the output to `nightly.log`, both in the state directory.
+It runs `ci.sh --full --keep-going` with `CI_REUSE=0` (nothing reused: it also
+catches what changed under a reused result, such as a floating image), under
+`nice -n 15 ionice -c3`, with the containers at the lowest CPU weight. Its
+green record is a publish gate for that tree. `--ref shore-up` first checks
+out that ref (detached) in a dedicated, clean checkout and runs the ref's own
+copy of the script. With a CI runner configured the steps run there in a
+normal lane and the run is never skipped; without one it skips (`result:
+skipped`) when this host's 15-minute load average is above
+`HOMEFRAME_CI_MAX_LOAD` (half the CPU count), and `--force` runs it anyway.
+The result goes to `nightly.json` and the output to `nightly.log`, both in the
+state directory. A red night writes `NIGHTLY-RED` there (the time, the sha,
+the failed steps, the logs), and every `scripts/ci.sh` run prints it until a
+nightly is green again.
+
+On the house server it runs from a dedicated checkout at 21:15 UTC, the
+runner's least busy hour in the 12-01 to 12-05 records:
+
+```
+15 21 * * * cd $HOME/hf-wt-nightly && scripts/ci-nightly.sh --ref shore-up --force >/dev/null 2>&1
+```
 
 The Homeframe backend has no authenticated endpoint that accepts a failure
 report from an outside process, so a red night is recorded only in

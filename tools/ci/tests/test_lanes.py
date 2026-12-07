@@ -54,6 +54,8 @@ class LaneTests(unittest.TestCase):
         (repo / "scripts").mkdir(parents=True)
         shutil.copy(REPO / "scripts/ci.sh", repo / "scripts/ci.sh")
         shutil.copy(REPO / "scripts/ci_select.py", repo / "scripts/ci_select.py")
+        shutil.copy(REPO / "scripts/ci_reuse.py", repo / "scripts/ci_reuse.py")    # the nearest green tree, input keys
+        shutil.copy(REPO / "scripts/ci_flaky.py", repo / "scripts/ci_flaky.py")    # a failed step's retry
         shutil.copy(REPO / "scripts/set-owner.sh", repo / "scripts/set-owner.sh")   # the owner-files step
         (repo / "scripts/check-private.sh").write_text("#!/bin/sh\nexit 0\n")
         (repo / "scripts/check-private.sh").chmod(0o755)

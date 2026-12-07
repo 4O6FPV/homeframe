@@ -113,3 +113,53 @@ class OutageTests(unittest.TestCase):
         self.assertEqual(plan_for(full=True)["outage"], "1")
         script = (REPO / "scripts/ci.sh").read_text()
         self.assertIn('[ "${CI_OUTAGE:-}" = 1 ] && step outage', script)
+
+
+class SpeedRulesTests(unittest.TestCase):
+    """The rules docs/CI.md "Speed" adds: escalations, and the apps' demo house."""
+
+    def test_shared_core_escalates_the_backend(self) -> None:
+        for path in ("backend/homeframe/auth/sessions.py", "backend/homeframe/permissions/service.py",
+                     "backend/homeframe/storage/panels.py", "backend/homeframe/core/safepath.py",
+                     "backend/homeframe/core/security_headers.py", "backend/homeframe/pictures/migrate.py",
+                     "backend/homeframe/rules/board_migrate.py"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["backend_mode"], "full")
+
+    def test_the_image_build_escalates_both(self) -> None:
+        data = plan_for("deploy/Dockerfile")
+        self.assertEqual(data["backend_mode"], "full")
+        self.assertEqual(data["fe_mode"], "full")
+
+    def test_a_plain_module_stays_targeted(self) -> None:
+        self.assertNotEqual(plan_for("backend/homeframe/chores/service.py")["backend_mode"], "full")
+
+    def test_the_demo_capture_builds_only_the_apps_demo_house(self) -> None:
+        data = plan_for("frontend/demo/fixtures/capture.json")
+        self.assertEqual(data["tv_mode"], "demo")
+        self.assertEqual(data["tablet_mode"], "demo")
+        self.assertTrue(any("demo house only" in w for w in data["why"]))
+
+    def test_the_app_s_own_code_builds_the_module(self) -> None:
+        data = plan_for("frontend/demo/fixtures/capture.json", "tv-app/app/src/main/java/app/homeframe/tv/X.kt")
+        self.assertEqual(data["tv_mode"], "targeted")
+        self.assertEqual(data["tablet_mode"], "demo")
+
+    def test_gradle_config_builds_both_modules(self) -> None:
+        data = plan_for("tv-app/build.gradle.kts")
+        self.assertEqual((data["tv_mode"], data["tablet_mode"]), ("full", "full"))
+
+    def test_full_builds_both_modules(self) -> None:
+        data = plan_for(full=True)
+        self.assertEqual((data["tv_mode"], data["tablet_mode"]), ("full", "full"))
+
+    def test_the_ci_machinery_runs_its_own_tests(self) -> None:
+        for path in ("scripts/ci_reuse.py", "scripts/ci_flaky.py", "scripts/ci-nightly.sh"):
+            with self.subTest(path=path):
+                self.assertIn("ci", plan_for(path)["tools_suites"])
+
+    def test_ci_sh_runs_the_demo_modes(self) -> None:
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn("demo) step android-tv android app demo ;;", script)
+        self.assertIn('"app.homeframe.tv.DemoHouseTest"', script)
+        self.assertTrue((REPO / "tv-app/app/src/test/java/app/homeframe/tv/DemoHouseTest.kt").is_file())

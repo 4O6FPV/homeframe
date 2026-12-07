@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
-# Nightly: every suite, serially, at the lowest priority this box offers, and
-# only when the box is quiet. `scripts/ci.sh` runs what a change touches; this
-# catches what the targeting misses (a test that depends on a module through a
-# path the import scan cannot see, a flaky suite, ruff over the whole tree).
+# Nightly: every suite (`scripts/ci.sh --full`), the publish gate's run. `scripts/ci.sh`
+# runs what a change touches and reuses what passed; this catches what the
+# targeting misses (a test that depends on a module through a path the import
+# scan cannot see, a flaky suite, ruff over the whole tree, the full crawl, the
+# apps' own builds) and what changed under a reused result (a floating image).
+# It never reuses (CI_REUSE=0) and its green full record is what lets
+# publish-public.sh publish that tree (`scripts/ci.sh --check-publish`).
 #
-#   scripts/ci-nightly.sh            skip if the 15-minute load is too high
-#   scripts/ci-nightly.sh --force    run whatever the load
+#   scripts/ci-nightly.sh                 this checkout as it is
+#   scripts/ci-nightly.sh --ref shore-up  first check out REF (detached; a clean,
+#                                         dedicated checkout only), then run its own copy
+#   scripts/ci-nightly.sh --force         run whatever the load (local runs only)
+#
+# Scheduled from cron on the house server (docs/CI.md, "Nightly"): with a CI
+# runner configured the steps run there, in a normal lane, so the house
+# server's load does not matter and the run is never skipped for it; without
+# one it skips when this box's 15-minute load is too high.
+#
+# A red night is loud: $HOMEFRAME_CI_STATE/NIGHTLY-RED holds what failed, and
+# every scripts/ci.sh run prints it until a nightly is green again.
 #
 # It is `scripts/ci.sh --full --keep-going` under `nice -n 15 ionice -c3`, with
 # the containers at the lowest CPU weight (CI_CPU_SHARES=64): the house's own
@@ -35,8 +48,25 @@ mkdir -p "$STATE"
 STATUS="$STATE/nightly.json"
 LOG="$STATE/nightly.log"
 
-FORCE=0
-[ "${1:-}" = "--force" ] && FORCE=1
+FORCE=0; REF=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force) FORCE=1 ;;
+    --ref) shift; REF="${1:?--ref needs a ref}" ;;
+    *) echo "ci-nightly.sh: unknown argument $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+if [ -n "$REF" ]; then
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "ci-nightly.sh: --ref needs a clean checkout (a dedicated one: this one has changes)" | tee -a "$LOG"
+    exit 2
+  fi
+  git checkout -q --detach "$REF" || { echo "ci-nightly.sh: cannot check out $REF" | tee -a "$LOG"; exit 2; }
+  # The ref's own nightly script, so tonight's run is the one that ref ships.
+  if [ "$FORCE" -eq 1 ]; then exec "$ROOT/scripts/ci-nightly.sh" --force; fi
+  exec "$ROOT/scripts/ci-nightly.sh"
+fi
 
 CPUS="$(nproc 2>/dev/null || echo 4)"
 MAX_LOAD="${HOMEFRAME_CI_MAX_LOAD:-$(awk -v c="$CPUS" 'BEGIN { printf "%.1f", c / 2 }')}"
@@ -71,7 +101,10 @@ PY
   echo "=== ci-nightly $(date -Is) on ${SHA:0:7} (load15 $LOAD15, max $MAX_LOAD)"
 } >>"$LOG"
 
-if [ "$FORCE" -eq 0 ] && awk -v l="$LOAD15" -v m="$MAX_LOAD" 'BEGIN { exit !(l > m) }'; then
+RUNNER_CONF="${HOMEFRAME_CI_RUNNER_CONF:-$HOME/.config/homeframe-ci/runner}"
+ON_RUNNER=0
+[ "${CI_RUNNER:-}" != local ] && { [ -n "${CI_RUNNER:-}" ] || grep -q '^[^#[:space:]][^=]*$' "$RUNNER_CONF" 2>/dev/null; } && ON_RUNNER=1
+if [ "$FORCE" -eq 0 ] && [ "$ON_RUNNER" -eq 0 ] && awk -v l="$LOAD15" -v m="$MAX_LOAD" 'BEGIN { exit !(l > m) }'; then
   echo "skipped: 15-minute load $LOAD15 is above $MAX_LOAD" | tee -a "$LOG"
   write_status skipped "load15 $LOAD15 > $MAX_LOAD"
   exit 0
@@ -79,16 +112,21 @@ fi
 
 # Full suites over the whole tree; the base does not matter to --full but is
 # recorded, so use the deployed build like an interactive run would.
-CI_CPU_SHARES=64 CI_NICE=15 nice -n 15 ionice -c3 \
+CI_REUSE=0 CI_PRIORITY=0 CI_CPU_SHARES=64 CI_NICE=15 nice -n 15 ionice -c3 \
   "$ROOT/scripts/ci.sh" --full --keep-going >>"$LOG" 2>&1
 status=$?
 tail -n 1 "$LOG"
 
+# This sha's own record (last.json may be another worktree's run by now).
+REC="$STATE/runs/$SHA.json"
 if [ "$status" -eq 0 ]; then
-  write_status green "every suite passed"
+  flaky="$(python3 -c 'import json,sys; print(", ".join(json.load(open(sys.argv[1])).get("flaky", [])))' "$REC" 2>/dev/null || true)"
+  write_status green "every suite passed${flaky:+ (flaky: $flaky, in flaky.log)}"
+  rm -f "$STATE/NIGHTLY-RED"
 else
-  failed="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print(", ".join(s["name"] for s in r["steps"] if s["status"]=="fail") or "see log")' "$STATE/last.json" 2>/dev/null || echo "see log")"
+  failed="$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print(", ".join(s["name"] for s in r["steps"] if s["status"]=="fail") or "see log")' "$REC" 2>/dev/null || echo "see log")"
   write_status red "failed: $failed"
+  printf '%s %s failed: %s (log %s, step logs %s)\n' "$(date -Is)" "${SHA:0:8}" "$failed" "$LOG" "$STATE/logs/$SHA" > "$STATE/NIGHTLY-RED"
   if [ -n "${HOMEFRAME_CI_NOTIFY:-}" ]; then
     $HOMEFRAME_CI_NOTIFY "$STATUS" >>"$LOG" 2>&1 || echo "notify command failed" >>"$LOG"
   fi

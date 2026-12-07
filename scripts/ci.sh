@@ -3,10 +3,26 @@
 #
 #   scripts/ci.sh                 changes since the last deployed build
 #   scripts/ci.sh --base <ref>    changes since <ref>
-#   scripts/ci.sh --full          every suite and the UI crawl's full set: on demand, before a
-#                                 release or after a big UI change (nothing runs it on a schedule)
+#   scripts/ci.sh --full          every suite and the UI crawl's full set: the publish
+#                                 gate (scripts/ci-nightly.sh runs it every night)
 #   scripts/ci.sh --plan          print what would run and why; run nothing
 #   scripts/ci.sh --keep-going    run every chosen step even after one is red
+#   scripts/ci.sh --preflight     the cheap checks only (lint, types, secrets, check-private,
+#                                 the targeted unit tests), in a minute or two: before a
+#                                 full run; never a green record for the deploy gate
+#   scripts/ci.sh --no-reuse      diff against the base as asked, and run every step the
+#                                 plan names, whatever earlier green runs passed (CI_REUSE=0)
+#   scripts/ci.sh --check-publish [REF]   exit 0 when a --full run was green on REF's
+#                                 tree (default HEAD), else 1: the publish gate; runs nothing
+#
+# Two gates (docs/CI.md, "Speed"): a default run is the deploy gate (what the
+# change touches, cheapest checks first, stopping at the first red step even
+# with --keep-going, which only --full and CI_KEEP_GOING=1 honor); `--full` is
+# the publish gate. A default run diffs against the
+# nearest green tree when that is nearer than the base (scripts/ci_reuse.py: an
+# identical tree runs only the always-run checks), and skips a crawl whose exact
+# inputs already passed. A failed step that passes one retry of what failed is
+# FLAKY: green, said, and logged in flaky.log (scripts/ci_flaky.py; CI_RETRY=0: none).
 #
 # The changed files are `git diff BASE HEAD` plus anything uncommitted or
 # untracked. scripts/ci_select.py maps them to test sets (the rules are in its
@@ -18,6 +34,9 @@
 #   last.json         a copy of the latest run
 #   logs/<sha>/*.log  each step's full output
 #   deployed-sha      written by the deploy (homelab.sh); the default base
+#   passed/<step>/<key>  a crawl's inputs that passed (scripts/ci_reuse.py input-key)
+#   flaky.log         steps that failed and passed their retry: to be fixed
+#   nightly.json      the nightly full run's result; NIGHTLY-RED while it is red
 #
 # The deploy refuses a sha without a green record here. A run on a dirty tree
 # is recorded but never counts as green for the sha: the tests did not run on
@@ -49,7 +68,8 @@
 # CI_RUNNER_LANES (else lanes= in the runner file, else 2), CI_PRIORITY (1|0),
 # CI_GRADLE_SLOTS (Gradle builds at once on a runner; 1), CI_UIQA_SET (fast|full|none: the crawl's set, whatever the
 # plan chose), UIQA_JOBS (board states crawled at once; default 1 here, `auto` on a
-# runner: as the host has room), UIQA_MAX_JOBS and UIQA_HOST_SLOTS (auto's ceilings).
+# runner: as the host has room), UIQA_MAX_JOBS and UIQA_HOST_SLOTS (auto's ceilings),
+# CI_REUSE (1|0), CI_REUSE_MAX_AGE_H (72), CI_RETRY (1|0).
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -59,6 +79,7 @@ BASE_REF=""
 FULL=0
 PLAN_ONLY=0
 KEEP_GOING=0
+PREFLIGHT=0
 EXEC_PLAN=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -67,14 +88,29 @@ while [ $# -gt 0 ]; do
     --full) FULL=1 ;;
     --plan) PLAN_ONLY=1 ;;
     --keep-going) KEEP_GOING=1 ;;
+    --preflight) PREFLIGHT=1 ;;
     # Internal: the runner side of a remote run (the plan comes from the client).
     --exec) shift; EXEC_PLAN="${1:?--exec needs a plan file}" ;;
-    -h|--help) sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-reuse) CI_REUSE=0 ;;
+    --check-publish)
+      ref=HEAD
+      if [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; then shift; ref="$1"; fi
+      cd "$(dirname "$0")/.."
+      exec python3 scripts/ci_reuse.py check-publish --state "${HOMEFRAME_CI_STATE:-$HOME/.local/state/homeframe-ci}" --ref "$ref" ;;
+    -h|--help) sed -n '2,73p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "ci.sh: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
 done
 
+# Fail fast on the deploy gate: a red ruff must not wait an hour for the crawls
+# (a release did, 2026-12-05). --keep-going holds for --full (the nightly's
+# run, the publish gate) and with CI_KEEP_GOING=1.
+if [ -z "$EXEC_PLAN" ] && [ "$KEEP_GOING" -eq 1 ] && [ "$FULL" -eq 0 ] && [ "${CI_KEEP_GOING:-0}" != 1 ]; then
+  KEEP_GOING=0
+  KEEP_GOING_NOTE="ci.sh: --keep-going is for --full: this deploy-gate run stops at its first red step (CI_KEEP_GOING=1 keeps going)"
+fi
+[ -n "${CI_KEEP_GOING:-}" ] && [ "$CI_KEEP_GOING" = 1 ] && [ -z "$EXEC_PLAN" ] && KEEP_GOING=1
 STATE="${HOMEFRAME_CI_STATE:-$HOME/.local/state/homeframe-ci}"
 CPU_SHARES="${CI_CPU_SHARES:-512}"
 NICE="${CI_NICE:-10}"
@@ -270,6 +306,23 @@ else
     BASE="$SHA"; BASE_SOURCE="HEAD (no parent)"
   fi
 
+  # The nearest green tree (scripts/ci_reuse.py base): when an earlier green run's
+  # commit is an ancestor of HEAD and nearer than the base, diff against it. The
+  # record keeps covering what was asked: its `base` is COVERS (the deploy gate
+  # reads it), its `diff_base` what this run diffed against.
+  COVERS="$BASE"; DIFF_BASE_NOTE=""; REUSE_FROM=""; REUSE_SAME_TREE=""; REUSE_LOGS=""
+  if [ "$FULL" -eq 0 ] && [ "${CI_REUSE:-1}" != 0 ] && [ "$BASE" != "$SHA" ]; then
+    if reuse="$(python3 scripts/ci_reuse.py base --state "$STATE" --head "$SHA" --base "$BASE" 2>&1)"; then
+      eval "$reuse"
+      if [ -n "$REUSE_FROM" ]; then
+        BASE="$REUSE_DIFF_BASE"; COVERS="$REUSE_COVERS"
+        DIFF_BASE_NOTE="$REUSE_WHY"
+      fi
+    else
+      echo "ci.sh: the reuse check failed (running as asked): $(printf '%s' "$reuse" | tail -n 1)"
+    fi
+  fi
+
   # --- the changed files --------------------------------------------------------
   UNCOMMITTED="$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)"
   DIRTY=0; [ -n "$UNCOMMITTED" ] && DIRTY=1
@@ -286,19 +339,29 @@ else
     CI_DEB13=1
   fi
 
-  # The crawl also runs whenever what a board draws differs from the last tree
-  # the crawl passed on, not only when the diff against the base touches it: a
-  # merge whose own diff was TV-only shipped layer code (8e1586e) the crawl had
-  # only ever passed on another tree, at another load (2026-11-28, UI sign-off).
-  # The tree is the crawl's inputs (ci_select.is_uiqa_trigger: no tests, no docs).
-  UIQA_STATE="$STATE/uiqa-crawled-tree"
-  UI_TREE="$(git ls-tree -r HEAD -- frontend/src frontend/runtime frontend/crawl tools/uiqa/crawl \
-    frontend/vite.crawl.config.mjs scripts/uiqa-crawl.sh scripts/uiqa-harness.sh \
-    | grep -Ev '\.test\.m?js$|/__snapshots__/|\.md$' | sha256sum | cut -c1-16)"
-  UI_CRAWLED="$(cat "$UIQA_STATE" 2>/dev/null || true)"
-  if [ "${CI_UIQA_MODE:-none}" = none ] && [ "$UI_TREE" != "$UI_CRAWLED" ]; then
-    CI_UIQA_MODE=fast
-    CI_WHY+=("uiqa crawl: fast set (the boards' code is not the tree the crawl last passed: ${UI_CRAWLED:-none} -> $UI_TREE)")
+  # The crawls and the demo site are content-addressed (docs/CI.md, "Speed"):
+  # each runs exactly when the inputs it reads (scripts/ci_reuse.py input-key:
+  # git ls-tree of its paths, tests and docs left out) have not passed it yet,
+  # on any branch, in any run: $STATE/passed/<step>/<key>. A diff that touched
+  # those inputs but came back to a tree that passed runs nothing again; a merge
+  # whose own diff touched no board but ships board code the crawl never passed
+  # together runs it (8e1586e, 2026-11-28, UI sign-off). With uncommitted changes
+  # the key is not the tree's, so the plan's own choice also stands then.
+  # `--full` (and CI_REUSE=0) runs them whatever passed.
+  FULL_NOTE=""; [ "$FULL" -eq 1 ] && FULL_NOTE=" (--full: always)"
+  passed() {   # $1 step, $2 key
+    [ "$FULL" -eq 0 ] && [ "${CI_REUSE:-1}" != 0 ] && [ -e "$STATE/passed/$1/$2" ]
+  }
+  UIQA_SET_DEFAULT=fast; [ "${CI_UIQA_MODE:-none}" = full ] && UIQA_SET_DEFAULT=full
+  UI_KEY="$(python3 scripts/ci_reuse.py input-key uiqa-crawl --extra "$UIQA_SET_DEFAULT")"
+  if [ "$FULL" -eq 0 ]; then
+    if passed uiqa-crawl "$UI_KEY" && { [ "$DIRTY" -eq 0 ] || [ "${CI_UIQA_MODE:-none}" = none ]; }; then
+      [ "${CI_UIQA_MODE:-none}" != none ] && CI_WHY+=("uiqa crawl: skipped, these exact inputs passed it ($UI_KEY)")
+      CI_UIQA_MODE=none
+    elif [ "${CI_UIQA_MODE:-none}" = none ]; then
+      CI_UIQA_MODE=fast
+      CI_WHY+=("uiqa crawl: fast set (the boards' code $UI_KEY has not passed the crawl)")
+    fi
   fi
 
   # CI_UIQA_SET (fast|full|webkit-phone|none) picks the crawl's set whatever the plan says:
@@ -308,43 +371,68 @@ else
     CI_UIQA_MODE="$CI_UIQA_SET"
     CI_WHY+=("uiqa crawl: the $CI_UIQA_SET set, because CI_UIQA_SET=$CI_UIQA_SET")
   fi
+  UI_KEY="$(python3 scripts/ci_reuse.py input-key uiqa-crawl --extra "${CI_UIQA_MODE}")"
 
-  # The admin crawl (tools/admincrawl, ADMIN-UX-PLAN §14.1) runs whenever what the
-  # admin is made of differs from the last tree it passed on: the admin's code, the
-  # API routes and the verdicts it reads, the crawl itself. Tests and docs do not
-  # count, nor the rest of the backend: the crawl is three containers on a shared
-  # host, so it runs for what can change an admin page, not for every backend edit.
-  ADMIN_STATE="$STATE/admin-crawled-tree"
-  ADMIN_TREE="$(git ls-tree -r HEAD -- frontend/admin frontend/runtime/css backend/homeframe/api \
-    backend/homeframe/auth backend/homeframe/core/screen_status.py backend/homeframe/panels/registry.py tools/admincrawl \
-    tools/uiqa/crawl/a11y.py scripts/admin-crawl.sh frontend/vite.admin.config.js gallery tools/gallery/gallery_index.py \
-    | grep -Ev '\.test\.(m?js|tsx?)$|testutil|/__snapshots__/|\.md$' | sha256sum | cut -c1-16)"
-  ADMIN_CRAWLED="$(cat "$ADMIN_STATE" 2>/dev/null || true)"
+  # The admin crawl (tools/admincrawl, ADMIN-UX-PLAN §14.1): what the admin is
+  # made of: the admin's code, the API routes and the verdicts it reads, the
+  # crawl itself. Tests and docs do not count, nor the rest of the backend: the
+  # crawl is three containers on a shared host, so it runs for what can change
+  # an admin page, not for every backend edit.
+  ADMIN_KEY="$(python3 scripts/ci_reuse.py input-key admin-crawl)"
   CI_ADMIN_CRAWL=0
-  if [ "$FULL" -eq 1 ] || [ "$ADMIN_TREE" != "$ADMIN_CRAWLED" ]; then
+  if ! passed admin-crawl "$ADMIN_KEY" || { [ "$DIRTY" -eq 1 ] \
+      && grep -qE '^(frontend/admin|frontend/runtime/css|backend/homeframe/(api|auth)|tools/admincrawl)/' <<< "$UNCOMMITTED"; }; then
     CI_ADMIN_CRAWL=1
-    CI_WHY+=("admin crawl: the admin's tree is not the one the crawl last passed: ${ADMIN_CRAWLED:-none} -> $ADMIN_TREE")
+    CI_WHY+=("admin crawl: what the admin is made of ($ADMIN_KEY) has not passed it$FULL_NOTE")
   fi
 
   # The in-browser demo (docs/DEMO.md, "In-browser demo"): built and booted
-  # headless whenever what it is made of differs from the last tree it passed
-  # on: the screens and the admin it wraps, its stand-in server and its house.
-  DEMO_STATE="$STATE/demo-site-tree"
-  DEMO_TREE="$(git ls-tree -r HEAD -- frontend/demo frontend/src frontend/runtime frontend/admin \
-    frontend/vite.demo.config.js frontend/package.json frontend/package-lock.json backend/homeframe/pictures/samples backend/homeframe/pages \
-    docs/brand tools/demo \
-    scripts/demo-site.sh \
-    | grep -Ev '\.test\.(m?js|tsx?)$|testutil|/__snapshots__/|\.md$' | sha256sum | cut -c1-16)"
-  DEMO_PASSED="$(cat "$DEMO_STATE" 2>/dev/null || true)"
+  # headless when what it is made of has not passed: the screens and the admin
+  # it wraps, its stand-in server and its house.
+  DEMO_KEY="$(python3 scripts/ci_reuse.py input-key demo-site)"
   CI_DEMO_SITE=0
-  if [ "$FULL" -eq 1 ] || [ "$DEMO_TREE" != "$DEMO_PASSED" ]; then
+  if ! passed demo-site "$DEMO_KEY" || { [ "$DIRTY" -eq 1 ] \
+      && grep -qE '^(frontend/(demo|src|runtime|admin)|tools/demo|backend/homeframe/pages)/' <<< "$UNCOMMITTED"; }; then
     CI_DEMO_SITE=1
-    CI_WHY+=("demo site: the demo's tree is not the one it last passed on: ${DEMO_PASSED:-none} -> $DEMO_TREE")
+    CI_WHY+=("demo site: what the demo is made of ($DEMO_KEY) has not passed it$FULL_NOTE")
   fi
 
   dirty_note=""; [ "$DIRTY" -eq 1 ] && dirty_note=" + uncommitted changes"
-  echo "ci.sh: $SHORT$dirty_note vs ${BASE:0:7} ($BASE_SOURCE)"
+  if [ -n "$DIFF_BASE_NOTE" ]; then
+    echo "ci.sh: $SHORT$dirty_note vs ${BASE:0:7}, the nearest green tree; covers changes since ${COVERS:0:7} ($BASE_SOURCE)"
+    echo "  reuse: $DIFF_BASE_NOTE"
+  else
+    echo "ci.sh: $SHORT$dirty_note vs ${BASE:0:7} ($BASE_SOURCE)"
+  fi
+  [ -n "${KEEP_GOING_NOTE:-}" ] && echo "$KEEP_GOING_NOTE"
+  [ "$PREFLIGHT" -eq 1 ] && echo "ci.sh: --preflight: the cheap checks only (not a deploy gate: no green record)"
+  # A red nightly is said on every run until a nightly is green again.
+  if [ -f "$STATE/NIGHTLY-RED" ]; then
+    echo "ci.sh: NIGHTLY RED: $(head -n 1 "$STATE/NIGHTLY-RED") (scripts/ci-nightly.sh; $STATE/nightly.json)"
+  fi
   for line in "${CI_WHY[@]}"; do echo "  $line"; done
+
+  if [ "$PREFLIGHT" -eq 1 ]; then
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""
+    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""
+    CI_TOOLS_SUITES=()
+    [ "$CI_BACKEND_MODE" = full ] && CI_BACKEND_MODE=none   # the full suite is not cheap: the run's job
+    [ "$CI_AGENT_MODE" = full ] && CI_AGENT_MODE=none
+    CI_FE_MODE=none                                          # vitest is the whole suite: the run's job
+  fi
+  # Nothing for the runner (docs and scripts only, or a tree that already
+  # passed): no lane taken, no lock waited for; the always-run checks run here.
+  NO_WORK=0
+  if [ "$CI_RUFF_MODE" = none ] && [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] \
+     && [ "$CI_BACKEND_MODE" = none ] && [ "$CI_AGENT_MODE" = none ] && [ "$CI_DEB13" -eq 0 ] \
+     && [ "${CI_UIQA_MODE:-none}" = none ] && [ "$CI_ADMIN_CRAWL" -eq 0 ] && [ "$CI_DEMO_SITE" -eq 0 ] \
+     && [ -z "${CI_DEMO_DRIFT:-}" ] && [ -z "${CI_OUTAGE:-}" ] && [ -z "${CI_BUNDLE_BUDGET:-}" ] \
+     && [ "$CI_HA_MODE" = none ] && [ "${CI_DOCS_MODE:-none}" = none ] && [ "${CI_IMAGE_MODE:-none}" = none ] \
+     && [ -z "${CI_ACTIONLINT:-}" ] && [ "${#CI_TOOLS_SUITES[@]}" -eq 0 ] \
+     && [ "$CI_TV_MODE" = none ] && [ "$CI_TABLET_MODE" = none ]; then
+    NO_WORK=1
+    echo "  nothing to run on a runner: the always-run checks only"
+  fi
 
   if [ "$PLAN_ONLY" -eq 1 ]; then
     exit 0
@@ -355,9 +443,9 @@ else
   RUNNER_CONF="${HOMEFRAME_CI_RUNNER_CONF:-$HOME/.config/homeframe-ci/runner}"
   runner_ok() { ssh "${SSH_OPTS[@]}" "$1" 'docker info >/dev/null 2>&1 && command -v rsync >/dev/null && command -v python3 >/dev/null' 2>/dev/null; }
   RUNNER=""
-  case "${CI_RUNNER:-}" in
-    local) ;;
-    "")
+  case "$NO_WORK:${CI_RUNNER:-}" in
+    1:*|0:local) ;;
+    0:)
       conf="$(sed -n '/^[^#[:space:]][^=]*$/{p;q}' "$RUNNER_CONF" 2>/dev/null || true)"
       if [ -n "$conf" ]; then
         if runner_ok "$conf"; then RUNNER="$conf"
@@ -381,7 +469,9 @@ else
   SHA_LOCKED=0
   mkdir -p "$STATE/sha-locks"
   exec 8>"$STATE/sha-locks/$SHA"
-  if [ "$MODE" = local ]; then
+  if [ "$MODE" = local ] && [ "$NO_WORK" -eq 1 ]; then
+    exec 9>/dev/null
+  elif [ "$MODE" = local ]; then
     exec 9>"$STATE/lock"
     if ! flock -n 9; then
       echo "ci.sh: another CI run holds $STATE/lock; waiting for it (one heavy job at a time)"
@@ -543,6 +633,8 @@ else
   exec 8>&- 9>&-
 
   LOGDIR="$STATE/logs/$SHA"
+  # A preflight keeps its own logs and record: it never clears or replaces a real run's.
+  [ "$PREFLIGHT" -eq 1 ] && LOGDIR="$STATE/logs/$SHA-preflight"
   rm -rf "$LOGDIR" 2>/dev/null \
     || docker run --rm -v "$STATE/logs:/p" alpine rm -rf "/p/$SHA"
   mkdir -p "$LOGDIR"
@@ -562,6 +654,26 @@ clear_logdir() {
 }
 [ "$MODE" = runner ] && clear_logdir
 
+# The retry of a failed step (what: ci_flaky.py's lines): the failed tests, the
+# failed test files, the failed boards, or ("all") the step again as it ran.
+retry_step() {
+  local name="$1" what="$2"; shift 2
+  local items=()
+  mapfile -t items <<< "$what"
+  case "$name" in
+    pytest-backend) pytest_in backend "${items[@]}" ;;
+    pytest-agent) pytest_in agent "${items[@]}" ;;
+    vitest) VITEST_LOG=vitest-retry VITEST_FILES="${items[*]}" vitest_run ;;
+    vitest-clock) VITEST_LOG=vitest-clock-retry VITEST_FILES="${items[*]}" HOMEFRAME_TEST_TZ=Australia/Lord_Howe \
+                    HOMEFRAME_TEST_CLOCK=2026-04-05T01:45:00 vitest_run ;;
+    uiqa-crawl) env CI_CPU_SHARES="$CPU_SHARES" UIQA_JOBS="${UIQA_JOBS:-$([ "$CI_CPUS" = 0 ] && echo auto || echo 1)}" \
+                  UIQA_BOARDS="$(IFS=,; echo "${items[*]}")" \
+                  UIQA_STATE_DIR="${UIQA_STATE_DIR:-$([ "$CI_CPUS" = 0 ] && [ -n "${LANE:-}" ] && echo "$HOME/ci/uiqa")}" \
+                  scripts/uiqa-crawl.sh "$CI_UIQA_MODE" "$LOGDIR/uiqa-retry" ;;
+    *) "$@" ;;
+  esac
+}
+
 step() {
   local name="$1"; shift
   local json
@@ -569,18 +681,35 @@ step() {
     printf 'STEP %-14s skipped (an earlier step is red)\n' "$name"
     json="{\"name\":\"$name\",\"status\":\"skipped\",\"seconds\":0}"
   else
-    local t0 t1 status log="$LOGDIR/$name.log"
+    local t0 t1 status log="$LOGDIR/$name.log" what
     t0="$(date +%s)"
     printf 'STEP %-14s ...\n' "$name"
-    if "$@" >"$log" 2>&1; then status=ok; else status=FAIL; RED=1; fi
+    if "$@" >"$log" 2>&1; then status=ok; else status=FAIL; fi
+    # One retry of what failed (scripts/ci_flaky.py says what, or that it is not
+    # retried): passing it makes the step FLAKY, green but said and logged.
+    if [ "$status" = FAIL ] && [ "${CI_RETRY:-1}" != 0 ] \
+       && what="$(python3 scripts/ci_flaky.py retry "$name" "$log" 2>/dev/null)"; then
+      printf 'STEP %-14s FAIL, retrying once: %s\n' "$name" "$(printf '%s' "$what" | tr '\n' ' ' | cut -c1-200)"
+      cp "$log" "$LOGDIR/$name.first-try.log"
+      if retry_step "$name" "$what" "$@" >"$LOGDIR/$name.retry.log" 2>&1; then
+        status=FLAKY
+        { echo "===== FLAKY: failed once (first try: $name.first-try.log), then passed its retry of: $what"
+          cat "$LOGDIR/$name.retry.log"; } >>"$log"
+      else
+        cat "$LOGDIR/$name.retry.log" >>"$log"
+      fi
+    fi
+    [ "$status" = FAIL ] && RED=1
     t1="$(date +%s)"
     printf 'STEP %-14s %-4s %5ss\n' "$name" "$status" "$((t1 - t0))"
     if [ "$status" = FAIL ]; then
       echo "----- last $TAIL lines of $log"
       tail -n "$TAIL" "$log" | sed 's/^/  | /'
       echo "-----"
+    elif [ "$status" = FLAKY ]; then
+      echo "----- FLAKY $name: it failed, then passed a retry of $(printf '%s' "$what" | tr '\n' ' ' | cut -c1-200); the first try: $LOGDIR/$name.first-try.log"
     fi
-    json="{\"name\":\"$name\",\"status\":\"$( [ "$status" = ok ] && echo ok || echo fail)\",\"seconds\":$((t1 - t0))}"
+    json="{\"name\":\"$name\",\"status\":\"$(case "$status" in ok) echo ok ;; FLAKY) echo flaky ;; *) echo fail ;; esac)\",\"seconds\":$((t1 - t0))}"
   fi
   STEPS_JSON+=("$json")
   # The client reads these off the stream to build the record.
@@ -755,7 +884,10 @@ vitest_run() {
   # vitest's default is one fork per visible core less one: every core of the host.
   # (Vitest 4 replaced --poolOptions.forks.maxForks/minForks with --maxWorkers.)
   local par=(--pool=forks --maxWorkers="$WORKERS")
-  if [ "$CI_FE_MODE" = full ]; then
+  if [ -n "${VITEST_FILES:-}" ]; then
+    # shellcheck disable=SC2086  # a retry's test files, one word each
+    node_in npx vitest run "${par[@]}" ${CI_VITEST_ARGS:-} $VITEST_FILES >"$log" 2>&1 || s=$?
+  elif [ "$CI_FE_MODE" = full ]; then
     node_in npx vitest run "${par[@]}" ${CI_VITEST_ARGS:-} >"$log" 2>&1 || s=$?
   else
     node_in npx vitest related --run --passWithNoTests "${par[@]}" ${CI_VITEST_ARGS:-} \
@@ -773,7 +905,16 @@ vitest_run() {
 }
 
 android() {
-  local module="$1"
+  local module="$1" demo="${2:-}"
+  # Only the demo house changed (ci_select.py, mode "demo"): the tablet's demo
+  # board built (what it bundles), no Gradle; the TV's DemoHouseTest on the
+  # rebuilt house.json, without the module's lint and release bundle.
+  if [ "$demo" = demo ] && [ "$module" = tablet ]; then
+    env CI_CPU_SHARES="$CPU_SHARES" tv-app/scripts/demo-assets.sh tablet
+    return
+  fi
+  local tasks=(":$module:testDirectDebugUnitTest" ":$module:lintDirectDebug" ":$module:lintPlayDebug" ":$module:bundlePlayRelease")
+  [ "$demo" = demo ] && tasks=(":$module:testDirectDebugUnitTest" --tests "app.homeframe.tv.DemoHouseTest")
   local gw="${CI_GRADLE_WORKERS:-$([ "$CI_CPUS" = 0 ] && echo "$WORKERS" || echo 2)}"
   # The demo house the module bundles ("Try a demo house", docs/DEMO.md "In the apps"):
   # made from the web demo's fixtures before the build, as a release makes it.
@@ -812,9 +953,7 @@ android() {
   fi
   "${DOCKER_RUN[@]}" -v "$ROOT/tv-app:/src" -v "$home:/home/gradle/.gradle" \
     -e GRADLE_USER_HOME=/home/gradle/.gradle -w /src homeframe-android \
-    nice -n "$NICE" gradle --no-daemon -q --max-workers="$gw" \
-    ":$module:testDirectDebugUnitTest" ":$module:lintDirectDebug" ":$module:lintPlayDebug" \
-    ":$module:bundlePlayRelease" || rc=$?
+    nice -n "$NICE" gradle --no-daemon -q --max-workers="$gw" "${tasks[@]}" || rc=$?
   [ "$MODE" = runner ] && exec 6>&-
   return "$rc"
 }
@@ -926,6 +1065,29 @@ last_step_ok() { case "${STEPS_JSON[${#STEPS_JSON[@]}-1]:-}" in *'"status":"ok"'
 # times). Needs git, so it runs on this host.
 owner_files() { bash scripts/set-owner.sh --check-listed; }
 
+# Secret-like strings (gitleaks, the version and .gitleaks.toml GitHub's job and
+# publish-public.sh use) in this run's changed files; with --full, every tracked
+# file. publish-public.sh found them only at the publish before.
+secrets_scan() {
+  local dir rc=0 f n=0
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/homeframe-secrets.XXXXXX")"
+  if [ "${FULL:-0}" -eq 1 ] && [ -n "${EXEC_FILES:-}" ] && [ -f "$EXEC_FILES" ]; then
+    (cd "$ROOT" && tr '\0' '\n' < "$EXEC_FILES" | grep -v '^$' | while IFS= read -r f; do
+       [ -f "$f" ] && [ ! -L "$f" ] && mkdir -p "$dir/$(dirname "$f")" && cp "$f" "$dir/$f"; done)
+  else
+    while IFS= read -r f; do
+      [ -n "$f" ] && [ -f "$ROOT/$f" ] && [ ! -L "$ROOT/$f" ] || continue
+      mkdir -p "$dir/$(dirname "$f")"; cp "$ROOT/$f" "$dir/$f"; n=$((n + 1))
+    done <<< "${CI_CHANGED_FILES:-${CHANGED:-}}"
+  fi
+  [ -f "$ROOT/.gitleaks.toml" ] && cp "$ROOT/.gitleaks.toml" "$dir/.gitleaks.toml"
+  echo "gitleaks over $(find "$dir" -type f | wc -l) file(s)"
+  "${DOCKER_RUN[@]}" -v "$dir:/repo:ro" -w /repo zricethezav/gitleaks:v8.21.2 dir /repo --no-banner --redact \
+    --verbose --no-color --exit-code 1 || rc=$?
+  rm -rf "$dir"
+  return "$rc"
+}
+
 # Every step but check-private, in order: here, or on the runner.
 run_steps() {
   case "$CI_RUFF_MODE" in
@@ -940,17 +1102,21 @@ run_steps() {
     full) step eslint node_in npm run --silent lint ;;
     targeted) step eslint node_in npx eslint --no-warn-ignored "${CI_FE_LINT[@]#frontend/}" ;;
   esac
+  # Cheap and deterministic first: types, then secrets, before any suite.
+  [ -n "$CI_FE_TSC" ] && step tsc node_in npx tsc --noEmit
+  step secrets secrets_scan
 
   case "$CI_BACKEND_MODE" in
     full) step pytest-backend pytest_in backend ;;
     targeted) step pytest-backend pytest_in backend "${CI_BACKEND_TESTS[@]#backend/}" ;;
   esac
-  [ "$CI_BACKEND_MODE" != none ] && step pytest-public public_backend
+  [ "$CI_BACKEND_MODE" != none ] && [ "${PREFLIGHT:-0}" -ne 1 ] && step pytest-public public_backend
   case "$CI_AGENT_MODE" in
     full) step pytest-agent pytest_in agent ;;
     targeted) step pytest-agent pytest_in agent "${CI_AGENT_TESTS[@]#agent/}" ;;
   esac
-  [ "$CI_AGENT_MODE" != none ] && step pytest-bookworm bookworm_helper
+  [ "$CI_AGENT_MODE" != none ] && [ "${PREFLIGHT:-0}" -ne 1 ] && step pytest-bookworm bookworm_helper
+  [ "${PREFLIGHT:-0}" -eq 1 ] && return 0
   # install.sh for real on Debian 13 amd64 (image mode: no systemd running, no
   # hardware): layout, enabled units, root-owned config and trust.
   if [ "${CI_DEB13:-0}" -eq 1 ]; then
@@ -970,7 +1136,6 @@ run_steps() {
     )
     step vitest-clock vitest_clock
   fi
-  [ -n "$CI_FE_TSC" ] && step tsc node_in npx tsc --noEmit
   # The UI regression gate (tools/uiqa/crawl): headless, every board of its set.
   if [ "${CI_UIQA_MODE:-none}" != none ]; then
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && step npm-deps fe_deps
@@ -1019,12 +1184,16 @@ run_steps() {
   case " ${CI_TOOLS_SUITES[*]:-} " in *" licences "*) step notices notices_check ;; esac
 
   # Gradle last: the slowest, and one module at a time.
-  [ "$CI_TV_MODE" != none ] && step android-tv android app
+  case "$CI_TV_MODE" in
+    none) ;;
+    demo) step android-tv android app demo ;;
+    *) step android-tv android app ;;
+  esac
   if [ "$CI_TABLET_MODE" != none ]; then
     # the tablet bundles the demo board, built with the frontend's node_modules
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && [ "$CI_ADMIN_CRAWL" -ne 1 ] \
       && [ "${CI_UIQA_MODE:-none}" = none ] && [ "${CI_DEMO_SITE:-0}" -ne 1 ] && step npm-deps fe_deps
-    step android-tablet android tablet
+    step android-tablet android tablet "$([ "$CI_TABLET_MODE" = demo ] && echo demo)"
   fi
   return 0
 }
@@ -1062,11 +1231,15 @@ else
   CI_UIQA_MODE="${CI_UIQA_MODE:-none}"
   {
     printf '%s\n' "$PLAN_SH"
-    declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE KEEP_GOING RED CI_DEB13
+    declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE KEEP_GOING RED CI_DEB13 PREFLIGHT FULL \
+      CI_DEMO_DRIFT CI_OUTAGE CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_BUNDLE_BUDGET CI_TOOLS_SUITES \
+      CI_BACKEND_MODE CI_AGENT_MODE CI_FE_MODE
+    # The changed files, for the secrets step (one per line).
+    printf 'CI_CHANGED_FILES=%q\n' "$CHANGED"
     # LOGDIR and EXEC_FILES are expanded on the runner, where $HOME is the runner's.
     printf 'LANE=%q\nTAIL=%q\n' "$LANE" "$TAIL"
     printf 'LOGDIR="$HOME/%s/logs"\nEXEC_FILES="$HOME/%s/files.list"\n' "$RDIR" "$RDIR"
-    for v in CI_VITEST_ARGS CI_WORKERS CI_GRADLE_WORKERS CI_GRADLE_SLOTS UIQA_BOARDS UIQA_JOBS UIQA_MAX_JOBS \
+    for v in CI_VITEST_ARGS CI_WORKERS CI_GRADLE_WORKERS CI_GRADLE_SLOTS UIQA_BOARDS UIQA_JOBS UIQA_MAX_JOBS CI_RETRY \
       UIQA_HOST_SLOTS; do
       [ -n "${!v:-}" ] && printf 'export %s=%q\n' "$v" "${!v}"
     done
@@ -1124,14 +1297,25 @@ fi
 # The crawls' "last passed tree", recorded only for a committed tree that passed.
 step_ok() {
   local j
-  for j in "${STEPS_JSON[@]}"; do [ "$j" = "${j#\{\"name\":\"$1\",\"status\":\"ok\"}" ] || return 0; done
+  for j in "${STEPS_JSON[@]}"; do
+    [ "$j" = "${j#\{\"name\":\"$1\",\"status\":\"ok\"}" ] || return 0
+    [ "$j" = "${j#\{\"name\":\"$1\",\"status\":\"flaky\"}" ] || return 0
+  done
   return 1
 }
+mark_passed() {   # $1 step, $2 key
+  mkdir -p "$STATE/passed/$1" && printf '%s %s\n' "$SHA" "$(date -Is)" > "$STATE/passed/$1/$2"
+}
 if [ "$DIRTY" -eq 0 ]; then
-  # Only the Chromium crawl's sets pass a tree; the WebKit phone set alone does not.
-  case "${CI_UIQA_MODE:-none}" in fast|full) step_ok uiqa-crawl && printf '%s\n' "$UI_TREE" > "$UIQA_STATE" ;; esac
-  step_ok admin-crawl && printf '%s\n' "$ADMIN_TREE" > "$ADMIN_STATE"
-  step_ok demo-site && printf '%s\n' "$DEMO_TREE" > "$DEMO_STATE"
+  # Only the Chromium crawl's sets pass; the WebKit phone set alone does not. A
+  # full set that passed also passes the fast set's key.
+  case "${CI_UIQA_MODE:-none}" in
+    fast) step_ok uiqa-crawl && mark_passed uiqa-crawl "$UI_KEY" ;;
+    full) step_ok uiqa-crawl && mark_passed uiqa-crawl "$UI_KEY" \
+            && mark_passed uiqa-crawl "$(python3 scripts/ci_reuse.py input-key uiqa-crawl --extra fast)" ;;
+  esac
+  step_ok admin-crawl && mark_passed admin-crawl "$ADMIN_KEY"
+  step_ok demo-site && mark_passed demo-site "$DEMO_KEY"
 fi
 
 # --- result -------------------------------------------------------------------
@@ -1139,14 +1323,18 @@ ELAPSED=$(( $(date +%s) - STARTED ))
 RESULT=green; [ "$RED" -eq 1 ] && RESULT=red
 
 STEPS_LIST="$(IFS=,; echo "${STEPS_JSON[*]:-}")"
+# What ran on the runner: nothing (an identical tree that passed) keeps the
+# source record's test time, so reuse never makes an old result look new.
+RAN_REMOTE=0; [ "${NO_WORK:-0}" -eq 0 ] && RAN_REMOTE=1
 # The prefix assignments are for python3 below; $SHA in OUT is the shell's own, the same value.
 # shellcheck disable=SC2097,SC2098
-SHA="$SHA" BASE="$BASE" BASE_SOURCE="$BASE_SOURCE" FULL="$FULL" DIRTY="$DIRTY" RESULT="$RESULT" \
+SHA="$SHA" BASE="$COVERS" DIFF_BASE="$BASE" BASE_SOURCE="$BASE_SOURCE" FULL="$FULL" DIRTY="$DIRTY" RESULT="$RESULT" \
+REUSE_FROM="$REUSE_FROM" REUSE_SAME_TREE="$REUSE_SAME_TREE" RAN_REMOTE="$RAN_REMOTE" STATE="$STATE" PREFLIGHT="$PREFLIGHT" \
 STARTED_ISO="$STARTED_ISO" ELAPSED="$ELAPSED" STEPS="[$STEPS_LIST]" PLAN_SH="$PLAN_SH" \
-OUT="$STATE/runs/$SHA.json" LAST="$STATE/last.json" LOGDIR="$LOGDIR" CHANGED="$CHANGED" \
+OUT="$STATE/runs/$SHA$([ "$PREFLIGHT" -eq 1 ] && echo .preflight || true).json" LAST="$STATE/last.json" LOGDIR="$LOGDIR" CHANGED="$CHANGED" \
 RUNNER_JSON="$RUNNER_JSON" WORKERS="$WORKERS" \
 python3 - <<'PY'
-import json, os, shlex, socket
+import json, os, shlex, socket, subprocess
 from datetime import datetime, timezone
 sets = {}
 for line in os.environ["PLAN_SH"].splitlines():
@@ -1156,21 +1344,45 @@ for line in os.environ["PLAN_SH"].splitlines():
     words = shlex.split(value[1:-1]) if value.startswith("(") else shlex.split(value)
     sets[key[3:].lower()] = words if value.startswith("(") else (words[0] if words else "")
 why = shlex.split(next(l for l in os.environ["PLAN_SH"].splitlines() if l.startswith("CI_WHY="))[8:-1])
+finished = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+steps = json.loads(os.environ["STEPS"])
+tested_at = finished
+reused_from = os.environ["REUSE_FROM"]
+if reused_from and os.environ["REUSE_SAME_TREE"] == "1" and os.environ["RAN_REMOTE"] == "0":
+    try:
+        with open(os.path.join(os.environ["STATE"], "runs", reused_from + ".json")) as fh:
+            src = json.load(fh)
+        tested_at = src.get("tested_at") or src.get("finished") or finished
+    except (OSError, ValueError):
+        pass
+tree = subprocess.run(["git", "rev-parse", os.environ["SHA"] + "^{tree}"], capture_output=True, text=True).stdout.strip()
 record = {
     "sha": os.environ["SHA"],
+    "tree": tree,
+    # The oldest commit whose changes this run covers (the deploy gate reads it);
+    # diff_base: what it diffed against (an earlier green run's commit when nearer).
     "base": os.environ["BASE"],
+    "diff_base": os.environ["DIFF_BASE"],
+    "reused_from": reused_from,
     "base_source": os.environ["BASE_SOURCE"],
     "full": os.environ["FULL"] == "1",
     "dirty": os.environ["DIRTY"] == "1",
     "result": os.environ["RESULT"],
     # What the deploy gate reads: green, on exactly this sha's tree.
-    "green_for_sha": os.environ["RESULT"] == "green" and os.environ["DIRTY"] != "1",
+    # A preflight ran the cheap checks only: never green for the deploy gate.
+    "green_for_sha": os.environ["RESULT"] == "green" and os.environ["DIRTY"] != "1" and os.environ["PREFLIGHT"] != "1",
+    "preflight": os.environ["PREFLIGHT"] == "1",
     "changed": [c for c in os.environ["CHANGED"].splitlines() if c],
     "sets": sets,
     "why": why,
-    "steps": json.loads(os.environ["STEPS"]),
+    "steps": steps,
+    "flaky": [s["name"] for s in steps if s.get("status") == "flaky"],
+    # Environment that makes a run cover less than its plan: such a run is never
+    # reused, nor a publish gate (scripts/ci_reuse.py).
+    "overrides": {k: os.environ[k] for k in ("CI_UIQA_SET", "UIQA_BOARDS", "CI_VITEST_ARGS") if os.environ.get(k)},
     "started": os.environ["STARTED_ISO"],
-    "finished": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+    "finished": finished,
+    "tested_at": tested_at,
     "seconds": int(os.environ["ELAPSED"]),
     "host": socket.gethostname(),
     # Where the steps ran: null here, else {host, lane, sync_seconds}.
@@ -1179,15 +1391,31 @@ record = {
     "logs": os.environ["LOGDIR"],
 }
 text = json.dumps(record, indent=2) + "\n"
-for path in (os.environ["OUT"], os.environ["LAST"]):
+for path in (os.environ["OUT"],) + (() if os.environ["PREFLIGHT"] == "1" else (os.environ["LAST"],)):
     tmp = path + ".tmp"
     with open(tmp, "w") as fh:
         fh.write(text)
     os.replace(tmp, path)
 PY
 
+# Flaky steps: said at the end, and kept in flaky.log to be fixed.
+FLAKY_STEPS=""
+for j in "${STEPS_JSON[@]}"; do
+  case "$j" in *'"status":"flaky"'*) n="${j#\{\"name\":\"}"; FLAKY_STEPS="$FLAKY_STEPS ${n%%\"*}" ;; esac
+done
+if [ -n "$FLAKY_STEPS" ]; then
+  for n in $FLAKY_STEPS; do
+    printf '%s %s %s %s\n' "$(date -Is)" "$SHA" "$n" "$LOGDIR/$n.log" >> "$STATE/flaky.log"
+  done
+fi
+if [ "$RESULT" = green ] && [ "$PREFLIGHT" -eq 1 ]; then
+  echo "PREFLIGHT-GREEN $SHORT in ${ELAPSED}s (the cheap checks; now run scripts/ci.sh for the deploy gate)"
+  exit 0
+fi
 if [ "$RESULT" = green ]; then
   note=""; [ "$DIRTY" -eq 1 ] && note=" (uncommitted changes: not recorded as green for $SHORT; commit and rerun to deploy)"
+  [ -n "$FLAKY_STEPS" ] && note="$note (FLAKY:$FLAKY_STEPS: each failed once and passed its retry; logged in $STATE/flaky.log, fix it)"
+  [ -n "$REUSE_FROM" ] && [ "$REUSE_SAME_TREE" = 1 ] && note="$note (the same tree passed as ${REUSE_FROM:0:8}: logs ${REUSE_LOGS:-?})"
   echo "CI-GREEN $SHORT in ${ELAPSED}s$note"
 else
   echo "CI-RED $SHORT in ${ELAPSED}s (logs: $LOGDIR)"
