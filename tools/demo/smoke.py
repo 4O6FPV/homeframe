@@ -260,7 +260,7 @@ def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, or
     # The living house: each event reaches the screen's own parts.
     ctx, page = new_page()
     events = {
-        "doorbell": ("wall", ".hd-win__attn-cam"),
+        "doorbell": ("wall", ".hd-intercom__door-cam"),
         "timer": ("wall", ".hd-win__attn-stop"),
         "reminder": ("wall", ".hd-win__attn-row"),
         "music": ("wall", ".hd-detail"),

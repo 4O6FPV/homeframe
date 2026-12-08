@@ -2,8 +2,9 @@
 
 The doorbell: the demo house's Home Assistant (demo/house.py) on the mock,
 connected for real; nobody writes an automation. The server finds the doorbell
-and the camera beside it, and a press reaches the kitchen's screen with the
-camera and a phone of somebody out, while the bedroom asleep stays quiet.
+and the camera beside it, and a press rings the kitchen's screen as a call from
+the door with the camera (#135) and reaches a phone of somebody out, while the
+bedroom asleep stays quiet and keeps the missed ring.
 
 Dinner's ready: tapped on the kitchen's screen, each person at home is told in
 the room they are in, nobody in the kitchen itself, and Got it clears it.
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from homeframe.intercom.calls import intercom_of
 from homeframe.messages import world
 from homeframe.messages.service import MessageService, messages_of
 from homeframe.models.panel import Room
@@ -71,11 +73,12 @@ def _until(check, seconds: float = 8.0):
     raise AssertionError("it did not happen in time")
 
 
-def _doorbell_alerts(seen: list[dict]) -> list[dict]:
+def _door_call(seen: list[dict]) -> dict | None:
+    """The doorbell's ring as this screen was last told of it (an intercom call)."""
     for directive in reversed(seen):
-        if directive.get("type") == "alerts":
-            return [a for a in directive["alerts"] if a.get("kind") == "doorbell"]
-    return []
+        if directive.get("type") == "intercom" and directive["call"].get("mode") == "doorbell":
+            return directive["call"]
+    return None
 
 
 # --- the doorbell, on the demo house -------------------------------------------------
@@ -87,6 +90,8 @@ def test_the_demo_houses_doorbell_rings_where_people_are_awake(
     ctx = app.state.ctx
     # The bedroom is asleep (sleep/: its bed sensors); the kitchen is not.
     monkeypatch.setattr(world, "room_asleep", lambda _ctx, room: room == "bedroom")
+    intercom = intercom_of(ctx)
+    monkeypatch.setattr(intercom, "_room_asleep", lambda room: room == "bedroom")
     with threaded_mock_ha(state=demo_house.build_demo_state()) as runner:
         mock = runner.mock
         mock.on_service_call = demo_house.react(mock)
@@ -107,7 +112,7 @@ def test_the_demo_houses_doorbell_rings_where_people_are_awake(
         assert status["doorbell_left_to_house"] is False
 
         kitchen, _ = _wall(admin_client, app, "kitchen-wall", "kitchen")
-        _wall(admin_client, app, "bedroom-tab", "bedroom")
+        bedroom, _ = _wall(admin_client, app, "bedroom-tab", "bedroom")
         # Sam is out (the demo house says so) with a phone signed in as Sam.
         created = admin_client.post("/api/users", json={
             "id": "sam", "name": "Sam", "password": "a-viewer-password-that-is-long",
@@ -118,19 +123,26 @@ def test_the_demo_houses_doorbell_rings_where_people_are_awake(
         # Somebody presses the doorbell.
         runner.call(demo_house.ring_doorbell(mock))
 
-        [alert] = _until(lambda: _doorbell_alerts(kitchen))
-        assert alert["camera"] == "front_door"
-        assert alert["rooms"] == ["kitchen"]  # not the bedroom: it is asleep
-        assert alert["name"] == "Someone is at the front door"
+        call = _until(lambda: _door_call(kitchen))
+        assert (call["state"], call["role"]) == ("ringing", "callee")
+        assert call["door"] == {"place": "the front door", "camera": "front_door", "who": None,
+                                "by": None}
+        assert call["peer"]["kind"] == "doorbell"
+        # Not the bedroom: it is asleep, and keeps the ring for the morning.
+        assert _door_call(bedroom) is None
+        [missed] = intercom.missed(intercom.screen_end(ctx.panels.get("bedroom-tab")))
+        assert (missed["why"], missed["from"]["kind"]) == ("quiet", "doorbell")
         # The phones are sent after the screens: waited for.
         phone = _until(lambda: [m for m in messages_of(ctx).history() if m["to"] == "person.sam"])
         assert phone[0]["deliver"] == "phone"
         assert phone[0]["text"] == "Someone is at the front door."
 
-        # Dismissed on the kitchen's screen: gone everywhere.
-        gone = admin_client.post(f"/api/alerts/house/{alert['key']}/dismiss")
-        assert gone.status_code == 200, gone.text
-        assert _until(lambda: _doorbell_alerts(kitchen) == [] or None) is True
+        # Taken on the kitchen's screen: it has the door, and nobody missed it.
+        kitchen_end = intercom.screen_end(ctx.panels.get("kitchen-wall"))
+        took = intercom.answer(call["id"], kitchen_end)
+        assert (took["state"], took["reason"]) == ("ended", "answered")
+        assert _door_call(kitchen)["reason"] == "answered"
+        assert intercom.missed(kitchen_end) == []
 
 
 # --- dinner's ready -------------------------------------------------------------------
@@ -223,18 +235,18 @@ def test_a_guest_screen_gets_the_doorbells_words_without_the_camera(
     kitchen, _ = _wall(admin_client, app, "kitchen-wall", "kitchen")
     guest, _ = _wall(admin_client, app, "guest-tab", "guest_room")
     _assign(admin_client, screens={"panel:guest-tab": {"profile": "guest"}})
-    decided = doorbell_of(ctx).ring(
+    doorbell_of(ctx).ring(
         Doorbell("event.front_door_doorbell", "Front Door Doorbell", "hall", "front_door"))
-    assert decided.camera_rooms == ("kitchen",)
-    assert decided.plain_rooms == ("guest_room",)
-    alerts = {a["key"]: a for a in _until(lambda: _doorbell_alerts(guest))}
-    assert alerts["doorbell-front_door_doorbell"]["rooms"] == ["kitchen"]
-    words = alerts["doorbell-front_door_doorbell-words"]
-    assert words["rooms"] == ["guest_room"] and words["camera"] is None
-    # Dismissed on one screen, both cards go.
-    gone = admin_client.post("/api/alerts/house/doorbell-front_door_doorbell-words/dismiss")
-    assert gone.status_code == 200, gone.text
-    assert _until(lambda: _doorbell_alerts(kitchen) == [] or None) is True
+    assert _until(lambda: _door_call(kitchen))["door"]["camera"] == "front_door"
+    words = _until(lambda: _door_call(guest))
+    assert words["state"] == "ringing" and words["door"]["camera"] == ""
+    # A Guest may take the door; the kitchen stops ringing and says who has it.
+    intercom = intercom_of(ctx)
+    took = intercom.answer(words["id"], intercom.screen_end(ctx.panels.get("guest-tab")))
+    assert took["reason"] == "answered"
+    ended = _door_call(kitchen)
+    assert (ended["state"], ended["reason"]) == ("ended", "answered_elsewhere")
+    assert ended["door"]["by"] == "Guest room"
 
 
 def test_a_guest_screen_may_not_call_the_household_to_dinner(admin_client, house) -> None:

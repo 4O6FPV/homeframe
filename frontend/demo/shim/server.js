@@ -461,7 +461,11 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     const frames = eventFrames(name, { captured: capturedEvents, notes, now: clock().getTime(), text });
     if (!frames.length) return false;
     for (const frame of frames) {
-      if (frame.type === 'alerts') {
+      if (frame.type === 'intercom' && frame.call?.mode === 'doorbell') {
+        // Each press is a ring of its own, now: it dings again, and the screen can take it.
+        doorCall = { ...copy(frame.call), id: `demo-doorbell-${(doorRings += 1)}`, started_ms: clock().getTime() };
+        pushAll({ type: 'intercom', call: copy(doorCall) });
+      } else if (frame.type === 'alerts') {
         const keys = new Set(frame.alerts.map((a) => a.key ?? a.rule_id));
         liveAlerts = [...frame.alerts, ...liveAlerts.filter((a) => !keys.has(a.key ?? a.rule_id))];
         pushAlerts();
@@ -473,6 +477,17 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     return true;
   }
   let musicTurn = 0;
+  // The doorbell's ring in flight (a call from the door, intercom/calls.py), and how it ends here.
+  let doorCall = null;
+  let doorRings = 0;
+  function endDoorCall(id, action) {
+    if (!doorCall || doorCall.id !== id) return json({ detail: { error: 'No such call', code: 'no_call' } }, 404);
+    const answered = action === 'answer';
+    const ended = { ...doorCall, state: 'ended', reason: answered ? 'answered' : 'declined',
+      door: { ...doorCall.door, by: answered ? t('demo.event.doorbell.by') : null } };
+    doorCall = null;
+    return json(ended);
+  }
 
   function dismissAlert(key) {
     liveAlerts = liveAlerts.filter((a) => a.key !== key && a.rule_id !== `house:${key}`);
@@ -702,6 +717,10 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     // "Dinner's ready" (backend moments/dinner.py): the demo house's two people
     // at home are told; nothing leaves the page.
     ['POST', /^\/api\/moments\/dinner$/, () => json({ ok: true, said: 'Told Alex and Jamie.', to: ['Alex', 'Jamie'], ids: [], why: null })],
+    // The doorbell's ring (events.js): this screen takes it or dismisses it; there is nobody to call.
+    ['GET', /^\/api\/intercom$/, () => json({ can_call: false, can_answer: true, audio: 'browser', rooms: [],
+      calls: doorCall ? [copy(doorCall)] : [], missed: [] })],
+    ['POST', /^\/api\/intercom\/calls\/([\w-]+)\/(answer|decline|hangup)$/, (u, b, m) => endDoorCall(m[1], m[2])],
     ['GET', /^\/api\/alerts\/live$/, () => json({ alerts: copy(liveAlerts) })],
     ['GET', /^\/api\/notes\/here$/, () => json({ notes: copy(notes) })],
     // The made-up front door camera (pictures.js paints its picture); no stream.

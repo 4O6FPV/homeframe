@@ -197,7 +197,8 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
     height, levels, dither}`.
   - `events`: what the kitchen's screen is sent when the house does something,
     each cleared before the next and captured last, so nothing else sees it:
-    `doorbell` (a Home Assistant house alert with the front door's camera),
+    `doorbell` (the call the server rings the screens with, with the front
+    door's camera; the capture takes it on the screen to end it),
     `timer` (the oven timer running out: its states, then the timer alert the
     server raises), `reminder` (a calendar reminder as a house alert) and
     `note` (a note for the kitchen). The mock Home Assistant fires the events a
@@ -262,9 +263,9 @@ in `frontend/src/i18n/en/demo.json`, through `t()` like the product's.
 - **The bedside** is the bedroom's bedside face; at **Night** the screen gets
   the window's own night the way the admin's "test the night face" gives it
   (a `preview` directive), so the clock is the deep red one.
-- **Make something happen** (`shim/events.js`): the doorbell (the front door's
-  camera on the attention card, as Home Assistant's `display_request` asks for
-  it; the camera picture is painted, `pictures.js`), a timer running out (the
+- **Make something happen** (`shim/events.js`): the doorbell (a call from the
+  door, with the front door's camera on its card and **I'll get it**; the
+  camera picture is painted, `pictures.js`), a timer running out (the
   timer alert and its Stop), new music (music mode, opened from the screen's
   menu), the night (the bedside face), a calendar reminder (a message held on
   the screens) and a note to the kitchen screen (the note under the weather

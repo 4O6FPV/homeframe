@@ -63,6 +63,8 @@ export interface EinkDisplay {
   rssi: number | null;
   last_refresh_seconds: number | null;
   last_refresh_reason: string | null;
+  /** It has missed its check-ins: twice its interval plus five minutes. */
+  overdue?: boolean;
 }
 
 export interface EinkModel {

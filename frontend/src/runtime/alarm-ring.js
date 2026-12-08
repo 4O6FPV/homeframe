@@ -136,6 +136,10 @@ export function createAlarmRing({
    * on the server's clock, `pressed` on this one), sent again on every tick and
    * every push until they land, and kept in `storage` meanwhile. */
   const unsent = new Map();
+  /* Snoozes taken here that have run out, by id: `{ since, revision, now }` (`since`
+   * on this clock). The ring that comes back gets its 30 minutes from there, as on
+   * the server, not from the occurrence (core/alarms.js localRings, #151). */
+  const resumed = new Map();
   const storeKey = panelId ? `${UNSENT_KEY}${panelId}` : null;
   let sending = false;
   let view = null;
@@ -235,15 +239,19 @@ export function createAlarmRing({
     for (const [id, entry] of [...answered]) {
       // A snooze run out here rings again; an answer still on its way holds
       // whatever the server's (older) state says.
-      if (entry.until && clock() >= entry.until) answered.delete(id);
-      else if (!unsent.has(id) && moved(state, entry)) answered.delete(id);
+      if (entry.until && clock() >= entry.until) {
+        answered.delete(id);
+        resumed.set(id, { since: entry.until, revision: entry.revision, now: entry.now });
+      } else if (!unsent.has(id) && moved(state, entry)) answered.delete(id);
     }
+    // The server's word replaces a ring this screen resumed itself.
+    for (const [id, entry] of [...resumed]) if (moved(state, entry)) resumed.delete(id);
     tellSnoozes();
     const native = nativeAnswered();
     // The server's rings, then the ones this screen rings itself because the
     // server has not been heard since they came due (core/alarms.js localRings).
     const served = ringingOn(panelId, state, clock());
-    const own = localRings(panelId, state, clock()).filter((ring) => !served.some((r) => r.alarm_id === ring.alarm_id));
+    const own = localRings(panelId, state, clock(), new Map([...resumed].map(([id, entry]) => [id, entry.since]))).filter((ring) => !served.some((r) => r.alarm_id === ring.alarm_id));
     return [...served, ...own]
       .filter((ring) => !answered.has(ring.alarm_id) && !native.has(ring.alarm_id));
   }
@@ -317,6 +325,7 @@ export function createAlarmRing({
     const state = getAlarms();
     const id = ring.alarm_id;
     answered.set(id, { revision: state.revision, now: state.now, until: 0 });
+    resumed.delete(id);
     if (unsent.delete(id)) keep();
     // Silent and gone at once: the round trip is not something to lie awake through.
     update(state);

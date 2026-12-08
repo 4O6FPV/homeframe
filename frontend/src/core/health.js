@@ -39,6 +39,44 @@ export const HOUSE_AFTER_MS = 20 * 1000;
  * pill has, so a blip grays nothing. Back is at once. */
 let away = false;
 let awayTimer = null;
+/* When it went away, kept for the page's own reload (#151): the server only
+ * says "not answering now", so a page reloaded in the middle of an outage
+ * would otherwise start the wait again and name the reload as the start. The
+ * session's own storage: it survives a reload, not a closed tab. */
+const DOWN_KEY = 'hadash.ha.down';
+let downSince = null;
+
+function storage() {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function rememberedDown() {
+  const raw = Number(storage()?.getItem(DOWN_KEY));
+  return Number.isFinite(raw) && raw > 0 && raw <= Date.now() ? raw : null;
+}
+
+function noteDown(first) {
+  downSince = (first ? rememberedDown() : null) ?? Date.now();
+  try {
+    storage()?.setItem(DOWN_KEY, String(downSince));
+  } catch { /* a full or blocked store: the wait just starts again after a reload */ }
+}
+
+function noteUp() {
+  downSince = null;
+  try {
+    storage()?.removeItem(DOWN_KEY);
+  } catch { /* as above */ }
+}
+
+/** When Home Assistant stopped answering (epoch ms), or null while it does. */
+export function haDownSince() {
+  return connected ? null : downSince;
+}
 const awayListeners = new Set();
 
 function setAway(value) {
@@ -68,8 +106,17 @@ export function setHaConnected(value) {
   if (!first && next === connected) return false;
   connected = next;
   if (first && next) return false;
-  if (connected) setAway(false);
-  else if (!away && awayTimer === null) awayTimer = setTimeout(() => setAway(true), HOUSE_AFTER_MS);
+  if (connected) {
+    noteUp();
+    setAway(false);
+  } else {
+    noteDown(first);
+    if (!away && awayTimer === null) {
+      const left = HOUSE_AFTER_MS - (Date.now() - downSince);
+      if (left <= 0) setAway(true);
+      else awayTimer = setTimeout(() => setAway(true), left);
+    }
+  }
   for (const listener of listeners) listener(connected);
   return true;
 }
@@ -119,6 +166,7 @@ export function onHaConnected(listener) {
 export function _resetHealth() {
   connected = true;
   known = false;
+  downSince = null;
   listeners.clear();
   clearTimeout(awayTimer);
   awayTimer = null;

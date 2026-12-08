@@ -6,7 +6,7 @@
 import { ConnectionState } from '../core/connection.js';
 import { formatTime } from '../core/format.js';
 import { t } from '../core/i18n.js';
-import { HOUSE_AFTER_MS, haConnected, onHaAway, onHaConnected, setHaConnected } from '../core/health.js';
+import { HOUSE_AFTER_MS, haConnected, haDownSince, onHaAway, onHaConnected, setHaConnected } from '../core/health.js';
 
 /** Subscribes the status pill to the connection, from the boot's shared `rt` (runtime/index.js). */
 export function wireStatus(rt) {
@@ -100,7 +100,7 @@ export function wireStatus(rt) {
       status.hidden = true;
       return;
     }
-    houseDownSince ??= Date.now();
+    houseDownSince ??= haDownSince() ?? Date.now();
     const waited = Date.now() - houseDownSince;
     if (waited < HOUSE_AFTER_MS) {
       status.hidden = true;

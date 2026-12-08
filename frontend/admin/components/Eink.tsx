@@ -375,6 +375,7 @@ function DisplayRow({ display, rooms, onChanged, onKeyed }: {
         {display.status === 'pending'
           ? <Chip tone="alert">Waiting — code {display.code}</Chip>
           : <Chip tone="ok">{display.protocol === 'trmnl' ? 'TRMNL' : 'ESPHome'}</Chip>}
+        {display.overdue ? <>{' '}<Chip tone="alert">{t('admin.eink.overdue.chip')}</Chip></> : null}
         <div>
           {display.model_name} · {display.width} × {display.height} · {display.levels === 2 ? 'black and white' : `${display.levels} grays`}
           {room ? ` · ${room}` : ''}
@@ -384,6 +385,7 @@ function DisplayRow({ display, rooms, onChanged, onKeyed }: {
           {display.battery_percent !== null ? ` · battery ${display.battery_percent}%` : ''}
           {display.last_refresh_seconds !== null ? ` · next in ${interval(display.last_refresh_seconds)} (${display.last_refresh_reason})` : ''}
         </div>
+        {display.overdue ? <div role="alert">{t('admin.eink.overdue.hint')}</div> : null}
         <Status status={status} />
       </div>
       <Button size="sm" onClick={() => setPreview(preview === null ? Date.now() : null)}>

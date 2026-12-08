@@ -10,6 +10,26 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The doorbell is a call from the door (#135):** when it rings, every
+  screen that is awake and every phone with Homeframe open shows the door's
+  camera, live, with **I'll get it** and **Dismiss**. The first to take it has
+  the door and keeps the camera; the others stop ringing and say who has it.
+  A ring nobody took is listed with the screen's missed calls. Quiet hours and
+  profiles are the intercom's own. A Pi with no microphone rings too.
+  - With Frigate, the card says who is there: the faces it knows ("Sam is at
+    the front door") and a package it sees. Without Frigate it says "Someone".
+  - The ring opens at once. A house whose own automation rings its screens
+    takes over the first time it does, as before.
+  - Not yet: talking to the visitor and quick replies. Homeframe has no way
+    to play sound at the door.
+- **E-ink overdue (#151):** an e-ink display that has missed its check-ins now shows an "Overdue" tag in the admin, with a note that its screen is still showing the last picture.
+- **Snooze while the server is away (#151):** an alarm snoozed on a screen that can't reach the server now rings again even if the snooze ends more than 30 minutes after the alarm's time, and gets its own 30 minutes of ringing, as it does on the server.
+- **Outage across a reload (#151):** a screen reloaded while Home Assistant is away now shows the notice and grays its controls at once, with the time the outage really began, instead of starting the wait over.
+- **Tablet heartbeat fields (#151):** the tablet app guide now lists the restart, crash, install and presence fields in the app's report, with where the server shows each.
+- **Arrange mode warns when a wall row is full (#181):** a wall's row holds six tiles. When a duplicated tile pushes the last one off it, Arrange mode now says which tiles are not shown there, instead of dropping them silently.
+- **The admin crawl opens Arrange mode (#182):** the crawl now walks into a board's Arrange mode at laptop and phone widths, so layout problems there are caught.
+- **Board editor status messages wrap (#183):** a long status message in the board editor now wraps to a second line at laptop width, so the whole message can be read.
+
 ## [0.3.0]
 
 Arrange mode with an arrangement per screen shape, intercom calls to a person

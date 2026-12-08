@@ -35,6 +35,9 @@ import { EntityPicker } from './EntityPicker';
 import { HelpLink } from './help/HelpSheet';
 import { Button, Check, Input, Note, Segmented, Select } from './ui/ad';
 
+/** How many tiles a wall's row holds (pages/window-tiles.js). */
+const WALL_ROW = 6;
+
 type Tile = Record<string, unknown> & { kind?: string; label?: string; entity?: string; camera?: string };
 /** One row: a tile, or a copy of one (`copyOf` its tile's key, `nth` which copy of it). */
 type Row = { key: string; tile: Tile; own: TileArrange; copyOf: string | null; nth: number };
@@ -163,6 +166,11 @@ export function BoardArrange({ dashboard, context, onChange, scope: scopeProp, o
   /** Settings and copies kept for tiles the board does not have now (they apply again if the tile comes back). */
   const dormant = [...new Set([...Object.keys(layer.tiles), ...Object.keys(layer.copies)])].filter((key) => !keys.includes(key));
   const copiesLeft = MAX_COPIES - Object.keys(layer.copies).length;
+  /** The tiles a wall's row has no room for: it holds six, the shown tiles past the sixth are not drawn. */
+  const offTheRow = useMemo(
+    () => (scope === 'phone' ? [] : rows.filter((row) => !row.own.hidden).slice(WALL_ROW)),
+    [rows, scope],
+  );
   const [said, setSaid] = useState('');
   const [opened, setOpened] = useState<string | null>(null);
   /** A pointer drag under way: which tile, from where, to where, and how far it is pulled. */
@@ -294,6 +302,14 @@ export function BoardArrange({ dashboard, context, onChange, scope: scopeProp, o
               {t(follows ? `admin.arrange.scope.start.${scope}` : `admin.arrange.scope.remove.${scope}`)}
             </Button>
           </span>
+        </Note>
+      )}
+      {!follows && offTheRow.length > 0 && (
+        <Note tone="alert">
+          {t('admin.arrange.offTheRow', {
+            count: offTheRow.length,
+            labels: offTheRow.map((row) => isolate(rowLabel(row))).join(', '),
+          })}
         </Note>
       )}
       {!follows && (

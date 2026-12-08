@@ -40,6 +40,7 @@
   "admin.arrange.duplicateTileTitle": "Duplicate: show this tile a second time, with its own size and rule",
   "admin.arrange.duplicateTileFull": "A board can show {count} copies. Remove one to make another.",
   "admin.arrange.duplicatedSaid": "Made {label}, at position {position} of {count}. Its size and rule are its own.",
+  "admin.arrange.offTheRow": "{count, plural, one {A wall’s row holds six tiles, so this one is not shown there: {labels}.} other {A wall’s row holds six tiles, so these # are not shown there: {labels}.}} Hide or remove a tile to make room.",
   "admin.arrange.removeCopy": "Remove {label}",
   "admin.arrange.removeCopyTitle": "Remove this copy. The tile it copies stays.",
   "admin.arrange.copyRemovedSaid": "Removed {label}.",

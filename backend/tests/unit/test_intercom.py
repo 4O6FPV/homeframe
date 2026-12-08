@@ -1,7 +1,8 @@
 """The intercom's calls (intercom/calls.py): who can be called (a room, a
 person wherever they are, everyone), the ring on several screens with one
 answer, the call and its end, missed calls, quiet hours, who may call and
-answer, the walkie-talkie leg, and the relay that keeps nothing."""
+answer, the walkie-talkie leg, the relay that keeps nothing, and the doorbell's
+ring (#135): a call from the door, with its camera, on every screen and phone."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import pytest
 from homeframe.core.directives import DirectiveBus
 from homeframe.intercom.calls import (
     AUDIO_GRACE_SECONDS,
+    DOOR_RING_SECONDS,
     MAX_CALL_SECONDS,
     MISSED_KEEP_SECONDS,
     RING_SECONDS,
@@ -636,3 +638,183 @@ def test_a_screen_whose_access_has_ended_is_not_rung_and_cannot_answer(house) ->
     with pytest.raises(IntercomError) as nobody:
         s.place(bedside(h), "room:living_room")
     assert nobody.value.code == "nobody"
+
+
+# --- the doorbell (#135) --------------------------------------------------------------
+
+
+def with_pages(h, *panel_ids):
+    """The screens' pages are open (a doorbell rings a page; no microphone needed)."""
+    for panel_id in panel_ids or ("bedside", "lounge", "kitchenpi"):
+        h.bus.subscribe(
+            panel_id, lambda d, p=panel_id: h.heard.setdefault(p, []).append(d), kind="browser"
+        )
+
+
+def ring(h, **kwargs):
+    s = h.service
+    door = s.door_end("event.front_door_doorbell", "the front door")
+    return s.ring_door(door, place="the front door", camera="front_door", **kwargs)
+
+
+def kitchenpi(h):
+    return h.service.screen_end(h.ctx.panels.get("kitchenpi"))
+
+
+def test_the_doorbell_rings_every_screen_and_phone_with_the_camera(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    add_tablet(h, "lounge2", "living_room")
+    call = ring(h)
+    # The tablets, the Pi with no microphone, and the signed-in phone; not the
+    # account linked to nobody.
+    assert set(call.ringing) == {"panel:bedside", "panel:lounge", "panel:kitchenpi", "user:alex"}
+    view = last(h.heard, "kitchenpi")
+    assert (view["mode"], view["state"], view["role"]) == ("doorbell", "ringing", "callee")
+    assert view["peer"] == {"id": "doorbell:event.front_door_doorbell", "kind": "doorbell",
+                            "name": "the front door", "room": None}
+    assert view["door"] == {"place": "the front door", "camera": "front_door", "who": None,
+                            "by": None}
+    assert view["ring_seconds"] == DOOR_RING_SECONDS
+    # A page that loads while it rings asks, and is told.
+    assert [c["id"] for c in s.calls_for(kitchenpi(h))] == [call.id]
+    # A screen with no page open (its app alone) has nothing to draw it: not rung.
+    assert "panel:lounge2" not in call.ringing
+    # The door ringing again while it rings is the same call.
+    assert ring(h) is call
+
+
+def test_the_first_answer_takes_the_door_and_the_others_stop_ringing(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    ended: list[str] = []
+    call = ring(h, on_end=lambda c: ended.append(c.reason))
+    took = s.answer(call.id, kitchenpi(h))
+    # Never live: the tablet app opens its microphone for a live call.
+    assert (took["state"], took["reason"], took["door"]["by"]) == ("ended", "answered",
+                                                                   "Kitchen Pi")
+    assert took["door"]["camera"] == "front_door"
+    for other in ("bedside", "lounge", "alex"):
+        view = last(h.heard, other)
+        assert (view["state"], view["reason"]) == ("ended", "answered_elsewhere")
+        assert view["door"]["by"] == "Kitchen Pi"
+    assert all(c["state"] != "live" for who in h.heard for c in rang(h.heard, who))
+    with pytest.raises(IntercomError) as late:
+        s.answer(call.id, bedside(h))
+    assert (late.value.status, late.value.code) == (409, "answered_elsewhere")
+    assert ended == ["answered"]
+    # Nobody missed it, and every screen is free for a call at once.
+    assert s.missed(bedside(h)) == [] and s.missed(kitchenpi(h)) == []
+    talk = s.place(bedside(h), "room:living_room")
+    assert talk["state"] == "ringing"
+    # Who is there, learned a moment later, still reaches the screen that has the door.
+    assert s.door_who(call.id, {"names": ["Sam"], "person": True, "package": False})
+    assert last(h.heard, "kitchenpi")["door"]["who"]["names"] == ["Sam"]
+
+
+def test_who_is_there_is_not_sent_to_a_screen_that_is_in_a_call_since(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    call = ring(h)
+    s.answer(call.id, lounge(h))
+    # The lounge took the door, then a call from the bedroom rings there.
+    talk = s.place(bedside(h), "room:living_room")
+    assert last(h.heard, "lounge")["id"] == talk["id"]
+    # The tablet app stops its audio on any "ended" view: the door's is held back.
+    assert s.door_who(call.id, {"names": ["Sam"], "person": True, "package": False})
+    assert last(h.heard, "lounge")["id"] == talk["id"]
+
+
+def test_dismissed_in_one_room_it_rings_on_in_the_others(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    call = ring(h)
+    gone = s.decline(call.id, kitchenpi(h))
+    assert (gone["state"], gone["reason"]) == ("ended", "declined")
+    assert last(h.heard, "bedside")["state"] == "ringing"
+    for end in (bedside(h), lounge(h)):
+        s.decline(call.id, end)
+    assert call.active
+    ended = s.decline(call.id, phone(h))
+    # Dismissed everywhere: over, and nobody's missed call.
+    assert (ended["state"], ended["reason"]) == ("ended", "declined")
+    assert not call.active
+    assert s.missed(bedside(h)) == [] and s.missed(phone(h)) == []
+
+
+def test_a_ring_nobody_took_is_a_missed_call_from_the_door(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    call = ring(h)
+    h.clock.t += RING_SECONDS + 5
+    s.tick()
+    # A visitor is given longer than a call between rooms.
+    assert call.state == "ringing"
+    h.clock.t += DOOR_RING_SECONDS
+    s.tick()
+    view = last(h.heard, "kitchenpi")
+    assert (view["state"], view["reason"]) == ("ended", "no_answer")
+    [missed] = s.missed(kitchenpi(h))
+    assert missed["from"]["kind"] == "doorbell" and missed["from"]["name"] == "the front door"
+    assert (missed["why"], missed["target"]) == ("no_answer", "doorbell:event.front_door_doorbell")
+    assert len(s.missed(phone(h))) == 1
+    # A door is not somebody to call back.
+    with pytest.raises(IntercomError) as nobody:
+        s.place(bedside(h), missed["target"])
+    assert nobody.value.code == "nobody"
+
+
+def test_quiet_hours_keep_the_doorbell_off_a_sleeping_screen_and_phone(house, monkeypatch) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    h.asleep.add("bedside")
+    # Alex is in a room that is asleep: their phone is not rung either.
+    h.placed["person.alex"] = "living_room"
+    monkeypatch.setattr(s, "_room_asleep", lambda room: room == "living_room")
+    call = ring(h)
+    assert set(call.ringing) == {"panel:kitchenpi"}
+    assert rang(h.heard, "bedside") == [] and rang(h.heard, "alex") == []
+    for end in (bedside(h), lounge(h), phone(h)):
+        [missed] = s.missed(end)
+        assert (missed["why"], missed["from"]["kind"]) == ("quiet", "doorbell")
+    # Every screen quiet: nothing rings, and each keeps the missed ring.
+    s.cancel_door(call.id)
+    h.asleep.add("kitchenpi")
+    assert ring(h) is None
+    assert s.missed(kitchenpi(h))[0]["why"] == "quiet"
+
+
+def test_profiles_decide_who_is_rung_and_who_sees_the_camera(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    # Access that has ended: not rung. A Guest answers, but sees no camera
+    # and no names.
+    h.profiles["panel:bedside"] = profile("guest", ended=True)
+    h.profiles["panel:lounge"] = [SimpleNamespace(profile="guest", ended=False, cameras=False)]
+    call = ring(h)
+    assert "panel:bedside" not in call.ringing and rang(h.heard, "bedside") == []
+    s.door_who(call.id, {"names": ["Sam"], "person": True, "package": True})
+    guest, pi = last(h.heard, "lounge"), last(h.heard, "kitchenpi")
+    assert (guest["door"]["camera"], guest["door"]["who"]) == ("", None)
+    assert pi["door"]["who"] == {"names": ["Sam"], "person": True, "package": True}
+    # The same again is not sent twice.
+    assert not s.door_who(call.id, {"names": ["Sam"], "person": True, "package": True})
+    assert s.answer(call.id, lounge(h))["reason"] == "answered"
+
+
+def test_a_screen_in_a_call_is_skipped_and_a_ring_taken_back_is_not_missed(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    talk = s.place(bedside(h), "room:living_room")
+    s.answer(talk["id"], lounge(h))
+    ended: list[str] = []
+    call = ring(h, on_end=lambda c: ended.append(c.reason))
+    assert set(call.ringing) == {"panel:kitchenpi", "user:alex"}
+    # The house's own automation rang its screens too: ours is taken back.
+    assert s.cancel_door(call.id) and not s.cancel_door(call.id)
+    view = last(h.heard, "kitchenpi")
+    assert (view["state"], view["reason"]) == ("ended", "cancelled")
+    assert ended == ["cancelled"]
+    assert s.missed(kitchenpi(h)) == [] and not s.door_open(call.id)
+    # The call between the rooms went on undisturbed.
+    assert last(h.heard, "lounge")["state"] == "live"

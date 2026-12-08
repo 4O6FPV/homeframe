@@ -6,8 +6,9 @@
  * happens, so the screen answers it with its own parts (the attention card,
  * the timer's Stop, the note under the weather), never a picture of them:
  *
- *   doorbell  the doorbell pressed: the house alert the server raises on its own
- *             (moments/doorbell.py), with the front door's camera on its card
+ *   doorbell  the doorbell pressed: the call the server rings the screens with
+ *             on its own (moments/doorbell.py, intercom/calls.py `ring_door`),
+ *             with the front door's camera on its card
  *   timer     a Timer tile's Home Assistant timer running out (alerts/ha_timers.py)
  *   reminder  a calendar reminder: the house alert (captured), else a held message
  *   note      a note for the kitchen: the note under the weather and the
@@ -42,6 +43,31 @@ export function houseAlert({ key, title, message = '', kind = 'info', camera = n
 export const DOOR_CAMERA = 'front_door';
 
 /**
+ * The doorbell's ring as the server sends it to a screen (intercom/calls.py
+ * `view`, mode `doorbell`): a call from the door, with its camera. The demo
+ * house has no Frigate, so nobody is named (`who`).
+ */
+export function doorbellRing({ id = 'demo-doorbell', now = Date.now() } = {}) {
+  const place = t('demo.event.doorbell.place');
+  return {
+    id,
+    role: 'callee',
+    peer: { id: 'doorbell:event.front_door_doorbell', kind: 'doorbell', name: place, room: null },
+    mode: 'doorbell',
+    state: 'ringing',
+    urgent: false,
+    auto: false,
+    reason: null,
+    reply: null,
+    started_ms: Math.round(now),
+    answered_ms: null,
+    max_seconds: 600,
+    ring_seconds: 60,
+    door: { place, camera: DOOR_CAMERA, who: null, by: null },
+  };
+}
+
+/**
  * The frames for one event: `[{ type, ... }]`, in order. `now` is the time in
  * ms; `notes` the notes the screen holds now (a new note joins them).
  */
@@ -50,11 +76,8 @@ export function eventFrames(name, { captured = null, notes = [], now = Date.now(
   if (Array.isArray(real) && real.length && name !== 'note') return real;
   switch (name) {
     case 'doorbell':
-      // The house alert the server raises when the doorbell is pressed, with the front door's camera (as captured).
-      return [{ type: 'alerts', alerts: [houseAlert({
-        key: 'doorbell', kind: 'doorbell', camera: DOOR_CAMERA, severity: 'warning',
-        title: t('demo.event.doorbell.title'), message: t('demo.event.doorbell.message'),
-      })] }];
+      // The call the server rings the screens with when the doorbell is pressed, with the front door's camera (as captured).
+      return [{ type: 'intercom', call: doorbellRing({ now }) }];
     case 'timer':
       return [{ type: 'alerts', alerts: [houseAlert({
         key: 'ha-timer-kitchen', kind: 'timer', severity: 'warning',

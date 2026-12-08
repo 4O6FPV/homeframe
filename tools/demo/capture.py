@@ -414,14 +414,25 @@ _HA_CALLS = """async ({url, token, calls}) => {
 }"""
 
 ALERT = {"domain": "script", "service": "house_alert"}
-#: name -> (the calls that raise it, the calls that clear it, seconds to listen)
+
+
+def take_the_door(screen) -> None:
+    """The doorbell's ring is a call (backend intercom/calls.py `ring_door`):
+    taken on the screen, as a person would, it stops ringing everywhere and is
+    nobody's missed call; then its camera is closed."""
+    screen.locator(".hd-intercom.is-door .hd-intercom__btn.is-answer").click(timeout=5000)
+    screen.locator(".hd-intercom.is-door .hd-intercom__btn").first.click(timeout=5000)
+
+
+#: name -> (the calls that raise it, the calls that clear it or what to do on
+#: the screen to clear it, seconds to listen)
 EVENTS = {
     "doorbell": (
         # Somebody presses the demo house's doorbell (demo/house.py): the server
-        # finds the doorbell and its camera itself and rings the awake rooms
-        # (backend moments/doorbell.py); no automation raises anything.
+        # finds the doorbell and its camera itself and rings the screens that
+        # are awake (backend moments/doorbell.py); no automation raises anything.
         [{"domain": "demo", "service": "ring_doorbell"}],
-        [{**ALERT, "service_data": {"key": "doorbell-front_door_doorbell", "clear": True}}],
+        take_the_door,
         5,
     ),
     "timer": (
@@ -486,7 +497,8 @@ def events(browser, rec: Recorder, tokens: dict[str, str]) -> dict[str, list]:
         return lambda: ha.evaluate(_HA_CALLS, {"url": HA_WS, "token": HA_TOKEN, "calls": calls})
 
     for name, (raise_it, clear_it, seconds) in EVENTS.items():
-        listen(name, call(raise_it), call(clear_it), seconds)
+        clear = (lambda do=clear_it: do(screen)) if callable(clear_it) else call(clear_it)
+        listen(name, call(raise_it), clear, seconds)
 
     made: dict = {}
 

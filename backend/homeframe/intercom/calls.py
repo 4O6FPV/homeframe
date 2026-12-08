@@ -27,6 +27,15 @@ and people but not everyone; an end whose access has ended is not rung.
 and not lit unless the call is urgent. The caller is told at once; the quiet
 end keeps a missed call (`missed`) for whoever opens Intercom there next.
 
+**The doorbell** (`ring_door`, moments/doorbell.py) is a call of its own mode
+with the same ring: every screen with a page open and every signed-in phone
+rings at once, with the door's camera; the first Answer takes it and the rest
+stop ringing; a ring nobody took is a missed call; a quiet end is not rung.
+It needs no microphone, so a Pi rings too, and it is never `live`: the
+tablet app opens its microphone for a live call, and answering a door is not
+that. Answered, it is over ("answered" on the end that took it, which keeps
+the camera; "answered_elsewhere" on the others).
+
 The server only relays audio (api/intercom.py, 16 kHz mono PCM16 frames) and
 keeps none of it: a call is logged — who, whom, how long — and never recorded.
 Nothing opens a microphone without the callee hearing a chime and seeing the
@@ -49,6 +58,8 @@ from homeframe.rules.presence import viewer_key
 log = get_logger(__name__)
 
 RING_SECONDS = 30
+# A visitor waits about this long; then the ring is a missed one.
+DOOR_RING_SECONDS = 60
 MAX_CALL_SECONDS = 600
 # A live call whose end has no audio socket this long (never came, or went)
 # is over: a tablet that lost Wi-Fi must not hold the other end's microphone.
@@ -72,7 +83,8 @@ MISSED_KEEP = 20
 AWAY = "away"
 
 # The last three are only what a caller sees while several ends ring.
-EndKind = Literal["screen", "phone", "puck", "room", "person", "everyone"]
+# "doorbell" is the caller of a doorbell's ring: the door itself.
+EndKind = Literal["screen", "phone", "puck", "room", "person", "everyone", "doorbell"]
 ACTIVE = ("ringing", "live", "recording", "sending", "waiting")
 
 
@@ -126,7 +138,7 @@ class Call:
     # Who has the call: the end that answered, the speaker of a message; until
     # then the first end rung.
     callee: End
-    mode: Literal["live", "walkie"]
+    mode: Literal["live", "walkie", "doorbell"]
     state: str
     urgent: bool
     created: float
@@ -150,6 +162,13 @@ class Call:
     picked: bool = False
     # "everyone": one end declining leaves the others ringing.
     group: bool = False
+    ring_seconds: int = RING_SECONDS
+    # A doorbell's ring: `{place, camera, who}` (who: what Frigate saw there,
+    # or None), and the ends that may not see the camera (permissions).
+    door: dict[str, Any] | None = None
+    plain: set[str] = field(default_factory=set)
+    # Told once when the call ends (the doorbell clears its TVs' chips).
+    on_end: Callable[[Call], None] | None = None
 
     @property
     def active(self) -> bool:
@@ -655,8 +674,14 @@ class Intercom:
         call.left.update({e.key: (e, "answered_elsewhere") for e in others})
         call.ringing = {}
         call.shown, call.picked = call.callee, True
-        call.state, call.answered = "live", self._clock()
+        call.answered = self._clock()
         log.info("intercom_call_answered", call=call.id, by=end.key)
+        if call.mode == "doorbell":
+            # Somebody has the door: no microphone opens, so the call is over.
+            self._record(call, "answered")
+            self._end(call, "answered", also=others)
+            return self.view(call, end.key)
+        call.state = "live"
         self._record(call, "answered")
         self._push(call, also=others)
         return self.view(call, end.key)
@@ -692,7 +717,7 @@ class Intercom:
         self._end(call, "withdrawn" if call.state == "ringing" else "hung_up")
         return self.view(call, end.key)
 
-    def _end(self, call: Call, reason: str) -> None:
+    def _end(self, call: Call, reason: str, also: list[End] | tuple[End, ...] = ()) -> None:
         if not call.active:
             return
         if call.state == "ringing" and reason in ("no_answer", "withdrawn"):
@@ -702,9 +727,126 @@ class Intercom:
         seconds = round(call.ended - call.answered) if call.answered else 0
         log.info("intercom_call_ended", call=call.id, reason=reason, seconds=seconds)
         self._record(call, "ended", reason=reason, seconds=seconds)
-        self._push(call)
+        self._push(call, also=also)
         for key in [k for k in self._audio if k[0] == call.id]:
             self._audio.pop(key, None)
+        if call.on_end is not None:
+            try:
+                call.on_end(call)
+            except Exception:  # noqa: BLE001 - the call has ended either way
+                log.exception("intercom_on_end_failed", call=call.id)
+
+    # --- the doorbell -----------------------------------------------------------------
+
+    def door_end(self, entity_id: str, place: str) -> End:
+        """The door as a caller: nothing is sent to it, and it cannot be called."""
+        return End(f"doorbell:{entity_id}", "doorbell", place)
+
+    def _door_ends(self) -> list[End]:
+        """Who a doorbell rings: every screen with its page open (no
+        microphone needed: a Pi too, and someone's own app) and every
+        signed-in phone of the household."""
+        directives = self._ctx.directives
+        screens = [self.screen_end(p) for p in self._ctx.panels.list()
+                   if directives.has_browser(p.id)]
+        return [*screens, *self._phones()]
+
+    def person_of(self, end: End) -> str | None:
+        """The household person a phone end belongs to; None for a screen."""
+        return self._own_person(end)
+
+    def _door_quiet(self, end: End) -> bool:
+        """Quiet hours, as for a call: the room asleep, the screen in its
+        night, or (a phone) its person in a room that is asleep."""
+        if self._asleep(end):
+            return True
+        person = self._own_person(end)
+        room = self._room_of(person) if person else None
+        return room not in (None, AWAY) and self._room_asleep(room)
+
+    def _sees_cameras(self, end: End) -> bool:
+        permissions = getattr(self._ctx, "permissions", None)
+        if permissions is None:
+            return True
+        try:
+            return all(getattr(p, "cameras", True) for p in permissions.policies_for(end.key))
+        except Exception:  # noqa: BLE001 - a profile that cannot be read shows no camera
+            return False
+
+    def ring_door(
+        self,
+        door: End,
+        *,
+        place: str,
+        camera: str = "",
+        on_end: Callable[[Call], None] | None = None,
+    ) -> Call | None:
+        """The doorbell rang: ring every end that may answer, at once. The
+        rules are a call's own: an end whose access has ended is not rung, a
+        busy one (in a call, an alarm ringing) is skipped, a quiet one is not
+        rung or lit and keeps a missed call. None when nothing rang. A door
+        already ringing keeps its one call."""
+        ringing = next((c for c in self._calls.values()
+                        if c.active and c.caller.key == door.key), None)
+        if ringing is not None:
+            return ringing
+        free = [e for e in self._answers(self._door_ends(), None) if not self._busy(e.key)]
+        call_id = secrets.token_hex(8)
+        started_ms = int(self._wall() * 1000)
+        rung = [e for e in free if not self._door_quiet(e)]
+        for end in free:
+            if end not in rung:
+                self._miss(end, door, "quiet", call_id, started_ms, False)
+        if not rung:
+            log.info("intercom_door_rang_nowhere", door=door.key, quiet=len(free))
+            return None
+        call = Call(
+            id=call_id, caller=door, callee=rung[0], mode="doorbell", state="ringing",
+            urgent=False, created=self._clock(), started_ms=started_ms, target=door.key,
+            ringing={e.key: e for e in rung}, group=True, ring_seconds=DOOR_RING_SECONDS,
+            door={"place": place, "camera": camera, "who": None},
+            plain={e.key for e in rung if not self._sees_cameras(e)}, on_end=on_end,
+        )
+        self._calls[call.id] = call
+        log.info("intercom_door_rang", call=call.id, door=door.key, rung=sorted(call.ringing),
+                 quiet=len(free) - len(rung), camera=camera or None)
+        self._record(call, "placed")
+        self._push(call)
+        return call
+
+    def door_open(self, call_id: str) -> bool:
+        """Still ringing, or answered a moment ago (its camera is still up)."""
+        call = self._calls.get(call_id)
+        return call is not None and (call.active or call.reason == "answered")
+
+    def door_who(self, call_id: str, who: dict[str, Any] | None) -> bool:
+        """What Frigate saw at the door, once it knows: told to every end
+        that still shows the ring."""
+        call = self._calls.get(call_id)
+        if call is None or call.door is None or not self.door_open(call_id):
+            return False
+        if call.door.get("who") == who:
+            return False
+        call.door["who"] = who
+        if call.active:
+            self._push(call)
+            return True
+        # Answered: only the screen that has the door still shows it. Not if
+        # it is in a call since: the tablet app ends its audio on any "ended".
+        end = call.callee
+        if end.bus and self._active_for(end.key) is None:
+            self._ctx.directives.send(
+                end.bus, {"type": "intercom", "call": self.view(call, end.key)})
+        return True
+
+    def cancel_door(self, call_id: str) -> bool:
+        """The ring is taken back (the house's own automation rang its screens
+        too): it stops everywhere, and is nobody's missed call."""
+        call = self._calls.get(call_id)
+        if call is None or call.mode != "doorbell" or not call.active:
+            return False
+        self._end(call, "cancelled")
+        return True
 
     # --- missed calls ---------------------------------------------------------------
 
@@ -725,7 +867,7 @@ class Intercom:
         events = getattr(self._ctx, "events", None)
         if events is not None and end.kind == "screen" and end.bus:
             events.record(end.bus, "intercom", call=call_id, what="missed", peer=caller.name,
-                          mode="live", reason=why)
+                          mode="doorbell" if caller.kind == "doorbell" else "live", reason=why)
 
     def missed(self, end: End) -> list[dict[str, Any]]:
         """This end's missed calls, newest first."""
@@ -888,7 +1030,7 @@ class Intercom:
     def tick(self) -> None:
         now = self._clock()
         for call in list(self._calls.values()):
-            if call.state == "ringing" and now - call.created > RING_SECONDS:
+            if call.state == "ringing" and now - call.created > call.ring_seconds:
                 self._end(call, "no_answer")
             elif call.state in ("recording", "sending") and now - call.created > RECORD_SECONDS:
                 self._end(call, "cancelled")
@@ -946,6 +1088,19 @@ class Intercom:
         call went on (answered elsewhere, declined there) sees it ended."""
         peer = call.peer_of(end_key)
         gone = call.left.get(end_key)
+        out = self._view(call, end_key, peer, gone)
+        if call.mode == "doorbell":
+            door = dict(call.door or {})
+            if end_key in call.plain:
+                # A profile without cameras: the words, not the picture or the names.
+                door.update(camera="", who=None)
+            # Who has the door, for the screens that stopped ringing.
+            door["by"] = call.callee.name if call.picked else None
+            out["door"] = door
+        return out
+
+    def _view(self, call: Call, end_key: str, peer: End,
+              gone: tuple[End, str] | None) -> dict[str, Any]:
         return {
             "id": call.id,
             "role": "caller" if end_key == call.caller.key else "callee",
@@ -963,7 +1118,7 @@ class Intercom:
                 else None
             ),
             "max_seconds": MAX_CALL_SECONDS,
-            "ring_seconds": RING_SECONDS,
+            "ring_seconds": call.ring_seconds,
         }
 
     def calls_for(self, end: End) -> list[dict[str, Any]]:

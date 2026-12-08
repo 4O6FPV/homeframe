@@ -468,6 +468,34 @@ describe('an alarm with the server away (#134)', () => {
     expect(view()).toBeNull();
   });
 
+  it('a ring snoozed here rings again even past 30 minutes from its time, and then has its own 30 (#151)', async () => {
+    let now = T;
+    const api = { alarmAction: vi.fn(async () => { throw Object.assign(new Error("Can't reach Homeframe"), { status: 0 }); }) };
+    const { tick } = setup({ api, clock: () => now });
+    setAlarms(away(T, T + 60_000), T);
+    now = T + 60_000 + 25 * 60_000;
+    tick();
+    await flush();
+    view().querySelector('[data-action="snooze"]').click();
+    await flush();
+    await flush();
+    expect(view()).toBeNull();
+    // 7 minutes on: 32 minutes after the alarm's time, past the occurrence's window.
+    now += 7 * 60_000 + 1000;
+    tick();
+    await flush();
+    expect(view()?.dataset.alarm).toBe('work');
+    // Unanswered, it ends 30 minutes after it rang again, as the server's does.
+    now += 29 * 60_000;
+    tick();
+    await flush();
+    expect(view()?.dataset.alarm).toBe('work');
+    now += 2 * 60_000;
+    tick();
+    await flush();
+    expect(view()).toBeNull();
+  });
+
   it('a Dismiss on a ring it started is kept and sent when the server is back, and the server\'s state wins', async () => {
     let now = T;
     let up = false;

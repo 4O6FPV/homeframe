@@ -462,6 +462,10 @@ def gates(page: Page, state: str) -> list[str]:
             failures += editor_bar_gates(page)
         except Exception as error:  # noqa: BLE001 - a step that could not be done is a failure
             failures.append(f"editor-bar: the walk stopped: {str(error).splitlines()[0][:200]}")
+        try:
+            failures += arrange_gates(page)
+        except Exception as error:  # noqa: BLE001 - a step that could not be done is a failure
+            failures.append(f"arrange: the walk stopped: {str(error).splitlines()[0][:200]}")
     return failures
 
 
@@ -537,6 +541,68 @@ def editor_bar_gates(page: Page) -> list[str]:
         for said in page.evaluate(EDITOR_BAR_JS):
             failures.append(f"editor-bar: at {width} wide, {said}")
         page.screenshot(path=str(OUT_DIR[0] / f"seeded-board-editor-{width}-light.png"))
+    if before:
+        page.set_viewport_size(before)
+    return failures
+
+
+#: Arrange mode (#182) is crawled at a laptop's widths and a phone's.
+ARRANGE_WIDTHS = ((1366, 768), (1280, 800), (390, 844))
+
+# Runs in Arrange mode. Returns what is wrong with its list, as sentences: the page
+# is no wider than the window, the list is there with a row for each tile, and each
+# row's controls are on the page and do not overlap one another.
+ARRANGE_JS = r"""
+() => {
+  const out = [];
+  const list = document.querySelector('ol[aria-label="Tiles, in the order the screens show them"]');
+  if (!list) return ['the tile list is not there'];
+  const W = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth > W + 1) out.push('the page is wider than the window');
+  const rows = [...list.children];
+  if (!rows.length) out.push('the tile list has no rows');
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const said = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24);
+  rows.forEach((row, n) => {
+    const controls = [...row.querySelectorAll('button, input, select')].filter(shown);
+    for (const c of controls) {
+      const r = c.getBoundingClientRect();
+      if (r.left < -0.5 || r.right > W + 0.5) out.push(`row ${n + 1}: "${said(c)}" is past the edge of the page`);
+    }
+    for (let i = 0; i < controls.length; i += 1) {
+      for (let j = i + 1; j < controls.length; j += 1) {
+        const a = controls[i].getBoundingClientRect();
+        const b = controls[j].getBoundingClientRect();
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+          out.push(`row ${n + 1}: "${said(controls[i])}" and "${said(controls[j])}" overlap`);
+        }
+      }
+    }
+  });
+  return out;
+}
+"""
+
+
+def arrange_gates(page: Page) -> list[str]:
+    """Arrange mode of the board editor the page is in, at laptop and phone widths (#182): it
+    opens, lists the tiles, and lays them out inside the window."""
+    failures: list[str] = []
+    before = page.viewport_size
+    # Already in the board editor (editor_bar_gates opened it).
+    page.locator('input[aria-label="Board name"]').wait_for(timeout=10000)
+    mode = page.get_by_role("button", name="Arrange tiles", exact=True)
+    if mode.count() == 0:
+        return ["arrange: the editor has no Arrange tiles choice"]
+    mode.first.scroll_into_view_if_needed(timeout=10000)
+    mode.first.click(timeout=10000)
+    page.locator('ol[aria-label="Tiles, in the order the screens show them"]').wait_for(timeout=10000)
+    for width, height in ARRANGE_WIDTHS:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(400)
+        for said in page.evaluate(ARRANGE_JS):
+            failures.append(f"arrange: at {width} wide, {said}")
+        page.screenshot(path=str(OUT_DIR[0] / f"seeded-board-arrange-{width}-light.png"))
     if before:
         page.set_viewport_size(before)
     return failures

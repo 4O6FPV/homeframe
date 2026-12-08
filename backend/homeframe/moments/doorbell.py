@@ -3,15 +3,23 @@
 With no automation to write: Home Assistant's doorbell is found on its own,
 its camera beside it, and a press goes where people are:
 
-- **The screens** of every room somebody is awake in: the door's camera on the
-  attention card (a house alert, `kind: doorbell`, alerts/house.py), with a
-  doorbell chime where the screen can sound (frontend core/chime.js). A screen
-  whose profile may not see cameras (Guest) gets the words without the picture.
-- **The TVs** in those rooms: the chip with the camera, opened picture-in-picture
-  over what is playing (`pip`: the TV app's own camera window).
-- **The phones** of whoever is out, as a message to their phone (messages/),
-  which "Got it" anywhere clears.
-- **Quiet:** a room asleep, or a screen in its night, gets nothing; nor do its TVs.
+- **The screens and the phones with Homeframe open** ring, as a call does
+  (#135, intercom/calls.py `ring_door`): the door's camera, who Frigate sees
+  there, Answer and Dismiss. The first Answer takes it and the others stop
+  ringing; a ring nobody took is a missed call. A screen whose profile may not
+  see cameras (Guest) gets the words without the picture or the names.
+- **The TVs** in rooms that are awake: the chip with the camera, opened
+  picture-in-picture over what is playing (`pip`: the TV app's own camera
+  window). Answered or taken back, the chip goes.
+- **The phones** of whoever is out and has no phone ringing, as a message to
+  their phone (messages/), which "Got it" anywhere clears.
+- **Quiet:** a room asleep, or a screen in its night, is not rung (it keeps a
+  missed call, as for any call); nor are its TVs.
+
+**Who's there** (`who_is_there`, pure): with Frigate, the people and packages
+it has at the door's camera now, and the names of faces it knows. Asked a few
+times while it rings (a face is recognized seconds after the person is seen).
+No Frigate, no camera or no faces: the ring says "Someone".
 
 Found here, from Home Assistant's registry (`discover`, pure):
 
@@ -23,10 +31,11 @@ Found here, from Home Assistant's registry (`discover`, pure):
   else Frigate's camera of that name. None found: the words alone.
 
 A house that already rings its own screens (an automation raising a doorbell
-alert or showing a camera within a moment of the press) is left to it, as the
-timers' ringer does (alerts/ha_timers.py): one card per press, never two.
+alert or showing a camera within twenty seconds of the press) is left to it, as
+the timers' ringer does (alerts/ha_timers.py): ours is taken back that once,
+and from then on the doorbell is the house's.
 
-`plan` is pure: who is where and what each screen may show in, what to do out.
+`plan` is pure: which TVs show it, and whose phone is told.
 """
 
 from __future__ import annotations
@@ -46,19 +55,27 @@ log = get_logger(__name__)
 
 KIND = "doorbell"
 ALERT_PREFIX = "doorbell-"
-CALLER = "moments:doorbell"
-#: How long the card and the chip stay up unless somebody dismisses them.
+#: How long a TV's chip stays up unless the ring is answered first.
 SHOW_SECONDS = 120
 #: A second press this soon after one is the same visitor.
 COOLDOWN_SECONDS = 20.0
-#: How long the house's own automation has to ring its screens first.
-HOUSE_SAYS_WITHIN = 1.5
+#: How long the house's own automation has to ring its screens first. None:
+#: the ring opens at once (#135), and a house that rings its own takes ours
+#: back when it does (`_watch_for_house`), that one time.
+HOUSE_SAYS_WITHIN = 0.0
 #: A phone's line lasts this long unseen (a visitor does not wait for hours).
 PHONE_HOURS = 0.25
 #: After ringing, how long to watch for the house's own automation ringing too
 #: (a slower one: a snapshot, an AI check first). Seen: ours comes down, and the
 #: doorbell is left to the house from then on.
 HOUSE_LATE_WITHIN = 20.0
+#: When Frigate is asked who is there, in seconds after the ring.
+WHO_AFTER = (0.0, 2.0, 5.0, 10.0, 20.0)
+#: Somebody Frigate saw leave longer ago than this is not who rang.
+WHO_SECONDS = 90.0
+#: A package there longer than this was not just delivered.
+PACKAGE_SECONDS = 600.0
+WHO_NAMES = 3
 
 _WORDS = ("doorbell", "door_bell", "ding", "visitor")
 # Parts of a doorbell device that are not its button.
@@ -233,14 +250,6 @@ def pressed(info: Doorbell | str, before: dict[str, Any] | None, after: dict[str
 
 
 @dataclass(frozen=True)
-class ScreenView:
-    key: str
-    room: str | None
-    quiet: bool = False
-    cameras: bool = True
-
-
-@dataclass(frozen=True)
 class TvView:
     id: str
     room: str | None
@@ -259,51 +268,82 @@ class PersonView:
 
 @dataclass(frozen=True)
 class Plan:
-    #: Rooms whose screens show the camera.
-    camera_rooms: tuple[str, ...] = ()
-    #: Rooms whose screens get the words only (no camera, or a screen that may not see it).
-    plain_rooms: tuple[str, ...] = ()
-    #: Rooms left quiet (asleep, or every screen in its night).
-    quiet_rooms: tuple[str, ...] = ()
     tvs_camera: tuple[str, ...] = ()
     tvs_plain: tuple[str, ...] = ()
     #: `person.*` of those out, whose phones get it.
     phones: tuple[str, ...] = ()
 
-    @property
-    def anywhere(self) -> bool:
-        return bool(self.camera_rooms or self.plain_rooms or self.tvs_camera or self.tvs_plain
-                    or self.phones)
-
 
 def plan(
-    screens: Iterable[ScreenView],
     tvs: Iterable[TvView],
     people: Iterable[PersonView],
     *,
     camera: str,
     phones: bool = True,
+    ringing: Iterable[str] = (),
 ) -> Plan:
-    rooms: dict[str, list[ScreenView]] = {}
-    for screen in screens:
-        if screen.room:
-            rooms.setdefault(screen.room, []).append(screen)
-    camera_rooms, plain_rooms, quiet_rooms = [], [], []
-    for room, here in sorted(rooms.items()):
-        awake = [s for s in here if not s.quiet]
-        if not awake:
-            quiet_rooms.append(room)
-        elif camera and all(s.cameras for s in awake):
-            camera_rooms.append(room)
-        else:
-            plain_rooms.append(room)
+    """The TVs that are awake, with the camera where they may see it; and the
+    people who are out with a phone to tell, less those whose phone is ringing
+    with it already (`ringing`: their `person.*`)."""
     awake_tvs = [t for t in tvs if not t.quiet]
     tvs_camera = tuple(sorted(t.id for t in awake_tvs if camera and t.cameras))
     tvs_plain = tuple(sorted(t.id for t in awake_tvs if not (camera and t.cameras)))
-    out = tuple(sorted(p.entity_id for p in people if p.home is False and p.has_phone)) \
+    rung = set(ringing)
+    out = tuple(sorted(p.entity_id for p in people
+                       if p.home is False and p.has_phone and p.entity_id not in rung)) \
         if phones else ()
-    return Plan(tuple(camera_rooms), tuple(plain_rooms), tuple(quiet_rooms), tvs_camera,
-                tvs_plain, out)
+    return Plan(tvs_camera, tvs_plain, out)
+
+
+# --- who is there -------------------------------------------------------------------
+
+
+def _seconds(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _face(sub_label: Any) -> str:
+    """A recognized face's name from an event's sub label (a name, or
+    [name, score]); "" none. A name kept in lower case is shown as a name."""
+    if isinstance(sub_label, (list, tuple)):
+        sub_label = sub_label[0] if sub_label else None
+    name = " ".join(sub_label.split())[:40] if isinstance(sub_label, str) else ""
+    return name.title() if name.islower() else name
+
+
+def who_is_there(
+    events: Iterable[Any], *, now: float, within: float = WHO_SECONDS
+) -> dict[str, Any] | None:
+    """What Frigate has at the door now, from its events for that camera
+    (frigate/client.py `events`): `{names, person, package}`, or None when it
+    has nobody and nothing. A person counts while Frigate still tracks them or
+    lost them within `within` seconds; a package when it arrived in the last
+    ten minutes. `names` are the faces Frigate knows, each once."""
+    names: list[str] = []
+    person = package = False
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        start, end = _seconds(event.get("start_time")), _seconds(event.get("end_time"))
+        if start is None or start > now + 5:
+            continue
+        label = event.get("label")
+        if label == "person":
+            # Still tracked (no end) for over an hour is a stuck event, not a visitor.
+            if (end is not None and end < now - within) or (end is None and start < now - 3600):
+                continue
+            person = True
+            name = _face(event.get("sub_label"))
+            if name and name not in names:
+                names.append(name)
+        elif label == "package" and start >= now - PACKAGE_SECONDS:
+            package = True
+    if not (person or package):
+        return None
+    return {"names": names[:WHO_NAMES], "person": person, "package": package}
 
 
 # --- the house, as the plan reads it --------------------------------------------------
@@ -319,15 +359,9 @@ def _cameras_allowed(ctx: Any, key: str) -> bool:
         return False
 
 
-def gather(ctx: Any) -> tuple[list[ScreenView], list[TvView], list[PersonView]]:
+def gather(ctx: Any) -> tuple[list[TvView], list[PersonView]]:
     from homeframe.messages import world
 
-    screens = [
-        ScreenView(panel.id, panel.room_id, world._panel_quiet(ctx, panel),  # noqa: SLF001
-                   _cameras_allowed(ctx, f"panel:{panel.id}"))
-        for panel in ctx.panels.list()
-        if ctx.directives.has_browser(panel.id) and getattr(panel, "use", "room") != "personal"
-    ]
     hub = world._hub()  # noqa: SLF001
     tvs = [
         TvView(row["id"], row.get("room"), world.room_asleep(ctx, row.get("room")),
@@ -341,7 +375,7 @@ def gather(ctx: Any) -> tuple[list[ScreenView], list[TvView], list[PersonView]]:
                    bool(phones.get(entity_id)) or world.has_push(ctx, entity_id))
         for entity_id, name in world.household(ctx)
     ]
-    return screens, tvs, people
+    return tvs, people
 
 
 # --- the moment ---------------------------------------------------------------------
@@ -361,9 +395,12 @@ class DoorbellMoment:
         self._tasks: set[asyncio.Task] = set()
         # Tests read what each press did.
         self.rings: list[tuple[Doorbell, Plan]] = []
+        # The call each doorbell's last ring made (intercom/calls.py), by entity.
+        self.calls: dict[str, str] = {}
         # How long the house has to say it first, and to say it late (tests: 0).
         self.house_says_within = HOUSE_SAYS_WITHIN
         self.house_late_within = HOUSE_LATE_WITHIN
+        self.who_after: tuple[float, ...] = WHO_AFTER
 
     # --- lifecycle --------------------------------------------------------------
 
@@ -498,6 +535,7 @@ class DoorbellMoment:
         except Exception:  # noqa: BLE001 - a press must not take the loop down
             log.exception("doorbell_ring_failed", entity=bell.entity_id)
             return
+        self._spawn(self._who(bell))
         await self._watch_for_house(bell, since)
 
     async def _watch_for_house(self, bell: Doorbell, since: float) -> None:
@@ -513,28 +551,45 @@ class DoorbellMoment:
                 continue
             log.info("doorbell_left_to_house_from_now", entity=bell.entity_id, by=said)
             moment_settings.note_house_rings_doorbell(self._ctx, self._clock())
-            house = getattr(self._ctx, "house", None)
-            for key in (bell.key, f"{bell.key}-words"):
-                if house is not None and key in getattr(house, "alerts", {}):
-                    await house.dismiss(key, caller=CALLER)
+            call_id = self.calls.get(bell.entity_id)
+            cancelled = bool(call_id) and self._intercom().cancel_door(call_id)
+            if not cancelled:
+                # Nothing was ringing (answered, or no screen rang): the TVs' chips still go.
+                self._clear_tvs(bell)
             return
+
+    def _intercom(self) -> Any:
+        from homeframe.intercom.calls import intercom_of
+
+        return intercom_of(self._ctx)
 
     def ring(self, bell: Doorbell) -> Plan:
         settings = moment_settings.load(self._ctx)
-        screens, tvs, people = gather(self._ctx)
-        decided = plan(screens, tvs, people, camera=bell.camera, phones=settings.doorbell_phones)
-        self.rings.append((bell, decided))
         title = f"Someone is at {bell.place}"
+        # The screens and the phones with Homeframe open: a call, so the first
+        # Answer takes it, quiet hours and profiles are a call's own, and a
+        # ring nobody took is a missed call.
+        intercom = self._intercom()
+        try:
+            call = intercom.ring_door(
+                intercom.door_end(bell.entity_id, bell.place), place=bell.place,
+                camera=bell.camera, on_end=lambda ended: self._call_ended(bell, ended),
+            )
+        except Exception:  # noqa: BLE001 - the TVs and the phones still hear of it
+            log.exception("doorbell_call_failed", entity=bell.entity_id)
+            call = None
+        rung = list(call.ringing.values()) if call is not None else []
+        if call is not None:
+            self.calls[bell.entity_id] = call.id
+        else:
+            self.calls.pop(bell.entity_id, None)
+        tvs, people = gather(self._ctx)
+        ringing = {person for person in (intercom.person_of(end) for end in rung) if person}
+        decided = plan(tvs, people, camera=bell.camera, phones=settings.doorbell_phones,
+                       ringing=ringing)
+        self.rings.append((bell, decided))
         house = getattr(self._ctx, "house", None)
         if house is not None:
-            common = {"title": title, "message": "Doorbell", "kind": KIND, "severity": "warn",
-                      "seconds": SHOW_SECONDS, "group": bell.key, "tvs": False}
-            if decided.camera_rooms:
-                house.raise_alert(key=bell.key, camera=bell.camera,
-                                  rooms=list(decided.camera_rooms), **common)
-            if decided.plain_rooms:
-                house.raise_alert(key=f"{bell.key}-words", rooms=list(decided.plain_rooms),
-                                  **common)
             chip = {"kind": KIND, "title": title, "message": "Doorbell",
                     "seconds": SHOW_SECONDS, "actions": []}
             if decided.tvs_camera:
@@ -547,10 +602,48 @@ class DoorbellMoment:
                     **chip, "key": f"{bell.key}-words", "camera": ""}}, list(decided.tvs_plain))
         sent = self._phones(bell, decided, title)
         log.info("doorbell_rang", entity=bell.entity_id, camera=bell.camera or None,
-                 rooms=list(decided.camera_rooms + decided.plain_rooms),
-                 quiet=list(decided.quiet_rooms),
+                 call=call.id if call is not None else None, rung=sorted(e.key for e in rung),
                  tvs=len(decided.tvs_camera) + len(decided.tvs_plain), phones=sent)
         return decided
+
+    def _call_ended(self, bell: Doorbell, call: Any) -> None:
+        """Answered, dismissed everywhere or taken back: the TVs' chips go
+        too. Rung out, they stay their two minutes: nobody has seen it."""
+        if call.reason != "no_answer":
+            self._clear_tvs(bell)
+
+    def _clear_tvs(self, bell: Doorbell) -> None:
+        house = getattr(self._ctx, "house", None)
+        if house is None:
+            return
+        for key in (bell.key, f"{bell.key}-words"):
+            house.send_tvs({"action": "clear_alert", "data": {"key": key}}, None)
+
+    async def _who(self, bell: Doorbell) -> None:
+        """Ask Frigate who is at the door, a few times while it rings, and
+        tell the screens when it knows more. No Frigate, no camera, or a
+        Frigate that does not answer: nothing is said, and the ring stays
+        "Someone"."""
+        frigate = getattr(self._ctx, "frigate", None)
+        call_id = self.calls.get(bell.entity_id)
+        if frigate is None or not bell.camera or not call_id:
+            return
+        intercom = self._intercom()
+        waited = 0.0
+        for at in self.who_after:
+            if at > waited:
+                await asyncio.sleep(at - waited)
+                waited = at
+            if not intercom.door_open(call_id):
+                return
+            try:
+                events = await frigate.events(camera=bell.camera, limit=10)
+            except Exception as exc:  # noqa: BLE001 - no Frigate is nobody known
+                log.debug("doorbell_who_not_known", entity=bell.entity_id, error=str(exc)[:200])
+                return
+            who = who_is_there(events, now=self._clock())
+            if who is not None:
+                intercom.door_who(call_id, who)
 
     def _phones(self, bell: Doorbell, decided: Plan, title: str) -> int:
         if not decided.phones:

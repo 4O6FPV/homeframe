@@ -113,7 +113,30 @@ The server decides (`403`, code `not_permitted`), for a call placed by voice too
 
 A call is logged as `intercom` events in each screen's history: placed, answered, sent, missed, ended, with the reason and length.
 
+## The doorbell
+
+The doorbell rings the house as a call from the door ([MOMENTS.md](MOMENTS.md#the-doorbell-rings) says how the doorbell and its camera are found). It uses the call's own rules, so nothing here is a second set:
+
+- **Who rings**: every screen with its page open and every signed-in phone of the household, at once. No microphone is needed, so a Pi rings too.
+- **The card**: the door's camera, live, and who is there: "Sam is at the front door" when Frigate knows the face, "Someone is at the front door" otherwise, and "A package is at the door" when Frigate sees one. One ding-dong.
+- **I'll get it**: the first screen or phone to press it has the door. Its camera stays up there until **Done** (or two minutes); every other screen stops ringing and says who has it ("Kitchen is getting the door"). A second press that arrives late is refused (`409 answered_elsewhere`), as for any call.
+- **Dismiss**: stops the ring in that room; the others ring on. Dismissed everywhere, it is over.
+- **Missed**: after 60 s with no answer, each screen that rang says "Missed doorbell at the front door" and keeps it with its missed calls ("Doorbell at the front door · 7:42 AM"). A door cannot be called back, so the line is not a button. A screen with no microphone has the Intercom entry in its menu while it has missed calls.
+- **Quiet hours**: a screen in its night, a room that is asleep and a person in a room that is asleep (their phone included) are not rung and not lit, and keep the missed ring, marked "during quiet hours". A doorbell is never urgent.
+- **Profiles**: a screen whose access has ended is not rung. A Guest or Kid screen rings and may take it. A profile without **Cameras** gets the words alone: no picture, and no names.
+- **Busy**: a screen in a call, or with an alarm ringing, is skipped.
+- **No microphone opens.** Taking the door is not a live call: the visitor is not heard and cannot hear you. See "Not yet".
+
+On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorbell"` and a `door` object:
+
+- `door`: `{place, camera, who, by}`. `camera` is Frigate's name for the door's camera, or empty. `who` is `{names, person, package}` or null, sent again when Frigate learns more. `by` is the screen that took it.
+- `state` is `ringing`, then `ended`; never `live`. `reason`: `answered` (on the screen that took it), `answered_elsewhere`, `declined` (dismissed there), `no_answer`, `cancelled` (the house's own automation rang the screens, so Homeframe took its ring back).
+- A missed ring's `from.kind` is `doorbell`.
+
 ## Not yet
 
 - The tablet app follows the same directive for its audio and needs no change for any of this. It does not show missed calls outside the page.
 - A missed call is not sent to a phone that has Homeframe closed.
+- **Talking to the visitor, and quick replies** ("Be right there", "Please leave it at the door"): Homeframe has no way to play sound at the door yet. It needs either the camera's two-way audio through go2rtc (a backchannel on the WebRTC session), or a speaker at the door that Home Assistant can play to (a `media_player` or `assist_satellite` picked per doorbell, with the spoken-message path the intercom already uses for a room's speaker).
+- The door's camera stream is started when the ring arrives, on the snapshot. No stream is kept running while nobody is at the door.
+- Whether Frigate is asked who is there has no setting of its own: it is asked whenever Frigate is set up and the doorbell has a camera.

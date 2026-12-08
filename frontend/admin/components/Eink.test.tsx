@@ -124,6 +124,12 @@ describe('Screens → E-ink', () => {
     expect((screen.getByRole('button', { name: 'Save settings' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('flags a display that has missed its check-ins as overdue', async () => {
+    mocks.einkDisplays.mockResolvedValue({ ...LISTING, displays: [display({ overdue: true })] });
+    render(<Eink dashboards={[]} />);
+    expect(await screen.findByText('Overdue')).toBeTruthy();
+  });
+
   it('lists the displays, the waiting one with its code', async () => {
     render(<Eink dashboards={[]} />);
     expect(await screen.findByText('Waiting — code K7Q2MX')).toBeTruthy();

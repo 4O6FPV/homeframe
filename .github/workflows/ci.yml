@@ -1,4 +1,4 @@
-# Every suite, in full, on GitHub's machines: on each push (any branch) and
+# Every suite, in full, on GitHub's machines: on each branch push (not tags) and
 # each pull request. The maintainer's own host runs only the tests a change
 # touches (scripts/ci.sh, docs/CI.md); this is where the whole of each suite
 # runs. CONTRIBUTING.md has the same commands to run by hand. Each job is one
@@ -12,6 +12,8 @@ name: CI
 
 on:
   push:
+    # Branches only: a release tag points at a commit main already ran in full.
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 

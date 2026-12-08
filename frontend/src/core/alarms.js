@@ -127,8 +127,13 @@ export const LOCAL_RING_WINDOW_MS = 30 * 60_000;
  * and only within LOCAL_RING_WINDOW_MS. Shaped as the server's ring records,
  * with `local: true`; a press on one is sent like any other when the server
  * is back (runtime/alarm-ring.js), and the server's state replaces it.
+ *
+ * `resumed` is `Map<alarm_id, ms>` of the snoozes this screen took that have
+ * run out (on this screen's clock): the server counts a ring's 30 minutes from
+ * when it rang again, so a snooze that ends more than 30 minutes after the
+ * occurrence rings, and gets its own window from there (#151).
  */
-export function localRings(panelId, alarms = state, nowMs = Date.now()) {
+export function localRings(panelId, alarms = state, nowMs = Date.now(), resumed = null) {
   if (!panelId) return [];
   const now = nowMs + skew;
   const stamp = Number(alarms.now) || 0;
@@ -137,7 +142,9 @@ export function localRings(panelId, alarms = state, nowMs = Date.now()) {
     .filter((entry) => ringsOn(entry, panelId) && !held.has(entry.alarm_id))
     .filter((entry) => {
       const at = Number(entry.at);
-      return Number.isFinite(at) && at > stamp && now - at >= LOCAL_RING_GRACE_MS && now - at < LOCAL_RING_WINDOW_MS;
+      if (!Number.isFinite(at) || at <= stamp || now - at < LOCAL_RING_GRACE_MS) return false;
+      const again = resumed?.get(entry.alarm_id);
+      return again ? nowMs - again < LOCAL_RING_WINDOW_MS : now - at < LOCAL_RING_WINDOW_MS;
     })
     .map((entry) => ({
       alarm_id: entry.alarm_id,

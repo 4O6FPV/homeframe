@@ -1,4 +1,5 @@
-"""The doorbell rings, with no automation (moments/doorbell.py, #142)."""
+"""The doorbell rings, with no automation (moments/doorbell.py, #142), as a
+call on the screens (#135; the call itself is in test_intercom.py)."""
 
 from __future__ import annotations
 
@@ -10,12 +11,12 @@ from homeframe.moments.doorbell import (
     Doorbell,
     DoorbellMoment,
     PersonView,
-    ScreenView,
     TvView,
     camera_for,
     discover,
     plan,
     pressed,
+    who_is_there,
 )
 
 
@@ -105,23 +106,15 @@ def test_a_press_is_a_new_event_or_a_sensor_going_on() -> None:
 # --- where it goes ------------------------------------------------------------------
 
 
-def test_awake_rooms_get_the_camera_and_a_sleeping_room_stays_quiet() -> None:
-    screens = [
-        ScreenView("kitchen-wall", "kitchen"),
-        ScreenView("living-tab", "living_room"),
-        ScreenView("jamie-tab", "kids_room", quiet=True),
-        ScreenView("guest-tab", "guest_room", cameras=False),
-        ScreenView("a-phone-on-no-room", None),
-    ]
+def test_awake_tvs_get_the_camera_and_the_phones_of_whoever_is_out() -> None:
     tvs = [TvView("living", "living_room"), TvView("kids", "kids_room", quiet=True),
            TvView("guest", "guest_room", cameras=False)]
     people = [PersonView("person.alex", "Alex", True, True),
               PersonView("person.sam", "Sam", False, True),
-              PersonView("person.jamie", "Jamie", False, False)]
-    decided = plan(screens, tvs, people, camera="front_door")
-    assert decided.camera_rooms == ("kitchen", "living_room")
-    assert decided.plain_rooms == ("guest_room",)
-    assert decided.quiet_rooms == ("kids_room",)
+              PersonView("person.jamie", "Jamie", False, False),
+              PersonView("person.kit", "Kit", False, True)]
+    # Kit's phone is ringing with the call already: no message on top of it.
+    decided = plan(tvs, people, camera="front_door", ringing=["person.kit"])
     assert decided.tvs_camera == ("living",)
     assert decided.tvs_plain == ("guest",)
     # Out, with a phone: Sam. Alex is home; Jamie has no phone.
@@ -129,12 +122,54 @@ def test_awake_rooms_get_the_camera_and_a_sleeping_room_stays_quiet() -> None:
 
 
 def test_no_camera_found_is_the_words_everywhere_and_phones_can_be_off() -> None:
-    decided = plan([ScreenView("k", "kitchen")], [TvView("t", "kitchen")],
-                   [PersonView("person.sam", "Sam", False, True)], camera="", phones=False)
-    assert decided.camera_rooms == ()
-    assert decided.plain_rooms == ("kitchen",)
+    decided = plan([TvView("t", "kitchen")], [PersonView("person.sam", "Sam", False, True)],
+                   camera="", phones=False)
+    assert decided.tvs_camera == ()
     assert decided.tvs_plain == ("t",)
     assert decided.phones == ()
+
+
+# --- who is there -------------------------------------------------------------------
+
+
+def seen(label, start, end=None, sub_label=None):
+    return {"id": f"{label}-{start}", "camera": "front_door", "label": label,
+            "start_time": start, "end_time": end, "sub_label": sub_label}
+
+
+def test_frigate_names_the_faces_it_knows_at_the_door() -> None:
+    now = 10_000.0
+    who = who_is_there([
+        seen("person", now - 8, sub_label="sam"),
+        # The same face twice is one name; a sub label can be [name, score].
+        seen("person", now - 40, now - 20, sub_label=["sam", 0.93]),
+        seen("person", now - 5, sub_label="Alex Doe"),
+        seen("car", now - 5, sub_label="a delivery van"),
+    ], now=now)
+    assert who == {"names": ["Sam", "Alex Doe"], "person": True, "package": False}
+
+
+def test_a_person_frigate_does_not_know_and_a_package() -> None:
+    now = 10_000.0
+    assert who_is_there([seen("person", now - 3)], now=now) == {
+        "names": [], "person": True, "package": False}
+    assert who_is_there([seen("package", now - 120)], now=now) == {
+        "names": [], "person": False, "package": True}
+
+
+def test_nobody_there_now_is_nothing_said() -> None:
+    now = 10_000.0
+    assert who_is_there([], now=now) is None
+    assert who_is_there([
+        # Left ten minutes ago; a package there since this morning; a dog;
+        # an event that never ended; one without a time; not an event.
+        seen("person", now - 700, now - 600, sub_label="sam"),
+        seen("package", now - 20_000),
+        seen("dog", now - 3),
+        seen("person", now - 7200),
+        seen("person", None),
+        "person",
+    ], now=now) is None
 
 
 # --- the moment -----------------------------------------------------------------------
@@ -143,32 +178,75 @@ def test_no_camera_found_is_the_words_everywhere_and_phones_can_be_off() -> None
 class House:
     def __init__(self) -> None:
         self.alerts: dict = {}
-        self.raised: list[dict] = []
         self.tv: list[tuple[dict, list]] = []
         self.camera_shown_at = 0.0
-
-    def raise_alert(self, **kwargs):
-        self.raised.append(kwargs)
 
     def send_tvs(self, message, rooms):
         self.tv.append((message, rooms))
 
 
-def moment_with(monkeypatch, *, settings=None, gathered=None):
+class Calls:
+    """The intercom, as the doorbell uses it (intercom/calls.py)."""
+
+    def __init__(self, rung=("panel:kitchen-wall",)) -> None:
+        self.rung = list(rung)
+        self.doors: list[dict] = []
+        self.cancelled: list[str] = []
+        self.who: list[tuple[str, dict]] = []
+        self.open = True
+
+    def door_end(self, entity_id, place):
+        return SimpleNamespace(key=f"doorbell:{entity_id}", name=place)
+
+    def ring_door(self, door, *, place, camera="", on_end=None):
+        self.doors.append({"door": door.key, "place": place, "camera": camera, "on_end": on_end})
+        if not self.rung:
+            return None
+        return SimpleNamespace(id="call-1", ringing={key: SimpleNamespace(key=key)
+                                                     for key in self.rung})
+
+    def person_of(self, end):
+        return "person.kit" if end.key == "user:kit" else None
+
+    def door_open(self, call_id):
+        return self.open
+
+    def door_who(self, call_id, who):
+        self.who.append((call_id, who))
+        return True
+
+    def cancel_door(self, call_id):
+        self.cancelled.append(call_id)
+        return True
+
+
+class Frigate:
+    def __init__(self, events=None, error=None) -> None:
+        self.answers = list(events or [])
+        self.error = error
+        self.asked: list[str] = []
+
+    async def events(self, *, camera=None, label=None, limit=20):
+        self.asked.append(camera)
+        if self.error:
+            raise self.error
+        return self.answers.pop(0) if len(self.answers) > 1 else list(self.answers[0])
+
+
+def moment_with(monkeypatch, *, settings=None, gathered=None, calls=None, frigate=None):
     from homeframe.moments import settings as moment_settings
 
     monkeypatch.setattr(moment_settings, "load",
                         lambda _ctx: settings or moment_settings.MomentSettings())
-    screens, tvs, people = gathered or (
-        [ScreenView("kitchen-wall", "kitchen"), ScreenView("jamie-tab", "kids", quiet=True)],
-        [TvView("living", "living_room")],
-        [],
-    )
-    monkeypatch.setattr(bell_mod, "gather", lambda _ctx: (screens, tvs, people))
-    ctx = SimpleNamespace(house=House())
+    tvs, people = gathered or ([TvView("living", "living_room")], [])
+    monkeypatch.setattr(bell_mod, "gather", lambda _ctx: (tvs, people))
+    ctx = SimpleNamespace(house=House(), frigate=frigate)
     moment = DoorbellMoment(ctx, clock=lambda: 1000.0)
     moment.house_says_within = 0
     moment.house_late_within = 0
+    moment.who_after = (0.0, 0.01)
+    ctx.calls = calls or Calls()
+    monkeypatch.setattr(moment, "_intercom", lambda: ctx.calls)
     learned: list = []
     monkeypatch.setattr(moment_settings, "note_house_rings_doorbell",
                         lambda _ctx, when: learned.append(when))
@@ -181,7 +259,7 @@ def moment_with(monkeypatch, *, settings=None, gathered=None):
 BELL = Doorbell("event.front_door_doorbell", "Front Door Doorbell", "hall", "front_door")
 
 
-def test_a_press_rings_the_awake_rooms_and_opens_the_tvs_camera(monkeypatch) -> None:
+def test_a_press_rings_the_screens_as_a_call_and_opens_the_tvs_camera(monkeypatch) -> None:
     moment, ctx = moment_with(monkeypatch)
 
     async def run() -> None:
@@ -191,16 +269,79 @@ def test_a_press_rings_the_awake_rooms_and_opens_the_tvs_camera(monkeypatch) -> 
         await asyncio.sleep(0.01)
 
     asyncio.run(run())
-    [alert] = ctx.house.raised
-    assert alert["key"] == "doorbell-front_door_doorbell"
-    assert alert["camera"] == "front_door"
-    assert alert["rooms"] == ["kitchen"]
-    assert alert["kind"] == "doorbell"
-    assert alert["title"] == "Someone is at the front door"
-    assert alert["tvs"] is False
+    [door] = ctx.calls.doors
+    assert door["door"] == "doorbell:event.front_door_doorbell"
+    assert door["place"] == "the front door"
+    assert door["camera"] == "front_door"
+    assert moment.calls == {BELL.entity_id: "call-1"}
     [(chip, tvs)] = ctx.house.tv
     assert tvs == ["living"]
     assert chip["data"]["pip"] is True and chip["data"]["camera"] == "front_door"
+    assert chip["data"]["title"] == "Someone is at the front door"
+
+
+def test_the_phone_of_someone_out_is_told_unless_it_is_ringing(monkeypatch) -> None:
+    people = [PersonView("person.sam", "Sam", False, True),
+              PersonView("person.kit", "Kit", False, True)]
+    moment, _ctx = moment_with(monkeypatch, gathered=([], people),
+                               calls=Calls(rung=("panel:kitchen-wall", "user:kit")))
+    monkeypatch.setattr(moment, "_phones", lambda bell, decided, title: 0)
+    assert moment.ring(BELL).phones == ("person.sam",)
+
+
+def test_answered_or_taken_back_the_tvs_chips_go_and_rung_out_they_stay(monkeypatch) -> None:
+    moment, ctx = moment_with(monkeypatch)
+    moment.ring(BELL)
+    on_end = ctx.calls.doors[0]["on_end"]
+    ctx.house.tv.clear()
+    on_end(SimpleNamespace(reason="no_answer"))
+    assert ctx.house.tv == []
+    on_end(SimpleNamespace(reason="answered"))
+    assert [(m["action"], m["data"]["key"]) for m, _rooms in ctx.house.tv] == [
+        ("clear_alert", "doorbell-front_door_doorbell"),
+        ("clear_alert", "doorbell-front_door_doorbell-words"),
+    ]
+
+
+def test_frigate_is_asked_who_is_there_while_it_rings(monkeypatch) -> None:
+    frigate = Frigate([
+        [],
+        [{"label": "person", "start_time": 995.0, "end_time": None, "sub_label": "sam"}],
+    ])
+    moment, ctx = moment_with(monkeypatch, frigate=frigate)
+
+    async def run() -> None:
+        moment.ring(BELL)
+        await moment._who(BELL)  # noqa: SLF001
+
+    asyncio.run(run())
+    assert frigate.asked == ["front_door", "front_door"]
+    # Nothing known at first is nothing said; then the face.
+    assert ctx.calls.who == [("call-1", {"names": ["Sam"], "person": True, "package": False})]
+
+
+def test_without_frigate_or_a_camera_nobody_is_asked(monkeypatch) -> None:
+    # No Frigate at all.
+    moment, ctx = moment_with(monkeypatch)
+    moment.ring(BELL)
+    asyncio.run(moment._who(BELL))  # noqa: SLF001
+    assert ctx.calls.who == []
+    # A Frigate that does not answer: asked once, and the ring stays "Someone".
+    frigate = Frigate(error=RuntimeError("Frigate is not configured"))
+    moment, ctx = moment_with(monkeypatch, frigate=frigate)
+    moment.ring(BELL)
+    asyncio.run(moment._who(BELL))  # noqa: SLF001
+    assert frigate.asked == ["front_door"] and ctx.calls.who == []
+    # A doorbell with no camera; a ring that has ended.
+    frigate = Frigate([[]])
+    moment, ctx = moment_with(monkeypatch, frigate=frigate)
+    plain = Doorbell("event.gate_doorbell", "Gate Doorbell", None, "")
+    moment.ring(plain)
+    asyncio.run(moment._who(plain))  # noqa: SLF001
+    ctx.calls.open = False
+    moment.ring(BELL)
+    asyncio.run(moment._who(BELL))  # noqa: SLF001
+    assert frigate.asked == []
 
 
 def test_the_houses_own_automation_rings_first_and_alone(monkeypatch) -> None:
@@ -208,12 +349,12 @@ def test_the_houses_own_automation_rings_first_and_alone(monkeypatch) -> None:
     ctx.house.alerts["doorbell"] = SimpleNamespace(local=False, since=1000.5, kind="door",
                                                    camera="front_door")
     asyncio.run(moment._ring_unless_said(BELL, 1000.0))  # noqa: SLF001
-    assert ctx.house.raised == []
+    assert ctx.calls.doors == []
     # A camera the house showed (homeframe.show_camera) counts too.
     ctx.house.alerts.clear()
     ctx.house.camera_shown_at = 1001.0
     asyncio.run(moment._ring_unless_said(BELL, 1000.0))  # noqa: SLF001
-    assert ctx.house.raised == []
+    assert ctx.calls.doors == []
     # Learned: from now on the doorbell is the house's, without waiting.
     assert ctx.learned == [1000.0, 1000.0]
     assert not moment.press(BELL)
@@ -222,19 +363,6 @@ def test_the_houses_own_automation_rings_first_and_alone(monkeypatch) -> None:
 def test_a_slower_automation_of_the_house_takes_over(monkeypatch) -> None:
     moment, ctx = moment_with(monkeypatch)
     moment.house_late_within = 2.0
-    dismissed: list[str] = []
-
-    def raise_alert(**kwargs):
-        ctx.house.raised.append(kwargs)
-        ctx.house.alerts[kwargs["key"]] = SimpleNamespace(local=True, since=1000.0, kind="doorbell",
-                                                          camera="front_door")
-
-    async def dismiss(key, *, caller):
-        dismissed.append(key)
-        ctx.house.alerts.pop(key, None)
-
-    ctx.house.raise_alert = raise_alert
-    ctx.house.dismiss = dismiss
 
     async def run() -> None:
         task = asyncio.create_task(moment._ring_unless_said(BELL, 1000.0))  # noqa: SLF001
@@ -245,8 +373,9 @@ def test_a_slower_automation_of_the_house_takes_over(monkeypatch) -> None:
         await task
 
     asyncio.run(run())
-    assert [a["key"] for a in ctx.house.raised] == ["doorbell-front_door_doorbell"]
-    assert dismissed == ["doorbell-front_door_doorbell"]
+    # Ours rang at once, and is taken back when the house rings its own.
+    assert len(ctx.calls.doors) == 1
+    assert ctx.calls.cancelled == ["call-1"]
     assert ctx.learned == [1000.0]
 
 
@@ -255,7 +384,7 @@ def test_switched_off_it_does_nothing(monkeypatch) -> None:
 
     moment, ctx = moment_with(monkeypatch, settings=MomentSettings(doorbell=False))
     assert not moment.press(BELL)
-    assert ctx.house.raised == []
+    assert ctx.calls.doors == []
 
 
 def test_a_change_in_the_state_stream_is_a_press(monkeypatch) -> None:

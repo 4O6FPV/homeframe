@@ -196,7 +196,8 @@ export function bootRuntime({
   rt.voice = createVoiceIndicator({ host: layer, presence: rt.presence });
   // Intercom calls to and from this screen (the ring card and the call bar).
   // Their code is on demand (intercom-boot.js): mounted at this screen's first call.
-  rt.intercom = wireIntercom({ host: layer, api, notify: rt.notify, presence: rt.presence });
+  // `rt`: the doorbell's ring draws the door's camera with the board's own camera widget.
+  rt.intercom = wireIntercom({ host: layer, api, notify: rt.notify, presence: rt.presence, rt });
   // The layout probe (?hd-probe in the URL) sets voice and call states by hand,
   // so every screen can be checked for overlaps without a call or a satellite.
   if (/[?&]hd-probe\b/.test(window.location.search)) {

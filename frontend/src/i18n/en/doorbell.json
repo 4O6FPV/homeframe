@@ -1,0 +1,15 @@
+{
+  "doorbell.ring.someone": "Someone is at {place}",
+  "doorbell.ring.named": "{name} is at {place}",
+  "doorbell.ring.namedMany": "{names} are at {place}",
+  "doorbell.who.package": "A package is at the door",
+  "doorbell.answer": "I'll get it",
+  "doorbell.dismiss": "Dismiss",
+  "doorbell.done": "Done",
+  "doorbell.answered": "You're getting the door",
+  "doorbell.camera": "The camera at {place}",
+  "doorbell.ended.elsewhere": "{name} is getting the door",
+  "doorbell.ended.missed": "Missed doorbell at {place}",
+  "doorbell.missed.entry": "Doorbell at {place} · {time}",
+  "doorbell.missed.quiet": "Doorbell at {place} · {time} · during quiet hours"
+}

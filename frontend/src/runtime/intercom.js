@@ -21,6 +21,12 @@
  * Over every sheet and the resting face, under a ringing alarm. A tablet's
  * audio is the app's own; on a phone it is the browser's (intercom-audio.js).
  *
+ * The doorbell is a call from the door (#135, mode `doorbell`): the same
+ * card, with the door's camera and who is there (runtime/doorbell.js), "I'll
+ * get it" and Dismiss, one ding-dong, and no microphone. The first to take it
+ * has it; the camera stays there until Done, and every other screen says who
+ * has the door.
+ *
  * Loaded on demand (intercom-boot.js): this file and the audio are not in the
  * start-up bundle. The boot half asks who may call and passes its `refresh`;
  * made without one (a test, a page of its own), this asks for itself.
@@ -30,7 +36,9 @@ import { el, setText } from '../core/dom.js';
 import {
   callLine, getIntercom, isActive, isMissed, onIntercom, setIntercomCall, setIntercomOverview,
 } from '../core/intercom.js';
+import { t } from '../core/i18n.js';
 import { getSurfaceManager, LAYER } from '../core/surface-manager.js';
+import { createDoorbell, DING_DONG, DOOR_WATCH_MS, doorLine, isDoor, isWatching } from './doorbell.js';
 import { recordMessage, startCallAudio } from './intercom-audio.js';
 
 const NOTE_MS = 6_000;
@@ -38,14 +46,14 @@ const REPLY_MS = 15_000;
 const CHIME_EVERY_MS = 3_000;
 const REFRESH_MS = 5 * 60_000;
 
-/** A two-note chime on the page's own audio, quiet and short. */
-function chime(win) {
+/** A two-note chime on the page's own audio, quiet and short (`notes`: [frequency, delay] pairs). */
+function chime(win, notes = [[660, 0], [880, 0.22]]) {
   try {
     const AudioCtx = win.AudioContext ?? win.webkitAudioContext;
     if (!AudioCtx) return;
     const audio = chime.ctx ?? (chime.ctx = new AudioCtx());
     const at = audio.currentTime;
-    [[660, 0], [880, 0.22]].forEach(([freq, delay]) => {
+    notes.forEach(([freq, delay]) => {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
       osc.frequency.value = freq;
@@ -73,7 +81,7 @@ export const CARD_PRIORITY = LAYER.alert + 5;
 
 export function createIntercom({
   host = document.body, api = null, win = window, notify = null, presence = null, manager = getSurfaceManager(),
-  refresh: askAgain = null,
+  refresh: askAgain = null, rt = null, renderCamera = null,
 } = {}) {
   const line = el('span', { class: 'hd-intercom__line' });
   const actions = el('div', { class: 'hd-intercom__actions' });
@@ -128,6 +136,11 @@ export function createIntercom({
     if (isCard() && root.parentNode !== host) host.appendChild(root);
   }
 
+  // The door's part of the card: its camera and who is there (doorbell.js).
+  let gone = false;
+  const door = createDoorbell({ root, line, rt, renderCamera, repaint: () => { if (!gone) paint(); } });
+  // The doorbell rings once per ring: the door has rung already.
+  let dingFor = null;
   let shownId = null;
   let hideTimer = null;
   let chimeTimer = null;
@@ -198,13 +211,19 @@ export function createIntercom({
   function paint() {
     const { call } = getIntercom();
     clearTimeout(hideTimer);
+    // The doorbell dismissed here, or taken back: it just goes, with no note.
+    const quietEnd = isDoor(call) && call.state === 'ended' && !doorLine(call);
+    if (quietEnd) noted.add(call.id);
     if (call?.state === 'ended' && noted.has(call.id)) {
       root.hidden = true;
+      door.hide();
+      if (quietEnd) stopChime();
       lay();
       return;
     }
     if (!call) {
       root.hidden = true;
+      door.hide();
       stopChime();
       stopAudio();
       lay();
@@ -213,11 +232,27 @@ export function createIntercom({
     shownId = call.id;
     root.dataset.state = call.state;
     root.dataset.role = call.role;
-    root.classList.toggle('is-card', (call.state === 'ringing' && call.role === 'callee') || call.state === 'recording');
+    const ringingHere = call.state === 'ringing' && call.role === 'callee';
+    const atDoor = isDoor(call);
+    // The door answered here: its camera stays on the card until Done.
+    const watching = isWatching(call);
+    const doorCard = atDoor && (ringingHere || watching);
+    root.classList.toggle('is-card', ringingHere || call.state === 'recording' || watching);
+    root.classList.toggle('is-door', doorCard);
     root.classList.toggle('is-urgent', Boolean(call.urgent));
-    setText(line, callLine(call));
+    if (doorCard) door.show(call);
+    else door.hide();
+    setText(line, atDoor ? doorLine(call) : callLine(call));
     const buttons = [];
-    if (call.state === 'ringing' && call.role === 'callee') {
+    if (ringingHere && atDoor) {
+      buttons.push(button(t('doorbell.answer'), () => act(call, 'answer'), 'is-answer'),
+        button(t('doorbell.dismiss'), () => act(call, 'decline')));
+      stopChime();
+      if (dingFor !== call.id) {
+        dingFor = call.id;
+        chime(win, DING_DONG);
+      }
+    } else if (ringingHere) {
       buttons.push(button('Answer', () => act(call, 'answer'), 'is-answer'),
         button('Decline', () => act(call, 'decline')));
       if (!chimeTimer) {
@@ -227,6 +262,7 @@ export function createIntercom({
     } else {
       stopChime();
     }
+    if (watching) buttons.push(button(t('doorbell.done'), () => { noted.add(call.id); paint(); }));
     if (call.state === 'live' && call.role === 'callee' && call.auto && !root.dataset.chimed) {
       // Answered by itself: the chime still says somebody is here.
       chime(win);
@@ -262,9 +298,12 @@ export function createIntercom({
       }
       hideTimer = setTimeout(() => {
         noted.add(id);
-        if (shownId === id && !isActive(getIntercom().call)) root.hidden = true;
+        if (shownId === id && !isActive(getIntercom().call)) {
+          root.hidden = true;
+          door.hide();
+        }
         lay();
-      }, call.reply ? REPLY_MS : NOTE_MS);
+      }, call.reply ? REPLY_MS : watching ? DOOR_WATCH_MS : NOTE_MS);
       if (call.reply && getIntercom().audio === 'browser' && win.speechSynthesis) {
         try { win.speechSynthesis.speak(new win.SpeechSynthesisUtterance(call.reply)); } catch { /* text is shown */ }
       }
@@ -285,6 +324,8 @@ export function createIntercom({
     root,
     paint,
     destroy() {
+      gone = true;
+      door.hide();
       unlisten();
       clearInterval(refreshTimer);
       clearTimeout(soonTimer);

@@ -1,4 +1,6 @@
 {
+  "admin.eink.overdue.chip": "Overdue",
+  "admin.eink.overdue.hint": "It has missed its check-ins. Its battery may be flat or its Wi-Fi gone; its screen keeps showing the last picture.",
   "admin.eink.language.label": "Language on this display",
   "admin.eink.language.hint": "Its words, dates and numbers, from its next wake.",
   "admin.eink.preview.language.label": "Language",

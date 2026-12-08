@@ -27,7 +27,8 @@ server in the house. The checks (each failure printed as `OUT-<n>: ...`):
   OUT-3  Home Assistant away, the server up: within HA_S the pill says Home
          Assistant isn't answering, the page stays connected to its server (no
          reconnect loop, no reload), and once Home Assistant is back the pill
-         is gone within HA_BACK_S. (A tap with Home Assistant away is refused
+         is gone within HA_BACK_S. A reload of the page in the middle of it
+         brings the notice back within RELOAD_S. (A tap with Home Assistant away is refused
          at once with the reason by the server, ha/service.py OFFLINE_WORDS.)
 
 Exit 1 on any OUT line. Writes OUT/outage.json, its timeline and screenshots.
@@ -47,6 +48,8 @@ QUIET_S = 8.0
 BACK_S = 60.0
 HA_S = 45.0
 HA_BACK_S = 60.0
+# After a reload with Home Assistant still away: the page connects and says so.
+RELOAD_S = 15.0
 # The page rings by itself LOCAL_RING_GRACE_MS after the time, on a 5 s tick.
 RING_LATE_S = 40.0
 PANEL = "bedroom"
@@ -344,6 +347,16 @@ def run(server: str, control_url: str, out: str, log=print) -> dict:
                 fails.append("OUT-3: the page reloaded with Home Assistant away")
             if any(s["state"] and s["state"] != "connected" for s in during):
                 fails.append("OUT-3: the page lost its server with only Home Assistant away")
+            if said:
+                # The outage in progress, across the page's own reload: the
+                # notice must come back at once, not after the wait again.
+                glass.page.reload()
+                again = glass.watch(RELOAD_S, until=lambda s: "Home Assistant" in s["pill"])
+                if not again:
+                    fails.append(f"OUT-3: after a reload the Home Assistant notice did not return within {RELOAD_S:.0f} s")
+                else:
+                    report["checks"]["ha_said_after_reload_s"] = round(time.time() - ha_at, 1)
+                marker = glass.ev("window.__outageMarker = Math.random().toString(36).slice(2)")
             control(control_url, "ha/start")
             ha_back = time.time()
             if not glass.watch(HA_BACK_S, until=lambda s: s["state"] == "connected" and "Home Assistant" not in s["pill"]):

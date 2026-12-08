@@ -23,25 +23,34 @@ All of it is under **Settings → On its own** in the admin.
 
 Somebody presses the doorbell, and:
 
-- **The screens in every room someone is awake in** show who is at the door:
-  the door's camera on the screen's card ("Someone is at the front door"),
-  with a soft ding-dong where the screen can play sound (a Raspberry Pi, the
-  Homeframe tablet app). A resting screen wakes for it. **Dismiss** on any
-  screen takes it off every screen and TV.
-- **The TVs in those rooms** show it too. Over a film or a show playing in
-  another app, the camera opens picture-in-picture in a corner, with its
-  sound; on the TV's home screen it is the alert chip with the camera's
-  picture, and **Watch live** opens it.
-- **Your phone gets it if you're out**: everybody whose `person.*` says they
-  are away and who has a phone with Homeframe (the Homeframe app paired as
-  theirs, Homeframe signed in on their phone, or [phone
+- **Every screen that is awake, and every phone with Homeframe open, rings**
+  with the door's camera, live: "Someone is at the front door", with a soft
+  ding-dong where the screen can play sound. It is a call from the door
+  ([INTERCOM.md](INTERCOM.md#the-doorbell)): **I'll get it** on any screen or
+  phone takes it, the camera stays there, and every other screen stops ringing
+  and says who has the door. **Dismiss** stops it in that room. A ring nobody
+  took in a minute is kept with the screen's missed calls.
+- **Who is there**: with [Frigate](INTEGRATIONS.md), the card names the faces
+  Frigate knows ("Sam is at the front door") and says when it sees a package.
+  Without Frigate, without face recognition, or before Frigate is sure, it
+  says "Someone": nothing needs setting up.
+- **The TVs in rooms that are awake** show it too. Over a film or a show
+  playing in another app, the camera opens picture-in-picture in a corner,
+  with its sound; on the TV's home screen it is the alert chip with the
+  camera's picture, and **Watch live** opens it. When somebody takes the door,
+  the TVs' chips go.
+- **Your phone gets it if you're out** and Homeframe is not open on it:
+  everybody whose `person.*` says they are away and who has a phone with
+  Homeframe (the Homeframe app paired as theirs, or [phone
   notifications](MESSAGES.md#notifications-on-their-phone)) gets "Someone is
   at the front door." as a message to their phone. **Got it** clears it, and
   it goes by itself after 15 minutes.
 - **A room that is asleep stays quiet.** A room whose sleep sensors say it is
-  asleep (Sleep and occupancy), or whose screens are all in their night, gets
-  nothing, and nor do its TVs: the kids' room at 8 pm does not ding.
-- **A Guest screen** (and a Guest TV) gets the words without the camera.
+  asleep (Sleep and occupancy), or a screen in its night, is not rung or lit,
+  and nor are its TVs: the kids' room at 8 pm does not ding. The screen keeps
+  the missed ring for the morning.
+- **A Guest screen** (and a Guest TV) gets the words without the camera or
+  the names, and may still take it.
 
 ### What it finds by itself
 
@@ -61,12 +70,12 @@ shows and what the card will say.
 ### When your own automation already does it
 
 A house that already puts its doorbell on the screens (an automation calling
-`homeframe.alert` with a doorbell, or `homeframe.show_camera`) keeps it. When
-the house raises its own doorbell alert or shows a camera within a moment of
-the press, Homeframe leaves that press to it; when the house's automation is
-slower (a snapshot or an AI check first) and rings within 20 seconds,
-Homeframe takes its own card down. Either way it remembers, and from then on
-leaves the doorbell to the house: one card per press, never two.
+`homeframe.alert` with a doorbell, or `homeframe.show_camera`) keeps it.
+Homeframe rings at once, so the first time it does not know yet: when the
+house raises its own doorbell alert or shows a camera within 20 seconds of the
+press, Homeframe takes its own ring back (it is nobody's missed call). It
+remembers, and from then on leaves the doorbell to the house: one card per
+press, never two.
 **Settings → On its own** says so, and why. To hand the doorbell back to
 Homeframe, remove the automation, then press **Take it back** there.
 

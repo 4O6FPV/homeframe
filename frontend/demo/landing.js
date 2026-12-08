@@ -893,9 +893,10 @@ async function happen(name, { text = '' } = {}) {
   for (let i = 0; i < 40 && !server.panelOpen(); i += 1) await pause(100);
   await server.fire(name, { text });
   toast(t(`demo.event.${name}.toast`));
-  if (name === 'doorbell' || name === 'reminder') {
+  if (name === 'reminder') {
     // A house alert that is not urgent waits on the status pill; open it as a
-    // person would, so the visitor sees the card (and the door's camera).
+    // person would, so the visitor sees the card. (The doorbell is a call: its
+    // card, with the door's camera, comes up by itself.)
     await pause(700);
     const doc = pane.frame?.contentDocument;
     if (doc && !doc.querySelector('.hd-win__attn-row')) await clickInFrame('.hd-win__pill.is-attention', pane);

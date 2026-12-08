@@ -54,6 +54,22 @@ The Pi agent's protocol, unchanged, with the panel's device token in the
   without Wi-Fi), `network` (`wifi` | `ethernet`), `disk_free_mb` (the app's
   storage) and `uptime_s` (seconds since the tablet started). The reply carries
   `camera_presence` to a camera in `away`.
+
+  The rest of the report, so a heartbeat can be read field by field:
+
+  | Field | Meaning | Where the server keeps or shows it |
+  |---|---|---|
+  | `restarts` | The app's own restarts since it was installed, as running totals by kind (`app`, `renderer`, `hang`, `frozen`, `kiosk`, `reboot`, `agent`, `wifi`); kinds at zero are left out | Device health: **Restarts**. A total that grew is logged once, in the screen's Activity |
+  | `last_restart` | The latest one: `{kind, reason, at}` (`at` in epoch milliseconds, `reason` cut to 200 characters) | Device health: **Restarts**, "last restarted" |
+  | `crashes`, `last_crash` | Crashes since install, and the last stack trace (cut to 4,000 characters) | Kept on the server (`crashes.jsonl`), a new one said once in Activity |
+  | `intercom` | The app can hold an intercom call | Kept with the screen's Android health |
+  | `distribution` | `direct` or `play`: how the app was installed. A Play install updates itself, and the server never installs over it | The server does not install over a `play` app (`panels/android.py`) |
+  | `voice`, `speaker` | The voice satellite's and speaker's own state (below) | The screen's page in the admin |
+  | `presence`, `presence_paused` | Person and dog counts, or why counting rests (`dark`) | Presence, below |
+
+  A value the server cannot use (out of range, an unknown kind or word) is
+  dropped; the heartbeat is never refused for it. Fields the app does not
+  send are read as "not said", never as broken.
 - `POST /api/agent/motion`: the motion sensor changed, sent at once.
   `screen_state` is the Pi's `on` / `off` / `screensaver`; `page_painting`
   asks the page for one animation frame (no running counter, which would keep

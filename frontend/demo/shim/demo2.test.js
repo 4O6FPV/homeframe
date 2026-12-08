@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeWindow, createServer } from './server.js';
-import { eventFrames, houseAlert } from './events.js';
+import { doorbellRing, eventFrames, houseAlert } from './events.js';
 import words from '../../src/i18n/en/demo.json';
 
 const here = import.meta.dirname;
@@ -61,18 +61,45 @@ describe('the living house (events.js)', () => {
     expect(Object.keys(houseAlert({ key: 'k', title: 'T' })).sort()).toEqual([...keys].sort());
   });
 
-  it('rings the doorbell as the house alert with the front door\'s camera', () => {
+  it('rings the doorbell as a call from the door, with the front door\'s camera', () => {
     const [frame] = eventFrames('doorbell');
-    expect(frame.type).toBe('alerts');
-    expect(frame.alerts[0]).toMatchObject({ kind: 'doorbell', camera: 'front_door', rule_id: 'house:doorbell' });
+    expect(frame.type).toBe('intercom');
+    expect(frame.call).toMatchObject({ mode: 'doorbell', state: 'ringing', role: 'callee',
+      door: { camera: 'front_door', who: null } });
+    expect(frame.call.peer.kind).toBe('doorbell');
   });
 
   it('matches the doorbell the real server sent (capture.json events)', () => {
     const capture = JSON.parse(read('../fixtures/capture.json'));
-    const real = capture.events?.doorbell?.find((f) => f.type === 'alerts')?.alerts?.[0];
+    const real = capture.events?.doorbell?.find((f) => f.type === 'intercom')?.call;
     if (!real) return;
-    expect(Object.keys(houseAlert({ key: 'k', title: 'T' })).sort()).toEqual(Object.keys(real).sort());
-    expect(real.camera).toBe(eventFrames('doorbell')[0].alerts[0].camera);
+    const made = doorbellRing();
+    expect(Object.keys(made).sort()).toEqual(Object.keys(real).sort());
+    expect(Object.keys(made.door).sort()).toEqual(Object.keys(real.door).sort());
+    expect(Object.keys(made.peer).sort()).toEqual(Object.keys(real.peer).sort());
+    expect(real.door.camera).toBe(made.door.camera);
+  });
+
+  it('the screen takes the ring or dismisses it, and each press rings anew', async () => {
+    const capture = { captured_at: new Date().toISOString(), http: {}, sockets: {} };
+    const server = createServer({ capture });
+    const url = (path) => new URL(`http://demo${path}`);
+    const ringing = async () => (await server.request('GET', url('/api/intercom'), '')).body.calls;
+    expect(await ringing()).toEqual([]);
+    await server.fire('doorbell');
+    const [first] = await ringing();
+    expect(first).toMatchObject({ mode: 'doorbell', state: 'ringing' });
+    const took = await server.request('POST', url(`/api/intercom/calls/${first.id}/answer`), '{}');
+    expect(took.body).toMatchObject({ id: first.id, state: 'ended', reason: 'answered' });
+    expect(took.body.door.by).toBeTruthy();
+    expect(await ringing()).toEqual([]);
+    // Taken already: there is no such call to answer again.
+    expect((await server.request('POST', url(`/api/intercom/calls/${first.id}/answer`), '{}')).status).toBe(404);
+    await server.fire('doorbell');
+    const [second] = await ringing();
+    expect(second.id).not.toBe(first.id);
+    const gone = await server.request('POST', url(`/api/intercom/calls/${second.id}/decline`), '{}');
+    expect(gone.body).toMatchObject({ state: 'ended', reason: 'declined' });
   });
 
   it('runs a timer out as a timer alert, with its Stop', () => {

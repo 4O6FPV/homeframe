@@ -324,13 +324,13 @@ export function BoardEditor({
           </Select>
         </div>
 
-        {/* The verbs keep their size; what the editor says gives first (it ends in
-            an ellipsis, and its title says it whole), so a long message never
+        {/* The verbs keep their size; what the editor says gives first (it wraps to a
+            second line, and past that ends in an ellipsis with its title saying it whole, #183), so a long message never
             squeezes the name or the theme. */}
         <div className="ms-auto flex flex-[0_1000_auto] items-center gap-xs [&>.hda-btn]:flex-none">
           {status ? (
-            <span className="min-w-[8ch] flex-[0_1_auto] overflow-hidden" title={status.message}>
-              <Status status={status} className="min-h-0 truncate" />
+            <span className="max-w-[26rem] min-w-[8ch] flex-[0_1_auto]" title={status.message}>
+              <Status status={status} className="line-clamp-2 min-h-0 leading-tight break-words" />
             </span>
           ) : null}
           {editor.dirty && !status ? <span className="text-sm whitespace-nowrap text-ink-2">Unsaved</span> : null}

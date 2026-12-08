@@ -1,0 +1,19 @@
+/* The doorbell's ring (#135, runtime/doorbell.js): the intercom's card
+   (runtime/css/chrome/intercom.css) with the door's camera above its line.
+   Its own stylesheet, fetched with the card and never at start: not in
+   runtime.css, so the screens' start-up budget does not carry it (NFR-2).
+   The colors and radii are the window's tokens. */
+.hd-intercom.is-door {
+  width: min(94vw, 34em);
+  gap: .8em;
+  padding: .8em .8em 1.2em;
+}
+/* The picture says somebody is there: no pulsing dot beside it. */
+.hd-intercom.is-door .hd-intercom__dot { display: none; }
+/* 16:9 kept on a short glass: as wide as half the glass's height allows. */
+.hd-intercom__door-cam { width: min(100%, 92vh); max-height: none; flex: none; align-self: center; }
+.hd-intercom__door-cam[hidden], .hd-intercom__door-who[hidden] { display: none; }
+.hd-intercom__door-who { margin: 0; font-size: .8em; color: var(--hd-win-fg-a62); }
+/* Answered here: the camera stays, the card stops asking. */
+.hd-intercom.is-door[data-state='ended'] { border-color: var(--hd-win-fg-a16); }
+html.hd-win-night .hd-intercom.is-door .hd-intercom__door-cam { filter: brightness(.45); }
