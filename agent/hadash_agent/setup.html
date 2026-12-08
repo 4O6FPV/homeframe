@@ -6,7 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Homeframe</title>
 <style>
-  :root { color-scheme: dark; --bg: #101214; --ink: #f2f0eb; --dim: #a9a59c; --line: #2c3034; --key: #1d2124; --accent: #e8c27a; }
+  /* The palette of the setup screens before it (image/brand/setup-ui) and DESIGN-LANGUAGE.md. */
+  :root { color-scheme: dark; --bg: #0b0e13; --ink: #eaeef4; --dim: #8e9aa8; --line: rgba(234,238,244,.11); --key: #232c37; --accent: #eda63f; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
     font: 400 clamp(16px, 2.2vw, 26px)/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
@@ -19,13 +20,13 @@
   .list { display: grid; gap: .5em; }
   button { font: inherit; color: var(--ink); background: var(--key); border: 1px solid var(--line); border-radius: .5em;
     min-height: 2.6em; padding: .4em 1em; touch-action: manipulation; }
-  button:active { background: #2a3035; }
+  button:active { background: #2e3947; }
   button.quiet { background: none; color: var(--dim); }
   .field { font: 500 1.2em ui-monospace, monospace; border-bottom: 2px solid var(--accent); min-height: 1.6em; padding: .2em; overflow-wrap: anywhere; }
   .keys { display: grid; grid-template-columns: repeat(10, minmax(2.2em, 1fr)); gap: .3em; max-width: 34em; margin: 0 auto; }
   .keys button { min-height: 2.4em; padding: 0; }
   .wide { grid-column: span 2; }
-  .err { color: #f1a291; }
+  .err { color: #e58272; }
   [hidden] { display: none !important; }
 </style>
 </head>

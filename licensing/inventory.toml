@@ -92,8 +92,8 @@ version = "2.071 (Latin subset)"
 licence = "OFL-1.1"
 copyright = "Copyright 2020 The Plus Jakarta Sans Project Authors"
 url = "https://github.com/tokotype/PlusJakartaSans"
-where = "screen runtime, TV app (themes)"
-paths = ["frontend/runtime/fonts/plus-jakarta-sans-*.woff2", "tv-app/app/src/main/res/font/plus_jakarta_*.ttf"]
+where = "screen runtime, TV app (themes), mini PC setup screens"
+paths = ["frontend/runtime/fonts/plus-jakarta-sans-*.woff2", "tv-app/app/src/main/res/font/plus_jakarta_*.ttf", "image/brand/setup-ui/fonts/plus-jakarta-sans-*.woff2"]
 
 [[item]]
 name = "Atkinson Hyperlegible Next, Cormorant Garamond, Fredoka, Newsreader"
@@ -171,13 +171,15 @@ paths = ["tv-app/app/src/main/assets/meteocons/*"]
 name = "Homeframe mark and wordmark (icons, favicons, lockups)"
 kind = "media"
 licence = "LicenseRef-Project"
-where = "Home Assistant integration and add-on, Raspberry Pi image release files, the server's pages, the docs site and README"
+where = "Home Assistant integration and add-on, Raspberry Pi image release files, the server's pages, the mini PC setup screens and boot pictures, the docs site and README"
 paths = [
   "custom_components/homeframe/brand/*", "addon/icon.png", "addon/logo.png",
   "image/imager/homeframe-icon.svg",
   "backend/homeframe/pages/favicon.svg", "backend/homeframe/pages/favicon-32.png",
   "backend/homeframe/pages/apple-touch-icon.png", "backend/homeframe/pages/icon-*.png",
   "docs/brand/*",
+  "image/brand/setup-ui/img/*", "image/brand/boot/grub/*.png", "image/brand/boot/grub/select-*/*.png",
+  "image/brand/boot/plymouth/homeframe/*.png",
 ]
 notes = "The wordmark is Geist (SIL OFL 1.1) set in outlines; the outlines are part of the mark."
 

@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- The boot pictures, drawn by a browser from the brand's own SVG and the
+     palette, then saved as PNG by tools/shoot.sh --boot. GRUB and Plymouth
+     read PNG only. Each [data-png] box becomes that file, see-through behind. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homeframe boot pictures</title>
+<style>
+  html, body { margin: 0; background: transparent; }
+  body { display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; align-items: flex-start; }
+  [data-png] { display: block; flex: none; overflow: hidden; position: relative; }
+  img[data-png] { height: auto; }
+  .box { position: absolute; box-sizing: border-box; background: #131920; border-style: solid; border-color: #eda63f; }
+</style>
+</head>
+<body>
+<script>
+  // The lockup at each width the splash may want (it scales the nearest down),
+  // and at the two sizes of the menu.
+  [['plymouth/logo-320.png', 320], ['plymouth/logo-640.png', 640], ['plymouth/logo-1280.png', 1280],
+   ['grub/logo-1x.png', 316], ['grub/logo-2x.png', 632]].forEach(function (job) {
+    var img = document.createElement('img');
+    img.src = '../setup-ui/img/lockup-dark.svg';
+    img.width = job[1];
+    img.setAttribute('data-png', job[0]);
+    document.body.appendChild(img);
+  });
+  // The splash's progress line: two flat colors, stretched by the script.
+  [['plymouth/bar-track.png', '#1a212a'], ['plymouth/bar-fill.png', '#eda63f']].forEach(function (job) {
+    var d = document.createElement('div');
+    d.style.cssText = 'width:8px;height:8px;background:' + job[1];
+    d.setAttribute('data-png', job[0]);
+    document.body.appendChild(d);
+  });
+  // The chosen menu entry: one rounded card, cut into the nine pieces GRUB
+  // stretches around an entry (corners fixed, edges and center stretched).
+  [[1, 'grub/select-1x'], [2, 'grub/select-2x']].forEach(function (job) {
+    var k = job[0], cell = 12 * k;
+    ['nw', 'n', 'ne', 'w', 'c', 'e', 'sw', 's', 'se'].forEach(function (name, i) {
+      var d = document.createElement('div');
+      d.style.cssText = 'width:' + cell + 'px;height:' + cell + 'px';
+      d.setAttribute('data-png', job[1] + '/select_' + name + '.png');
+      var box = document.createElement('div');
+      box.className = 'box';
+      box.style.cssText = 'width:' + 3 * cell + 'px;height:' + 3 * cell + 'px;border-radius:' + 12 * k + 'px;border-width:' + 2 * k +
+        'px;left:' + -(i % 3) * cell + 'px;top:' + -Math.floor(i / 3) * cell + 'px';
+      d.appendChild(box);
+      document.body.appendChild(d);
+    });
+  });
+</script>
+</body>
+</html>

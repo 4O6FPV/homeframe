@@ -46,6 +46,19 @@ Use any one of these:
 
 If the PC has no network when it starts (no cable, and no Wi-Fi set during the install), the screen shows its own Wi-Fi setup: pick your network there and type its password.
 
+## The new setup stick (no network needed)
+
+A newer image, `homeframe-pc-amd64-setup.iso`, starts the PC straight into Homeframe's own setup screens and installs from the stick itself. It needs no network, and takes a few minutes, not 15 to 20. It is not the download in **Add a screen** yet: until it is, the steps above are the way that is supported, and this one is for trying out. Write it to a USB stick the same way.
+
+1. Put the stick in the mini PC and start the PC from it, as above. The Homeframe mark shows, then **Welcome to Homeframe**. A mouse, a keyboard or a touchscreen all work.
+2. **Network**: with a network cable plugged in there is nothing to do. Without one, pick your Wi-Fi network and type its password, or choose **My network is not listed** for one that hides its name. You can also choose **Skip for now**: the install does not need a network.
+3. **Disk**: the PC's internal disks are listed by size and model, with what is on each. Pick one, tick **Erase everything on** that disk, and choose **Erase and install**. Everything on that disk is deleted, Windows included. USB disks and the stick itself are never offered.
+4. It shows each step and a percentage, for two to five minutes.
+5. When it says **Homeframe is installed**, take the stick out and choose **Restart now**.
+6. The screen shows **Set up this screen**, with its code and setup key, as above. If you joined Wi-Fi during setup, the screen joins it by itself. The password is kept only in the PC's own network settings, readable by the system alone.
+
+If setup stops with **Homeframe was not installed**, it shows the last lines of its log and you can try again; the stick is not changed. If it says **No disk to install on**, the PC has no internal disk of 8 GB or more that Homeframe may erase: a disk that is part of a RAID or LVM set is never offered. If the screen stays dark after the Homeframe mark, start from the stick again and pick **Set up Homeframe (if the screen stays dark)** in the first menu.
+
 ## Adopt it
 
 1. In Homeframe, open **Screens**, then **Add a screen**. The PC is listed under **Waiting to be set up**.

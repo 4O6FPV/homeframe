@@ -1,0 +1,282 @@
+/* The setup screens' dress: Homeframe's dark palette (DESIGN-LANGUAGE.md,
+   backend/homeframe/pages/auth.css), flat paper cards, no drop shadows, the
+   amber accent with dark ink on it. Dark only: these screens follow a dark
+   boot picture and come before any theme is chosen.
+
+   Sizes are in rem and the rem follows the glass: 16px on an 800x480 panel,
+   growing with the shorter side up to 4K. 3rem is the smallest thing a finger
+   is asked to hit, so it is never under 48px. Directions are logical
+   (inline-start, not left), so a right-to-left language mirrors by itself. */
+@font-face {
+  font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 200 800; font-display: block;
+  src: url("fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+}
+:root {
+  color-scheme: dark;
+  --paper: #0b0e13; --card: #131920; --ink: #eaeef4; --dim: #8e9aa8;
+  --line: rgba(234,238,244,.11); --line-strong: rgba(234,238,244,.3); --field: #1a212a; --key: #232c37;
+  --accent: #eda63f; --accent-ink: #16110a;
+  --alert: #e58272; --alert-wash: rgba(229,130,114,.14);
+  --ok: #58c295; --ok-wash: rgba(88,194,149,.14);
+  --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: ui-monospace, "DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(.2,.7,.3,1);
+  --touch: 3rem;
+  font-size: clamp(16px, 2.2vmin, 48px);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--paper); color: var(--ink);
+  font: 400 1rem/1.5 var(--font); -webkit-font-smoothing: antialiased;
+  overflow: hidden; overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.app {
+  height: 100%; display: flex; flex-direction: column;
+  padding: max(.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+           max(.75rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+/* --- chrome ------------------------------------------------------------------- */
+.top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 1.75rem; }
+.top__mark { width: 1.5rem; height: 1.5rem; flex: none; }
+body[data-screen="welcome"] .top__mark, body[data-screen="loading"] .top__mark { visibility: hidden; }
+.cap {
+  margin: 0; font-size: .75rem; font-weight: 750; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--dim); line-height: 1.3;
+}
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.lost {
+  flex: none; margin: .5rem 0 0; padding: .6rem .9rem; font-size: .875rem;
+  background: var(--alert-wash); border-inline-start: .2rem solid var(--alert); border-radius: .4rem;
+}
+
+/* --- a screen ----------------------------------------------------------------- */
+.view {
+  width: 100%; max-width: 38rem; min-height: 0; margin: auto 0;
+  max-height: 100%; display: flex; flex-direction: column; gap: 1rem; padding: .5rem 0;
+}
+.view--wide { max-width: 44rem; }
+.view__head { flex: none; display: flex; align-items: flex-start; gap: .5rem; }
+.view__head--art { gap: .875rem; }
+.view__head--art .back { margin-block: .25rem 0; margin-inline-end: -.375rem; }
+.view__head--art .view__titles { align-self: center; }
+.view__titles { min-width: 0; flex: 1; }
+h1 {
+  margin: 0; font-size: 1.625rem; font-weight: 750; letter-spacing: -.015em; word-spacing: .06em; line-height: 1.2;
+  overflow-wrap: anywhere; outline: none;
+}
+h1 label { display: block; }
+.view__lede { margin: .35rem 0 0; color: var(--dim); font-size: 1.0625rem; overflow-wrap: anywhere; }
+.view__body { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: .75rem; }
+.view__actions {
+  flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .625rem;
+}
+.hint, .status { margin: 0; color: var(--dim); font-size: .9375rem; }
+.problem {
+  margin: 0; padding: .55rem .8rem; font-size: .9375rem; color: var(--ink);
+  background: var(--alert-wash); border-inline-start: .2rem solid var(--alert); border-radius: .4rem;
+}
+.big { margin: 0; font-size: 1.375rem; font-weight: 650; line-height: 1.3; }
+
+/* --- buttons ------------------------------------------------------------------ */
+button { font: inherit; color: inherit; touch-action: manipulation; }
+.btn {
+  min-height: var(--touch); min-width: 6.5rem; max-width: 100%; padding: .5rem 1.25rem;
+  font-weight: 650; font-size: 1.0625rem; line-height: 1.25; text-align: center;
+  border-radius: .75rem; border: 1px solid var(--line-strong); background: var(--field); color: var(--ink);
+  cursor: pointer; transition: transform 120ms var(--ease), background-color 120ms var(--ease);
+}
+.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn--danger { background: var(--alert); border-color: var(--alert); color: var(--accent-ink); }
+.btn--quiet { background: none; border-color: transparent; color: var(--dim); text-decoration: underline; text-underline-offset: .2em; }
+.btn--quiet { margin-inline-end: auto; }
+.btn:active { transform: scale(.98); }
+.btn[disabled] { background: var(--field); border-color: var(--line); color: var(--dim); cursor: default; transform: none; }
+.back {
+  flex: none; width: var(--touch); height: var(--touch); margin-block: -.45rem; margin-inline-start: -.75rem;
+  display: grid; place-items: center; background: none; border: 0; border-radius: 50%; color: var(--dim); cursor: pointer;
+}
+.back:active { background: var(--field); }
+:focus-visible { outline: .1875rem solid var(--accent); outline-offset: .125rem; }
+.btn--primary:focus-visible, .btn--danger:focus-visible { outline-color: var(--ink); }
+h1:focus-visible { outline: none; }
+
+.icon { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+[dir="rtl"] .icon--flip { transform: scaleX(-1); }
+.art {
+  flex: none; width: 3.5rem; height: 3.5rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--field); color: var(--dim);
+}
+.art .icon { width: 1.75rem; height: 1.75rem; }
+.art--ok { background: var(--ok-wash); color: var(--ok); }
+.art--alert { background: var(--alert-wash); color: var(--alert); }
+
+/* --- welcome ------------------------------------------------------------------ */
+.view--welcome { align-items: center; text-align: center; gap: 1.5rem; }
+.view--welcome .view__titles { flex: none; }
+.view--welcome .view__actions { justify-content: center; }
+.view--welcome .btn { min-width: 12rem; }
+.lockup { width: min(17rem, 70%); height: auto; flex: none; }
+.view--loading { align-items: center; }
+
+/* --- lists: Wi-Fi networks, disks --------------------------------------------- */
+.list {
+  flex: 0 1 auto; min-height: 5.5rem; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  background: var(--card); border: 1px solid var(--line); border-radius: 1.125rem;
+  scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+}
+.list__empty { margin: 0; padding: 1.25rem 1rem; color: var(--dim); }
+.row {
+  width: 100%; min-height: 3.5rem; padding: .5rem 1rem; display: flex; align-items: center; gap: .75rem;
+  background: none; border: 0; border-bottom: 1px solid var(--line); text-align: start; cursor: pointer;
+}
+.row:last-child { border-bottom: 0; }
+.row:active { background: var(--field); }
+.row:focus-visible, .disk--choice:focus-visible { outline-offset: -.1875rem; border-radius: 1rem; }
+.row__name { flex: 1; min-width: 0; font-weight: 600; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.row__note { flex: none; color: var(--ok); font-size: .875rem; font-weight: 650; }
+.row__lock { width: 1.125rem; height: 1.125rem; color: var(--dim); }
+.signal { width: 1.5rem; height: 1.5rem; flex: none; fill: rgba(234,238,244,.2); }
+.signal .is-on { fill: var(--ink); }
+
+.disk { display: flex; align-items: center; gap: .875rem; text-align: start; }
+.disk--only { padding: 1rem 1.125rem; background: var(--card); border: 1px solid var(--line); border-radius: 1.125rem; }
+.disk--choice {
+  width: 100%; min-height: 4rem; padding: .625rem 1rem; background: none; border: 0;
+  border-bottom: 1px solid var(--line); cursor: pointer;
+}
+.disk--choice:last-child { border-bottom: 0; }
+.disk--choice:active { background: var(--field); }
+.disk__icon { width: 2rem; height: 2rem; color: var(--dim); }
+.disk__facts { min-width: 0; display: flex; flex-direction: column; }
+.disk__name { font-weight: 650; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.disk__about { color: var(--dim); font-size: .9375rem; }
+.radio {
+  flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; border: .125rem solid var(--dim);
+  display: grid; place-items: center;
+}
+.is-on > .radio { border-color: var(--accent); }
+.is-on > .radio::after { content: ""; width: .75rem; height: .75rem; border-radius: 50%; background: var(--accent); }
+
+/* --- erase confirmation ------------------------------------------------------- */
+.view--confirm .view__body { overflow-y: auto; }
+.erased { flex: none; padding: .875rem 1.125rem; background: var(--alert-wash); border: 1px solid rgba(229,130,114,.4); border-radius: 1.125rem; }
+.erased .cap { color: var(--alert); }
+.erased__disk.disk__about { margin: .25rem 0 0; font-weight: 650; font-size: 1.0625rem; color: var(--ink); overflow-wrap: anywhere; }
+.erased ul { margin: .25rem 0 0; padding-inline-start: 1.25rem; }
+.agree {
+  flex: none; width: 100%; min-height: 3.5rem; padding: .5rem 1rem; display: flex; align-items: center; gap: .875rem;
+  background: var(--card); border: 1px solid var(--line-strong); border-radius: 1.125rem; text-align: start;
+  font-weight: 600; cursor: pointer; overflow-wrap: anywhere;
+}
+.agree.is-on { border-color: var(--alert); }
+.tick {
+  flex: none; width: 1.75rem; height: 1.75rem; border-radius: .4rem; border: .125rem solid var(--dim);
+  display: grid; place-items: center; color: transparent;
+}
+.tick .icon { width: 1.25rem; height: 1.25rem; stroke-width: 2.6; }
+.is-on > .tick { background: var(--alert); border-color: var(--alert); color: var(--accent-ink); }
+
+/* --- typing: a field and the keyboard ----------------------------------------- */
+.view--typing { max-width: 50rem; height: 100%; margin: 0; gap: .5rem; padding-bottom: 0; }
+.typing__row { flex: none; display: flex; flex-wrap: wrap; gap: .5rem; }
+.field {
+  flex: 1 1 14rem; min-width: 0; display: flex; align-items: stretch; min-height: calc(var(--touch) + 2px);
+  background: var(--field); border: 1px solid var(--line-strong); border-radius: .75rem; overflow: hidden;
+}
+.field:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.field__input {
+  flex: 1; min-width: 0; padding: 0 .875rem; background: none; border: 0; outline: none; color: var(--ink);
+  font: 500 1.25rem/1 var(--mono); letter-spacing: .02em; text-align: left;
+  user-select: text; -webkit-user-select: text; caret-color: var(--accent);
+}
+.field__toggle {
+  flex: none; min-width: 4.5rem; padding: 0 .875rem; background: none; border: 0; border-inline-start: 1px solid var(--line);
+  color: var(--ink); font-weight: 650; cursor: pointer;
+}
+.field__toggle:focus-visible { outline-offset: -.1875rem; }
+.view--typing .hint, .view--typing .problem { flex: none; }
+.kb { margin-top: auto; padding-top: .25rem; flex: none; width: 100%; display: flex; flex-direction: column; margin-inline: auto; }
+.kb__row { display: flex; justify-content: center; }
+/* The button is the target and fills its cell; the cap inside is what is seen.
+   No gap between targets: a finger between two keys still types one of them. */
+.kb__key {
+  flex: 1 1 0; min-width: 0; height: clamp(3rem, 11vh, 3.5rem); padding: .1875rem; background: none; border: 0; cursor: pointer;
+  max-width: 10%;
+}
+.kb__cap {
+  width: 100%; height: 100%; display: grid; place-items: center; border-radius: .5rem;
+  background: var(--key); color: var(--ink); font: 500 1.25rem/1 var(--font);
+}
+.kb__key:active .kb__cap { background: var(--accent); color: var(--accent-ink); }
+.kb__key:focus-visible { outline: none; }
+.kb__key:focus-visible .kb__cap { outline: .1875rem solid var(--accent); outline-offset: -.1875rem; }
+.kb__key--shift, .kb__key--backspace, .kb__key--numbers, .kb__key--symbols, .kb__key--letters { flex-grow: 1.5; max-width: 15%; }
+.kb__key--shift .kb__cap, .kb__key--backspace .kb__cap, .kb__key--numbers .kb__cap,
+.kb__key--symbols .kb__cap, .kb__key--letters .kb__cap { background: var(--field); font-size: 1rem; font-weight: 650; }
+.kb__key--shift[aria-pressed="true"] .kb__cap { color: var(--accent); }
+.kb__key--shift.is-locked .kb__cap { background: var(--accent); color: var(--accent-ink); }
+.kb__key--space { flex-grow: 6; max-width: 60%; }
+.kb__icon { width: 1.5rem; height: 1.5rem; }
+
+/* --- waiting, installing, done ------------------------------------------------- */
+.spinner {
+  flex: none; width: 3rem; height: 3rem; border-radius: 50%;
+  border: .25rem solid var(--field); border-top-color: var(--accent); animation: turn 900ms linear infinite;
+}
+@keyframes turn { to { transform: rotate(360deg); } }
+.progress { flex: none; display: flex; flex-direction: column; gap: .5rem; }
+.percent {
+  margin: 0; font-size: 4rem; font-weight: 250; letter-spacing: -.04em; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.bar { height: .625rem; border-radius: .3125rem; background: var(--field); overflow: hidden; display: flex; }
+.bar__fill { background: var(--accent); border-radius: .3125rem; transition: width 600ms var(--ease); }
+.steps { flex: none; list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.step { display: flex; align-items: center; gap: .75rem; color: var(--dim); }
+.step.is-now { color: var(--ink); font-weight: 650; }
+.step__mark {
+  flex: none; width: 1.375rem; height: 1.375rem; border-radius: 50%; border: .125rem solid var(--line-strong);
+  display: grid; place-items: center;
+}
+.step.is-done .step__mark { background: var(--ok); border-color: var(--ok); color: var(--accent-ink); }
+.step.is-done .icon { width: 1rem; height: 1rem; stroke-width: 2.8; }
+.step.is-now .step__mark { border-color: var(--accent); }
+.step.is-now .step__mark::after { content: ""; width: .625rem; height: .625rem; border-radius: 50%; background: var(--accent); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .35; } }
+.log {
+  margin: 0; flex: 0 1 auto; min-height: 3rem; overflow: auto; padding: .75rem 1rem; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: .875rem;
+  font: 400 .8125rem/1.5 var(--mono); color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere;
+  user-select: text; -webkit-user-select: text;
+}
+
+/* --- short glass: 800x480 and its kin ------------------------------------------ */
+@media (max-height: 34rem) {
+  .view { gap: .625rem; padding: .25rem 0; }
+  h1 { font-size: 1.375rem; }
+  .view__lede { font-size: 1rem; margin-top: .2rem; }
+  .art { width: 2.75rem; height: 2.75rem; }
+  .view__head--art .back { margin-block: -.125rem 0; }
+  .art .icon { width: 1.5rem; height: 1.5rem; }
+  .percent { font-size: 3rem; }
+  .view--welcome { gap: 1rem; }
+  .lockup { width: min(14rem, 60%); }
+}
+/* --- narrow glass: a panel on its side ------------------------------------------ */
+@media (max-width: 34rem) {
+  .view__actions .btn { flex: 1 1 auto; }
+  .btn--quiet { flex-basis: 100%; order: 3; margin-inline-end: 0; }
+  .view--typing .btn--primary { flex: 1 1 100%; }
+  .app { padding-inline: .75rem; }
+  .view--typing .kb { width: calc(100% + 1.5rem); margin-inline: -.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .spinner { border-color: var(--accent); border-style: dotted; }
+}

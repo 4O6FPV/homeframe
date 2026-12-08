@@ -1,0 +1,28 @@
+# The setup screens: the same kiosk stack as an installed screen (labwc and
+# Chromium as the hadash user), opening the setup program's page. With a
+# pointer: a mouse may be all this PC has.
+[Unit]
+Description=Homeframe setup screen (Chromium, Wayland via labwc)
+Requires=homeframe-setup.service
+After=homeframe-setup.service plymouth-start.service systemd-user-sessions.service seatd.service
+Wants=seatd.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=hadash
+Group=hadash
+SupplementaryGroups=video input render
+RuntimeDirectory=homeframe-setup-kiosk
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/homeframe-setup-kiosk
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+Environment=HOME=/var/lib/hadash-kiosk
+# The splash stays on the screen until the browser draws over it
+# (image/brand/boot/README.md).
+ExecStartPre=+-/usr/bin/plymouth deactivate
+ExecStartPost=+-/bin/sh -c 'sleep 2; /usr/bin/plymouth quit --retain-splash'
+ExecStart=/usr/bin/labwc -C /usr/lib/homeframe-setup/labwc -S /usr/lib/homeframe-setup/browser
+TimeoutStopSec=10
+Restart=always
+RestartSec=2

@@ -1,0 +1,23 @@
+#!/bin/sh
+# The setup's browser, started by labwc: an installed screen's command line
+# (agent/kiosk/hadash-browser) without the DevTools port and with nothing
+# kept (the profile is in memory and gone at restart). Drawn in software:
+# these few still screens need no GPU, and they must come up the same on a
+# PC whose graphics driver is not working yet.
+url="$(cat /run/homeframe-setup/url)"
+exec /usr/bin/chromium \
+  --kiosk \
+  --noerrdialogs \
+  --disable-infobars \
+  --disable-session-crashed-bubble \
+  --disable-features=TranslateUI \
+  --check-for-update-interval=31536000 \
+  --ozone-platform=wayland \
+  --disable-gpu \
+  --default-background-color=0b0e13ff \
+  --no-first-run \
+  --password-store=basic \
+  --disable-sync \
+  --incognito \
+  --user-data-dir=/run/homeframe-setup-kiosk/profile \
+  "$url"

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Homeframe
+Description=The Homeframe lockup on dark paper, with a thin line while starting.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/homeframe
+ScriptFile=/usr/share/plymouth/themes/homeframe/homeframe.script

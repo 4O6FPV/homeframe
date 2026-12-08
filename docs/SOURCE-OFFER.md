@@ -11,7 +11,11 @@ other people's open-source software, unmodified:
   `apk-tools`, musl and the Docker command-line tools, plus cosign;
 - the **Raspberry Pi image** is Raspberry Pi OS Lite (built with pi-gen), and
   the **mini PC installer** is Debian's installer, each with the Linux kernel
-  and a whole operating system around Homeframe's screen software.
+  and a whole operating system around Homeframe's screen software. The
+  **mini PC setup stick** is a complete Debian 13 system (the one it copies
+  to the PC's disk), including Chromium and Debian's `non-free-firmware`
+  packages for graphics and Wi-Fi, which are redistributed unmodified under
+  their own licenses.
 
 Some of these programs are under the GNU General Public License (GPL), the
 GNU Lesser General Public License (LGPL) or similar licenses, which give you
@@ -26,7 +30,9 @@ helper; for the mini PC installer, the installer's own
 packages and the ISO's package pool: what it downloads while it installs comes
 from Debian directly). The files are `server-`, `addon-`, `demo-` and `updater-<arch>-packages.txt`
 for the container images, `pi-arm64-packages.txt` for the Raspberry Pi image
-and `pc-amd64-packages.txt` for the mini PC installer. The source for each of those versions is
+and `pc-amd64-packages.txt` for the mini PC installer (`pc-amd64-setup-packages.txt` for the
+mini PC setup stick: every package of the system on it, read with `dpkg-query`, and the two
+live-boot packages whose scripts are in its start-up image). The source for each of those versions is
 published by the projects we take them from, and stays available:
 
 | Image | Source for the listed versions |
@@ -35,6 +41,7 @@ published by the projects we take them from, and stays available:
 | Updater helper image | Alpine: each package's build recipe (its upstream source and Alpine's patches) at <https://gitlab.alpinelinux.org/alpine/aports>, on the branch of the Alpine release the image names; CPython at <https://www.python.org/downloads/source/>; cosign at <https://github.com/sigstore/cosign> (the listed tag) |
 | Raspberry Pi image | Raspberry Pi OS: <https://archive.raspberrypi.com/debian/> (`deb-src`), Debian as above, the Linux kernel at <https://github.com/raspberrypi/linux>, and pi-gen at <https://github.com/RPi-Distro/pi-gen> |
 | Mini PC installer | Debian, as above, including the installer at <https://salsa.debian.org/installer-team> |
+| Mini PC setup stick | Debian, as above (the `main` and `non-free-firmware` components); firmware packages that have no source are listed with their licenses in the image |
 
 ## Written offer
 

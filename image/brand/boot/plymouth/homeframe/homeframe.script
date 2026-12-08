@@ -1,0 +1,76 @@
+# Homeframe's splash: the lockup in the middle of dark paper and, while the
+# computer starts, a thin amber line under it. No words, ever: messages,
+# prompts and status lines are taken and dropped.
+
+# --paper #0b0e13
+Window.SetBackgroundTopColor(0.043, 0.055, 0.075);
+Window.SetBackgroundBottomColor(0.043, 0.055, 0.075);
+
+screen.w = Window.GetWidth();
+screen.h = Window.GetHeight();
+screen.short = Math.Min(screen.w, screen.h);
+
+# The lockup as wide as the first setup screen draws it: about three eighths
+# of the shorter side, never under 240 or over 70% of the width.
+logo.want = Math.Int(screen.short * 0.374);
+if (logo.want < 240) logo.want = 240;
+if (logo.want > screen.w * 0.7) logo.want = Math.Int(screen.w * 0.7);
+
+# The smallest picture that is big enough, so scaling only ever goes down.
+if (logo.want <= 320) logo.file = "logo-320.png";
+else if (logo.want <= 640) logo.file = "logo-640.png";
+else logo.file = "logo-1280.png";
+logo.source = Image(logo.file);
+logo.h = Math.Int(logo.want * logo.source.GetHeight() / logo.source.GetWidth());
+logo.image = logo.source.Scale(logo.want, logo.h);
+logo.sprite = Sprite(logo.image);
+logo.x = Window.GetX() + Math.Int((screen.w - logo.want) / 2);
+logo.y = Window.GetY() + Math.Int((screen.h - logo.h) / 2);
+logo.sprite.SetPosition(logo.x, logo.y, 10);
+
+# The line: a track and a fill, both flat. Only while starting up.
+bar.w = Math.Int(logo.want * 0.5);
+bar.h = Math.Int(screen.short / 160);
+if (bar.h < 3) bar.h = 3;
+bar.x = Window.GetX() + Math.Int((screen.w - bar.w) / 2);
+bar.y = logo.y + logo.h + Math.Int(logo.h * 1.5);
+bar.fill_source = Image("bar-fill.png");
+bar.drawn = -1;
+
+if (Plymouth.GetMode() == "boot") {
+  bar.track = Sprite(Image("bar-track.png").Scale(bar.w, bar.h));
+  bar.track.SetPosition(bar.x, bar.y, 10);
+  bar.fill = Sprite();
+  bar.fill.SetPosition(bar.x, bar.y, 11);
+}
+
+fun on_progress(duration, progress) {
+  if (Plymouth.GetMode() != "boot") return;
+  # Starting is never "done" until the next screen takes over: stop short.
+  width = Math.Int(bar.w * Math.Min(progress, 1) * 0.95);
+  if (width < bar.h) width = bar.h;
+  if (width == bar.drawn) return;
+  bar.drawn = width;
+  bar.fill.SetImage(bar.fill_source.Scale(width, bar.h));
+}
+Plymouth.SetBootProgressFunction(on_progress);
+
+# Nothing to read on this screen.
+fun on_message(text) { }
+fun on_hide_message(text) { }
+fun on_status(status) { }
+fun on_normal() { }
+fun on_prompt(prompt, entry, is_secret) { }
+fun on_password(prompt, bullets) { }
+Plymouth.SetMessageFunction(on_message);
+Plymouth.SetHideMessageFunction(on_hide_message);
+Plymouth.SetUpdateStatusFunction(on_status);
+Plymouth.SetDisplayNormalFunction(on_normal);
+Plymouth.SetDisplayQuestionFunction(on_prompt);
+Plymouth.SetDisplayPasswordFunction(on_password);
+
+fun on_quit() {
+  if (bar.fill) bar.fill.SetOpacity(0);
+  if (bar.track) bar.track.SetOpacity(0);
+}
+Plymouth.SetQuitFunction(on_quit);

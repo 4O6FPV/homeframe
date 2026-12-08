@@ -1,0 +1,79 @@
+# Every package on the Homeframe setup stick beyond Debian's base system
+# (mmdebstrap --variant=important: what the Debian installer's own base is).
+# One name per line. The same system is copied to the PC's disk, so this is
+# also what an installed screen has. build-live.sh caches the base by this
+# file's hash.
+
+# Kernel, boot (UEFI with Secure Boot's shim, and legacy BIOS), early boot.
+linux-image-amd64
+initramfs-tools
+zstd
+grub-efi-amd64
+grub-efi-amd64-signed
+shim-signed
+grub-pc-bin
+efibootmgr
+intel-microcode
+amd64-microcode
+plymouth
+plymouth-themes
+
+# What the Debian installer adds to its base on a PC.
+sudo
+locales
+console-setup
+keyboard-configuration
+dbus
+libpam-systemd
+systemd-timesyncd
+apparmor
+
+# The preseed's pkgsel line, and NetworkManager's Wi-Fi half.
+ca-certificates
+curl
+python3
+python3-venv
+avahi-daemon
+network-manager
+wpasupplicant
+iw
+wireless-regdb
+rfkill
+
+# What agent/install.sh --image --pair installs (the kiosk and its tools).
+python3-pip
+python3-setuptools
+chromium
+cage
+seatd
+labwc
+wlopm
+wlrctl
+kanshi
+wlr-randr
+uhubctl
+avahi-utils
+mesa-va-drivers
+intel-media-va-driver
+
+# Firmware (Debian's non-free-firmware): graphics, Wi-Fi, Bluetooth, sound.
+firmware-linux-free
+firmware-linux-nonfree
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-misc-nonfree
+firmware-iwlwifi
+firmware-realtek
+firmware-mediatek
+firmware-atheros
+firmware-brcm80211
+firmware-sof-signed
+
+# The setup's own tools: partition, format.
+fdisk
+dosfstools
+e2fsprogs
+
+# Only for building the stick's own initrd; purged before the system is packed.
+live-boot
+live-boot-initramfs-tools

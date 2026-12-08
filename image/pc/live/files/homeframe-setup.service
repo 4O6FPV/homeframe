@@ -1,0 +1,19 @@
+# The setup program on the USB stick (image/pc/live/setup/hf_setup.py).
+# Only on the stick: the generator beside it wants this when the kernel
+# command line says homeframe.setup, and the setup removes both from the disk.
+[Unit]
+Description=Homeframe setup
+After=NetworkManager.service dbus.service
+Wants=NetworkManager.service
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/python3 /usr/lib/homeframe-setup/hf_setup.py
+RuntimeDirectory=homeframe-setup
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=2
+# Root, because it partitions a disk; nothing from the network reaches it
+# (127.0.0.1 only, a per-start token).
+NoNewPrivileges=true
+ProtectHome=true

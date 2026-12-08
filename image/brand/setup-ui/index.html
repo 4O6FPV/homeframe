@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>Homeframe</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <svg class="top__mark" viewBox="12 12 40 40" role="img" aria-label="Homeframe">
+      <rect x="12" y="12" width="16" height="40" rx="3" fill="#eceef1"/>
+      <rect x="31" y="28" width="21" height="24" rx="3" fill="#eda63f"/>
+    </svg>
+    <p class="cap" id="step" hidden></p>
+  </header>
+  <main class="stage" id="stage"></main>
+  <p class="lost" id="lost" role="alert" hidden></p>
+</div>
+<script src="js/i18n.js"></script>
+<script src="js/keyboard.js"></script>
+<script src="js/flow.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

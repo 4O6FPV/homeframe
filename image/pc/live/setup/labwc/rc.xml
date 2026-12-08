@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!-- labwc for the setup screens: one fullscreen browser, nothing else
+     (agent/kiosk/labwc/rc.xml, with the pointer left visible). -->
+<labwc_config>
+  <core>
+    <decoration>client</decoration>
+    <gap>0</gap>
+  </core>
+  <theme>
+    <titlebar><showTitle>no</showTitle></titlebar>
+  </theme>
+  <!-- One inert binding: any <keybind> stops labwc loading its defaults
+       (Alt-Tab, Super-key launchers, the root menu's terminal entry). -->
+  <keyboard>
+    <keybind key="W-F24"><action name="None"/></keybind>
+  </keyboard>
+  <mouse>
+    <default/>
+    <context name="Root"><mousebind button="Right" action="Press"><action name="None"/></mousebind>
+      <mousebind button="Left" action="Press"><action name="None"/></mousebind>
+      <mousebind button="Middle" action="Press"><action name="None"/></mousebind></context>
+  </mouse>
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no" skipTaskbar="yes"/>
+  </windowRules>
+</labwc_config>

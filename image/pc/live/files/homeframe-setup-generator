@@ -1,0 +1,20 @@
+#!/bin/sh
+# systemd generator, on the USB stick only (the setup deletes it from the
+# disk). Started from the stick (homeframe.setup on the kernel command line),
+# the system is the installed screen's own, so what an installed screen runs
+# must stay off: no agent, no pairing code, no kiosk, no updates, no rename.
+# The setup program and its screen start instead.
+set -eu
+early="${2:-/run/systemd/generator.early}"
+grep -qw 'homeframe\.setup' /proc/cmdline || exit 0
+mkdir -p "$early/multi-user.target.wants"
+for unit in hadash-agent.service hadash-kiosk.service hadash-hostname.service \
+            hadash-os-update.timer hadash-os-update.service hadash-update.path \
+            hadash-update-recover.service hadash-pin.path hadash-wifi.path hadash-locate.path \
+            hadash-wifi-keeper.timer hadash-kiosk-restart.path hadash-screen-cycle.path \
+            apt-daily.timer apt-daily-upgrade.timer getty@tty1.service; do
+  ln -sf /dev/null "$early/$unit"
+done
+for unit in homeframe-setup.service homeframe-setup-kiosk.service; do
+  ln -sf "/usr/lib/systemd/system/$unit" "$early/multi-user.target.wants/$unit"
+done

@@ -10,6 +10,14 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Mini PC setup stick (#227):** a new image, `homeframe-pc-amd64-setup.iso`,
+  starts a mini PC straight into Homeframe's own setup screens: welcome,
+  network (a cable, or pick a Wi-Fi network and type its password), which disk
+  to erase, a progress bar, then "remove the USB stick". It installs from the
+  stick itself in a few minutes with no network, and the first start shows the
+  pairing code and setup key as before. Wi-Fi chosen during setup is carried
+  over. The Debian-installer image stays the default download for now; see
+  the mini PC help page to try the new one.
 - **Next photo on the walls, and lists in the trash (#71):** an assistant or
   Home Assistant can now move a Frame, or a wall or tablet resting on photos,
   on to its next picture, and is told which screens were offline or not showing
