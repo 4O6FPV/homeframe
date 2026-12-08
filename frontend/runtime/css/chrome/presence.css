@@ -30,7 +30,8 @@
 .hd-presence.is-light-only { visibility: hidden; }
 
 /* The edge light: listening breathes blue, thinking sweeps violet, a reply runs
-   green, a call is red (pulsing while it rings). Seen from across the room. */
+   green, a call is red (pulsing while it rings), the doorbell a soft white.
+   Seen from across the room. */
 .hd-edgelight {
   position: fixed;
   inset-inline-start: 0;
@@ -68,6 +69,8 @@
 .hd-edgelight[data-state='replying'] { --hd-edge: var(--hd-win-sense-green); --hd-edge-glow: var(--hd-win-sense-green-a50); animation: hd-edge-breathe .9s ease-in-out infinite; }
 .hd-edgelight[data-state='error'] { --hd-edge: var(--hd-win-sense-amber); --hd-edge-glow: var(--hd-win-sense-amber-a50); }
 .hd-edgelight[data-state='ringing'] { --hd-edge: var(--hd-win-sense-red); --hd-edge-glow: var(--hd-win-sense-red-a60); animation: hd-edge-breathe .7s ease-in-out infinite; }
+/* The doorbell: a soft white, slower. Red reads as an alarm. */
+.hd-edgelight[data-state='door'] { --hd-edge: var(--hd-win-fg-a60); --hd-edge-glow: var(--hd-win-fg-a25); animation: hd-edge-breathe 2.4s ease-in-out infinite; }
 .hd-edgelight[data-state='call'] { --hd-edge: var(--hd-win-sense-red-2); --hd-edge-glow: var(--hd-win-sense-red-2-a45); }
 
 @keyframes hd-edge-breathe { 50% { opacity: .45; } }

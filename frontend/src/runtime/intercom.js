@@ -130,7 +130,7 @@ export function createIntercom({
     if (!presence) return;
     const { call } = getIntercom();
     const live = call && !root.hidden;
-    presence.setLight('intercom', !live ? 'idle' : call.state === 'ringing' ? 'ringing'
+    presence.setLight('intercom', !live ? 'idle' : call.state === 'ringing' ? (isDoor(call) ? 'door' : 'ringing')
       : ['live', 'sending', 'waiting', 'recording'].includes(call.state) ? 'call' : 'idle');
     presence.update();
     if (isCard() && root.parentNode !== host) host.appendChild(root);

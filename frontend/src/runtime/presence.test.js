@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createPresence, freeSpot } from './presence.js';
+import { createPresence, freeSpot, LIGHT_ORDER } from './presence.js';
 import { createVoiceIndicator } from './voice-indicator.js';
 
 const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
@@ -56,6 +56,16 @@ describe('the edge light', () => {
     expect(p.light.dataset.state).toBe('listening');
     p.setLight('voice', 'idle');
     expect(p.light.dataset.state).toBe('idle');
+    p.destroy();
+  });
+
+  it('shows the doorbell over a call, and under a call that rings', () => {
+    const p = createPresence({ host: document.body });
+    p.setLight('voice', 'replying');
+    p.setLight('intercom', 'door');
+    expect(p.light.dataset.state).toBe('door');
+    expect(LIGHT_ORDER.indexOf('door')).toBeLessThan(LIGHT_ORDER.indexOf('call'));
+    expect(LIGHT_ORDER.indexOf('ringing')).toBeLessThan(LIGHT_ORDER.indexOf('door'));
     p.destroy();
   });
 

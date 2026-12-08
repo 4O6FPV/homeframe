@@ -5,7 +5,7 @@
  *
  * - The edge light: a thin glow along the bottom edge, the way a smart speaker
  *   lights up, readable from across the room. One state at a time, the most
- *   important wins (ringing > on a call > voice).
+ *   important wins (ringing > the doorbell > on a call > voice).
  * - The spot: the words (what was heard, the answer, who is on the line), in the
  *   free part of the face: beside the clock and its lines, below the header,
  *   above the tiles; with a sheet open, below or above it. Measured each time it
@@ -35,7 +35,7 @@ const STEP = 8;             // rows tried, nearest the middle first
 const REPLACE_MS = 1000;    // re-measured while showing: a sheet opens, a tile grows
 
 /** Light states, most important first. */
-export const LIGHT_ORDER = ['ringing', 'call', 'error', 'replying', 'thinking', 'listening'];
+export const LIGHT_ORDER = ['ringing', 'door', 'call', 'error', 'replying', 'thinking', 'listening'];
 
 /**
  * Where a card `w` x `h` fits on a `W` x `H` screen clear of `rects` (DOMRect-like,

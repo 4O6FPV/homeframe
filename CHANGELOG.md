@@ -10,6 +10,8 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A calmer doorbell (#135):** the doorbell's card and the light along the
+  bottom of the screen are no longer red. Red stays for calls and alarms.
 - **TV and tablet apps in Arabic (#133):** both apps carry Arabic for every string in their `strings.xml` (with all six plural forms), so Arabic's coverage of the TV and tablet apps goes from 0% to 100%. The tablet's pairing code and server address stay left to right on a mirrored screen. Most of the TV's on-screen words are not in `strings.xml` yet and stay English.
 - **TV and tablet apps: "Remove animations" is respected (#133):** with Android's animations turned off, nothing in the TV app slides, lifts or grows (screens, alert chips, the film preview and announcements only appear), the weather icons hold still, the morning screen shows a still sky instead of its looping clip, the live dot stays lit and loading placeholders stop shimmering. The tablet app's sheets appear without sliding; its board already got the signal from Android.
 - **TV and tablet apps: TalkBack (#133):** on the TV, buttons drawn as symbols say what they do ("Previous track", "Play", "Volume up"), settings say their value, volume and brightness say their level, tabs say which is showing and camera tiles say the camera's name. On the tablet, titles are headings, the pairing code is read digit by digit, and "Reconnecting" and pairing errors are announced as they change.

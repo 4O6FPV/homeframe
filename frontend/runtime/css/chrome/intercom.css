@@ -55,6 +55,8 @@
 .hd-intercom.is-card .hd-intercom__line { white-space: normal; }
 .hd-intercom.is-card .hd-intercom__dot { width: 1em; height: 1em; background: var(--hd-win-call-hangup); animation: hd-intercom-pulse 1.2s ease-in-out infinite; }
 .hd-intercom.is-card.is-urgent { border-color: var(--hd-win-attention); }
+/* The door is a visitor, not an alarm: no red around its card. */
+.hd-intercom.is-card.is-door { border-color: var(--hd-win-fg-a16); }
 .hd-intercom.is-card .hd-intercom__btn { min-width: 7em; }
 
 @keyframes hd-intercom-pulse { 50% { transform: scale(1.35); opacity: .6; } }
