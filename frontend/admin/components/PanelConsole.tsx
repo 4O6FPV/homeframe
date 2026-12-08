@@ -310,7 +310,7 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
   );
 }
 
-const SPEAKER_DEFAULTS: TabletSpeaker = { enabled: false, server_url: null };
+const SPEAKER_DEFAULTS: TabletSpeaker = { enabled: false, server_url: null, duck: true };
 
 /** A Sendspin server's address (backend models/panel.py `SENDSPIN_URL`). */
 const SENDSPIN_URL = /^wss?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/;
@@ -325,6 +325,7 @@ export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
   const saved = { ...SPEAKER_DEFAULTS, ...panel.tablet_speaker };
   const [enabled, setEnabled] = useState(saved.enabled);
   const [address, setAddress] = useState(saved.server_url ?? '');
+  const [duck, setDuck] = useState(saved.duck !== false);
   const { status, run } = useAction();
   const device = panel.tablet_voice?.name || defaultDeviceName(panel.id);
   const addressOk = address === '' || SENDSPIN_URL.test(address);
@@ -347,6 +348,20 @@ export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
       </div>
       <p className="m-0 text-xs">{t('admin.speaker.addressHint')}</p>
       {!addressOk && <Note tone="alert">{t('admin.speaker.addressBad')}</Note>}
+      <div className="hda-row flex-wrap items-center gap-sm">
+        <Check
+          label={t('admin.speaker.duck')}
+          checked={duck}
+          onChange={(event) => {
+            const wanted = event.target.checked;
+            run(t('admin.speaker.saving'), async () => {
+              await api.tabletSpeaker(panel.id, { duck: wanted });
+              setDuck(wanted);
+              return wanted ? t('admin.speaker.duckOn') : t('admin.speaker.duckOff');
+            });
+          }}
+        />
+      </div>
       <div className="hda-row flex-wrap items-center gap-sm">
         <Button
           size="tiny"
@@ -844,7 +859,12 @@ export function ExitPinEditor({ panel }: { panel: PanelInfo }) {
   );
 }
 
-export function PanelConsole({ panel, onClose }: { panel: PanelInfo; onClose: () => void }) {
+export function PanelConsole({ panel, onClose, hideAudio = false }: {
+  panel: PanelInfo;
+  onClose: () => void;
+  /** The speaker, sound levels, intercom and chime live on the screen's Audio page. */
+  hideAudio?: boolean;
+}) {
   const fully = (panel.kind ?? 'agent') === 'fully';
   // The Homeframe tablet app: an agent with no Pi under it.
   const tablet = panel.platform === 'android';
@@ -1074,10 +1094,10 @@ export function PanelConsole({ panel, onClose }: { panel: PanelInfo; onClose: ()
       {tablet && <CameraStreamEditor panel={panel} />}
       {tablet && <DisplayCareEditor panel={panel} />}
       {tablet && <VoiceSatelliteEditor panel={panel} />}
-      {tablet && <SpeakerEditor panel={panel} />}
-      {tablet && <SoundLevelsEditor panel={panel} />}
-      {tablet && <IntercomEditor panel={panel} />}
-      {panel.use !== 'personal' && <MessageChimeEditor panel={panel} />}
+      {!hideAudio && tablet && <SpeakerEditor panel={panel} />}
+      {!hideAudio && tablet && <SoundLevelsEditor panel={panel} />}
+      {!hideAudio && tablet && <IntercomEditor panel={panel} />}
+      {!hideAudio && panel.use !== 'personal' && <MessageChimeEditor panel={panel} />}
       {guide && (fully || tablet) && <TabletSetup panel={panel} onClose={() => setGuide(false)} />}
       <WhoIsLooking panel={panel} />
 

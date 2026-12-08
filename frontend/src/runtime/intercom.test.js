@@ -222,7 +222,11 @@ describe('the Intercom sheet', () => {
     expect(getIntercom().missed).toHaveLength(1);
     const texts = () => [...body.querySelectorAll('button')].map((b) => strip(b.textContent));
     expect(texts()[0]).toMatch(/^Kitchen · .* · during quiet hours$/);
-    expect(texts()).toEqual(expect.arrayContaining(['Clear', 'Kitchen · Call', 'Sam · Call · in Kitchen', 'Urgent']));
+    expect(texts()).toEqual(expect.arrayContaining(['Clear', 'Kitchen · Call', 'Sam · Call · in Kitchen']));
+    // Urgent is a switch above the list, not a person to call.
+    const urgentSwitch = body.querySelector('.hd-intercom-sheet__urgent [role="switch"]');
+    expect(urgentSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(texts()).not.toContain('Urgent');
     // A tap on the missed call calls back, and the missed calls are seen.
     body.querySelector('.hd-intercom-sheet__missed button').click();
     await flush();

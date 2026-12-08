@@ -533,6 +533,8 @@ class TabletSpeaker(BaseModel):
     # Music Assistant's Sendspin server; None is the Music Assistant
     # connection's host on Sendspin's port (8927), else found on the network.
     server_url: str | None = Field(default=None, pattern=SENDSPIN_URL, max_length=255)
+    # Dip the music for a few seconds under a chime or a message (messages/chime.py).
+    duck: bool = True
 # --- end Tablet as a speaker ---
 
 

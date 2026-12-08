@@ -159,6 +159,11 @@ class MessageChime:
         speaker = getattr(self._panel(key), "tablet_speaker", None)
         return bool(getattr(speaker, "enabled", False))
 
+    def _ducks(self, key: str) -> bool:
+        """A speaker tablet whose household has not turned ducking off."""
+        speaker = getattr(self._panel(key), "tablet_speaker", None)
+        return self._is_speaker(key) and bool(getattr(speaker, "duck", True))
+
     def _sounds_itself(self, key: str) -> bool:
         """A Pi or the Homeframe tablet app: launched to play without a touch."""
         panel = self._panel(key)
@@ -215,7 +220,7 @@ class MessageChime:
                 })
                 # A tablet that is a speaker (#85) dips its music while its page
                 # chimes: the page cannot tell the app, so the server does.
-                if self._is_speaker(key):
+                if self._ducks(key):
                     directives.send(key, {"type": "speaker_duck", "seconds": SPEAKER_DUCK_SECONDS})
         house = getattr(self._ctx, "house", None)
         send = getattr(house, "send_tvs", None)

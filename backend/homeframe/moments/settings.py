@@ -7,7 +7,7 @@ under Settings or `PUT /api/moments/settings` is in force at once.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -50,6 +50,10 @@ class MomentSettings(BaseModel):
     #: A bedroom's screen wakes with its people's day at their usual time or
     #: when they get up, alarm or not (moments/morning.py).
     morning_wake: bool = True
+    #: Somebody who leaves a bedroom whose own screen stayed dark (somebody
+    #: there still sleeps, or it has no screen) wakes the first screen they
+    #: pass instead. Needs `morning_wake`.
+    morning_wake_next: bool = True
     #: The kitchen's screen shows the brief of everyone at home in the morning.
     morning_kitchen: bool = True
     #: The house's kitchen, by room id. Empty: the room named Kitchen, if any.
@@ -57,6 +61,16 @@ class MomentSettings(BaseModel):
     #: In the morning while it is dark out, the lights of each room you walk into
     #: on your way to the kitchen come on. Opt-in.
     morning_lights: bool = False
+    #: When the lights Homeframe turned on in the morning go back off, in a room
+    #: that has been empty a while: "end" once the morning is over, "left" as
+    #: soon as the room is left, "never". Only ever a light nothing has changed
+    #: since Homeframe turned it on.
+    morning_lights_off: Literal["never", "end", "left"] = "end"
+    #: How long the room has to have been empty first, in minutes.
+    morning_lights_off_minutes: int = Field(default=10, ge=1, le=120)
+    #: Also in a room with no motion, occupancy or presence sensor, going by
+    #: Where is everyone alone (somebody it does not follow may be there). Opt-in.
+    morning_lights_off_no_sensor: bool = False
 
     @field_validator("doorbell_entities")
     @classmethod
@@ -117,7 +131,8 @@ LEARNED_ID = "learned"
 
 def learned(ctx: Any) -> dict[str, Any]:
     """Everything learned: `house_rings_doorbell` (a time), `lights_left_to_house`
-    ({room: time}), `woke` ({room: [minutes after midnight, ...]})."""
+    ({room: time}), `woke` ({room: [minutes after midnight, ...]}), and the
+    rooms the morning lit and has yet to put out (`morning_lit`)."""
     try:
         return dict(_collection(ctx).get(LEARNED_ID))
     except (RecordNotFound, StorageError, AttributeError):
@@ -161,6 +176,19 @@ def note_lights_left_to_house(ctx: Any, room: str, when: float | None) -> None:
     else:
         rooms[room] = when
     _learn(ctx, lights_left_to_house=rooms)
+
+
+def morning_lit(ctx: Any) -> dict[str, dict[str, Any]]:
+    """The rooms Homeframe lit this morning and has not put out or let go of
+    yet (moments/morning.py `Lit`), kept so a restart does not forget them."""
+    value = learned(ctx).get("morning_lit")
+    if not isinstance(value, dict):
+        return {}
+    return {str(k): dict(v) for k, v in value.items() if isinstance(v, dict)}
+
+
+def note_morning_lit(ctx: Any, rooms: dict[str, dict[str, Any]]) -> None:
+    _learn(ctx, morning_lit=rooms)
 
 
 def wake_times(ctx: Any) -> dict[str, list[int]]:

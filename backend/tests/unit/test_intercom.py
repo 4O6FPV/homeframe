@@ -446,6 +446,14 @@ def test_a_person_is_called_where_they_are(house) -> None:
         assert [e.key for e in reach.ends] == ["user:alex"] and reach.via == "phone"
 
 
+def test_a_person_in_the_askers_own_room_is_not_offered(house) -> None:
+    s, h = house.service, house
+    h.placed["person.alex"] = "bedroom"
+    assert "person:person.alex" not in {r["target"] for r in s.directory(bedside(h))}
+    # Anyone elsewhere still sees them.
+    assert "person:person.alex" in {r["target"] for r in s.directory(lounge(h))}
+
+
 def test_a_person_with_no_phone_open_falls_back_to_the_speaker_or_says_why(house) -> None:
     s, h = house.service, house
     # Their phone is not signed in any more.

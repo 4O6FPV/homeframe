@@ -61,6 +61,21 @@ describe('Arrange mode live preview (#121)', () => {
     expect(rt.connection.dashboard.arrange).toEqual({ order: ['light'] });
   });
 
+  it("mounts a person's phone face when the frame asks for it, the wall's own profile otherwise", () => {
+    const build = (search) => {
+      const mount = vi.fn();
+      const rt = {
+        connection: { dashboard: { id: 'kitchen' }, profile: { id: 'wall', device_class: 'pi-hdmi', scale: 2 }, states: {}, on: () => {} },
+        renderer: { mount, pageId: 'home' },
+        mountGate: { run: (_reason, fn) => fn() },
+      };
+      arrangeRemount(rt, null, search)({ order: [] });
+      return mount.mock.calls[0][1];
+    };
+    expect(build('?draft=1&arrange=draft&face=phone')).toMatchObject({ id: 'wall', device_class: 'phone', orientation: 'portrait', scale: 1 });
+    expect(build('?draft=1&arrange=draft')).toEqual({ id: 'wall', device_class: 'pi-hdmi', scale: 2 });
+  });
+
   describe('a rule added in the editor decides before it is saved (#149)', () => {
     const when = { entity: 'input_boolean.guests', state: 'on' };
     const layer = { tiles: { light: { when }, fan: { when: { presence: 'home', people: ['person.alex'] } } } };

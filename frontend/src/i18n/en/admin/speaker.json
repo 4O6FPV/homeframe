@@ -7,5 +7,8 @@
   "admin.speaker.addressBad": "The address starts with ws:// and has no spaces, for example ws://music-assistant.local:8927/sendspin.",
   "admin.speaker.saving": "Saving…",
   "admin.speaker.saved": "Saved. The tablet picks it up at once.",
-  "admin.speaker.save": "Save speaker"
+  "admin.speaker.save": "Save speaker",
+  "admin.speaker.duck": "Lower the music for chimes and messages",
+  "admin.speaker.duckOn": "The music dips for a few seconds under a chime.",
+  "admin.speaker.duckOff": "The music keeps playing at its level under a chime."
 }

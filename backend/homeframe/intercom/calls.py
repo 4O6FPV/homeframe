@@ -527,6 +527,10 @@ class Intercom:
             reach = self._reach_person(entity_id, asker.key)
             if reach is None or not (reach.ends or reach.puck):
                 continue
+            if asker.room_id and reach.room_id == asker.room_id:
+                # In the room this screen is in: they are standing here, and a
+                # message to this room's own speaker would be to oneself.
+                continue
             entry = self._entry(f"person:{entity_id}", reach)
             entry["via"] = reach.via
             entry["room"] = reach.room_id

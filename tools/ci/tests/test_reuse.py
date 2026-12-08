@@ -305,6 +305,9 @@ class FailFastAndPreflightTests(unittest.TestCase):
         for kept in ("CI_FE_MODE", "CI_BACKEND_MODE", "CI_BUNDLE_BUDGET", "CI_TOOLS_SUITES"):
             self.assertNotIn(kept, block)
 
+    def test_a_run_that_is_not_the_priority_one_shares_the_runner(self) -> None:
+        self.assertIn('if [ "$PRIORITY" -eq 0 ] && [ -z "${CI_WORKERS:-}" ]; then\n      CI_WORKERS="${CI_SHARED_WORKERS:-4}"', self.script)
+
     def test_fast_is_never_a_deploy_gate_record(self) -> None:
         self.assertIn('os.environ["FAST"] != "1"', self.script)
         self.assertIn('LOGDIR="$STATE/logs/$SHA-fast"', self.script)

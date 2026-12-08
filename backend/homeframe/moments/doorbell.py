@@ -31,9 +31,14 @@ Found here, from Home Assistant's registry (`discover`, pure):
   else Frigate's camera of that name. None found: the words alone.
 
 A house that already rings its own screens (an automation raising a doorbell
-alert or showing a camera within twenty seconds of the press) is left to it, as
-the timers' ringer does (alerts/ha_timers.py): ours is taken back that once,
-and from then on the doorbell is the house's.
+alert or showing a camera after the press) is left to it, as the timers' ringer
+does (alerts/ha_timers.py): ours is taken back that once, and from then on the
+doorbell is the house's. Watched for as long as ours is up (`HOUSE_LATE_WITHIN`,
+#155: a slower automation rang beside ours at every press, and was never
+learned). In the first twenty seconds any doorbell alert, door alert with a
+camera or camera shown is the house's doorbell; after that only what is plainly
+this doorbell (`_house_said`, `late`), since by then a camera shown may be the
+driveway's as the visitor leaves.
 
 `plan` is pure: which TVs show it, and whose phone is told.
 """
@@ -65,10 +70,14 @@ COOLDOWN_SECONDS = 20.0
 HOUSE_SAYS_WITHIN = 0.0
 #: A phone's line lasts this long unseen (a visitor does not wait for hours).
 PHONE_HOURS = 0.25
+#: After ringing, how long anything the house shows is taken for its doorbell:
+#: any doorbell alert, a door alert with a camera, any camera shown.
+HOUSE_SOON_WITHIN = 20.0
 #: After ringing, how long to watch for the house's own automation ringing too
-#: (a slower one: a snapshot, an AI check first). Seen: ours comes down, and the
-#: doorbell is left to the house from then on.
-HOUSE_LATE_WITHIN = 20.0
+#: (a slower one: a snapshot, an AI check first): as long as ours can be up.
+#: Seen: ours comes down, and the doorbell is left to the house from then on.
+#: Past `HOUSE_SOON_WITHIN` only what is plainly this doorbell counts.
+HOUSE_LATE_WITHIN = float(SHOW_SECONDS)
 #: When Frigate is asked who is there, in seconds after the ring.
 WHO_AFTER = (0.0, 2.0, 5.0, 10.0, 20.0)
 #: Somebody Frigate saw leave longer ago than this is not who rang.
@@ -142,6 +151,11 @@ def is_doorbell(info: Any) -> bool:
     if info.domain == "binary_sensor":
         return (info.device_class or "") not in _NOT_A_BUTTON and _named_for_one(info)
     return False
+
+
+def _camera_key(camera: Any) -> str:
+    """A camera's name as two places may write it: `camera.Front_Door` is `front_door`."""
+    return str(camera or "").strip().lower().removeprefix("camera.")
 
 
 def _base(entity_id: str) -> str:
@@ -399,6 +413,7 @@ class DoorbellMoment:
         self.calls: dict[str, str] = {}
         # How long the house has to say it first, and to say it late (tests: 0).
         self.house_says_within = HOUSE_SAYS_WITHIN
+        self.house_soon_within = HOUSE_SOON_WITHIN
         self.house_late_within = HOUSE_LATE_WITHIN
         self.who_after: tuple[float, ...] = WHO_AFTER
 
@@ -506,19 +521,30 @@ class DoorbellMoment:
         self._spawn(self._ring_unless_said(bell, now))
         return True
 
-    def _house_said(self, since: float) -> str | None:
+    def _house_said(self, since: float, *, bell: Doorbell | None = None,
+                    late: bool = False) -> str | None:
         """The house's own automation rang its screens for this press already:
-        a doorbell alert, or a camera shown, since `since` (less a moment)."""
+        a doorbell alert, or a camera shown, since `since` (less a moment).
+        `late` (some time after the press): only a doorbell alert, or this
+        doorbell's own camera in a door alert or shown."""
         house = getattr(self._ctx, "house", None)
         if house is None:
             return None
+        own = _camera_key(bell.camera) if bell is not None else ""
+
+        def ours(camera: Any) -> bool:
+            return not late or bool(own) and _camera_key(camera) == own
+
         for key, alert in list(getattr(house, "alerts", {}).items()):
             if getattr(alert, "local", False) or alert.since < since - 2:
                 continue
-            if "doorbell" in key.lower() or alert.kind in (KIND, "door") and alert.camera:
+            if "doorbell" in key.lower():
+                return key
+            if alert.camera and (alert.kind == KIND
+                                 or alert.kind == "door" and ours(alert.camera)):
                 return key
         shown = getattr(house, "camera_shown_at", 0.0) or 0.0
-        if shown >= since - 2:
+        if shown >= since - 2 and ours(getattr(house, "camera_shown", "")):
             return "a camera shown"
         return None
 
@@ -546,7 +572,7 @@ class DoorbellMoment:
         while waited < self.house_late_within:
             await asyncio.sleep(step)
             waited += step
-            said = self._house_said(since)
+            said = self._house_said(since, bell=bell, late=waited > self.house_soon_within)
             if not said:
                 continue
             log.info("doorbell_left_to_house_from_now", entity=bell.entity_id, by=said)

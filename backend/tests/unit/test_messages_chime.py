@@ -43,10 +43,13 @@ class Tvs:
         self.sent.append((message, ids))
 
 
-def panel(pid: str, room: str, kind: str = "agent", chime: bool = True, speaker: bool = False):
+def panel(
+    pid: str, room: str, kind: str = "agent", chime: bool = True, speaker: bool = False,
+    duck: bool = True,
+):
     return SimpleNamespace(
         id=pid, room_id=room, kind=kind, message_chime=chime,
-        tablet_speaker=SimpleNamespace(enabled=speaker),
+        tablet_speaker=SimpleNamespace(enabled=speaker, duck=duck),
     )
 
 
@@ -132,6 +135,13 @@ def test_a_tablet_used_as_a_speaker_dips_its_music_for_the_chime(house) -> None:
     assert [d["type"] for _, d in sent] == ["message_chime", "speaker_duck"]
     duck = {"type": "speaker_duck", "seconds": chime_mod.SPEAKER_DUCK_SECONDS}
     assert sent[1] == ("bed-tab", duck)
+
+
+def test_a_speaker_tablet_with_ducking_off_keeps_its_music_up(house) -> None:
+    house.panels["bed-tab"] = panel("bed-tab", "bedroom", speaker=True, duck=False)
+    m = message()
+    tick(house, [m], {m.id: Route((screen("bed-tab"),), "On the screens in Bedroom")})
+    assert [d["type"] for _, d in house.ctx.directives.sent] == ["message_chime"]
 
 
 def test_it_chimes_again_only_where_it_moves_to(house) -> None:

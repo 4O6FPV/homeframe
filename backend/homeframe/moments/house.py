@@ -69,15 +69,36 @@ def is_dark(ctx: Any) -> bool | None:
     return None
 
 
-def changed_at(state: dict[str, Any] | None) -> float | None:
-    """When a state last changed, in seconds since the epoch."""
-    stamp = (state or {}).get("last_changed")
-    if not stamp:
+def _stamp(value: Any) -> float | None:
+    """One of Home Assistant's times, in seconds since the epoch: a number on
+    the live stream, ISO text elsewhere."""
+    if isinstance(value, bool) or value in (None, ""):
         return None
+    if isinstance(value, int | float):
+        return float(value)
     try:
-        return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp()
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
     except ValueError:
         return None
+
+
+def changed_at(state: dict[str, Any] | None) -> float | None:
+    """When a state last changed (on to off, off to on), in seconds since the epoch."""
+    return _stamp((state or {}).get("last_changed"))
+
+
+def updated_at(state: dict[str, Any] | None) -> float | None:
+    """When anything about a state last changed: the state itself or one of its
+    attributes (a light dimmed or recolored). The live stream sends only the
+    one that moved, so it is the later of the two."""
+    state = state or {}
+    stamps = [t for t in (_stamp(state.get("last_changed")), _stamp(state.get("last_updated")))
+              if t is not None]
+    return max(stamps) if stamps else None
+
+
+def is_on(ctx: Any, entity_id: str) -> bool:
+    return str((state_of(ctx, entity_id) or {}).get("state") or "").lower() in _ON
 
 
 async def lights_on(ctx: Any, lights: list[str], *, caller: str, brightness: int = 60) -> bool:
@@ -90,6 +111,23 @@ async def lights_on(ctx: Any, lights: list[str], *, caller: str, brightness: int
             "light", "turn_on", service_data={"brightness_pct": brightness},
             target={"entity_id": lights}, caller=caller,
         )
+    except Exception as exc:  # noqa: BLE001 - refused before Home Assistant (a limit, a profile)
+        log.info("moment_lights_refused", caller=caller, error=str(exc)[:200])
+        return False
+    ok = bool(getattr(result, "ok", False))
+    if not ok:
+        log.info("moment_lights_failed", caller=caller, error=getattr(result, "error", ""))
+    return ok
+
+
+async def lights_off(ctx: Any, lights: list[str], *, caller: str) -> bool:
+    """Turn `lights` off. True when Home Assistant did it."""
+    services = getattr(ctx, "services", None)
+    if services is None or not lights:
+        return False
+    try:
+        result = await services.call("light", "turn_off", target={"entity_id": lights},
+                                     caller=caller)
     except Exception as exc:  # noqa: BLE001 - refused before Home Assistant (a limit, a profile)
         log.info("moment_lights_refused", caller=caller, error=str(exc)[:200])
         return False

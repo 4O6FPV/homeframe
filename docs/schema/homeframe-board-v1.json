@@ -64,6 +64,17 @@
           "maxItems": 2,
           "title": "Night States",
           "type": "array"
+        },
+        "arrange": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SharedArrange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -166,6 +177,163 @@
         }
       },
       "title": "Settings",
+      "type": "object"
+    },
+    "SharedArrange": {
+      "additionalProperties": false,
+      "description": "A shared board's arrangement: its own layer, and a phone's or a TV's own\nin place of it (core/arrange.py `resolve`).",
+      "properties": {
+        "order": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,23}$",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Order",
+          "type": "array"
+        },
+        "tiles": {
+          "default": {},
+          "maxProperties": 12,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,23}$": {
+              "$ref": "#/$defs/SharedTile"
+            }
+          },
+          "title": "Tiles",
+          "type": "object"
+        },
+        "copies": {
+          "default": {},
+          "maxProperties": 8,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,23}$": {
+              "pattern": "^[a-z][a-z0-9_]{0,23}$",
+              "type": "string"
+            }
+          },
+          "title": "Copies",
+          "type": "object"
+        },
+        "shapes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SharedLayer"
+          },
+          "default": {},
+          "propertyNames": {
+            "enum": [
+              "phone",
+              "tv"
+            ]
+          },
+          "title": "Shapes",
+          "type": "object"
+        }
+      },
+      "title": "SharedArrange",
+      "type": "object"
+    },
+    "SharedLayer": {
+      "additionalProperties": false,
+      "description": "One arrangement of a shared board's tiles, by role (`roles`), not by the\nsharer's tile keys. A copy (a tile shown twice) is a name of its own that\npoints at a role; it has the place, size, pin and time of day of its own.",
+      "properties": {
+        "order": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9_]{0,23}$",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Order",
+          "type": "array"
+        },
+        "tiles": {
+          "default": {},
+          "maxProperties": 12,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,23}$": {
+              "$ref": "#/$defs/SharedTile"
+            }
+          },
+          "title": "Tiles",
+          "type": "object"
+        },
+        "copies": {
+          "default": {},
+          "maxProperties": 8,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,23}$": {
+              "pattern": "^[a-z][a-z0-9_]{0,23}$",
+              "type": "string"
+            }
+          },
+          "title": "Copies",
+          "type": "object"
+        }
+      },
+      "title": "SharedLayer",
+      "type": "object"
+    },
+    "SharedTile": {
+      "additionalProperties": false,
+      "description": "One tile's place in a shared arrangement (#149): how it sits, never what\nit watches. A rule here is a time of day; a rule that reads one of the\nsharer's own things (a light, a person) stays home.",
+      "properties": {
+        "size": {
+          "anyOf": [
+            {
+              "enum": [
+                "s",
+                "m",
+                "l"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "pinned": {
+          "default": false,
+          "title": "Pinned",
+          "type": "boolean"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before"
+        }
+      },
+      "title": "SharedTile",
       "type": "object"
     },
     "Tile": {

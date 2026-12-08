@@ -13,7 +13,7 @@ camera.
 | [The doorbell rings](#the-doorbell-rings) | Yes, with a doorbell in Home Assistant | Ready |
 | [Dinner's ready](#dinners-ready) | Yes: one tap in any screen's menu | Ready |
 | [A guest arrives](#a-guest-arrives) | The Wi-Fi card, with the Wi-Fi set; the evening lights are opt-in | Ready |
-| [Morning](#morning) | Waking and the kitchen's briefs; the lights on the way are opt-in | Ready |
+| [Morning](#morning) | Waking and the kitchen's briefs; the lights on the way (and back off) are opt-in | Ready |
 
 All of it is under **Settings → On its own** in the admin.
 
@@ -72,10 +72,18 @@ shows and what the card will say.
 A house that already puts its doorbell on the screens (an automation calling
 `homeframe.alert` with a doorbell, or `homeframe.show_camera`) keeps it.
 Homeframe rings at once, so the first time it does not know yet: when the
-house raises its own doorbell alert or shows a camera within 20 seconds of the
-press, Homeframe takes its own ring back (it is nobody's missed call). It
-remembers, and from then on leaves the doorbell to the house: one card per
-press, never two.
+house raises its own doorbell alert or shows a camera while Homeframe's ring
+is still up (two minutes from the press), Homeframe takes its own ring back
+(it is nobody's missed call). It remembers, and from then on leaves the
+doorbell to the house: one card per press, never two. An automation that
+takes its time (a snapshot, an AI description first) is found the same way,
+that first time a little later.
+
+In the first 20 seconds, any doorbell alert, door alert with a camera or
+camera shown counts as the house's doorbell. After that only a doorbell alert
+(its key says `doorbell`, or its kind is `doorbell` with a camera) or this
+doorbell's own camera does: a driveway camera shown as the visitor walks away
+does not hand the doorbell over.
 **Settings → On its own** says so, and why. To hand the doorbell back to
 Homeframe, remove the automation, then press **Take it back** there.
 
@@ -130,6 +138,16 @@ the profile ends on its own and the screen can do nothing until you change it
   two weeks' getting-up times there, once there are three. Awake, the screen
   shows the morning brief of whoever is there, as every screen does in the
   morning. A bedroom is a room with sleep settings, or a room named for one.
+- **Or the next screen you pass.** When you get up and your bedroom's screen
+  stays dark, because somebody else is still asleep there or because the room
+  has no screen, the first room with a screen you walk into wakes instead
+  (the bathroom, the hallway, the kitchen), with your brief on it. Who walked
+  out is **Where is everyone**'s answer. In a bedroom with no screen whose
+  people it does not follow, getting up there (its sleep guess, or its first
+  motion) wakes the next room with a screen whose motion starts in the ten
+  minutes after. A bedroom's screen is never woken this way, and a bedroom
+  that tells who is asleep only by motion cannot keep dark for one sleeper:
+  that takes sleep settings.
 - **The kitchen shows everyone's.** In the morning the kitchen's screens show
   the brief of everyone at home, whichever room they are in. The kitchen is
   the room called Kitchen unless you choose another.
@@ -137,12 +155,41 @@ the profile ends on its own and the screen can do nothing until you change it
   it is dark out, each room **Where is everyone** puts you in on your way, the
   kitchen included, gets its lights on when they are all off. Never a
   bedroom, never a room asleep, and nothing after you reach the kitchen.
+- **And they go back off.** A room Homeframe lit is put out when the morning
+  is over (10:30 AM), once it has been empty for ten minutes; or, if you
+  choose, as soon as it has been left that long. See [below](#when-the-morning-lights-go-back-off).
+
+### When the morning lights go back off
+
+Homeframe only ever turns off what it turned on, and only what nobody has
+touched since:
+
+- **Only its own lights.** It lights a room only when every light there is
+  off, so off is how it found them. A light somebody else turned on is not
+  its to turn off.
+- **Only untouched ones.** A few seconds after turning a light on, Homeframe
+  notes how Home Assistant has it. If anything about the light changes after
+  that (switched off and on again, dimmed, recolored, by a person or an
+  automation) it is yours from then on and stays as you left it. An
+  integration that keeps adjusting a light while it is on, such as adaptive
+  lighting, counts as a change too: those lights stay on.
+- **Only an empty room.** Nobody **Where is everyone** has in the room, and
+  the room's motion, occupancy and presence sensors all quiet, for the
+  minutes you set (ten). A room with no such sensor is left lit, unless you
+  tick **Also in rooms with no motion sensor**: Homeframe then goes by Where
+  is everyone alone, which cannot see a guest.
+- **When.** At the morning's end, by default: the lights you walked past stay
+  on while the house gets up. **As soon as the room has been left** puts each
+  room out behind you instead. **Never** leaves them all on.
+- **Not forever.** A room that is still not empty two hours after the morning
+  (12:30 PM) is let go of: its lights stay on. Lights that were lit before a
+  restart are still put out after it; lights from another day are not.
 
 ### When your own automations already light the way
 
 Homeframe never fights an automation of yours. When a room's lights changed
 just before Homeframe would turn them on (a motion automation got there
-first), or change in the three minutes after Homeframe turned them on
+first), or go back off in the three minutes after Homeframe turned them on
 (something, or somebody, disagreed), that room is left to the house from then
 on. **Settings → On its own** lists each room left to your automations, says
 why, and offers **Take it back**.
@@ -163,9 +210,13 @@ them and `PUT /api/moments/settings` changes them, all at once:
 | `guest_lights` | off | The guest room's lights come on in the evening when a stay starts or the guest comes in. |
 | `guest_wifi` | on | The Wi-Fi card on Guest screens, once the Wi-Fi is set (`PUT /api/moments/wifi`). |
 | `morning_wake` | on | A bedroom's screens wake when somebody gets up, or at the usual time. |
+| `morning_wake_next` | on | When the bedroom's own screen stays dark, the first screen you pass wakes instead. Needs `morning_wake`. |
 | `morning_kitchen` | on | The kitchen's screens show everyone's morning brief. |
 | `kitchen_room` | empty | The kitchen, by room id. Empty: the room called Kitchen. |
 | `morning_lights` | off | The lights of each room on your way to the kitchen, while it is dark. |
+| `morning_lights_off` | `end` | When those lights go back off, in a room that is empty: `end` when the morning is over, `left` as soon as the room is left, `never`. |
+| `morning_lights_off_minutes` | 10 | How long the room has to have been empty first (1 to 120). |
+| `morning_lights_off_no_sensor` | off | Also in a room with no motion, occupancy or presence sensor, going by Where is everyone alone. |
 
 Settings elsewhere that shape them too:
 

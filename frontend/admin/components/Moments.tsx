@@ -3,7 +3,8 @@
  * (backend moments/, docs/MOMENTS.md). The doorbell (which doorbells, their
  * camera, the phones), Dinner's ready (its words), a guest's arrival (the
  * evening lights, the Wi-Fi card and its details, kept in the secret store)
- * and the morning (waking, the kitchen's briefs, the lights on the way).
+ * and the morning (waking, the kitchen's briefs, the lights on the way and
+ * when they go back off).
  *
  * Where Homeframe found the house's own automation doing the same and stepped
  * aside (the doorbell, a room's morning lights), it says so here, why, and
@@ -131,6 +132,8 @@ export function Moments() {
         <FieldGroup legend={t('admin.moments.morning.title')}>
         <Check label={t('admin.moments.morning.wake')} checked={form.morning_wake}
           onChange={(event) => set('morning_wake', event.target.checked)} />
+        <Check label={t('admin.moments.morning.wakeNext')} checked={form.morning_wake_next} disabled={!form.morning_wake}
+          onChange={(event) => set('morning_wake_next', event.target.checked)} />
         <Check label={t('admin.moments.morning.kitchen')} checked={form.morning_kitchen}
           onChange={(event) => set('morning_kitchen', event.target.checked)} />
         <Field label={t('admin.moments.morning.kitchenRoom')} htmlFor="moments-kitchen">
@@ -143,6 +146,28 @@ export function Moments() {
         </Field>
         <Check label={t('admin.moments.morning.lights')} checked={form.morning_lights}
           onChange={(event) => set('morning_lights', event.target.checked)} />
+        {form.morning_lights ? (
+          <>
+            <Field label={t('admin.moments.morning.lightsOff')} htmlFor="moments-lights-off" hint={t('admin.moments.morning.lightsOffHint')}>
+              <Select id="moments-lights-off" value={form.morning_lights_off}
+                onChange={(event) => set('morning_lights_off', event.target.value as MomentSettings['morning_lights_off'])}>
+                <option value="end">{t('admin.moments.morning.lightsOffEnd')}</option>
+                <option value="left">{t('admin.moments.morning.lightsOffLeft')}</option>
+                <option value="never">{t('admin.moments.morning.lightsOffNever')}</option>
+              </Select>
+            </Field>
+            {form.morning_lights_off !== 'never' ? (
+              <>
+                <Field label={t('admin.moments.morning.lightsOffMinutes')} htmlFor="moments-lights-off-minutes">
+                  <Input id="moments-lights-off-minutes" type="number" min={1} max={120} value={form.morning_lights_off_minutes}
+                    onChange={(event) => set('morning_lights_off_minutes', Math.min(120, Math.max(1, Math.round(Number(event.target.value)) || 1)))} />
+                </Field>
+                <Check label={t('admin.moments.morning.lightsOffNoSensor')} checked={form.morning_lights_off_no_sensor}
+                  onChange={(event) => set('morning_lights_off_no_sensor', event.target.checked)} />
+              </>
+            ) : null}
+          </>
+        ) : null}
         {overview.lights_left_to_house.map((room) => (
           <Note key={room.room} tone="accent">
             <p>{t('admin.moments.lights.left', { room: room.name })}</p>

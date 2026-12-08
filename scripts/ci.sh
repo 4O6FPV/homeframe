@@ -66,7 +66,8 @@
 # SUPERSEDED); a run that has started is never stopped (docs/CI.md, "Lanes").
 #
 # Environment: HOMEFRAME_CI_STATE, CI_CPU_SHARES (default 512), CI_NICE (10),
-# CI_CPUS (3), CI_WORKERS (test workers; default: the cores a run may use),
+# CI_CPUS (3), CI_WORKERS (test workers; default: the cores a run may use, or
+# CI_SHARED_WORKERS (4) for a run on a runner that is not the priority one),
 # TAIL (lines of a failed step's log to print, 40), HOMEFRAME_CI_GRADLE_VOLUME
 # (homeframe-gradle-merge), CI_VITEST_ARGS (extra vitest arguments), CI_RUNNER,
 # CI_RUNNER_LANES (else lanes= in the runner file, else 2), CI_PRIORITY (1|0),
@@ -511,6 +512,13 @@ else
         done < <(conf_get priority)
         ;;
     esac
+    # A run that is not the priority one shares the runner: it gets a few test
+    # workers, not every core. Each run took them all before, and two at once
+    # put a load of 50 on 11 cores (2026-12-08: a landing's crawl went red on it).
+    # CI_WORKERS says otherwise; CI_SHARED_WORKERS changes the share (4).
+    if [ "$PRIORITY" -eq 0 ] && [ -z "${CI_WORKERS:-}" ]; then
+      CI_WORKERS="${CI_SHARED_WORKERS:-4}"
+    fi
     # The queue: each waiting run holds a lock on its own file in queue-<runner>/,
     # so a file nobody holds is a run that went away (^C, killed): dropped.
     QDIR="$STATE/queue-$lockname"

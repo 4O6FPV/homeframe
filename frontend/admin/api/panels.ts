@@ -604,6 +604,8 @@ export interface TabletSpeaker {
   enabled: boolean;
   /** Music Assistant's Sendspin server (`ws://host:8927/sendspin`); null is Music Assistant's own host. */
   server_url: string | null;
+  /** Dip the music for a few seconds under a chime or a message (default on). */
+  duck?: boolean;
 }
 
 /**

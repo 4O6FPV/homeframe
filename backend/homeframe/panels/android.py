@@ -352,6 +352,8 @@ def set_speaker(
         merged["enabled"] = bool(sent["enabled"])
     if "server_url" in sent:
         merged["server_url"] = sent["server_url"] or None
+    if sent.get("duck") is not None:
+        merged["duck"] = bool(sent["duck"])
     try:
         settings = TabletSpeaker.model_validate(merged)
     except ValueError as exc:

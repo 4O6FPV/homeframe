@@ -10,6 +10,38 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **One Audio page per screen (#128):** a screen's page in the admin has an Audio tab that gathers what it plays on, its speaker, its volume levels, its quiet hours, intercom calls and message chime. A tablet used as a speaker has a new "Lower the music for chimes and messages" setting (on, as before).
+- **Preview a person's phone (#149):** Arrange mode's preview has a new "Phone, person's face" glass that shows the page a signed-in phone draws, not the wall board at a phone's size. The old one is now called "Phone, wall board".
+- **Arrangement in shared boards (#149):** Share now carries how a board's tiles sit: their order, sizes, pinned and hidden tiles, tiles shown twice, times of day, and a phone's or TV's own arrangement. It travels by role, so installing the file puts it on the tiles you bound. A rule that watches one of your own things (a light, a person) stays home and is counted in the privacy preview. A board's backup export already carried its arrangement, copies included.
+- **Arrange: one row limit (#149):** the six-tile row is one setting for the admin and the screens. A TV's row holds six tiles like a wall's, and Arrange's warning for a TV's own arrangement now says so.
+- **Fixed: a slow doorbell automation rang beside Homeframe's, every time
+  (#155).** A Home Assistant automation that put the doorbell on the screens
+  more than 20 seconds after the press (a snapshot or an AI description
+  first) was never noticed, so each press showed two cards. Homeframe now
+  watches for as long as its own ring is up (two minutes), takes its ring
+  back and leaves the doorbell to the automation from then on. After the
+  first 20 seconds only a doorbell alert or the doorbell's own camera counts,
+  so another camera shown as the visitor leaves does not hand it over.
+- **The morning lights go back off (#155):** a room the morning lit
+  (**Settings → On its own → Morning**, the lights on your way to the kitchen)
+  is put out again when the morning is over, once it has been empty for ten
+  minutes. Only lights Homeframe turned on, and only the ones nobody has
+  switched, dimmed or recolored since; a room with somebody in it waits, and a
+  room with no motion sensor stays lit unless you say otherwise. Choose **As
+  soon as the room has been left** to put each room out behind you, or
+  **Never**. Lights lit before a restart are still put out after it.
+- **Fixed: the morning lights never noticed your own automations.** A room
+  whose lights a Home Assistant automation had just turned on, or that went
+  back off right after Homeframe lit it, was meant to be left to the house.
+  Home Assistant's live times were not read, so it never was.
+- **Your day follows you out of the bedroom (#155):** when you get up while
+  somebody else still sleeps, the bedroom's screen stays dark and the first
+  screen you pass (the bathroom, the hallway, the kitchen) wakes with your
+  brief instead. The same in a bedroom with no screen: getting up there now
+  counts, by **Where is everyone** or, where it does not follow anybody, by
+  the next room with a screen whose motion starts. On from the start;
+  **Settings → On its own → Morning** turns it off.
+- **Speaker window and Intercom, small fixes (#215):** the Find music, Music mode and Watch something row now starts at the left edge instead of after an empty gap. The room volume sliders draw a thin track with a bright fill and a knob, still with a full-size touch area, so the level reads at a glance. In the Intercom sheet, Urgent is a switch above the list (it says it rings rooms that are asleep too), and a person who is in the room you are standing in is no longer offered.
 - **Offline alarms on Pi screens and browser screens (#187):** a Pi screen's offline page and a browser screen now ring a repeating alarm from its time and days after the server has been away for more than two days, as the tablet app already does. Each morning's ring needs its own Dismiss.
 - **Admin in Arabic and other right-to-left languages (#191):** the admin's own crawl now opens a few key pages in Arabic and checks they mirror, nothing is pushed off the page and no sentence reads in the wrong order. Going back to a left-to-right language clears the invisible direction marks the admin had put in its text. About 80 sentences the admin built in pieces around a name or a number (Home, the Screens, Rooms, Boards, TVs, themes, templates and more) are now single messages, so a translation can put the name where its language wants it. The English reads the same.
 - **Admin size budget (#192):** the build now checks the admin's size as well as the screens', so a heavy addition to the admin shows up before it is deployed. A language with words for the screens but none for the admin keeps the admin in English, left to right, and a test now holds that.

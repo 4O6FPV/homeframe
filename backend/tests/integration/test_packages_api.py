@@ -425,3 +425,76 @@ def test_installing_twice_from_one_file_installs_once(house: AdminClient) -> Non
 
 def test_exports_ask_only_for_the_format_floor(house: AdminClient) -> None:
     assert _export(house, template="kitchen")["document"]["min_homeframe"] == "0.1.0"
+
+
+# --- the arrangement travels with the board (#149) -----------------------------------
+
+
+def _arranged(client: AdminClient, board_id: str) -> None:
+    """The den's board, arranged: pinned, a tile shown twice, a time of day, a
+    rule that watches the house, and a phone's own layer."""
+    board = client.get(f"/api/dashboards/{board_id}").json()
+    keys = [
+        "timer:" + t["entity"] if t["kind"] == "timer" else "light" if t["kind"] == "light" else ""
+        for t in board["pages"][0]["widgets"][0]["config"]["tiles"]
+    ]
+    assert "light" in keys and any(k.startswith("timer:") for k in keys)
+    timer = next(k for k in keys if k.startswith("timer:"))
+    board["arrange"] = {
+        "order": ["light", timer],
+        "tiles": {
+            "light": {"size": "l", "pinned": True},
+            timer: {
+                "when": {"after": "17:00", "entity": "light.juniper_story_lamp", "state": "on"}
+            },
+            "light~2": {"size": "s", "when": {"after": "22:00", "before": "06:00"}},
+        },
+        "copies": {"light~2": "light"},
+        "shapes": {"phone": {"order": [], "tiles": {"light": {"size": "s"}}}},
+    }
+    saved = client.put(f"/api/dashboards/{board_id}", json=board)
+    assert saved.status_code == 200, saved.text
+
+
+def test_an_arranged_board_is_shared_by_role_and_leaves_what_a_rule_watches_home(
+    house: AdminClient,
+) -> None:
+    _arranged(house, "juniperden-window")
+    out = _export(house, board="juniperden-window", name="Den arranged")
+    shared = out["document"]["layout"]["arrange"]
+    assert shared["tiles"]["lights"]["size"] == "l" and shared["tiles"]["lights"]["pinned"]
+    assert shared["copies"] == {"lights_c1": "lights"}
+    assert shared["tiles"]["lights_c1"]["after"] == "22:00"
+    assert shared["tiles"]["timer"]["after"] == "17:00"
+    assert shared["shapes"]["phone"]["tiles"]["lights"]["size"] == "s"
+    assert any("only show when" in line for line in out["privacy"]["left_out"])
+    assert any(line.startswith("Arrangement:") for line in out["privacy"]["included"])
+    text = json.dumps(out["document"])
+    for group in PRIVATE.values():
+        for private in group:
+            assert private.lower() not in text.lower(), private
+    # And it is a file the importer's side reads back as the same thing.
+    staged = _inspect(house, _file(out["document"]))
+    assert staged.status_code == 200, staged.text
+
+
+def test_an_arrangement_lands_on_the_tiles_the_importer_bound(house: AdminClient) -> None:
+    _arranged(house, "juniperden-window")
+    doc = _export(house, board="juniperden-window", name="Den arranged")["document"]
+    token = _inspect(house, _file(doc)).json()["token"]
+    bindings = {"timer": "timer:timer.quince_nook_timer", "lights": "lights", "speaker": None}
+    out = house.post(
+        f"/api/packages/staged/{token}/install", json={"room": "quince_nook", "bindings": bindings}
+    )
+    assert out.status_code == 200, out.text
+    arrange = house.get(f"/api/dashboards/{out.json()['board_id']}").json()["arrange"]
+    assert arrange["order"] == ["light", "timer:timer.quince_nook_timer"]
+    assert arrange["tiles"]["light"]["size"] == "l" and arrange["tiles"]["light"]["pinned"]
+    assert arrange["copies"] == {"light~2": "light"}
+    assert arrange["tiles"]["light~2"]["when"]["before"] == "06:00"
+    timer = arrange["tiles"]["timer:timer.quince_nook_timer"]
+    assert timer["when"]["after"] == "17:00" and timer["when"]["entity"] is None
+    assert arrange["shapes"]["phone"]["tiles"]["light"]["size"] == "s"
+    # The shared arrangement is also what the installed template shares on.
+    again = _export(house, template="den-arranged")["document"]
+    assert again["layout"]["arrange"] == doc["layout"]["arrange"]

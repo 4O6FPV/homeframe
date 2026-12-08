@@ -17,6 +17,11 @@
  * board is drawn again when their states arrive, so the rule is decided
  * before the paint like any saved one.
  *
+ * A person's phone face (#149): with `?face=phone` on the frame's URL the board
+ * is mounted as a phone draws it, the page a person scrolls (pages/window-phone.js),
+ * not the wall board on a phone-sized glass. Preview only, like the rest here:
+ * a wall never reads it.
+ *
  * The message is `{ type: 'homeframe:preview', arrange }` (an arrangement, or
  * null for none). On start this page posts `{ type: 'homeframe:preview-ready' }`
  * so the editor can send the arrangement it has.
@@ -41,12 +46,19 @@ export function startArrangePreview({ pins, apply, win = typeof window !== 'unde
   return () => win.removeEventListener('message', onMessage);
 }
 
+/** The screen's profile as a phone's: the device class that makes the window a phone face, at this frame's size. */
+function phoneProfile(profile) {
+  const { innerWidth: width, innerHeight: height } = globalThis;
+  return { ...profile, device_class: 'phone', orientation: 'portrait', scale: 1, ...(width && height ? { width, height } : {}) };
+}
+
 /**
  * The board drawn again with an arrangement: the connection's board takes it
  * (so a later remount, a hello after a reconnect, keeps it) and the renderer
  * mounts it through the gate. Nothing to draw yet: it waits for the hello.
  */
-export function arrangeRemount(rt, pageId = null) {
+export function arrangeRemount(rt, pageId = null, search = globalThis.location?.search ?? '') {
+  const phoneFace = new URLSearchParams(search).get('face') === 'phone';
   let wanted;
   /** Rule entities asked of the server on this socket, and those still unheard of. */
   let asked = new Set();
@@ -56,7 +68,8 @@ export function arrangeRemount(rt, pageId = null) {
     if (!connection.dashboard || wanted === undefined) return;
     connection.dashboard = { ...connection.dashboard, arrange: wanted };
     mountGate.run('preview-arrange', () => {
-      renderer.mount(connection.dashboard, connection.profile, connection.states, renderer.pageId ?? pageId);
+      renderer.mount(connection.dashboard, phoneFace ? phoneProfile(connection.profile) : connection.profile,
+        connection.states, renderer.pageId ?? pageId);
     });
   };
   /* What the unsaved rules read, asked once a socket (the server skips what the draft already names). */

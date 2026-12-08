@@ -27,16 +27,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, GripVertical, Pin, PinOff, Trash2 } from 'lucide-react';
 
-import { MAX_COPIES, SHAPES, copyKey, expandTiles, hasLayer } from '../../src/core/arrange.js';
+import { MAX_COPIES, SHAPES, WALL_ROW, copyKey, expandTiles, hasLayer } from '../../src/core/arrange.js';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 import type { Arrange, ArrangeContext, ArrangeLayer, ArrangeShape, Dashboard, TileArrange, TileSize, TileWhen } from '../types';
 import { EntityPicker } from './EntityPicker';
 import { HelpLink } from './help/HelpSheet';
 import { Button, Check, Input, Note, Segmented, Select } from './ui/ad';
-
-/** How many tiles a wall's row holds (pages/window-tiles.js). */
-const WALL_ROW = 6;
 
 type Tile = Record<string, unknown> & { kind?: string; label?: string; entity?: string; camera?: string };
 /** One row: a tile, or a copy of one (`copyOf` its tile's key, `nth` which copy of it). */
@@ -306,7 +303,7 @@ export function BoardArrange({ dashboard, context, onChange, scope: scopeProp, o
       )}
       {!follows && offTheRow.length > 0 && (
         <Note tone="alert">
-          {t('admin.arrange.offTheRow', {
+          {t(scope === 'tv' ? 'admin.arrange.offTheRow.tv' : 'admin.arrange.offTheRow', {
             count: offTheRow.length,
             labels: offTheRow.map((row) => isolate(rowLabel(row))).join(', '),
           })}

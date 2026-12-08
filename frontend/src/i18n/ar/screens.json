@@ -91,6 +91,8 @@
   "intercom.hint.everyoneLive": "ترنّ كل الشاشات",
   "intercom.hint.inRoom": "اتصال · في {room}",
   "intercom.hint.phone": "اتصال · على الهاتف",
+  "intercom.urgent.name": "عاجل",
+  "intercom.urgent.hint": "يرن أيضاً في الغرف النائمة",
   "intercom.hint.speakerIn": "رسالة إلى السماعة في {room}",
   "intercom.missed.title": "المكالمات الفائتة",
   "intercom.missed.entry": "{name} · {time}",

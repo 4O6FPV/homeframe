@@ -71,6 +71,8 @@ DEVICE_CLASSES = ("wall", "tablet", "phone", "tv", "eink")
 MENU_ENTRIES = ("recipes", "meals", "shopping", "chores")
 
 MAX_TILES = 6
+#: Tiles one shared board may show a second time (models/dashboard.py MAX_TILE_COPIES).
+MAX_COPIES = 8
 MAX_SCENES = 6
 MAX_PREVIEWS = 3
 
@@ -185,12 +187,47 @@ class Settings(_Closed):
         return out
 
 
+class SharedTile(_Closed):
+    """One tile's place in a shared arrangement (#149): how it sits, never what
+    it watches. A rule here is a time of day; a rule that reads one of the
+    sharer's own things (a light, a person) stays home."""
+
+    size: Literal["s", "m", "l"] | None = None
+    pinned: bool = False
+    hidden: bool = False
+    after: Annotated[str, Field(pattern=_HHMM)] | None = None
+    before: Annotated[str, Field(pattern=_HHMM)] | None = None
+
+
+class SharedLayer(_Closed):
+    """One arrangement of a shared board's tiles, by role (`roles`), not by the
+    sharer's tile keys. A copy (a tile shown twice) is a name of its own that
+    points at a role; it has the place, size, pin and time of day of its own."""
+
+    order: Annotated[list[Word], Field(max_length=2 * MAX_TILES)] = []
+    tiles: Annotated[dict[Word, SharedTile], Field(max_length=2 * MAX_TILES)] = {}
+    copies: Annotated[dict[Word, Word], Field(max_length=MAX_COPIES)] = {}
+
+    def names(self) -> set[str]:
+        return {*self.order, *self.tiles, *self.copies}
+
+
+class SharedArrange(SharedLayer):
+    """A shared board's arrangement: its own layer, and a phone's or a TV's own
+    in place of it (core/arrange.py `resolve`)."""
+
+    shapes: dict[Literal["phone", "tv"], SharedLayer] = {}
+
+
 class Layout(_Closed):
     tiles: Annotated[list[Tile], Field(min_length=1, max_length=MAX_TILES)]
     scenes: Annotated[list[Literal[SCENE_WORDS]], Field(max_length=MAX_SCENES)] = []  # type: ignore[valid-type]
     settings: Settings = Settings()
     #: The sleep entity's states that mean night here (a bedroom: from drowsy on).
     night_states: Annotated[list[Literal["drowsy", "asleep"]], Field(max_length=2)] = []
+    #: How the tiles sit (#149): sizes, order, pins, hidden tiles, tiles shown
+    #: twice, and times of day; one layer per screen shape, in place of the board's.
+    arrange: SharedArrange | None = None
 
 
 class BoardDoc(_Closed):
@@ -239,6 +276,16 @@ class BoardDoc(_Closed):
         spare = [role for role in self.roles if role not in used]
         if spare:
             raise ValueError(f"roles: {', '.join(spare)} is bound to no tile")
+        shared = self.layout.arrange
+        for layer in (shared, *(shared.shapes.values() if shared else ())):
+            if layer is None:
+                continue
+            for copy, role in layer.copies.items():
+                if role not in self.roles or copy in self.roles:
+                    raise ValueError(f"layout.arrange: {copy!r} is not a copy of one of the roles")
+            unknown = layer.names() - set(self.roles) - set(layer.copies)
+            if unknown:
+                raise ValueError(f"layout.arrange: {sorted(unknown)[0]!r} is not one of the roles")
         return self
 
     def unknown_widgets(self) -> list[str]:

@@ -779,8 +779,26 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 .hd-win__room b { font-weight: 500; }
 .hd-win__room span { font-size: .85em; color: var(--hd-win-fg-a60); }
 .hd-win__room.is-in { background: var(--hd-win-media-a22); border-color: var(--hd-win-media-a50); }
-.hd-win__room-volume.hd-slider { height: max(var(--hd-touch-min, 48px), 2.2em); background: var(--hd-win-fg-a12); box-shadow: none; }
-.hd-win__room-volume .hd-slider__fill { background: var(--hd-win-fg-a70); }
+/* The touch target stays tall; what is drawn is a groove with a bright fill and
+   a knob, so the level reads at a glance (a full-height pill read as a blob,
+   #215). The track and the fill take their color from two properties the stage
+   re-points below. */
+.hd-win__room-volume.hd-slider {
+  --hd-room-track: var(--hd-win-fg-a26); --hd-room-fill: var(--hd-win-fg);
+  height: max(var(--hd-touch-min, 48px), 2.2em); background: transparent; box-shadow: none;
+}
+.hd-win__room-volume.hd-slider::before {
+  content: ''; position: absolute; inset-inline: 0; top: 50%; height: .7em; margin-top: -.35em;
+  border-radius: var(--hd-win-r-pill); background: var(--hd-room-track);
+}
+.hd-win__room-volume .hd-slider__fill {
+  top: 50%; bottom: auto; height: .7em; margin-top: -.35em; background: var(--hd-room-fill);
+}
+.hd-win__room-volume .hd-slider__fill:not(.is-zero) { min-width: .7em; }
+.hd-win__room-volume .hd-slider__fill::after {
+  content: ''; position: absolute; inset-inline-end: 0; top: 50%; width: 1.3em; height: 1.3em; margin-top: -.65em;
+  border-radius: 50%; background: var(--hd-room-fill); box-shadow: 0 0 0 2px var(--hd-room-track);
+}
 /* A hidden control keeps its column, so the rows stay aligned as rooms start and stop. */
 .hd-win__room > [hidden] { display: block !important; visibility: hidden; }
 /* A narrow list (a phone's speaker sheet, 253 px; an upright tablet's, 431): the name over its controls.
@@ -813,8 +831,7 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 .hd-win__stage .hd-win__dpad-key.is-ok { background: var(--hd-win-stage-key-ok); }
 .hd-win__stage .hd-win__room.is-in { background: var(--hd-win-stage-in); border-color: var(--hd-win-stage-in-line); }
 /* The rooms' volumes too: translucent white drew as dark blobs on the tablet (2026-10-29). */
-.hd-win__stage .hd-win__room-volume.hd-slider { background: var(--hd-win-stage-line); }
-.hd-win__stage .hd-win__room-volume .hd-slider__fill { background: var(--hd-win-stage-fill); }
+.hd-win__stage .hd-win__room-volume.hd-slider { --hd-room-track: var(--hd-win-stage-line); --hd-room-fill: var(--hd-win-stage-fill); }
 .hd-win__stage .hd-win__np-volume.hd-slider, .hd-win__stage .hd-win__np-progress { background: var(--hd-win-stage-key); }
 .hd-win__stage .hd-win__np-volume .hd-slider__fill, .hd-win__stage .hd-win__np-progress i { background: var(--hd-win-stage-fill); }
 .hd-win__stage .hd-win__tv { background: var(--hd-win-stage-tv); border-color: var(--hd-win-stage-tv-line); backdrop-filter: none; }
@@ -1171,11 +1188,12 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   --hd-surface-raised: var(--hd-win-fg-a8); --hd-border: var(--hd-win-fg-a12);
   --tile-hue: var(--hd-accent);
 }
-.hd-win__np-choose { margin-inline-start: auto; }
-/* Nothing playing (no transport): the choices start where the title and the
-   rooms do. Pushed to the end of an empty row, they hung 250 px in from every
-   other left edge of the sheet and the stage (kitchen and desk, 2026-11-28). */
-.hd-win__np-transport[hidden] + .hd-win__np-choose { margin-inline-start: 0; }
+/* The choices (Find music, Music mode, Watch something) always start at the
+   row's start edge, beside the transport or under it. An auto margin pushed
+   them to the far end, and when they wrapped under the transport they stood
+   in a gap on the left as if a button were hidden there (#215; before that,
+   hung 250 px in from every other left edge, 2026-11-28). */
+.hd-win__np-choose { margin-inline-start: 0; }
 
 /* --- a photo from a phone (pages/window-photo.js) -------------------------- */
 /* On the walls: the attention card with the picture, whole, on the card's own

@@ -1,0 +1,14 @@
+{
+  "admin.audio.title": "Audio",
+  "admin.audio.playsOn": "Plays on",
+  "admin.audio.playsOn.tablet": "This tablet’s own speaker: chimes, messages, announcements and calls. Turn on the speaker below to play the house’s music here too.",
+  "admin.audio.playsOn.itself": "This screen’s own audio output: its chimes and alarms. Music and announcements play on the room’s speakers.",
+  "admin.audio.playsOn.room": "The room’s speakers: this screen has no sound of its own, so its chimes play on the room’s voice speaker.",
+  "admin.audio.levels": "Volume",
+  "admin.audio.levels.house": "This screen has no volume of its own. Set the levels on the room’s speakers.",
+  "admin.audio.quiet": "Quiet hours",
+  "admin.audio.quiet.window": "Quiet from {start} to {end}.",
+  "admin.audio.quiet.none": "No night window is set.",
+  "admin.audio.quiet.rule": "During it, intercom calls to this screen are held as missed and message chimes stay silent, unless the call or message is urgent. A room that is asleep counts as quiet too.",
+  "admin.audio.quiet.change": "Change the night window on Overview"
+}

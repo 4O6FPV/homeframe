@@ -196,6 +196,8 @@ class HouseContracts:
         # When a camera was last put on the screens (`display`): the doorbell
         # moment leaves a press to the house's own automation that did so.
         self.camera_shown_at = 0.0
+        #: Which camera that was (moments/doorbell.py reads both).
+        self.camera_shown = ""
 
     # --- lifecycle ----------------------------------------------------------
 
@@ -485,6 +487,7 @@ class HouseContracts:
         )[:300]
         if what == "camera" and camera:
             self.camera_shown_at = self._clock()
+            self.camera_shown = camera
         for panel in panels:
             if what == "camera" and camera:
                 self._ctx.directives.popup(

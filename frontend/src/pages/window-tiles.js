@@ -5,7 +5,7 @@
  */
 
 import { tileAllowed } from '../core/features.js';
-import { decide, hasTime, outsideTime } from '../core/arrange.js';
+import { WALL_ROW, decide, hasTime, outsideTime } from '../core/arrange.js';
 import { levelViz } from './window-viz.js';
 import { el, NAME } from '../core/dom.js';
 import { decodeWithin } from '../core/picture-bg.js';
@@ -168,7 +168,7 @@ export function installTiles(w) {
     return built;
   };
   // A tile whose feature the house switched off is not drawn (core/features.js).
-  w.roomTiles = (config.tiles ?? []).filter(tileAllowed).slice(0, 6).map((tile) => buildTile(tile));
+  w.roomTiles = (config.tiles ?? []).filter(tileAllowed).slice(0, WALL_ROW).map((tile) => buildTile(tile));
   w.handTiles = (config.handheld?.tiles ?? []).filter(tileAllowed).slice(0, 8).map((tile) => buildTile(tile));
   w.tiles = w.roomTiles;
   tilesNode.classList.toggle('is-sized', w.roomTiles.some((t) => SIZED.has(t.tile.size)));

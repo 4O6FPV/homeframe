@@ -17,7 +17,7 @@ from __future__ import annotations
 from tests.conftest import AdminClient, without_session
 
 ANDROID = {"platform": "android", "screen_state": "on", "agent_version": "0.3.0", "plugged": True}
-DEFAULTS = {"enabled": False, "server_url": None}
+DEFAULTS = {"enabled": False, "server_url": None, "duck": True}
 URL = "/api/panels/hall/android/speaker"
 
 
@@ -76,17 +76,23 @@ def test_a_change_is_kept_merged_and_pushed(app, admin_client: AdminClient) -> N
     app.state.ctx.directives.subscribe("hall", sent.append, kind="agent")
     answer = admin_client.put(URL, json={"enabled": True})
     assert answer.status_code == 200, answer.text
-    assert answer.json() == {"enabled": True, "server_url": None, "player_name": "Hall tablet"}
+    assert answer.json() == {
+        "enabled": True, "server_url": None, "duck": True, "player_name": "Hall tablet",
+    }
     # Absent fields keep what is set.
     again = admin_client.put(URL, json={"server_url": "ws://192.0.2.9:8927/sendspin"})
     assert again.json()["enabled"] is True
     assert _config(admin_client, token)["speaker"]["enabled"] is True
     assert admin_client.get("/api/panels/hall").json()["tablet_speaker"] == {
-        "enabled": True, "server_url": "ws://192.0.2.9:8927/sendspin",
+        "enabled": True, "server_url": "ws://192.0.2.9:8927/sendspin", "duck": True,
     }
-    assert sent == [{"type": "agent_config"}, {"type": "agent_config"}]
+    # Ducking can be turned off on its own, and the rest stays.
+    off = admin_client.put(URL, json={"duck": False})
+    assert off.json()["duck"] is False and off.json()["enabled"] is True
+    admin_client.put(URL, json={"duck": True})
+    assert sent == [{"type": "agent_config"}] * 4
     actions = [row.get("action") for row in app.state.ctx.audit.tail()]
-    assert actions.count("panel.android.speaker") == 2
+    assert actions.count("panel.android.speaker") == 4
 
 
 def test_bad_addresses_are_refused(admin_client: AdminClient) -> None:

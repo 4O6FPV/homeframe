@@ -15,7 +15,7 @@ import re
 from typing import Any
 
 from homeframe.core.board_templates import BoardTemplate
-from homeframe.packages import schema
+from homeframe.packages import arrangement, schema
 
 NEVER = (
     "Entity ids, or the names of your lights, speakers, cameras and other devices",
@@ -84,6 +84,7 @@ def _doc(
     settings: dict[str, Any],
     night_states: list[str],
     device_classes: list[str],
+    arrange: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     roles, tiles = _roles(kinds)
     return {
@@ -105,6 +106,7 @@ def _doc(
             "scenes": [s for s in scenes if s in schema.SCENE_WORDS][: schema.MAX_SCENES],
             "settings": settings,
             "night_states": [s for s in night_states if s in ("drowsy", "asleep")],
+            **({"arrange": arrange} if arrange else {}),
         },
         "previews": [],
     }
@@ -147,17 +149,22 @@ def from_board(
     *,
     job: BoardTemplate | None,
     garages: set[str],
+    arrange: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
-    """A room's window board (its window widget's config) as a document."""
+    """A room's window board (its window widget's config) as a document, with
+    the board's arrangement (`Dashboard.arrange`, #149) as roles."""
     speakers = set(((config.get("speakers") or {}).get("entities")) or [])
     kinds: list[str] = []
+    placed: list[int] = []
     other = 0
-    for tile in config.get("tiles") or []:
-        kind = tile_kind(tile, speakers, garages) if isinstance(tile, dict) else None
+    all_tiles = [t if isinstance(t, dict) else {} for t in config.get("tiles") or []]
+    for index, tile in enumerate(all_tiles):
+        kind = tile_kind(tile, speakers, garages)
         if kind is None:
             other += 1
         else:
             kinds.append(kind)
+            placed.append(index)
     words: list[str] = []
     named = 0
     for scene in config.get("scenes") or []:
@@ -179,6 +186,11 @@ def from_board(
     if kinds[schema.MAX_TILES :]:
         left_out.append(f"{len(kinds) - schema.MAX_TILES} tiles past the sixth")
     night = (config.get("night") or {}).get("states") or []
+    _roles_made, bound = _roles(kinds[: schema.MAX_TILES])
+    shared, arranged_out = arrangement.share(
+        arrange, all_tiles, {placed[i]: tile["bind"] for i, tile in enumerate(bound)}
+    )
+    left_out += arranged_out
     doc = _doc(
         name=f"{job.name} board" if job else "Room board",
         description=job.description if job else "",
@@ -187,6 +199,7 @@ def from_board(
         settings=_settings(config),
         night_states=[s for s in night if isinstance(s, str)],
         device_classes=[],
+        arrange=shared,
     )
     return doc, left_out
 
@@ -209,6 +222,11 @@ def privacy(doc: schema.BoardDoc, left_out: list[str], pictures: int = 0) -> dic
         "Roles for the person importing it to fill with their own devices: "
         + "; ".join(doc.roles[t.bind].describe.lower() for t in tiles),
     ]
+    included += arrangement.says(
+        doc.layout.arrange.model_dump(mode="json", exclude_defaults=True)
+        if doc.layout.arrange
+        else None
+    )
     if doc.layout.scenes:
         included.append("Scene words: " + ", ".join(doc.layout.scenes))
     settings = doc.layout.settings

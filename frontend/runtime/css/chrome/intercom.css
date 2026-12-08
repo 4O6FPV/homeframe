@@ -72,3 +72,6 @@ html.hd-win-night .hd-intercom__btn.is-answer { background: var(--hd-win-call-ni
 /* The Intercom sheet's list of rooms. */
 .hd-intercom-sheet__rooms { gap: .7em; }
 .hd-intercom-sheet__note:empty { display: none; }
+/* The Urgent switch: a row of its own above the list, text then switch. */
+.hd-intercom-sheet__urgent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hd-intercom-sheet__urgent .hd-win__row-level { text-align: start; }

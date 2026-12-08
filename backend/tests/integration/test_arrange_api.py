@@ -4,6 +4,7 @@ admin's helpers (what a rule can name, a copy of the board)."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 
 import pytest
@@ -119,14 +120,58 @@ def test_too_many_copies_and_a_copy_of_a_copy_are_refused(admin_client: AdminCli
     assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 200
 
 
-def test_sharing_a_board_with_a_copy_gives_what_it_gave_before(admin_client: AdminClient) -> None:
-    """A shared board does not carry its arrangement: a copy changes nothing in it."""
+def test_sharing_a_board_carries_its_arrangement_by_role(admin_client: AdminClient) -> None:
+    """A shared file has roles, not the sharer's tile keys: the copy, the sizes and a
+    time of day travel; what a rule watches stays home (#149)."""
     _save(admin_client)
-    before = admin_client.post("/api/packages/export", json={"board": "kitchen"})
-    _save(admin_client, arrange=COPIES)
-    after = admin_client.post("/api/packages/export", json={"board": "kitchen"})
-    assert after.status_code == before.status_code
-    assert after.json() == before.json()
+    before = admin_client.post("/api/packages/export", json={"board": "kitchen"}).json()
+    assert before["document"]["layout"].get("arrange") is None
+    layer = {
+        **COPIES,
+        "tiles": {
+            **COPIES["tiles"],
+            "light": {"size": "m", "when": {"entity": "light.kitchen_main", "state": "on"}},
+            "timer:timer.oven": {
+                "when": {"after": "06:00", "presence": "home", "people": ["person.sam"]}
+            },
+        },
+        "shapes": {"phone": {"tiles": {"camera:front_door": {"size": "l"}}}},
+    }
+    _save(admin_client, arrange=layer)
+    out = admin_client.post("/api/packages/export", json={"board": "kitchen"})
+    assert out.status_code == 200, out.text
+    shared = out.json()["document"]["layout"]["arrange"]
+    assert shared["copies"] == {"camera_c1": "camera"}
+    assert shared["tiles"]["camera"]["size"] == "s"
+    assert shared["tiles"]["camera_c1"]["size"] == "l"
+    assert shared["tiles"]["camera_c1"]["after"] == "21:00"
+    assert shared["tiles"]["timer"]["after"] == "06:00"
+    assert shared["tiles"]["lights"]["size"] == "m"
+    assert shared["shapes"]["phone"]["tiles"]["camera"]["size"] == "l"
+    text = json.dumps(out.json()["document"])
+    for private in ("light.kitchen_main", "person.sam", "front_door"):
+        assert private not in text
+    assert any("only show when" in line for line in out.json()["privacy"]["left_out"])
+    assert any(line.startswith("Arrangement:") for line in out.json()["privacy"]["included"])
+
+
+def test_a_board_comes_back_with_its_arrangement_in_the_dashboard_export(
+    admin_client: AdminClient,
+) -> None:
+    """Export and import of a board record (the backup) keep copies and a shape's own layer."""
+    layer = {**COPIES, "shapes": {"tv": {"tiles": {"light": {"size": "l"}}, "order": ["light"]}}}
+    _save(admin_client, arrange=layer)
+    record = admin_client.get("/api/dashboards/kitchen").json()
+    exported = admin_client.get("/api/export").json()
+    assert exported["dashboards"][0]["arrange"]["shapes"]["tv"]["tiles"]["light"]["size"] == "l"
+    assert exported["dashboards"][0]["arrange"]["copies"] == COPIES["copies"]
+    imported = admin_client.post(
+        "/api/dashboards/import", json={"dashboard": {**record, "id": "kitchen-2"}}
+    )
+    assert imported.status_code == 200, imported.text
+    arrange = admin_client.get("/api/dashboards/kitchen-2").json()["arrange"]
+    assert arrange["copies"] == COPIES["copies"]
+    assert arrange["shapes"]["tv"]["order"] == ["light"]
 
 
 def test_duplicating_the_board_takes_its_copies_along(admin_client: AdminClient) -> None:

@@ -111,6 +111,7 @@ class SpeakerBody(BaseModel):
 
     enabled: bool | None = None
     server_url: str | None = Field(default=None, pattern=f"^$|{SENDSPIN_URL}", max_length=255)
+    duck: bool | None = None
 
 
 class ExitPin(BaseModel):

@@ -59,11 +59,13 @@ const FRAME_BOARD = 'frame';
 import { RotationRow } from './RotationRow';
 import { StayOpenRow } from './StayOpen';
 import { ScreenNowRow } from './ScreenNow';
+import { ScreenAudio } from './ScreenAudio';
 
-type Tab = '' | 'device' | 'diagnostics';
+type Tab = '' | 'device' | 'audio' | 'diagnostics';
 const TABS: Array<{ value: Tab; label: string }> = [
   { value: '', label: 'Overview' },
   { value: 'device', label: 'Device' },
+  { value: 'audio', label: 'Audio' },
   { value: 'diagnostics', label: 'Diagnostics' },
 ];
 
@@ -236,6 +238,8 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
             />
           ) : tabNow === 'device' ? (
             <DeviceTab panel={panel} onChanged={() => void load()} />
+          ) : tabNow === 'audio' ? (
+            <ScreenAudio panel={panel} />
           ) : (
             <Diagnostics panel={panel} onChanged={() => void load()} />
           )}
@@ -676,7 +680,7 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
           ? <TabletSetup panel={panel} onClose={() => { setInstalling(false); onChanged(); }} />
           : <PiSetup panel={panel} onClose={() => setInstalling(false)} onInstalled={onChanged} />
       ) : null}
-      <PanelConsole panel={panel} onClose={() => undefined} />
+      <PanelConsole panel={panel} onClose={() => undefined} hideAudio />
     </>
   );
 }

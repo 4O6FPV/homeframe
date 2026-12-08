@@ -1,4 +1,4 @@
-"""A guest arrives, and the morning (moments/guest.py, moments/morning.py, #142)."""
+"""A guest arrives, and the morning (moments/guest.py, moments/morning.py, #142, #155)."""
 
 from __future__ import annotations
 
@@ -6,9 +6,20 @@ import asyncio
 from datetime import datetime
 from types import SimpleNamespace
 
+from homeframe.moments import house
 from homeframe.moments import settings as moment_settings
 from homeframe.moments.guest import GuestRoom, evening, plan
-from homeframe.moments.morning import Bedroom, MorningMoment, Walk, follow, usual, wake_now
+from homeframe.moments.morning import (
+    Bedroom,
+    MorningMoment,
+    Riser,
+    Walk,
+    follow,
+    lights_out,
+    next_screen,
+    usual,
+    wake_now,
+)
 
 
 def at(hour: int, minute: int = 0) -> datetime:
@@ -119,8 +130,16 @@ class Screens:
         self.forced.append((panel_id, target))
 
 
-def morning_with(monkeypatch, *, settings, states, rooms, placements, clock):
-    stored: dict = {}
+def entity(entity_id: str, area: str, device_class: str | None = None) -> SimpleNamespace:
+    return SimpleNamespace(entity_id=entity_id, domain=entity_id.split(".")[0], area_id=area,
+                           disabled=False, hidden=False, device_class=device_class)
+
+
+def morning_with(monkeypatch, *, settings, states, rooms, placements, clock, more=(),
+                 panels=(("bed-tab", "bedroom"),), stored=None, live=False):
+    """`more`: entities beside the hall's and the kitchen's light. `live`: the
+    stand-in Home Assistant switches the lights it is asked to, as a real one does."""
+    stored = {} if stored is None else stored
     monkeypatch.setattr(moment_settings, "load", lambda _ctx: settings)
     monkeypatch.setattr(moment_settings, "_learn", lambda _ctx, **c: stored.update(c))
     monkeypatch.setattr(moment_settings, "learned", lambda _ctx: dict(stored))
@@ -132,11 +151,16 @@ def morning_with(monkeypatch, *, settings, states, rooms, placements, clock):
                                          area_id="kitchen", disabled=False, hidden=False,
                                          device_class=None),
     }
+    entities.update({e.entity_id: e for e in more})
     calls: list = []
 
     class Services:
         async def call(self, domain, service, **kwargs):
             calls.append((domain, service, kwargs["target"]["entity_id"]))
+            for light in kwargs["target"]["entity_id"] if live else []:
+                # The live stream's times are numbers, and only the one that moved is sent.
+                states[light] = {**states.get(light, {}), "last_changed": clock["t"],
+                                 "state": "on" if service == "turn_on" else "off"}
             return SimpleNamespace(ok=True)
 
     from homeframe.messages import world
@@ -145,17 +169,19 @@ def morning_with(monkeypatch, *, settings, states, rooms, placements, clock):
     ctx = SimpleNamespace(
         panels=SimpleNamespace(
             list_rooms=lambda: [room(r, r.title()) for r in rooms],
-            list=lambda: [SimpleNamespace(id="bed-tab", room_id="bedroom", use="room")],
+            list=lambda: [SimpleNamespace(id=i, room_id=r, use="room") for i, r in panels],
         ),
         registry=SimpleNamespace(snapshot=SimpleNamespace(entities=entities)),
         states=SimpleNamespace(get=states.get),
         services=Services(),
         screens=Screens(),
-        where=SimpleNamespace(placement=lambda e: SimpleNamespace(room=placements[e])),
+        where=SimpleNamespace(placement=lambda e: SimpleNamespace(room=placements[e],
+                                                                 confidence="high")),
     )
     moment = MorningMoment(ctx, now=lambda: clock["now"], clock=lambda: clock["t"])
     moment.house_first = 0
-    monkeypatch.setattr(moment, "bedrooms", lambda: {"bedroom": clock.get("sleep")})
+    monkeypatch.setattr(moment, "bedrooms", lambda: {"bedroom": clock.get("sleep")}
+                        if "bedroom" in rooms else {})
     return moment, ctx, calls, stored
 
 
@@ -255,3 +281,354 @@ def test_a_change_after_homeframe_lit_a_room_leaves_it_to_the_house(monkeypatch)
     assert calls == [("light", "turn_on", ["light.hall"])]
     assert set(stored["lights_left_to_house"]) == {"hall"}
 
+
+
+# --- morning: the next screen you pass (#155) ----------------------------------------------------
+
+
+def test_the_next_screen_is_the_first_one_after_a_bedroom_that_stayed_dark() -> None:
+    rules = {"bedrooms": {"bedroom", "kids"}, "with_screens": {"bedroom", "kitchen"}}
+    riser = Riser()
+    # Up before the morning began: no bedroom to have left.
+    assert next_screen(riser, "kitchen", woken=set(), **rules) is None
+    assert next_screen(riser, "bedroom", woken=set(), **rules) is None
+    # The hall has no screen: the next one, then. Once.
+    assert next_screen(riser, "hall", woken=set(), **rules) is None
+    assert next_screen(riser, "kitchen", woken=set(), **rules) == "kitchen"
+    assert next_screen(riser, "kitchen", woken=set(), **rules) is None
+    # The bedroom's own screen woke with their day: nothing more to wake.
+    alone = Riser(bedroom="bedroom")
+    assert next_screen(alone, "kitchen", woken={"bedroom"}, **rules) is None
+    # A bedroom with no screen that "woke" still sends the day on; never to a bedroom.
+    kid = Riser(bedroom="kids")
+    assert next_screen(kid, "bedroom", woken={"kids"}, **rules) is None
+    assert next_screen(Riser(bedroom="kids"), "kitchen", woken={"kids"}, **rules) == "kitchen"
+    # Out of the house is not passing a screen.
+    assert next_screen(Riser(bedroom="bedroom"), "away", woken=set(), **rules) is None
+
+
+def test_one_gets_up_while_the_other_sleeps_and_the_hall_wakes_not_the_bedroom(monkeypatch) -> None:
+    clock = {"now": at(6, 10), "t": 1000.0, "sleep": "asleep"}
+    placements = {"person.alex": "bedroom"}
+    moment, ctx, _calls, _stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states={},
+        rooms=["bedroom", "hall"], placements=placements, clock=clock,
+        panels=(("bed-tab", "bedroom"), ("hall-tab", "hall")))
+
+    async def run() -> None:
+        await moment.tick()
+        placements["person.alex"] = "hall"  # the room still says asleep: somebody else
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    assert moment.woke == [("hall", "next")]
+    assert ctx.screens.forced == [("hall-tab", "awake")]
+    # Switched off, nothing follows anybody.
+    clock2 = {"now": at(6, 10), "t": 1000.0, "sleep": "asleep"}
+    placements["person.alex"] = "bedroom"
+    quiet, ctx2, _c, _s = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(morning_wake_next=False), states={},
+        rooms=["bedroom", "hall"], placements=placements, clock=clock2,
+        panels=(("bed-tab", "bedroom"), ("hall-tab", "hall")))
+
+    async def again() -> None:
+        await quiet.tick()
+        placements["person.alex"] = "hall"
+        await quiet.tick()
+
+    asyncio.run(again())
+    assert ctx2.screens.forced == []
+
+
+def test_first_motion_in_a_bedroom_with_no_screen_wakes_the_next_room_that_stirs(
+        monkeypatch) -> None:
+    clock = {"now": at(6, 10), "t": 1000.0}
+    states = {"binary_sensor.kids_motion": {"state": "off"},
+              "binary_sensor.hall_motion": {"state": "off"},
+              "binary_sensor.kitchen_motion": {"state": "on"}}  # somebody is up already
+    moment, ctx, _calls, stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states=states,
+        rooms=["kids_bedroom", "hall", "kitchen"], placements={"person.alex": "kitchen"},
+        clock=clock, panels=(("hall-tab", "hall"), ("kitchen-tab", "kitchen")),
+        more=[entity("binary_sensor.kids_motion", "kids_bedroom", "motion"),
+              entity("binary_sensor.hall_motion", "hall", "occupancy"),
+              entity("binary_sensor.kitchen_motion", "kitchen", "motion")])
+    monkeypatch.setattr(moment, "bedrooms", lambda: {"kids_bedroom": None})
+
+    async def run() -> None:
+        await moment.tick()
+        assert ctx.screens.forced == []
+        states["binary_sensor.kids_motion"] = {"state": "on"}
+        await moment.tick()
+        # Up, and its time is learned though it has no screen; the kitchen's
+        # motion was on already and is nobody new.
+        assert stored["woke"] == {"kids_bedroom": [370]}
+        assert ctx.screens.forced == []
+        states["binary_sensor.hall_motion"] = {"state": "on"}
+        clock["t"] += 20
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    assert ctx.screens.forced == [("hall-tab", "awake")]
+    assert moment.woke == [("hall", "next")]
+
+
+def test_motion_later_than_ten_minutes_is_not_theirs(monkeypatch) -> None:
+    clock = {"now": at(6, 10), "t": 1000.0}
+    states = {"binary_sensor.kids_motion": {"state": "on"},
+              "binary_sensor.hall_motion": {"state": "off"}}
+    moment, ctx, _calls, _stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states=states,
+        rooms=["kids_bedroom", "hall"], placements={}, clock=clock,
+        panels=(("hall-tab", "hall"),),
+        more=[entity("binary_sensor.kids_motion", "kids_bedroom", "motion"),
+              entity("binary_sensor.hall_motion", "hall", "motion")])
+    monkeypatch.setattr(moment, "bedrooms", lambda: {"kids_bedroom": None})
+
+    async def run() -> None:
+        await moment.tick()
+        clock["t"] += 700
+        states["binary_sensor.hall_motion"] = {"state": "on"}
+        await moment.tick()
+
+    asyncio.run(run())
+    assert ctx.screens.forced == []
+
+
+# --- morning: the lights go back off (#155) ------------------------------------------------------
+
+
+def test_home_assistants_times_are_numbers_on_the_live_stream_and_text_elsewhere() -> None:
+    assert house.changed_at({"last_changed": 1765000000.5}) == 1765000000.5
+    text = "2026-12-04T06:30:00+00:00"
+    assert house.changed_at({"last_changed": text}) == datetime.fromisoformat(text).timestamp()
+    assert house.changed_at({"last_changed": "soon"}) is None
+    assert house.changed_at(None) is None
+    # The stream sends only the time that moved: the later one is the last update.
+    assert house.updated_at({"last_changed": 20.0, "last_updated": 10.0}) == 20.0
+    assert house.updated_at({"last_changed": 20.0, "last_updated": 30.0}) == 30.0
+    assert house.updated_at({}) is None
+
+
+def test_a_lit_room_goes_out_when_the_morning_is_over_and_it_has_been_empty() -> None:
+    rules = {"today": True, "after_minutes": 10}
+    # In the morning the lights stay on, however empty the room.
+    assert lights_out(mode="end", minute=7 * 60, empty_seconds=3600, **rules) == "wait"
+    # Over (10:30): out once the room has been empty long enough, and only then.
+    assert lights_out(mode="end", minute=10 * 60 + 30, empty_seconds=600, **rules) == "off"
+    assert lights_out(mode="end", minute=10 * 60 + 30, empty_seconds=599, **rules) == "wait"
+    assert lights_out(mode="end", minute=11 * 60, empty_seconds=None, **rules) == "wait"
+    # "left": behind you, in the morning too.
+    assert lights_out(mode="left", minute=7 * 60, empty_seconds=600, **rules) == "off"
+    assert lights_out(mode="left", minute=7 * 60, empty_seconds=None, **rules) == "wait"
+    # Never, another day's, or two hours on: let go of, lit as they are.
+    assert lights_out(mode="never", minute=11 * 60, empty_seconds=3600, **rules) == "forget"
+    assert lights_out(mode="end", minute=12 * 60 + 30, empty_seconds=3600, **rules) == "forget"
+    assert lights_out(mode="end", minute=11 * 60, today=False, empty_seconds=3600,
+                      after_minutes=10) == "forget"
+
+
+OLD = "2026-12-03T00:00:00+00:00"
+HALL = [entity("light.hall_lamp", "hall"),
+        entity("binary_sensor.hall_motion", "hall", "motion")]
+
+
+def lit_hall(monkeypatch, *, settings=None, more=HALL, stored=None, **states):
+    """Alex walks from the bedroom into the dark hall at 6:30 and on to the
+    kitchen: Homeframe lights the hall's two lights, and the turn-on settles."""
+    clock = {"now": at(6, 30), "t": T, "sleep": "awake"}
+    all_states = {"sun.sun": {"state": "below_horizon"},
+                  "light.hall": {"state": "off", "last_changed": OLD},
+                  "light.hall_lamp": {"state": "off", "last_changed": OLD},
+                  "light.kitchen": {"state": "on", "last_changed": OLD},
+                  "binary_sensor.hall_motion": {"state": "off"}, **states}
+    placements = {"person.alex": "bedroom"}
+    settings = settings or moment_settings.MomentSettings(morning_lights=True, morning_wake=False)
+    moment, ctx, calls, stored = morning_with(
+        monkeypatch, settings=settings, states=all_states, rooms=["bedroom", "hall", "kitchen"],
+        placements=placements, clock=clock, more=more, stored=stored, live=True)
+
+    async def walk() -> None:
+        await moment.tick()
+        placements["person.alex"] = "hall"
+        await moment.tick()
+        await asyncio.sleep(0.01)
+        placements["person.alex"] = "kitchen"
+        clock["t"] = T + 15
+        await moment.tick()
+
+    return moment, ctx, calls, stored, all_states, clock, placements, walk
+
+
+def later(clock, hour, minute, seconds=0.0):
+    clock["now"] = at(hour, minute)
+    clock["t"] = at(hour, minute).timestamp() + seconds
+
+
+def test_the_lights_homeframe_lit_go_out_after_the_morning_but_not_one_somebody_changed(
+        monkeypatch) -> None:
+    moment, _ctx, calls, stored, states, clock, _placements, walk = lit_hall(monkeypatch)
+
+    async def run() -> None:
+        await walk()
+        assert calls == [("light", "turn_on", ["light.hall", "light.hall_lamp"])]
+        assert set(stored["morning_lit"]) == {"hall"}
+        # Somebody dims the lamp at seven: only its last update moves.
+        states["light.hall_lamp"] = {**states["light.hall_lamp"], "last_updated": T + 1800}
+        for hour, minute in ((9, 0), (10, 29)):
+            later(clock, hour, minute)
+            await moment.tick()
+        assert len(calls) == 1  # empty for hours, but the morning is not over
+        later(clock, 10, 30)
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    # The untouched light goes off; the dimmed lamp is theirs. Once.
+    assert calls[1:] == [("light", "turn_off", ["light.hall"])]
+    assert moment.put_out == [("hall", ["light.hall"])]
+    assert stored["morning_lit"] == {}
+    assert "lights_left_to_house" not in stored
+
+
+def test_a_light_switched_off_and_on_again_by_hand_is_left_on(monkeypatch) -> None:
+    moment, _ctx, calls, stored, states, clock, _placements, walk = lit_hall(monkeypatch)
+
+    async def run() -> None:
+        await walk()
+        # Off and on again at eight (after the three minutes a disagreement is read in).
+        for light in ("light.hall", "light.hall_lamp"):
+            states[light] = {**states[light], "last_changed": T + 5400}
+        later(clock, 10, 30)
+        await moment.tick()
+        later(clock, 10, 45)
+        await moment.tick()
+
+    asyncio.run(run())
+    assert len(calls) == 1
+    assert stored["morning_lit"] == {}
+
+
+def test_a_room_with_somebody_in_it_waits_and_is_let_go_of_after_two_hours(monkeypatch) -> None:
+    moment, _ctx, calls, stored, states, clock, placements, walk = lit_hall(monkeypatch)
+
+    async def run() -> None:
+        await walk()
+        states["binary_sensor.hall_motion"] = {"state": "on"}  # a guest nobody follows
+        for hour, minute in ((10, 30), (10, 45), (11, 30)):
+            later(clock, hour, minute)
+            await moment.tick()
+        assert len(calls) == 1
+        # The sensor quiet, but Alex back in the hall: still not empty.
+        states["binary_sensor.hall_motion"] = {"state": "off"}
+        placements["person.alex"] = "hall"
+        for hour, minute in ((11, 31), (11, 50)):
+            later(clock, hour, minute)
+            await moment.tick()
+        # Alex leaves again: empty, but not for ten minutes yet.
+        placements["person.alex"] = "kitchen"
+        for hour, minute in ((11, 51), (12, 0)):
+            later(clock, hour, minute)
+            await moment.tick()
+        assert len(calls) == 1 and set(stored["morning_lit"]) == {"hall"}
+        states["binary_sensor.hall_motion"] = {"state": "on"}
+        later(clock, 12, 30)
+        await moment.tick()
+
+    asyncio.run(run())
+    assert len(calls) == 1
+    assert stored["morning_lit"] == {}
+
+
+def test_a_room_with_no_sensor_stays_lit_unless_asked(monkeypatch) -> None:
+    no_sensor = [entity("light.hall_lamp", "hall")]
+    moment, _ctx, calls, _stored, _states, clock, _placements, walk = lit_hall(
+        monkeypatch, more=no_sensor)
+
+    async def run(moment, walk, clock) -> None:
+        await walk()
+        later(clock, 10, 30)
+        await moment.tick()
+        later(clock, 10, 45)
+        await moment.tick()
+
+    asyncio.run(run(moment, walk, clock))
+    assert len(calls) == 1
+    asked = moment_settings.MomentSettings(morning_lights=True, morning_wake=False,
+                                           morning_lights_off_no_sensor=True)
+    moment, _ctx, calls, _stored, _states, clock, _placements, walk = lit_hall(
+        monkeypatch, more=no_sensor, settings=asked)
+    asyncio.run(run(moment, walk, clock))
+    assert calls[1:] == [("light", "turn_off", ["light.hall", "light.hall_lamp"])]
+
+
+def test_as_soon_as_the_room_is_left_and_never(monkeypatch) -> None:
+    left = moment_settings.MomentSettings(morning_lights=True, morning_wake=False,
+                                          morning_lights_off="left",
+                                          morning_lights_off_minutes=2)
+    moment, _ctx, calls, stored, _states, clock, _placements, walk = lit_hall(
+        monkeypatch, settings=left)
+
+    async def run(moment, walk, clock, minutes) -> None:
+        await walk()
+        for minute in minutes:
+            later(clock, 6, minute)
+            await moment.tick()
+
+    asyncio.run(run(moment, walk, clock, (31, 32, 34)))
+    # Its own turning off is not the house disagreeing.
+    assert calls[1:] == [("light", "turn_off", ["light.hall", "light.hall_lamp"])]
+    assert "lights_left_to_house" not in stored
+    never = moment_settings.MomentSettings(morning_lights=True, morning_wake=False,
+                                           morning_lights_off="never")
+    moment, _ctx, calls, stored, _states, clock, _placements, walk = lit_hall(
+        monkeypatch, settings=never)
+    asyncio.run(run(moment, walk, clock, (31, 32, 34, 40)))
+    assert len(calls) == 1 and stored["morning_lit"] == {}
+
+
+def test_a_restart_does_not_forget_what_it_lit_and_another_day_does(monkeypatch) -> None:
+    moment, _ctx, calls, stored, states, clock, placements, walk = lit_hall(monkeypatch)
+    asyncio.run(walk())
+    assert set(stored["morning_lit"]) == {"hall"}
+    # A new process, the same store.
+    settings = moment_settings.MomentSettings(morning_lights=True, morning_wake=False)
+    again, _ctx, calls2, stored, = morning_with(
+        monkeypatch, settings=settings, states=states, rooms=["bedroom", "hall", "kitchen"],
+        placements=placements, clock=clock, more=HALL, stored=stored, live=True)
+
+    async def run(moment) -> None:
+        later(clock, 10, 30)
+        await moment.tick()
+        later(clock, 10, 45)
+        await moment.tick()
+
+    asyncio.run(run(again))
+    assert calls2 == [("light", "turn_off", ["light.hall", "light.hall_lamp"])]
+    # Lit yesterday (the server was off over the morning's end): not Homeframe's any more.
+    moment, _ctx, calls, stored, states, clock, placements, walk = lit_hall(monkeypatch)
+    asyncio.run(walk())
+    stale, _ctx, calls3, stored = morning_with(
+        monkeypatch, settings=settings, states=states, rooms=["bedroom", "hall", "kitchen"],
+        placements=placements, clock=clock, more=HALL, stored=stored, live=True)
+    clock["now"] = datetime(2026, 12, 5, 10, 45)
+    clock["t"] = clock["now"].timestamp()
+    asyncio.run(stale.tick())
+    assert calls3 == [] and stored["morning_lit"] == {}
+
+
+def test_a_light_that_goes_off_right_after_is_the_house_disagreeing(monkeypatch) -> None:
+    moment, _ctx, calls, stored, states, clock, _placements, walk = lit_hall(monkeypatch)
+
+    async def run() -> None:
+        await walk()
+        clock["t"] = T + 60
+        states["light.hall"] = {"state": "off", "last_changed": T + 55}
+        await moment.tick()
+
+    asyncio.run(run())
+    assert len(calls) == 1
+    assert set(stored["lights_left_to_house"]) == {"hall"}
+    assert stored["morning_lit"] == {}

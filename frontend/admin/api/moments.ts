@@ -13,9 +13,15 @@ export interface MomentSettings {
   guest_lights: boolean;
   guest_wifi: boolean;
   morning_wake: boolean;
+  /** The first screen passed wakes when the bedroom's own stayed dark. */
+  morning_wake_next: boolean;
   morning_kitchen: boolean;
   kitchen_room: string;
   morning_lights: boolean;
+  /** When the lights the morning turned on go back off, in an empty room. */
+  morning_lights_off: 'never' | 'end' | 'left';
+  morning_lights_off_minutes: number;
+  morning_lights_off_no_sensor: boolean;
 }
 
 export interface FoundDoorbell {

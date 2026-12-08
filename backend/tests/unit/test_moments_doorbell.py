@@ -180,6 +180,7 @@ class House:
         self.alerts: dict = {}
         self.tv: list[tuple[dict, list]] = []
         self.camera_shown_at = 0.0
+        self.camera_shown = ""
 
     def send_tvs(self, message, rooms):
         self.tv.append((message, rooms))
@@ -374,6 +375,55 @@ def test_a_slower_automation_of_the_house_takes_over(monkeypatch) -> None:
 
     asyncio.run(run())
     # Ours rang at once, and is taken back when the house rings its own.
+    assert len(ctx.calls.doors) == 1
+    assert ctx.calls.cancelled == ["call-1"]
+    assert ctx.learned == [1000.0]
+
+
+def test_late_only_what_is_plainly_this_doorbell_hands_it_over(monkeypatch) -> None:
+    moment, ctx = moment_with(monkeypatch)
+    # A camera shown half a minute on may be the driveway's as the visitor leaves.
+    ctx.house.camera_shown_at = 1030.0
+    ctx.house.camera_shown = "driveway"
+    assert moment._house_said(1000.0, bell=BELL, late=True) is None  # noqa: SLF001
+    assert moment._house_said(1000.0, bell=BELL) == "a camera shown"  # noqa: SLF001
+    # The door's own camera is the doorbell, however it is written.
+    ctx.house.camera_shown = "camera.Front_Door"
+    assert moment._house_said(1000.0, bell=BELL, late=True) == "a camera shown"  # noqa: SLF001
+    ctx.house.camera_shown_at = 0.0
+    alert = lambda kind, camera: SimpleNamespace(local=False, since=1030.0, kind=kind,  # noqa: E731
+                                                 camera=camera)
+    ctx.house.alerts["garage"] = alert("door", "garage")
+    assert moment._house_said(1000.0, bell=BELL, late=True) is None  # noqa: SLF001
+    assert moment._house_said(1000.0, bell=BELL) == "garage"  # noqa: SLF001
+    ctx.house.alerts["garage"] = alert("door", "front_door")
+    assert moment._house_said(1000.0, bell=BELL, late=True) == "garage"  # noqa: SLF001
+    ctx.house.alerts = {"visitor": alert("doorbell", "porch")}
+    assert moment._house_said(1000.0, bell=BELL, late=True) == "visitor"  # noqa: SLF001
+    ctx.house.alerts = {"front_doorbell": alert("info", "")}
+    assert moment._house_said(1000.0, bell=BELL, late=True) == "front_doorbell"  # noqa: SLF001
+
+
+def test_an_automation_slower_than_twenty_seconds_is_still_found_and_learned(monkeypatch) -> None:
+    from homeframe.moments.doorbell import HOUSE_LATE_WITHIN, SHOW_SECONDS
+
+    # Watched for as long as Homeframe's own ring can be up.
+    assert HOUSE_LATE_WITHIN >= SHOW_SECONDS
+    moment, ctx = moment_with(monkeypatch)
+    moment.house_soon_within = 0.0  # everything below is "late"
+    moment.house_late_within = 3.0
+
+    async def run() -> None:
+        task = asyncio.create_task(moment._ring_unless_said(BELL, 1000.0))  # noqa: SLF001
+        await asyncio.sleep(0.1)
+        ctx.house.camera_shown_at, ctx.house.camera_shown = 1030.0, "driveway"
+        await asyncio.sleep(0.7)
+        assert ctx.calls.cancelled == [] and ctx.learned == []
+        ctx.house.alerts["front_doorbell"] = SimpleNamespace(local=False, since=1031.0,
+                                                             kind="door", camera="front_door")
+        await task
+
+    asyncio.run(run())
     assert len(ctx.calls.doors) == 1
     assert ctx.calls.cancelled == ["call-1"]
     assert ctx.learned == [1000.0]

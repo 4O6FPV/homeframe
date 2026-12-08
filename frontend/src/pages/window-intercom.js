@@ -5,7 +5,7 @@
  * message, and its reply comes back here. A person is called wherever they
  * are: the tablets of the room they are in and their phone, else their phone,
  * else that room's speaker, and the chip says which. A room that is asleep
- * says so, and "Urgent" rings it anyway.
+ * says so, and the Urgent switch above the list rings it anyway.
  *
  * Above them, the calls this screen missed (nobody answered, the caller gave
  * up, or it was not rung in quiet hours): a tap calls back, Clear forgets them.
@@ -19,7 +19,7 @@ import { t } from '../core/i18n.js';
 import { setIntercomCall, setIntercomMissed, setIntercomOverview } from '../core/intercom.js';
 // The doorbell's words, with whichever of its two parts arrives first.
 import '../runtime/doorbell-words.js';
-import { chip, chips, label } from './window-parts.js';
+import { chip, chips, label, row, rowLevel, rowName, switchButton } from './window-parts.js';
 
 /** "Live call", "Message", with why not ("asleep", "busy"). Pure. */
 export function roomHint(room) {
@@ -105,9 +105,22 @@ export function intercomSheet(w) {
       c.disabled = Boolean(room.busy) || (room.asleep && !urgent);
       return c;
     }), 'hd-intercom-sheet__rooms');
-    const urgentChip = chip(urgent ? 'Urgent: rings even if asleep' : 'Urgent', () => { urgent = !urgent; paint(); });
-    urgentChip.classList.toggle('is-armed', urgent);
-    body.replaceChildren(...missedSection(), label('Call'), list, note, chips([urgentChip]));
+    body.replaceChildren(...missedSection(), ...(rooms.length ? [urgentRow()] : []), label('Call'), list, note);
+  }
+
+  /** "Urgent" is a switch on every call, not one more person to call. */
+  function urgentRow() {
+    const toggle = switchButton(t('intercom.urgent.name'), () => { urgent = !urgent; paint(); });
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-checked', String(urgent));
+    toggle.classList.toggle('is-on', urgent);
+    return row([
+      el('span', {
+        class: 'hd-intercom-sheet__urgent-text',
+        children: [rowName(t('intercom.urgent.name')), (() => { const hint = rowLevel(); setText(hint, t('intercom.urgent.hint')); return hint; })()],
+      }),
+      toggle,
+    ], ['hd-intercom-sheet__urgent']);
   }
 
   return {

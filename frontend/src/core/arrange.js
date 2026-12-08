@@ -32,6 +32,8 @@
  */
 
 export const SIZES = ['s', 'm', 'l'];
+/** How many tiles a room's row draws on a wall or a TV; the tiles past it are not shown (pages/window-tiles.js). */
+export const WALL_ROW = 6;
 const UNSURE = new Set(['unavailable', 'unknown', '']);
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 

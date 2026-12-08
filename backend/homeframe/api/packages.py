@@ -40,7 +40,7 @@ from homeframe.auth.users import User
 from homeframe.core import board_templates
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
-from homeframe.packages import export, schema
+from homeframe.packages import arrangement, export, schema
 from homeframe.packages.export import plural
 from homeframe.packages.reader import (
     MAX_PACKAGE,
@@ -267,7 +267,12 @@ def export_one(
             )
         job_id = config.get("job")
         job = board_templates.get(job_id) or installed_of(ctx).template(job_id or "")
-        raw, left_out = export.from_board(config, job=job, garages=_garages(ctx))
+        raw, left_out = export.from_board(
+            config,
+            job=job,
+            garages=_garages(ctx),
+            arrange=board.arrange.model_dump(mode="json") if board.arrange else None,
+        )
         if not raw["layout"]["tiles"]:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -617,6 +622,7 @@ async def _built(
     plan = inputs["plan"]
     labels = {c["key"]: c["label"] for c in plan["candidates"]}
     picks: list[window.TilePick] = []
+    picked_roles: dict[int, str] = {}
     for option in _options(package.doc, plan):
         key = chosen[option["role"]] if option["role"] in chosen else option["suggested"]
         if key is None:
@@ -626,6 +632,7 @@ async def _built(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{option['describe']}: choose one of the room's own, or leave it empty.",
             )
+        picked_roles[len(picks)] = option["role"]
         picks.append(window.TilePick(key=key))
     if not picks:
         raise HTTPException(
@@ -644,6 +651,14 @@ async def _built(
         chosen=template,
         name=f"{name} · {inputs['name']}",
     )
+    # The shared arrangement (#149), on the tiles this room was bound to.
+    shared = package.doc.layout.arrange
+    if shared is not None and len(config.get("tiles") or []) == len(picks):
+        arranged = arrangement.adopt(
+            shared.model_dump(mode="json", exclude_defaults=True), config["tiles"], picked_roles
+        )
+        if arranged is not None:
+            dashboard = dashboard.model_copy(update={"arrange": arranged})
     return dashboard, config, [labels.get(p.key, p.key) for p in picks]
 
 

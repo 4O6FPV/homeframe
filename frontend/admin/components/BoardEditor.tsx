@@ -22,11 +22,13 @@ import { BoardArrange, type ArrangeScope } from './BoardArrange';
 
 /** Arrange mode's preview shapes (#121): the board's own screen, and the glasses
  *  one board must also fit. Sizes in CSS px, as those screens report them. */
-type Shape = 'board' | 'tablet' | 'tv' | 'phone';
+type Shape = 'board' | 'tablet' | 'tv' | 'phone' | 'person';
 const SHAPES: Record<Exclude<Shape, 'board'>, { kind: DeviceKind; width: number; height: number }> = {
   tablet: { kind: 'tablet', width: 800, height: 1280 },
   tv: { kind: 'tv', width: 1920, height: 1080 },
   phone: { kind: 'phone', width: 412, height: 915 },
+  /** A person's phone: the face a signed-in phone draws (pages/window-phone.js), not the wall board at a phone's size. */
+  person: { kind: 'phone', width: 412, height: 915 },
 };
 
 
@@ -93,7 +95,7 @@ export function BoardEditor({
   const [scope, setScope] = useState<ArrangeScope>('all');
   /** The arrangement the previewed shape draws (#149): a phone's or a TV's own where the board has
    *  one, as the server picks it for a real screen; "This screen" is the shape the board was made for. */
-  const previewShape = shape === 'board' ? shapeOf({ deviceClass: profile?.device_class }) : shape;
+  const previewShape = shape === 'board' ? shapeOf({ deviceClass: profile?.device_class }) : shape === 'person' ? 'phone' : shape;
   const draftArrange = editor.dashboard.arrange ?? null;
   const previewArrange = useMemo(function resolved() {
     return resolveArrange(draftArrange, previewShape) as Arrange | null;
@@ -488,6 +490,7 @@ export function BoardEditor({
                 { value: 'tablet', label: t('admin.arrange.shape.tablet') },
                 { value: 'tv', label: t('admin.arrange.shape.tv') },
                 { value: 'phone', label: t('admin.arrange.shape.phone') },
+                { value: 'person', label: t('admin.arrange.shape.person') },
               ]}
               onChange={setShape}
             />
@@ -499,7 +502,7 @@ export function BoardEditor({
               height={shape === 'board' ? profile?.height : SHAPES[shape].height}
               stage={stage}
               title={t('admin.arrange.previewTitle', { name: isolate(editor.dashboard.name) })}
-              query={{ draft: '1', arrange: 'draft' }}
+              query={shape === 'person' ? { draft: '1', arrange: 'draft', face: 'phone' } : { draft: '1', arrange: 'draft' }}
               arrange={previewArrange}
             />
             <StageStrip value={stage} onChange={setStage} label={t('admin.arrange.stage')} />
