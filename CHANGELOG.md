@@ -10,6 +10,16 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.3.0]
+
+Arrange mode with an arrangement per screen shape, intercom calls to a person
+or the whole house, Now Playing on walls and tablets, the calendar on your
+phone, Device health, an Integrations page, sign-in with your own provider,
+screens and tablet alarms that keep working when the server or Home Assistant
+is away, an Arabic admin, and a round of fixes for Raspberry Pi screens:
+a Pi that already runs the desktop, pairing, the backlight and small
+800 x 480 panels.
+
 - **Meals page: a dish name is no longer cut off (#153):** with dinners
   planned, a day's dish name ("Pancakes") could be clipped in a narrow day
   column. The day columns are wider now, and a long word breaks instead of
